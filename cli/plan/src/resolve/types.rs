@@ -20,6 +20,10 @@ pub trait QueryRunner {
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None
     }
+
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 // LCOV_EXCL_START - reason: test guard, issue: 1055, policy: docs/cli/commands/build-test-coverage.md

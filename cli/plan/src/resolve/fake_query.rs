@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,7 @@ struct Call {
 pub(crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
     outputs: RefCell<Vec<QueryResult>>,
+    registry: BTreeMap<String, Vec<u8>>,
 }
 
 impl FakeQuery {
@@ -22,7 +24,13 @@ impl FakeQuery {
         FakeQuery {
             calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
+            registry: BTreeMap::new(),
         }
+    }
+
+    pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
+        self.registry.insert(url.to_owned(), body.as_bytes().to_vec());
+        self
     }
 
     pub(crate) fn ok(lines: &str) -> QueryResult {
@@ -95,6 +103,10 @@ impl QueryRunner for FakeQuery {
             expression,
         });
         Ok(self.outputs.borrow_mut().remove(0))
+    }
+
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.registry.get(url).cloned()
     }
 }
 

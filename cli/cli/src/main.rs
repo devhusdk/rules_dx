@@ -93,6 +93,14 @@ impl QueryRunner for BinaryQueryRunner {
         dx_process::disk_space(path).map(|space| space.free)
     }
 
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        const LIMIT: u64 = 16 * 1024 * 1024;
+        dx_http::Client::new(dx_http::Settings::default())
+            .ok()?
+            .bytes(url, &[], LIMIT)
+            .ok()
+    }
+
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let stdout = Captured::default();
         let stderr = Captured::default();

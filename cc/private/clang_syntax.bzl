@@ -267,7 +267,7 @@ def _tidy_capture(log):
 
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
-    fields = {"cpp": "bool: the target, its upstream or a dep whose headers reach it holds a C++ file or selects a C++ standard."},
+    fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file or selects a C++ standard."},
 )
 
 _CPP_EXTENSIONS = ["C", "H", "c++", "cc", "cpp", "cu", "cuh", "cxx", "h++", "hh", "hpp", "hxx", "ipp", "tcc"]
@@ -297,12 +297,18 @@ def _header_language_impl(_target, ctx):
                 cpp = True
     return [CcHeaderLanguageInfo(cpp = cpp)]
 
+def _header_language_edges(ctx):
+    """Follows upstream and deps out of main-repo targets only, so a direct external dep is judged by its own files."""
+    if real_in_main_repo(ctx):
+        return ["upstream", "deps"]
+    return []
+
 cc_header_language_aspect = aspect(
     implementation = _header_language_impl,
     doc = "Marks a C/C++ target whose own files, copts or header-exporting deps are C++.",
-    attr_aspects = ["upstream", "deps"],
-    propagation_predicate = real_in_main_repo,
+    attr_aspects = _header_language_edges,
     required_providers = [CcInfo],
+    provides = [CcHeaderLanguageInfo],
 )
 
 def _compile_actions(target):

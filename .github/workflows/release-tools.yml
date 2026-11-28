@@ -416,28 +416,17 @@ jobs:
       matrix:
         include:
           - tool: hlint
-            host: linux-arm64
-            runner: ubuntu-24.04-arm
-            target: "@haskell_hlint_hackage//:hlint-exe-hlint"
-            lock: haskell/private/tools/hlint/cabal.lock.json
-            license: true
-          - tool: hlint
             host: macos-arm64
             runner: macos-15
             target: "@haskell_hlint_hackage//:hlint-exe-hlint"
             lock: haskell/private/tools/hlint/cabal.lock.json
             determinism: false
+            license: true
           - tool: nixfmt
             host: macos-arm64
             runner: macos-15
             target: "@haskell_nixfmt_hackage//:nixfmt-exe-nixfmt"
             lock: core/quality/tools/nixfmt/cabal.lock.json
-            license: true
-          - tool: ormolu
-            host: linux-arm64
-            runner: ubuntu-24.04-arm
-            target: "@haskell_ormolu_hackage//:ormolu-exe-ormolu"
-            lock: haskell/private/tools/ormolu/cabal.lock.json
             license: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -498,7 +487,7 @@ jobs:
             version="$(jq -r .version <<<"$package")"
             download="$(mktemp -d)"
             curl --fail --silent --show-error --location -o "$download/$TOOL.tar.gz" "$(jq -r '.archive.urls[0]' <<<"$package")"
-            test "$(sha256sum "$download/$TOOL.tar.gz" | cut -d' ' -f1)" = "$(jq -r .archive.sha256 <<<"$package")" || { echo "$TOOL archive sha256 differs from $LOCK" >&2; exit 1; }
+            test "$(shasum -a 256 "$download/$TOOL.tar.gz" | cut -d' ' -f1)" = "$(jq -r .archive.sha256 <<<"$package")" || { echo "$TOOL archive sha256 differs from $LOCK" >&2; exit 1; }
             license="$(tar -tzf "$download/$TOOL.tar.gz" | grep -E "^$TOOL-$version/LICENSE(\.md)?\$" | head -n 1)"
             test -n "$license" || { echo "$TOOL-$version has no LICENSE or LICENSE.md" >&2; exit 1; }
             tar -xzOf "$download/$TOOL.tar.gz" "$license" > "$out/dx-$TOOL-LICENSE"

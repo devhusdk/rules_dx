@@ -89,8 +89,8 @@ selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | own | own | own | no
 weeder | BSD-3-Clause | source only | rel | own | rel | rel
-hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | rel | rel | up
-ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | rel | up | up
+hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | own | rel | up
+ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | own | up | up
 core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
@@ -99,8 +99,8 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 - kcov: `//tools/coverage/kcov:kcov_static` builds it against musl, statically linking elfutils (with the `patches/elfutils/` patches) and zlib. `dx-kcov-source.tar.gz` holds the kcov tarball, its patches, `kcov.BUILD` and the elfutils and zlib sources. Gate it on `//tools/coverage/kcov:smoke_test` and `//tools/coverage/kcov:static_smoke_test`. elfutils, zlib and `@kcov` are rules_dx dev dependencies, so only the rules_dx root builds kcov from source. `DEV_SOURCE_FALLBACK` in `cli/prebuilt/tools.bzl` makes a consumer hub serve `@rules_dx//tools/coverage/kcov:none` on a platform with no kcov pin, and that test writes no coverage.
 - zanuda reads `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
-- weeder and nixfmt on linux arm64: the static musl build segfaults on exit, so the release ships neither and consumers build them from source (#15054).
-- hlint, ormolu and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships `dx-<tool>-LICENSE` from the locked source archive.
+- weeder, nixfmt, hlint and ormolu on linux arm64: a static musl build with the threaded RTS segfaults on exit, so the release ships none of them and consumers build them from source (#15054).
+- hlint and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell and ships `dx-<tool>-LICENSE` from the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows.
 
 ## Source build inputs

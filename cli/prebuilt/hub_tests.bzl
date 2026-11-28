@@ -220,7 +220,7 @@ def _checks():
         expect_contains("the registry lists the haskell tools for fill_pins", registry_lines(), "weeder macos_arm64 dx-weeder-macos-arm64"),
         expect_equal("hpc_lcov runs on the target platform", TOOLS["hpc_lcov"].role, "target"),
         expect_equal("weeder runs on the exec platform", TOOLS["weeder"].role, "exec"),
-        expect_equal("hackage tool assets", [asset_name(t, k) for t in ["hlint", "ormolu"] for k in TOOLS[t].platforms], ["dx-hlint-linux-arm64", "dx-hlint-macos-arm64", "dx-ormolu-linux-arm64"]),
+        expect_equal("hackage tool assets", [asset_name(t, k) for t in ["hlint", "ormolu"] for k in TOOLS[t].platforms], ["dx-hlint-macos-arm64"]),
         expect_equal("hackage tools run on the exec platform", [TOOLS[t].role for t in ["hlint", "ormolu"]], ["exec", "exec"]),
         expect_contains("an unpinned hackage tool builds from source", source_haskell, 'name = "hlint",\n    actual = "@rules_dx//haskell/private/tools/hlint/bin:source",'),
         expect_contains("ormolu builds from its source alias", source_haskell, 'name = "ormolu",\n    actual = "@rules_dx//haskell/private/tools/ormolu/bin:source",'),

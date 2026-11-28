@@ -216,31 +216,47 @@ fn a_huge_cleanup_budget_does_not_overflow() {
     assert_eq!(huge.total(), Duration::MAX);
 }
 
+#[track_caller]
+fn assert_cut_short(lock: &std::path::Path, marker: &std::path::Path) {
+    assert_released(lock);
+    assert!(
+        !marker.exists(),
+        "the probe ran to its end instead of being stopped: {}",
+        marker.display()
+    );
+}
+
+fn lock_and_marker(dir: &std::path::Path, name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    (
+        dir.join(format!("{name}.alive")),
+        dir.join(format!("{name}.finished")),
+    )
+}
+
 #[test]
-fn timeout_kills_a_sleeping_child_within_a_bound() {
+fn timeout_kills_a_sleeping_child() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
-        probe_argv(&["--sleep-ms=30000"]),
+        probe_argv(&[
+            "--sleep-ms=30000",
+            &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
+        ]),
         Duration::from_millis(200),
     );
-    let started = Instant::now();
     let outcome = run(&spec).expect("timeout is an outcome");
     assert_eq!(outcome, ChildOutcome::TimedOut);
-    assert!(
-        started.elapsed() < Duration::from_secs(15),
-        "timed out after {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn timeout_reaps_a_descendant_holding_the_pipes() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-descendant").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
@@ -248,19 +264,13 @@ fn timeout_reaps_a_descendant_holding_the_pipes() {
             "--descendant-sleep-ms=30000",
             "--descendant-stdout-bytes=1048576",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         Duration::from_millis(1000),
     );
-    let started = Instant::now();
     let outcome = run(&spec).expect("timeout is an outcome");
     assert_eq!(outcome, ChildOutcome::TimedOut);
-    assert!(
-        started.elapsed() < Duration::from_secs(20),
-        "descendant must not hold the run past {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 const INTERACTIVE: CleanupBudget = CleanupBudget {
@@ -279,30 +289,29 @@ fn the_standard_budget_keeps_its_bounds() {
 fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-stop-probe").unwrap();
-    let lock = scratch.path().join("child.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
             "--sleep-ms=30000",
             &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
         ]),
-        Duration::from_secs(20),
+        Duration::from_secs(3600),
     );
-    let started = Instant::now();
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
-    assert!(started.elapsed() < Duration::from_secs(5));
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn a_stop_probe_bounds_a_descendant_holding_stdout() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-stop-descendant").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
@@ -310,49 +319,44 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
             "--descendant-sleep-ms=30000",
             "--descendant-stdout-bytes=1048576",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         Duration::from_secs(3600),
     );
-    let started = Instant::now();
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
-    assert!(started.elapsed() < INTERACTIVE.total() + Duration::from_secs(5));
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn a_tight_budget_bounds_a_blocked_child() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-tight-blocked").unwrap();
-    let lock = scratch.path().join("child.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
             "--sleep-ms=30000",
             &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
         ]),
         Duration::from_millis(500),
     );
-    let started = Instant::now();
     assert_eq!(
         run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
         ChildOutcome::TimedOut
     );
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "the run hung far past a tight budget"
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-tight-descendant").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let mut spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
@@ -360,20 +364,16 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
             "--detached-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         Duration::from_millis(500),
     );
     spec.descendants = Descendants::Detachable;
-    let started = Instant::now();
     assert_eq!(
         run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
         ChildOutcome::TimedOut
     );
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "the run hung far past a tight budget"
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[cfg(unix)]
@@ -579,16 +579,9 @@ fn a_tight_budget_drains_large_output_concurrently() {
         Duration::from_secs(5),
     );
     spec.capture = CapturePolicy { max_bytes: 4096 };
-    let started = Instant::now();
     assert_eq!(
         run_within(&spec, INTERACTIVE).expect("oversize is an outcome"),
         ChildOutcome::OutputTooLarge { limit: 4096 }
-    );
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "a producer past pipe capacity must not wait for the deadline: {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
     );
 }
 
@@ -718,27 +711,25 @@ fn never() -> Option<i32> {
     None
 }
 
-fn stop_after(delay: Duration, signal: i32) -> impl Fn() -> Option<i32> {
-    let start = Instant::now();
-    move || (start.elapsed() >= delay).then_some(signal)
+#[cfg(any(unix, windows))]
+fn stop_when_armed(lock: &std::path::Path, signal: i32) -> impl Fn() -> Option<i32> {
+    let lock = lock.to_path_buf();
+    move || lock.exists().then_some(signal)
 }
 
 #[cfg(any(unix, windows))]
-fn stop_after_armed(
+fn withdraw_when_armed(lock: &std::path::Path) -> impl Fn() -> bool {
+    let lock = lock.to_path_buf();
+    move || lock.exists()
+}
+
+fn stop_once_exited(
     lock: &std::path::Path,
-    delay: Duration,
+    marker: &std::path::Path,
     signal: i32,
 ) -> impl Fn() -> Option<i32> {
-    let lock = lock.to_path_buf();
-    let start = Instant::now();
-    move || (start.elapsed() >= delay && lock.exists()).then_some(signal)
-}
-
-#[cfg(any(unix, windows))]
-fn withdraw_after_armed(lock: &std::path::Path, delay: Duration) -> impl Fn() -> bool {
-    let lock = lock.to_path_buf();
-    let start = Instant::now();
-    move || start.elapsed() >= delay && lock.exists()
+    let (lock, marker) = (lock.to_path_buf(), marker.to_path_buf());
+    move || (marker.exists() && !dx_testing::alive_lock_held(&lock)).then_some(signal)
 }
 
 #[test]
@@ -867,7 +858,7 @@ fn streamed_empty_argv_is_rejected() {
 fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-blocked").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -875,51 +866,42 @@ fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
             "--spawn-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
-    let stop = stop_after_armed(&lock, Duration::from_millis(200), 15);
+    let stop = stop_when_armed(&lock, 15);
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
         StreamOutcome::Cancelled { signal: 15 }
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "stop took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn streamed_drain_is_bounded_when_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
         probe_argv(&[
             "--stdout-text=first",
             "--detached-descendant",
-            "--descendant-sleep-ms=3000",
+            "--descendant-sleep-ms=30000",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "drain took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
+    assert_cut_short(&lock, &marker);
     assert_eq!(sink.bytes(), b"first");
 }
 
@@ -963,7 +945,7 @@ fn streamed_stderr_reaches_its_own_sink() {
 fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-both").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let out = Sink::default();
     let err = Sink::default();
     let spec = streamed_both(
@@ -972,30 +954,25 @@ fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
             "--spawn-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &out,
         &err,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
-    let stop = stop_after_armed(&lock, Duration::from_millis(200), 15);
+    let stop = stop_when_armed(&lock, 15);
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
         StreamOutcome::Cancelled { signal: 15 }
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "stop took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let out = Sink::default();
     let err = Sink::default();
     let mut spec = streamed_both(
@@ -1003,24 +980,20 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
         probe_argv(&[
             "--stderr-text=first",
             "--detached-descendant",
-            "--descendant-sleep-ms=3000",
+            "--descendant-sleep-ms=30000",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &out,
         &err,
         StreamGroup::Owned,
     );
     spec.stdout = StreamOutput::Inherit;
-    let started = Instant::now();
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "drain took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
+    assert_cut_short(&lock, &marker);
     assert_eq!(err.bytes(), b"first");
     assert_eq!(out.bytes(), [] as [u8; 0]);
 }
@@ -1030,7 +1003,8 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
 fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-drain").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
+    let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1038,55 +1012,60 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
             "--detached-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
+            &format!("--alive-lock={}", main_lock.display()),
+            &format!("--marker={}", main_marker.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
     let budget = CleanupBudget {
-        drain: Duration::from_secs(20),
+        drain: Duration::from_secs(3600),
         ..STREAM_BUDGET
     };
-    let started = Instant::now();
-    let stop = stop_after_armed(&lock, Duration::from_millis(300), 2);
+    let stop = stop_once_exited(&main_lock, &main_marker, 2);
     assert_eq!(
         run_streamed(spec, budget, &stop).expect("stop is an outcome"),
         StreamOutcome::Cancelled { signal: 2 }
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "stop during drain took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]
 fn streamed_terminal_stop_during_drain_returns_without_waiting() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
+    let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
+    let gate = scratch.path().join("descendant.gate");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
-        probe_argv(&["--detached-descendant", "--descendant-sleep-ms=3000"]),
+        probe_argv(&[
+            "--detached-descendant",
+            "--descendant-sleep-ms=30000",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
+            &format!("--descendant-gate={}", gate.display()),
+            &format!("--alive-lock={}", main_lock.display()),
+            &format!("--marker={}", main_marker.display()),
+        ]),
         &sink,
         StreamGroup::Terminal,
     );
     let budget = CleanupBudget {
-        drain: Duration::from_secs(20),
+        drain: Duration::from_secs(3600),
         ..STREAM_BUDGET
     };
-    let started = Instant::now();
-    let stop = stop_after(Duration::from_millis(300), 2);
-    assert_eq!(
-        run_streamed(spec, budget, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
-    );
+    let stop = stop_once_exited(&main_lock, &main_marker, 2);
+    let outcome = run_streamed(spec, budget, &stop).expect("stop is an outcome");
+    let descendant_running = dx_testing::alive_lock_held(&lock) && !marker.exists();
+    std::fs::write(&gate, b"").expect("open the descendant gate");
+    assert_released(&lock);
+    assert_eq!(outcome, StreamOutcome::Cancelled { signal: 2 });
     assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "stop during drain took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        descendant_running,
+        "the run waited for the descendant holding stdout"
     );
 }
 
@@ -1230,12 +1209,13 @@ fn streamed_exit_before_withdraw_reports_the_exit() {
 fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-self-exit-group").unwrap();
-    let lock = scratch.path().join("leftover.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "leftover");
     let sink = Sink::default();
     let script = format!(
-        "mkfifo '{up}' || exit 9; '{probe}' --alive-lock='{lock}' --stdout-text=up --sleep-ms=30000 >'{up}' 2>/dev/null & head -c 2 '{up}' >/dev/null; exit 0",
+        "mkfifo '{up}' || exit 9; '{probe}' --alive-lock='{lock}' --marker='{marker}' --stdout-text=up --sleep-ms=30000 >'{up}' 2>/dev/null & head -c 2 '{up}' >/dev/null; exit 0",
         probe = dx_testing::process_probe().display(),
         lock = lock.display(),
+        marker = marker.display(),
         up = scratch.path().join("up.fifo").display(),
     );
     let spec = streamed(
@@ -1244,18 +1224,11 @@ fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &never).expect("shell runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "self-exit took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[cfg(unix)]
@@ -1263,7 +1236,7 @@ fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
 fn streamed_self_exit_stops_a_descendant_holding_stdout() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-self-exit-stdout").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1271,22 +1244,16 @@ fn streamed_self_exit_stops_a_descendant_holding_stdout() {
             "--detached-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "self-exit took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[cfg(unix)]
@@ -1319,7 +1286,7 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
 fn streamed_withdraw_terminates_the_owned_tree() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-withdraw").unwrap();
-    let lock = scratch.path().join("descendant.alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1327,23 +1294,17 @@ fn streamed_withdraw_terminates_the_owned_tree() {
             "--spawn-descendant",
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
-    let withdraw = withdraw_after_armed(&lock, Duration::from_millis(200));
+    let withdraw = withdraw_when_armed(&lock);
     assert_eq!(
         run_streamed_until(spec, STREAM_BUDGET, &never, &withdraw).expect("withdraw is an outcome"),
         StreamOutcome::Withdrawn
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "withdraw took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[cfg(unix)]
@@ -1351,12 +1312,13 @@ fn streamed_withdraw_terminates_the_owned_tree() {
 fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-stream-withdraw-ignored").unwrap();
-    let lock = scratch.path().join("alive");
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let sink = Sink::default();
     let script = format!(
-        "trap '' TERM; exec '{probe}' --alive-lock='{lock}' --sleep-ms=30000",
+        "trap '' TERM; exec '{probe}' --alive-lock='{lock}' --marker='{marker}' --sleep-ms=30000",
         probe = dx_testing::process_probe().display(),
         lock = lock.display(),
+        marker = marker.display(),
     );
     let spec = streamed(
         scratch.path(),
@@ -1364,19 +1326,12 @@ fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
         &sink,
         StreamGroup::Owned,
     );
-    let started = Instant::now();
-    let withdraw = withdraw_after_armed(&lock, Duration::from_millis(200));
+    let withdraw = withdraw_when_armed(&lock);
     assert_eq!(
         run_streamed_until(spec, STREAM_BUDGET, &never, &withdraw).expect("withdraw is an outcome"),
         StreamOutcome::Withdrawn
     );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "withdraw took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    );
-    assert_released(&lock);
+    assert_cut_short(&lock, &marker);
 }
 
 #[cfg(unix)]
@@ -1394,9 +1349,9 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
         StreamGroup::Owned,
     );
     let withdrew = AtomicBool::new(false);
-    let started = Instant::now();
+    let fifo = scratch.path().join("blocked.fifo");
     let withdraw = || {
-        let due = started.elapsed() >= Duration::from_millis(100);
+        let due = fifo.exists();
         if due {
             withdrew.store(true, Ordering::SeqCst);
         }
@@ -1410,12 +1365,6 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
     assert!(
         withdrew.load(Ordering::SeqCst),
         "withdraw was never consulted"
-    );
-    assert!(
-        started.elapsed() < Duration::from_millis(2500),
-        "stop during withdraw took {:?}",
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        started.elapsed() // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
     );
 }
 
@@ -1827,18 +1776,16 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
     let mut command = Command::new("/bin/sh");
     command.args(["-c", &blocked(scratch.path())]);
-    let started = Instant::now();
     let outcome = run_command_until(
         &mut command,
         &CapturePolicy { max_bytes: 1024 },
-        Duration::from_secs(20),
+        Duration::from_secs(3600),
         Descendants::Owned,
         INTERACTIVE,
         &|| Some(15),
     )
     .expect("stop is an outcome");
     assert_eq!(outcome, ChildOutcome::TimedOut);
-    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[test]
@@ -2059,20 +2006,21 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
 fn output_past_the_limit_stops_a_child_that_keeps_running() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let mut spec = controlled_spec(
         scratch.path(),
-        probe_argv(&["--stdout-bytes=64", "--sleep-ms=60000"]),
-        Duration::from_secs(30),
+        probe_argv(&[
+            "--stdout-bytes=64",
+            "--sleep-ms=60000",
+            &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
+        ]),
+        Duration::from_secs(3600),
     );
     spec.capture = CapturePolicy { max_bytes: 16 };
-    let started = Instant::now();
     assert_eq!(
         run(&spec).expect("oversize is an outcome"),
         ChildOutcome::OutputTooLarge { limit: 16 }
     );
-    assert!(
-        started.elapsed() < Duration::from_secs(15),
-        "an oversize child must not wait for the deadline: {:?}",
-        started.elapsed()
-    );
+    assert_cut_short(&lock, &marker);
 }

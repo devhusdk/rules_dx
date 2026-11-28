@@ -2694,6 +2694,10 @@ use_repo(
     "python_interpreters",
 )
 
+# rules_py picks wheels for rules_python's default version, so this repo's default must match its 3.12 interpreter.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
+python.toolchain(python_version = "3.12")
+
 dx_python = use_extension("//python:extensions.bzl", "python")
 use_repo(dx_python, "dx_python_toolchains")
 

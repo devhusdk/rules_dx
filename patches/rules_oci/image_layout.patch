@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazel-contrib/rules_oci#921, bazel-contrib/rules_oci#922
 --- a/oci/private/image.sh
 +++ b/oci/private/image.sh
 @@ -44,7 +44,7 @@

@@ -26,7 +26,7 @@ real_julia_docs_aspect = aspect(
     attrs = {
         "_julia_driver": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/julia:doc_dump"),
+            default = Label("//tools/docs/julia:doc_dump_tool"),
             executable = True,
         ),
         "_julia_extract": attr.label(

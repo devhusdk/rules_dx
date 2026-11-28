@@ -147,7 +147,7 @@ nvcc_syntax_unit_tests(
 )
 
 header_language_analysis_tests(
-    name = "header_language_skips_external_test",
+    name = "header_language",
     size = "small",
 )
 

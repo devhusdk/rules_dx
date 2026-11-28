@@ -1,7 +1,7 @@
 Upstream: bazel-contrib/rules_python#4528
 --- a/python/private/python_repository.bzl
 +++ b/python/private/python_repository.bzl
-@@ -215,12 +215,13 @@
+@@ -224,12 +224,13 @@
          # it appears in the Bazel workspace as its LC_ID_DYLIB using
          # the `install_name_tool` bundled with macOS.
          dylib = "libpython{}.dylib".format(python_short_version)

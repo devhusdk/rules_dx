@@ -822,7 +822,6 @@ filegroup(
         "//patches/julia:module_srcs",
         "//patches/kcov:module_srcs",
         "//patches/libfuzzer_dotnet:module_srcs",
-        "//patches/protoc-gen-validate:module_srcs",
         "//patches/ring:module_srcs",
         "//patches/rules_android:module_srcs",
         "//patches/rules_apple:module_srcs",

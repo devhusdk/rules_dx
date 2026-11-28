@@ -14,10 +14,10 @@ mod main_tests;
     name = "coverage_summary",
     about = "Render the coverage summary comment of one CI cell",
     long_about = "coverage_summary reads the coverage step outputs under --runner-temp \
-(dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.rc, dx_changed_lines.txt \
-and dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
-appends it to --step-summary. An empty --min-changed-line-coverage reports the changed-line gate \
-as not configured.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
+(dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.txt and \
+dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
+appends it to --step-summary. The minimums come from dx.toml [coverage]; dx_coverage.rc \
+already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
 )]
 struct Cli {
     /// Directory holding the coverage step outputs.
@@ -32,9 +32,6 @@ struct Cli {
     /// Invocation id that tells two calls of the workflow apart.
     #[arg(long, default_value = "")]
     invocation_id: String,
-    /// Changed-line coverage minimum; empty when not configured.
-    #[arg(long, default_value = "")]
-    min_changed_line_coverage: String,
     /// Analyzed revision.
     #[arg(long)]
     sha: String,
@@ -73,8 +70,6 @@ fn inputs(cli: &Cli) -> Inputs {
         },
         dx_rc: optional(&temp.join("dx_coverage.rc")),
         events: optional(&reports.join("coverage/coverage.ndjson")).unwrap_or_default(),
-        changed_lines_configured: !cli.min_changed_line_coverage.is_empty(),
-        changed_rc: optional(&temp.join("dx_changed_lines.rc")),
         changed_lines: optional(&temp.join("dx_changed_lines.txt")).unwrap_or_default(),
         profiles: PROFILE_IDS
             .iter()

@@ -8,18 +8,8 @@ on:
         required: false
         default: ""
         type: string
-      min_coverage:
-        description: "Required line-coverage percent for the coverage check (e.g. 80), a whole number from 0 to 100. Empty collects without enforcing a threshold."
-        required: false
-        default: ""
-        type: string
-      min_changed_line_coverage:
-        description: "Required percent of executable lines a pull request adds that tests cover, a whole number from 0 to 100. Empty skips the changed-line check."
-        required: false
-        default: ""
-        type: string
       affected_on_pr:
-        description: "On pull_request events, run check, build and (when no coverage threshold is set) coverage with --affected; check then runs the affected tests, so the separate test check is skipped. Push and merge_group events keep //... ."
+        description: "On pull_request events, run check --coverage and build with --affected; check then runs the affected tests under coverage and applies the dx.toml [coverage] minimums, so the separate test and coverage steps are skipped. Push and merge_group events keep //... ."
         required: false
         default: true
         type: boolean
@@ -107,8 +97,6 @@ jobs:
     outputs:
       check_lines: ${{ steps.validate.outputs.check_lines }}
       checks_timeout: ${{ steps.validate.outputs.checks_timeout }}
-      min_changed_line_coverage: ${{ steps.validate.outputs.min_changed_line_coverage }}
-      min_coverage: ${{ steps.validate.outputs.min_coverage }}
       platforms: ${{ steps.validate.outputs.platforms }}
       runners: ${{ steps.validate.outputs.runners }}
       snapshot_artifact: ${{ steps.validate.outputs.snapshot_artifact }}
@@ -143,8 +131,6 @@ jobs:
         id: validate
         env:
           DX_PLATFORMS: ${{ inputs.platforms }}
-          DX_MIN_COVERAGE: ${{ inputs.min_coverage }}
-          DX_MIN_CHANGED_LINE_COVERAGE: ${{ inputs.min_changed_line_coverage }}
           DX_INVOCATION_ID: ${{ inputs.invocation_id }}
           DX_FUZZ_TIME: ${{ inputs.fuzz_time }}
           DX_BENCH_MAX_REGRESSION: ${{ inputs.bench_max_regression }}
@@ -175,34 +161,37 @@ jobs:
       - name: Check out files in parallel
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FETCH_DEPTH: ${{ needs.validate.outputs.min_changed_line_coverage != '' && '0' || (env.DX_AFFECTED == 'true' || env.DX_BUF_BREAKING == 'true') && '2' || '1' }}
+          FETCH_DEPTH: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+          DX_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$auth"
-          depth=--depth="$FETCH_DEPTH"
-          [ "$FETCH_DEPTH" = 0 ] && depth=
           git init "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          # shellcheck disable=SC2086
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch $depth --no-tags origin "$GITHUB_SHA"
+          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth="$FETCH_DEPTH" --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - name: Pin the pull request base for --affected
-        if: ${{ env.DX_AFFECTED == 'true' || env.DX_BUF_BREAKING == 'true' || (github.event_name == 'pull_request' && needs.validate.outputs.min_changed_line_coverage != '') }}
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git -C "$GITHUB_WORKSPACE" rev-parse --verify -q 'HEAD^2' >/dev/null; then
+            git -C "$GITHUB_WORKSPACE" -c http.extraheader="AUTHORIZATION: basic $auth" fetch --unshallow --no-tags origin "$GITHUB_SHA" "$DX_PR_BASE"
+          fi
+      - name: Pin the base for --affected and the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           DX_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          base='HEAD^1'
-          if ! git rev-parse --verify -q 'HEAD^2' >/dev/null; then
-            if [ "$DX_AFFECTED" = "true" ]; then
-              echo "::warning::checkout is not a merge commit; falling back to //..."
-              echo "DX_AFFECTED=false" >> "$GITHUB_ENV"
-              exit 0
+          branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
+          base=HEAD
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base='HEAD^1'
+            if ! git rev-parse --verify -q 'HEAD^2' >/dev/null; then
+              if [ "$DX_AFFECTED" = "true" ]; then
+                echo "::warning::checkout is not a merge commit; falling back to //..."
+                echo "DX_AFFECTED=false" >> "$GITHUB_ENV"
+              fi
+              base="$DX_PR_BASE"
             fi
-            base="$DX_PR_BASE"
           fi
-          git update-ref "refs/remotes/origin/$GITHUB_BASE_REF" "$base"
-          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$GITHUB_BASE_REF"
+          git update-ref "refs/remotes/origin/$branch" "$base"
+          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$branch"
           echo '/bazel-*' >> "$(git rev-parse --git-path info/exclude)"
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
@@ -275,6 +264,14 @@ jobs:
             for token in "${tokens[@]}"; do
               args+=(--report "${token%%=*}=$reports/${token#*=}")
             done
+            coverage=false
+            if [ "$id" = check ] && [ "$scope" = --affected ]; then
+              coverage=true
+              covreports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
+              mkdir -p "$covreports"
+              args+=(--coverage --report "lcov=$covreports/coverage.lcov")
+              ran+=" --coverage"
+            fi
             args+=("$scope")
             ran+=" $scope"
             if [ "$passthrough" = "true" ]; then
@@ -287,6 +284,14 @@ jobs:
             echo "::endgroup::"
             if [ "$scope" = --affected ] && grep -qx 'no affected targets' "$log"; then
               ran+=" (nothing affected)"
+            fi
+            if [ "$coverage" = true ]; then
+              phases="$(grep '^dx: phases: ' "$log" | tail -n 1 || true)"
+              case "$rc:$phases" in
+                0:* | *"coverage clean"*) echo 0 > "${RUNNER_TEMP:-/tmp}"/dx_coverage.rc ;;
+                *"coverage failed"* | *"coverage findings"*) echo "$rc" > "${RUNNER_TEMP:-/tmp}"/dx_coverage.rc ;;
+              esac
+              grep -E '^dx: (changed-line coverage|changed_line_uncovered: |changed sources absent)|\(changed_line_[a-z_]+\)$' "$log" | sed 's/^dx: //' > "${RUNNER_TEMP:-/tmp}"/dx_changed_lines.txt || true
             fi
             case "$id" in
               test|build)
@@ -385,36 +390,15 @@ jobs:
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" @rules_dx//dx/launch:dx -- run @rules_dx//dx/launch:dx -- --version
-      - name: Run coverage with optional threshold
-        if: ${{ always() }}
-        env:
-          DX_MIN_COVERAGE: ${{ needs.validate.outputs.min_coverage }}
-          DX_MIN_CHANGED_LINE_COVERAGE: ${{ needs.validate.outputs.min_changed_line_coverage }}
-          DX_EVENT: ${{ github.event_name }}
+      - name: Run coverage with the dx.toml minimums
+        if: ${{ always() && env.DX_AFFECTED != 'true' }}
         run: |
           set +e
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          scope=//...
-          if [ "$DX_AFFECTED" = true ] && [ -z "$DX_MIN_COVERAGE" ] && [ -z "$DX_MIN_CHANGED_LINE_COVERAGE" ]; then
-            scope=--affected
-          fi
           reports="${RUNNER_TEMP:-/tmp}/dx-reports/coverage"
           mkdir -p "$reports"
-          extra=(--report "failures=$reports/failures.json" --report "results=$reports/results.json")
-          # Bash array keeps an empty threshold at zero words.
-          if [ -n "$DX_MIN_COVERAGE" ]; then
-            extra+=(--min-coverage "$DX_MIN_COVERAGE")
-          fi
-          if [ -n "$DX_MIN_CHANGED_LINE_COVERAGE" ]; then
-            if [ "$DX_EVENT" = "pull_request" ]; then
-              extra+=(--min-changed-line-coverage "$DX_MIN_CHANGED_LINE_COVERAGE")
-            else
-              echo "dx-ci: changed-line coverage needs a pull_request event, so it did not run on $DX_EVENT." | tee -a "$GITHUB_STEP_SUMMARY"
-              echo skipped > "${RUNNER_TEMP}/dx_changed_lines.rc"
-            fi
-          fi
-          bazel run "$@" @rules_dx//dx/launch:dx -- coverage --output=json "${extra[@]}" "$scope" -- "$@" > "$reports/coverage.ndjson"
+          bazel run "$@" @rules_dx//dx/launch:dx -- coverage --output=json --report "failures=$reports/failures.json" --report "results=$reports/results.json" //... -- "$@" > "$reports/coverage.ndjson"
           rc=$?
           echo "$rc" > "${RUNNER_TEMP:-/tmp}"/dx_coverage.rc
           exit "$rc"
@@ -432,20 +416,16 @@ jobs:
           path: ${{ runner.temp }}/dx-reports/coverage
           if-no-files-found: warn
           retention-days: 3
-      - name: Check changed-line coverage
-        if: ${{ always() && needs.validate.outputs.min_changed_line_coverage != '' && github.event_name == 'pull_request' }}
+      - name: Summarize changed-line coverage
+        if: ${{ always() }}
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           events="${RUNNER_TEMP}/dx-reports/coverage/coverage.ndjson"
-          result="$(jq -rR 'fromjson? | select(.event=="changed_line_coverage") | .result' "$events" 2>/dev/null | head -n 1 || true)"
-          jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.result): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
-          case "$result" in
-            pass | not-applicable) rc=0 ;;
-            "") rc="not run" ;;
-            *) rc=1 ;;
-          esac
-          echo "$rc" > "${RUNNER_TEMP}/dx_changed_lines.rc"
+          if [ -s "$events" ]; then
+            jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.result): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
+          fi
+          [ -s "${RUNNER_TEMP}/dx_changed_lines.txt" ] || exit 0
           {
             echo "## Changed-line coverage - ${PLATFORM}"
             echo '```text'
@@ -455,7 +435,6 @@ jobs:
       - name: Render first-party coverage summary (per-cell, no union)
         if: ${{ always() }}
         env:
-          DX_MIN_CHANGED_LINE_COVERAGE: ${{ needs.validate.outputs.min_changed_line_coverage }}
           DX_INVOCATION_ID: ${{ inputs.invocation_id }}
           PLATFORM: ${{ matrix.platform }}
         run: |
@@ -465,7 +444,6 @@ jobs:
             --step-summary "$GITHUB_STEP_SUMMARY" \
             --platform "$PLATFORM" \
             --invocation-id "$DX_INVOCATION_ID" \
-            --min-changed-line-coverage "$DX_MIN_CHANGED_LINE_COVERAGE" \
             --sha "$GITHUB_SHA" \
             --server-url "$GITHUB_SERVER_URL" \
             --repository "$GITHUB_REPOSITORY" \

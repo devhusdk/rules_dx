@@ -22,8 +22,6 @@ pub struct Inputs {
     pub run: Run,
     pub dx_rc: Option<String>,
     pub events: String,
-    pub changed_lines_configured: bool,
-    pub changed_rc: Option<String>,
     pub changed_lines: String,
     pub profiles: Vec<(String, String)>,
 }
@@ -151,10 +149,6 @@ fn profile_lines(profiles: &[(String, String)]) -> Vec<String> {
     lines
 }
 
-fn is_exit_code(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
-}
-
 fn fenced(body: &mut String, lines: &[String]) {
     if lines.is_empty() {
         return;
@@ -176,21 +170,17 @@ pub fn render(inputs: &Inputs) -> String {
         .map_or("unknown", str::trim_end)
         .to_owned();
     let events = events(&inputs.events);
-    let changed_rc = if inputs.changed_lines_configured {
-        inputs
-            .changed_rc
-            .as_deref()
-            .map_or("not run", str::trim_end)
-            .to_owned()
-    } else {
-        "not configured".to_owned()
-    };
+    // The coverage exit already fails on a missed changed-line minimum, so the changed-line
+    // line only explains the result; it never changes the status.
     let changed_line = inputs
         .changed_lines
         .lines()
-        .find(|line| !line.trim().is_empty());
-    let failed = dx_rc != "0" || (is_exit_code(&changed_rc) && changed_rc != "0");
-    let status = if failed { "FAIL" } else { "PASS" };
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or(
+            "not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)",
+        );
+    let status = if dx_rc == "0" { "PASS" } else { "FAIL" };
     let run = &inputs.run;
     let mut body = String::new();
     body.push_str(&marker(&cell));
@@ -209,11 +199,10 @@ pub fn render(inputs: &Inputs) -> String {
     body.push_str(&format!(
         "Gate exit: {dx_rc} (comment never changes this outcome).\n\n"
     ));
-    body.push_str(&format!("Changed-line gate exit: {changed_rc}\n\n"));
-    if let Some(line) = changed_line {
-        body.push_str(line);
-        body.push_str("\n\n");
-    }
+    body.push_str(&format!(
+        "Changed-line gate: {}\n\n",
+        one_line(changed_line)
+    ));
     body.push_str(&format!(
         "LCOV: Bazel-owned combined report for this cell (see workflow run {}).\n\n",
         run.run_id

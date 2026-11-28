@@ -12,8 +12,6 @@ fn inputs(invocation_id: &str) -> Inputs {
         },
         dx_rc: Some("0\n".to_owned()),
         events: String::new(),
-        changed_lines_configured: false,
-        changed_rc: None,
         changed_lines: String::new(),
         profiles: Vec::new(),
     }
@@ -59,7 +57,7 @@ fn a_clean_run_renders_the_fixed_body() {
 ## Coverage summary — coverage linux_x86_64 — PASS\n\n\
 Analyzed revision: `abc123` | Run: https://github.example/devhusdk/rules_dx/actions/runs/1 | Cell: `coverage linux_x86_64`.\n\n\
 Gate exit: 0 (comment never changes this outcome).\n\n\
-Changed-line gate exit: not configured\n\n\
+Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)\n\n\
 LCOV: Bazel-owned combined report for this cell (see workflow run 1).\n\n\
 Scope: per-cell exact counts only; no cross-cell union, no averaged percentages, no rounding up. Codecov stays opt-in only, never required.\n\n\
 Findings outside the diff stay in counts only; no invented review locations.\n"
@@ -146,34 +144,26 @@ fn profiles_with_cached_actions_render_one_line_each() {
 }
 
 #[test]
-fn a_failed_changed_line_gate_fails_the_cell() {
+fn the_changed_line_result_explains_the_coverage_exit() {
     let mut cell = inputs("");
-    cell.changed_lines_configured = true;
-    cell.changed_rc = Some("1\n".to_owned());
+    cell.dx_rc = Some("1\n".to_owned());
     cell.changed_lines =
         "\n  \nchanged-line coverage fail: 1/2 lines\nchanged_line_uncovered: a:1\n".to_owned();
     let body = render(&cell);
     assert!(body.contains("— FAIL\n"), "{body}");
     assert!(
-        body.contains("Changed-line gate exit: 1\n\nchanged-line coverage fail: 1/2 lines\n\n"),
+        body.contains("Changed-line gate: changed-line coverage fail: 1/2 lines\n\n"),
         "{body}"
     );
     assert!(!body.contains("changed_line_uncovered"), "{body}");
 }
 
 #[test]
-fn a_skipped_or_missing_changed_line_gate_does_not_fail_the_cell() {
-    for (rc, shown) in [(Some("skipped"), "skipped"), (None, "not run")] {
-        let mut cell = inputs("");
-        cell.changed_lines_configured = true;
-        cell.changed_rc = rc.map(str::to_owned);
-        let body = render(&cell);
-        assert!(body.contains("— PASS\n"), "{body}");
-        assert!(
-            body.contains(&format!("Changed-line gate exit: {shown}\n")),
-            "{body}"
-        );
-    }
+fn a_changed_line_line_never_changes_a_passing_exit() {
+    let mut cell = inputs("");
+    cell.changed_lines = "changed-line coverage fail: 1/2 lines\n".to_owned();
+    let body = render(&cell);
+    assert!(body.contains("— PASS\n"), "{body}");
 }
 
 #[test]

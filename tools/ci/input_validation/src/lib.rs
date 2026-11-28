@@ -6,8 +6,6 @@ use std::collections::BTreeMap;
 
 pub const PLATFORMS_ENV: &str = "DX_PLATFORMS";
 pub const DEPLOYABLES_ENV: &str = "DX_DEPLOYABLES";
-pub const MIN_COVERAGE_ENV: &str = "DX_MIN_COVERAGE";
-pub const MIN_CHANGED_ENV: &str = "DX_MIN_CHANGED_LINE_COVERAGE";
 pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
 pub const FUZZ_TIME_ENV: &str = "DX_FUZZ_TIME";
 pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
@@ -475,16 +473,6 @@ fn or_none(text: &str) -> &str {
 
 pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> {
     let platforms = validate_platforms(&get(PLATFORMS_ENV));
-    let coverage = validate_percent(
-        &get(MIN_COVERAGE_ENV),
-        MIN_COVERAGE_ENV,
-        "collect without a threshold",
-    );
-    let changed = validate_percent(
-        &get(MIN_CHANGED_ENV),
-        MIN_CHANGED_ENV,
-        "skip the changed-line check",
-    );
     let invocation = validate_invocation(&get(INVOCATION_ENV));
     let fuzz_time = validate_fuzz_time(&get(FUZZ_TIME_ENV));
     let bench = validate_percent(
@@ -492,18 +480,11 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         BENCH_MAX_REGRESSION_ENV,
         "use 20",
     );
-    let (Ok(platforms), Ok(coverage), Ok(changed), Ok(invocation), Ok(()), Ok(_)) = (
-        &platforms,
-        &coverage,
-        &changed,
-        &invocation,
-        &fuzz_time,
-        &bench,
-    ) else {
+    let (Ok(platforms), Ok(invocation), Ok(()), Ok(bench_max)) =
+        (&platforms, &invocation, &fuzz_time, &bench)
+    else {
         let errors = [
             platforms.err(),
-            coverage.err(),
-            changed.err(),
             invocation.err(),
             fuzz_time.err(),
             bench.err(),
@@ -547,8 +528,6 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         "checks_timeout".to_string(),
         timeout.min(MAX_TIMEOUT).to_string(),
     );
-    outputs.insert("min_coverage".to_string(), coverage.clone());
-    outputs.insert("min_changed_line_coverage".to_string(), changed.clone());
     outputs.insert("artifact_suffix".to_string(), suffix.clone());
     outputs.insert(
         "snapshot_artifact".to_string(),
@@ -558,9 +537,8 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
     let summary = vec![
         format!("{PLATFORMS_ENV} {platforms}"),
         format!("checks {}", ids.join(",")),
-        format!("{MIN_COVERAGE_ENV} {}", or_none(coverage)),
-        format!("{MIN_CHANGED_ENV} {}", or_none(changed)),
         format!("{INVOCATION_ENV} {}", or_none(invocation)),
+        format!("{BENCH_MAX_REGRESSION_ENV} {}", or_none(bench_max)),
     ];
     Ok(Validated { outputs, summary })
 }

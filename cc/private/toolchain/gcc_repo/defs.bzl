@@ -308,7 +308,7 @@ _TOOLCHAIN_DECLARATION_ATTRS = {
     ),
     "extra_target_settings": attr.label_list(
         doc = "Additional config_settings appended to target_settings of the toolchain, on top of" +
-              " the GCC version selection and the target_settings attribute." +
+              " the target_settings attribute." +
               " Unlike target_settings, {target_arch} is not rendered.",
         mandatory = False,
     ),
@@ -322,7 +322,7 @@ _TOOLCHAIN_DECLARATION_ATTRS = {
     ),
     "target_settings": attr.string_list(
         default = [],
-        doc = "Additional config_settings passed to target_settings of the toolchain, on top of the GCC version selection. {target_arch} is rendered to the target_arch attribute value.",
+        doc = "config_settings passed to target_settings of the toolchain. {target_arch} is rendered to the target_arch attribute value.",
         mandatory = False,
     ),
 }
@@ -335,32 +335,13 @@ gcc_toolchain = repository_rule(
 def _sanitize_version(gcc_version):
     return gcc_version.replace(".", "_")
 
-_HUB_UNSET_SETTING_TEMPLATE = '''config_setting(
-    name = "_gcc_version_unset",
-    flag_values = {{"{gcc_version_flag}": ""}},
-)'''
-
-_HUB_VERSION_SETTING_TEMPLATE = '''config_setting(
-    name = "_gcc_version_{suffix}",
-    flag_values = {{"{gcc_version_flag}": "{gcc_version}"}},
-)'''
-
-_HUB_DEFAULT_SETTING_TEMPLATE = '''selects.config_setting_group(
-    name = "_gcc_version_default",
-    match_any = [
-        ":_gcc_version_unset",
-        ":_gcc_version_{suffix}",
-    ],
-)'''
-
 _HUB_ALIAS_TEMPLATE = '''alias(
     name = "{target}",
-    actual = select({actual}),
+    actual = "{actual}",
 )'''
 
 def _gcc_toolchains_hub_impl(rctx):
     target_arch = rctx.attr.target_arch
-    gcc_version_flag = str(rctx.attr._gcc_version_flag)
 
     target_compatible_with = [
         v.format(target_arch = target_arch)
@@ -368,49 +349,21 @@ def _gcc_toolchains_hub_impl(rctx):
     ]
     target_compatible_with.extend([str(c) for c in rctx.attr.extra_target_compatible_with])
 
-    extra_target_settings = [
+    target_settings = [
         v.format(target_arch = target_arch)
         for v in rctx.attr.target_settings
     ]
-    extra_target_settings.extend([str(c) for c in rctx.attr.extra_target_settings])
+    target_settings.extend([str(c) for c in rctx.attr.extra_target_settings])
 
-    toolchain_repos = rctx.attr.toolchain_repos
-    default_gcc_version = rctx.attr.default_gcc_version
-    if default_gcc_version not in toolchain_repos:
-        fail("The default GCC version {} has no toolchain for {}.".format(default_gcc_version, target_arch))
-
+    toolchain_repo = rctx.attr.toolchain_repo
     content = [_HUB_BUILD_FILE_HEADER]
-
-    content.append(_HUB_UNSET_SETTING_TEMPLATE.format(gcc_version_flag = gcc_version_flag))
-
-    for gcc_version in sorted(toolchain_repos.keys()):
-        content.append(_HUB_VERSION_SETTING_TEMPLATE.format(
-            suffix = _sanitize_version(gcc_version),
-            gcc_version = gcc_version,
-            gcc_version_flag = gcc_version_flag,
-        ))
-
-    content.append(_HUB_DEFAULT_SETTING_TEMPLATE.format(suffix = _sanitize_version(default_gcc_version)))
-
-    for gcc_version in sorted(toolchain_repos.keys()):
-        is_default = gcc_version == default_gcc_version
-        suffix = "" if is_default else "_" + _sanitize_version(gcc_version)
-        setting = ":_gcc_version_default" if is_default else ":_gcc_version_" + _sanitize_version(gcc_version)
-        content.append(_HUB_TOOLCHAIN_TEMPLATE.format(
-            suffix = suffix,
-            target_compatible_with = target_compatible_with,
-            target_settings = [setting] + extra_target_settings,
-            toolchain_repo = toolchain_repos[gcc_version],
-        ))
-
+    content.append(_HUB_TOOLCHAIN_TEMPLATE.format(
+        target_compatible_with = target_compatible_with,
+        target_settings = target_settings,
+        toolchain_repo = toolchain_repo,
+    ))
     for target in _HUB_ALIASED_TARGETS:
-        actual = {
-            ":_gcc_version_" + _sanitize_version(gcc_version): "@{}//:{}".format(toolchain_repo, target)
-            for gcc_version, toolchain_repo in toolchain_repos.items()
-            if gcc_version != default_gcc_version
-        }
-        actual["//conditions:default"] = "@{}//:{}".format(toolchain_repos[default_gcc_version], target)
-        content.append(_HUB_ALIAS_TEMPLATE.format(target = target, actual = actual))
+        content.append(_HUB_ALIAS_TEMPLATE.format(target = target, actual = "@{}//:{}".format(toolchain_repo, target)))
 
     rctx.file("BUILD.bazel", "\n\n".join(content) + "\n")
     return rctx.repo_metadata(reproducible = True)
@@ -420,20 +373,13 @@ _gcc_toolchains_hub = repository_rule(
     attrs = dicts.add(
         _TOOLCHAIN_DECLARATION_ATTRS,
         {
-            "default_gcc_version": attr.string(
-                doc = "The GCC version used when the gcc_version flag is not set.",
-                mandatory = True,
-            ),
             "target_arch": attr.string(
                 doc = "The target architecture the toolchains produce. E.g. x86_64.",
                 mandatory = True,
             ),
-            "toolchain_repos": attr.string_dict(
-                doc = "Maps each available GCC version to the repository holding its cc_toolchain.",
+            "toolchain_repo": attr.string(
+                doc = "The repository holding the cc_toolchain.",
                 mandatory = True,
-            ),
-            "_gcc_version_flag": attr.label(
-                default = Label("@gcc_toolchain//toolchain:gcc_version"),
             ),
         },
     ),
@@ -452,14 +398,14 @@ def gcc_declare_toolchain(
         name,
         target_arch,
         **kwargs):
-    """Declares a `gcc_toolchain` for every available GCC version."""
+    """Declares a `gcc_toolchain` for `gcc_version` and a hub repository `name` that aliases it."""
     binary_prefix = kwargs.pop("binary_prefix", None)
     if binary_prefix == None:
         if target_arch not in _TRIPLE_BINARY_PREFIXES:
             fail("Unsupported target architecture: {}".format(target_arch))
         binary_prefix = _AUTO_BINARY_PREFIX
 
-    default_gcc_version = kwargs.pop("gcc_version")
+    gcc_version = kwargs.pop("gcc_version")
     gcc_versions = kwargs.pop("gcc_versions")
     extra_target_compatible_with = kwargs.pop("extra_target_compatible_with", [])
     target_compatible_with = kwargs.pop("target_compatible_with", None)
@@ -476,25 +422,22 @@ def gcc_declare_toolchain(
     extra_known_features = kwargs.pop("extra_known_features", [])
     includes = kwargs.pop("includes", [])
 
-    toolchain_repos = {}
-    for gcc_version in json.decode(gcc_versions):
-        toolchain_repo = "{}_{}".format(name, _sanitize_version(gcc_version))
-        toolchain_repos[gcc_version] = toolchain_repo
-        gcc_toolchain(
-            name = toolchain_repo,
-            binary_prefix = binary_prefix,
-            extra_cflags = extra_cflags,
-            extra_cxxflags = extra_cxxflags,
-            extra_ldflags = extra_ldflags,
-            extra_asmflags = extra_asmflags,
-            extra_enabled_features = extra_enabled_features,
-            extra_known_features = extra_known_features,
-            includes = includes,
-            gcc_version = gcc_version,
-            gcc_versions = gcc_versions,
-            target_arch = target_arch,
-            **kwargs
-        )
+    toolchain_repo = "{}_{}".format(name, _sanitize_version(gcc_version))
+    gcc_toolchain(
+        name = toolchain_repo,
+        binary_prefix = binary_prefix,
+        extra_cflags = extra_cflags,
+        extra_cxxflags = extra_cxxflags,
+        extra_ldflags = extra_ldflags,
+        extra_asmflags = extra_asmflags,
+        extra_enabled_features = extra_enabled_features,
+        extra_known_features = extra_known_features,
+        includes = includes,
+        gcc_version = gcc_version,
+        gcc_versions = gcc_versions,
+        target_arch = target_arch,
+        **kwargs
+    )
 
     hub_kwargs = {}
 
@@ -506,12 +449,11 @@ def gcc_declare_toolchain(
 
     _gcc_toolchains_hub(
         name = name,
-        default_gcc_version = default_gcc_version,
         extra_target_compatible_with = extra_target_compatible_with,
         extra_target_settings = extra_target_settings,
         target_arch = target_arch,
         target_settings = target_settings,
-        toolchain_repos = toolchain_repos,
+        toolchain_repo = toolchain_repo,
         **hub_kwargs
     )
 
@@ -556,14 +498,11 @@ _HUB_ALIASED_TARGETS = [
     "strip_files",
 ]
 
-_HUB_BUILD_FILE_HEADER = '''\
-load("@bazel_skylib//lib:selects.bzl", "selects")
-
-package(default_visibility = ["//visibility:public"])'''
+_HUB_BUILD_FILE_HEADER = '''package(default_visibility = ["//visibility:public"])'''
 
 _HUB_TOOLCHAIN_TEMPLATE = '''\
 toolchain(
-    name = "cc_toolchain{suffix}",
+    name = "cc_toolchain",
     exec_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",

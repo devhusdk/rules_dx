@@ -5,7 +5,7 @@
 
 #include "cc/tests/fixtures/c_app/store/store.h"
 
-#define PATH_MAX_LEN 4096
+enum { PATH_MAX_LEN = 4096 };
 
 static int is_file(const char *path) {
   FILE *file = fopen(path, "rb");
@@ -80,9 +80,27 @@ static const char *user_path(const char *path, char *buf) {
   return buf;
 }
 
-static int usage(FILE *err) {
-  fprintf(err, "usage: stock [--file FILE] (list | total | get NAME)\n");
-  return 2;
+static int put(FILE *stream, const char *text) {
+  return fputs(text, stream) != EOF;
+}
+
+static int put_number(FILE *stream, const char *prefix,
+                      unsigned long long value) {
+  char digits[24];
+  size_t pos = sizeof(digits) - 1;
+  digits[pos] = '\0';
+  for (unsigned long long rest = value; pos == sizeof(digits) - 1 || rest != 0;
+       rest /= 10) {
+    digits[--pos] = (char)('0' + rest % 10);
+  }
+  return put(stream, prefix) && put(stream, digits + pos);
+}
+
+static int put_item(FILE *out, const store_item *item) {
+  return put(out, item->name) &&
+         put_number(out, " ", (unsigned long long)item->qty) &&
+         put_number(out, " @ ", (unsigned long long)item->price_cents) &&
+         put(out, "\n");
 }
 
 int cli_run(int argc, char **argv, FILE *out, FILE *err) {
@@ -101,29 +119,34 @@ int cli_run(int argc, char **argv, FILE *out, FILE *err) {
   store_t store;
   char message[64] = "";
   if (store_load(path, &store, message, sizeof(message)) != 0) {
-    fprintf(err, "stock: %s\n", message);
-    return 3;
+    return put(err, "stock: ") && put(err, message) && put(err, "\n") ? 3 : 1;
   }
   int code = 0;
+  int written = 1;
   if (strcmp(command, "list") == 0) {
-    for (size_t k = 0; k < store.count; k++) {
-      fprintf(out, "%s %lld @ %lld\n", store.items[k].name,
-              (long long)store.items[k].qty,
-              (long long)store.items[k].price_cents);
+    for (size_t k = 0; written && k < store.count; k++) {
+      written = put_item(out, &store.items[k]);
     }
   } else if (strcmp(command, "total") == 0) {
-    fprintf(out, "total %lld\n", (long long)store_total_cents(&store));
+    written = put_number(out, "total ",
+                         (unsigned long long)store_total_cents(&store)) &&
+              put(out, "\n");
   } else if (strcmp(command, "get") == 0 && arg + 1 < argc) {
     const store_item *item = store_find(&store, argv[arg + 1]);
     if (item == NULL) {
-      fprintf(err, "stock: no item %s\n", argv[arg + 1]);
+      written = put(err, "stock: no item ") && put(err, argv[arg + 1]) &&
+                put(err, "\n");
       code = 4;
     } else {
-      fprintf(out, "%s %lld\n", item->name, (long long)item->qty);
+      written = put(out, item->name) &&
+                put_number(out, " ", (unsigned long long)item->qty) &&
+                put(out, "\n");
     }
   } else {
-    code = usage(err);
+    written =
+        put(err, "usage: stock [--file FILE] (list | total | get NAME)\n");
+    code = 2;
   }
   store_free(&store);
-  return code;
+  return written ? code : 1;
 }

@@ -11,31 +11,31 @@ namespace {
 static_assert(__cplusplus >= 201703L, "cpp-app builds as C++17 or newer");
 
 TEST(MenuTest, ParsesRows) {
-  std::istringstream in("name,category,price_cents\nsoup,starter,650\n");
-  const auto dishes = parse_menu(in);
-  ASSERT_EQ(dishes.size(), 1u);
+  std::istringstream input("name,category,price_cents\nsoup,starter,650\n");
+  const auto dishes = parse_menu(input);
+  ASSERT_EQ(dishes.size(), 1U);
   EXPECT_EQ(dishes[0].name, "soup");
   EXPECT_EQ(dishes[0].price_cents, 650);
 }
 
 TEST(MenuTest, RejectsBadPrice) {
-  std::istringstream in("name,category,price_cents\nsoup,starter,6x\n");
-  EXPECT_THROW(parse_menu(in), ParseError);
+  std::istringstream input("name,category,price_cents\nsoup,starter,6x\n");
+  EXPECT_THROW(parse_menu(input), ParseError);
 }
 
 TEST(MenuTest, RejectsMissingHeader) {
-  std::istringstream in("soup,starter,650\n");
-  EXPECT_THROW(parse_menu(in), ParseError);
+  std::istringstream input("soup,starter,650\n");
+  EXPECT_THROW(parse_menu(input), ParseError);
 }
 
 TEST(MenuTest, RejectsWrongColumnCount) {
-  std::istringstream in("name,category,price_cents\nsoup,starter\n");
-  EXPECT_THROW(parse_menu(in), ParseError);
+  std::istringstream input("name,category,price_cents\nsoup,starter\n");
+  EXPECT_THROW(parse_menu(input), ParseError);
 }
 
 TEST(MenuTest, RejectsNonNumericPrice) {
-  std::istringstream in("name,category,price_cents\nsoup,starter,abc\n");
-  EXPECT_THROW(parse_menu(in), ParseError);
+  std::istringstream input("name,category,price_cents\nsoup,starter,abc\n");
+  EXPECT_THROW(parse_menu(input), ParseError);
 }
 
 TEST(MenuTest, RejectsMissingFile) {
@@ -47,7 +47,7 @@ TEST(MenuTest, GeneratedHeaderCarriesVersion) { EXPECT_EQ(menu_version(), 3); }
 
 TEST(MenuTest, LoadsPackagedResource) {
   const auto dishes = load_menu("cc/tests/fixtures/cpp_app/core/menu.csv");
-  EXPECT_EQ(dishes.size(), 5u);
+  EXPECT_EQ(dishes.size(), 5U);
 }
 
 TEST(GroupTest, SumsByCategoryWithTemplates) {
@@ -55,7 +55,7 @@ TEST(GroupTest, SumsByCategoryWithTemplates) {
   const auto totals = group_sum(
       dishes, [](const Dish &dish) { return dish.category; },
       [](const Dish &dish) { return dish.price_cents; });
-  ASSERT_EQ(totals.size(), 3u);
+  ASSERT_EQ(totals.size(), 3U);
   EXPECT_EQ(totals.at("starter"), 1370);
   EXPECT_EQ(totals.at("main"), 3830);
   EXPECT_EQ(totals.at("dessert"), 790);

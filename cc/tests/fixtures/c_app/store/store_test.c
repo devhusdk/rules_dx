@@ -10,27 +10,34 @@
 
 #define STOCK "cc/tests/fixtures/c_app/store/stock.json"
 
+#define TEXT(value) #value
+#define LINE_TEXT(value) TEXT(value)
 #define CHECK(cond)                                                            \
-  do {                                                                         \
-    if (!(cond)) {                                                             \
-      fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);               \
-      return 1;                                                                \
-    }                                                                          \
-  } while (0)
+  if (!(cond)) {                                                               \
+    return fail(__FILE__ ":" LINE_TEXT(__LINE__) ": " #cond "\n");             \
+  }
+
+static int fail(const char *where) {
+  return fputs(where, stderr) == EOF ? 2 : 1;
+}
 
 /* Writes a stock file larger than the reader's first buffer. */
-static int write_large_stock(const char *path, int items) {
+static int write_large_stock(const char *path) {
   FILE *file = fopen(path, "wb");
   if (file == NULL) {
     return 0;
   }
-  fputs("{\"items\":[", file);
-  for (int i = 0; i < items; i++) {
-    fprintf(file, "%s{\"name\":\"item-%d\",\"qty\":1,\"price_cents\":2}",
-            i > 0 ? "," : "", i);
+  int written = fputs("{\"items\":[", file) != EOF;
+  for (int item = 0; written && item < 100; item++) {
+    const char digits[] = {(char)('0' + item / 10), (char)('0' + item % 10),
+                           '\0'};
+    written = fputs(item > 0 ? ",{\"name\":\"item-" : "{\"name\":\"item-",
+                    file) != EOF &&
+              fputs(digits, file) != EOF &&
+              fputs("\",\"qty\":1,\"price_cents\":2}", file) != EOF;
   }
-  fputs("]}", file);
-  return fclose(file) == 0;
+  written = written && fputs("]}", file) != EOF;
+  return fclose(file) == 0 && written;
 }
 
 static int append(char *buf, size_t cap, size_t *used, const char *text) {
@@ -48,7 +55,7 @@ static int concat(char *buf, size_t cap, const char *head, const char *tail) {
   return append(buf, cap, &used, head) && append(buf, cap, &used, tail);
 }
 
-int main(void) {
+static int check_load(void) {
   CHECK(__STDC_VERSION__ >= 201112L);
   CHECK(store_schema() == 2);
 
@@ -62,7 +69,12 @@ int main(void) {
   CHECK(store_find(&store, "rivet") == NULL);
   store_free(&store);
   CHECK(store.count == 0 && store.items == NULL);
+  return 0;
+}
 
+static int check_errors(void) {
+  store_t store;
+  char err[64] = "";
   CHECK(store_load("cc/tests/fixtures/c_app/store/missing.json", &store, err,
                    sizeof(err)) != 0);
   CHECK(strcmp(err, "cannot read stock file") == 0);
@@ -87,16 +99,32 @@ int main(void) {
     CHECK(strcmp(err, "stock item is malformed") == 0);
     CHECK(store.count == 0 && store.items == NULL);
   }
+  return 0;
+}
 
+static int check_large(void) {
+  store_t store;
+  char err[64] = "";
   const char *tmp = getenv("TEST_TMPDIR");
   CHECK(tmp != NULL);
   char large[512];
   CHECK(concat(large, sizeof(large), tmp, "/large_stock.json"));
-  CHECK(write_large_stock(large, 100));
+  CHECK(write_large_stock(large));
   CHECK(store_load(large, &store, err, sizeof(err)) == 0);
   CHECK(store.count == 100);
   CHECK(store_total_cents(&store) == 200);
   CHECK(store_find(&store, "item-99") != NULL);
   store_free(&store);
   return 0;
+}
+
+int main(void) {
+  int failed = check_load();
+  if (failed == 0) {
+    failed = check_errors();
+  }
+  if (failed == 0) {
+    failed = check_large();
+  }
+  return failed;
 }

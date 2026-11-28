@@ -42,7 +42,10 @@ cc_test(
         "//cc/tests/fixtures/c_app/store:malformed/negative.json",
         "//cc/tests/fixtures/c_app/store:stock.json",
     ],
-    local_defines = ['STOCK_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/c_app/store:stock.json)\\"'],
+    local_defines = [
+        "_POSIX_C_SOURCE=200809L",
+        'STOCK_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/c_app/store:stock.json)\\"',
+    ],
     deps = [":cli"],
 )
 

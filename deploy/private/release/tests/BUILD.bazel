@@ -29,18 +29,19 @@ _PATCHES = [
     "//patches/rules_swift:xcode_select_absolute_path.patch",
 ]
 
-_CONSUMER_DATA = [
+_CONSUMER_FILES = [
     "//:module_srcs",
-    "//cli/cli:dx",
     "//core/coreutils:applets",
 ] + _PATCHES
+
+_CONSUMER_DATA = _CONSUMER_FILES + ["//cli/cli:dx"]
 
 _CONSUMER_ENV = {
     "DX_BIN": "$(rootpath //cli/cli:dx)",
     "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
 }
 
-_INIT_CONSUMER_DATA = _CONSUMER_DATA + ["//cli/prebuilt:python_hub_targets"] + BUILT_TOOLS_DATA
+_INIT_CONSUMER_DATA = _CONSUMER_FILES + ["//cli/prebuilt:python_hub_targets"] + BUILT_TOOLS_DATA
 
 _INIT_CONSUMER_ENV = _CONSUMER_ENV | {
     "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rootpath //cli/prebuilt:python_hub_targets)",

@@ -128,12 +128,12 @@ nested_bazel_test(
     data = COLD_START_LISTS + [
         "prebuilt_guard_allowlist.txt",
         "//:module_srcs",
-        "//core/modules:cold_start_byte_budget.json",
         "//cli/prebuilt:dx_hub_targets",
         "//cli/prebuilt:go_hub_targets",
         "//cli/prebuilt:python_hub_targets",
         "//cli/prebuilt:registry",
         "//cli/prebuilt:target_tools",
+        "//core/modules:cold_start_byte_budget.json",
         "//patches/rules_py:patches",
         "@dx_consumer_fixtures//:consumer.json",
     ],

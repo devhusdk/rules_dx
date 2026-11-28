@@ -515,7 +515,8 @@ mod tests {
 
     #[test]
     fn archive_sizes_come_from_the_repository_cache_largest_first() {
-        let cache = std::path::PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join("repo-cache");
+        let cache =
+            std::path::PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join("repo-cache");
         let small = "a".repeat(64);
         let large = "b".repeat(64);
         let missing = "c".repeat(64);
@@ -535,7 +536,10 @@ mod tests {
         let (sizes, problems) = archive_sizes(&cache, &fetches);
         assert_eq!(
             sizes,
-            [(3, format!("large+ {large}")), (1, format!("small+ {small}"))]
+            [
+                (3, format!("large+ {large}")),
+                (1, format!("small+ {small}"))
+            ]
         );
         assert_eq!(problems.len(), 2);
         assert_eq!(

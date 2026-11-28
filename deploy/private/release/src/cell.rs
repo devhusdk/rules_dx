@@ -981,7 +981,7 @@ fn installed_checks(
             [
                 vec!["build", "//..."],
                 vec!["test", "//..."],
-                vec!["check", "--diff", "//..."],
+                vec!["check", "//..."],
             ]
             .into_iter()
             .try_for_each(|args| {

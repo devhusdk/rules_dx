@@ -321,19 +321,27 @@ def _header_parse_actions(target, ctx, identity):
         actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs))
     return actions
 
-_CUDA_TOOLCHAIN_TYPE = Label("//cuda:toolchain_type")
+_RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")
+
+_NvccInfo = provider(
+    doc = "The nvcc of the CUDA toolchain a rules_cuda target resolved.",
+    fields = {
+        "all_files": "depset of File: the toolchain files nvcc needs.",
+        "compiler_executable": "string: the nvcc path.",
+    },
+)
 
 def _cuda_header_actions(target, ctx):
-    """Synthesizes one nvcc command line per workspace CUDA header of a library that compiles nothing, for clang-tidy."""
+    """Synthesizes one nvcc command line per workspace CUDA header of a rules_cuda library that compiles nothing, for clang-tidy."""
+    if _RULES_CUDA_TOOLCHAIN_TYPE not in ctx.rule.toolchains:
+        return []
+    toolchain = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo]
     hdrs = [
         f
         for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", [])
         if f.is_source and is_workspace_file(f) and f.extension in UPSTREAM_CC_CLASS_EXTENSIONS["cuda"]
     ]
     if not hdrs:
-        return []
-    toolchain = ctx.toolchains[_CUDA_TOOLCHAIN_TYPE]
-    if toolchain == None:
         return []
     context = target[CcInfo].compilation_context
     flags = ["-I" + d for d in context.includes.to_list() + context.quote_includes.to_list()]
@@ -357,6 +365,11 @@ def clang_syntax_source(argv):
     return ""
 
 def _clang_syntax_impl(target, ctx):
+    if platform_common.ToolchainInfo in target:
+        toolchain = target[platform_common.ToolchainInfo]
+        if not hasattr(toolchain, "cuda_toolkit"):
+            return []
+        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable)]
     attrs = ctx.rule.attr
     actions = _compile_actions(target)
     identity = cc_toolchain_identity(ctx)
@@ -501,10 +514,8 @@ clang_syntax_aspect = aspect(
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
     fragments = ["apple", "cpp"],
-    toolchains = [
-        config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False),
-        config_common.toolchain_type(_CUDA_TOOLCHAIN_TYPE, mandatory = False),
-    ],
+    toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
+    toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
     attrs = apple_support.action_required_attrs() | {
         "_policy": attr.label(
             default = "//config:workspace",

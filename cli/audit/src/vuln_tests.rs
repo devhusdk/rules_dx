@@ -1739,3 +1739,16 @@ fn exact_scope_round_trips_for_every_set() {
         );
     }
 }
+
+#[test]
+fn an_update_fixes_an_advisory_that_affects_only_the_current_version() {
+    let advisories = [
+        advisory("cargo", "RUSTSEC-1", "serde", "<1.0.200"),
+        advisory("cargo", "", "slab", "<9.0.0"),
+    ];
+    assert!(fixes_advisory(&advisories, "serde", "1.0.100", "1.0.200"));
+    assert!(!fixes_advisory(&advisories, "serde", "1.0.100", "1.0.150"));
+    assert!(!fixes_advisory(&advisories, "serde", "1.0.200", "1.0.201"));
+    assert!(!fixes_advisory(&advisories, "slab", "1.0.0", "9.0.0"));
+    assert!(!fixes_advisory(&advisories, "tokio", "1.0.0", "2.0.0"));
+}

@@ -1,7 +1,9 @@
+use super::patch_drop::{self, PatchDrops};
 use super::update_outdated::{
     Builtins, Collected, collect, registry_fetch, registry_for, split_builtin,
 };
-use dx_adopt::dependency_sets::{self, Selection};
+use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
+use dx_audit::vuln::Advisory;
 use dx_error::DxError;
 use dx_exec_core::common::{
     Dispatch, Env, check_stdout_write, emit_built, pre_exec, report_dx_error,
@@ -11,7 +13,7 @@ use dx_output::{
     notice_event,
 };
 use dx_plan::args::Invocation;
-use dx_update::discover::{Candidate, Fetch, Findings, Registry};
+use dx_update::discover::{Candidate, Fetch, Findings, LookupError, Registry};
 use dx_update::policy::{Level, Policy, automerge, filter};
 use dx_update::pr::{GroupPlan, Item, Scope, body, leave_out, lock_numstat, pick_tags, plan};
 use std::collections::BTreeMap;
@@ -47,6 +49,7 @@ const DEFAULT_MAX_PRS: usize = 5;
 struct Rules {
     automerge: Option<Level>,
     max_prs: usize,
+    patches: PatchDrops,
 }
 
 type Step<'a> = dyn FnMut(&[String]) -> Result<(), DxError> + 'a;
@@ -98,7 +101,10 @@ fn run(
         return exit;
     }
     let Collected {
-        found, registries, ..
+        mut found,
+        registries,
+        ecosystems,
+        ..
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
@@ -106,7 +112,30 @@ fn run(
         allow_major: invocation.allow_major,
         cutoff,
     };
-    let (kept, skipped) = filter(&found.candidates, &policy);
+    let bcr: Vec<&Candidate> = found
+        .candidates
+        .iter()
+        .filter(|candidate| registry_for(&registries, candidate) == Some(Registry::Bcr))
+        .collect();
+    let (patches, checked) = patch_drop::find(runner, workspace, temp_dir, &bcr);
+    if let Err(error) = checked {
+        found.errors.push(LookupError {
+            set: dx_update::patch_fix::UPSTREAM_TARGET.to_owned(),
+            package: String::new(),
+            reason: error.to_string(),
+        });
+    }
+    let mut advisories = Advisories {
+        workspace,
+        today: dx_exec_core::audit_policy::today_utc(audit_today),
+        ecosystems: &ecosystems,
+        loaded: BTreeMap::new(),
+        errors: Vec::new(),
+    };
+    let (kept, skipped) = filter(&found.candidates, &policy, &mut |candidate| {
+        patches.urgent(candidate) || advisories.fixed(candidate)
+    });
+    found.errors.append(&mut advisories.errors);
     for skip in &skipped {
         if let Err(exit) = emit_skip(out, json, &skip.candidate, &skip.reason) {
             return exit;
@@ -115,6 +144,7 @@ fn run(
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
+        patches,
     };
     let items = match build_items(&kept, &registries, tools, workspace, json, out) {
         Ok(items) => items,
@@ -159,6 +189,51 @@ fn run(
         }
     };
     report_outcomes(out, err, &outcomes, &found.errors, json)
+}
+
+struct Advisories<'a> {
+    workspace: &'a Path,
+    today: String,
+    ecosystems: &'a BTreeMap<String, Ecosystem>,
+    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+    errors: Vec<LookupError>,
+}
+
+impl Advisories<'_> {
+    fn fixed(&mut self, candidate: &Candidate) -> bool {
+        let Some(family) = self
+            .ecosystems
+            .get(&candidate.set)
+            .and_then(|ecosystem| ecosystem.advisory_family())
+        else {
+            return false;
+        };
+        let advisories = self.loaded.entry(family).or_insert_with(|| {
+            let base = dx_audit::advisory::source_base();
+            dx_exec_audit::load_advisories(
+                self.workspace,
+                family,
+                &candidate.set,
+                &self.today,
+                false,
+                base.as_deref(),
+            )
+            .unwrap_or_else(|error| {
+                self.errors.push(LookupError {
+                    set: candidate.set.clone(),
+                    package: candidate.package.clone(),
+                    reason: error.to_string(),
+                });
+                Vec::new()
+            })
+        });
+        dx_audit::vuln::fixes_advisory(
+            advisories,
+            &candidate.package,
+            &candidate.current,
+            &candidate.latest,
+        )
+    }
 }
 
 fn step_failure(words: &[String], code: i32, step_err: &[u8], step_out: &[u8]) -> DxError {
@@ -601,10 +676,16 @@ pub(super) fn open_update_prs(
         .collect())
 }
 
-fn apply_updates(group: &GroupPlan, step: &mut Step<'_>) -> Result<(), DxError> {
+fn apply_updates(
+    root: &Path,
+    group: &GroupPlan,
+    patches: &PatchDrops,
+    step: &mut Step<'_>,
+) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
     for item in &group.items {
         let c = &item.candidate;
+        patches.drop_fixed(root, c)?;
         step(&[
             "update".to_owned(),
             format!("{}:{}", c.set, c.package),
@@ -622,6 +703,16 @@ fn apply_updates(group: &GroupPlan, step: &mut Step<'_>) -> Result<(), DxError> 
     }
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;
+    }
+    if group
+        .items
+        .iter()
+        .any(|item| patches.patched(&item.candidate))
+    {
+        step(&[
+            "run".to_owned(),
+            dx_update::patch_fix::README_TARGET.to_owned(),
+        ])?;
     }
     step(&["check".to_owned(), "--affected".to_owned()])?;
     step(&["test".to_owned(), "--affected".to_owned()])?;
@@ -693,7 +784,7 @@ fn publish_one(
     let git = |args: &[&str]| program(&tools.git, root, args);
     let branch = group.branch.as_str();
     git(&["checkout", "-B", branch, sha])?;
-    apply_updates(group, step)?;
+    apply_updates(root, group, &rules.patches, step)?;
     if git(&["status", "--porcelain"])?.trim().is_empty() {
         return Ok("nothing to change".to_owned());
     }
@@ -887,6 +978,7 @@ mod tests {
         Rules {
             automerge: Some(Level::Patch),
             max_prs: 5,
+            patches: PatchDrops::default(),
         }
     }
 
@@ -1118,6 +1210,7 @@ mod tests {
         let rules = Rules {
             automerge: None,
             max_prs: 1,
+            patches: PatchDrops::default(),
         };
         let got = publish(
             &fx.work,
@@ -1141,6 +1234,7 @@ mod tests {
         let rules = Rules {
             automerge: None,
             max_prs: 1,
+            patches: PatchDrops::default(),
         };
         let got = publish(
             &fx.work,
@@ -1171,6 +1265,7 @@ mod tests {
         let rules = Rules {
             automerge: None,
             max_prs: 1,
+            patches: PatchDrops::default(),
         };
         let got = publish(
             &fx.work,
@@ -1671,6 +1766,7 @@ mod tests {
         let none = Rules {
             automerge: None,
             max_prs: 5,
+            patches: PatchDrops::default(),
         };
         let got = publish(
             &fx.work,
@@ -1820,6 +1916,90 @@ mod tests {
         ));
         assert!(!refused_workflow("denied by policy"));
         assert!(!refused_workflow("refusing to allow deletion"));
+    }
+
+    #[test]
+    fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
+        use crate::patch_drop::tests::{
+            MODULE_TEXT, RELEASED, module_candidate, patched_workspace,
+        };
+        let dir = patched_workspace(MODULE_TEXT);
+        let root = dir.path();
+        let bumped = module_candidate("m", "1.1.0");
+        let runner = crate::test_env::Released::new(RELEASED, 0);
+        let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
+        let groups = plan(
+            &[Item {
+                candidate: bumped,
+                registry: Registry::Bcr,
+                untagged: false,
+            }],
+            &[],
+        );
+        let mut seen: Vec<Vec<String>> = Vec::new();
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            assert!(!root.join("patches/m/a.patch").exists(), "{words:?}");
+            seen.push(words.to_vec());
+            Ok(())
+        };
+        apply_updates(root, &groups[0], &drops, &mut step).expect("applied");
+        let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();
+        assert_eq!(
+            runs,
+            [&vec![
+                "run".to_owned(),
+                "//patches:update_readme".to_owned()
+            ]]
+        );
+        assert!(
+            !std::fs::read_to_string(root.join("MODULE.bazel"))
+                .expect("module")
+                .contains("a.patch")
+        );
+    }
+
+    #[test]
+    fn an_update_that_fixes_an_advisory_is_urgent() {
+        let harness = crate::test_env::TestEnv::new("update-pr-advisory");
+        let day = dx_audit::advisory::day_dir(&harness.workspace, "2026-01-15");
+        std::fs::create_dir_all(&day).expect("mkdir");
+        std::fs::write(
+            day.join("cargo.json"),
+            r#"[{"id":"RUSTSEC-1","package":"serde","versions":"<1.0.200","severity":"high","fixed":["1.0.200"],"set":"cargo"}]"#,
+        )
+        .expect("write");
+        std::fs::write(day.join("npm.json"), "not json").expect("write");
+        let ecosystems = BTreeMap::from([
+            ("cargo".to_owned(), Ecosystem::Cargo),
+            ("npm".to_owned(), Ecosystem::Npm),
+            ("docker".to_owned(), Ecosystem::Bazel),
+        ]);
+        let mut advisories = Advisories {
+            workspace: &harness.workspace,
+            today: "2026-01-15".to_owned(),
+            ecosystems: &ecosystems,
+            loaded: BTreeMap::new(),
+            errors: Vec::new(),
+        };
+        let candidate = |set: &str, current: &str, latest: &str| Candidate {
+            set: set.into(),
+            package: "serde".into(),
+            current: current.into(),
+            latest: latest.into(),
+            published: Some("2026-01-14".into()),
+            prerelease: false,
+            repo: None,
+            tags: None,
+        };
+        assert!(advisories.fixed(&candidate("cargo", "1.0.100", "1.0.200")));
+        assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
+        assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
+        assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
+        assert!(advisories.errors.is_empty());
+        assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
+        assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
+        assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);
+        assert_eq!(advisories.errors[0].set, "npm");
     }
 
     #[test]

@@ -51,6 +51,16 @@ pub fn version_affected(set: &str, scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
+pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, latest: &str) -> bool {
+    advisories.iter().any(|advisory| {
+        !advisory.id.trim().is_empty()
+            && same_package(&advisory.set, &advisory.package, package)
+            && version_affected(&advisory.set, &advisory.versions, current)
+            && !version_affected(&advisory.set, &advisory.versions, latest)
+    })
+}
+
+#[must_use]
 pub fn package_identity(set: &str, name: &str) -> String {
     if is_nuget_set(set) {
         name.trim().to_lowercase()

@@ -30,7 +30,7 @@ Bazel applies a `single_version_override` only in the root module, the one you r
 
 A new patched module goes in `USER_MODULES` or `ROOT_ONLY_MODULES`; the build fails until it is in one. Give its package a `patches` filegroup of its `.patch` files. The Why cell of a row starts with `Root only.` exactly when consumers do not get its patch.
 
-When the upstream fix is in a release rules_dx uses, delete the patch file, its label and its row, then run `bazel run //patches:update_readme` again.
+When the upstream fix is in a release rules_dx uses, delete the patch file, its label and its row, then run `bazel run //patches:update_readme` again. `dx update --pr` does this when it bumps the module, and `dx check --affected` warns about a patch whose fix is in the version you bump to.
 
 Some upstream fixes are carried as rules_dx code instead of a patch, such as extra toolchain args. Mark such a carry with a `# Upstream: owner/repo#N` comment line in its `BUILD.bazel` or `.bzl` file, above the code to delete. The weekly check reads these lines like patch headers. When the fix is in a release, bump the module and delete the carry and its marker.
 

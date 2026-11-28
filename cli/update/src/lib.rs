@@ -6,6 +6,7 @@ pub mod conventional;
 pub mod discover;
 pub mod edit;
 pub mod outcome;
+pub mod patch_fix;
 pub mod pins;
 pub mod policy;
 pub mod pr;

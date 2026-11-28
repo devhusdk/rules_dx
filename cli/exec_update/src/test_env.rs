@@ -95,3 +95,29 @@ pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         1
     }
 }
+
+pub(crate) struct Released {
+    pub(crate) json: &'static str,
+    pub(crate) code: i32,
+    pub(crate) seen: std::cell::RefCell<Vec<Vec<String>>>,
+}
+
+impl Released {
+    pub(crate) fn new(json: &'static str, code: i32) -> Self {
+        Released {
+            json,
+            code,
+            seen: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Runner for Released {
+    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.seen.borrow_mut().push(argv.to_vec());
+        if let Some(at) = argv.iter().position(|arg| arg == "--released") {
+            std::fs::write(&argv[at + 1], self.json)?;
+        }
+        Ok(ChildStatus::exited(self.code))
+    }
+}

@@ -1787,3 +1787,89 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
     );
     assert!(!found.opaque);
 }
+
+#[test]
+fn dropping_an_override_patch_keeps_the_others() {
+    let lines = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
+    let inline = "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\", \"//patches/m:b.patch\"], version = \"1.0.0\")\n";
+    for (source, label, after) in [
+        (
+            lines,
+            "//patches/m:a.patch",
+            "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n",
+        ),
+        (
+            inline,
+            "//patches/m:a.patch",
+            "single_version_override(module_name = \"m\", patches = [\"//patches/m:b.patch\"], version = \"1.0.0\")\n",
+        ),
+        (
+            inline,
+            "//patches/m:b.patch",
+            "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\"], version = \"1.0.0\")\n",
+        ),
+    ] {
+        assert_eq!(
+            parse(source)
+                .without_override_patch("m", label)
+                .expect("drops"),
+            after
+        );
+    }
+}
+
+#[test]
+fn dropping_the_last_override_patch_drops_patch_strip() {
+    let source = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
+    assert_eq!(
+        parse(source)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(\n    module_name = \"m\",\n    version = \"1.0.0\",\n)\n",
+    );
+    let inline = "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\"], patch_strip = 1, version = \"1.0.0\")\n";
+    assert_eq!(
+        parse(inline)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(module_name = \"m\", version = \"1.0.0\")\n",
+    );
+    let trailing = "single_version_override(module_name = \"m\", version = \"1.0.0\", patches = [\"//patches/m:a.patch\"], patch_strip = 1)\n";
+    assert_eq!(
+        parse(trailing)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(module_name = \"m\", version = \"1.0.0\")\n",
+    );
+}
+
+#[test]
+fn dropping_an_unlisted_override_patch_is_an_error() {
+    let source = "single_version_override(module_name = \"m\", version = \"1.0.0\")\n";
+    let error = parse(source)
+        .without_override_patch("m", "//patches/m:a.patch")
+        .expect_err("not listed");
+    assert_eq!(
+        error.to_string(),
+        "single_version_override \"m\" patches does not list \"//patches/m:a.patch\"",
+    );
+}
+
+#[test]
+fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
+    let build = |text: &str| ModuleFile::parse_build(text).expect("parses");
+    let two = "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n\nfilegroup(name = \"patches\")\n";
+    assert_eq!(
+        build(two).without_exported_file("b.patch").expect("drops"),
+        "exports_files([\n    \"a.patch\",\n])\n\nfilegroup(name = \"patches\")\n",
+    );
+    let one = "exports_files([\"a.patch\"])\n\nfilegroup(name = \"patches\")\n";
+    assert_eq!(
+        build(one).without_exported_file("a.patch").expect("drops"),
+        "\nfilegroup(name = \"patches\")\n",
+    );
+    let error = build(one)
+        .without_exported_file("c.patch")
+        .expect_err("not listed");
+    assert_eq!(error.to_string(), "exports_files does not list \"c.patch\"");
+}

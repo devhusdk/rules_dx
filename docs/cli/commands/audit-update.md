@@ -475,11 +475,12 @@ For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
-3. Runs `dx check --affected` and `dx test --affected`.
-4. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
-5. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
-6. Edits the open pull request or creates one.
-7. Sets auto-merge by `--automerge`.
+3. Drops released patches and refreshes `patches/README.md` in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
+4. Runs `dx check --affected` and `dx test --affected`.
+5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
+6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
+7. Edits the open pull request or creates one.
+8. Sets auto-merge by `--automerge`.
 
 A set that fails any step is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
@@ -500,10 +501,22 @@ The body lists each package as `old -> new` with:
 Skips:
 
 - A skipped package prints `skipped <set>:<package> <old> -> <new>: <reason>` with `major` or `too new`. JSON emits an `update_pr_skipped` notice.
+- A version is never `too new` when it drops a patch, or when it fixes an advisory that affects the current version. dx reads the advisories that `dx audit security` uses.
 - A set over `--max-prs` prints `skipped: --max-prs=<n> reached`.
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.
 - If the token may not create pull requests, the run fails and names the setting "Allow GitHub Actions to create and approve pull requests".
+
+#### Patches
+
+In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` for them. When every upstream fix the line names is in a release at or below the new version, dx:
+
+- deletes the patch file;
+- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
+- removes it from `exports_files` in the patch's `BUILD.bazel`;
+- removes its row from `patches/README.md`.
+
+Then dx runs `//patches:update_readme` for each pull request that bumps a patched module. When `//patches:upstream` fails, dx keeps every patch and the lookup fails.
 
 After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 

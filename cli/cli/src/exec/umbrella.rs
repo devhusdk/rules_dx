@@ -3,9 +3,10 @@ use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
-    CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env,
-    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event,
-    kept_child, pre_exec, report_failed, write_report_file,
+    CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
+    CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
+    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, report_failed,
+    write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::SharedChecks;
@@ -1475,10 +1476,16 @@ fn finish_umbrella(
             verify_forward_exit = Some(exit);
         }
     }
-    let mut commits_flagged = false;
+    let mut warned = false;
     if run.stdout_exit.is_none() && !base.fix_apply {
         match lint_commit_subjects(request, base.workspace, out, err) {
-            Ok(flagged) => commits_flagged = flagged,
+            Ok(flagged) => warned = flagged,
+            Err(exit) => run.stdout_exit = Some(exit),
+        }
+    }
+    if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
+        match flag_released_patches(base, out, err) {
+            Ok(flagged) => warned |= flagged,
             Err(exit) => run.stdout_exit = Some(exit),
         }
     }
@@ -1486,7 +1493,7 @@ fn finish_umbrella(
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !commits_flagged => 0,
+            None if run.reports_ok && !verification_failed && !warned => 0,
             None => 1,
         },
     };
@@ -1526,6 +1533,56 @@ fn lint_commit_subjects(
         out,
         err,
     )
+}
+
+fn flag_released_patches(
+    base: &Base<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<bool, i32> {
+    let Some(commits) = base.request.commits_base.as_deref() else {
+        return Ok(false);
+    };
+    let Some(before) = git(
+        base.workspace,
+        &["show", &format!("{commits}:./MODULE.bazel")],
+    ) else {
+        return Ok(false);
+    };
+    let flagged = match dx_exec_update::released_in_bumps(
+        base.runner,
+        base.workspace,
+        base.temp_dir,
+        &before,
+    ) {
+        Ok(flagged) => flagged,
+        Err(error) => {
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: warning: patches: cannot check upstream fixes: {error}\n"),
+            );
+            return Ok(false);
+        }
+    };
+    for (patch, version) in &flagged {
+        let message = format!(
+            "{}: the upstream fix is in {} {version}; delete the patch",
+            patch.path, patch.module
+        );
+        if base.request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                related_command: Some(base.command.to_owned()),
+                ..NoticeEvent::warning(CODE_PATCH_UPSTREAM_RELEASED, message)
+            };
+            emit_built(
+                out,
+                correlated(notice_event(&notice), base.command, "patches"),
+            )?;
+        } else {
+            dx_output::write_stderr(err, format_args!("dx: warning: patches: {message}\n"));
+        }
+    }
+    Ok(!flagged.is_empty())
 }
 
 pub(super) fn lint_commits(

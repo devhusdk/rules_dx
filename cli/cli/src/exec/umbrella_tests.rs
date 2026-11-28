@@ -2710,6 +2710,108 @@ fn check_affected_skips_the_commits_phase_without_the_key() {
     assert!(!err.contains("conventional"), "{err}");
 }
 
+struct Upstream<R> {
+    inner: R,
+    json: &'static str,
+    code: i32,
+}
+
+impl<R: Runner> Runner for Upstream<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        match argv.iter().skip_while(|arg| *arg != "--released").nth(1) {
+            Some(file) => {
+                std::fs::write(file, self.json)?;
+                Ok(ChildStatus::exited(self.code))
+            }
+            None => self.inner.run(argv, cwd, env),
+        }
+    }
+}
+
+const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
+
+fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
+    let harness = umbrella_clean(name);
+    let root = harness.workspace.clone();
+    let git = |args: &[&str]| dx_test_scratch::git(&root, &root, args).unwrap();
+    git(&["init", "-q"]);
+    harness.write_source("MODULE.bazel", PATCHED_MODULE);
+    harness.write_source("patches/upstream.py", "");
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "base"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    harness.write_source("MODULE.bazel", &PATCHED_MODULE.replace("1.0.0", version));
+    git(&["commit", "-q", "-am", "bump m"]);
+    let mut inv = umbrella_invocation(&harness, &["check", "--affected", output]);
+    inv.affected = false;
+    inv.targets = vec!["//test:corpus".to_owned()];
+    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+        base: Some(base),
+        generate: vec!["//test/...".to_owned()],
+        format: inv.targets.clone(),
+        lint: inv.targets.clone(),
+        ..Default::default()
+    });
+    harness.write_source("test/BUILD.bazel", "");
+    (harness, inv)
+}
+
+#[test]
+fn check_affected_flags_a_patch_whose_fix_is_in_the_bumped_version() {
+    let released = "{\"patches/m/a.patch\": [\"v1.1.0\"]}";
+    let (harness, inv) = patches_harness("umbrella-patch-released", "1.1.0", "--output=text");
+    let runner = Upstream {
+        inner: harness.runner(),
+        json: released,
+        code: 0,
+    };
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        err.contains("dx: warning: patches: patches/m/a.patch: the upstream fix is in m 1.1.0; delete the patch\n"),
+        "{err}"
+    );
+    let (harness, inv) = patches_harness("umbrella-patch-json", "1.1.0", "--output=json");
+    let runner = Upstream {
+        inner: harness.runner(),
+        json: released,
+        code: 0,
+    };
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("\"code\":\"patch_upstream_released\""),
+        "{out}"
+    );
+    let (harness, inv) = patches_harness("umbrella-patch-kept", "1.0.5", "--output=text");
+    let runner = Upstream {
+        inner: harness.runner(),
+        json: released,
+        code: 0,
+    };
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!err.contains("patches:"), "{err}");
+}
+
+#[test]
+fn check_affected_warns_when_the_upstream_check_cannot_run() {
+    let (harness, inv) = patches_harness("umbrella-patch-broken", "1.1.0", "--output=text");
+    let runner = Upstream {
+        inner: harness.runner(),
+        json: "",
+        code: 2,
+    };
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        err.contains(
+            "dx: warning: patches: cannot check upstream fixes: //patches:upstream exited 2\n"
+        ),
+        "{err}"
+    );
+}
+
 #[test]
 fn check_affected_generate_runs_on_affected_packages() {
     let harness = umbrella_clean("umbrella-affected-generate");

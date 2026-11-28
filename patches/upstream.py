@@ -224,6 +224,32 @@ def carry_files(workspace):
     return sorted(found)
 
 
+def _state(api, repo, ref):
+    if isinstance(ref, str):
+        return commit_status(api, repo, ref)
+    return status(api, repo, ref)
+
+
+def released_tags(api, workspace, names):
+    found = {}
+    for name in names:
+        with open(os.path.join(workspace, name), encoding="utf-8") as handle:
+            value = header(handle.read())
+        if value is None:
+            continue
+        fixed = _FIXED.match(value)
+        if fixed:
+            found[name] = [fixed.group(1)]
+            continue
+        try:
+            states = [_state(api, repo, ref) for repo, ref in refs(value)]
+        except ValueError:
+            continue
+        if states and all(state == "released" for state, _ in states):
+            found[name] = [tag for _, tag in states]
+    return found
+
+
 def _classify(api, name, value, released, closed, bad):
     """Appends one header or carry value of file name to its report section."""
     fixed = _FIXED.match(value)
@@ -237,10 +263,7 @@ def _classify(api, name, value, released, closed, bad):
         return
     for repo, ref in found:
         try:
-            if isinstance(ref, str):
-                state, tag = commit_status(api, repo, ref)
-            else:
-                state, tag = status(api, repo, ref)
+            state, tag = _state(api, repo, ref)
         except ValueError as error:
             bad.append("- `%s`: %s" % (name, error))
             continue
@@ -332,12 +355,14 @@ def report(api, root):
 
 
 def main(argv):
-    root = (
-        argv[1]
-        if len(argv) > 1
-        else os.path.join(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."), "patches")
-    )
+    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", ".")
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if argv[1:2] == ["--released"]:
+        found = released_tags(GitHub(token), workspace, argv[3:])
+        with open(argv[2], "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(found, handle, indent=2, sort_keys=True)
+        return
+    root = argv[1] if len(argv) > 1 else os.path.join(workspace, "patches")
     # Bytes, so Windows writes LF and UTF-8 like the other runners.
     sys.stdout.buffer.write(report(GitHub(token), root).encode("utf-8"))
 

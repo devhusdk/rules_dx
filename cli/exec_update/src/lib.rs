@@ -1,4 +1,5 @@
 mod dep_edit;
+mod patch_drop;
 mod staged;
 #[cfg(test)]
 #[cfg(unix)]
@@ -15,6 +16,7 @@ mod update_version_add;
 use dx_exec_core::common::{Dispatch, Env};
 use dx_plan::args::{Command, Invocation};
 
+pub use patch_drop::released_in_bumps;
 pub use update_outdated::registry_fetch;
 pub use update_version::COMMIT_JSON_ENV;
 

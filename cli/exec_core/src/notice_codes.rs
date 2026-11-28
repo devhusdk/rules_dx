@@ -19,6 +19,7 @@ pub const CODE_SYNC_FAILED: &str = "sync_failed";
 pub const CODE_UMBRELLA_PHASE_SKIPPED: &str = "umbrella_phase_skipped";
 pub const CODE_UMBRELLA_PHASE_FINDINGS: &str = "umbrella_phase_findings";
 pub const CODE_COMMIT_NOT_CONVENTIONAL: &str = "commit_not_conventional";
+pub const CODE_PATCH_UPSTREAM_RELEASED: &str = "patch_upstream_released";
 pub const CODE_AUDIT_SECURITY_CLEAN: &str = "audit_security_clean";
 pub const CODE_AUDIT_LICENSE_CLEAN: &str = "audit_license_clean";
 pub const CODE_AUDIT_ACCEPTED: &str = "audit_accepted";

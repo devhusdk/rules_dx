@@ -12,10 +12,6 @@ const CC_MODULE: &str = "rules_cc";
 const EXTENSION_BZL: &str = "@rules_dx//avro:extensions.bzl";
 const EXTENSION: &str = "avro_cc";
 const REPO: &str = "dx_avro_cpp";
-const PATCH_DIR: &str = "third_party/rules_dx/avro-cpp";
-const PATCH_LABEL: &str = "//third_party/rules_dx/avro-cpp:iterator.patch";
-const PATCH: &str = include_str!("../../../patches/avro-cpp/iterator.patch");
-const PATCH_BUILD: &str = "exports_files([\"iterator.patch\"])\n";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct AvroCpp {
@@ -104,15 +100,6 @@ fn append(out: &mut String, block: &str) {
     out.push_str(&block.replace('\n', eol));
 }
 
-fn file_edit(root: &Path, path: String, want: &str) -> Option<ModuleEdit> {
-    let old = std::fs::read_to_string(root.join(&path)).unwrap_or_default();
-    (old != want).then(|| ModuleEdit {
-        path,
-        old,
-        new: want.to_owned(),
-    })
-}
-
 fn any_override<'a>(
     file: &'a ModuleFile,
     includes: &'a [ModuleFile],
@@ -134,21 +121,10 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
 }
 
 fn plan_overrides(
-    root: &Path,
     includes: &[ModuleFile],
     out: &mut String,
-    edits: &mut Vec<ModuleEdit>,
 ) -> Result<(), AdoptError> {
     let file = ModuleFile::parse(out).map_err(refuse)?;
-    if any_override(&file, includes, MODULE_NAME).is_none() {
-        append(
-            out,
-            &format!(
-                "single_version_override(\n    module_name = \"{MODULE_NAME}\",\n    patch_strip = 1,\n    patches = [\"{PATCH_LABEL}\"],\n    version = \"{}\",\n)\n",
-                dx_versions::AVRO_CPP_VERSION
-            ),
-        );
-    }
     if any_override(&file, includes, FMT_MODULE).is_none() {
         append(
             out,
@@ -157,21 +133,6 @@ fn plan_overrides(
                 dx_versions::FMT_VERSION
             ),
         );
-    }
-    let file = ModuleFile::parse(out).map_err(refuse)?;
-    let patched = any_override(&file, includes, MODULE_NAME)
-        .is_some_and(|call| call.str_list("patches").contains(&PATCH_LABEL));
-    if patched {
-        edits.extend(file_edit(
-            root,
-            format!("{PATCH_DIR}/BUILD.bazel"),
-            PATCH_BUILD,
-        ));
-        edits.extend(file_edit(
-            root,
-            format!("{PATCH_DIR}/iterator.patch"),
-            PATCH,
-        ));
     }
     Ok(())
 }
@@ -234,7 +195,7 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
         append(&mut out, &block);
     }
     let mut edits = Vec::new();
-    plan_overrides(root, &includes, &mut out, &mut edits)?;
+    plan_overrides(&includes, &mut out)?;
     ModuleFile::parse(&out).map_err(refuse)?;
     if out != text {
         edits.push(ModuleEdit {
@@ -260,8 +221,7 @@ mod tests {
 
     fn overrides_block() -> String {
         format!(
-            "\nsingle_version_override(\n    module_name = \"avro-cpp\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx/avro-cpp:iterator.patch\"],\n    version = \"{}\",\n)\n\nsingle_version_override(\n    module_name = \"fmt\",\n    version = \"{}\",\n)\n",
-            dx_versions::AVRO_CPP_VERSION,
+            "\nsingle_version_override(\n    module_name = \"fmt\",\n    version = \"{}\",\n)\n",
             dx_versions::FMT_VERSION
         )
     }
@@ -291,21 +251,12 @@ mod tests {
     }
 
     #[test]
-    fn adds_the_dependency_overrides_and_patch_the_first_time() {
+    fn adds_the_dependency_and_overrides_the_first_time() {
         let dir = scratch("avro_cpp_first").unwrap();
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
         let plan = plan_avro_cpp(dir.path()).expect("plan");
-        assert_eq!(
-            paths(&plan),
-            [
-                "third_party/rules_dx/avro-cpp/BUILD.bazel",
-                "third_party/rules_dx/avro-cpp/iterator.patch",
-                MODULE_FILE,
-            ]
-        );
-        assert_eq!(plan.edits[0].new, "exports_files([\"iterator.patch\"])\n");
-        assert_eq!(plan.edits[1].new, PATCH);
+        assert_eq!(paths(&plan), [MODULE_FILE]);
         let want = format!(
             "{MODULE}bazel_dep(name = \"avro-cpp\", version = \"{}\")\n\navro_cc = use_extension(\"@rules_dx//avro:extensions.bzl\", \"avro_cc\")\noverride_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")\n{}",
             dx_versions::AVRO_CPP_VERSION,
@@ -343,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_an_override_the_user_wrote_and_writes_no_patch() {
+    fn keeps_an_override_the_user_wrote() {
         let dir = scratch("avro_cpp_archive").unwrap();
         let module = format!(
             "{MODULE}archive_override(\n    module_name = \"avro-cpp\",\n    urls = [\"https://example.com/avro.tar.gz\"],\n)\n"
@@ -391,7 +342,6 @@ mod tests {
         assert!(!new.contains("bazel_dep(name = \"avro-cpp\""));
         assert!(!new.contains("module_name = \"fmt\""));
         assert!(new.contains("override_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")"));
-        assert!(new.contains("module_name = \"avro-cpp\""));
     }
 
     #[test]
@@ -407,28 +357,6 @@ mod tests {
         .unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
         assert!(!plan_avro_cpp(dir.path()).expect("plan").edits.is_empty());
-    }
-
-    #[test]
-    fn rewrites_a_stale_patch() {
-        let dir = scratch("avro_cpp_stale").unwrap();
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
-        apply(dir.path(), &plan);
-        write(
-            dir.path(),
-            "third_party/rules_dx/avro-cpp/iterator.patch",
-            "old\n",
-        )
-        .unwrap();
-        let plan = plan_avro_cpp(dir.path()).expect("plan");
-        assert_eq!(
-            paths(&plan),
-            ["third_party/rules_dx/avro-cpp/iterator.patch"]
-        );
-        assert_eq!(plan.edits[0].old, "old\n");
-        assert_eq!(plan.edits[0].new, PATCH);
     }
 
     #[test]

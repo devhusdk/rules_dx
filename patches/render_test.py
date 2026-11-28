@@ -11,13 +11,13 @@ single_version_override(
 )
 """
 
-README = "text\n\n| Module | Version | Patches | Why |\n| --- | --- | --- | --- |\n| `foo` | 1.0 | `a.patch` | Root only. Because |\n"
+README = "text\n\n| Module | Version | Patches | Why |\n| --- | --- | --- | --- |\n| `foo` | 1.0 | `a.patch` | Because |\n"
 
 
 class RenderTest(unittest.TestCase):
     def test_sets_version(self):
         self.assertIn(
-            "| `foo` | 2.0 | `a.patch` | Root only. Because |",
+            "| `foo` | 2.0 | `a.patch` | Because |",
             render.render(MODULE, README),
         )
 
@@ -26,13 +26,23 @@ class RenderTest(unittest.TestCase):
             "| Module | Version | Patches | Why |", render.render(MODULE, README)
         )
 
-    def test_unclassified_row(self):
-        with self.assertRaises(SystemExit):
-            render.render(MODULE, README.replace("Root only. ", ""))
+    def test_root_only_row(self):
+        readme = README.replace("| Because", "| Root only. Because")
+        self.assertIn("Root only. Because", render.render(MODULE, readme, {"foo"}))
 
-    def test_consumer_fix_row(self):
-        readme = README.replace("Root only. Because", "Because. Consumer fix: #7")
-        self.assertIn("Consumer fix: #7 |", render.render(MODULE, readme))
+    def test_root_only_patch(self):
+        readme = README.replace("| Because", "| Root only. Because")
+        self.assertIn(
+            "Root only. Because", render.render(MODULE, readme, {"foo/a.patch"})
+        )
+
+    def test_root_only_row_that_consumers_get(self):
+        with self.assertRaises(SystemExit):
+            render.render(MODULE, README.replace("| Because", "| Root only. Because"))
+
+    def test_kept_patch_without_root_only(self):
+        with self.assertRaises(SystemExit):
+            render.render(MODULE, README, {"foo"})
 
     def test_unknown_module(self):
         with self.assertRaises(SystemExit):
@@ -58,13 +68,13 @@ class RenderTest(unittest.TestCase):
             render.render(module, README)
 
     def test_patches_across_rows(self):
-        readme = README + "| `foo` | 1.0 | `b.patch` | Consumer fix: #1 |\n"
+        readme = README + "| `foo` | 1.0 | `b.patch` | Other |\n"
         module = MODULE.replace(
             '["//patches/foo:a.patch"]',
             '["//patches/foo:a.patch", "//patches/foo:b.patch"]',
         )
         self.assertIn(
-            "| `foo` | 2.0 | `b.patch` | Consumer fix: #1 |",
+            "| `foo` | 2.0 | `b.patch` | Other |",
             render.render(module, readme),
         )
 

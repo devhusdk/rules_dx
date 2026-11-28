@@ -416,10 +416,14 @@ fn upgrade_with(
         );
     };
     let rerun = dx_adopt::version_pin_matches_module(&pin, to);
-    let edit = match dx_adopt::plan_rules_dx_version(workspace, to) {
+    let hands_off = !dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION);
+    let mut edit = match dx_adopt::plan_rules_dx_version(workspace, to) {
         Ok(edit) => edit,
         Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
     };
+    if hands_off {
+        edit.new = dx_adopt::user_patches::without_include(&edit.new);
+    }
     let edits_module = edit.old != edit.new;
     let preview = Preview {
         invocation,
@@ -460,7 +464,7 @@ fn upgrade_with(
             wrote.push(LOCKFILE.to_owned());
         }
     }
-    if !dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION) {
+    if hands_off {
         return hand_off(invocation, workspace, runner, to, &wrote, out, err);
     }
     if let Err(error) = dx_adopt::write_version_pin(workspace, to) {
@@ -479,6 +483,16 @@ fn upgrade_with(
         return landed(out, err, &what);
     }
     wrote.extend(applied.wrote);
+    let patched = dx_adopt::plan_user_patches(workspace).and_then(|plan| {
+        for note in &plan.notes {
+            write_stderr(err, format_args!("{note}\n"));
+        }
+        dx_adopt::user_patches::apply(workspace, &plan)
+    });
+    match patched {
+        Ok(paths) => wrote.extend(paths),
+        Err(error) => return landed(out, err, &from_adopt("", &error)),
+    }
     let (bases, swaps) = dx_changes(&before, &dx_snapshot(workspace));
     warn_swaps(workspace, swaps, err);
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
@@ -1234,6 +1248,24 @@ mod tests {
                 .map(str::to_owned)
             )
         );
+    }
+
+    #[test]
+    fn a_handoff_drops_the_patch_include_and_the_same_version_writes_it() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-patches-", "1.2.3");
+        let include = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+        std::fs::write(root.join("MODULE.bazel"), format!("{}{include}", dep(module())))
+            .expect("module");
+        let runner = Recorder::default();
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &runner);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(module_text(&root), dep("2.0.0"));
+        set_module_version(&root, module());
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(module_text(&root).contains(include), "{}", module_text(&root));
+        assert!(root.join("third_party/rules_dx/rules_dx.MODULE.bazel").is_file());
     }
 
     #[test]

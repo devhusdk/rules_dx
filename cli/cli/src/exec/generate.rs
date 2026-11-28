@@ -106,6 +106,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     );
     wire_pnpm_settings(workspace, apply, env.err, &mut wiring);
     wire_avro_cpp(workspace, apply, env.err, &mut wiring);
+    wire_user_patches(workspace, apply, env.err, &mut wiring);
     if seeded_cargo {
         fill_cargo_lock(request, env, &mut wiring);
     }
@@ -264,6 +265,48 @@ fn wire_avro_cpp(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mu
             return;
         } else {
             wiring.info(err, format!("wrote {}", edit.path));
+        }
+    }
+}
+
+fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
+    let plan = match dx_adopt::plan_user_patches(workspace) {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        }
+    };
+    for note in &plan.notes {
+        wiring.info(err, note.clone());
+    }
+    for edit in &plan.edits {
+        if !apply {
+            wiring.pending(
+                err,
+                format!(
+                    "{} does not match the rules_dx patches; run dx generate --apply",
+                    edit.path
+                ),
+            );
+        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        } else {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    }
+    for path in &plan.removals {
+        if !apply {
+            wiring.pending(
+                err,
+                format!("{path} is not a rules_dx patch file any more; run dx generate --apply"),
+            );
+            continue;
+        }
+        match std::fs::remove_file(workspace.join(path)) {
+            Ok(()) => wiring.info(err, format!("removed {path}")),
+            Err(error) => wiring.failed(err, format!("{path} not removed: {error}")),
         }
     }
 }

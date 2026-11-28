@@ -117,7 +117,25 @@ dx also keeps each `<ecosystem>.lock.json`, `pubspec.lock` and dx-written `maven
 
 When the root `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml`, `pubspec.lock`, `composer.lock.json`, `luarocks.lock.json`, `dub.lock.json`, `zig.lock.json`, `swiftpm.lock.json`, `mix.lock`, `cabal.lock.json`, `*.opam.locked`, `cpan.lock.json`, or `ruby.lock.json` has its manifest beside it and `MODULE.bazel` has no stanza for it, `dx generate --apply` adds one: a `crates`, `pypi`, `npm`, `pub_deps`, `composer`, `rocks`, `dub`, `zig`, `swiftpkg`, `hex`, `hackage`, `opam`, `cpan`, or `gems` hub plus its `bazel_dep`. A stanza you wrote is left alone. Without `--apply`, dx says what it would add and exits `1`. Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`. List Cargo workspace members written as globs in `manifests` yourself.
 
-When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, a `single_version_override` for `avro-cpp` with `patches = ["//third_party/rules_dx/avro-cpp:iterator.patch"]`, and a `single_version_override` for `fmt`. It writes `third_party/rules_dx/avro-cpp/iterator.patch` and `third_party/rules_dx/avro-cpp/BUILD.bazel`. An override you wrote for either module is left alone. A second run changes nothing.
+When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
+
+## Patches from rules_dx
+
+Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` gives your build the same patches rules_dx tests with:
+
+- It copies each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
+- It writes `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module. Each pins the module to the version rules_dx tests and applies the patches.
+- It adds `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
+- For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
+
+`dx upgrade --apply` writes the patches of the new rules_dx. When a module's release has the fix, its patch and override go away, and the directory and the `include` go away with the last one. `dx update` leaves these overrides alone. `dx check` fails while `third_party/rules_dx` or the `include` differ from what the installed rules_dx gives; run `dx generate --apply`.
+
+Your own overrides win:
+
+- A `single_version_override` you wrote at the same version gets the rules_dx patches added to its `patches`.
+- An override at another version, an `archive_override`, `git_override` or `local_path_override`, or a `bazel_dep` above the tested version keeps your choice, and dx warns that the rules_dx patches for that module do not apply.
+
+dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a module unpatched, override it yourself.
 
 ## The `.dx` tree
 

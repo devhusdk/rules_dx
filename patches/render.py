@@ -25,7 +25,7 @@ def overrides(module_text):
     return found
 
 
-def render(module_text, readme_text):
+def render(module_text, readme_text, root_only=()):
     """Returns the README with each table row's Version set from MODULE.bazel."""
     known = overrides(module_text)
     deps = dict(_DEP.findall(module_text))
@@ -45,21 +45,23 @@ def render(module_text, readme_text):
                 raise SystemExit(
                     "patches/README.md: %s has no override in MODULE.bazel" % module
                 )
-            if not (
-                cells[3].startswith("Root only.")
-                or re.search(r"Consumer fix: #\d+ \|?$", cells[3])
-            ):
-                raise SystemExit("patches/README.md: %s row has no class" % module)
             version, patches = known[module]
-            for patch in re.findall(r"`([^`]+\.patch)`", cells[2]):
+            row = re.findall(r"`([^`]+\.patch)`", cells[2])
+            kept = module in root_only or any(
+                "%s/%s" % (module, patch) in root_only for patch in row
+            )
+            if row and kept != cells[3].startswith("Root only."):
+                raise SystemExit(
+                    "patches/README.md: a %s row starts with `Root only.` exactly when patches/users.bzl keeps its patch from consumers"
+                    % module
+                )
+            for patch in row:
                 if patch not in patches:
                     raise SystemExit(
                         "patches/README.md: %s lists %s, which MODULE.bazel does not apply"
                         % (module, patch)
                     )
-            listed.setdefault(module, set()).update(
-                re.findall(r"`([^`]+\.patch)`", cells[2])
-            )
+            listed.setdefault(module, set()).update(row)
             cells[1] = version
             line = " | ".join(cells)
         out.append(line)
@@ -98,7 +100,9 @@ def main(argv):
         readme_text = handle.read()
     # Bytes, not text: on Windows a text stdout writes CRLF and the host code
     # page, and README.md is checked out as UTF-8 with LF (.gitattributes).
-    sys.stdout.buffer.write(render(module_text, readme_text).encode("utf-8"))
+    sys.stdout.buffer.write(
+        render(module_text, readme_text, set(argv[3:])).encode("utf-8")
+    )
 
 
 if __name__ == "__main__":

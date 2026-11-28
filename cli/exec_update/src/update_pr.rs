@@ -41,7 +41,7 @@ impl Tools {
     }
 }
 
-const DEFAULT_MIN_AGE: u32 = 3;
+const DEFAULT_MIN_AGE: u32 = 7;
 const DEFAULT_MAX_PRS: usize = 5;
 
 struct Rules {

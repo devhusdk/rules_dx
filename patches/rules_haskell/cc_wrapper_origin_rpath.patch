@@ -1,5 +1,5 @@
 Make absolute rpaths into the execroot relative to $ORIGIN so linked libraries do not record the sandbox path.
-Upstream: none (upstream-ready, not sent yet: #14473)
+Upstream: tweag/rules_haskell#2519, tweag/rules_haskell#2523
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl
 @@ -607,7 +607,7 @@

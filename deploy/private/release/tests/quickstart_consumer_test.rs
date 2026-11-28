@@ -189,12 +189,12 @@ fn footprint_failure(
 }
 
 fn warm_failure(case: &Case, name: &str, budget: &serde_json::Value) -> Option<String> {
-    release_consumer::stage(TEST, &format!("measure {name} warm after_test"));
-    let measured = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
-    eprintln!("warm {name} after_test: {}", measured.to_json());
     if !cfg!(target_os = "linux") {
         return None;
     }
+    release_consumer::stage(TEST, &format!("measure {name} warm after_test"));
+    let measured = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
+    eprintln!("warm {name} after_test: {}", measured.to_json());
     footprint::check_warm_budget(&measured, &budget["after_test"])
         .err()
         .map(|error| format!("{name} warm after_test:\n{error}"))

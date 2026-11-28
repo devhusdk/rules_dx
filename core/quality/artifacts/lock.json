@@ -10741,26 +10741,56 @@
  "zizmor": {
   "linux_arm64": {
    "abi_floor": {
-    "kernel": "3.7.0",
-    "libc": "2.34",
+    "kernel": "4.10.17",
+    "libc": "2.18",
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "zizmor",
-      "size": 25703120
+      "name": "zizmor-1.32.0.data/scripts/zizmor",
+      "size": 25536648
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 107
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 399724
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 508
      }
     ]
    },
-   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "zizmor",
-   "executable_sha256": "5056aebea3b0ec5238921c5fd11dae104fdb65589e3ed0a8bb2e06ef85d6e809",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor",
+   "executable_sha256": "03d29314c3e35e94cc83ba5342e88bb785032507bcdc3a7b002ef6ffa487f4da",
    "interpreter": "/lib/ld-linux-aarch64.so.1",
    "licenses": [
     {
@@ -10770,41 +10800,72 @@
    ],
    "linkage": "dynamic",
    "needed_shared_libraries": [
-    "ld-linux-aarch64.so.1",
     "libc.so.6",
+    "libdl.so.2",
     "libgcc_s.so.1",
-    "libm.so.6"
+    "libm.so.6",
+    "libpthread.so.0"
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0",
-   "size": 9004349,
+   "sha256": "0cdd38fca6eb34ceb567548548d706332e3535ea66894b9168c048e03207b68c",
+   "size": 9319662,
    "tool": "zizmor",
    "upstream_version": "1.32.0",
-   "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-aarch64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/be/18/8d66db6e98c89f5d647236e282062d8ccc73f7ba759f7ef8dd6204683518/zizmor-1.32.0-py3-none-manylinux_2_24_aarch64.whl"
   },
   "linux_x86_64": {
    "abi_floor": {
     "kernel": "3.2.0",
-    "libc": "2.34",
+    "libc": "2.28",
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "zizmor",
-      "size": 27485344
+      "name": "zizmor-1.32.0.data/scripts/zizmor",
+      "size": 27523440
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 106
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 400711
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 508
      }
     ]
    },
-   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "zizmor",
-   "executable_sha256": "04d55fb88e582a8e9a9ce6b4753df723fc44c35e0d1a8e8771db9e017066c6df",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor",
+   "executable_sha256": "5df116b420498d37362848d030f870f9804ea7fc289c3680de184cab3c276f67",
    "interpreter": "/lib64/ld-linux-x86-64.so.2",
    "licenses": [
     {
@@ -10815,16 +10876,18 @@
    "linkage": "dynamic",
    "needed_shared_libraries": [
     "libc.so.6",
+    "libdl.so.2",
     "libgcc_s.so.1",
-    "libm.so.6"
+    "libm.so.6",
+    "libpthread.so.0"
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b",
-   "size": 9418466,
+   "sha256": "84a6acb975accc13408786a2bd274b572537ca19c933ebbc13e78f3988562071",
+   "size": 9722222,
    "tool": "zizmor",
    "upstream_version": "1.32.0",
-   "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/6f/b2/45f4fcb6f428e774750709ecf5320ba6d96393c03b941d9f37a4586f6924/zizmor-1.32.0-py3-none-manylinux_2_28_x86_64.whl"
   },
   "macos_arm64": {
    "abi_floor": {
@@ -10833,21 +10896,51 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "zizmor",
-      "size": 23639408
+      "name": "zizmor-1.32.0.data/scripts/zizmor",
+      "size": 23647984
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 102
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 407128
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 508
      }
     ]
    },
-   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "zizmor",
-   "executable_sha256": "fd1e0503f98714dac56fb6859ccb8ddbac2dc1eb00562dc9d174c6858994c0f1",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor",
+   "executable_sha256": "05cc668305902975988e444f39b5e2511aa18b456e0e70e125eb425c4cc137d7",
    "interpreter": null,
    "licenses": [
     {
@@ -10859,11 +10952,80 @@
    "needed_shared_libraries": [],
    "os": "macos",
    "runtime_files": [],
-   "sha256": "6efed18c4539a663fd3c851a2be9533fd8456c4e646d9416206da059154a0d3c",
-   "size": 8597835,
+   "sha256": "0a999c98015becd9f69919ce01febadfb1c2be9b8ec2ce9ef7eb13ff23ba8eba",
+   "size": 8979489,
    "tool": "zizmor",
    "upstream_version": "1.32.0",
-   "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-aarch64-apple-darwin.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/cd/68/a258299c0fdb3c266c2df0d422da6380df5602c6b0373af3fbe461231290/zizmor-1.32.0-py3-none-macosx_11_0_arm64.whl"
+  },
+  "windows_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "zizmor-1.32.0.data/scripts/zizmor.exe",
+      "size": 21900288
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 412028
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 511
+     }
+    ]
+   },
+   "checksum_source": "PyPI JSON API sha256 digest",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor.exe",
+   "executable_sha256": "be5cc3e316ce02aba3781642a2be118110d20f867c647d89d7bf703a71f2559c",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/zizmorcore/zizmor/blob/v1.32.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "windows",
+   "runtime_files": [],
+   "sha256": "913fd3943bc1358aa6e23b33fe01cc98bf67af23985258b8fbf24eaa2f8728ea",
+   "size": 8654150,
+   "tool": "zizmor",
+   "upstream_version": "1.32.0",
+   "url": "https://files.pythonhosted.org/packages/ff/74/4629954a4ccfcd3434509b5228f0357f934a16abc455cf1d2a1b4f7346cc/zizmor-1.32.0-py3-none-win_arm64.whl"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -10876,17 +11038,47 @@
     "members": [
      {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "zizmor.exe",
-      "size": 25298944
+      "mode": "0o755",
+      "name": "zizmor-1.32.0.data/scripts/zizmor.exe",
+      "size": 25298432
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 412160
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 511
      }
     ]
    },
-   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "zizmor.exe",
-   "executable_sha256": "7e15e89277a8d051589476a6c3333067541dc469ddc59535545bd458d0fc6d82",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor.exe",
+   "executable_sha256": "03747fea2cc39cc4f282daee12391d7eab3bfb248bd6397444dd85cfd66db84c",
    "interpreter": null,
    "licenses": [
     {
@@ -10898,11 +11090,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "d284a16e09d9df4ce2c000357e7b59bd531be093bea5718a1ce225b449b59d49",
-   "size": 8532182,
+   "sha256": "9cd1dd7734042f40ca0faa2a31fb4e9033dede620d996af2f903744b8f04fca9",
+   "size": 9194896,
    "tool": "zizmor",
    "upstream_version": "1.32.0",
-   "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/0f/1f/1ed88cac316f248c7851860bd209ce2a2abf1a2481d887b8a78619dd4a39/zizmor-1.32.0-py3-none-win_amd64.whl"
   }
  }
 }

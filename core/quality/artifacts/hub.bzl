@@ -44,7 +44,6 @@ EMULATED_TOOLS = {
         "tflint",
         "trivy",
         "xmllint",
-        "zizmor",
     ],
 }
 

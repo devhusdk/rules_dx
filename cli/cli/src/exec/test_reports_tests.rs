@@ -248,6 +248,64 @@ fn coverage_merges_the_lcov_an_ocaml_test_writes() {
 }
 
 #[test]
+fn coverage_minimum_comes_from_dx_toml() {
+    let harness = coverage_harness("cov-threshold-config", HALF_LCOV.as_bytes());
+    let harness = with_sources(harness, PY_SOURCES);
+    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("coverage_below_minimum"), "{err}");
+    assert!(err.contains("50.00% (1/2 lines)"), "{err}");
+}
+
+#[test]
+fn check_coverage_phase_applies_the_dx_toml_minimum() {
+    let harness = coverage_harness("cov-threshold-config-check", HALF_LCOV.as_bytes());
+    let harness = with_sources(harness, PY_SOURCES);
+    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    let mut check = dx_plan::args::apply_here(
+        &invocation(&["check", "--affected", "--coverage", "--output=text"]),
+        &harness.workspace,
+        &harness.cwd,
+    )
+    .expect("resolve workspace");
+    check.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+        coverage_tests: vec!["//a:t".to_owned()],
+        ..dx_plan::args::AffectedHandoff::default()
+    });
+    let phase = check
+        .umbrella_request()
+        .expect("umbrella")
+        .coverage
+        .expect("coverage phase");
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (code, _, _) =
+        super::workflow::execute_workflow_phase(&phase, harness.env(&runner, &mut out, &mut err));
+    let err = String::from_utf8(err).expect("stderr");
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("coverage_below_minimum"), "{err}");
+}
+
+#[test]
+fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
+    let harness = coverage_harness("cov-threshold-config-bad", HALF_LCOV.as_bytes());
+    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 101\n");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("[coverage] min = 101"), "{err}");
+}
+
+#[test]
+fn coverage_flag_overrides_the_dx_toml_minimum() {
+    let harness = coverage_harness("cov-threshold-config-flag", HALF_LCOV.as_bytes());
+    let harness = with_sources(harness, PY_SOURCES);
+    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=50"]);
+    assert_eq!(code, 0, "{err}");
+}
+
+#[test]
 fn coverage_min_coverage_fails_below_threshold() {
     let harness = coverage_harness("cov-threshold-low", HALF_LCOV.as_bytes());
     let harness = with_sources(harness, PY_SOURCES);

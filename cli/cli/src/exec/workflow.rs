@@ -17,7 +17,7 @@ use dx_plan::args::{Command, Invocation};
 use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id};
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
 use dx_plan::resolve::{
-    SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
+    ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
 };
 use std::io::Write;
 
@@ -46,7 +46,33 @@ fn run_workflow(
     if invocation.command == Command::Deploy {
         return execute_deploy(invocation, env);
     }
+    if invocation.command == Command::Coverage {
+        return match with_coverage_minimums(invocation, env.workspace) {
+            Ok(configured) => execute_checked(&configured, env, complete, host),
+            Err(error) => resolve_failed(invocation.output, env.out, env.err, &error),
+        };
+    }
     execute_checked(invocation, env, complete, host)
+}
+
+/// `dx coverage` and the coverage phase of `dx check` both take their minimums from
+/// `dx.toml [coverage]`, so the two gates cannot drift apart.
+fn with_coverage_minimums(
+    invocation: &Invocation,
+    workspace: &std::path::Path,
+) -> Result<Invocation, ResolveError> {
+    let coverage = dx_config::load(workspace)
+        .map_err(|problem| ResolveError::Config {
+            message: problem.to_string(),
+        })?
+        .map(|config| config.coverage)
+        .unwrap_or_default();
+    let mut configured = invocation.clone();
+    configured.min_coverage = invocation.min_coverage.or(coverage.min);
+    configured.min_changed_line_coverage = invocation
+        .min_changed_line_coverage
+        .or(coverage.min_changed_lines);
+    Ok(configured)
 }
 
 fn execute_checked(

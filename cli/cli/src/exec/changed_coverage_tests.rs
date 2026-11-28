@@ -288,6 +288,91 @@ fn diff_failure_is_unavailable() {
 }
 
 #[test]
+fn changed_line_minimum_comes_from_dx_toml() {
+    let harness = gate_harness("changed-config", OWNS_A, HALF_LCOV);
+    harness.write_source(
+        "dx.toml",
+        "schema_version = 1\n[coverage]\nmin_changed_lines = 100\n",
+    );
+    script_changes(&harness, &diff_adding("src/a.py", 2, 1), "");
+    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(gate_event(&out)["result"], "fail");
+}
+
+/// Runs a coverage phase the way `--affected` hands it over, with the base it resolved from
+/// `--base` or `--since`.
+fn run_phase(harness: &Harness, base: impl Fn(&mut dx_plan::args::Invocation)) -> (i32, String) {
+    let mut phase = dx_plan::args::apply_here(
+        &invocation(&[
+            "coverage",
+            "--output=json",
+            "--min-changed-line-coverage=80",
+        ]),
+        &harness.workspace,
+        &harness.cwd,
+    )
+    .expect("resolve workspace");
+    base(&mut phase);
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (code, _, _) =
+        super::workflow::execute_workflow_phase(&phase, harness.env(&runner, &mut out, &mut err));
+    (code, String::from_utf8(out).expect("stdout"))
+}
+
+#[test]
+fn changed_lines_compare_against_the_base_flag() {
+    let harness = gate_harness("changed-base-flag", OWNS_A, HALF_LCOV);
+    harness.query.script_git(0, "def456\n");
+    harness.query.script_git(0, "abc123\n");
+    harness.query.script_git(0, &diff_adding("src/a.py", 1, 1));
+    harness.query.script_git(0, "");
+    let (code, out) = run_phase(&harness, |phase| {
+        phase.base = Some("origin/release".to_owned());
+    });
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(gate_event(&out)["base"], "origin/release");
+    let calls = harness.query.git_calls.borrow();
+    let merge_base = calls
+        .iter()
+        .find(|argv| argv.iter().any(|arg| arg == "merge-base"))
+        .expect("merge-base call");
+    assert!(
+        merge_base.iter().any(|arg| arg == "origin/release"),
+        "{merge_base:?}"
+    );
+}
+
+#[test]
+fn changed_lines_compare_against_the_since_commit() {
+    let harness = gate_harness("changed-since", OWNS_A, HALF_LCOV);
+    harness.query.script_checkout_git(128, "");
+    harness.query.script_checkout_git(128, "");
+    harness.query.script_checkout_git(0, "true\n");
+    harness.query.script_git(0, "abc123\n");
+    harness.query.script_git(0, &diff_adding("src/a.py", 1, 1));
+    harness.query.script_git(0, "");
+    let (code, out) = run_phase(&harness, |phase| {
+        phase.since = Some("HEAD~3".to_owned());
+    });
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(gate_event(&out)["base"], "HEAD~3");
+    let calls = harness.query.git_calls.borrow();
+    assert!(
+        !calls
+            .iter()
+            .any(|argv| argv.iter().any(|arg| arg == "merge-base")),
+        "{calls:?}"
+    );
+    let diff = calls
+        .iter()
+        .find(|argv| argv.iter().any(|arg| arg == "-U0"))
+        .expect("diff call");
+    assert_eq!(diff.last().map(String::as_str), Some("abc123"));
+}
+
+#[test]
 fn without_the_flag_dx_runs_no_git() {
     let harness = gate_harness("changed-absent", OWNS_A, HALF_LCOV);
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);

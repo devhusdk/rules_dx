@@ -44,6 +44,35 @@
         }
       ]
     },
+    "CoverageConfig": {
+      "additionalProperties": false,
+      "description": "Coverage minimums that `dx coverage` and the coverage phase of `dx check --affected --coverage`\nenforce. A minimum left out is not enforced.",
+      "properties": {
+        "min": {
+          "default": null,
+          "description": "Whole percent, 0 to 100, of the eligible lines of the production sources in scope.",
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_changed_lines": {
+          "default": null,
+          "description": "Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses.",
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FamilyConfig": {
       "additionalProperties": false,
       "description": "Changes the curated tools of one family. A capability left out keeps the curated tools.\nA list replaces them, unless every entry starts with `+` or `-`: then it adds or removes\nthose tools, as in `lint = [\"+yamllint\", \"-typos\"]`.",
@@ -1794,6 +1823,9 @@
     },
     "check": {
       "$ref": "#/definitions/CheckConfig"
+    },
+    "coverage": {
+      "$ref": "#/definitions/CoverageConfig"
     },
     "families": {
       "additionalProperties": {

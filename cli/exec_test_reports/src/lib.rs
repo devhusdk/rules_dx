@@ -598,6 +598,8 @@ fn coverage_gates(
     let changed_ok = if coverage {
         let gate = crate::changed_coverage::ChangedGate {
             minimum: invocation.min_changed_line_coverage,
+            since: invocation.since.as_deref(),
+            base: invocation.base.as_deref(),
             account,
             lcov_documents,
             workspace,

@@ -97,3 +97,21 @@ fn a_dangling_symlink_is_not_a_missing_file() {
     std::os::unix::fs::symlink(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
     assert!(matches!(load(&dir), Err(LoadProblem::Read { .. })));
 }
+
+#[test]
+fn coverage_minimums_parse_and_stay_within_a_percent() {
+    let config =
+        parse("schema_version = 1\n[coverage]\nmin = 80\nmin_changed_lines = 100\n").unwrap();
+    assert_eq!(config.coverage.min, Some(80));
+    assert_eq!(config.coverage.min_changed_lines, Some(100));
+    let empty = parse("schema_version = 1\n").unwrap();
+    assert_eq!(empty.coverage.min, None);
+    assert_eq!(empty.coverage.min_changed_lines, None);
+    assert!(message("schema_version = 1\n[coverage]\nmin = 101").contains("[coverage] min = 101"));
+    assert!(
+        message("schema_version = 1\n[coverage]\nmin_changed_lines = -1").contains("invalid value")
+    );
+    assert!(
+        message("schema_version = 1\n[coverage]\nminimum = 1").contains("unknown field `minimum`")
+    );
+}

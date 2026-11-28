@@ -231,7 +231,19 @@ CI, `--quiet` and `--here` skip this check. It cannot see a new codegen target, 
 
 ## Coverage details
 
-`--min-coverage` counts the eligible lines of every production source in the scope. That includes the production sources the targets depend on, such as a shared library outside your patterns. It also fails on:
+### Coverage minimums
+
+Set the minimums once in `dx.toml`. `dx coverage` and the coverage phase of `dx check --coverage` both read them, so the two runs apply the same gate:
+
+```toml
+[coverage]
+min = 80
+min_changed_lines = 90
+```
+
+`--min-coverage` and `--min-changed-line-coverage` override `min` and `min_changed_lines` for one `dx coverage` run. See [`[coverage]`](config.md#dxtoml-coverage) for the keys.
+
+`min` counts the eligible lines of every production source in the scope. That includes the production sources the targets depend on, such as a shared library outside your patterns. It also fails on:
 
 - a source missing from the LCOV;
 - an LCOV path no target owns;
@@ -239,7 +251,7 @@ CI, `--quiet` and `--here` skip this check. It cannot see a new codegen target, 
 
 A passing gate prints `coverage <percent>% (<covered>/<eligible> lines) meets minimum <n>% in cell <cell>`. A failing gate exits `1` with `coverage_below_minimum`.
 
-`--min-changed-line-coverage` checks the lines added since the merge-base with the default branch: `origin/HEAD`, else `main`, else `master`. It needs full Git history. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
+`min_changed_lines` checks the lines added since the base `--affected` uses. With `--since <ref>` that is `<ref>`. Otherwise it is the merge base of `HEAD` with `--base`, else `dx.toml [affected] base`, else `origin/HEAD`, `main`, or `master`. The base and the merge base must be in the Git history; a shallow clone or a missing base fails with `changed_line_coverage_unavailable`. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
 
 A whole-workspace run (`//...`) also fails on a tracked source that no Bazel target owns. Add the file to a rule or delete it.
 

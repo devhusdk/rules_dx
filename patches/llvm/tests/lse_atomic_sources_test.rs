@@ -30,12 +30,12 @@ fn members(bytes: &[u8]) -> std::collections::BTreeSet<Vec<u8>> {
     let mut found = std::collections::BTreeSet::new();
     let mut at = 0;
     while at + 4 <= bytes.len() {
-        if bytes[at..].starts_with(b"lse_") {
-            if let Some(end) = member_at(bytes, at) {
-                found.insert(bytes[at..end].to_vec());
-                at = end;
-                continue;
-            }
+        if bytes[at..].starts_with(b"lse_")
+            && let Some(end) = member_at(bytes, at)
+        {
+            found.insert(bytes[at..end].to_vec());
+            at = end;
+            continue;
         }
         at += 1;
     }

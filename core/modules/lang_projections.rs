@@ -90,6 +90,17 @@ fn core_families(core: &Value) -> Result<Map<String, Value>, String> {
                     row["bzl"]
                 ));
             }
+            let marked = ["file_extensions", "file_names"].iter().any(|key| {
+                row.get(key)
+                    .and_then(Value::as_array)
+                    .is_some_and(|marks| !marks.is_empty())
+            });
+            if !marked {
+                return Err(format!(
+                    "core_aspects row {} names no family or file marks",
+                    row["bzl"]
+                ));
+            }
             continue;
         };
         let family = str_at(family, "core_aspects family")?;
@@ -775,6 +786,11 @@ mod tests {
         assert_eq!(
             core_families(&core(vec![empty])).unwrap_err(),
             "core_aspects row \"core/quality:families/core.bzl\" names no family or aspects"
+        );
+        let unmarked = serde_json::json!({"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_x_lint_aspect"]}});
+        assert_eq!(
+            core_families(&core(vec![unmarked])).unwrap_err(),
+            "core_aspects row \"core/quality:families/core.bzl\" names no family or file marks"
         );
     }
 

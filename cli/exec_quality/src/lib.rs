@@ -310,7 +310,7 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    let extensions = dx_adopt::consumer_quality_marks(env.workspace);
+    let extensions = dx_adopt::consumer_quality_marks(env.workspace, &resolved.targets);
     let consumer = extensions
         .as_ref()
         .map(|extensions| Consumer { extensions });

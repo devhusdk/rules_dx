@@ -174,6 +174,7 @@ struct CoreTable {
 #[derive(Default)]
 struct Core {
     quality: Vec<QualityFiles>,
+    scoped: Vec<QualityFiles>,
     families: Vec<FamilyMarks>,
     docs: Vec<DocsFiles>,
 }
@@ -182,6 +183,7 @@ impl From<CoreTable> for Core {
     fn from(table: CoreTable) -> Self {
         let mut families = Vec::new();
         let mut quality = Vec::new();
+        let mut scoped = Vec::new();
         for row in table.quality {
             if let Some(family) = row.family {
                 families.push(FamilyMarks {
@@ -192,11 +194,14 @@ impl From<CoreTable> for Core {
                     ]
                     .concat(),
                 });
+            } else {
+                scoped.push(row.files.clone());
             }
             quality.push(row.files);
         }
         Self {
             quality,
+            scoped,
             families,
             docs: table.docs,
         }
@@ -226,6 +231,11 @@ fn shipped_core() -> &'static Core {
 #[must_use]
 pub fn core_quality() -> &'static [QualityFiles] {
     &shipped_core().quality
+}
+
+#[must_use]
+pub fn core_scoped_quality() -> &'static [QualityFiles] {
+    &shipped_core().scoped
 }
 
 /// The core file families, like `json` or `shell`, with the files that mark each one, in file order.

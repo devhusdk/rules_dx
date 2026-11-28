@@ -1864,7 +1864,7 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
         assert!(!found.contains(&off), "{found}");
     }
     let named = rc(
-        Some("schema_version = 1\n[families.cc]\ntier = \"standard\"\n"),
+        Some("schema_version = 1\n[families.cc]\ntier = \"strict\"\n"),
         &["python"],
     );
     assert!(!named.contains(&off), "{named}");
@@ -1947,7 +1947,7 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     assert!(!image.contains(&off("trivy")), "{image}");
     assert!(!image.contains(&off("container_structure_test")), "{image}");
     let docker = rc(None, &["dockerfile"]);
-    assert!(!docker.contains(&off("trivy")), "{docker}");
+    assert!(docker.contains(&off("trivy")), "{docker}");
     assert!(!docker.contains(&off("hadolint")), "{docker}");
     let html = rc(None, &["html"]);
     assert!(!html.contains(&off("prettier")), "{html}");

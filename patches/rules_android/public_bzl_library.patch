@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14256)
+Upstream: bazelbuild/rules_android#74, bazelbuild/rules_android#609
 
 diff --git a/android/BUILD b/android/BUILD
 index 4db0c10..bfdcc02 100644

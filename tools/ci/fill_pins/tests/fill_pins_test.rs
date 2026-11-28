@@ -128,7 +128,7 @@ fn haskell_manifest() -> String {
         .flat_map(|tool| assets(tool))
         .map(|asset| format!("{}  {asset}\n", hash(4)))
         .chain(
-            ["weeder", "hlint", "ormolu"].map(|tool| format!("{}  dx-{tool}-LICENSE\n", hash(5))),
+            ["weeder", "hlint"].map(|tool| format!("{}  dx-{tool}-LICENSE\n", hash(5))),
         )
         .chain(
             [

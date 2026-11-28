@@ -2405,6 +2405,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+single_version_override(
+    module_name = "aspect_bazel_lib",
+    patch_strip = 1,
+    patches = ["//patches/aspect_bazel_lib:shadowed_toolchains.patch"],
+    version = "2.22.5",
+)
 
 # floor: equals tested
 bazel_dep(name = "jq.bzl", version = "0.4.0")

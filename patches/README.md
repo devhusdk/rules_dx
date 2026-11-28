@@ -133,6 +133,7 @@ Some upstream fixes are carried as rules_dx code instead of a patch, such as ext
 | `rules_oci` | 2.3.0 | `image_index.patch` | `oci_image_index` wraps its shell launcher in a `.bat` on a Windows exec platform. Consumer fix: #11387 |
 | `rules_oci` | 2.3.0 | `image_index_blob.patch` | `oci_image_index` skips blobs already copied from a sibling image. Consumer fix: #11387 |
 | `rules_oci` | 2.3.0 | `image_layout.patch` | `oci_image` writes the base layout's `oci-layout` as a fresh file so regctl can rewrite it on Windows. Consumer fix: #11387 |
+| `aspect_bazel_lib` | 2.22.5 | `shadowed_toolchains.patch` | Root only. aspect_bazel_lib does not register the copy_directory, copy_to_directory and coreutils toolchains, whose types are aliases of bazel_lib's, so bazel_lib's toolchains are the only ones registered for them |
 
 ## Patches in rules_dx repository rules: elvis, rules_cuda, rules_d, rules_dotnet, rules_elixir, rules_erlang, rules_fortran, rules_haskell, rules_julia, rules_ocaml, rules_perl, rules_powershell, rules_ruby, rules_scala, rules_zig, windows_support
 

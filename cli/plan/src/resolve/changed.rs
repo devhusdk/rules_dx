@@ -1136,6 +1136,7 @@ fn widen_impact(
     impact: Result<BTreeMap<String, dx_adopt::BzlImpact>, dx_error::DxError>,
     prefix: &str,
     widened: &mut Vec<WidenedScope>,
+    aspect_widened: &mut Vec<WidenedScope>,
     extensions: &mut Extensions,
 ) {
     let impact = match impact {
@@ -1151,32 +1152,33 @@ fn widen_impact(
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, effect) in &impact {
-        match effect {
+        let (names, packages) = match effect {
             dx_adopt::BzlImpact::Global(reason) => {
                 push_widened(widened, "//...".to_owned(), reason.clone());
+                continue;
             }
-            dx_adopt::BzlImpact::Packages(packages) => {
-                for package in packages {
-                    loaders
-                        .entry(package.clone())
-                        .or_default()
-                        .push(format!("{prefix}{path}"));
-                }
+            dx_adopt::BzlImpact::Packages(packages) => (None, packages),
+            dx_adopt::BzlImpact::Extensions { names, packages } => (Some(names), packages),
+            dx_adopt::BzlImpact::Aspect {
+                reason,
+                names,
+                packages,
+            } => {
+                push_widened(aspect_widened, "//...".to_owned(), reason.clone());
+                (Some(names), packages)
             }
-            dx_adopt::BzlImpact::Extensions { names, packages } => {
-                for package in packages {
-                    loaders
-                        .entry(package.clone())
-                        .or_default()
-                        .push(format!("{prefix}{path}"));
-                }
-                for name in names {
-                    extensions
-                        .entry(name.clone())
-                        .or_default()
-                        .insert(format!("{prefix}{path}"));
-                }
-            }
+        };
+        for package in packages {
+            loaders
+                .entry(package.clone())
+                .or_default()
+                .push(format!("{prefix}{path}"));
+        }
+        for name in names.into_iter().flatten() {
+            extensions
+                .entry(name.clone())
+                .or_default()
+                .insert(format!("{prefix}{path}"));
         }
     }
     for (package, files) in loaders {
@@ -1447,7 +1449,13 @@ pub fn resolve_affected(
     let mut extensions = Extensions::new();
     if !bzl_paths.is_empty() {
         let impact = dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels);
-        widen_impact(impact, "", &mut widened, &mut extensions);
+        widen_impact(
+            impact,
+            "",
+            &mut widened,
+            &mut aspect_widened,
+            &mut extensions,
+        );
     }
     lock_paths.sort_unstable();
     lock_paths.dedup();
@@ -1473,7 +1481,13 @@ pub fn resolve_affected(
                     }
                 };
                 let impact = dx_adopt::repo_impact(workspace, &repos, aspect_labels);
-                widen_impact(impact, "@", &mut widened, &mut extensions);
+                widen_impact(
+                    impact,
+                    "@",
+                    &mut widened,
+                    &mut aspect_widened,
+                    &mut extensions,
+                );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
                     Err(ResolveError::NotAPackage { .. }) => {}
@@ -1495,7 +1509,13 @@ pub fn resolve_affected(
             ),
             Ok(found) => {
                 let impact = dx_adopt::repo_impact(workspace, &found.loads, aspect_labels);
-                widen_impact(impact, "@", &mut widened, &mut extensions);
+                widen_impact(
+                    impact,
+                    "@",
+                    &mut widened,
+                    &mut aspect_widened,
+                    &mut extensions,
+                );
                 for path in module_paths
                     .iter()
                     .filter(|path| *path != ROOT_MODULE && *path != ROOT_LOCK)
@@ -4209,7 +4229,7 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn aspect_input_bzl_widens() {
+    fn aspect_input_bzl_widens_only_aspects() {
         let scratch = bzl_workspace("dx-changed-bzl-aspect-");
         let workspace = scratch.path();
         write(
@@ -4225,9 +4245,13 @@ use_repo(pip, \"pypi\")\n"
             &query,
             &["@demo//core/quality:aspects.bzl%lint_aspect"],
         );
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(selection.targets, strings(&["//app:all"]));
         assert_eq!(
             selection.widened,
+            widened(&[("//app:all", "loads tools/defs.bzl")])
+        );
+        assert_eq!(
+            selection.aspect_widened,
             widened(&[("//...", "aspect input tools/defs.bzl")])
         );
     }

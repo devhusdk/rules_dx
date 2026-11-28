@@ -1,7 +1,9 @@
 Upstream: bazel-contrib/rules_go#4810
+diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
+index 6670626..5720c6e 100755
 --- a/go/private/extensions.bzl
 +++ b/go/private/extensions.bzl
-@@ -148,6 +148,15 @@
+@@ -148,6 +148,15 @@ _COMMON_EXEC_PLATFORMS = [
  _MAX_NUM_TOOLCHAINS = 9999
  _TOOLCHAIN_INDEX_PAD_LENGTH = len(str(_MAX_NUM_TOOLCHAINS))
  
@@ -17,7 +19,7 @@ Upstream: bazel-contrib/rules_go#4810
  def _go_sdk_impl(ctx):
      nogo = DEFAULT_NOGO
      nogo_includes = NOGO_DEFAULT_INCLUDES
-@@ -246,6 +255,7 @@
+@@ -246,6 +255,7 @@ def _go_sdk_impl(ctx):
                  experiments = wrap_tag.experiments,
              )
              toolchains.append(struct(
@@ -25,7 +27,7 @@ Upstream: bazel-contrib/rules_go#4810
                  goos = wrap_tag.goos,
                  goarch = wrap_tag.goarch,
                  sdk_repo = name,
-@@ -319,6 +329,7 @@
+@@ -319,6 +329,7 @@ def _go_sdk_impl(ctx):
                  first_host_compatible_toolchain = first_host_compatible_toolchain or "@{}//:host_compatible_root_file".format(name)
  
              toolchains.append(struct(
@@ -33,7 +35,7 @@ Upstream: bazel-contrib/rules_go#4810
                  goos = download_tag.goos,
                  goarch = download_tag.goarch,
                  sdk_repo = name,
-@@ -356,6 +367,7 @@
+@@ -356,6 +367,7 @@ def _go_sdk_impl(ctx):
                      )
  
                      toolchains.append(struct(
@@ -41,7 +43,7 @@ Upstream: bazel-contrib/rules_go#4810
                          goos = goos,
                          goarch = goarch,
                          sdk_repo = default_name,
-@@ -383,6 +395,7 @@
+@@ -383,6 +395,7 @@ def _go_sdk_impl(ctx):
              )
  
              toolchains.append(struct(
@@ -49,7 +51,7 @@ Upstream: bazel-contrib/rules_go#4810
                  goos = "",
                  goarch = "",
                  sdk_repo = name,
-@@ -392,6 +405,7 @@
+@@ -392,6 +405,7 @@ def _go_sdk_impl(ctx):
              first_host_compatible_toolchain = first_host_compatible_toolchain or "@{}//:host_compatible_root_file".format(name)
  
      host_compatible_toolchain(name = "go_host_compatible_sdk_label", toolchain = first_host_compatible_toolchain)

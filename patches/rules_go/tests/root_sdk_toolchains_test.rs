@@ -24,6 +24,10 @@ fn each_exec_platform_has_one_sdk() {
         } else if let Some(goos) = quoted(line, "exec_goos")
             && let (Some(repo), Some(goarch)) = (repo.take(), goarch.take())
         {
+            assert!(
+                !goos.is_empty() && !goarch.is_empty(),
+                "{repo} has no resolved exec platform, so a duplicate of it would go unnoticed"
+            );
             sdks.entry((goos.to_owned(), goarch))
                 .or_default()
                 .push(repo);

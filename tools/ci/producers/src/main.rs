@@ -9,7 +9,6 @@ mod evidence;
 mod evidence_inputs;
 mod lock_merge;
 mod release_cell;
-mod review_paths;
 mod table;
 mod test_log_tails;
 mod upgrade_e2e;
@@ -41,11 +40,6 @@ fn main() -> Result<(), String> {
         args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
     {
         return release_cell::cell(rest);
-    }
-    if let Some(("--review-paths", rest)) =
-        args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
-    {
-        return review_paths::filter(rest);
     }
     let mut found = BTreeMap::new();
     for path in args {

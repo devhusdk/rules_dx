@@ -22,7 +22,6 @@ This repository uses Bazel.
 - Need a nested lock re-record? Comment `/lock-refresh nested=true` on the PR. It dispatches `lock-refresh.yml` on the PR branch, which commits the refreshed locks and nested cache sets there, and replies with the run URL.
 - Changed `MODULE.bazel` or a `bazel_dep`? Comment `/lock-refresh` on the PR. A Linux `bazel mod deps` refreshes only the linux_amd64 go_sdk and python entries.
 - Fresh container or clone: run `tools/dx --version` first. It fetches Bazelisk when `bazel` is missing and builds dx. See "Work in a cloud container" in CONTRIBUTING.md.
-- A PR that touches `.github/review-paths.txt` paths gets `needs-review` and a second-session `Review:` comment before merge. See CONTRIBUTING.md.
 
 <!-- dx:begin -->
 - Start: `tools/dx worktree add <branch>`. Finish: `tools/dx worktree release`. Work in the slot it prints, not in the main checkout.

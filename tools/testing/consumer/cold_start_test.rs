@@ -1,13 +1,15 @@
 #![expect(clippy::panic, reason = "test helper: a failed case fails the test")]
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use dx_nested::record::Fetches;
 use dx_nested::{Case, cache};
 use dx_testing::serde_json::Value;
 use prebuilt_guard::{guard_aspects, wrapper_build, wrapper_bzl};
 
+use crate::cold_start_profile::{self, Command};
 use crate::prebuilt_guard_test::host_stub_pins;
 
 const FOREIGN: &[(&str, &[&str])] = &[
@@ -212,18 +214,97 @@ fn run_ok(case: &Case, args: &[&str], fetches: &mut Fetches) -> dx_testing::Run 
     run
 }
 
-fn analyze_check_aspects(case: &Case, fetches: &mut Fetches) {
-    let targets = run_ok(
-        case,
-        &[
-            "query",
+fn test_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Runs the commands of one cold start with empty caches and keeps their repository rules and timings.
+struct ColdStart<'a> {
+    case: &'a Case,
+    stem: String,
+    repository_cache: PathBuf,
+    fetches: Fetches,
+    commands: Vec<Command>,
+}
+
+impl<'a> ColdStart<'a> {
+    fn new(case: &'a Case, stem: &str) -> Self {
+        let tmp = test_dir("TEST_TMPDIR").unwrap_or_else(std::env::temp_dir);
+        Self {
+            case,
+            stem: stem.to_owned(),
+            repository_cache: tmp.join(format!("{stem}-repository-cache")),
+            fetches: Fetches::default(),
+            commands: Vec::new(),
+        }
+    }
+
+    fn profile_dir(&self) -> PathBuf {
+        test_dir("TEST_UNDECLARED_OUTPUTS_DIR")
+            .or_else(|| test_dir("TEST_TMPDIR"))
+            .unwrap_or_else(std::env::temp_dir)
+            .join("cold_start")
+    }
+
+    fn run(&mut self, phase: &'static str, verb: &str, flags: &[&str]) -> dx_testing::Run {
+        let dir = self.profile_dir();
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            panic!("create {}: {error}", dir.display());
+        }
+        let profile = dir.join(format!(
+            "{}-{}-{phase}.profile.json",
+            self.stem,
+            self.commands.len()
+        ));
+        let repository_cache = format!("--repository_cache={}", self.repository_cache.display());
+        let profile_flag = format!("--profile={}", profile.display());
+        let mut args = vec![
+            verb,
             "--color=no",
             "--curses=no",
             "--repo_contents_cache=",
+            repository_cache.as_str(),
+            profile_flag.as_str(),
+            "--experimental_profile_include_target_label",
+        ];
+        if verb != "query" {
+            args.push("--disk_cache=");
+        }
+        args.extend_from_slice(flags);
+        let started = Instant::now();
+        let run = run_ok(self.case, &args, &mut self.fetches);
+        let wall_micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let profile = std::fs::read_to_string(&profile)
+            .map_err(|error| format!("read {}: {error}", profile.display()))
+            .and_then(|text| cold_start_profile::read(&text));
+        self.commands.push(Command {
+            phase,
+            wall_micros,
+            profile,
+        });
+        run
+    }
+
+    fn report_timings(&self) {
+        let (text, value) = cold_start_profile::report(&self.stem, &self.commands);
+        eprint!("{text}");
+        let path = self.profile_dir().join(format!("{}.json", self.stem));
+        if let Err(error) = dx_testing::write_json(&path, &value) {
+            eprintln!("{} cold start timings not written: {error}", self.stem);
+        }
+    }
+}
+
+fn analyze_check_aspects(cold: &mut ColdStart) {
+    let targets = cold.run(
+        "analysis",
+        "query",
+        &[
             "--output=label",
             "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
         ],
-        fetches,
     );
     let targets: Vec<&str> = targets
         .stdout
@@ -232,6 +313,7 @@ fn analyze_check_aspects(case: &Case, fetches: &mut Fetches) {
         .filter(|line| !line.is_empty())
         .collect();
     assert!(!targets.is_empty(), "bazel query found no consumer rule");
+    let case = cold.case;
     let (check, _docs) = guard_aspects(&dx_adopt::quality_marks(case.root()));
     let wrapper = case.root().join("dx_prebuilt_guard");
     dx_testing::write_text(
@@ -239,19 +321,15 @@ fn analyze_check_aspects(case: &Case, fetches: &mut Fetches) {
         &wrapper_bzl("@rules_dx", &check, &[]),
     );
     dx_testing::write_text(&wrapper.join("BUILD.bazel"), &wrapper_build(&targets));
-    run_ok(
-        case,
+    cold.run(
+        "analysis",
+        "cquery",
         &[
-            "cquery",
-            "--color=no",
-            "--curses=no",
             "--nocheck_visibility",
             "--nocheck_bzl_visibility",
-            "--repo_contents_cache=",
             "--output=label",
             "deps(//dx_prebuilt_guard:check)",
         ],
-        fetches,
     );
 }
 
@@ -303,13 +381,15 @@ fn cold_case(name: &str, lang: &str) -> Case {
     Case::language_consumer(name, lang, &extra).unwrap_or_else(|error| panic!("{error}"))
 }
 
-fn assert_fetches_only(case: &Case, stem: &str, foreign: &[&str], fetches: &Fetches) {
+fn assert_fetches_only(cold: &ColdStart, foreign: &[&str]) {
+    cold.report_timings();
+    let (case, stem, fetches) = (cold.case, cold.stem.as_str(), &cold.fetches);
     let want = cold_start_list(stem);
     let info = case.bazel(&["info", "output_base"]);
     assert!(info.status.success(), "bazel info: {}", info.combined());
-    let measured = fetched(&std::path::PathBuf::from(info.stdout.trim()).join("external"));
+    let measured = fetched(&PathBuf::from(info.stdout.trim()).join("external"));
     let mut problems = problems(&measured, &want, foreign, UPSTREAM_REGISTERED, fetches);
-    let (sizes, unmeasured) = archive_sizes(&case.repository_cache(), fetches);
+    let (sizes, unmeasured) = archive_sizes(&cold.repository_cache, fetches);
     let bytes: u64 = sizes.iter().map(|(size, _)| size).sum();
     eprintln!(
         "{stem} cold start downloads {bytes} bytes in {} archives",
@@ -337,33 +417,18 @@ fn assert_fetches_only(case: &Case, stem: &str, foreign: &[&str], fetches: &Fetc
 
 pub fn fetches_only_its_cold_start_list(lang: &str) {
     let case = cold_case(&format!("{lang}_cold_start"), lang);
-    let mut fetches = Fetches::default();
-    for command in ["build", "test"] {
-        run_ok(
-            &case,
-            &[
-                command,
-                "--color=no",
-                "--curses=no",
-                "--repo_contents_cache=",
-                "//...",
-            ],
-            &mut fetches,
-        );
-    }
-    assert_fetches_only(&case, lang, &build_foreign_fragments(lang), &fetches);
+    let mut cold = ColdStart::new(&case, lang);
+    cold.run("analysis", "build", &["--nobuild", "//..."]);
+    cold.run("build", "build", &["//..."]);
+    cold.run("test", "test", &["//..."]);
+    assert_fetches_only(&cold, &build_foreign_fragments(lang));
 }
 
 pub fn check_analysis_fetches_only_its_cold_start_list(lang: &str) {
     let case = cold_case(&format!("{lang}_check_cold_start"), lang);
-    let mut fetches = Fetches::default();
-    analyze_check_aspects(&case, &mut fetches);
-    assert_fetches_only(
-        &case,
-        &format!("{lang}_check"),
-        foreign_fragments(lang),
-        &fetches,
-    );
+    let mut cold = ColdStart::new(&case, &format!("{lang}_check"));
+    analyze_check_aspects(&mut cold);
+    assert_fetches_only(&cold, foreign_fragments(lang));
 }
 
 #[cfg(test)]

@@ -85,6 +85,7 @@ rust_library(
     name = "consumer_network",
     testonly = True,
     srcs = [
+        "cold_start_profile.rs",
         "cold_start_test.rs",
         "consumer_network.rs",
         "prebuilt_guard_test.rs",

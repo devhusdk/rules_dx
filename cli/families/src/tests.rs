@@ -121,6 +121,40 @@ fn core_entries_ship_apart_from_the_languages() {
 }
 
 #[test]
+fn scoped_core_rows_are_the_tool_shards_with_their_marks() {
+    let scoped = core_scoped_quality();
+    let biome = scoped
+        .iter()
+        .find(|row| {
+            row.labels("lint")
+                .iter()
+                .any(|label| label.ends_with("%real_biome_lint_aspect"))
+        })
+        .expect("a biome row");
+    assert!(
+        biome.file_extensions.iter().any(|ext| ext == ".json"),
+        "{biome:?}"
+    );
+    assert!(
+        !biome.file_extensions.iter().any(|ext| ext == ".rs"),
+        "{biome:?}"
+    );
+    for row in scoped {
+        assert!(
+            !row.file_extensions.is_empty() || !row.file_names.is_empty(),
+            "{row:?}"
+        );
+        assert!(
+            core_quality().iter().any(|core| core == row),
+            "{row:?} is a core row"
+        );
+    }
+    assert!(core_quality().first().is_some_and(
+        |core| core.labels("lint") == ["core/quality:families/core.bzl%real_lint_aspect"]
+    ));
+}
+
+#[test]
 fn docs_entries_merge_by_aspect_file() {
     let docs = parse_docs(&[
         r#"{"docs": {"bzl": "d:a.bzl", "file_extensions": [".y", ".x"], "aspects": ["a_docs"]}}"#,

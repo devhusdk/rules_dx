@@ -198,7 +198,13 @@ pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str
 }
 
 fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
-    let file = label.split_once('%').map_or(label, |(file, _)| file);
+    let (file, name) = label.split_once('%').unwrap_or((label, ""));
+    if let Some(row) = dx_families::core_scoped_quality()
+        .iter()
+        .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
+    {
+        return row.wanted(consumer.extensions);
+    }
     if let Some(language) = quality_owner(file) {
         return language.wanted(consumer.extensions);
     }
@@ -334,6 +340,34 @@ mod tests {
         let lint = aspects_for(Command::Lint, consumer(&extensions));
         assert!(lint.contains(&"core/quality:families/core.bzl%real_lint_aspect"));
         assert!(quality_owner("core/quality:families/core.bzl").is_none());
+    }
+
+    #[test]
+    fn core_tool_shards_run_only_with_their_files() {
+        let biome = "core/quality:families/core.bzl%real_biome_lint_aspect";
+        let vale = "core/quality:families/core.bzl%real_vale_lint_aspect";
+        let core = "core/quality:families/core.bzl%real_lint_aspect";
+        let rust = extensions(&[".bazel", ".rs"]);
+        let lint = aspects_for(Command::Lint, consumer(&rust));
+        assert!(lint.contains(&core), "{lint:?}");
+        assert!(!lint.contains(&biome), "{lint:?}");
+        assert!(!lint.contains(&vale), "{lint:?}");
+        let format = aspects_for(Command::Format, consumer(&rust));
+        assert!(
+            format
+                .iter()
+                .all(|label| !label.contains("biome") && !label.contains("docstrfmt")),
+            "{format:?}"
+        );
+        let web = extensions(&[".json", ".md"]);
+        let lint = aspects_for(Command::Lint, consumer(&web));
+        assert!(lint.contains(&biome) && lint.contains(&vale), "{lint:?}");
+        let rst = extensions(&[".rst"]);
+        let format = aspects_for(Command::Format, consumer(&rst));
+        assert!(
+            format.contains(&"core/quality:families/core.bzl%real_docstrfmt_format_aspect"),
+            "{format:?}"
+        );
     }
 
     #[test]

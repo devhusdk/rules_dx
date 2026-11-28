@@ -81,7 +81,11 @@ fn is_named_file(name: &str) -> bool {
 /// `is_named_file` accepts, alone or before a dot.
 #[must_use]
 pub fn file_extensions(root: &Path) -> BTreeSet<String> {
-    source_files(root)
+    extensions_of(&source_files(root))
+}
+
+fn extensions_of(paths: &[String]) -> BTreeSet<String> {
+    paths
         .iter()
         .filter_map(|path| {
             let name = path.rsplit('/').next()?;
@@ -103,7 +107,10 @@ pub fn file_extensions(root: &Path) -> BTreeSet<String> {
 /// [`file_extensions`] and a `license:<id>` mark for each license its `MODULE.bazel` accepts.
 #[must_use]
 pub fn quality_marks(root: &Path) -> BTreeSet<String> {
-    let mut marks = file_extensions(root);
+    with_licenses(root, file_extensions(root))
+}
+
+fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
     let module = std::fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     marks.extend(
         crate::licenses::accepted_license_ids(&module)
@@ -114,8 +121,31 @@ pub fn quality_marks(root: &Path) -> BTreeSet<String> {
 }
 
 #[must_use]
-pub fn consumer_quality_marks(root: &Path) -> Option<BTreeSet<String>> {
-    (!crate::module_deps::is_rules_dx_root(root)).then(|| quality_marks(root))
+pub fn consumer_quality_marks(root: &Path, targets: &[String]) -> Option<BTreeSet<String>> {
+    if crate::module_deps::is_rules_dx_root(root) {
+        return None;
+    }
+    let dirs: Vec<&str> = targets.iter().map(|target| target_dir(target)).collect();
+    let mut files = source_files(root);
+    files.retain(|path| {
+        dirs.iter().any(|dir| {
+            dir.is_empty()
+                || path
+                    .strip_prefix(dir)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+    });
+    Some(with_licenses(root, extensions_of(&files)))
+}
+
+fn target_dir(target: &str) -> &str {
+    use dx_path::label::{Label, Repo};
+    match Label::parse(target) {
+        Some(label) if label.repo == Repo::Local && !label.relative => {
+            label.package.trim_end_matches("...").trim_end_matches('/')
+        }
+        _ => "",
+    }
 }
 
 #[must_use]
@@ -422,11 +452,56 @@ mod tests {
         let dir = scratch("families").unwrap();
         write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "src/a.py", "").unwrap();
-        let marks = consumer_quality_marks(dir.path()).expect("consumer marks");
+        let whole = ["//...".to_owned()];
+        let marks = consumer_quality_marks(dir.path(), &whole).expect("consumer marks");
         assert!(marks.contains(".py"), "{marks:?}");
         assert!(!marks.contains(".rs"), "{marks:?}");
         write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(consumer_quality_marks(dir.path()), None);
+        assert_eq!(consumer_quality_marks(dir.path(), &whole), None);
+    }
+
+    #[test]
+    fn consumer_quality_marks_hold_only_the_files_under_the_scoped_packages() {
+        let dir = workspace(
+            &[
+                "app/lib.rs",
+                "app/BUILD.bazel",
+                "apple/x.json",
+                "web/a.ts",
+                "README.md",
+            ],
+            false,
+        );
+        let marks = |targets: &[&str]| {
+            let targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
+            consumer_quality_marks(dir.path(), &targets).expect("consumer marks")
+        };
+        for scope in [
+            &["//app/..."][..],
+            &["//app:app"],
+            &["//app"],
+            &["//app/...:all"],
+        ] {
+            let scoped = marks(scope);
+            assert!(
+                scoped.contains(".rs") && scoped.contains(".bazel"),
+                "{scope:?}: {scoped:?}"
+            );
+            assert!(
+                !scoped.contains(".json") && !scoped.contains(".ts"),
+                "{scope:?}: {scoped:?}"
+            );
+            assert!(!scoped.contains(".md"), "{scope:?}: {scoped:?}");
+        }
+        let both = marks(&["//app/...", "//web:a"]);
+        assert!(both.contains(".rs") && both.contains(".ts"), "{both:?}");
+        for whole in [&["//..."][..], &["//:all"], &["@other//x:y"]] {
+            let marks = marks(whole);
+            assert!(
+                marks.contains(".md") && marks.contains(".json"),
+                "{whole:?}: {marks:?}"
+            );
+        }
     }
 
     #[test]

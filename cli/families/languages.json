@@ -12,14 +12,10 @@
       {
         "aspects": {
           "format": [
-            "real_format_aspect",
-            "real_biome_format_aspect",
-            "real_docstrfmt_format_aspect"
+            "real_format_aspect"
           ],
           "lint": [
-            "real_lint_aspect",
-            "real_biome_lint_aspect",
-            "real_vale_lint_aspect"
+            "real_lint_aspect"
           ],
           "typecheck": [
             "real_typecheck_aspect"
@@ -46,6 +42,57 @@
           ".yml"
         ],
         "owner": "other"
+      },
+      {
+        "aspects": {
+          "format": [
+            "real_biome_format_aspect"
+          ],
+          "lint": [
+            "real_biome_lint_aspect"
+          ]
+        },
+        "bzl": "core/quality:families/core.bzl",
+        "file_extensions": [
+          ".cjs",
+          ".cts",
+          ".js",
+          ".json",
+          ".jsonc",
+          ".jsx",
+          ".mjs",
+          ".mts",
+          ".ts",
+          ".tsx"
+        ]
+      },
+      {
+        "aspects": {
+          "format": [
+            "real_docstrfmt_format_aspect"
+          ]
+        },
+        "bzl": "core/quality:families/core.bzl",
+        "file_extensions": [
+          ".rest",
+          ".rst"
+        ]
+      },
+      {
+        "aspects": {
+          "lint": [
+            "real_vale_lint_aspect"
+          ]
+        },
+        "bzl": "core/quality:families/core.bzl",
+        "file_extensions": [
+          ".adoc",
+          ".asc",
+          ".asciidoc",
+          ".md",
+          ".rest",
+          ".rst"
+        ]
       },
       {
         "aspects": {

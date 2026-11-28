@@ -122,3 +122,9 @@ filegroup(
     srcs = glob(["**"]),
     visibility = ["//:__subpackages__"],
 )
+
+alias(
+    name = "built_gazelle",
+    actual = "@dx_gazelle//:gazelle",
+    visibility = VIS_TOOLS_PUBLIC,
+)

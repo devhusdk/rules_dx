@@ -3,8 +3,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use dx_nested::compose::{
-    rules_dx_override, rules_flutter_override, rules_py_override, write_root_patch_override,
-    write_rules_py_patches,
+    built_tool_assets, rules_dx_override, rules_flutter_override, rules_py_override,
+    write_root_patch_override, write_rules_py_patches,
 };
 use dx_nested::{self as nested, Case};
 use dx_testing::{Run, read_text, resolve_runfiles, rules_dx_source, write_text};
@@ -128,8 +128,9 @@ fn the_polyglot_example_adopts_and_tests_green() {
     write_text(
         &root.join("MODULE.bazel"),
         &format!(
-            "module(name = \"adopt_polyglot\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n{}{}{}{apple}",
+            "module(name = \"adopt_polyglot\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n{}{}{}{}{apple}",
             rules_dx_override(&source),
+            built_tool_assets(&[]).unwrap_or_else(|error| panic!("{error}")),
             rules_py_override(),
             rules_flutter_override(),
         ),

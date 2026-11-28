@@ -74,6 +74,7 @@ Measured on Linux x86_64 with the pinned Bazel 9.3.1, an empty module and one wr
 ### Repository inputs
 
 - rules_dx reaches the consumer through `local_path_override` on the `module_srcs` runfiles.
+- A test with `BUILT_TOOLS_DATA` and `BUILT_TOOLS_ENV` passes the dx, launcher, runtime and gazelle the outer build built. `compose::built_tool_assets` serves them as root `asset` tags with `file://` URLs.
 - A consumer has a checked-in `MODULE.bazel.lock`. The nested Bazel runs with `--lockfile_mode=error`.
 - Every file the consumer downloads is a test input: registry files, module archives, toolchain archives.
 - `nested_repository_cache` declares them. It reads a checked-in list of URL and hex digest, one `http_file` per entry, and gives a manifest of digest to runfile.

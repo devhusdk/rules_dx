@@ -79,6 +79,9 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     defaults:
       run:
         shell: bash
@@ -112,7 +115,8 @@ jobs:
           TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
-          bazel test --noshow_progress --test_env=DX_NESTED_BAZEL_NETWORK=1 --nocache_test_results --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --test_tag_filters= --build_tag_filters= "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "${targets[@]}"
+          read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
+          bazel test "${remote[@]}" --lockfile_mode=update --noshow_progress --test_env=DX_NESTED_BAZEL_NETWORK=1 --nocache_test_results --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --test_tag_filters= --build_tag_filters= "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "${targets[@]}"
       - name: Collect the records
         if: ${{ !cancelled() }}
         env:

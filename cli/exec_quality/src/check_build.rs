@@ -1,4 +1,4 @@
-use crate::shard_cache::{Sharded, ShardedBuild, run_sharded};
+use crate::run_build;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, server_died,
@@ -20,7 +20,6 @@ struct SharedBuild {
     bep: PathBuf,
     events: Option<Rc<dx_bep::OutputEvents>>,
     members: Vec<Member>,
-    probes: BTreeSet<String>,
     bazel_options: Vec<String>,
     code: i32,
     failing: Option<BTreeSet<Failing>>,
@@ -200,41 +199,24 @@ impl SharedBuild {
         let Some(bep_text) = bep.to_str() else {
             return Ok(None);
         };
-        let plan = |selection: Selection<'_>| {
-            plan_shared_build(
-                &commands,
-                &scope,
-                &request.bazel_options,
-                bep_text,
-                &request.bazel_startup_options,
-                Selection {
-                    consumer,
-                    unsafe_fixes: request.unsafe_fixes,
-                    online: request.online,
-                    ..selection
-                },
-            )
-            .ok()
-            .map(|plan| plan.argv)
-        };
-        let sharded = ShardedBuild {
-            commands: &commands,
-            request,
-            scope: &scope,
-            consumer,
-            bep: &bep,
-        };
-        let Some(Sharded {
-            code,
-            actions,
-            probes,
-            events,
-        }) = run_sharded(&sharded, env, kind, &plan)?
-        else {
+        let Ok(plan) = plan_shared_build(
+            &commands,
+            &scope,
+            &request.bazel_options,
+            bep_text,
+            &request.bazel_startup_options,
+            Selection {
+                consumer,
+                unsafe_fixes: request.unsafe_fixes,
+                online: request.online,
+            },
+        ) else {
             return Ok(None);
         };
-        let events = events.or_else(|| read_output_events(&bep).ok().map(Rc::new));
-        let failing = failing_targets(events.as_deref(), code, env, &probes);
+        let mut actions = None;
+        let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
+        let events = read_output_events(&bep).ok().map(Rc::new);
+        let failing = failing_targets(events.as_deref(), code, env);
         let members = members
             .iter()
             .map(|(command, resolved)| Member {
@@ -250,7 +232,6 @@ impl SharedBuild {
             bep,
             events,
             members,
-            probes,
             bazel_options: request.bazel_options.clone(),
             code,
             failing,
@@ -284,7 +265,6 @@ impl SharedBuild {
                 .iter()
                 .flat_map(|member| member.aspects.iter())
                 .filter(|aspect| !own_aspects.contains(aspect))
-                .chain(&self.probes)
                 .cloned()
                 .collect(),
             labels: others
@@ -312,7 +292,6 @@ fn failing_targets(
     events: Option<&dx_bep::OutputEvents>,
     code: i32,
     env: &Env<'_>,
-    probes: &BTreeSet<String>,
 ) -> Option<BTreeSet<Failing>> {
     if code == 0 {
         return Some(BTreeSet::new());
@@ -320,11 +299,7 @@ fn failing_targets(
     if server_died(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
-    let probes = Foreign {
-        aspects: probes.clone(),
-        labels: BTreeSet::new(),
-    };
-    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &probes).ok()?;
+    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;
     if account.problem.is_some() || !account.ended {
         return None;
     }

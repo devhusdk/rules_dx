@@ -64,11 +64,6 @@ pub(crate) struct Harness {
     pub(crate) actions: ActionTally,
     pub(crate) proc_root: PathBuf,
     pub(crate) edit_commit_json: Option<String>,
-    pub(crate) probe_shards: Option<Vec<String>>,
-    pub(crate) probe_code: Option<i32>,
-    pub(crate) probe_aborted: Option<String>,
-    pub(crate) probe_argv: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(crate) probe_metrics: Option<String>,
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
 }
@@ -288,11 +283,6 @@ impl Harness {
             actions: ActionTally::default(),
             proc_root: PathBuf::from("/proc"),
             edit_commit_json: None,
-            probe_shards: None,
-            probe_code: None,
-            probe_aborted: None,
-            probe_argv: Rc::new(RefCell::new(Vec::new())),
-            probe_metrics: None,
             build_argv: Rc::new(RefCell::new(Vec::new())),
             launch_codes: Vec::new(),
         }
@@ -391,11 +381,6 @@ impl Harness {
                 seen_env: Rc::clone(&self.seen_env),
                 seen_cwd: Rc::clone(&self.seen_cwd),
                 free_disk_bytes: self.free_disk_bytes,
-                probe_shards: self.probe_shards.clone(),
-                probe_code: self.probe_code,
-                probe_aborted: self.probe_aborted.clone(),
-                probe_argv: Rc::clone(&self.probe_argv),
-                probe_metrics: self.probe_metrics.clone(),
                 build_argv: Rc::clone(&self.build_argv),
                 launch_codes: self.launch_codes.clone(),
             };
@@ -456,11 +441,6 @@ impl Harness {
             seen_env: Rc::clone(&self.seen_env),
             seen_cwd: Rc::clone(&self.seen_cwd),
             free_disk_bytes: self.free_disk_bytes,
-            probe_shards: self.probe_shards.clone(),
-            probe_code: self.probe_code,
-            probe_aborted: self.probe_aborted.clone(),
-            probe_argv: Rc::clone(&self.probe_argv),
-            probe_metrics: self.probe_metrics.clone(),
             build_argv: Rc::clone(&self.build_argv),
             launch_codes: self.launch_codes.clone(),
         }
@@ -598,7 +578,6 @@ impl Harness {
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
             free_disk_bytes: self.free_disk_bytes,
-            probe_argv: Rc::clone(&self.probe_argv),
         };
         let code = execute(inv, self.env_with(&probe, out, err));
         let argv = probe.seen.borrow().clone();
@@ -623,11 +602,6 @@ struct ArgvProbe {
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
     seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
     free_disk_bytes: Option<u64>,
-    probe_argv: Rc<RefCell<Vec<Vec<String>>>>,
-}
-
-pub(crate) fn is_shard_probe(argv: &[String]) -> bool {
-    argv.iter().any(|arg| arg == "--output_groups=dx_shards")
 }
 
 impl Runner for ArgvProbe {
@@ -636,13 +610,6 @@ impl Runner for ArgvProbe {
     }
 
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        if is_shard_probe(argv) {
-            self.probe_argv.borrow_mut().push(argv.to_vec());
-            return Ok(ChildStatus {
-                code: Some(1),
-                signal: None,
-            });
-        }
         let launch = self.seen.borrow().len();
         let last = self.codes.len().saturating_sub(1);
         self.seen.borrow_mut().push(argv.to_vec());
@@ -672,103 +639,8 @@ pub(crate) struct FakeRunner {
     pub(crate) seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
     pub(crate) seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) free_disk_bytes: Option<u64>,
-    pub(crate) probe_shards: Option<Vec<String>>,
-    pub(crate) probe_code: Option<i32>,
-    pub(crate) probe_aborted: Option<String>,
-    pub(crate) probe_argv: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(crate) probe_metrics: Option<String>,
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
-}
-
-impl FakeRunner {
-    fn run_shard_probe(&self, argv: &[String]) -> io::Result<ChildStatus> {
-        self.probe_argv.borrow_mut().push(argv.to_vec());
-        let (Some(shards), Some(bep)) = (
-            &self.probe_shards,
-            argv.iter()
-                .find_map(|arg| arg.strip_prefix("--build_event_json_file=")),
-        ) else {
-            return Ok(ChildStatus {
-                code: Some(self.probe_code.unwrap_or(1)),
-                signal: None,
-            });
-        };
-        let mut lines = shard_events(shards, bep, None, self.probe_aborted.as_deref())?;
-        lines.push(
-            self.probe_metrics
-                .clone()
-                .unwrap_or_else(|| LAST_EVENT.to_owned()),
-        );
-        std::fs::write(bep, lines.join("\n"))?;
-        Ok(ChildStatus {
-            code: Some(self.probe_code.unwrap_or(0)),
-            signal: None,
-        })
-    }
-}
-
-/// Writes one shard file per name and returns the events that report them as
-/// the `dx_shards` output of `//test:corpus`, or of `aspect` on it, plus an
-/// `//test:broken` target aborted for `aborted`.
-fn shard_events(
-    shards: &[String],
-    bep: &str,
-    aspect: Option<&str>,
-    aborted: Option<&str>,
-) -> io::Result<Vec<String>> {
-    let files = shards
-        .iter()
-        .enumerate()
-        .map(|(index, shard)| {
-            let artifact = format!("{bep}.shards{index}.json");
-            std::fs::write(
-                &artifact,
-                serde_json::json!({ "shards": [shard] }).to_string(),
-            )?;
-            Ok(serde_json::json!({"uri": format!("file://{artifact}")}))
-        })
-        .collect::<io::Result<Vec<serde_json::Value>>>()?;
-    let mut id = serde_json::json!({"label": "//test:corpus"});
-    if let Some(aspect) = aspect {
-        id["aspect"] = serde_json::json!(aspect);
-    }
-    let mut lines = vec![
-        serde_json::json!({
-            "id": {"namedSet": {"id": "shards"}},
-            "namedSetOfFiles": {"files": files},
-        })
-        .to_string(),
-        serde_json::json!({
-            "id": {"targetCompleted": id},
-            "completed": {"success": true, "outputGroup": [{"name": "dx_shards", "fileSets": [{"id": "shards"}]}]},
-        })
-        .to_string(),
-    ];
-    if let Some(reason) = aborted {
-        lines.push(
-            serde_json::json!({
-                "id": {"targetConfigured": {"label": "//test:broken"}},
-                "aborted": {"reason": reason},
-            })
-            .to_string(),
-        );
-    }
-    Ok(lines)
-}
-
-/// The probe aspect a check build runs alongside its own aspects, if any.
-fn folded_probe(argv: &[String]) -> Option<&str> {
-    let groups = argv
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--output_groups="))?;
-    if !groups.split(',').any(|group| group == "dx_shards") {
-        return None;
-    }
-    argv.iter()
-        .find_map(|arg| arg.strip_prefix("--aspects="))?
-        .rsplit(',')
-        .next()
 }
 
 impl Runner for FakeRunner {
@@ -779,9 +651,6 @@ impl Runner for FakeRunner {
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         if self.io_error {
             return Err(io::Error::other("fake launch failure"));
-        }
-        if is_shard_probe(argv) {
-            return self.run_shard_probe(argv);
         }
         let launch = self.build_argv.borrow().len();
         self.build_argv.borrow_mut().push(argv.to_vec());
@@ -796,18 +665,7 @@ impl Runner for FakeRunner {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            let mut lines = self.bep_lines.clone();
-            if let (Some(shards), Some(probe)) = (&self.probe_shards, folded_probe(argv)) {
-                let last = lines
-                    .iter()
-                    .position(|line| line.contains("\"lastMessage\""))
-                    .unwrap_or(lines.len());
-                lines.splice(
-                    last..last,
-                    shard_events(shards, bep, Some(probe), self.probe_aborted.as_deref())?,
-                );
-            }
-            std::fs::write(bep, lines.join("\n"))?;
+            std::fs::write(bep, self.bep_lines.join("\n"))?;
         }
         if let (Some(payload), Some(path)) = (
             &self.patch,
@@ -1344,7 +1202,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let aspects = argv.iter().find_map(|arg| arg.strip_prefix("--aspects="));
-        let Some(aspects) = aspects.filter(|_| !is_shard_probe(argv)) else {
+        let Some(aspects) = aspects else {
             return self.inner.run(argv, cwd, env);
         };
         self.builds.borrow_mut().push(argv.to_vec());

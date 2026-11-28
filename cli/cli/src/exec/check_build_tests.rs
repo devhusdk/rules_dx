@@ -189,7 +189,7 @@ fn finding_messages(out: &str) -> Vec<String> {
 }
 
 #[test]
-fn phases_with_different_targets_share_one_probe_and_one_build_over_their_union() {
+fn phases_with_different_targets_share_one_build_over_their_union() {
     let harness = umbrella_clean("shared-affected-union");
     let events = every_target_events(&harness, &[]);
     let (runs, builds) = both_ways_for(&harness, &events, &affected_scopes(&harness));
@@ -206,12 +206,6 @@ fn phases_with_different_targets_share_one_probe_and_one_build_over_their_union(
     assert_eq!(builds[1].len(), 1, "one shared build: {:?}", builds[1]);
     assert_eq!(
         build_labels(&builds[1][0]),
-        [FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]
-    );
-    let probes = harness.probe_argv.borrow();
-    assert_eq!(probes.len(), 4, "three probes on their own, one shared");
-    assert_eq!(
-        build_labels(&probes[3]),
         [FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]
     );
     assert_eq!(runs[1], runs[0]);
@@ -261,10 +255,9 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
 }
 
 #[test]
-fn check_runs_generate_one_shard_probe_and_one_quality_build_over_the_probed_shards() {
-    let mut harness = umbrella_clean("shared-two-builds");
+fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
+    let harness = umbrella_clean("shared-two-builds");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    harness.probe_shards = Some(vec!["real_rust_lint".to_owned()]);
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0, "{out}{err}");
     let aspects_of = |argv: &[String]| -> Vec<String> {
@@ -275,34 +268,14 @@ fn check_runs_generate_one_shard_probe_and_one_quality_build_over_the_probed_sha
             .map(|passed| dx_bep::aspect_key(passed).to_owned())
             .collect()
     };
-    let commands = [Command::Format, Command::Lint, Command::Typecheck];
-    let probes = harness.probe_argv.borrow();
-    assert_eq!(probes.len(), 1, "{probes:?}");
-    let probed = aspects_of(&probes[0]);
-    for command in commands {
-        for probe in dx_plan::plan::command_probes(&[command], None) {
-            assert!(
-                probed.iter().any(|passed| passed == probe),
-                "{probe} missing from {probed:?}"
-            );
-        }
-    }
     let builds = harness.build_argv.borrow();
     assert_eq!(builds.len(), 2, "{builds:?}");
     let passed = aspects_of(&builds[1]);
-    let shards = std::collections::BTreeSet::from(["real_rust_lint".to_owned()]);
-    for command in commands {
-        let all = dx_plan::plan::spec(command).aspects.to_vec();
-        let kept = dx_plan::plan::quality::select_aspects(all.clone(), Some(&shards));
-        assert!(
-            kept.len() < all.len(),
-            "the probe drops shards of {command:?}"
-        );
-        for aspect in all {
-            assert_eq!(
+    for command in [Command::Format, Command::Lint, Command::Typecheck] {
+        for aspect in dx_plan::plan::spec(command).aspects {
+            assert!(
                 passed.iter().any(|name| name == aspect),
-                kept.contains(&aspect),
-                "{aspect} in {passed:?}"
+                "{aspect} missing from {passed:?}"
             );
         }
     }

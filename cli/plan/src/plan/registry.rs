@@ -8,7 +8,6 @@ use std::sync::OnceLock;
 pub struct CommandSpec {
     pub command: Command,
     pub aspects: &'static [&'static str],
-    pub probes: &'static [&'static str],
     pub reports: &'static [StandardFormat],
 }
 
@@ -23,7 +22,7 @@ fn leak(label: String) -> &'static str {
     Box::leak(label.into_boxed_str())
 }
 
-fn core_labels(command: &str, probes: bool) -> Vec<String> {
+fn core_labels(command: &str) -> Vec<String> {
     if command == "docs" {
         return dx_families::core_docs()
             .iter()
@@ -32,39 +31,30 @@ fn core_labels(command: &str, probes: bool) -> Vec<String> {
     }
     dx_families::core_quality()
         .iter()
-        .flat_map(|files| files.labels(command, probes))
+        .flat_map(|files| files.labels(command, false))
         .collect()
 }
 
-fn with_languages(command: &'static str, probes: bool) -> &'static [&'static str] {
-    type Key = (&'static str, bool);
-    static ALL: OnceLock<BTreeMap<Key, &'static [&'static str]>> = OnceLock::new();
+fn with_languages(command: &'static str) -> &'static [&'static str] {
+    static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
         let mut all = BTreeMap::new();
-        for (command, probes) in [
-            ("lint", false),
-            ("lint", true),
-            ("typecheck", false),
-            ("typecheck", true),
-            ("format", false),
-            ("format", true),
-            ("docs", false),
-        ] {
+        for command in ["lint", "typecheck", "format", "docs"] {
             let mut labels: Vec<&'static str> =
-                core_labels(command, probes).into_iter().map(leak).collect();
+                core_labels(command).into_iter().map(leak).collect();
             for language in dx_families::quality_languages() {
-                labels.extend(language.labels(command, probes).into_iter().map(leak));
+                labels.extend(language.labels(command, false).into_iter().map(leak));
             }
             if command == "docs" {
                 for language in dx_families::docs_languages() {
                     labels.extend(language.labels().into_iter().map(leak));
                 }
             }
-            all.insert((command, probes), &*Box::leak(labels.into_boxed_slice()));
+            all.insert(command, &*Box::leak(labels.into_boxed_slice()));
         }
         all
     });
-    all.get(&(command, probes)).copied().unwrap_or_default()
+    all.get(command).copied().unwrap_or_default()
 }
 
 #[must_use]
@@ -80,38 +70,32 @@ pub fn spec(command: Command) -> CommandSpec {
     match command {
         Command::Lint => CommandSpec {
             command,
-            aspects: with_languages("lint", false),
-            probes: with_languages("lint", true),
+            aspects: with_languages("lint"),
             reports: &[StandardFormat::Sarif],
         },
         Command::Typecheck => CommandSpec {
             command,
-            aspects: with_languages("typecheck", false),
-            probes: with_languages("typecheck", true),
+            aspects: with_languages("typecheck"),
             reports: &[StandardFormat::Sarif],
         },
         Command::Format => CommandSpec {
             command,
-            aspects: with_languages("format", false),
-            probes: with_languages("format", true),
+            aspects: with_languages("format"),
             reports: &[],
         },
         Command::Generate => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Build => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[StandardFormat::Failures],
         },
         Command::Test => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[
                 StandardFormat::Junit,
                 StandardFormat::Failures,
@@ -121,7 +105,6 @@ pub fn spec(command: Command) -> CommandSpec {
         Command::Coverage => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[
                 StandardFormat::Lcov,
                 StandardFormat::Sources,
@@ -132,19 +115,16 @@ pub fn spec(command: Command) -> CommandSpec {
         Command::Run => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Deploy => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Check => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[
                 StandardFormat::Sarif,
                 StandardFormat::Lcov,
@@ -154,13 +134,11 @@ pub fn spec(command: Command) -> CommandSpec {
         Command::Clean => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Sync => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Bench
@@ -175,19 +153,16 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Completion => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Security => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[StandardFormat::Sarif],
         },
         Command::License => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[
                 StandardFormat::Sarif,
                 StandardFormat::Spdx,
@@ -197,13 +172,11 @@ pub fn spec(command: Command) -> CommandSpec {
         Command::Update => CommandSpec {
             command,
             aspects: &[],
-            probes: &[],
             reports: &[],
         },
         Command::Docs => CommandSpec {
             command,
-            aspects: with_languages("docs", false),
-            probes: &[],
+            aspects: with_languages("docs"),
             reports: &[],
         },
     }
@@ -224,16 +197,6 @@ pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str
         .collect()
 }
 
-#[must_use]
-pub fn probes_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str> {
-    spec(command)
-        .probes
-        .iter()
-        .copied()
-        .filter(|probe| wanted(probe, consumer))
-        .collect()
-}
-
 fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
     let file = label.split_once('%').map_or(label, |(file, _)| file);
     if let Some(language) = quality_owner(file) {
@@ -251,9 +214,9 @@ fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
 }
 
 fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
-    dx_families::quality_languages().iter().find(|language| {
-        language.bzl == file && (!language.aspects.is_empty() || !language.probes.is_empty())
-    })
+    dx_families::quality_languages()
+        .iter()
+        .find(|language| language.bzl == file && !language.aspects.is_empty())
 }
 
 pub fn all_aspect_labels() -> Vec<String> {
@@ -262,11 +225,7 @@ pub fn all_aspect_labels() -> Vec<String> {
         .iter()
         .flat_map(|command| {
             let entry = spec(*command);
-            entry
-                .aspects
-                .iter()
-                .copied()
-                .chain(entry.probes.iter().copied())
+            entry.aspects.iter().copied()
         })
         .map(rules_dx_label)
         .collect();
@@ -283,11 +242,6 @@ mod tests {
     #[test]
     fn all_aspect_labels_cover_registry_and_managed_aspects() {
         let labels = all_aspect_labels();
-        for probe in ["lint", "format", "typecheck"] {
-            assert!(labels.contains(&format!(
-                "@rules_dx//core/quality:families/core_probe.bzl%real_core_{probe}_probe_aspect"
-            )));
-        }
         assert!(
             labels
                 .contains(&"@rules_dx//core/quality:families/core.bzl%real_lint_aspect".to_owned())
@@ -328,24 +282,6 @@ mod tests {
 
     fn consumer(extensions: &BTreeSet<String>) -> Consumer<'_> {
         Consumer { extensions }
-    }
-
-    #[test]
-    fn probes_for_lists_the_core_probe_and_the_present_families_probes() {
-        let extensions = extensions(&[".py", ".rs", ".swift"]);
-        let probes = probes_for(Command::Lint, consumer(&extensions));
-        assert!(
-            probes.contains(&"core/quality:families/core_probe.bzl%real_core_lint_probe_aspect")
-        );
-        assert!(
-            probes.contains(&"python/private/quality:python.bzl%real_python_lint_probe_aspect")
-        );
-        assert!(probes.contains(&"rust/private/quality:rust.bzl%real_rust_lint_probe_aspect"));
-        assert!(probes.contains(&"swift/private/quality:swift.bzl%real_swift_lint_probe_aspect"));
-        assert_eq!(
-            probes_for(Command::Docs, consumer(&extensions)),
-            [] as [&str; 0]
-        );
     }
 
     #[test]
@@ -400,8 +336,7 @@ mod tests {
         for command in [Command::Lint, Command::Typecheck, Command::Format] {
             let entry = spec(command);
             let labels = aspects_for(command, consumer(&extensions));
-            let probes = probes_for(command, consumer(&extensions));
-            for label in labels.iter().chain(&probes) {
+            for label in &labels {
                 let file = label.split_once('%').expect("label has a name").0;
                 let language = quality_owner(file);
                 assert!(
@@ -422,16 +357,6 @@ mod tests {
             );
             assert!(labels.len() < entry.aspects.len());
         }
-        let probes = probes_for(Command::Lint, consumer(&extensions));
-        assert_eq!(
-            probes,
-            vec![
-                "core/quality:families/core_probe.bzl%real_core_lint_probe_aspect",
-                "cloudformation/private/quality:cloudformation.bzl%real_cloudformation_lint_probe_aspect",
-                "go/private/quality:go.bzl%real_go_lint_probe_aspect",
-                "kubernetes/private/quality:kubernetes.bzl%real_kubernetes_lint_probe_aspect",
-            ]
-        );
     }
 
     #[test]
@@ -439,7 +364,7 @@ mod tests {
         use clap::ValueEnum;
         for command in Command::value_variants() {
             let entry = spec(*command);
-            for label in entry.aspects.iter().chain(entry.probes) {
+            for label in entry.aspects {
                 let file = label.split_once('%').expect("label has a name").0;
                 let owners = dx_families::quality_languages()
                     .iter()
@@ -447,7 +372,7 @@ mod tests {
                     .count();
                 assert!(owners <= 1, "{label}");
             }
-            let mut sorted: Vec<&str> = entry.aspects.iter().chain(entry.probes).copied().collect();
+            let mut sorted: Vec<&str> = entry.aspects.to_vec();
             sorted.sort_unstable();
             let before = sorted.len();
             sorted.dedup();
@@ -457,18 +382,10 @@ mod tests {
 
     #[test]
     fn core_table_lists_only_core_files() {
-        let labels: Vec<String> = [
-            ("lint", false),
-            ("lint", true),
-            ("typecheck", false),
-            ("typecheck", true),
-            ("format", false),
-            ("format", true),
-            ("docs", false),
-        ]
-        .into_iter()
-        .flat_map(|(command, probes)| core_labels(command, probes))
-        .collect();
+        let labels: Vec<String> = ["lint", "typecheck", "format", "docs"]
+            .into_iter()
+            .flat_map(core_labels)
+            .collect();
         assert!(labels.len() > 20, "{labels:?}");
         for label in &labels {
             assert!(
@@ -553,7 +470,7 @@ mod tests {
         for language in dx_families::quality_languages() {
             let used = Command::value_variants().iter().any(|command| {
                 let entry = spec(*command);
-                entry.aspects.iter().chain(entry.probes).any(|label| {
+                entry.aspects.iter().any(|label| {
                     label.split_once('%').map(|(file, _)| file) == Some(language.bzl.as_str())
                 })
             });
@@ -562,47 +479,11 @@ mod tests {
     }
 
     #[test]
-    fn every_family_with_shard_aspects_has_a_probe_for_that_capability() {
-        for (command, capability) in [
-            (Command::Lint, "lint"),
-            (Command::Format, "format"),
-            (Command::Typecheck, "typecheck"),
-        ] {
-            let entry = spec(command);
-            for aspect in entry.aspects {
-                let Some(file) = aspect
-                    .strip_prefix("core/quality:families/")
-                    .and_then(|rest| rest.split_once(".bzl"))
-                    .map(|(file, _)| file)
-                else {
-                    continue;
-                };
-                let bzl = format!("core/quality:families/{file}.bzl");
-                if quality_owner(&bzl).is_none() {
-                    continue;
-                }
-                let probe = format!(
-                    "core/quality:families/{file}.bzl%real_{file}_{capability}_probe_aspect"
-                );
-                assert!(
-                    entry.probes.contains(&probe.as_str()),
-                    "{command:?}: {aspect} has no probe {probe}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn registry_aspects_are_relative_to_rules_dx() {
         use clap::ValueEnum;
         for command in Command::value_variants() {
             let entry = spec(*command);
-            for aspect in entry
-                .aspects
-                .iter()
-                .copied()
-                .chain(entry.probes.iter().copied())
-            {
+            for aspect in entry.aspects {
                 assert!(!aspect.starts_with('@'), "{command:?}: {aspect}");
             }
         }
@@ -637,12 +518,11 @@ mod tests {
             | Command::Config
             | Command::Fetch => "format",
         };
-        let core = (core_labels(command, false), core_labels(command, true));
-        assert_eq!(&entry.aspects[..core.0.len()], core.0);
-        assert_eq!(&entry.probes[..core.1.len()], core.1);
-        let language_aspects: Vec<&str> = entry.aspects[core.0.len()..].to_vec();
+        let core = core_labels(command);
+        assert_eq!(&entry.aspects[..core.len()], core);
+        let language_aspects: Vec<&str> = entry.aspects[core.len()..].to_vec();
         assert_ne!(language_aspects, [] as [&str; 0]);
-        for label in language_aspects.iter().chain(&entry.probes[core.1.len()..]) {
+        for label in &language_aspects {
             let file = label.split_once('%').expect("label has a name").0;
             assert!(
                 dx_families::quality_languages()
@@ -692,7 +572,6 @@ mod tests {
             docs.aspects
                 .contains(&"tools/docs/go:aspect.bzl%real_go_docs_aspect")
         );
-        assert_eq!(docs.probes, [] as [String; 0]);
         assert_eq!(docs.reports, []);
         let run = spec(Command::Run);
         assert_eq!(run.aspects, [] as [String; 0]);

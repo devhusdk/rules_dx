@@ -16,7 +16,6 @@ mod quality_reconcile;
 mod quality_reports;
 mod quality_security;
 mod results;
-mod shard_cache;
 
 use crate::check_build::{SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
@@ -26,16 +25,14 @@ use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
 use crate::results::{Collected, collect_results, invert_repo_mapping};
-use crate::shard_cache::{Sharded, ShardedBuild, run_build, run_sharded};
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    ActionTally, BAZEL_BUILD_FAILED, BAZEL_INTERRUPTED, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED,
-    CODE_BAZEL_SIGNALLED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED,
+    CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED,
     CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
     REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code,
     check_stdout_write, emit_built, emit_event, findings_summary, operational_output, own_account,
-    pre_exec, preset_rewritten, read_actions, read_output_events, remove_scratch, report_dx_error,
+    pre_exec, preset_rewritten, read_actions, read_output_events, remove_scratch, report_dx_error, run_bazel_output,
     report_failure, resolve_failed, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -48,8 +45,7 @@ use dx_output::{
 };
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{
-    BuildPlan, Consumer, SHARD_OUTPUT_GROUP, SKIP_OUTPUT_GROUP, Selection, bep_path,
-    plan_build_with, plan_shared_probe,
+    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{ResolvedScope, path_filter, resolve, widen_config_scopes};
@@ -208,106 +204,6 @@ pub fn guard_build_output(
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum ProbeStop {
-    Signalled,
-    Interrupted,
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input"
-)]
-pub(crate) fn probe_shards(
-    commands: &[Command],
-    request: &QualityRequest,
-    resolved: &dx_plan::resolve::ResolvedScope,
-    workspace: &Path,
-    runner: &dyn dx_process::Runner,
-    temp_dir: &Path,
-    pid: u32,
-    nonce: u64,
-    actions: &ActionTally,
-    probe_counts: &mut Option<ActionCounts>,
-    consumer: Option<Consumer<'_>>,
-) -> Result<Option<BTreeSet<String>>, ProbeStop> {
-    let bep = temp_dir.join(format!("dx-bep-{pid}-{nonce}-probe.json"));
-    let Some(bep_text) = bep.to_str() else {
-        return Ok(None);
-    };
-    let Ok(Some(plan)) = plan_shared_probe(
-        commands,
-        resolved,
-        &request.bazel_options,
-        bep_text,
-        &request.bazel_startup_options,
-        consumer,
-    ) else {
-        return Ok(None);
-    };
-    let status = runner.run(&plan.argv, workspace, &[]);
-    *probe_counts = read_actions(&bep, actions);
-    let shards = match &status {
-        Ok(status) if status.code.is_none() => Err(ProbeStop::Signalled),
-        _ if dx_process::interrupted().is_some() => Err(ProbeStop::Interrupted),
-        Ok(status) if status.code == Some(BAZEL_INTERRUPTED) => Err(ProbeStop::Interrupted),
-        Ok(status) if status.code == Some(0) => Ok(read_probe_shards(&bep, workspace, false)),
-        Ok(status) if status.code == Some(BAZEL_BUILD_FAILED) => {
-            Ok(read_probe_shards(&bep, workspace, true))
-        }
-        _ => Ok(None),
-    };
-    remove_scratch(&bep);
-    shards
-}
-
-fn read_probe_shards(bep: &Path, workspace: &Path, build_failed: bool) -> Option<BTreeSet<String>> {
-    let events = read_output_events(bep).ok()?;
-    probe_result(
-        &events,
-        &dx_bep::Foreign::default(),
-        workspace,
-        build_failed,
-    )
-}
-
-/// Reads the shards the probe aspects reported. A target skipped as
-/// incompatible needs no shard. When the build failed, targets that failed to
-/// load, analyze or build are skipped so the rest still narrow; any other
-/// missing or aborted target means the shard set is unknown and the caller
-/// runs every shard.
-pub(crate) fn probe_result(
-    events: &dx_bep::OutputEvents,
-    foreign: &dx_bep::Foreign,
-    workspace: &Path,
-    build_failed: bool,
-) -> Option<BTreeSet<String>> {
-    let account = own_account(events, SHARD_OUTPUT_GROUP, workspace, foreign).ok()?;
-    let failed_only = account
-        .gaps
-        .iter()
-        .all(|gap| gap.is_skipped() || (build_failed && gap.outcome() == "failed_to_build"));
-    if account.problem.is_some() || !failed_only || !account.ended {
-        return None;
-    }
-    let mut shards = BTreeSet::new();
-    for target in &account.targets {
-        if build_failed && !target.success {
-            continue;
-        }
-        if !target.success || target.incomplete {
-            return None;
-        }
-        for artifact in &target.artifacts {
-            let value: serde_json::Value = serde_json::from_slice(&artifact.bytes).ok()?;
-            for name in value.get("shards")?.as_array()? {
-                shards.insert(name.as_str()?.to_owned());
-            }
-        }
-    }
-    Some(shards)
-}
-
 pub(crate) fn read_skip_notes(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
@@ -452,8 +348,7 @@ fn run_quality_request(
             Err(exit) => return exit,
         },
         None => {
-            let sharding = shared.is_none().then_some((&resolved, consumer, bep_text));
-            match run_quality_build(request, &mut env, kind, &build, &bep, sharding) {
+            match run_quality_build(request, &mut env, kind, &build, &bep) {
                 Ok((run, foreign, events)) => (
                     run,
                     BepRead {
@@ -538,70 +433,16 @@ struct BuildRun {
     actions: Option<ActionCounts>,
 }
 
-type Sharding<'a> = (&'a ResolvedScope, Option<Consumer<'a>>, &'a str);
-
-/// Runs one command's check build. With `sharding`, the build runs only the
-/// shard aspects its targets need; otherwise it runs `build` as planned.
 fn run_quality_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     build: &BuildPlan,
     bep: &Path,
-    sharding: Option<Sharding<'_>>,
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let sharded = match sharding {
-        Some((resolved, consumer, bep_text)) => {
-            let plan = |selection: Selection<'_>| {
-                plan_build_with(
-                    request.command,
-                    resolved,
-                    &request.bazel_options,
-                    bep_text,
-                    &request.bazel_startup_options,
-                    Selection {
-                        consumer,
-                        unsafe_fixes: request.unsafe_fixes,
-                        online: request.online,
-                        ..selection
-                    },
-                )
-                .ok()
-                .map(|plan| plan.argv)
-            };
-            let sharded = ShardedBuild {
-                commands: &[request.command],
-                request,
-                scope: resolved,
-                consumer,
-                bep,
-            };
-            run_sharded(&sharded, env, kind, &plan)?
-        }
-        None => None,
-    };
-    let Sharded {
-        code: bazel_code,
-        actions: action_counts,
-        probes,
-        events,
-    } = match sharded {
-        Some(sharded) => sharded,
-        None => {
-            let mut actions = None;
-            let code = run_build(request, env, kind, &build.argv, bep, &mut actions)?;
-            Sharded {
-                code,
-                actions,
-                probes: BTreeSet::new(),
-                events: None,
-            }
-        }
-    };
-    let foreign = dx_bep::Foreign {
-        aspects: probes,
-        labels: BTreeSet::new(),
-    };
+    let mut action_counts = None;
+    let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
+    let foreign = dx_bep::Foreign::default();
     let (compile_only, build_stage) = if bazel_code == 0 {
         (false, false)
     } else {
@@ -619,7 +460,35 @@ fn run_quality_build(
         build_stage,
         actions: action_counts,
     };
-    Ok((run, foreign, events))
+    Ok((run, foreign, None))
+}
+
+pub(crate) fn run_build(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    argv: &[String],
+    bep: &Path,
+    actions: &mut Option<ActionCounts>,
+) -> Result<i32, i32> {
+    let code = run_bazel_output(
+        request.common.output,
+        env.out,
+        env.err,
+        env.workspace,
+        env.runner,
+        argv,
+        &[],
+    );
+    let code = code.inspect_err(|_| {
+        remove_scratch(bep);
+        *kind = PhaseKind::Host;
+    })?;
+    *actions = match (actions.take(), read_actions(bep, env.actions)) {
+        (Some(before), Some(now)) => Some(before + now),
+        (before, now) => before.or(now),
+    };
+    Ok(code)
 }
 
 fn shared_build_run(
@@ -745,7 +614,6 @@ fn plan_quality_build(
             consumer,
             unsafe_fixes: request.unsafe_fixes,
             online: request.online,
-            ..Selection::default()
         },
     )
     .map_err(|error| format!("{error}"))
@@ -756,28 +624,6 @@ fn plan_quality_build(
     *kind = PhaseKind::Tool;
     announce_quality_start(request, env, resolved, &build.summary, stdout_report)?;
     Ok(build)
-}
-
-pub(crate) fn probe_stop_exit(
-    stop: &ProbeStop,
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-    kind: &mut PhaseKind,
-) -> i32 {
-    let (next, code, message) = match stop {
-        ProbeStop::Signalled => (
-            PhaseKind::Host,
-            CODE_BAZEL_SIGNALLED,
-            "Bazel terminated by signal",
-        ),
-        ProbeStop::Interrupted => (
-            PhaseKind::Cancelled,
-            CODE_BAZEL_FAILED,
-            "the shard probe was interrupted",
-        ),
-    };
-    *kind = next;
-    operational_output(request.common.output, env.out, env.err, code, message)
 }
 
 fn collect_run(

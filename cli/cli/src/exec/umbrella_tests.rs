@@ -35,11 +35,6 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
             dx_plan::plan::plan_build(phase, &resolved, &[], "/tmp/bep.json", &[])
         };
         argvs.push((format!("{phase:?}"), plan.expect("phase plan").argv));
-        let probe = dx_plan::plan::plan_probe(phase, &resolved, &[], "/tmp/probe.json", &[], None)
-            .expect("probe plan");
-        if let Some(probe) = probe {
-            argvs.push((format!("{phase:?} probe"), probe.argv));
-        }
     }
     let docs =
         dx_plan::plan::plan_docs(&resolved, &[], "/tmp/bep.json", &[], None).expect("docs plan");

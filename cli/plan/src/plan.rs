@@ -19,8 +19,7 @@ pub use generate::{
 };
 pub use managed::{managed_aspects, plan_managed, plan_managed_with_roots};
 pub use quality::{
-    Selection, command_aspects, command_probes, plan_build, plan_build_with, plan_docs, plan_probe,
-    plan_shared_build, plan_shared_probe,
+    Selection, command_aspects, plan_build, plan_build_with, plan_docs, plan_shared_build,
 };
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
@@ -249,8 +248,6 @@ pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
 
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
-
-pub const SHARD_OUTPUT_GROUP: &str = "dx_shards";
 
 pub const KEEP_GOING_FLAG: &str = "--keep_going";
 

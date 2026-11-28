@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: grpc/grpc@c3118b42442b2225d2fa8426b7f8908e3d3a78dc
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -152,7 +152,7 @@

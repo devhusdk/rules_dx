@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: capnproto/capnproto#2965, capnproto/capnproto#2967
 diff --git a/src/capnp/BUILD.bazel b/src/capnp/BUILD.bazel
 --- a/src/capnp/BUILD.bazel
 +++ b/src/capnp/BUILD.bazel

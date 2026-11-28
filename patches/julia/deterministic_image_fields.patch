@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream; rules_dx issue #13448)
+Upstream: JuliaLang/julia#65343, JuliaLang/julia#63568
 diff --git a/src/gf.c b/src/gf.c
 --- a/src/gf.c
 +++ b/src/gf.c

@@ -17,6 +17,6 @@ musl_tools = rule(
     attrs = {
         "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Files the linked tools run: binaries, config and loader closure."),
         "tools": attr.string_list(mandatory = True, doc = "Tool names to link."),
-        "_dx": attr.label(default = Label("@dx_prebuilt//:dx"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ghc_musl"), executable = True, cfg = "exec"),
     },
 )

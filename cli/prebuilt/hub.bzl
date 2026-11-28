@@ -1,6 +1,6 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "deploy_jar", "split_key")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "deploy_jar", "split_key")
 
 visibility(["//cli/..."])
 
@@ -330,9 +330,9 @@ def alias_build(actual, guard = False):
     return "\n".join(lines)
 
 def dx_subcommand_build(consumer, guard = False):
-    """Returns the hub dx/BUILD.bazel text: per DX_SUBCOMMANDS name, an alias of //:dx in a consumer, else of the subcommand's own binary."""
+    """Returns the hub dx/BUILD.bazel text: per DX_SUBCOMMANDS and DX_ARGV0_TOOLS name, an alias of //:dx in a consumer, else of the tool's own binary."""
     lines = []
-    for name, source in sorted(DX_SUBCOMMANDS.items()):
+    for name, source in sorted((DX_SUBCOMMANDS | DX_ARGV0_TOOLS).items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),

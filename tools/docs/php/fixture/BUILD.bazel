@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php:defs.bzl", "php_library")
+load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/docs/php:defs.bzl", "php_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -13,6 +14,7 @@ php_library(
 php_doc_shard(
     name = "geometry_docs",
     lib = ":geometry",
+    target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
 real_source_target(

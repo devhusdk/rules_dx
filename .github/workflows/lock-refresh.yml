@@ -201,38 +201,71 @@ jobs:
           name: android-maven
           path: third_party/jvm
       - uses: ./.github/actions/setup-bazel
-      - name: Merge
-        env:
-          LOCKS: ${{ runner.temp }}/locks
-        run: |
-          bazel build --noshow_progress //tools/ci/producers:producers_bin
-          "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --lock-merge "$LOCKS" MODULE.bazel.lock
       - name: Repin the crate lockfiles
         if: inputs.crates
         env:
           CARGO_BAZEL_ISOLATED: "true"
           CARGO_BAZEL_REPIN: workspace
         run: bazel fetch --noshow_progress --repo=@crates --repo=@dx_quality_crates --repo=@dx_thrift_crates
-      - name: Normalise
-        run: bazel mod deps --noshow_progress --lockfile_mode=update
-      - name: Merge the nested records
-        if: needs.nested.result != 'skipped'
+      - name: Merge the records and push them to main
         env:
+          LOCKS: ${{ runner.temp }}/locks
           NESTED: ${{ runner.temp }}/nested
+          RECORDED_NESTED: ${{ needs.nested.result != 'skipped' }}
+          PUSH: ${{ github.event_name == 'push' }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
           set -euo pipefail
-          dirs=()
-          if [ -d "$NESTED" ]; then
-            while IFS= read -r dir; do
-              dirs+=("$dir")
-            done < <(find "$NESTED" -type f -exec dirname {} \; | sort -u)
-          fi
-          if [ "${#dirs[@]}" -eq 0 ]; then
-            echo "::warning::No platform recorded a nested cache set, so only the root lock is merged"
+          apply() {
+            bazel build --noshow_progress //tools/ci/producers:producers_bin
+            "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --lock-merge "$LOCKS" MODULE.bazel.lock
+            bazel mod deps --noshow_progress --lockfile_mode=update
+            [ "$RECORDED_NESTED" = true ] || return 0
+            local dirs=()
+            if [ -d "$NESTED" ]; then
+              while IFS= read -r dir; do
+                dirs+=("$dir")
+              done < <(find "$NESTED" -type f -exec dirname {} \; | sort -u)
+            fi
+            if [ "${#dirs[@]}" -eq 0 ]; then
+              echo "::warning::No platform recorded a nested cache set, so only the root lock is merged"
+              return 0
+            fi
+            bazel run --noshow_progress //tools/testing:nested_cache_update -- --from "${dirs[@]}"
+          }
+          commit() {
+            if [ -z "$(git status --porcelain -- MODULE.bazel.lock tools/testing/nested_cache)" ]; then
+              echo "The locks are unchanged"
+              return 1
+            fi
+            git add -- MODULE.bazel.lock tools/testing/nested_cache
+            git commit -m "lock: re-record the per-platform extension entries and the nested cache sets for $GITHUB_SHA"
+          }
+          apply
+          [ "$PUSH" = true ] || exit 0
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit || exit 0
+          if git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
             exit 0
           fi
-          bazel run --noshow_progress //tools/testing:nested_cache_update -- --from "${dirs[@]}"
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then
+            exit 1
+          fi
+          git reset -q --hard FETCH_HEAD
+          apply
+          if ! jq -e '[.moduleExtensions[] | [to_entries[] | select(.key | startswith("os:")) | .value | [.usagesDigest, .bzlTransitiveDigest]] | unique | length] | all(. <= 1)' MODULE.bazel.lock > /dev/null; then
+            echo "::notice::The host-dependent extension inputs changed between $GITHUB_SHA and $(git rev-parse FETCH_HEAD), so the run for the newer push re-records the locks"
+            exit 0
+          fi
+          commit || exit 0
+          if ! git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
+            echo "::notice::$GITHUB_REF_NAME moved again while the records were merged onto it, so the run for the newer push lands the locks"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: MODULE.bazel.lock
           path: |
@@ -265,27 +298,3 @@ jobs:
           git add -- MODULE.bazel.lock tools/testing/nested_cache third_party/jvm/rules_android_maven_install.json '*cargo-bazel-lock.json'
           git commit -m "lock: refresh the per-platform extension entries, the nested cache sets, the android maven pin and the crate pins"
           git push origin "HEAD:refs/heads/$head"
-      - name: Push to main
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: |
-          set -euo pipefail
-          if [ -z "$(git status --porcelain -- MODULE.bazel.lock tools/testing/nested_cache)" ]; then
-            echo "The locks are unchanged"
-            exit 0
-          fi
-          gh auth setup-git
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- MODULE.bazel.lock tools/testing/nested_cache
-          git commit -m "lock: re-record the per-platform extension entries and the nested cache sets for $GITHUB_SHA"
-          if git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"; then
-            exit 0
-          fi
-          git fetch --no-tags origin "$GITHUB_REF_NAME"
-          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
-            echo "$GITHUB_REF_NAME moved past $GITHUB_SHA; the run for the newer push re-records the locks"
-            exit 0
-          fi
-          exit 1

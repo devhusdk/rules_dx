@@ -2,7 +2,7 @@
 
 load("@rules_proto//proto:defs.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_resolve_list")
 
 visibility(["//core/...", "//tools/..."])
 
@@ -80,19 +80,3 @@ real_protobuf_format_aspect = real_make_aspect(_CFG, "real_protobuf_format")
 real_protobuf_lint_aspect = real_make_aspect(_CFG, "real_protobuf_lint")
 
 real_protobuf_typecheck_aspect = real_make_aspect(_CFG, "real_protobuf_typecheck")
-
-ProtobufShardProbeInfo = provider(
-    doc = "Shard names the Protocol Buffers shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_protobuf_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "protobuf", ProtobufShardProbeInfo)
-
-real_protobuf_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "protobuf", ProtobufShardProbeInfo)
-
-real_protobuf_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "protobuf", ProtobufShardProbeInfo)

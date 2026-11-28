@@ -80,17 +80,6 @@
       "typecheck": [
         "real_haskell_typecheck_aspect"
       ]
-    },
-    "probes": {
-      "format": [
-        "real_haskell_format_probe_aspect"
-      ],
-      "lint": [
-        "real_haskell_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_haskell_typecheck_probe_aspect"
-      ]
     }
   },
   "docs": {

@@ -73,14 +73,6 @@
       "lint": [
         "real_powershell_lint_aspect"
       ]
-    },
-    "probes": {
-      "format": [
-        "real_powershell_format_probe_aspect"
-      ],
-      "lint": [
-        "real_powershell_lint_probe_aspect"
-      ]
     }
   },
   "docs": {

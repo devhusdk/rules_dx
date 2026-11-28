@@ -3,7 +3,7 @@
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_generated_sources")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
 load("//rust/private:edition.bzl", "RUST_EDITION")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_runtime_files", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
@@ -190,19 +190,3 @@ real_rust_format_aspect = real_make_aspect(_CFG, "real_rust_format")
 real_rust_lint_aspect = real_make_aspect(_CFG, "real_rust_lint")
 
 real_rust_typecheck_aspect = real_make_aspect(_CFG, "real_rust_typecheck")
-
-RustShardProbeInfo = provider(
-    doc = "Shard names the rust shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_rust_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "rust", RustShardProbeInfo)
-
-real_rust_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "rust", RustShardProbeInfo)
-
-real_rust_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "rust", RustShardProbeInfo)

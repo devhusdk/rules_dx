@@ -21,8 +21,6 @@ pub struct QualityFiles {
     pub licenses: Vec<String>,
     /// Aspect names defined in `bzl`, by command.
     pub aspects: BTreeMap<String, Vec<String>>,
-    /// Probe aspect names defined in `bzl`, by command.
-    pub probes: BTreeMap<String, Vec<String>>,
     #[serde(skip)]
     pub platforms: Vec<String>,
 }
@@ -47,11 +45,10 @@ impl QualityFiles {
         self.platforms.is_empty() || self.platforms.iter().any(|supported| supported == platform)
     }
 
-    /// The `bzl%name` labels of the aspects (or probes) of `command`.
+    /// The `bzl%name` labels of the aspects of `command`.
     #[must_use]
-    pub fn labels(&self, command: &str, probes: bool) -> Vec<String> {
-        let table = if probes { &self.probes } else { &self.aspects };
-        table
+    pub fn labels(&self, command: &str) -> Vec<String> {
+        self.aspects
             .get(command)
             .into_iter()
             .flatten()
@@ -484,13 +481,8 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
             entry.file_names.extend(quality.file_names);
             entry.licenses.extend(quality.licenses);
             entry.platforms.extend(manifest.platforms);
-            for (target, source) in [
-                (&mut entry.aspects, quality.aspects),
-                (&mut entry.probes, quality.probes),
-            ] {
-                for (command, names) in source {
-                    target.entry(command).or_default().extend(names);
-                }
+            for (command, names) in quality.aspects {
+                entry.aspects.entry(command).or_default().extend(names);
             }
         }
     }

@@ -45,17 +45,6 @@
       "typecheck": [
         "real_protobuf_typecheck_aspect"
       ]
-    },
-    "probes": {
-      "format": [
-        "real_protobuf_format_probe_aspect"
-      ],
-      "lint": [
-        "real_protobuf_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_protobuf_typecheck_probe_aspect"
-      ]
     }
   },
   "docs": {

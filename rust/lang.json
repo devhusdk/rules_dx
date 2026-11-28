@@ -97,17 +97,6 @@
       "typecheck": [
         "real_rust_typecheck_aspect"
       ]
-    },
-    "probes": {
-      "format": [
-        "real_rust_format_probe_aspect"
-      ],
-      "lint": [
-        "real_rust_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_rust_typecheck_probe_aspect"
-      ]
     }
   },
   "docs": {

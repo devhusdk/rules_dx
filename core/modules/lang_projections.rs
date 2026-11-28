@@ -14,21 +14,17 @@ const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
 const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-/// The `<kind>=<path>` arguments; `all_languages_src`, `core_aspects` and `core_probe_src` are the
-/// inputs.
-const KINDS: [&str; 12] = [
+/// The `<kind>=<path>` arguments; `all_languages_src` and `core_aspects` are the inputs.
+const KINDS: [&str; 9] = [
     "all_languages.bzl",
     "all_languages_src",
     "conformance_quality.bzl",
     "core_aspects",
-    "core_probe.bzl",
-    "core_probe_src",
     "ecosystems_languages.json",
     "families_languages.json",
     "langs.bzl",
     "lock_registry.bzl",
     "lock_registry.json",
-    "merged_probe.bzl",
 ];
 
 const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
@@ -37,8 +33,6 @@ const EXPORTS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT EXPORTS\n";
 const EXPORTS_END: &str = "# END GENERATED LANG ASPECT EXPORTS\n";
 const SHARDS_BEGIN: &str = "# BEGIN GENERATED LANG SHARD ASPECTS\n";
 const SHARDS_END: &str = "# END GENERATED LANG SHARD ASPECTS\n";
-const TABLE_LOADS_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLE LOADS\n";
-const TABLE_LOADS_END: &str = "# END GENERATED FAMILY TABLE LOADS\n";
 const TABLES_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLES\n";
 const TABLES_END: &str = "# END GENERATED FAMILY TABLES\n";
 
@@ -46,7 +40,6 @@ const TABLES_END: &str = "# END GENERATED FAMILY TABLES\n";
 const TOOLS: (&str, &str) = ("TOOLS", " | ");
 const SHARD_SPECS: (&str, &str) = ("SHARD_SPECS", " | ");
 const HOOKS: (&str, &str) = ("HOOKS", " | ");
-const HOOK_ORDER: (&str, &str) = ("HOOK_ORDER", " + ");
 
 fn read_manifest(path: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -91,12 +84,9 @@ fn core_families(core: &Value) -> Result<Map<String, Value>, String> {
     let mut families = Map::new();
     for row in rows {
         let Some(family) = row.get("family") else {
-            let names_aspects = ["aspects", "probes"]
-                .iter()
-                .any(|key| row.get(*key).is_some_and(|value| !value.is_null()));
-            if !names_aspects {
+            if row.get("aspects").is_none_or(Value::is_null) {
                 return Err(format!(
-                    "core_aspects row {} names no family, aspects or probes",
+                    "core_aspects row {} names no family or aspects",
                     row["bzl"]
                 ));
             }
@@ -305,16 +295,12 @@ fn is_shard(name: &str) -> bool {
 /// Every (bzl label, aspect) pair a lang.json names under quality and docs.
 fn lang_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
     let mut found = Vec::new();
-    for (section, table_key) in [
-        ("aspects", "quality"),
-        ("probes", "quality"),
-        ("aspects", "docs"),
-    ] {
+    for table_key in ["quality", "docs"] {
         let Some(table) = manifest.get(table_key) else {
             continue;
         };
         let label = str_at(&table["bzl"], "bzl")?;
-        for name in aspect_names(&table[section])? {
+        for name in aspect_names(&table["aspects"])? {
             found.push((label.to_owned(), name));
         }
     }
@@ -343,8 +329,7 @@ fn splice(text: &str, begin: &str, end: &str, body: &str) -> Result<String, Stri
     Ok(format!("{head}{body}{tail}"))
 }
 
-/// The quality files whose rows name shard aspects, so they export the family tables. Probe-only
-/// files, like `core_probe.bzl`, merge those tables and export none.
+/// The quality files whose rows name shard aspects, so they export the family tables.
 fn table_files<'a>(
     manifests: impl IntoIterator<Item = &'a Value>,
 ) -> Result<BTreeSet<String>, String> {
@@ -476,20 +461,6 @@ fn generated_symbol(
         return Ok(*local == format!("{}{exported}", table_prefix(label)?));
     }
     Ok(false)
-}
-
-/// Rewrites the generated blocks of `core_probe.bzl`: the core rows' family tables and their unions.
-fn core_probe_bzl(core: &Value, current: &str) -> Result<String, String> {
-    let tables = [TOOLS, SHARD_SPECS, HOOK_ORDER, HOOKS];
-    let files = table_files(&core_manifests(core)?)?;
-    let loads = load_lines(&table_symbols(&files, &tables)?);
-    let text = splice(current, TABLE_LOADS_BEGIN, TABLE_LOADS_END, &loads)?;
-    splice(
-        &text,
-        TABLES_BEGIN,
-        TABLES_END,
-        &table_unions(&files, &tables)?,
-    )
 }
 
 fn all_languages_bzl(
@@ -626,66 +597,6 @@ fn conformance_quality_bzl(manifests: &BTreeMap<String, Value>) -> Result<String
     Ok(text)
 }
 
-/// One shard probe per capability over the config of every family that probes it.
-fn merged_probe_bzl(manifests: &BTreeMap<String, Value>, core: &Value) -> Result<String, String> {
-    let core = core_manifests(core)?;
-    let mut by_capability: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for manifest in manifests.values().chain(&core) {
-        let Some(quality) = manifest.get("quality") else {
-            continue;
-        };
-        let Some(Value::Object(probes)) = quality.get("probes") else {
-            continue;
-        };
-        let label = str_at(&quality["bzl"], "quality.bzl")?;
-        for (capability, names) in probes {
-            if !aspect_names(names)?.is_empty() {
-                by_capability
-                    .entry(capability.clone())
-                    .or_default()
-                    .insert(label.to_owned());
-            }
-        }
-    }
-    let mut loads = Loads::new();
-    let mut owners: BTreeMap<String, &str> = BTreeMap::new();
-    for label in by_capability.values().flatten() {
-        let local = format!("{}CFG", table_prefix(label)?);
-        if let Some(other) = owners.insert(local.clone(), label)
-            && other != label
-        {
-            return Err(format!("{other} and {label} share the config name {local}"));
-        }
-        loads
-            .entry(label.clone())
-            .or_default()
-            .insert((local, "QUALITY_CFG".to_owned()));
-    }
-    loads
-        .entry("core/quality:real_core.bzl".to_owned())
-        .or_default()
-        .insert((
-            "real_make_merged_probe_aspect".to_owned(),
-            "real_make_merged_probe_aspect".to_owned(),
-        ));
-    let mut text =
-        format!("\"\"\"Shard probes over every family, one per capability. {REFRESH}\"\"\"\n\n");
-    text.push_str(&load_lines(&loads));
-    for (capability, labels) in &by_capability {
-        let cfgs = labels
-            .iter()
-            .map(|label| table_prefix(label).map(|prefix| format!("{prefix}CFG")))
-            .collect::<Result<Vec<_>, _>>()?;
-        write!(
-            text,
-            "\nreal_merged_{capability}_probe_aspect = real_make_merged_probe_aspect(\n    [\n{}    ],\n    \"{capability}\",\n)\n",
-            cfgs.iter().map(|cfg| format!("        {cfg},\n")).collect::<String>()
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    Ok(text)
-}
-
 /// Splits `<kind>=<path>... -- <lang.json>...` into named paths and inputs.
 fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
     let mut named = BTreeMap::new();
@@ -729,20 +640,11 @@ fn render(
             all_languages_bzl(manifests, core, &current)
         }
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),
-        "core_probe.bzl" => {
-            let src = named
-                .get("core_probe_src")
-                .ok_or("core_probe.bzl needs core_probe_src=<path>")?;
-            let current =
-                std::fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
-            core_probe_bzl(core, &current)
-        }
         "ecosystems_languages.json" => ecosystems_languages_json(manifests),
         "families_languages.json" => families_languages_json(manifests, core),
         "langs.bzl" => langs_bzl(manifests, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
-        "merged_probe.bzl" => merged_probe_bzl(manifests, core),
         _ => Err(format!("{kind}: not an output")),
     }
 }
@@ -759,10 +661,7 @@ fn run(args: &[OsString]) -> Result<(), String> {
             .ok_or("needs core_aspects=<core_aspects.json>")?,
     )?;
     for (kind, path) in &named {
-        if matches!(
-            *kind,
-            "all_languages_src" | "core_aspects" | "core_probe_src"
-        ) {
+        if matches!(*kind, "all_languages_src" | "core_aspects") {
             continue;
         }
         let text = render(kind, &manifests, &core, &named)?;
@@ -800,7 +699,6 @@ mod tests {
                 "quality": {
                     "bzl": "py/private/quality:py.bzl",
                     "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},
-                    "probes": {"lint": ["real_py_lint_probe_aspect"]},
                 },
                 "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
                 "commands": {"python_interpreter": "@rules_dx//py:python"},
@@ -834,7 +732,6 @@ mod tests {
              "aspects": {"lint": ["real_lint_aspect"]}},
             {"bzl": "core/quality:families/core.bzl", "family": "toml", "owner": "other",
              "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
-            {"bzl": "core/quality:families/core_probe.bzl", "probes": {"lint": ["real_core_lint_probe_aspect"]}},
         ], "docs": []});
         let families = core_families(&core).unwrap();
         assert_eq!(
@@ -877,7 +774,7 @@ mod tests {
         let empty = serde_json::json!({"bzl": "core/quality:families/core.bzl"});
         assert_eq!(
             core_families(&core(vec![empty])).unwrap_err(),
-            "core_aspects row \"core/quality:families/core.bzl\" names no family, aspects or probes"
+            "core_aspects row \"core/quality:families/core.bzl\" names no family or aspects"
         );
     }
 
@@ -942,7 +839,7 @@ mod tests {
                 "{LOADS_BEGIN}\
                  load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
                  load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
-                 load(\"//py/private/quality:py.bzl\", _PY_HOOKS = \"HOOKS\", _PY_RECOGNIZER = \"RECOGNIZER\", _PY_SHARD_SPECS = \"SHARD_SPECS\", _PY_TOOLS = \"TOOLS\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\", _real_py_lint_probe_aspect = \"real_py_lint_probe_aspect\")\n\
+                 load(\"//py/private/quality:py.bzl\", _PY_HOOKS = \"HOOKS\", _PY_RECOGNIZER = \"RECOGNIZER\", _PY_SHARD_SPECS = \"SHARD_SPECS\", _PY_TOOLS = \"TOOLS\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
                  {LOADS_END}"
             )),
             "{text}"
@@ -955,7 +852,6 @@ mod tests {
             text.contains("    \"real_py_lint\": _real_py_lint_aspect,"),
             "{text}"
         );
-        assert!(!text.contains("\"real_py_lint_probe\""), "{text}");
     }
 
     #[test]
@@ -988,7 +884,6 @@ mod tests {
         let core = serde_json::json!({
             "quality": [
                 {"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_lint_aspect"]}},
-                {"bzl": "core/quality:families/core_probe.bzl", "probes": {"lint": ["real_core_lint_probe_aspect"]}},
             ],
             "docs": [{"bzl": "tools/docs:aspect.bzl", "aspects": ["real_docs_aspect"]}],
         });
@@ -1000,9 +895,7 @@ mod tests {
             "load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\", _real_lint_aspect = \"real_lint_aspect\")",
             "_FAMILY_TOOLS = _CORE_TOOLS | _PY_TOOLS\n",
             "_FAMILY_HOOKS = _CORE_HOOKS | _PY_HOOKS\n",
-            "load(\"//core/quality:families/core_probe.bzl\", _real_core_lint_probe_aspect = \"real_core_lint_probe_aspect\")",
             "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
-            "real_core_lint_probe_aspect = _real_core_lint_probe_aspect",
             "real_docs_aspect = _real_docs_aspect",
             "_SHARD_ASPECTS = {\n",
             "    \"real_lint\": _real_lint_aspect,",
@@ -1010,41 +903,10 @@ mod tests {
         ] {
             assert!(text.contains(expected), "{expected} not in {text}");
         }
-        assert!(!text.contains("\"real_core_lint_probe\""), "{text}");
         let families = families_languages_json(&sample(), &core).unwrap();
         let families: Value = serde_json::from_str(&families).unwrap();
         assert_eq!(families["core"], core);
         assert_eq!(families["languages"][0]["name"], "py");
-    }
-
-    #[test]
-    fn core_probe_bzl_merges_the_core_rows_that_name_aspects() {
-        let core = serde_json::json!({
-            "quality": [
-                {"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_lint_aspect"]}},
-                {"bzl": "core/quality:families/core_probe.bzl", "probes": {"lint": ["real_core_lint_probe_aspect"]}},
-                {"bzl": "core/quality:families/yaml.bzl", "aspects": {"format": ["real_yaml_format_aspect"]}},
-            ],
-            "docs": [{"bzl": "tools/docs:aspect.bzl", "aspects": ["real_docs_aspect"]}],
-        });
-        let current = format!(
-            "\"\"\"Probe.\"\"\"\n\n{TABLE_LOADS_BEGIN}stale\n{TABLE_LOADS_END}\nkeep = 1\n\n{TABLES_BEGIN}stale\n{TABLES_END}"
-        );
-        let text = core_probe_bzl(&core, &current).unwrap();
-        assert_eq!(
-            text,
-            format!(
-                "\"\"\"Probe.\"\"\"\n\n{TABLE_LOADS_BEGIN}\
-                 load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_HOOK_ORDER = \"HOOK_ORDER\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\")\n\
-                 load(\"//core/quality:families/yaml.bzl\", _YAML_HOOKS = \"HOOKS\", _YAML_HOOK_ORDER = \"HOOK_ORDER\", _YAML_SHARD_SPECS = \"SHARD_SPECS\", _YAML_TOOLS = \"TOOLS\")\n\
-                 {TABLE_LOADS_END}\nkeep = 1\n\n{TABLES_BEGIN}\
-                 _FAMILY_TOOLS = _CORE_TOOLS | _YAML_TOOLS\n\
-                 _FAMILY_SHARD_SPECS = _CORE_SHARD_SPECS | _YAML_SHARD_SPECS\n\
-                 _FAMILY_HOOK_ORDER = _CORE_HOOK_ORDER + _YAML_HOOK_ORDER\n\
-                 _FAMILY_HOOKS = _CORE_HOOKS | _YAML_HOOKS\n\
-                 {TABLES_END}"
-            )
-        );
     }
 
     #[test]
@@ -1054,68 +916,6 @@ mod tests {
             .into();
         let error = table_symbols(&files, &[TOOLS]).unwrap_err();
         assert!(error.contains("share the table prefix _X_"), "{error}");
-    }
-
-    fn probing(bzl: &str, probes: Value) -> Value {
-        serde_json::json!({"quality": {"bzl": bzl, "probes": probes}})
-    }
-
-    #[test]
-    fn merged_probe_bzl_lists_each_probing_family_under_its_capabilities() {
-        let mut manifests = sample();
-        manifests.insert(
-            "go".to_owned(),
-            probing(
-                "go/private/quality:go.bzl",
-                serde_json::json!({
-                    "format": ["real_go_format_probe_aspect"],
-                    "lint": ["real_go_lint_probe_aspect"],
-                    "typecheck": [],
-                }),
-            ),
-        );
-        let core = serde_json::json!({"quality": [
-            {"bzl": "core/quality:families/core.bzl", "family": "core", "owner": "other", "classes": ["x"]},
-            {"bzl": "core/quality:families/core_probe.bzl", "probes": {"lint": ["real_core_lint_probe_aspect"]}},
-        ], "docs": []});
-        assert_eq!(
-            merged_probe_bzl(&manifests, &core).unwrap(),
-            format!(
-                "\"\"\"Shard probes over every family, one per capability. {REFRESH}\"\"\"\n\n\
-                 load(\"//core/quality:families/core_probe.bzl\", _CORE_PROBE_CFG = \"QUALITY_CFG\")\n\
-                 load(\"//core/quality:real_core.bzl\", \"real_make_merged_probe_aspect\")\n\
-                 load(\"//go/private/quality:go.bzl\", _GO_CFG = \"QUALITY_CFG\")\n\
-                 load(\"//py/private/quality:py.bzl\", _PY_CFG = \"QUALITY_CFG\")\n\
-                 \n\
-                 real_merged_format_probe_aspect = real_make_merged_probe_aspect(\n    [\n        _GO_CFG,\n    ],\n    \"format\",\n)\n\
-                 \n\
-                 real_merged_lint_probe_aspect = real_make_merged_probe_aspect(\n    [\n        _CORE_PROBE_CFG,\n        _GO_CFG,\n        _PY_CFG,\n    ],\n    \"lint\",\n)\n"
-            )
-        );
-    }
-
-    #[test]
-    fn merged_probe_bzl_rejects_two_configs_with_one_name() {
-        let manifests = BTreeMap::from([
-            (
-                "a".to_owned(),
-                probing(
-                    "a/private/quality:x.bzl",
-                    serde_json::json!({"lint": ["real_a_lint_probe_aspect"]}),
-                ),
-            ),
-            (
-                "b".to_owned(),
-                probing(
-                    "b/private/quality:x.bzl",
-                    serde_json::json!({"lint": ["real_b_lint_probe_aspect"]}),
-                ),
-            ),
-        ]);
-        assert_eq!(
-            merged_probe_bzl(&manifests, &no_core()).unwrap_err(),
-            "a/private/quality:x.bzl and b/private/quality:x.bzl share the config name _X_CFG"
-        );
     }
 
     #[test]

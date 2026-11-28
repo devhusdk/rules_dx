@@ -4,7 +4,7 @@ use super::*;
 fn quality_entries_merge_by_aspect_file() {
     let merged = parse_quality(&[
         r#"{"platforms": ["macos_arm64", "linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".y"]}}"#,
-        r#"{"platforms": ["linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}, "probes": {"lint": ["a_probe"]}}}"#,
+        r#"{"platforms": ["linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}}}"#,
         r#"{"name": "no quality"}"#,
     ])
     .expect("parse");
@@ -16,7 +16,6 @@ fn quality_entries_merge_by_aspect_file() {
             file_names: Vec::new(),
             licenses: Vec::new(),
             aspects: BTreeMap::from([("lint".to_owned(), vec!["a_lint".to_owned()])]),
-            probes: BTreeMap::from([("lint".to_owned(), vec!["a_probe".to_owned()])]),
             platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
     );
@@ -76,15 +75,13 @@ fn every_language_aspect_label_is_listed_once() {
     let mut seen = std::collections::BTreeSet::new();
     for language in core_quality().iter().chain(quality_languages()) {
         for command in ["format", "lint", "typecheck"] {
-            for probes in [false, true] {
-                // A helper aspect like android_sdk_aspect feeds the real aspects of several commands.
-                for label in language
-                    .labels(command, probes)
-                    .into_iter()
-                    .filter(|label| label.contains("%real_"))
-                {
-                    assert!(seen.insert(label.clone()), "{label} is listed twice");
-                }
+            // A helper aspect like android_sdk_aspect feeds the real aspects of several commands.
+            for label in language
+                .labels(command)
+                .into_iter()
+                .filter(|label| label.contains("%real_"))
+            {
+                assert!(seen.insert(label.clone()), "{label} is listed twice");
             }
         }
     }
@@ -99,10 +96,7 @@ fn core_entries_ship_apart_from_the_languages() {
         Some("core/quality:families/core.bzl")
     );
     let families = core_families().len();
-    let aspectless = core
-        .iter()
-        .filter(|files| files.aspects.is_empty() && files.probes.is_empty())
-        .count();
+    let aspectless = core.iter().filter(|files| files.aspects.is_empty()).count();
     assert!(
         aspectless > 0 && aspectless < families,
         "{aspectless} of {families}"
@@ -112,8 +106,7 @@ fn core_entries_ship_apart_from_the_languages() {
         assert!(
             quality_languages()
                 .iter()
-                .all(|language| language.bzl != files.bzl
-                    || (language.aspects.is_empty() && language.probes.is_empty())),
+                .all(|language| language.bzl != files.bzl || language.aspects.is_empty()),
             "{} names aspects in core_aspects.json and in a lang.json",
             files.bzl
         );

@@ -4,7 +4,7 @@ load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
 
 TOOLS = {
     "credo": {
@@ -162,19 +162,3 @@ real_erlang_format_aspect = real_make_aspect(_CFG, "real_erlang_format")
 real_erlang_lint_aspect = real_make_aspect(_CFG, "real_erlang_lint")
 
 real_erlang_typecheck_aspect = real_make_aspect(_CFG, "real_erlang_typecheck")
-
-BeamShardProbeInfo = provider(
-    doc = "Shard names the beam shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_beam_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "beam", BeamShardProbeInfo)
-
-real_beam_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "beam", BeamShardProbeInfo)
-
-real_beam_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "beam", BeamShardProbeInfo)

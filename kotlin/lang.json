@@ -67,17 +67,6 @@
       "typecheck": [
         "real_kotlin_typecheck_aspect"
       ]
-    },
-    "probes": {
-      "format": [
-        "real_kotlin_format_probe_aspect"
-      ],
-      "lint": [
-        "real_kotlin_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_kotlin_typecheck_probe_aspect"
-      ]
     }
   },
   "docs": {

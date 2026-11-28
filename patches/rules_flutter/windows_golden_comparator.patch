@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: aran/rules_flutter#30, aran/rules_flutter#31
 --- a/flutter/private/flutter_test.bzl
 +++ b/flutter/private/flutter_test.bzl
 @@ -489,10 +489,7 @@

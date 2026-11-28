@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14492)
+Upstream: aspect-build/rules_py#1697, aspect-build/rules_py#1698
 diff --git a/BUILD.bazel b/BUILD.bazel
 index 368cfba..0cb08c9 100644
 --- a/BUILD.bazel

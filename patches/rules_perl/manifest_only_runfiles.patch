@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazel-contrib/rules_perl#140, bazel-contrib/rules_perl#141
 diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 --- a/perl/private/entrypoint.pl

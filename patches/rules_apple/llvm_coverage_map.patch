@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14286)
+Upstream: bazelbuild/rules_apple#3160, bazelbuild/rules_apple#3161
 diff --git a/apple/internal/linking_support.bzl b/apple/internal/linking_support.bzl
 index b02406cc..b600f4f8 100644
 --- a/apple/internal/linking_support.bzl

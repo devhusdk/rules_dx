@@ -1,4 +1,4 @@
-Upstream: none (upstream obazl/rules_ocaml dormant since Mar 2025; the ppx*.bzl globs match nothing, so ocaml/_rules fails to load)
+Upstream: obazl/rules_ocaml#66, obazl/rules_ocaml#67
 --- a/ocaml/_rules/BUILD.bazel
 +++ b/ocaml/_rules/BUILD.bazel
 @@ -14,7 +14,7 @@

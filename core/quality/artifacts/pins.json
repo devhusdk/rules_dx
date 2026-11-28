@@ -451,7 +451,7 @@
     },
     "zizmor": {
       "version": "1.32.0",
-      "release_page": "https://github.com/zizmorcore/zizmor/releases/tag/v{version}",
+      "release_page": "https://pypi.org/project/zizmor/{version}/",
       "licenses": [
         {
           "name": "MIT",
@@ -462,34 +462,62 @@
         "linux_x86_64": {
           "os": "linux",
           "cpu": "x86_64",
-          "asset": "zizmor-x86_64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-x86_64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "zizmor"
+          "asset": "zizmor-{version}-py3-none-manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/6f/b2/45f4fcb6f428e774750709ecf5320ba6d96393c03b941d9f37a4586f6924/zizmor-{version}-py3-none-manylinux_2_28_x86_64.whl",
+          "kind": "zip",
+          "executable": "zizmor-{version}.data/scripts/zizmor",
+          "pypi": {
+            "project": "zizmor",
+            "filename": "zizmor-{version}-py3-none-manylinux_2_28_x86_64.whl"
+          }
         },
         "linux_arm64": {
           "os": "linux",
           "cpu": "arm64",
-          "asset": "zizmor-aarch64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-aarch64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "zizmor"
+          "asset": "zizmor-{version}-py3-none-manylinux_2_24_aarch64.whl",
+          "url": "https://files.pythonhosted.org/packages/be/18/8d66db6e98c89f5d647236e282062d8ccc73f7ba759f7ef8dd6204683518/zizmor-{version}-py3-none-manylinux_2_24_aarch64.whl",
+          "kind": "zip",
+          "executable": "zizmor-{version}.data/scripts/zizmor",
+          "pypi": {
+            "project": "zizmor",
+            "filename": "zizmor-{version}-py3-none-manylinux_2_24_aarch64.whl"
+          }
         },
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "zizmor-aarch64-apple-darwin.tar.gz",
-          "url": "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-aarch64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "zizmor"
+          "asset": "zizmor-{version}-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/cd/68/a258299c0fdb3c266c2df0d422da6380df5602c6b0373af3fbe461231290/zizmor-{version}-py3-none-macosx_11_0_arm64.whl",
+          "kind": "zip",
+          "executable": "zizmor-{version}.data/scripts/zizmor",
+          "pypi": {
+            "project": "zizmor",
+            "filename": "zizmor-{version}-py3-none-macosx_11_0_arm64.whl"
+          }
         },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
-          "asset": "zizmor-x86_64-pc-windows-msvc.zip",
-          "url": "https://github.com/zizmorcore/zizmor/releases/download/v{version}/zizmor-x86_64-pc-windows-msvc.zip",
+          "asset": "zizmor-{version}-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/0f/1f/1ed88cac316f248c7851860bd209ce2a2abf1a2481d887b8a78619dd4a39/zizmor-{version}-py3-none-win_amd64.whl",
           "kind": "zip",
-          "executable": "zizmor.exe"
+          "executable": "zizmor-{version}.data/scripts/zizmor.exe",
+          "pypi": {
+            "project": "zizmor",
+            "filename": "zizmor-{version}-py3-none-win_amd64.whl"
+          }
+        },
+        "windows_arm64": {
+          "os": "windows",
+          "cpu": "arm64",
+          "asset": "zizmor-{version}-py3-none-win_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/ff/74/4629954a4ccfcd3434509b5228f0357f934a16abc455cf1d2a1b4f7346cc/zizmor-{version}-py3-none-win_arm64.whl",
+          "kind": "zip",
+          "executable": "zizmor-{version}.data/scripts/zizmor.exe",
+          "pypi": {
+            "project": "zizmor",
+            "filename": "zizmor-{version}-py3-none-win_arm64.whl"
+          }
         }
       }
     },

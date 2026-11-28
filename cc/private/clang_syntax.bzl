@@ -8,8 +8,9 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
@@ -296,10 +297,11 @@ def _header_language_impl(_target, ctx):
                 cpp = True
     return [CcHeaderLanguageInfo(cpp = cpp)]
 
-_header_language_aspect = aspect(
+cc_header_language_aspect = aspect(
     implementation = _header_language_impl,
     doc = "Marks a C/C++ target whose own files, copts or header-exporting deps are C++.",
     attr_aspects = ["upstream", "deps"],
+    propagation_predicate = real_in_main_repo,
     required_providers = [CcInfo],
 )
 
@@ -482,7 +484,7 @@ def _clang_syntax_impl(target, ctx):
                 inputs = tidy_action_inputs,
                 outputs = [tidy_log],
                 env = action.env,
-                resource_set = dx_heavy_resources,
+                resource_set = dx_syntax_resources,
             )
             tidy_diagnostics.append(tidy_log)
             continue
@@ -513,7 +515,7 @@ def _clang_syntax_impl(target, ctx):
             outputs = [log, status],
             env = base_env,
             execution_requirements = requirements,
-            resource_set = dx_heavy_resources,
+            resource_set = dx_syntax_resources,
         )
         if not tidy_error:
             tidy_argv = clang_tidy_argv(tidy.path, list(argv), src, identity, tidy_config, base_env, tidy_resources.path)
@@ -532,7 +534,7 @@ def _clang_syntax_impl(target, ctx):
                     outputs = [tidy_log],
                     env = base_env,
                     execution_requirements = requirements,
-                    resource_set = dx_heavy_resources,
+                    resource_set = dx_syntax_resources,
                 )
             tidy_diagnostics.append(tidy_log)
         argvs.append(list(argv))
@@ -552,7 +554,7 @@ clang_syntax_aspect = aspect(
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
     fragments = ["apple", "cpp"],
-    requires = [_header_language_aspect],
+    requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
     attrs = apple_support.action_required_attrs() | {

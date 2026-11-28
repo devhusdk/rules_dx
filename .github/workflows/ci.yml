@@ -31,6 +31,7 @@ jobs:
       statuses: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      check_platforms: ${{ steps.diff.outputs.check_platforms }}
     steps:
       - name: Require settled evidence statuses
         if: ${{ github.event_name == 'merge_group' }}
@@ -49,7 +50,7 @@ jobs:
             echo "$bad" >&2
             exit 1
           fi
-      - name: Find whether the change touches more than docs
+      - name: Find whether the change touches more than docs, and which platforms it needs
         id: diff
         env:
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
@@ -65,21 +66,45 @@ jobs:
             base="$GITHUB_SHA^1"
           fi
           files="$(git -C "$GITHUB_WORKSPACE" diff --name-only --no-renames "$base" "$GITHUB_SHA")"
+          rules="$(git -C "$GITHUB_WORKSPACE" cat-file blob "$GITHUB_SHA:.github/workflows/ci-os-paths.txt")"
+          shopt -s nocasematch
           code=false
+          macos=false
+          windows=false
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
-              */tests/* | */testdata/* | */fixtures/* | */fixture/* | */demo/*) code=true ;;
-              *.md) ;;
-              *) code=true ;;
+              */tests/* | */testdata/* | */fixtures/* | */fixture/* | */demo/*) ;;
+              *.md) continue ;;
             esac
-            if [ "$code" = true ]; then
-              echo "changes: $path is not docs"
-              break
-            fi
+            [ "$code" = true ] || echo "changes: $path is not docs"
+            code=true
+            while read -r os pattern; do
+              case "$os" in
+                all | macos | windows) ;;
+                *) continue ;;
+              esac
+              [[ "$path" =~ $pattern ]] || continue
+              if [ "$os" != windows ] && [ "$macos" = false ]; then
+                echo "changes: $path needs macos"
+                macos=true
+              fi
+              if [ "$os" != macos ] && [ "$windows" = false ]; then
+                echo "changes: $path needs windows"
+                windows=true
+              fi
+            done <<<"$rules"
+            [ "$macos" = false ] || [ "$windows" = false ] || break
           done <<<"$files"
           [ "$code" = true ] || echo "changes: docs only, the check jobs skip"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          platforms='"linux_x86_64","linux_arm64"'
+          [ "$macos" = false ] || platforms+=',"macos_arm64"'
+          [ "$windows" = false ] || platforms+=',"windows_x86_64","windows_arm64"'
+          echo "changes: check runs on [$platforms]"
+          {
+            echo "code=$code"
+            echo "check_platforms=[$platforms]"
+          } >> "$GITHUB_OUTPUT"
   check:
     name: check (${{ matrix.platform }})
     needs: [changes]
@@ -91,18 +116,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos_arm64
-            runner: macos-15
-          - platform: windows_x86_64
-            runner: windows-latest
-          - platform: windows_arm64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(needs.changes.outputs.check_platforms) }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
       GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
     permissions:

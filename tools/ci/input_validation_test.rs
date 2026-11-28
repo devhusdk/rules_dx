@@ -262,6 +262,21 @@ fn preflight_pairs(document: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+fn check_runners(document: &Value) -> Vec<(String, String)> {
+    let map: serde_json::Map<String, Value> = document["jobs"]["check"]["runs-on"]
+        .as_str()
+        .and_then(|runs_on| runs_on.strip_prefix("${{ fromJSON('"))
+        .and_then(|rest| rest.split_once("')"))
+        .and_then(|(map, _)| serde_json::from_str(map).ok())
+        .unwrap_or_default();
+    let mut runners: Vec<(String, String)> = map
+        .iter()
+        .filter_map(|(name, runner)| Some((name.clone(), runner.as_str()?.to_string())))
+        .collect();
+    runners.sort();
+    runners
+}
+
 fn dogfood_platforms(document: &Value) -> Vec<String> {
     document["jobs"]["dogfood"]["with"]["platforms"]
         .as_str()
@@ -300,6 +315,11 @@ fn platform_drift(ci: &str, release: &str, consumer: &str, actionlint: &str) -> 
     let consumer = &ci_workflow::parse(CONSUMER_WORKFLOW, consumer).unwrap();
     if preflight_pairs(ci) != table {
         problems.push(format!("{CI_WORKFLOW} preflight matrix drifted"));
+    }
+    let mut sorted = table.clone();
+    sorted.sort();
+    if check_runners(ci) != sorted {
+        problems.push(format!("{CI_WORKFLOW} check runner map drifted"));
     }
     if dogfood_platforms(ci) != names {
         problems.push(format!("{CI_WORKFLOW} dogfood platforms drifted"));
@@ -352,6 +372,15 @@ fn platform_parity_catches_a_drifted_copy() {
         platform_drift(&swapped, &release, &consumer, &actionlint)
             .iter()
             .any(|problem| problem.contains("preflight"))
+    );
+    let check = ci.replace(
+        "\"macos_arm64\":\"macos-15\"",
+        "\"macos_arm64\":\"macos-14\"",
+    );
+    assert!(
+        platform_drift(&check, &release, &consumer, &actionlint)
+            .iter()
+            .any(|problem| problem.contains("check runner map"))
     );
     let dogfood = ci.replace("\"windows_x86_64\", ", "");
     assert!(

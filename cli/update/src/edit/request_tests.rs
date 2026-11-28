@@ -78,7 +78,6 @@ fn hand_built_requests_reject_wrong_version_kinds() {
             raw_version: "v2".to_owned(),
             manifest: None,
             configured: None,
-            dep_version: DepVersion::Tested,
             resolved_tag: None,
             resolved_pins: None,
         };
@@ -1391,122 +1390,30 @@ fn cargo_errors_name_the_manifest_planned() {
 
 const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
 
-fn floor(selector: &str, version: &str, reason: &str) -> UpdateRequest {
-    UpdateRequest::parse_grammar(selector, version)
-        .expect("request")
-        .with_dep_version(DepVersion::from_flags(true, Some(reason)).expect("flags"))
-        .expect("floor target")
-}
-
 #[test]
-fn a_tested_update_edits_only_the_override() {
+fn a_bazel_update_moves_the_floor_and_the_tested_version_together() {
     let update = UpdateRequest::parse("bazel:rules_cc", "0.3.0").expect("bazel");
-    let widened = update.plan_edit(SPLIT_DEP).expect("tested");
     assert_eq!(
-        widened,
-        SPLIT_DEP.replace("    version = \"0.2.5\",", "    version = \"0.3.0\",")
-    );
-    assert!(widened.contains("bazel_dep(name = \"rules_cc\", version = \"0.2.0\")"));
-    assert!(widened.contains("//patches/rules_cc:fix.patch"));
-    assert!(
-        update
-            .summary()
-            .expect("summary")
-            .contains("tested override"),
-        "{}",
-        update.summary().expect("summary")
-    );
-}
-
-#[test]
-fn a_floor_update_edits_only_the_bazel_dep_and_its_comment() {
-    let update = floor("bazel:rules_cc", "0.2.3", "oldest passing the floor job");
-    let widened = update.plan_edit(SPLIT_DEP).expect("floor");
-    assert_eq!(
-        widened,
+        update.plan_edit(SPLIT_DEP).expect("bump"),
         SPLIT_DEP
-            .replace(
-                "# floor: equals tested",
-                "# floor: oldest passing the floor job"
-            )
-            .replace("version = \"0.2.0\")", "version = \"0.2.3\")")
+            .replace("version = \"0.2.0\")", "version = \"0.3.0\")")
+            .replace("    version = \"0.2.5\",", "    version = \"0.3.0\",")
     );
-    assert!(
-        update.summary().expect("summary").contains(" floor "),
-        "{}",
-        update.summary().expect("summary")
+    let lower = UpdateRequest::parse("bazel:rules_cc", "0.1.9").expect("bazel");
+    assert_eq!(
+        lower.plan_edit(SPLIT_DEP).expect("below the floor"),
+        SPLIT_DEP
+            .replace("version = \"0.2.0\")", "version = \"0.1.9\")")
+            .replace("    version = \"0.2.5\",", "    version = \"0.1.9\",")
     );
-    let at_tested = floor("bazel:rules_cc", "0.2.5", "r");
-    assert!(at_tested.plan_edit(SPLIT_DEP).is_ok());
+    assert_eq!(
+        update.summary().expect("summary"),
+        "Widen bazel:rules_cc to 0.3.0 in MODULE.bazel (then preset flag-diff review plus `bazel build //...`)"
+    );
 }
 
 #[test]
-fn floor_and_reason_flags_come_together() {
-    assert_eq!(
-        DepVersion::from_flags(true, None),
-        Err(EditError::FloorNeedsReason)
-    );
-    assert_eq!(
-        DepVersion::from_flags(false, Some("why")),
-        Err(EditError::ReasonNeedsFloor)
-    );
-    assert_eq!(DepVersion::from_flags(false, None), Ok(DepVersion::Tested));
-    assert!(matches!(
-        DepVersion::from_flags(true, Some("two\nlines")),
-        Err(EditError::UnsafeReason { .. })
-    ));
-    for error in [EditError::FloorNeedsReason, EditError::ReasonNeedsFloor] {
-        assert!(error.is_usage());
-    }
-    for selector in ["cargo:anyhow", "bazel:.bazelversion", "maven:g:a"] {
-        let request = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
-        assert!(
-            matches!(
-                request.with_dep_version(DepVersion::Floor {
-                    reason: "r".to_owned()
-                }),
-                Err(EditError::FloorNotBazelDep { .. })
-            ),
-            "{selector}"
-        );
-    }
-}
-
-#[test]
-fn a_floor_above_tested_is_refused() {
-    let error = floor("bazel:rules_cc", "0.2.6", "r")
-        .plan_edit(SPLIT_DEP)
-        .expect_err("refused");
-    assert_eq!(
-        error,
-        EditError::FloorAboveTested {
-            package: "rules_cc".to_owned(),
-            floor: "0.2.6".to_owned(),
-            tested: "0.2.5".to_owned(),
-        }
-    );
-    assert!(error.is_usage());
-}
-
-#[test]
-fn a_tested_version_below_the_floor_is_refused() {
-    let error = UpdateRequest::parse("bazel:rules_cc", "0.1.9")
-        .expect("bazel")
-        .plan_edit(SPLIT_DEP)
-        .expect_err("refused");
-    assert_eq!(
-        error,
-        EditError::TestedBelowFloor {
-            package: "rules_cc".to_owned(),
-            tested: "0.1.9".to_owned(),
-            floor: "0.2.0".to_owned(),
-        }
-    );
-    assert!(error.is_usage());
-}
-
-#[test]
-fn without_an_override_the_default_edits_the_bazel_dep() {
+fn without_an_override_version_the_bazel_dep_moves_alone() {
     let module = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(module_name = \"rules_cc\", patches = [])\n";
     let update = UpdateRequest::parse("bazel:rules_cc", "0.3.0").expect("bazel");
     assert_eq!(
@@ -1518,17 +1425,10 @@ fn without_an_override_the_default_edits_the_bazel_dep() {
         update.plan_edit(plain).expect("dep"),
         plain.replace("0.2.0", "0.3.0")
     );
-    let floored = floor("bazel:rules_cc", "0.2.1", "r")
-        .plan_edit(plain)
-        .expect("floor");
-    assert_eq!(
-        floored,
-        "# floor: r\nbazel_dep(name = \"rules_cc\", version = \"0.2.1\")\n"
-    );
 }
 
 #[test]
-fn a_configured_set_targets_the_override_the_same_way() {
+fn a_configured_set_moves_both_versions_the_same_way() {
     let configured = UpdateRequest::parse_configured(
         "bazel-modules",
         "tools/MODULE.bazel",
@@ -1541,15 +1441,6 @@ fn a_configured_set_targets_the_override_the_same_way() {
         configured.plan_edit(SPLIT_DEP),
         builtin.plan_edit(SPLIT_DEP)
     );
-    let configured_floor = configured
-        .with_dep_version(DepVersion::Floor {
-            reason: "r".to_owned(),
-        })
-        .expect("floor");
-    assert!(matches!(
-        configured_floor.plan_edit(SPLIT_DEP),
-        Err(EditError::FloorAboveTested { .. })
-    ));
 }
 
 #[test]
@@ -1636,17 +1527,6 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
             configured(kind, &["m"], Some("r"), "set:", "1.0.0"),
             Err(EditError::InvalidPackage { .. })
         ));
-        let request = configured(kind, &["m"], Some("r"), "set:a:b", "1.0.0");
-        if let Ok(request) = request {
-            assert_eq!(
-                request.with_dep_version(DepVersion::Floor {
-                    reason: "x".to_owned()
-                }),
-                Err(EditError::FloorNotBazelDep {
-                    selector: "set:a:b".to_owned()
-                })
-            );
-        }
     }
 }
 

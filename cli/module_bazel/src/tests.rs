@@ -1028,82 +1028,19 @@ fn set_override_version_keeps_the_patches_and_the_bazel_dep() {
 }
 
 #[test]
-fn floor_comment_inserts_replaces_and_keeps_other_comments() {
-    let source = "# unrelated\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
-    let module = parse(source);
-    assert_eq!(module.floor_comment("demo"), Ok(None));
-    let inserted = module
-        .set_floor_comment("demo", "oldest passing")
-        .expect("insert");
+fn floor_comment_reads_the_lines_directly_above() {
     assert_eq!(
-        inserted,
-        "# unrelated\n# floor: oldest passing\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
-    );
-    let replaced = parse(&inserted)
-        .set_floor_comment("demo", "new reason")
-        .expect("replace");
-    assert_eq!(
-        replaced,
-        "# unrelated\n# floor: new reason\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
+        parse("# unrelated\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n")
+            .floor_comment("demo"),
+        Ok(None)
     );
     let multi = "# keep\n# floor: a\n# floor: b\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
     assert_eq!(
         parse(multi).floor_comment("demo"),
         Ok(Some("a b".to_owned()))
     );
-    assert_eq!(
-        parse(multi)
-            .set_floor_comment("demo", "c")
-            .expect("collapse"),
-        "# keep\n# floor: c\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
-    );
-    assert_eq!(
-        parse(&replaced).set_floor_comment("demo", "new reason"),
-        Ok(replaced.clone())
-    );
     let gap = "# floor: stale\n\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
     assert_eq!(parse(gap).floor_comment("demo"), Ok(None));
-}
-
-#[test]
-fn floor_comment_keeps_crlf_and_indentation() {
-    let source = "x = 1\r\n# floor: old\r\nbazel_dep(name = \"demo\", version = \"1.0.0\")\r\n";
-    assert_eq!(
-        parse(source)
-            .set_floor_comment("demo", "new")
-            .expect("crlf"),
-        "x = 1\r\n# floor: new\r\nbazel_dep(name = \"demo\", version = \"1.0.0\")\r\n"
-    );
-    let first = "bazel_dep(name = \"demo\", version = \"1.0.0\")";
-    assert_eq!(
-        parse(first)
-            .set_floor_comment("demo", "r")
-            .expect("first line"),
-        "# floor: r\nbazel_dep(name = \"demo\", version = \"1.0.0\")"
-    );
-}
-
-#[test]
-fn floor_comment_rejects_unsafe_reasons_and_shared_lines() {
-    let module = parse("bazel_dep(name = \"demo\", version = \"1.0.0\")\n");
-    for reason in ["", "  ", "two\nlines", "cr\rhere", "tab\tbell\u{7}"] {
-        assert!(
-            matches!(
-                module.set_floor_comment("demo", reason),
-                Err(ModuleError::UnsafeComment { .. })
-            ),
-            "{reason:?}"
-        );
-    }
-    let shared = parse("x = 1; bazel_dep(name = \"demo\", version = \"1.0.0\")\n");
-    assert!(matches!(
-        shared.set_floor_comment("demo", "r"),
-        Err(ModuleError::NoInsertPoint { .. })
-    ));
-    assert!(matches!(
-        module.set_floor_comment("missing", "r"),
-        Err(ModuleError::NotFound { .. })
-    ));
 }
 
 #[test]

@@ -87,9 +87,6 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
     }
     let planned = match plan_widens(&request, workspace) {
         Ok(planned) => planned,
-        Err(WidenFailure::Usage(message)) => {
-            return pre_exec(invocation.output, out, err, &message);
-        }
         Err(WidenFailure::Missing(message)) => {
             let io = update_version_add::Io {
                 workspace,
@@ -215,15 +212,6 @@ fn build_request(
         }
         Err(exit) => return Err(exit),
     };
-    let request = match dx_update::edit::DepVersion::from_flags(
-        invocation.floor,
-        invocation.reason.as_deref(),
-    )
-    .and_then(|target| request.with_dep_version(target))
-    {
-        Ok(request) => request,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
-    };
     let lazy_fetch = |url: &str| super::update_outdated::registry_fetch().get(url);
     let request = match resolve_gha_tag_request(
         &request,
@@ -299,9 +287,6 @@ fn check_edit(
     }
     let planned = match plan_widens(request, workspace) {
         Ok(planned) => planned,
-        Err(WidenFailure::Usage(message)) => {
-            return pre_exec(invocation.output, out, err, &message);
-        }
         Err(WidenFailure::Missing(message)) => {
             let io = update_version_add::Io {
                 workspace,
@@ -409,7 +394,6 @@ fn widen_targets(
 }
 
 enum WidenFailure {
-    Usage(String),
     Missing(String),
     Failed(DxError),
 }
@@ -463,12 +447,6 @@ fn plan_widens(
             Err(dx_update::edit::EditError::NotFound { .. }) if request.set.spans_manifests() => {}
             Err(error @ dx_update::edit::EditError::NotFound { .. }) => {
                 return Err(WidenFailure::Missing(format!(
-                    "failed to widen {}: {error}",
-                    request.selector
-                )));
-            }
-            Err(error) if error.is_usage() => {
-                return Err(WidenFailure::Usage(format!(
                     "failed to widen {}: {error}",
                     request.selector
                 )));

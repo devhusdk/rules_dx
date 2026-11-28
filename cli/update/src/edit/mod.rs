@@ -6,7 +6,7 @@ pub mod version;
 
 pub use add::{AddError, AddRequest};
 pub use request::{
-    ConfiguredKind, ConfiguredSet, DepTarget, DepVersion, EditError, EditPlanOutcome, UpdateRequest,
+    ConfiguredKind, ConfiguredSet, DepTarget, EditError, EditPlanOutcome, UpdateRequest,
 };
 pub use sets::UpdateSet;
 pub use version::{VersionError, WidenVersion, compare, is_stable};

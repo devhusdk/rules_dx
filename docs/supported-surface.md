@@ -433,7 +433,6 @@ Exit codes: `0`, `1`, `2`.
 | `--build-slots-wait` |  |  |  |
 | `--color` |  | `auto`, `always`, `never` |  |
 | `--fail-on` |  | `info`, `warning`, `error` |  |
-| `--floor` |  |  |  |
 | `--frozen` |  |  |  |
 | `--max-prs` |  |  |  |
 | `--min-age` |  |  |  |
@@ -443,7 +442,6 @@ Exit codes: `0`, `1`, `2`.
 | `--pr` |  |  |  |
 | `--prune` |  |  |  |
 | `--quiet` | `-q` |  |  |
-| `--reason` |  |  |  |
 | `--verbose` | `-v` |  |  |
 | `--workspace` |  |  |  |
 

@@ -307,7 +307,7 @@ tools/dx update --apply crates:anyhow 1.0.100
 dx update [--apply [--prune] [--add-missing]] [--offline] [--frozen] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
 dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--frozen] [selector ...]
-dx update [--apply] [--offline] [--frozen] [--floor --reason=<text>] <set:package> <version>
+dx update [--apply] [--offline] [--frozen] <set:package> <version>
 dx update --apply <set:package>
 ```
 
@@ -318,14 +318,12 @@ dx update --apply <set:package>
 | `--apply` | Writes the updates instead of only checking. |
 | `--prune` | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--frozen` or `--pr`. |
 | `--add-missing` | Needs `--apply`. Declares imported but undeclared dependencies at their latest stable version. Not with `--frozen`, `--offline` or `--pr`. |
-| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply`, `--floor`, `--reason` or a version. |
-| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--floor`, `--reason`, `--offline` or a version. |
+| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply` or a version. |
+| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline` or a version. |
 | `--automerge=none\|patch\|minor\|all` | Auto-merge level. Default `patch`. Needs `--pr`. |
 | `--min-age=<days>` | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`. |
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
-| `--floor` | Edits the `bazel_dep` floor instead of the tested override. Needs a version and `--reason`. |
-| `--reason <text>` | Why the floor is the oldest supported version. Needs `--floor`. |
 | `--offline` | Runs without network. A set that needs a download fails with `offline_required`. |
 | `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. |
 | `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
@@ -521,7 +519,6 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 tools/dx update --apply crates:anyhow 1.0.100
 tools/dx update --apply go:github.com/google/go-cmp 0.7.0
 tools/dx update --apply bazel:rules_cc 0.3.0
-tools/dx update --apply --floor --reason "needs 0.3 API" bazel:rules_cc 0.3.0
 tools/dx update --apply web:vue 3.5.42
 tools/dx update --apply web:left-pad
 ```
@@ -535,7 +532,7 @@ One `set:package` and one version widen that requirement, or declare the package
 
 | Set | Edit |
 | --- | --- |
-| `bazel` | Tested version in the `single_version_override`, keeping patches. Falls back to the `bazel_dep` when there is no override or no `version`. `--floor --reason <text>` edits the `bazel_dep` version and the `# floor: <text>` lines above it. |
+| `bazel` | The `bazel_dep` version and the `version` of its `single_version_override`, keeping patches and the `# floor:` lines. |
 | `containers` | The `oci.pull` digest. |
 | `github-actions` | A tag resolves to its commit SHA through `api.github.com` (`GH_TOKEN` or `GITHUB_TOKEN` when set). The SHA is written in every workflow that uses the action; a `# v4` comment becomes the tag. `--offline` fails a tag with `offline_required`; pass a SHA. |
 | `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. |
@@ -564,13 +561,7 @@ Refresh:
 - `bazel`, `containers`, `github-actions` and `pins` refresh nothing. Review the diff and run `bazel build //...`.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
 
-`--floor` is refused with exit `2` and writes nothing when:
-
-- `--reason` is missing, or `--reason` is given without `--floor`.
-- The set is not a `bazel_dep`, including `.bazelversion`.
-- The floor would exceed the tested version, or the tested version would fall below the floor.
-
-Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. A plain `dx update` never touches a `bazel_dep` floor or override.
+Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
 
 JSON emits an `add_declared` notice for an insert, an `update_widened` notice per written manifest, and an `update_set_success` notice after the lock refresh.
 

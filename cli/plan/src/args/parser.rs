@@ -366,7 +366,6 @@ fn parse_inner<S: AsRef<OsStr>>(
         min_age,
         allow_major,
         max_prs,
-        floor,
         reason,
         accept,
         expires,
@@ -536,10 +535,6 @@ fn parse_inner<S: AsRef<OsStr>>(
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
-        } else if floor {
-            Some("--floor")
-        } else if reason.is_some() {
-            Some("--reason")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
         {
             Some("<version>")
@@ -581,10 +576,6 @@ fn parse_inner<S: AsRef<OsStr>>(
             Some("--add-missing")
         } else if apply {
             Some("--apply")
-        } else if floor {
-            Some("--floor")
-        } else if reason.is_some() {
-            Some("--reason")
         } else if offline {
             Some("--offline")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
@@ -606,16 +597,6 @@ fn parse_inner<S: AsRef<OsStr>>(
         ];
         if let Some((_, name)) = stray.iter().find(|(set, _)| *set) {
             return Err(unsupported(command, *name));
-        }
-    }
-    if command == Command::Update && (floor || reason.is_some()) {
-        let versioned =
-            matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version));
-        if !versioned {
-            return Err(unsupported(
-                command,
-                if floor { "--floor" } else { "--reason" },
-            ));
         }
     }
     if matches!(command, Command::Security | Command::License) {
@@ -827,7 +808,6 @@ fn parse_inner<S: AsRef<OsStr>>(
         min_age,
         allow_major,
         max_prs,
-        floor,
         reason,
         accept,
         expires,

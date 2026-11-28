@@ -186,11 +186,10 @@ bazel run //tools/docs/support_matrix:update
 
 A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. Each one has a `<DEP>_VERSION` in `core/modules/versions.bzl`, and a `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
 
-To bump one, set both the tested version and the floor:
+To bump one, run this. It moves the floor and the tested version together:
 
 ```sh
 tools/dx update --apply bazel:<dep> <version>
-tools/dx update --apply --floor --reason "equals tested" bazel:<dep> <version>
 ```
 
 Then run the check:

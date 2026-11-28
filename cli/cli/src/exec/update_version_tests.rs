@@ -1214,89 +1214,13 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
 const SPLIT_MODULE: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.21\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    version = \"0.2.21\",\n)\n";
 
 #[test]
-fn live_bazel_update_targets_the_tested_override_or_the_floor() {
+fn live_bazel_update_moves_the_floor_and_the_tested_override_together() {
     let harness = Harness::new("update-live-bazel-floor");
     harness.write_source("MODULE.bazel", SPLIT_MODULE);
     let read = || std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
     let (code, out, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
-    let tested = SPLIT_MODULE.replace("    version = \"0.2.21\",", "    version = \"0.2.22\",");
-    assert_eq!(read(), tested);
-    let (code, out, err) = harness.run(&[
-        "update",
-        "bazel:rules_cc",
-        "0.2.22",
-        "--floor",
-        "--reason",
-        "oldest passing the floor job",
-        "--apply",
-    ]);
-    assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(
-        read(),
-        tested
-            .replace(
-                "# floor: equals tested",
-                "# floor: oldest passing the floor job"
-            )
-            .replace("version = \"0.2.21\")", "version = \"0.2.22\")")
-    );
-}
-
-#[test]
-fn floor_flags_and_order_refusals_are_usage_errors_that_write_nothing() {
-    let harness = Harness::new("update-floor-refusals");
-    harness.write_source("MODULE.bazel", SPLIT_MODULE);
-    let read = || std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-    for (args, needle) in [
-        (
-            vec!["update", "bazel:rules_cc", "0.2.20", "--floor", "--apply"],
-            "--floor needs --reason",
-        ),
-        (
-            vec![
-                "update",
-                "bazel:rules_cc",
-                "0.2.20",
-                "--reason",
-                "x",
-                "--apply",
-            ],
-            "--reason only applies with --floor",
-        ),
-        (
-            vec![
-                "update",
-                "github-actions:actions/checkout",
-                GHA_SHA,
-                "--floor",
-                "--reason",
-                "x",
-            ],
-            "--floor applies only to a MODULE.bazel bazel_dep",
-        ),
-        (
-            vec![
-                "update",
-                "bazel:rules_cc",
-                "0.3.0",
-                "--floor",
-                "--reason",
-                "x",
-                "--apply",
-            ],
-            "above its tested version",
-        ),
-        (
-            vec!["update", "bazel:rules_cc", "0.2.0", "--apply"],
-            "below its floor",
-        ),
-    ] {
-        let (code, _, err) = harness.run(&args);
-        assert_eq!(code, 2, "{args:?}: {err}");
-        assert!(err.contains(needle), "{args:?}: {err}");
-        assert_eq!(read(), SPLIT_MODULE, "{args:?} must not write");
-    }
+    assert_eq!(read(), SPLIT_MODULE.replace("0.2.21", "0.2.22"));
 }
 
 const GHA_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

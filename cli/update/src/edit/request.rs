@@ -11,7 +11,6 @@ pub struct UpdateRequest {
     pub raw_version: String,
     manifest: Option<String>,
     configured: Option<ConfiguredSet>,
-    pub dep_version: DepVersion,
     resolved_tag: Option<String>,
     resolved_pins: Option<String>,
 }
@@ -67,36 +66,6 @@ pub struct ConfiguredSet {
     pub repository: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub enum DepVersion {
-    #[default]
-    Tested,
-    Floor {
-        reason: String,
-    },
-}
-
-impl DepVersion {
-    pub fn from_flags(floor: bool, reason: Option<&str>) -> Result<DepVersion, EditError> {
-        match (floor, reason) {
-            (false, None) => Ok(DepVersion::Tested),
-            (true, None) => Err(EditError::FloorNeedsReason),
-            (false, Some(_)) => Err(EditError::ReasonNeedsFloor),
-            (true, Some(reason)) => {
-                let reason = reason.trim();
-                if reason.is_empty() || reason.chars().any(char::is_control) {
-                    return Err(EditError::UnsafeReason {
-                        reason: reason.to_owned(),
-                    });
-                }
-                Ok(DepVersion::Floor {
-                    reason: reason.to_owned(),
-                })
-            }
-        }
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EditPlanOutcome {
     Changed(String),
@@ -145,45 +114,6 @@ pub enum EditError {
     PinsUnresolved { package: String },
     #[error(transparent)]
     Version(#[from] VersionError),
-    #[error("--floor needs --reason <text> naming why this is the oldest supported version")]
-    FloorNeedsReason,
-    #[error("--reason only applies with --floor")]
-    ReasonNeedsFloor,
-    #[error("--floor applies only to a MODULE.bazel bazel_dep, not {selector:?}")]
-    FloorNotBazelDep { selector: String },
-    #[error("floor reason {reason:?} must be one non-empty line")]
-    UnsafeReason { reason: String },
-    #[error(
-        "floor {floor} of {package:?} would be above its tested version {tested} in the single_version_override; update the tested version first (nothing changed)"
-    )]
-    FloorAboveTested {
-        package: String,
-        floor: String,
-        tested: String,
-    },
-    #[error(
-        "tested version {tested} of {package:?} would be below its floor {floor} in the bazel_dep; lower the floor first with --floor --reason (nothing changed)"
-    )]
-    TestedBelowFloor {
-        package: String,
-        tested: String,
-        floor: String,
-    },
-}
-
-impl EditError {
-    #[must_use]
-    pub fn is_usage(&self) -> bool {
-        matches!(
-            self,
-            EditError::FloorNeedsReason
-                | EditError::ReasonNeedsFloor
-                | EditError::FloorNotBazelDep { .. }
-                | EditError::UnsafeReason { .. }
-                | EditError::FloorAboveTested { .. }
-                | EditError::TestedBelowFloor { .. }
-        )
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -360,7 +290,6 @@ impl UpdateRequest {
             raw_version: version.to_owned(),
             manifest: None,
             configured: None,
-            dep_version: DepVersion::Tested,
             resolved_tag: None,
             resolved_pins: None,
         })
@@ -437,7 +366,6 @@ impl UpdateRequest {
                 manifests: manifests.to_vec(),
                 repository: repository.map(str::to_owned),
             }),
-            dep_version: DepVersion::Tested,
             resolved_tag: None,
             resolved_pins: None,
         })
@@ -493,24 +421,9 @@ impl UpdateRequest {
             raw_version: raw_version.to_owned(),
             manifest: target.manifest.clone(),
             configured: target.configured.clone(),
-            dep_version: DepVersion::Tested,
             resolved_tag: None,
             resolved_pins: None,
         }
-    }
-
-    pub fn with_dep_version(mut self, dep_version: DepVersion) -> Result<UpdateRequest, EditError> {
-        if dep_version != DepVersion::Tested
-            && (self.set != UpdateSet::Bazel
-                || (self.configured.is_some() && !self.target().is_configured_bazel())
-                || self.package == ".bazelversion")
-        {
-            return Err(EditError::FloorNotBazelDep {
-                selector: self.selector,
-            });
-        }
-        self.dep_version = dep_version;
-        Ok(self)
     }
 
     pub fn with_resolved_sha(&self, sha: &str) -> Result<UpdateRequest, EditError> {
@@ -552,18 +465,8 @@ impl UpdateRequest {
         } else {
             self.target_manifest().to_owned()
         };
-        let what = match (&self.dep_version, self.set, self.package.as_str()) {
-            (DepVersion::Floor { .. }, _, _) => " floor",
-            (DepVersion::Tested, UpdateSet::Bazel, package)
-                if package != ".bazelversion"
-                    && (self.configured.is_none() || self.target().is_configured_bazel()) =>
-            {
-                " tested override"
-            }
-            _ => "",
-        };
         Ok(format!(
-            "Widen {}{what} to {} in {place} ({through})",
+            "Widen {} to {} in {place} ({through})",
             self.selector,
             self.version.display(),
         ))
@@ -582,7 +485,7 @@ impl UpdateRequest {
                 if self.package == ".bazelversion" {
                     plan_bazelversion(content, &self.version)
                 } else {
-                    plan_module_bazel(content, &self.package, &self.version, &self.dep_version)
+                    plan_module_bazel(content, &self.package, &self.version)
                 }
             }
             UpdateSet::Containers => plan_oci_pull(content, &self.package, &self.version),

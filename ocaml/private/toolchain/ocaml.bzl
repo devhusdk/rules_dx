@@ -126,7 +126,7 @@ dx_ocaml_toolchain = rule(
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
         "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries the compiler loads; every compile action stages them."),
         "vmruntime": attr.label(allow_single_file = True, executable = True, cfg = "exec", mandatory = True, doc = "The ocamlrun interpreter."),
-        "_dx": attr.label(default = Label("@dx_prebuilt//:dx"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
     },
     toolchains = use_cc_toolchain(),

@@ -188,6 +188,10 @@ DX_SUBCOMMANDS = {
     "zig_lock": "@rules_dx//zig/private/tools/lock:zig_lock",
 } | _DOCS_SUBCOMMANDS
 
+DX_ARGV0_TOOLS = {
+    "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
+}
+
 TOOLS = {
     "dx": struct(
         asset = "dx-{os}-{cpu}",

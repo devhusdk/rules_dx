@@ -81,11 +81,11 @@ rust_test(
     crate_root = "imports_test.rs",
     data = [
         ":hello_msvc",
-        "@dx_prebuilt//:dx",
+        "@dx_prebuilt//dx:archiver",
     ],
     env = {
         "APP": "$(rootpath :hello_msvc)",
-        "ARCHIVER": "$(rootpath @dx_prebuilt//:dx)",
+        "ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
     },
     target_compatible_with = _WINDOWS_X64,
     deps = [

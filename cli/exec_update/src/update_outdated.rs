@@ -1176,7 +1176,7 @@ const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
 fn http_settings(https_only: bool) -> dx_http::Settings {
     dx_http::Settings {
         https_only,
-        user_agent: concat!("rules_dx/", env!("CARGO_PKG_VERSION")).to_owned(),
+        user_agent: format!("rules_dx/{}", dx_adopt::DX_VERSION),
         ..dx_http::Settings::default()
     }
 }

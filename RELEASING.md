@@ -32,7 +32,8 @@ It also points these pins at a commit of `main`, and refreshes `tools/ci/starter
 - `cli/adopt/src/scaffold.rs`: `CONSUMER_WORKFLOW_PIN`, the `reusable-consumer.yml` commit that `dx init` writes
 - `examples/docs-ci/caller.yml`: the `reusable-docs.yml` commit
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret` and `remote-cache-helper` action pins
- The commit is `origin/main` unless you pass `--workflow-ref <commit>`.
+
+The commit is `origin/main` unless you pass `--workflow-ref <commit>`.
 
 Open a pull request with the result and merge it to `main`.
 

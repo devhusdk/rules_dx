@@ -9,4 +9,4 @@ name = "dx_gomod"
 path = "src/lib.rs"
 
 [dependencies]
-gomod-parser = "0.5"
+gomod-parser = "0.6.0"

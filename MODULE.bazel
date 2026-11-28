@@ -2952,13 +2952,13 @@ crate.annotation_select(
     version = "0.17.14",
 )
 
-# gomod-parser 0.5.3 reads `v1.2.3// indirect` as one version; drop once a release after 0.6.0 carries baz-scm/gomod-parser#52.
+# gomod-parser 0.6.0 reads `v1.2.3// indirect` as one version; drop once a release after 0.6.0 carries baz-scm/gomod-parser#52.
 crate.annotation(
     crate = "gomod-parser",
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/gomod-parser:glued_comment.patch"],
     repositories = ["dx_crates"],
-    version = "0.5.3",
+    version = "0.6.0",
 )
 
 # rmeta/rlib SVH split on windows_arm64.

@@ -140,12 +140,11 @@ fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditE
         | dx_module_bazel::ModuleError::OverrideAmbiguous { .. }
         | dx_module_bazel::ModuleError::OverrideComputedName { .. }
         | dx_module_bazel::ModuleError::OverrideMissingVersion { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }) => {
-            EditError::UnsupportedManifest {
-                manifest: "MODULE.bazel".to_owned(),
-                reason: other.to_string(),
-            }
-        }
+        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }
+        | dx_module_bazel::ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
+            manifest: "MODULE.bazel".to_owned(),
+            reason: other.to_string(),
+        },
     }
 }
 

@@ -91,6 +91,10 @@ commits = "conventional"
 
 Then `dx check --affected` checks every commit subject since the merge-base. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. The check runs even when nothing is affected. It does not run under `--apply`. Without the key, it is off.
 
+### Released patch fixes
+
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --affected` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge-base. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+
 ### Build output check
 
 Before any phase, `dx check` fails when your change adds build output or a large file:

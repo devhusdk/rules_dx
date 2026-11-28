@@ -10,6 +10,7 @@ rust_library(
     srcs = [
         "src/dep_edit.rs",
         "src/lib.rs",
+        "src/patch_drop.rs",
         "src/staged.rs",
         "src/update.rs",
         "src/update_add_missing.rs",
@@ -34,6 +35,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
@@ -57,6 +59,8 @@ rust_test(
     srcs = [
         "src/dep_edit.rs",
         "src/lib.rs",
+        "src/patch_drop.rs",
+        "src/patch_drop_tests.rs",
         "src/staged.rs",
         "src/test_env.rs",
         "src/update.rs",
@@ -86,6 +90,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",

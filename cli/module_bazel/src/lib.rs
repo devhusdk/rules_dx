@@ -36,6 +36,7 @@ pub struct Call {
     pub span: Range<usize>,
     pub positional: Vec<Value>,
     pub named: Vec<(String, Value)>,
+    pub named_spans: Vec<Range<usize>>,
     pub unpacked: bool,
 }
 
@@ -113,6 +114,8 @@ pub enum ModuleError {
     OverrideMissingVersion { name: String, line: usize },
     #[error("single_version_override {name:?} at line {line} has a computed version")]
     OverrideComputedVersion { name: String, line: usize },
+    #[error("{call} does not list {item:?}")]
+    ItemNotListed { call: String, item: String },
 }
 
 pub const FLOOR_MARKER: &str = "# floor: ";
@@ -501,6 +504,96 @@ impl ModuleFile {
     pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.override_version(name)?;
         self.replace(literal, version)
+    }
+
+    pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
+        let call = self.single_version_override(name)?;
+        let items = match call.arg("patches") {
+            Some(Value::List(items)) => items.as_slice(),
+            Some(Value::Str(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. })
+            | None => &[],
+        };
+        let item = listed(items, label).ok_or_else(|| ModuleError::ItemNotListed {
+            call: format!("single_version_override {name:?} patches"),
+            item: label.to_owned(),
+        })?;
+        if items.len() > 1 {
+            return self.cut(std::slice::from_ref(&item.span));
+        }
+        let spans: Vec<Range<usize>> = call
+            .named
+            .iter()
+            .zip(&call.named_spans)
+            .filter(|((key, _), _)| key == "patches" || key == "patch_strip")
+            .map(|(_, span)| span.clone())
+            .collect();
+        self.cut(&spans)
+    }
+
+    pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
+        let found = self.calls_named("exports_files").find_map(|call| {
+            let Some(Value::List(items)) = call.positional.first() else {
+                return None;
+            };
+            listed(items, file).map(|item| (call, items.len(), item))
+        });
+        match found {
+            Some((_, count, item)) if count > 1 => self.cut(std::slice::from_ref(&item.span)),
+            Some((call, _, _)) => self.cut(std::slice::from_ref(&call.span)),
+            None => Err(ModuleError::ItemNotListed {
+                call: "exports_files".to_owned(),
+                item: file.to_owned(),
+            }),
+        }
+    }
+
+    fn cut(&self, spans: &[Range<usize>]) -> Result<String, ModuleError> {
+        let mut sorted = spans.to_vec();
+        sorted.sort_by_key(|span| span.start);
+        let mut runs: Vec<Range<usize>> = Vec::new();
+        for span in sorted {
+            if let Some(run) = runs.last_mut()
+                && matches!(text_at(&self.source, run.end..span.start)?.trim(), "" | ",")
+            {
+                run.end = run.end.max(span.end);
+            } else {
+                runs.push(span);
+            }
+        }
+        let ranges = runs
+            .iter()
+            .map(|span| self.erase(span))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut text = String::with_capacity(self.source.len());
+        let mut at = 0;
+        for range in ranges {
+            if range.start > at {
+                text.push_str(text_at(&self.source, at..range.start)?);
+            }
+            at = at.max(range.end);
+        }
+        text.push_str(text_at(&self.source, at..)?);
+        Ok(text)
+    }
+
+    fn erase(&self, span: &Range<usize>) -> Result<Range<usize>, ModuleError> {
+        let before = text_at(&self.source, ..span.start)?;
+        let rest = text_at(&self.source, span.end..)?;
+        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+        let line_end = rest.find('\n').map_or(rest.len(), |at| at + 1);
+        let lead = text_at(before, line_start..)?;
+        let tail = text_at(rest, ..line_end)?;
+        if lead.trim().is_empty() && matches!(tail.trim(), "" | ",") {
+            return Ok(line_start..span.end + line_end);
+        }
+        if let Some(after) = rest.trim_start().strip_prefix(',') {
+            return Ok(span.start..self.source.len() - after.trim_start_matches(' ').len());
+        }
+        let start = before
+            .trim_end()
+            .strip_suffix(',')
+            .map_or(span.start, str::len);
+        Ok(start..span.end)
     }
 
     pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
@@ -1576,6 +1669,17 @@ fn splice(source: &str, at: usize, text: &str) -> Result<String, ModuleError> {
     Ok(out)
 }
 
+fn listed<'a>(items: &'a [Value], value: &str) -> Option<&'a Str> {
+    items.iter().find_map(|item| match item {
+        Value::Str(literal) if literal.value == value => Some(literal),
+        Value::Str(_)
+        | Value::List(_)
+        | Value::Dict(_)
+        | Value::Ident(_)
+        | Value::Computed { .. } => None,
+    })
+}
+
 fn text_at<R>(source: &str, range: R) -> Result<&str, ModuleError>
 where
     R: std::slice::SliceIndex<str, Output = str> + std::fmt::Debug + Clone,
@@ -1960,6 +2064,7 @@ fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option
         span: expr.span.begin().get() as usize..expr.span.end().get() as usize,
         positional: Vec::new(),
         named: Vec::new(),
+        named_spans: Vec::new(),
         unpacked: false,
     };
     for arg in &args.args {
@@ -1967,6 +2072,8 @@ fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option
             ArgumentP::Positional(value) => call.positional.push(read_value(ast, value)),
             ArgumentP::Named(key, value) => {
                 call.named.push((key.node.clone(), read_value(ast, value)));
+                call.named_spans
+                    .push(arg.span.begin().get() as usize..arg.span.end().get() as usize);
             }
             ArgumentP::Args(_) | ArgumentP::KwArgs(_) => call.unpacked = true,
         }

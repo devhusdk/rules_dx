@@ -1,0 +1,179 @@
+use super::*;
+use crate::test_env::{Released, temp_dir};
+
+pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
+
+pub(crate) const RELEASED: &str =
+    "{\"patches/m/a.patch\": [\"v1.1.0\"], \"patches/m/b.patch\": [\"v2.0.0\"]}";
+
+pub(crate) fn patched_workspace(module: &str) -> tempfile::TempDir {
+    let dir = temp_dir("patch-drop");
+    for (rel, text) in [
+        ("MODULE.bazel", module),
+        (patch_fix::UPSTREAM_SCRIPT, ""),
+        ("patches/m/a.patch", "Upstream: o/m#1\n"),
+        ("patches/m/b.patch", "Upstream: o/m#2\n"),
+        (
+            "patches/m/BUILD.bazel",
+            "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n",
+        ),
+        (
+            patch_fix::README,
+            "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n",
+        ),
+    ] {
+        let path = dir.path().join(rel);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(path, text).expect("write");
+    }
+    dir
+}
+
+pub(crate) fn module_candidate(package: &str, latest: &str) -> Candidate {
+    Candidate {
+        set: "bazel".into(),
+        package: package.into(),
+        current: "1.0.0".into(),
+        latest: latest.into(),
+        published: None,
+        prerelease: false,
+        repo: None,
+        tags: None,
+    }
+}
+
+fn read(root: &Path, rel: &str) -> String {
+    std::fs::read_to_string(root.join(rel)).expect("read")
+}
+
+#[test]
+fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let root = dir.path();
+    let runner = Released::new(RELEASED, 0);
+    let bumped = module_candidate("m", "1.1.0");
+    let other = module_candidate("n", "2.0.0");
+    let (drops, checked) = find(&runner, root, root, &[&bumped, &other]);
+    checked.expect("checked");
+    let seen = runner.seen.borrow();
+    assert_eq!(seen.len(), 1);
+    let at = seen[0]
+        .iter()
+        .position(|arg| arg == "--released")
+        .expect("flag");
+    assert_eq!(seen[0][at - 2], patch_fix::UPSTREAM_TARGET);
+    assert_eq!(
+        seen[0][at + 2..],
+        ["patches/m/a.patch", "patches/m/b.patch"]
+    );
+    assert!(drops.urgent(&bumped) && drops.patched(&bumped));
+    assert!(!drops.urgent(&other) && !drops.patched(&other));
+    drops.drop_fixed(root, &bumped).expect("drops");
+    drops.drop_fixed(root, &other).expect("nothing to drop");
+    assert!(!root.join("patches/m/a.patch").exists());
+    assert!(root.join("patches/m/b.patch").exists());
+    let module = read(root, "MODULE.bazel");
+    assert!(
+        !module.contains("a.patch") && module.contains("b.patch"),
+        "{module}"
+    );
+    assert_eq!(
+        read(root, "patches/m/BUILD.bazel"),
+        "exports_files([\n    \"b.patch\",\n])\n"
+    );
+    assert_eq!(
+        read(root, patch_fix::README),
+        "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n"
+    );
+}
+
+#[test]
+fn a_fix_released_after_the_new_version_keeps_the_patch() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let runner = Released::new(RELEASED, 0);
+    let bumped = module_candidate("m", "1.0.5");
+    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    checked.expect("checked");
+    assert!(!drops.urgent(&bumped) && drops.patched(&bumped));
+}
+
+#[test]
+fn nothing_runs_without_the_upstream_script_or_a_patched_candidate() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let runner = Released::new(RELEASED, 0);
+    let other = module_candidate("n", "2.0.0");
+    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&other]);
+    checked.expect("checked");
+    assert!(!drops.patched(&other));
+    std::fs::remove_file(dir.path().join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
+    let bumped = module_candidate("m", "1.1.0");
+    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    checked.expect("checked");
+    assert!(!drops.patched(&bumped));
+    assert!(runner.seen.borrow().is_empty());
+}
+
+#[test]
+fn a_failed_check_keeps_the_patches_and_names_the_failure() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let bumped = module_candidate("m", "1.1.0");
+    let runner = Released::new(RELEASED, 3);
+    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    assert_eq!(
+        checked.expect_err("fails").to_string(),
+        "//patches:upstream exited 3"
+    );
+    assert!(drops.patched(&bumped) && !drops.urgent(&bumped));
+    let runner = Released::new("[]", 0);
+    let (_, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    assert_eq!(
+        checked.expect_err("bad output").to_string(),
+        "//patches:upstream wrote no map of patch paths to release tags"
+    );
+    std::fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
+    let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
+    assert!(checked.is_err());
+    assert!(!drops.patched(&bumped));
+}
+
+#[test]
+fn a_drop_that_cannot_edit_a_file_fails() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let root = dir.path();
+    let bumped = module_candidate("m", "1.1.0");
+    let (drops, _) = find(&Released::new(RELEASED, 0), root, root, &[&bumped]);
+    std::fs::write(
+        root.join("patches/m/BUILD.bazel"),
+        "filegroup(name = \"x\")\n",
+    )
+    .expect("write");
+    let error = drops.drop_fixed(root, &bumped).expect_err("no export");
+    assert_eq!(
+        error.to_string(),
+        "patches/m/BUILD.bazel: exports_files does not list \"a.patch\""
+    );
+}
+
+#[test]
+fn a_bumped_override_flags_the_patches_its_version_fixes() {
+    let dir = patched_workspace(&MODULE_TEXT.replace("\"1.0.0\"", "\"1.1.0\""));
+    let root = dir.path();
+    let runner = Released::new(RELEASED, 0);
+    let flagged = released_in_bumps(&runner, root, root, MODULE_TEXT).expect("checked");
+    let flagged: Vec<_> = flagged
+        .iter()
+        .map(|(patch, version)| (patch.path.as_str(), version.as_str()))
+        .collect();
+    assert_eq!(flagged, [("patches/m/a.patch", "1.1.0")]);
+    let current = read(root, "MODULE.bazel");
+    let unchanged = Released::new(RELEASED, 0);
+    let flagged = released_in_bumps(&unchanged, root, root, &current).expect("checked");
+    assert!(flagged.is_empty());
+    assert!(unchanged.seen.borrow().is_empty());
+    std::fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
+    assert!(
+        released_in_bumps(&unchanged, root, root, MODULE_TEXT)
+            .expect("off")
+            .is_empty()
+    );
+}

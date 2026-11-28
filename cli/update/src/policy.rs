@@ -57,8 +57,11 @@ pub struct Skip {
     pub reason: &'static str,
 }
 
-#[must_use]
-pub fn filter(candidates: &[Candidate], policy: &Policy) -> (Vec<Candidate>, Vec<Skip>) {
+pub fn filter(
+    candidates: &[Candidate],
+    policy: &Policy,
+    urgent: &mut dyn FnMut(&Candidate) -> bool,
+) -> (Vec<Candidate>, Vec<Skip>) {
     let mut kept = Vec::new();
     let mut skipped = Vec::new();
     for candidate in candidates {
@@ -66,7 +69,7 @@ pub fn filter(candidates: &[Candidate], policy: &Policy) -> (Vec<Candidate>, Vec
             && level(&candidate.current, &candidate.latest) == Level::Major
         {
             Some("major")
-        } else if too_new(candidate, policy.cutoff.as_deref()) {
+        } else if too_new(candidate, policy.cutoff.as_deref()) && !urgent(candidate) {
             Some("too new")
         } else {
             None
@@ -160,7 +163,7 @@ mod tests {
             allow_major: false,
             cutoff: Some("2026-01-31".into()),
         };
-        let (kept, skipped) = filter(&all, &policy);
+        let (kept, skipped) = filter(&all, &policy, &mut |_| false);
         let kept: Vec<_> = kept.iter().map(|c| c.package.as_str()).collect();
         assert_eq!(kept, ["a", "b", "e"]);
         let why: Vec<_> = skipped.iter().map(|s| s.reason).collect();
@@ -177,9 +180,35 @@ mod tests {
             allow_major: true,
             cutoff: Some("2026-01-31".into()),
         };
-        let (kept, skipped) = filter(&all, &policy);
+        let (kept, skipped) = filter(&all, &policy, &mut |_| false);
         assert_eq!(kept.len(), 1);
         assert_eq!(skipped[0].candidate.package, "b");
+    }
+
+    #[test]
+    fn an_urgent_candidate_ignores_the_min_age_but_not_the_major_rule() {
+        let all = [
+            candidate("a", "1.0.0", "1.0.1", Some("2026-02-01")),
+            candidate("b", "1.0.0", "1.0.1", Some("2026-02-01")),
+            candidate("c", "1.0.0", "2.0.0", Some("2026-02-01")),
+        ];
+        let policy = Policy {
+            allow_major: false,
+            cutoff: Some("2026-01-31".into()),
+        };
+        let mut asked = Vec::new();
+        let (kept, skipped) = filter(&all, &policy, &mut |c| {
+            asked.push(c.package.clone());
+            c.package != "b"
+        });
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].package, "a");
+        let why: Vec<_> = skipped
+            .iter()
+            .map(|s| (s.candidate.package.as_str(), s.reason))
+            .collect();
+        assert_eq!(why, [("b", "too new"), ("c", "major")]);
+        assert_eq!(asked, ["a", "b"]);
     }
 
     #[test]

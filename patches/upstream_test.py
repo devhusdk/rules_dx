@@ -192,6 +192,60 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("open.patch", text)
         self.assertNotIn("local.patch", text)
 
+    def test_released_tags_name_the_release_of_every_ref(self):
+        api = FakeGitHub(
+            {
+                "/repos/o/r/issues/1": {"state": "closed", "pull_request": {}},
+                "/repos/o/r/pulls/1": {
+                    "merged": True,
+                    "merge_commit_sha": "abc",
+                    "merged_at": "2026-02-01T00:00:00Z",
+                },
+                "/repos/o/r/releases?per_page=20": [
+                    {
+                        "tag_name": "v2",
+                        "draft": False,
+                        "prerelease": False,
+                        "published_at": "2026-03-01T00:00:00Z",
+                    },
+                ],
+                "/repos/o/r/compare/v2...abc": {"status": "behind"},
+                "/repos/o/r/issues/3": {"state": "open", "pull_request": {}},
+                "/repos/bazelbuild/bazel-central-registry/issues/7": {
+                    "state": "closed",
+                    "pull_request": {},
+                },
+                "/repos/bazelbuild/bazel-central-registry/pulls/7": {"merged": True},
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            _write(tmp, "patches/m/one.patch", "Upstream: o/r#1\n--- a/x\n")
+            _write(
+                tmp,
+                "patches/m/two.patch",
+                "Upstream: o/r#1, bazelbuild/bazel-central-registry#7\n--- a/x\n",
+            )
+            _write(tmp, "patches/m/part.patch", "Upstream: o/r#1, o/r#3\n--- a/x\n")
+            _write(
+                tmp, "patches/m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n"
+            )
+            _write(tmp, "patches/m/local.patch", "Upstream: none (rules_dx only)\n")
+            _write(tmp, "patches/m/bad.patch", "Upstream: see docs\n")
+            _write(tmp, "patches/m/missing.patch", "--- a/x\n")
+            names = [
+                "patches/m/%s.patch" % name
+                for name in ("one", "two", "part", "fixed", "local", "bad", "missing")
+            ]
+            found = upstream.released_tags(api, tmp, names)
+        self.assertEqual(
+            found,
+            {
+                "patches/m/one.patch": ["v2"],
+                "patches/m/two.patch": ["v2", "the BCR"],
+                "patches/m/fixed.patch": ["v0.9.0"],
+            },
+        )
+
     def test_empty_when_nothing_to_do(self):
         api = FakeGitHub({"/repos/o/r/issues/3": {"state": "open"}})
         with tempfile.TemporaryDirectory() as tmp:

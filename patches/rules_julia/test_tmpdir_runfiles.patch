@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: skips exit-time cleanup under TEST_TMPDIR)
+Upstream: periareon/rules_julia#64, periareon/rules_julia#66
 --- a/julia/private/entrypoint.jl
 +++ b/julia/private/entrypoint.jl
 @@ -145,7 +145,11 @@

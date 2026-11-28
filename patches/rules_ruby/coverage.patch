@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: Bundler guard for bundle-less targets, SimpleCov 1.x skip, cwd-relative main under coverage)
+Upstream: bazel-contrib/rules_ruby#453, bazel-contrib/rules_ruby#455, bazel-contrib/rules_ruby#454, bazel-contrib/rules_ruby#456
 diff --git a/ruby/private/binary/binary.sh.tpl b/ruby/private/binary/binary.sh.tpl
 --- a/ruby/private/binary/binary.sh.tpl
 +++ b/ruby/private/binary/binary.sh.tpl

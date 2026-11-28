@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: hermeticbuild/hermetic-llvm#1011, hermeticbuild/hermetic-llvm#1012
 diff -ruN a/toolchain/args/windows/BUILD.bazel b/toolchain/args/windows/BUILD.bazel
 --- a/toolchain/args/windows/BUILD.bazel	2026-11-16 19:03:48.709207431 +0100
 +++ b/toolchain/args/windows/BUILD.bazel	2026-11-16 19:03:57.181321875 +0100

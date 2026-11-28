@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: aran/rules_flutter#28, aran/rules_flutter#29
 diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
 --- a/flutter/BUILD.bazel
 +++ b/flutter/BUILD.bazel

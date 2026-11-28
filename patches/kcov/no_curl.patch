@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: drops the libcurl dependency)
+Upstream: SimonKagstrom/kcov#521, SimonKagstrom/kcov#522
 --- a/src/utils.cc
 +++ b/src/utils.cc
 @@ -21,7 +21,6 @@

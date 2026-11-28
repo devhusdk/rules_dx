@@ -217,17 +217,6 @@ bazel test //core/quality:scripts
 bazel test //core/quality:starlark_units
 ```
 
-## Get a review
-
-Find out whether your pull request needs a second review:
-
-```sh
-git diff --name-only origin/main...HEAD |
-  bazel run //tools/ci/producers:producers_bin -- --review-paths "$PWD/.github/review-paths.txt"
-```
-
-`bazel run` starts the tool in its own directory, so pass the list by its full path. If it prints any paths, add the `needs-review` label. The pull request is not merged until a fresh session (the `reviewer` agent, not the author) posts a comment starting `Review:` that lists each finding as `file:line`, or says it found none. The daily `audit` workflow warns about merged pull requests that skipped this.
-
 ## File an issue
 
 Use the bug template and paste the output of `dx status`.
@@ -243,7 +232,6 @@ Other labels:
 
 - `bug`, `enhancement`, `tracking`.
 - `needs-host`: needs macOS, Windows, a GPU, or signing secrets.
-- `needs-review`: see [Get a review](#get-a-review).
 - `blocked`: waiting on something only the owner can do.
 - `model:haiku`, `model:sonnet`, `model:opus` and `model:human` pick which agent lane handles the issue.
 - `dogfood`: an extra label, never the only one.

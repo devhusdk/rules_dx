@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lock-refresh-${{ github.ref }}
+  group: lock-refresh-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' && inputs.pr != '' }}
 
 jobs:

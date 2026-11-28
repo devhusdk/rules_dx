@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14194)
+Upstream: bazel-contrib/rules_cuda#546, bazel-contrib/rules_cuda#547
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
 index 2b93b69..6877b91 100644
 --- a/cuda/private/actions/compile.bzl

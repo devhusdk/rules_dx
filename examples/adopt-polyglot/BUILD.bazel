@@ -71,7 +71,6 @@ nested_bazel_test(
         "//:module_srcs",
         "//core/coreutils:applets",
         "//core/modules:adopt_polyglot_budget.json",
-        "//patches/rules_py:patches",
     ] + BUILT_TOOLS_DATA,
     env = {
         "DX_ADOPT_POLYGLOT_BUDGET": "$(rootpath //core/modules:adopt_polyglot_budget.json)",
@@ -79,6 +78,7 @@ nested_bazel_test(
         "DX_BIN": "$(rootpath //cli/cli:dx)",
     } | BUILT_TOOLS_ENV,
     deps = [
+        "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",

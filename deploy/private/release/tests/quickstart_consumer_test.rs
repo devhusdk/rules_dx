@@ -2,8 +2,8 @@
 
 use dx_nested::{self as nested, Case, compose, footprint, plain_fixture};
 use dx_testing::{read_text, resolve_runfiles, rules_dx_source, write_text};
+use release_consumer::{external_repos, init_consumer, run_in, write_rules_dx_patches};
 use std::path::{Path, PathBuf};
-use release_consumer::{external_repos, init_consumer, run_in};
 
 const TEST: &str = "quickstart_consumer_test";
 
@@ -147,6 +147,7 @@ fn the_readme_quickstart_runs_as_written() {
     if cfg!(target_os = "linux") {
         let languages = nested::case("quickstart_languages");
         init_consumer(&languages, &source, &dx, &args, TEST);
+        write_rules_dx_patches(&languages, &["rules_go"]);
         languages.use_lock("release_quickstart_languages");
         for lang in ["java", "rust"] {
             failures.extend(language_failure(&languages, lang));
@@ -238,11 +239,7 @@ struct GoCost {
 fn go_cost(case: &Case, name: &str) -> GoCost {
     let warm = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
     let footprint = plain_fixture::measure_case(case).unwrap_or_else(|error| panic!("{error}"));
-    eprintln!(
-        "{name}: {} {}",
-        warm.to_json(),
-        footprint.to_json()
-    );
+    eprintln!("{name}: {} {}", warm.to_json(), footprint.to_json());
     GoCost {
         go_toolchains: warm
             .toolchains_by_source
@@ -267,12 +264,10 @@ fn go_failures(plain: &Case, source: &Path, dx: &Path, init: &[String]) -> Vec<S
     init_consumer(&patched, source, dx, init, TEST);
     patched.use_lock("release_quickstart_go_patched");
     write_language(&patched, "go");
-    let plan = dx_adopt::plan_user_patches(patched.root())
-        .unwrap_or_else(|error| panic!("plan the rules_dx patches: {error}"));
-    assert!(plan.notes.is_empty(), "{:?}", plan.notes);
-    dx_adopt::user_patches::apply(patched.root(), &plan)
-        .unwrap_or_else(|error| panic!("write the rules_dx patches: {error}"));
-    test_on_a_fresh_server(&patched, "dx test //... with a go package and the rules_dx patches");
+    test_on_a_fresh_server(
+        &patched,
+        "dx test //... with a go package and the rules_dx patches",
+    );
     let after = go_cost(&patched, "go patched");
     if after.go_toolchains >= before.go_toolchains {
         failures.push(format!(
@@ -303,7 +298,11 @@ fn go_failures(plain: &Case, source: &Path, dx: &Path, init: &[String]) -> Vec<S
             plain_fetches.archives.values().collect::<Vec<_>>()
         ));
     }
-    let include = read_text(&patched.root().join("third_party/rules_dx/rules_dx.MODULE.bazel"));
+    let include = read_text(
+        &patched
+            .root()
+            .join("third_party/rules_dx/rules_dx.MODULE.bazel"),
+    );
     let refetched: Vec<&String> = fetches
         .ran
         .iter()
@@ -328,12 +327,17 @@ fn fetches_in_a_copy(case: &Case, name: &str) -> nested::record::Fetches {
     let mut fetches = nested::record::Fetches::default();
     let run = copy.bazel_logged(&["build", "--nobuild", "//go/..."], &mut fetches);
     assert!(run.status.success(), "{name}: {}", run.combined());
-    eprintln!("{name}: ran {:?}, archives {:?}", fetches.ran, fetches.archives);
+    eprintln!(
+        "{name}: ran {:?}, archives {:?}",
+        fetches.ran, fetches.archives
+    );
     fetches
 }
 
 fn copy_workspace(from: &Path, to: &Path) {
-    for entry in std::fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display())) {
+    for entry in
+        std::fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()))
+    {
         let entry = entry.unwrap_or_else(|error| panic!("read {}: {error}", from.display()));
         let name = entry.file_name();
         let kind = entry

@@ -183,12 +183,7 @@ fn footprint_failure(
     }
     footprint::check_budget(&measured, &budget[stage])
         .err()
-        .map(|error| {
-            format!(
-                "{name} {stage}:\n{error}\nrepos: {}",
-                external_repos(case)
-            )
-        })
+        .map(|error| format!("{name} {stage}:\n{error}\nrepos: {}", external_repos(case)))
 }
 
 fn warm_failure(case: &Case, name: &str, budget: &serde_json::Value) -> Option<String> {

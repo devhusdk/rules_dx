@@ -2173,6 +2173,7 @@ impl Case {
 
     /// Like `consumer`, with `rules_dx` read from `rules`.
     #[must_use]
+    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     pub fn consumer_at(name: &str, rules: &Path, extra_module: &str) -> Case {
         let case = case(name);
         case.write(

@@ -66,23 +66,49 @@ fn snapshot_commit(root: &Path, scratch: &Path) -> (PathBuf, String) {
     if root.join(".git").exists() {
         let paths = git(
             root,
-            &["rev-parse", "--path-format=absolute", "--git-path", "objects", "--git-path", "index"],
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "objects",
+                "--git-path",
+                "index",
+            ],
         );
         let Some((objects, index)) = paths.split_once('\n') else {
             panic!("git rev-parse --git-path in {root:?} printed {paths:?}");
         };
         let index = index.trim();
-        write(&git_dir.join("objects/info/alternates"), format!("{objects}\n").as_bytes());
+        write(
+            &git_dir.join("objects/info/alternates"),
+            format!("{objects}\n").as_bytes(),
+        );
         std::fs::copy(index, git_dir.join("index"))
             .unwrap_or_else(|error| panic!("copy {index}: {error}"));
-        let ignored = git(&git_dir, &["ls-files", "--cached", "--ignored", "--exclude-standard", "-z"]);
+        let ignored = git(
+            &git_dir,
+            &[
+                "ls-files",
+                "--cached",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+            ],
+        );
         if !ignored.is_empty() {
             let list = scratch.join("ignored");
             write(&list, ignored.as_bytes());
             let from = format!("--pathspec-from-file={}", list.to_string_lossy());
             git(
                 &git_dir,
-                &["--literal-pathspecs", "rm", "--cached", "--quiet", from.as_str(), "--pathspec-file-nul"],
+                &[
+                    "--literal-pathspecs",
+                    "rm",
+                    "--cached",
+                    "--quiet",
+                    from.as_str(),
+                    "--pathspec-file-nul",
+                ],
             );
         }
     }

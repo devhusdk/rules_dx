@@ -154,11 +154,12 @@ fn the_polyglot_example_adopts_and_tests_green() {
     timed("dx test //...", || dx(&case, &["test", "//..."]));
     let warm = plain_fixture::measure_warm(&case).unwrap_or_else(|error| panic!("{error}"));
     eprintln!("warm adopt_polyglot after_test: {}", warm.to_json());
-    let budget: dx_testing::serde_json::Value = dx_testing::serde_json::from_str(&read_text(&resolve_runfiles(
-        &std::env::var("DX_ADOPT_POLYGLOT_BUDGET")
-            .unwrap_or_else(|_| panic!("DX_ADOPT_POLYGLOT_BUDGET must name the budget")),
-    )))
-    .unwrap_or_else(|error| panic!("adopt_polyglot_budget.json: {error}"));
+    let budget: dx_testing::serde_json::Value =
+        dx_testing::serde_json::from_str(&read_text(&resolve_runfiles(
+            &std::env::var("DX_ADOPT_POLYGLOT_BUDGET")
+                .unwrap_or_else(|_| panic!("DX_ADOPT_POLYGLOT_BUDGET must name the budget")),
+        )))
+        .unwrap_or_else(|error| panic!("adopt_polyglot_budget.json: {error}"));
     if cfg!(target_os = "linux")
         && let Err(error) = footprint::check_warm_budget(&warm, &budget["after_test"])
     {

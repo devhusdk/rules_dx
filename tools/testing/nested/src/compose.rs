@@ -94,7 +94,8 @@ fn file_url(path: &Path) -> String {
 }
 
 fn built_tool(var: &str) -> Result<(String, String), String> {
-    let key = std::env::var(var).map_err(|_| format!("{var} must name a built tool"))?;
+    let key =
+        std::env::var(var).map_err(|error| format!("{var} must name a built tool: {error}"))?;
     let path = dx_testing::rlocation(key.trim()).map_err(|error| format!("{var}: {error}"))?;
     Ok((file_url(&path), dx_testing::sha256_file(&path)?))
 }

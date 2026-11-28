@@ -209,7 +209,10 @@ fn update(consumer: &Consumer) -> Result<(), String> {
 }
 
 fn security(consumer: &Consumer) -> Result<(), String> {
-    consumer.write(&format!(".dx/local/advisory/{AUDIT_TODAY}/cargo.json"), "[]");
+    consumer.write(
+        &format!(".dx/local/advisory/{AUDIT_TODAY}/cargo.json"),
+        "[]",
+    );
     expect(consumer, &["security"], 0, &["audit security: clean"])?;
     consumer.write("leak/BUILD.bazel", "exports_files([\"settings.txt\"])\n");
     consumer.write(

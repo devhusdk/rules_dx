@@ -16,12 +16,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match dx_bootstrap::run(
-        &options,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        &dx_bootstrap::today_utc(),
-    ) {
+    match dx_bootstrap::run(&options, std::env::consts::OS, std::env::consts::ARCH) {
         Ok(()) => ExitCode::SUCCESS,
         Err(refusal) => {
             eprintln!("bootstrap-offline: {refusal}");

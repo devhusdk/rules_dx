@@ -19,16 +19,12 @@ exports_files(
         "demo/bazelisk-linux-arm64",
         "demo/bazelisk-windows-amd64.exe",
         "demo/bazelisk-windows-arm64.exe",
-        "demo/cargo.json",
-        "demo/cargo.meta.json",
     ],
     visibility = ["//visibility:private"],
 )
 
 offline_bundle(
     name = "offline_demo",
-    advisory = {"cargo": ":demo/cargo.json"},
-    advisory_meta = {"cargo": ":demo/cargo.meta.json"},
     launchers = [
         ":demo/bazelisk-darwin-amd64",
         ":demo/bazelisk-darwin-arm64",
@@ -43,7 +39,6 @@ offline_unit_tests(name = "offline_unit")
 
 offline_file_tests(
     name = "offline_files",
-    advisory = ":offline_demo/advisory/SHA256SUMS",
     bazelisk = ":offline_demo/bazelisk/SHA256SUMS",
 )
 
@@ -61,7 +56,6 @@ rust_test(
     data = [
         ":offline.bzl",
         ":offline_demo",
-        ":offline_demo/advisory/SHA256SUMS",
         ":offline_demo/bazelisk/SHA256SUMS",
         "//deploy:bootstrap_offline",
         "//deploy/private/offline/bootstrap:src/lib.rs",
@@ -109,8 +103,6 @@ filegroup(
         "demo/bazelisk-linux-arm64",
         "demo/bazelisk-windows-amd64.exe",
         "demo/bazelisk-windows-arm64.exe",
-        "demo/cargo.json",
-        "demo/cargo.meta.json",
     ],
     visibility = ["//:__subpackages__"],
 )

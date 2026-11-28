@@ -3634,9 +3634,7 @@ Macro or function.
 | Argument | Required | Default |
 | --- | --- | --- |
 | `name` | yes |  |
-| `advisory` | yes |  |
 | `launchers` | yes |  |
-| `advisory_meta` | yes |  |
 
 #### `opam_deploy`
 

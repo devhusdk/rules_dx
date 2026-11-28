@@ -267,6 +267,7 @@ The data lands in `.dx/local/advisory/<YYYY-MM-DD>/`, named by today's UTC date.
 - `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`.
 - `DX_ADVISORY_BASE=<url>` reads every download from a mirror: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
 - The trivy database comes from trivy's own source. Set `TRIVY_DB_REPOSITORY` to use a mirror.
+- To carry a day to an airgapped host, see [Offline bundle](offline-bundle.md).
 
 ## Tool Resolution
 

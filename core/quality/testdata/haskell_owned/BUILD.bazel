@@ -34,6 +34,7 @@ haskell_library(
     ghcopts = ["-Wall"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
+    warnings_as_errors = False,
 )
 
 haskell_library(
@@ -41,6 +42,7 @@ haskell_library(
     srcs = ["Redundant.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
+    warnings_as_errors = False,
 )
 
 haskell_library(
@@ -52,7 +54,7 @@ haskell_library(
 
 haskell_library(
     name = "rooted",
-    srcs = ["Rooted.hs"],
+    srcs = ["Main.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )

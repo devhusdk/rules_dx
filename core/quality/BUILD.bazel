@@ -774,6 +774,7 @@ test_suite(
         ":fixture_real_rust_converters_test",
         ":fixtures_unit",
         ":native_config_unit",
+        ":oci_image_hooks_unit",
         ":overlap_tests",
         ":parity_unit",
         ":pipeline_unit",

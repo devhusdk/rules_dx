@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazel-contrib/rules_dotnet#663, bazel-contrib/rules_dotnet#664
 diff -ruN a/dotnet/private/compiler_wrapper.bat b/dotnet/private/compiler_wrapper.bat
 --- a/dotnet/private/compiler_wrapper.bat
 +++ b/dotnet/private/compiler_wrapper.bat

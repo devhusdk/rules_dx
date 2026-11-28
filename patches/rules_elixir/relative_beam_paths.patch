@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazelverse/rules_elixir#6
 diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
 --- a/private/elixir_bytecode.bzl
 +++ b/private/elixir_bytecode.bzl

@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14228)
+Upstream: bazel-contrib/rules_foreign_cc#1618, bazel-contrib/rules_foreign_cc#1619
 diff --git a/toolchains/prebuilt_toolchains.py b/toolchains/prebuilt_toolchains.py
 index a6afbaf..5b837eb 100755
 --- a/toolchains/prebuilt_toolchains.py

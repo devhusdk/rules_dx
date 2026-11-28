@@ -671,7 +671,7 @@ flag_group! {
 }
 
 flag_group! {
-    /// Skip versions published fewer than this many days ago (needs --pr; default 3; max 36500).
+    /// Skip versions published fewer than this many days ago (needs --pr; default 7; max 36500).
     MinAgeFlag, {
         #[arg(
             long,

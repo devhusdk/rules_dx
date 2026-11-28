@@ -21,6 +21,13 @@ toolchain(
 )
 
 toolchain(
+    name = "regctl_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@oci_regctl_windows_amd64//:regctl_toolchain",
+    toolchain_type = "@rules_oci//oci:regctl_toolchain_type",
+)
+
+toolchain(
     name = "zstd_windows_arm64",
     exec_compatible_with = _WINDOWS_ARM64,
     toolchain = "@aspect_zstd_windows_amd64//:zstd_toolchain",

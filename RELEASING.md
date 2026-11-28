@@ -12,7 +12,7 @@ A dry run builds and checks every release file without uploading anything. Run i
 gh workflow run release.yml --ref main -f dry_run=true -f approve=true
 ```
 
-`approve=true` also checks line coverage in every cell, a cell being one platform's build of `dx`. Without it the run builds and reports only. The run summary says `published: **no**`. Fix anything it reports before you go on.
+`approve=true` also checks line coverage in every cell against `[coverage] min` in `dx.toml`, a cell being one platform's build of `dx`. Without it the run builds and reports only. The run summary says `published: **no**`. Fix anything it reports before you go on.
 
 ## 2. Bump the version
 

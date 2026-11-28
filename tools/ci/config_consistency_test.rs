@@ -740,35 +740,41 @@ fn coverage_floors(text: &str) -> Vec<String> {
     found
 }
 
-fn required_coverage_floor() -> String {
-    const CI: &str = ".github/workflows/ci.yml";
-    let floors: Vec<String> = ci_workflow::jobs(CI)
-        .unwrap()
-        .into_iter()
-        .filter_map(|(_, job)| job["with"]["min_coverage"].as_str().map(str::to_owned))
-        .collect();
-    assert_eq!(
-        floors.len(),
-        1,
-        "{CI} passes one coverage floor to the required check: {floors:?}"
-    );
-    floors[0].clone()
+fn toml_table(text: &str, table: &str) -> String {
+    let header = format!("[{table}]");
+    text.lines()
+        .skip_while(|line| line.trim() != header)
+        .skip(1)
+        .take_while(|line| !line.trim_start().starts_with('['))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
-fn every_workflow_coverage_floor_matches_the_required_check() {
-    let expected = required_coverage_floor();
-    let mut floors = 0;
+fn the_coverage_floor_lives_only_in_dx_toml() {
+    let config = read_runfiles("dx.toml");
+    let floor = toml_scalar(&toml_table(&config, "coverage"), "min");
+    assert!(
+        floor.parse::<u8>().is_ok_and(|percent| percent <= 100),
+        "dx.toml [coverage] min must be a whole percent, got {floor:?}"
+    );
     for (workflow, text) in workflow_values() {
-        for floor in coverage_floors(&text) {
-            assert_eq!(
-                floor, expected,
-                "{workflow} enforces a coverage floor the required check does not"
-            );
-            floors += 1;
+        let floors = coverage_floors(&text);
+        assert!(
+            floors.is_empty(),
+            "{workflow} passes coverage floor {floors:?}; set [coverage] min in dx.toml instead"
+        );
+    }
+    for workflow in dx_testing::workflow_files() {
+        for (job, body) in ci_workflow::jobs(&workflow).unwrap() {
+            for input in ["min_coverage", "min_changed_line_coverage"] {
+                assert!(
+                    body["with"][input].is_null(),
+                    "{workflow} job {job} passes {input}; set [coverage] in dx.toml instead"
+                );
+            }
         }
     }
-    assert!(floors > 0, "no workflow runs dx coverage with a floor");
 }
 
 fn workflow_bazel_configs(text: &str) -> Vec<String> {

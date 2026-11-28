@@ -328,6 +328,7 @@ exports_files([
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
+    "dx.toml",
 ])
 
 filegroup(

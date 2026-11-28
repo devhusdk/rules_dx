@@ -2,7 +2,7 @@ Upstream: none (rules_dx only: upstream has no BUILD.bazel; files are generated 
 diff --git a/BUILD.bazel b/BUILD.bazel
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
-@@ -219,7 +219,10 @@
+@@ -215,7 +215,10 @@
          "work_count_convergence_contract.go",
          "work_count_hooks.go",
      ],

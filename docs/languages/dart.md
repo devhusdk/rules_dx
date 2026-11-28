@@ -275,13 +275,13 @@ Dart builds and tests on:
 - Linux arm64
 - Linux x86_64
 - macOS arm64
+- Windows arm64
 - Windows x86_64
 
 ### Platforms
 
-Dart builds on Linux x86_64 and arm64, macOS arm64 and Windows x86_64.
-rules_dart ships no SDK for Windows arm64, so Dart targets are incompatible
-there.
+Dart builds on Linux x86_64 and arm64, macOS arm64 and Windows x86_64 and
+arm64.
 
 ### Cross-compiling
 
@@ -307,5 +307,4 @@ load("@rules_dx//dart:defs.bzl", "dart_doc_shard")
 source. It works for `flutter_library` targets too. The docs hold each
 symbol's first doc paragraph, not its signature or source location. To
 declare a docs target yourself, use `dart_doc_shard` from
-`@rules_dx//dart:defs.bzl`. `dart doc` is not available on
-`windows_arm64`, where rules_dart ships no SDK.
+`@rules_dx//dart:defs.bzl`.

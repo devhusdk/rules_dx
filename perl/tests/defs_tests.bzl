@@ -74,6 +74,7 @@ def perl_wrapper_contract_tests(name):
                     "linux_arm64",
                     "linux_x86_64",
                     "macos_arm64",
+                    "windows_arm64",
                     "windows_x86_64",
                 ],
             ),

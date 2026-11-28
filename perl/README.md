@@ -78,7 +78,6 @@ every Perl the test starts. It writes LCOV for the instrumented sources to
 ## Platforms
 
 The [support matrix](../docs/support-matrix.md) lists the platforms.
-`windows_arm64` is not supported.
 
 rules_perl has no toolchain for other platforms. The rules mark their
 targets incompatible there, so a build fails instead of running the host

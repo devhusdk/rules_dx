@@ -10,12 +10,21 @@ config_setting(
     ],
 )
 
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
 alias(
     name = "nfpm",
     actual = select({
         "@platforms//os:macos": "@nfpm_macos_arm64//:nfpm",
         "@platforms//os:windows": "@nfpm_windows_x86_64//:nfpm.exe",
         ":linux_arm64": "@nfpm_linux_arm64//:nfpm",
+        ":windows_arm64": "@nfpm_windows_arm64//:nfpm.exe",
         "//conditions:default": "@nfpm_linux_x86_64//:nfpm",
     }),
 )

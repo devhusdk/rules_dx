@@ -1245,7 +1245,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_clean.rb": "puts \"hello\"\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_ruby_format_fail",
@@ -1256,7 +1255,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_dirty.rb": "puts BADFMT\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_html_template_format_pass",
@@ -1808,7 +1806,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_clean.rb": "puts \"hello\"\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_ruby_lint_fail",
@@ -1819,7 +1816,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/rubocop_dirty.rb": "puts BADFMT\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_ruby_lint_standard",
@@ -1891,7 +1887,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings;\nprint \"hello\\n\";\n1;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -1903,7 +1898,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_dirty.pl": "print \"hello\\n\";\nmy $unused;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -2052,7 +2046,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perltidy_clean.pl": "my $x = 1;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         tool_env = ["perltidy=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -2064,7 +2057,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perltidy_dirty.pl": "my    $x=1;\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         tool_env = ["perltidy=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(

@@ -290,7 +290,6 @@ LANGUAGES = [
         deps = "`pub`",
         doc = struct(tool = "dart doc", shard = "dart_doc_shard"),
         dead_code = ["dart unused_element"],
-        unsupported = "//core/platforms:dart_unsupported",
     ),
     _language(
         "elixir",

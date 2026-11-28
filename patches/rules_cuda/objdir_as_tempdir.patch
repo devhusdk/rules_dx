@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazel-contrib/rules_cuda#544, bazel-contrib/rules_cuda#545
 --- a/cuda/private/toolchain_configs/nvcc.bzl
 +++ b/cuda/private/toolchain_configs/nvcc.bzl
 @@ -593,6 +593,12 @@

@@ -197,11 +197,14 @@ otp_repo = repository_rule(
     },
 )
 
+def toolchains_build():
+    """Returns the erlang package of the dx_toolchains hub: per qualified cell an exec Erlang toolchain and a target runtime toolchain."""
+    return pins_hub(HUB_NAME, CELLS.keys(), RUNTIME_TOOLCHAIN_TYPE, "target", exec_toolchain_type = str(Label("//erlang:exec_toolchain_type")))
+
 def hub_build():
-    """Returns the hub BUILD file: per qualified cell an exec Erlang toolchain and a target runtime toolchain, and the erl_nif alias."""
+    """Returns the hub BUILD file: the erl_nif library of the target cell."""
     return "\n".join([
         'load("@rules_cc//cc:defs.bzl", "cc_library")\n\npackage(default_visibility = ["//visibility:public"])\n',
-        pins_hub(HUB_NAME, CELLS.keys(), RUNTIME_TOOLCHAIN_TYPE, "target", exec_toolchain_type = str(Label("//erlang:exec_toolchain_type"))),
         _HUB_NIF.format(
             compatible = repr(nif_compatible_cases(CELLS.keys())),
             deps = repr(nif_header_cases(CELLS.keys())),

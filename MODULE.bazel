@@ -2179,7 +2179,17 @@ use_repo(cuda, "cuda", "dx_cuda_toolchain")
 register_toolchains("@dx_toolchains//cuda:all")
 
 erlang = use_extension("//erlang:extensions.bzl", "erlang")
-use_repo(erlang, "dx_erlang_argparse", "dx_erlang_toolchains", "dx_erlang_toolchains__windows_arm64", "dx_erlang_toolchains__windows_x86_64", "dx_erlperf")
+use_repo(
+    erlang,
+    "dx_erlang_argparse",
+    "dx_erlang_toolchains",
+    "dx_erlang_toolchains__linux_arm64",
+    "dx_erlang_toolchains__linux_x86_64",
+    "dx_erlang_toolchains__macos_arm64",
+    "dx_erlang_toolchains__windows_arm64",
+    "dx_erlang_toolchains__windows_x86_64",
+    "dx_erlperf",
+)
 
 elixir = use_extension("//elixir:extensions.bzl", "elixir")
 use_repo(elixir, "dx_credo", "dx_elixir")
@@ -2204,14 +2214,20 @@ use_repo(hex_dev, "elixir_app_deps", "erlang_lock_deps")
 
 register_toolchains(
     "@dx_toolchains//elixir:all",
-    "@dx_erlang_toolchains//:all",
+    "@dx_toolchains//erlang:all",
 )
 
 # needed: @rules_powershell (dx_pins extension) loads @rules_batch
 bazel_dep(name = "rules_batch", version = "0.1.1")
 
 ocaml = use_extension("//ocaml:extensions.bzl", "ocaml")
-use_repo(ocaml, "dx_ocaml_toolchains")
+use_repo(
+    ocaml,
+    "dx_ocaml_toolchains",
+    "dx_ocaml_toolchains__linux_arm64",
+    "dx_ocaml_toolchains__linux_x86_64",
+    "dx_ocaml_toolchains__macos_arm64",
+)
 
 opam_dev = use_extension("//ocaml:extensions.bzl", "opam", dev_dependency = True)
 opam_dev.lock(
@@ -2229,7 +2245,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_ocaml_toolchains//:all")
+register_toolchains("@dx_toolchains//ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")

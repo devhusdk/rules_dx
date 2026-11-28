@@ -1,6 +1,6 @@
 """Hermetic OCaml acquisition and toolchain registration."""
 
-load("//core:toolchain.bzl", "cell_repo", "pins_hub")
+load("//core:toolchain.bzl", "cell_repo", "exec_alias_hub", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
 HUB_NAME = "dx_ocaml_toolchains"
@@ -165,21 +165,27 @@ def dist_repository_name(cell):
     """Returns the repository name one cell's OCaml distribution is installed into."""
     return cell_repo(HUB_NAME, cell)
 
+def toolchains_build():
+    """Returns the ocaml package of the dx_toolchains hub: toolchains per cell and emitter."""
+    return pins_hub(
+        HUB_NAME,
+        OCAML_CELLS.keys(),
+        str(Label("//ocaml:toolchain_type")),
+        "both",
+        variants = EMITTERS,
+        companion_types = {"profile": str(Label("//ocaml:profile_toolchain_type"))},
+        exec_toolchain_type = EXEC_TOOLCHAIN_TYPE,
+        target = "vm",
+    )
+
 def hub_build():
-    """Returns the hub BUILD file: toolchains per cell and emitter, and the target cell aliases."""
-    aliases = {"ocamlrun": "//:ocamlrun"} | {alias: CELL_ALIASES[alias] for alias in sorted(CELL_ALIASES)}
+    """Returns the hub BUILD file: the aliases of the exec cell's OCaml files."""
     return "\n".join([
-        pins_hub(
+        exec_alias_hub(
             HUB_NAME,
             OCAML_CELLS.keys(),
-            str(Label("//ocaml:toolchain_type")),
-            "both",
-            aliases,
-            variants = EMITTERS,
-            companion_types = {"profile": str(Label("//ocaml:profile_toolchain_type"))},
+            {"ocamlrun": "//:ocamlrun"} | {alias: CELL_ALIASES[alias] for alias in sorted(CELL_ALIASES)},
             alias_defaults = {alias: ":none" for alias in EMPTY_DEFAULT_ALIASES},
-            exec_toolchain_type = EXEC_TOOLCHAIN_TYPE,
-            target = "vm",
         ),
         _NONE,
     ])

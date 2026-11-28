@@ -6,8 +6,10 @@ load("//core:toolchain.bzl", "pins_hub")
 load("//d/private/toolchain:repos.bzl", d_toolchains = "hub_build")
 load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
 load("//elixir/private/toolchain:repos.bzl", elixir_toolchains = "hub_build")
+load("//erlang/private/toolchain:repos.bzl", erlang_toolchains = "toolchains_build")
 load("//lua/private/toolchain:toolchain.bzl", lua_toolchains = "lua_hub")
 load("//msix/private:repos.bzl", msix_toolchains = "toolchains_hub_build")
+load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//php/private/toolchain:repos.bzl", php_toolchains = "hub_build")
 load("//swift/private/toolchain:extensions.bzl", swift_toolchains = "swift_hub")
@@ -16,8 +18,10 @@ load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")
 _GENERATED = {
     "d": d_toolchains,
     "elixir": lambda: elixir_toolchains(ELIXIR_CELLS),
+    "erlang": erlang_toolchains,
     "lua": lua_toolchains,
     "msix": msix_toolchains,
+    "ocaml": ocaml_toolchains,
     "php": lambda: php_toolchains(PHP_CELLS.keys()),
     "protoc": protoc_toolchains,
     "swift": swift_toolchains,

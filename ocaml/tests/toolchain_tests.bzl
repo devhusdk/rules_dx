@@ -5,19 +5,20 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "star
 load("//ocaml/private/toolchain:ocaml.bzl", "COMPILERS", "NATIVE_CC_TOOLS", "TOOLS", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "EMITTERS", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths")
+load("//ocaml/private/toolchain:repos.bzl", "EMITTERS", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths", "toolchains_build")
 
 def _checks():
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
-    return hub_checks(hub_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS), ["@rules_ocaml"]) + [
+    return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS), ["@rules_ocaml"]) + [
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
-        expect_contains("the hub names the OCaml profile toolchain type", hub_build(), str(Label("//ocaml:profile_toolchain_type"))),
-        expect_contains("the profile toolchain shares the emitter constraints", hub_build(), "toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:sys_profile\","),
-        expect_contains("the exec toolchain needs only an OCaml exec cell", hub_build(), "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:vm\",\n    toolchain_type = \"" + EXEC_TOOLCHAIN_TYPE + "\","),
+        expect_contains("the toolchains name the OCaml profile toolchain type", toolchains_build(), str(Label("//ocaml:profile_toolchain_type"))),
+        expect_contains("the profile toolchain shares the emitter constraints", toolchains_build(), "toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:sys_profile\","),
+        expect_contains("the exec toolchain needs only an OCaml exec cell", toolchains_build(), "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:vm\",\n    toolchain_type = \"" + EXEC_TOOLCHAIN_TYPE + "\","),
         expect_contains("stdlib_cmis falls back to an empty filegroup", hub_build(), "\"//conditions:default\": \":none\""),
+        expect_equal("the hub holds no toolchain", hub_build().count("toolchain("), 0),
         expect_equal("known emitters", sorted(EMITTERS.keys()), ["sys", "vm"]),
         expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd"]),
         expect_contains("ocaml package names the version", ocaml.archive.urls[0], "ocaml_linux-64-" + OCAML_VERSION + "-"),

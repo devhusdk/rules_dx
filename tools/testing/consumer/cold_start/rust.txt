@@ -74,9 +74,7 @@ rules_dx++dx_pins+dx_pins_data
 rules_dx++dx_pins+dx_windows_support
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_toolchains+dx_toolchains
-rules_dx++erlang+dx_erlang_toolchains
 rules_dx++haskell+dx_haskell_toolchains
-rules_dx++ocaml+dx_ocaml_toolchains
 rules_dx++python+dx_python_toolchains
 rules_dx++rust_toolchains+dx_rust_toolchains
 rules_dx++scala_config+dx_scala_toolchains

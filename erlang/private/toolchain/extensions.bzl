@@ -23,5 +23,5 @@ def _erlang_impl(mctx):
 
 erlang = module_extension(
     implementation = _erlang_impl,
-    doc = "Creates the pinned OTP trees, the toolchain hub and the erlperf Hex packages.",
+    doc = "Creates the pinned OTP trees, the erl_nif hub and the erlperf Hex packages.",
 )

@@ -1,0 +1,21 @@
+# Changed paths that also run the macOS or Windows check jobs of ci.yml on a pull request.
+# Each line is macos, windows or all, then an extended regex matched against the path, ignoring case.
+all ^(\.bazelignore|\.bazelrc|\.bazelversion|\.gitattributes|BUILD\.bazel|dx\.toml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$
+all (^|[/.])MODULE\.bazel(\.lock)?$
+all (^|/)cargo-bazel-lock\.json$
+all ^\.github/actions/
+all ^\.github/workflows/ci(\.yml|-os-paths\.txt)$
+all ^(config|dx|platforms)/
+all ^(patches|third_party)/(BUILD\.bazel$|llvm/|ring/|rules_rust/)
+all ^(cc|rust)/private/
+all ^cli/(atomic_fs|env|launcher|os_sys|path|prebuilt|process|setup|shim|worktree)/
+all ^core/([^/]+$|coreutils/|env/|hermetic_launcher/|platforms/)
+all ^core/quality/(adapter|artifacts|capture|runner)/
+all ^tools/([^/]+$|bazelrc/|platforms/)
+all ^tools/testing/(nested[^/]*$|consumer/|hermetic/|nested/|nested_cache/|process_probe/)
+macos (^|/)(apple|swift)/
+macos (macos|darwin|apple|xcode|(^|/)ios/)
+macos \.(swift|m|mm|plist)$
+windows (^|/)(msix|powershell)/
+windows (windows|win32|win64|msvc|clang_cl|mingw|msys)
+windows \.(cmd|bat|ps1|psm1|psd1)$

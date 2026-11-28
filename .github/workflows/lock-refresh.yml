@@ -33,7 +33,7 @@ permissions:
 
 concurrency:
   group: lock-refresh-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || inputs.pr != '' }}
 
 jobs:
   platform:

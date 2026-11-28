@@ -60,8 +60,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: evidence-${{ github.ref }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: evidence-${{ github.ref }}-${{ inputs.platforms }}-${{ inputs.task }}-${{ inputs.scope }}-${{ inputs.flags }}-${{ inputs.test_timeout }}-${{ inputs.displays }}-${{ inputs.android }}-${{ inputs.qualify }}-${{ inputs.relocate }}-${{ inputs.lock_refresh }}-${{ inputs.release_cell }}-${{ inputs.accept_licenses }}
+  cancel-in-progress: true
 
 env:
   MSYS2_ARG_CONV_EXCL: "//"

@@ -96,7 +96,7 @@ docs_julia_shard = rule(
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the module name."),
         "_driver": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/julia:doc_dump"),
+            default = Label("//tools/docs/julia:doc_dump_tool"),
             executable = True,
         ),
         "_extract": attr.label(

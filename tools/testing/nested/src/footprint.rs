@@ -1,10 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::{Value, json};
 
 const COUNTS: [&str; 3] = ["modules", "lock_extensions", "external_repos"];
 const LOCK_HEADROOM_PERCENT: u64 = 5;
+const HEAP_HEADROOM_PERCENT: u64 = 10;
+const WARM_COUNTS: [&str; 2] = ["registered_toolchains", "configurations"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Footprint {
@@ -67,6 +69,187 @@ pub fn check_lock_budget(measured: &Footprint, budget: &Value) -> Result<(), Str
     check_budget(measured, &lock_only)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warm {
+    pub registered_toolchains: u64,
+    pub configurations: u64,
+    pub heap_bytes: u64,
+    pub toolchains_by_source: BTreeMap<String, u64>,
+}
+
+impl Warm {
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "registered_toolchains": self.registered_toolchains,
+            "configurations": self.configurations,
+            "heap_bytes": self.heap_bytes,
+            "toolchains_by_source": self.toolchains_by_source,
+        })
+    }
+
+    fn count(&self, name: &str) -> u64 {
+        match name {
+            "registered_toolchains" => self.registered_toolchains,
+            _ => self.configurations,
+        }
+    }
+}
+
+pub fn measure_warm(
+    toolchain_dump: &str,
+    config_json: &str,
+    heap_text: &str,
+) -> Result<Warm, String> {
+    let toolchains = registered_toolchains(toolchain_dump);
+    if toolchains.is_empty() {
+        return Err(format!(
+            "the skyframe dump names no registered toolchain:\n{toolchain_dump}"
+        ));
+    }
+    let mut toolchains_by_source = BTreeMap::new();
+    for label in &toolchains {
+        *toolchains_by_source
+            .entry(toolchain_source(label))
+            .or_insert(0) += 1;
+    }
+    Ok(Warm {
+        registered_toolchains: toolchains.len() as u64,
+        configurations: count_configurations(config_json)?,
+        heap_bytes: heap_bytes(heap_text)?,
+        toolchains_by_source,
+    })
+}
+
+fn registered_toolchains(dump: &str) -> BTreeSet<&str> {
+    dump.split("targetLabel=")
+        .skip(1)
+        .filter_map(|rest| {
+            rest.split([',', ']', ')', ' ', '\n'])
+                .next()
+                .filter(|label| !label.is_empty())
+        })
+        .collect()
+}
+
+fn toolchain_source(label: &str) -> String {
+    let repo = label
+        .trim_start_matches('@')
+        .split("//")
+        .next()
+        .unwrap_or_default();
+    if repo.is_empty() {
+        return "_main".to_owned();
+    }
+    match repo.rsplit_once('+') {
+        Some((source, name)) if !name.is_empty() => source.to_owned(),
+        _ => repo.to_owned(),
+    }
+}
+
+fn count_configurations(config_json: &str) -> Result<u64, String> {
+    let config: Value = serde_json::from_str(config_json)
+        .map_err(|error| format!("bazel config output is not JSON: {error}"))?;
+    config
+        .get("configuration-IDs")
+        .and_then(Value::as_array)
+        .map(|ids| ids.len() as u64)
+        .ok_or_else(|| format!("bazel config output has no configuration-IDs: {config_json}"))
+}
+
+fn heap_bytes(text: &str) -> Result<u64, String> {
+    let text = text.trim();
+    let digits = text.trim_end_matches(char::is_alphabetic);
+    let scale = match &text[digits.len()..] {
+        "B" => 1,
+        "KB" => 1_000,
+        "MB" => 1_000_000,
+        "GB" => 1_000_000_000,
+        _ => return Err(format!("used-heap-size-after-gc is not a size: {text}")),
+    };
+    digits
+        .parse::<u64>()
+        .map(|value| value * scale)
+        .map_err(|error| format!("used-heap-size-after-gc {text}: {error}"))
+}
+
+pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), String> {
+    let mut problems = Vec::new();
+    for name in WARM_COUNTS {
+        problems.extend(count_problem(name, measured.count(name), budget.get(name)));
+    }
+    problems.extend(headroom_problem(
+        "heap_bytes",
+        measured.heap_bytes,
+        budget.get("heap_bytes"),
+        HEAP_HEADROOM_PERCENT,
+    ));
+    match budget.get("toolchains_by_source").and_then(Value::as_object) {
+        None => problems.push("toolchains_by_source: no budget is set".to_owned()),
+        Some(limits) => {
+            let sources: BTreeSet<&str> = limits
+                .keys()
+                .map(String::as_str)
+                .chain(measured.toolchains_by_source.keys().map(String::as_str))
+                .collect();
+            for source in sources {
+                let value = measured
+                    .toolchains_by_source
+                    .get(source)
+                    .copied()
+                    .unwrap_or(0);
+                let limit = limits.get(source).and_then(Value::as_u64).unwrap_or(0);
+                problems.extend(compare(
+                    &format!("toolchains_by_source {source}"),
+                    value,
+                    limit,
+                ));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}\nmeasured: {}",
+            problems.join("\n"),
+            measured.to_json()
+        ))
+    }
+}
+
+fn count_problem(name: &str, value: u64, limit: Option<&Value>) -> Option<String> {
+    match limit.and_then(Value::as_u64) {
+        None => Some(format!("{name}: no budget is set")),
+        Some(limit) => compare(name, value, limit),
+    }
+}
+
+fn headroom_problem(
+    name: &str,
+    value: u64,
+    limit: Option<&Value>,
+    percent: u64,
+) -> Option<String> {
+    let Some(limit) = limit.and_then(Value::as_u64) else {
+        return Some(format!("{name}: no budget is set"));
+    };
+    (value > limit + limit * percent / 100)
+        .then(|| format!("{name}: {value} is above the budget {limit} plus {percent}%"))
+}
+
+fn compare(name: &str, value: u64, limit: u64) -> Option<String> {
+    if value > limit {
+        Some(format!("{name}: {value} is above the budget {limit}"))
+    } else if value < limit {
+        Some(format!(
+            "{name}: {value} is below the budget, lower the budget to {value}"
+        ))
+    } else {
+        None
+    }
+}
+
 fn count_modules(graph: &str) -> Result<u64, String> {
     fn walk(node: &Value, found: &mut BTreeSet<String>) {
         let name = node.get("name").and_then(Value::as_str).unwrap_or_default();
@@ -119,31 +302,14 @@ pub fn check_budget(measured: &Footprint, budget: &Value) -> Result<(), String> 
     let report = |problem: String| format!("{problem}\nmeasured: {}", measured.to_json());
     let mut problems = Vec::new();
     for name in COUNTS {
-        let Some(limit) = budget.get(name).and_then(Value::as_u64) else {
-            problems.push(format!("{name}: no budget is set"));
-            continue;
-        };
-        let value = measured.count(name);
-        if value > limit {
-            problems.push(format!("{name}: {value} is above the budget {limit}"));
-        } else if value < limit {
-            problems.push(format!(
-                "{name}: {value} is below the budget, lower the budget to {value}"
-            ));
-        }
+        problems.extend(count_problem(name, measured.count(name), budget.get(name)));
     }
-    match budget.get("lock_bytes").and_then(Value::as_u64) {
-        None => problems.push("lock_bytes: no budget is set".to_owned()),
-        Some(limit) => {
-            let ceiling = limit + limit * LOCK_HEADROOM_PERCENT / 100;
-            if measured.lock_bytes > ceiling {
-                problems.push(format!(
-                    "lock_bytes: {} is above the budget {limit} plus {LOCK_HEADROOM_PERCENT}%",
-                    measured.lock_bytes
-                ));
-            }
-        }
-    }
+    problems.extend(headroom_problem(
+        "lock_bytes",
+        measured.lock_bytes,
+        budget.get("lock_bytes"),
+        LOCK_HEADROOM_PERCENT,
+    ));
     if problems.is_empty() {
         Ok(())
     } else {
@@ -260,5 +426,103 @@ mod tests {
             r#"{"modules": 10, "lock_bytes": 1000, "lock_extensions": 4, "external_repos": 20}"#;
         let parsed: Value = serde_json::from_str(text).expect("json");
         assert_eq!(check_budget(&footprint(), &parsed), Ok(()));
+    }
+
+    const DUMP: &str = "REGISTERED_TOOLCHAINS:RegisteredToolchainsValue.Key{configurationKey: a, debug: false}
+RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[toolchainType=ToolchainTypeInfo[typeLabel=@@bazel_tools//tools/cpp:toolchain_type], targetSettings=[], targetLabel=@@rules_java++toolchains+remotejdk21_linux_toolchain_config_repo//:toolchain, resolvedToolchainLabel=@@rules_java++toolchains+remotejdk21_linux//:jdk], DeclaredToolchainInfo[targetLabel=@@rules_java++toolchains+local_jdk//:runtime_toolchain_definition, resolvedToolchainLabel=@@x//:y], DeclaredToolchainInfo[targetLabel=@@rules_dx+//tools:launcher, resolvedToolchainLabel=@@x//:y]], rejectedToolchains=null]
+
+REGISTERED_TOOLCHAINS:RegisteredToolchainsValue.Key{configurationKey: b, debug: false}
+RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabel=@@rules_dx+//tools:launcher], DeclaredToolchainInfo[targetLabel=@@platforms//host:cc], DeclaredToolchainInfo[targetLabel=//toolchains:mine]], rejectedToolchains=null]
+";
+
+    const CONFIG: &str = r#"{"configuration-IDs":["a1","b2","c3"]}"#;
+
+    fn warm() -> Warm {
+        measure_warm(DUMP, CONFIG, "412MB\n").expect("warm")
+    }
+
+    fn warm_budget() -> Value {
+        json!({"registered_toolchains": 5, "configurations": 3, "heap_bytes": 412_000_000,
+            "toolchains_by_source": {"_main": 1, "platforms": 1, "rules_dx+": 1,
+                "rules_java++toolchains": 2}})
+    }
+
+    #[test]
+    fn counts_each_registered_toolchain_once_across_configurations() {
+        let measured = warm();
+        assert_eq!(measured.registered_toolchains, 5);
+        assert_eq!(measured.configurations, 3);
+        assert_eq!(measured.heap_bytes, 412_000_000);
+        assert_eq!(
+            measured.toolchains_by_source.into_iter().collect::<Vec<_>>(),
+            [
+                ("_main".to_owned(), 1),
+                ("platforms".to_owned(), 1),
+                ("rules_dx+".to_owned(), 1),
+                ("rules_java++toolchains".to_owned(), 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dump_without_toolchains_or_odd_outputs_are_errors() {
+        assert!(measure_warm("", CONFIG, "1MB").is_err());
+        assert!(measure_warm(DUMP, "{}", "1MB").is_err());
+        assert!(measure_warm(DUMP, CONFIG, "lots").is_err());
+    }
+
+    #[test]
+    fn reads_the_decimal_heap_units() {
+        assert_eq!(heap_bytes("9999B"), Ok(9999));
+        assert_eq!(heap_bytes("12KB"), Ok(12_000));
+        assert_eq!(heap_bytes("2GB"), Ok(2_000_000_000));
+    }
+
+    #[test]
+    fn the_warm_budget_passes_when_it_matches() {
+        assert_eq!(check_warm_budget(&warm(), &warm_budget()), Ok(()));
+    }
+
+    #[test]
+    fn heap_has_headroom_and_no_floor() {
+        let mut budget = warm_budget();
+        budget["heap_bytes"] = json!(380_000_000);
+        assert_eq!(check_warm_budget(&warm(), &budget), Ok(()));
+        budget["heap_bytes"] = json!(900_000_000);
+        assert_eq!(check_warm_budget(&warm(), &budget), Ok(()));
+        budget["heap_bytes"] = json!(370_000_000);
+        let error = check_warm_budget(&warm(), &budget).expect_err("heap");
+        assert!(error.contains("heap_bytes: 412000000 is above"), "{error}");
+    }
+
+    #[test]
+    fn a_new_gone_or_grown_toolchain_source_is_reported() {
+        let mut budget = warm_budget();
+        budget["registered_toolchains"] = json!(6);
+        budget["toolchains_by_source"] =
+            json!({"_main": 1, "platforms": 1, "rules_java++toolchains": 1, "rules_go+": 1});
+        let error = check_warm_budget(&warm(), &budget).expect_err("sources");
+        for expected in [
+            "registered_toolchains: 5 is below the budget, lower the budget to 5",
+            "toolchains_by_source rules_dx+: 1 is above the budget 0",
+            "toolchains_by_source rules_go+: 0 is below the budget, lower the budget to 0",
+            "toolchains_by_source rules_java++toolchains: 2 is above the budget 1",
+            "\"configurations\":3",
+        ] {
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_unset_warm_budget_never_passes() {
+        let error = check_warm_budget(&warm(), &json!({})).expect_err("unset");
+        for name in [
+            "registered_toolchains",
+            "configurations",
+            "heap_bytes",
+            "toolchains_by_source",
+        ] {
+            assert!(error.contains(&format!("{name}: no budget is set")), "{error}");
+        }
     }
 }

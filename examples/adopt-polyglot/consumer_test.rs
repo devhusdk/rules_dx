@@ -6,7 +6,7 @@ use dx_nested::compose::{
     built_tool_assets, rules_dx_override, rules_flutter_override, rules_py_override,
     write_root_patch_override, write_rules_py_patches,
 };
-use dx_nested::{self as nested, Case};
+use dx_nested::{self as nested, Case, footprint, plain_fixture};
 use dx_testing::{Run, read_text, resolve_runfiles, rules_dx_source, rules_dx_version, write_text};
 
 fn ok(run: &Run, what: &str) {
@@ -150,7 +150,20 @@ fn the_polyglot_example_adopts_and_tests_green() {
     };
 
     timed("dx init --apply", || dx(&case, init));
+    timed("bazel shutdown", || case.bazel(&["shutdown"]));
     timed("dx test //...", || dx(&case, &["test", "//..."]));
+    let warm = plain_fixture::measure_warm(&case).unwrap_or_else(|error| panic!("{error}"));
+    eprintln!("warm adopt_polyglot after_test: {}", warm.to_json());
+    let budget: dx_testing::serde_json::Value = dx_testing::serde_json::from_str(&read_text(&resolve_runfiles(
+        &std::env::var("DX_ADOPT_POLYGLOT_BUDGET")
+            .unwrap_or_else(|_| panic!("DX_ADOPT_POLYGLOT_BUDGET must name the budget")),
+    )))
+    .unwrap_or_else(|error| panic!("adopt_polyglot_budget.json: {error}"));
+    if cfg!(target_os = "linux")
+        && let Err(error) = footprint::check_warm_budget(&warm, &budget["after_test"])
+    {
+        panic!("adopt_polyglot warm after_test:\n{error}");
+    }
 
     let before = snapshot(&root);
     timed("second dx init --apply", || dx(&case, init));

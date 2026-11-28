@@ -1,6 +1,6 @@
 //! Runs the README quickstart (its `dx init` without generate) as written, against this checkout.
 
-use dx_nested::{self as nested, Case, footprint, plain_fixture};
+use dx_nested::{self as nested, Case, compose, footprint, plain_fixture};
 use dx_testing::{read_text, resolve_runfiles, rules_dx_source, write_text};
 use release_consumer::{external_repos, init_consumer, run_in};
 
@@ -104,47 +104,26 @@ fn the_readme_quickstart_runs_as_written() {
     std::fs::remove_dir_all(case.root().join("app"))
         .unwrap_or_else(|error| panic!("remove app: {error}"));
     write_text(&root_build_path, &root_build);
-    run_in(
-        TEST,
-        &case,
-        &["run", "@rules_dx//dx/launch:dx", "--", "test", "//..."],
-        "dx test //...",
-    );
     let core = load_budget("DX_CORE_BUDGET");
     let python = load_budget("DX_PYTHON_CONSUMER_BUDGET");
     let mut failures = Vec::new();
-    let mut within_budget = |name: &str, budget: &serde_json::Value, stage: &str| {
-        release_consumer::stage(TEST, &format!("measure {name} {stage}"));
-        let measured = plain_fixture::measure_case(&case).unwrap_or_else(|error| panic!("{error}"));
-        eprintln!("footprint {name} {stage}: {}", measured.to_json());
-        if cfg!(target_os = "linux")
-            && let Err(error) = footprint::check_budget(&measured, &budget[stage])
-        {
-            failures.push(format!(
-                "{name} {stage}:\n{error}\nrepos: {}",
-                external_repos(&case)
-            ));
-        }
-    };
+    test_on_a_fresh_server(&case, "dx test //...");
+    failures.extend(warm_failure(&case, "core", &core));
     // `after_test` also counts the repos the `dx check //app/...` step fetched.
-    within_budget("core", &core, "after_test");
+    failures.extend(footprint_failure(&case, "core", &core, "after_test"));
     run_in(
         TEST,
         &case,
         &["run", "@rules_dx//dx/launch:dx", "--", "check", "//..."],
         "dx check //...",
     );
-    within_budget("core", &core, "after_check");
+    failures.extend(footprint_failure(&case, "core", &core, "after_check"));
     write_python_package(&case);
     let started = std::time::Instant::now();
-    run_in(
-        TEST,
-        &case,
-        &["run", "@rules_dx//dx/launch:dx", "--", "test", "//..."],
-        "dx test //... with a Python package",
-    );
+    test_on_a_fresh_server(&case, "dx test //... with a Python package");
     eprintln!("fetch python after_test: {}s", started.elapsed().as_secs());
-    within_budget("python", &python, "after_test");
+    failures.extend(warm_failure(&case, "python", &python));
+    failures.extend(footprint_failure(&case, "python", &python, "after_test"));
     let started = std::time::Instant::now();
     run_in(
         TEST,
@@ -153,7 +132,7 @@ fn the_readme_quickstart_runs_as_written() {
         "dx check //... with a Python package",
     );
     eprintln!("fetch python after_check: {}s", started.elapsed().as_secs());
-    within_budget("python", &python, "after_check");
+    failures.extend(footprint_failure(&case, "python", &python, "after_check"));
     let repos = external_repos(&case);
     let built: Vec<&str> = repos
         .split(' ')
@@ -163,7 +142,86 @@ fn the_readme_quickstart_runs_as_written() {
         built.is_empty(),
         "the Python tools come from their archives, not a source build: {built:?}"
     );
+    // A workspace of its own keeps the languages' extensions out of the quickstart lock budget.
+    if cfg!(target_os = "linux") {
+        let languages = nested::case("quickstart_languages");
+        init_consumer(&languages, &source, &dx, &args, TEST);
+        languages.use_lock("release_quickstart_languages");
+        for lang in ["go", "java", "rust"] {
+            failures.extend(language_failure(&languages, lang));
+        }
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn test_on_a_fresh_server(case: &Case, what: &str) {
+    let shutdown = case.bazel(&["shutdown"]);
+    assert!(
+        shutdown.status.success(),
+        "bazel shutdown: {}",
+        shutdown.combined()
+    );
+    run_in(
+        TEST,
+        case,
+        &["run", "@rules_dx//dx/launch:dx", "--", "test", "//..."],
+        what,
+    );
+}
+
+fn footprint_failure(
+    case: &Case,
+    name: &str,
+    budget: &serde_json::Value,
+    stage: &str,
+) -> Option<String> {
+    release_consumer::stage(TEST, &format!("measure {name} {stage}"));
+    let measured = plain_fixture::measure_case(case).unwrap_or_else(|error| panic!("{error}"));
+    eprintln!("footprint {name} {stage}: {}", measured.to_json());
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    footprint::check_budget(&measured, &budget[stage])
+        .err()
+        .map(|error| {
+            format!(
+                "{name} {stage}:\n{error}\nrepos: {}",
+                external_repos(case)
+            )
+        })
+}
+
+fn warm_failure(case: &Case, name: &str, budget: &serde_json::Value) -> Option<String> {
+    release_consumer::stage(TEST, &format!("measure {name} warm after_test"));
+    let measured = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
+    eprintln!("warm {name} after_test: {}", measured.to_json());
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    footprint::check_warm_budget(&measured, &budget["after_test"])
+        .err()
+        .map(|error| format!("{name} warm after_test:\n{error}"))
+}
+
+fn language_failure(case: &Case, lang: &str) -> Option<String> {
+    let budget = load_budget(&format!("DX_{}_CONSUMER_BUDGET", lang.to_uppercase()));
+    let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
+        .unwrap_or_else(|error| panic!("DX_CONSUMER_JSON: {error}"));
+    let snapshot = read_text(&snapshot);
+    let files = compose::consumer_fixtures(&snapshot, &[lang])
+        .unwrap_or_else(|error| panic!("{lang} consumer fixture: {error}"));
+    let package = case.root().join(lang);
+    for (rel, text) in files
+        .iter()
+        .filter(|(rel, _)| rel.as_str() != "consumer.MODULE.bazel")
+    {
+        write_text(&package.join(rel), text);
+    }
+    test_on_a_fresh_server(case, &format!("dx test //... with a {lang} package"));
+    let failure = warm_failure(case, lang, &budget);
+    std::fs::remove_dir_all(&package)
+        .unwrap_or_else(|error| panic!("remove {}: {error}", package.display()));
+    failure
 }
 
 fn load_budget(variable: &str) -> serde_json::Value {

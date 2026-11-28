@@ -65,6 +65,25 @@ pub fn measure_case(case: &Case) -> Result<footprint::Footprint, String> {
     footprint::measure(&graph.stdout, &lock, &external)
 }
 
+pub fn measure_warm(case: &Case) -> Result<footprint::Warm, String> {
+    let dump = run_ok(
+        case,
+        &[
+            "dump",
+            "--skyframe=value",
+            "--skykey_filter=^REGISTERED_TOOLCHAINS:",
+        ],
+        "dump registered toolchains",
+    )?;
+    let config = run_ok(case, &["config", "--output=json"], "config")?;
+    let heap = run_ok(
+        case,
+        &["info", "used-heap-size-after-gc"],
+        "info used-heap-size-after-gc",
+    )?;
+    footprint::measure_warm(&dump.stdout, &config.stdout, &heap.stdout)
+}
+
 pub fn check_own_cc(resolution: &str) -> Result<(), String> {
     let selected: Vec<&str> = resolution
         .lines()

@@ -70,9 +70,11 @@ nested_bazel_test(
         ":sources",
         "//:module_srcs",
         "//core/coreutils:applets",
+        "//core/modules:adopt_polyglot_budget.json",
         "//patches/rules_py:patches",
     ] + BUILT_TOOLS_DATA,
     env = {
+        "DX_ADOPT_POLYGLOT_BUDGET": "$(rootpath //core/modules:adopt_polyglot_budget.json)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_BIN": "$(rootpath //cli/cli:dx)",
     } | BUILT_TOOLS_ENV,

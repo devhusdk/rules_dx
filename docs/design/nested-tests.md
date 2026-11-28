@@ -71,7 +71,7 @@ Measured on Linux x86_64 with the pinned Bazel 9.3.1, an empty module and one wr
 - The nested Bazel reads one rc file that the harness writes. It reads no host home, system or workspace rc.
 - The nested Bazel uses no remote cache.
 - setup-bazel passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env`. Servers share its install base and disk cache; fetch caches are per cache set. A starting test trims it to 6 GB, oldest first, sparing what running tests hold.
-- `nested_bazel_test(caches = "private")` opts out, for cold or fetch-failure tests. Record mode is private.
+- `nested_bazel_test(caches = "private")` opts out, for cold or fetch-failure tests. Record mode shares the install base and disk cache and keeps its fetch caches private.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 
 ### Repository inputs

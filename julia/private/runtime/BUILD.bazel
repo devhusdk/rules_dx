@@ -3,6 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load(":defs.bzl", "julia_runtime_files", "julia_shipped_libs", "julia_source_toolchain")
 
 package(default_visibility = ["//julia:__subpackages__"])
@@ -32,6 +33,7 @@ config_setting(
 
 julia_runtime_files(
     name = "julia_runtime_files",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
 julia_source_toolchain(

@@ -5,15 +5,12 @@ load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS
 load("//cc/private/toolchain/gcc_repo:defs.bzl", "gcc_declare_toolchain")
 load("//cc/private/toolchain/msvc:extensions.bzl", "msvc_hub")
 load("//core:license.bzl", "ACCEPTED_LABEL")
-load(":hub.bzl", "cc_hub", "cc_hub_bootstrap")
+load(":hub.bzl", "cc_hub_files")
 load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_VERSION")
-
 
 _LDFLAGS = ["-static-libasan", "-static-libtsan", "-static-libubsan", "-lm"]
 
-
 _EXTRA_ENABLED = [str(Label("//cc/private/toolchain/gcc_features:dx_static_cxx_runtime"))]
-
 
 _EXTRA_KNOWN = [
     str(Label("//cc/private/toolchain/gcc_features:dynamic_libstdcxx")),
@@ -21,7 +18,6 @@ _EXTRA_KNOWN = [
     str(Label("//cc/private/toolchain/gcc_features:static_linking_mode")),
     str(Label("//cc/private/toolchain/gcc_features:dynamic_linking_mode")),
 ]
-
 
 def _hub_impl(rctx):
     for path, content in rctx.attr.files.items():
@@ -108,12 +104,11 @@ def _cc_impl(mctx):
         fail("cc.msvc_runtime needs pins or visual_studio_installer_manifest_url with visual_studio_installer_manifest_integrity")
     if not windows_sdk.reproducible:
         fail("cc.windows_sdk needs pins or windows_sdk_integrity")
-    _hub(name = "dx_cc_toolchains", files = {"BUILD.bazel": cc_hub(), "bootstrap/BUILD.bazel": cc_hub_bootstrap()})
+    _hub(name = "dx_cc_toolchains", files = cc_hub_files(mctx.getenv("DX_CC_TOOLCHAINS")))
     return mctx.extension_metadata(
         facts = msvc_runtime.facts,
         reproducible = True,
     )
-
 
 cc = module_extension(
     implementation = _cc_impl,

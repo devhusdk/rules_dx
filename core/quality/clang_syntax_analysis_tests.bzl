@@ -83,6 +83,44 @@ _header_only_test = analysistest.make(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _forwarded_impl(ctx):
+    """Checks a forwarding cc_library replays its upstream's compiles, not a parse of each of its headers."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.true(env, "core/quality/testdata/clang_syntax/clean.c" in info.sources, "want the upstream compile in " + str(info.sources))
+    for source in info.sources:
+        asserts.false(env, source.endswith("generated.h"), "generated header replayed in " + str(info.sources))
+    return analysistest.end(env)
+
+_forwarded_test = analysistest.make(
+    _forwarded_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _cuda_unavailable_impl(ctx):
+    fail("clang_syntax: %s resolved the CUDA toolchain" % ctx.label)
+
+_cuda_unavailable = rule(
+    implementation = _cuda_unavailable_impl,
+    doc = "A CUDA toolchain that fails analysis, like one whose EULA is not accepted.",
+)
+
+_CUDA_UNAVAILABLE_TOOLCHAIN = "clang_syntax_analysis_cuda_unavailable_toolchain"
+
+def _without_cuda_impl(ctx):
+    """Checks plain C/C++ lint never resolves the CUDA toolchain."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
+    asserts.equals(env, 1, len(info.tidy_diagnostics))
+    return analysistest.end(env)
+
+_without_cuda_test = analysistest.make(
+    _without_cuda_impl,
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 def clang_syntax_analysis_tests(name):
     """Instantiates the clang syntax analysis tests as one suite."""
     _windows_argv_test(
@@ -127,4 +165,24 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_only",
     )
-    native.test_suite(name = name, tests = [name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only"])
+    _forwarded_test(
+        name = name + "_forwarded",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:forwarded",
+    )
+    _cuda_unavailable(
+        name = name + "_cuda_unavailable",
+        tags = ["manual"],
+    )
+    native.toolchain(
+        name = _CUDA_UNAVAILABLE_TOOLCHAIN,
+        tags = ["manual"],
+        toolchain = name + "_cuda_unavailable",
+        toolchain_type = Label("//cuda:toolchain_type"),
+    )
+    _without_cuda_test(
+        name = name + "_without_cuda",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only",
+    )
+    native.test_suite(name = name, tests = [name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_forwarded", name + "_without_cuda"])

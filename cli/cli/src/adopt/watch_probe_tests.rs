@@ -22,7 +22,7 @@ n=$((starts + 1))
 trap 'echo "interrupted $$" >> "$log"; kill "$child" 2>/dev/null; wait "$child"; exit 8' INT TERM
 pause="${FAKE_BAZEL_SLEEP_MS:-0}"
 case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP_MS:-$pause}" ;; esac
-"$FAKE_PROBE" --sleep-ms="$pause" &
+"$FAKE_PROBE" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
 child=$!
 echo "child $child" >> "$log"
 wait "$child"
@@ -43,6 +43,7 @@ struct Probe {
     _scratch: dx_test_scratch::TempDir,
     workspace: PathBuf,
     log: PathBuf,
+    gate: PathBuf,
     stdout: PathBuf,
     stderr: PathBuf,
     child: Child,
@@ -84,6 +85,7 @@ impl Probe {
         dx_testing::executable_script(&bazel, FAKE_BAZEL);
         let log = base.join("bazel.log");
         fs::write(&log, "").expect("log");
+        let gate = base.join("gate");
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
@@ -96,6 +98,7 @@ impl Probe {
             .env("HOME", &base)
             .env("TMPDIR", &tmp)
             .env("FAKE_BAZEL_LOG", &log)
+            .env("FAKE_BAZEL_GATE", &gate)
             .stdin(Stdio::null())
             .stdout(fs::File::create(&stdout).expect("stdout file"))
             .stderr(fs::File::create(&stderr).expect("stderr file"))
@@ -118,6 +121,7 @@ impl Probe {
             _scratch: scratch,
             workspace,
             log,
+            gate,
             stdout,
             stderr,
             child,
@@ -173,6 +177,10 @@ impl Probe {
             self.stdout(),
             self.stderr()
         );
+    }
+
+    fn open_gate(&self) {
+        fs::write(&self.gate, b"").expect("open the gate");
     }
 
     fn idle(&mut self, ends: usize) {
@@ -296,12 +304,13 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
     let mut probe = Probe::start(
         "dx-watch-probe-slow-",
         &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
-        &[("FAKE_BAZEL_SLEEP_MS", "1500")],
+        &[("FAKE_BAZEL_SLEEP_MS", "300000")],
     );
     probe.until("the first command", |probe| probe.count("child ") == 1);
     for name in ["one.rs", "two.rs", "three.rs"] {
         fs::write(probe.workspace.join("src").join(name), "edit").expect("burst edit");
     }
+    probe.open_gate();
     probe.until("the queued iteration", |probe| {
         probe.stdout().contains("iteration 2:")
     });

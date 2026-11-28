@@ -766,7 +766,7 @@ mod tests {
             .expect("frame is utf8")
         };
         let script = format!(
-            "printf '%s' '{}'; printf '%s' '{}'; echo boom >&2; read -r _",
+            "printf '%s' '{}{}'; echo boom >&2; read -r _",
             publish(serde_json::json!([])),
             publish(serde_json::json!([{"message": "bad"}])),
         );
@@ -787,12 +787,11 @@ mod tests {
             .expect("log is searched first");
         assert_eq!(again, first);
         assert_eq!(session.publications("file:///a").expect("log").len(), 2);
+        session
+            .wait_stderr("boom", "stderr", soon())
+            .expect("stderr is kept");
         let err = session
-            .wait_show_message(
-                "never",
-                "show message",
-                Instant::now() + Duration::from_millis(500),
-            )
+            .wait_show_message("never", "show message", Instant::now())
             .expect_err("no message arrives");
         assert!(err.to_string().contains("boom"), "unexpected {err}");
     }

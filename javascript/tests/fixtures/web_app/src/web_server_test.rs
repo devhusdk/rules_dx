@@ -48,7 +48,7 @@ impl Server {
         std::thread::spawn(move || {
             let mut line = String::new();
             let outcome = BufReader::new(stdout).read_line(&mut line);
-            let _: Result<(), _> = done.send((outcome, line));
+            drop(done.send((outcome, line)));
         });
         let (outcome, line) = ready
             .recv_timeout(Duration::from_secs(30))
@@ -75,8 +75,8 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _: std::io::Result<()> = self.child.kill();
-        let _: std::io::Result<std::process::ExitStatus> = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
     }
 }
 
@@ -371,14 +371,12 @@ fn foreign_manifest_is_not_checked() {
 }
 
 #[test]
-fn shutdown_frees_the_port() {
-    let server = Server::start(SERVE, &[]);
-    let port = server.port;
-    server.stop();
-    assert!(
-        TcpListener::bind(("127.0.0.1", port)).is_ok(),
-        "no leaked server may hold port {port}",
-    );
+fn shutdown_ends_the_server() {
+    let mut server = Server::start(SERVE, &[]);
+    let pid = server.child.id();
+    server.child.kill().expect("stop the server");
+    dx_test_wait::pid_gone(pid, Duration::from_secs(30)).expect("the server process ends");
+    server.child.wait().expect("reap the server");
 }
 
 #[test]

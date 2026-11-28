@@ -54,11 +54,11 @@ def _write_bzl_srcs(rctx):
 
 def _hub_repo_impl(rctx):
     _write_files(rctx)
-    return rctx.repo_metadata(reproducible = True)
+    return rctx.repo_metadata(reproducible = False)
 
 hub_repo = repository_rule(
     implementation = _hub_repo_impl,
-    doc = "Writes rendered files into a repository that downloads nothing.",
+    doc = "Writes rendered files into a repository that downloads nothing; not cached, because extensions and repository rules read hubs while they fetch.",
     attrs = {
         "files": attr.string_dict(doc = "Repository path to file content."),
     },

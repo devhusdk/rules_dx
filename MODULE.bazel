@@ -776,9 +776,8 @@ dx_pins.pin(
     build = "//lua/private:luals.BUILD.bazel",
     pins = "//lua:pins.json",
 )
-dx_pins.pin(
+dx_pins.data(
     name = "dx_patchelf",
-    build = "//core/patchelf:patchelf.build",
     pins = "//core/patchelf:pins.json",
 )
 dx_pins.pin(
@@ -1735,7 +1734,6 @@ use_repo(
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",
-    "dx_patchelf",
     "dx_penlight",
     "dx_pins_data",
     "dx_powershell_toolchains",
@@ -1925,6 +1923,7 @@ single_version_override(
         "//patches/rules_dart:windows_long_dill.patch",
         "//patches/rules_dart:windows_copy_links.patch",
         "//patches/rules_dart:cross_revision.patch",
+        "//patches/rules_dart:read_repos_not_reproducible.patch",
     ],
     version = "0.10.0",
 )
@@ -1943,6 +1942,7 @@ single_version_override(
         "//patches/rules_flutter:flutter_extension_loads.patch",
         "//patches/rules_flutter:host_independent_extension.patch",
         "//patches/rules_flutter:sdk_source_once.patch",
+        "//patches/rules_flutter:read_repos_not_reproducible.patch",
     ],
     version = "0.2.0",
 )
@@ -1973,6 +1973,12 @@ use_repo(flutter_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padd
 
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")
+single_version_override(
+    module_name = "tar.bzl",
+    patch_strip = 1,
+    patches = ["//patches/tar.bzl:bsdtar_not_reproducible.patch"],
+    version = "0.10.9",
+)
 
 bsd_tar_toolchains = use_extension("@tar.bzl//tar:extensions.bzl", "toolchains")
 use_repo(

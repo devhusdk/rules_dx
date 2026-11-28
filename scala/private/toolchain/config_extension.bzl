@@ -82,34 +82,38 @@ _TOOLCHAIN = """toolchain(
 )
 """
 
+_ALIAS = """alias(
+    name = "{name}",
+    actual = select({actual}),
+)
+"""
+
 def hub_build(versions):
-    """Returns the load-free hub BUILD with a semanticdb, an upstream and a testing toolchain per Scala version."""
+    """Returns the load-free hub BUILD with one semanticdb, one upstream and one testing toolchain that select the Scala version."""
     toolchains_on = str(Label("//config:toolchains_on"))
     toolchain_type = str(Label("//scala/private/toolchain/hub:toolchain_type"))
     testing_toolchain_type = str(Label("//scala/private/toolchain/hub:testing_toolchain_type"))
-    out = ['package(default_visibility = ["//visibility:public"])\n']
-
+    impls = {"semanticdb": {}, "upstream": {}, "testing": {}}
     for v in versions:
         suffix = _suffix(v)
         version_setting = str(Label("@rules_scala_config//:scala_version" + suffix))
         semanticdb = "semanticdb_scala3_impl" if v.startswith("3.") else "semanticdb_impl"
+        impls["semanticdb"][version_setting] = str(Label("//scala/private/toolchain:" + semanticdb))
+        impls["upstream"][version_setting] = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl"))
+        impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
+
+    out = ['package(default_visibility = ["//visibility:public"])\n']
+    for name, settings, kind in [
+        ("semanticdb", [toolchains_on], toolchain_type),
+        ("upstream", [], toolchain_type),
+        ("testing", [], testing_toolchain_type),
+    ]:
+        out.append(_ALIAS.format(name = name + "_impl", actual = repr(impls[name])))
         out.append(_TOOLCHAIN.format(
-            name = "semanticdb" + suffix,
-            settings = repr([toolchains_on, version_setting]),
-            toolchain = str(Label("//scala/private/toolchain:" + semanticdb)),
-            toolchain_type = toolchain_type,
-        ))
-        out.append(_TOOLCHAIN.format(
-            name = "upstream" + suffix,
-            settings = repr([version_setting]),
-            toolchain = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl")),
-            toolchain_type = toolchain_type,
-        ))
-        out.append(_TOOLCHAIN.format(
-            name = "testing" + suffix,
-            settings = repr([version_setting]),
-            toolchain = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl")),
-            toolchain_type = testing_toolchain_type,
+            name = name,
+            settings = repr(settings),
+            toolchain = ":" + name + "_impl",
+            toolchain_type = kind,
         ))
     return "\n".join(out)
 

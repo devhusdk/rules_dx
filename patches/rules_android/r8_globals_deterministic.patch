@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: bazelbuild/rules_android#610, bazelbuild/rules_android#611
 --- a/tools/android/BUILD
 +++ b/tools/android/BUILD
 @@ -645,7 +645,7 @@

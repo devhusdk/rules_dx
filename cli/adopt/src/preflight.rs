@@ -43,6 +43,8 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_batch", "0.1.1"),
     ("lua", "5.5.0"),
     ("rules_oci", "2.3.0"),
+    ("aspect_bazel_lib", "2.22.5"),
+    ("jq.bzl", "0.4.0"),
     ("rules_pkg", "1.3.0"),
     ("hermetic_launcher", "0.0.17"),
     ("rules_py", "2.0.0-alpha.11"),

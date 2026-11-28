@@ -239,6 +239,7 @@ rust_test(
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
         "//:biome.json",
+        "//:dx.toml",
         "//.github:workflows",
         "//:license.toml",
         "//:pnpm-workspace.yaml",

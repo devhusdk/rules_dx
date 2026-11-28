@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+pub mod flow;
 pub mod identity;
 
 use std::collections::{BTreeMap, BTreeSet};

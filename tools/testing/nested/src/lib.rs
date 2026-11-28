@@ -172,6 +172,11 @@ impl Config {
         }
     }
 
+    fn shared_fetches(&self) -> Option<PathBuf> {
+        let shared = self.shared.as_deref().filter(|_| self.record.is_none())?;
+        Some(self.fetches(shared))
+    }
+
     /// Reads the settings from the test environment.
     ///
     /// # Errors
@@ -258,7 +263,7 @@ impl Config {
             }
         };
         let shared = match env_path(lookup, SHARED_ENV) {
-            Some(path) if !private && record.is_none() => Some(
+            Some(path) if !private => Some(
                 std::path::absolute(&path)
                     .map_err(|error| format!("{SHARED_ENV} {}: {error}", path.display()))?,
             ),
@@ -625,10 +630,12 @@ pub fn bazelrc(config: &Config, downloader: &Path, repository_cache: &Path) -> S
                 "common --experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"
             ));
             text.push_str("common --experimental_disk_cache_gc_idle_delay=1s\n");
-            text.push_str(&format!(
-                "common --repo_contents_cache={}\n",
-                slashed(&config.fetches(shared).join(REPO_CONTENTS))
-            ));
+            if let Some(fetches) = config.shared_fetches() {
+                text.push_str(&format!(
+                    "common --repo_contents_cache={}\n",
+                    slashed(&fetches.join(REPO_CONTENTS))
+                ));
+            }
         }
         None => text.push_str("common --disk_cache=\n"),
     }
@@ -1062,7 +1069,10 @@ impl Server {
         let rc = server.home.join("bazelrc");
         let downloader = server.home.join("downloader.cfg");
         if let Some(root) = server.config.shared.clone() {
-            let fetches = server.config.fetches(&root);
+            let fetches = server
+                .config
+                .shared_fetches()
+                .unwrap_or_else(|| server.home.clone());
             let holds = shared::Holds {
                 install: install_base(&root, &server.config.bazel),
                 downloads: fetches.join(REPOSITORY_CACHE),
@@ -1114,11 +1124,10 @@ impl Server {
 
     #[must_use]
     pub fn repository_cache(&self) -> PathBuf {
-        match &self.config.shared {
-            Some(shared) => self.config.fetches(shared),
-            None => self.home.clone(),
-        }
-        .join(REPOSITORY_CACHE)
+        self.config
+            .shared_fetches()
+            .unwrap_or_else(|| self.home.clone())
+            .join(REPOSITORY_CACHE)
     }
 
     #[must_use]
@@ -2787,7 +2796,7 @@ mod tests {
     }
 
     #[test]
-    fn the_config_shares_the_cache_root_unless_private_or_recording() {
+    fn the_config_shares_the_cache_root_unless_private() {
         let fixture = Fixture::new();
         let shared = fixture.dir.path().join("shared");
         let root = shared.to_string_lossy().into_owned();
@@ -2801,7 +2810,7 @@ mod tests {
             fixture
                 .config(&[(SHARED_ENV, &root), (CACHES_ENV, "shared")])
                 .shared,
-            Some(shared)
+            Some(shared.clone())
         );
         assert_eq!(
             fixture
@@ -2818,7 +2827,7 @@ mod tests {
             (SHIM_ENV, "launcher"),
         ]);
         assert!(recording.record.is_some());
-        assert_eq!(recording.shared, None);
+        assert_eq!(recording.shared, Some(shared.clone()));
         let bazel = fixture.dir.path().join("bazel").into_os_string();
         let error = Config::from_parts(
             &lookup(vec![
@@ -2872,6 +2881,24 @@ mod tests {
                 Path::new("/s/repository-cache")
             ),
             "common --local_resources=cpu=2\ncommon --disk_cache=/s/disk-cache\ncommon --experimental_disk_cache_gc_max_size=2G\ncommon --experimental_disk_cache_gc_idle_delay=1s\ncommon --repo_contents_cache=/s/repo-contents\ncommon --remote_cache=\ncommon --repository_cache=/s/repository-cache\ncommon --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\nbuild --spawn_strategy=local\n"
+        );
+        let recording = Config {
+            record: Some(Record {
+                dir: PathBuf::from("/o"),
+                set: "harness".to_owned(),
+            }),
+            ..config.clone()
+        };
+        let rc = bazelrc(
+            &recording,
+            Path::new("/b/downloader.cfg"),
+            Path::new("/b/repository-cache"),
+        );
+        assert!(rc.contains("common --disk_cache=/s/disk-cache\n"), "{rc}");
+        assert!(!rc.contains("--repo_contents_cache"), "{rc}");
+        assert!(
+            rc.contains("common --repository_cache=/b/repository-cache\n"),
+            "{rc}"
         );
         let in_set = Config {
             set: Some("harness".to_owned()),

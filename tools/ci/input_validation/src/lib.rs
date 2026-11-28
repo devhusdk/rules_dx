@@ -30,34 +30,15 @@ pub struct MatrixCheck {
     pub timeout: u32,
 }
 
-pub const MATRIX_CHECKS: [MatrixCheck; 7] = [
+/// `check` runs generate, format, lint and typecheck in one dx invocation, so
+/// they share one Bazel analysis; its timeout is the four checks it replaced.
+pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
     MatrixCheck {
-        id: "lint",
-        args: &["lint"],
-        reports: &["sarif=lint.sarif"],
+        id: "check",
+        args: &["check"],
+        reports: &["sarif=check.sarif"],
         passthrough: true,
-        timeout: 30,
-    },
-    MatrixCheck {
-        id: "typecheck",
-        args: &["typecheck"],
-        reports: &["sarif=typecheck.sarif"],
-        passthrough: true,
-        timeout: 30,
-    },
-    MatrixCheck {
-        id: "format",
-        args: &["format"],
-        reports: &[],
-        passthrough: true,
-        timeout: 30,
-    },
-    MatrixCheck {
-        id: "generate",
-        args: &["generate"],
-        reports: &[],
-        passthrough: true,
-        timeout: 30,
+        timeout: 120,
     },
     MatrixCheck {
         id: "license-audit",

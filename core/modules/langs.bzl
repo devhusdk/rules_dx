@@ -2809,7 +2809,9 @@ LANGS = json.decode("""{
       "cpanfile"
     ],
     "name": "perl",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",

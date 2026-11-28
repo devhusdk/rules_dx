@@ -219,7 +219,7 @@
     },
     "ruff": {
       "version": "0.17.4",
-      "release_page": "https://github.com/astral-sh/ruff/releases/tag/{version}",
+      "release_page": "https://pypi.org/project/ruff/{version}/",
       "licenses": [
         {
           "name": "MIT",
@@ -230,47 +230,62 @@
         "linux_x86_64": {
           "os": "linux",
           "cpu": "x86_64",
-          "asset": "ruff-x86_64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-x86_64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ruff-x86_64-unknown-linux-gnu/ruff",
-          "checksums_url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-x86_64-unknown-linux-gnu.tar.gz.sha256"
+          "asset": "ruff-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/af/1b/62874f14c7873f27c7887d2b1ea41de990e14ba9518801ffe8eacb5d51a6/ruff-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "kind": "zip",
+          "executable": "ruff-{version}.data/scripts/ruff",
+          "pypi": {
+            "project": "ruff",
+            "filename": "ruff-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          }
         },
         "linux_arm64": {
           "os": "linux",
           "cpu": "arm64",
-          "asset": "ruff-aarch64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ruff-aarch64-unknown-linux-gnu/ruff",
-          "checksums_url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-unknown-linux-gnu.tar.gz.sha256"
+          "asset": "ruff-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+          "url": "https://files.pythonhosted.org/packages/58/de/a392dc38b215798ae72e639d228b7f6c02d826a95d1c0ad7c4c0ee49ef5b/ruff-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+          "kind": "zip",
+          "executable": "ruff-{version}.data/scripts/ruff",
+          "pypi": {
+            "project": "ruff",
+            "filename": "ruff-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
+          }
         },
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "ruff-aarch64-apple-darwin.tar.gz",
-          "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ruff-aarch64-apple-darwin/ruff",
-          "checksums_url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-apple-darwin.tar.gz.sha256"
+          "asset": "ruff-{version}-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/28/32/89a94a8eb11fd505a381ae6f04e190d038d9958695209dc1786ce5cfcda3/ruff-{version}-py3-none-macosx_11_0_arm64.whl",
+          "kind": "zip",
+          "executable": "ruff-{version}.data/scripts/ruff",
+          "pypi": {
+            "project": "ruff",
+            "filename": "ruff-{version}-py3-none-macosx_11_0_arm64.whl"
+          }
         },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
-          "asset": "ruff-x86_64-pc-windows-msvc.zip",
-          "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-x86_64-pc-windows-msvc.zip",
+          "asset": "ruff-{version}-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/bd/15/42af8a72d8946e3c9efd2bbf6641e462b6832783b0d043d63ef5b280ba7f/ruff-{version}-py3-none-win_amd64.whl",
           "kind": "zip",
-          "executable": "ruff.exe",
-          "checksums_url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-x86_64-pc-windows-msvc.zip.sha256"
+          "executable": "ruff-{version}.data/scripts/ruff.exe",
+          "pypi": {
+            "project": "ruff",
+            "filename": "ruff-{version}-py3-none-win_amd64.whl"
+          }
         },
         "windows_arm64": {
           "os": "windows",
           "cpu": "arm64",
-          "asset": "ruff-aarch64-pc-windows-msvc.zip",
-          "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-pc-windows-msvc.zip",
+          "asset": "ruff-{version}-py3-none-win_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/68/9e/f1dbffcfb8ff25dadbc21f87a8b73c3848abe4abada9d4b08ccef8bec40c/ruff-{version}-py3-none-win_arm64.whl",
           "kind": "zip",
-          "executable": "ruff.exe",
-          "checksums_url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-aarch64-pc-windows-msvc.zip.sha256"
+          "executable": "ruff-{version}.data/scripts/ruff.exe",
+          "pypi": {
+            "project": "ruff",
+            "filename": "ruff-{version}-py3-none-win_arm64.whl"
+          }
         }
       }
     },
@@ -986,7 +1001,7 @@
     },
     "ty": {
       "version": "0.0.100",
-      "release_page": "https://github.com/astral-sh/ty/releases/tag/{version}",
+      "release_page": "https://pypi.org/project/ty/{version}/",
       "licenses": [
         {
           "name": "MIT",
@@ -997,47 +1012,62 @@
         "linux_x86_64": {
           "os": "linux",
           "cpu": "x86_64",
-          "asset": "ty-x86_64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/astral-sh/ty/releases/download/{version}/ty-x86_64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ty-x86_64-unknown-linux-gnu/ty",
-          "checksums_url": "https://github.com/astral-sh/ty/releases/download/{version}/sha256.sum"
+          "asset": "ty-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/b8/56/02b46b2a5f78f6edbd29afde54fce4461dd6462f901974deac0c9c1a987b/ty-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "kind": "zip",
+          "executable": "ty-{version}.data/scripts/ty",
+          "pypi": {
+            "project": "ty",
+            "filename": "ty-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          }
         },
         "linux_arm64": {
           "os": "linux",
           "cpu": "arm64",
-          "asset": "ty-aarch64-unknown-linux-gnu.tar.gz",
-          "url": "https://github.com/astral-sh/ty/releases/download/{version}/ty-aarch64-unknown-linux-gnu.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ty-aarch64-unknown-linux-gnu/ty",
-          "checksums_url": "https://github.com/astral-sh/ty/releases/download/{version}/sha256.sum"
+          "asset": "ty-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+          "url": "https://files.pythonhosted.org/packages/4b/45/ad4c8b88eacdb0e09590dbb90ca15b3eeebdaf91bfbfae265a00cad6608c/ty-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+          "kind": "zip",
+          "executable": "ty-{version}.data/scripts/ty",
+          "pypi": {
+            "project": "ty",
+            "filename": "ty-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
+          }
         },
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "ty-aarch64-apple-darwin.tar.gz",
-          "url": "https://github.com/astral-sh/ty/releases/download/{version}/ty-aarch64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "ty-aarch64-apple-darwin/ty",
-          "checksums_url": "https://github.com/astral-sh/ty/releases/download/{version}/sha256.sum"
+          "asset": "ty-{version}-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/57/3f/7a6790546398fdf4d2dcd2c496a9f229c018f9a72f8e95120432ee85609c/ty-{version}-py3-none-macosx_11_0_arm64.whl",
+          "kind": "zip",
+          "executable": "ty-{version}.data/scripts/ty",
+          "pypi": {
+            "project": "ty",
+            "filename": "ty-{version}-py3-none-macosx_11_0_arm64.whl"
+          }
         },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
-          "asset": "ty-x86_64-pc-windows-msvc.zip",
-          "url": "https://github.com/astral-sh/ty/releases/download/{version}/ty-x86_64-pc-windows-msvc.zip",
+          "asset": "ty-{version}-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/3b/35/2becc700b2384a2d0b373626ed59c6706d2089888a14721199dba1aa3094/ty-{version}-py3-none-win_amd64.whl",
           "kind": "zip",
-          "executable": "ty.exe",
-          "checksums_url": "https://github.com/astral-sh/ty/releases/download/{version}/sha256.sum"
+          "executable": "ty-{version}.data/scripts/ty.exe",
+          "pypi": {
+            "project": "ty",
+            "filename": "ty-{version}-py3-none-win_amd64.whl"
+          }
         },
         "windows_arm64": {
           "os": "windows",
           "cpu": "arm64",
-          "asset": "ty-aarch64-pc-windows-msvc.zip",
-          "url": "https://github.com/astral-sh/ty/releases/download/{version}/ty-aarch64-pc-windows-msvc.zip",
+          "asset": "ty-{version}-py3-none-win_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/5f/d5/5c46cefc47f3c18c09caf5a370eb9a70945d9f86fd79ac6e0a5e40180fe4/ty-{version}-py3-none-win_arm64.whl",
           "kind": "zip",
-          "executable": "ty.exe",
-          "checksums_url": "https://github.com/astral-sh/ty/releases/download/{version}/sha256.sum"
+          "executable": "ty-{version}.data/scripts/ty.exe",
+          "pypi": {
+            "project": "ty",
+            "filename": "ty-{version}-py3-none-win_arm64.whl"
+          }
         }
       }
     },
@@ -1534,7 +1564,7 @@
     },
     "fortitude": {
       "version": "0.10.1",
-      "release_page": "https://github.com/PlasmaFAIR/fortitude/releases/tag/v{version}",
+      "release_page": "https://pypi.org/project/fortitude-lint/{version}/",
       "licenses": [
         {
           "name": "MIT",
@@ -1545,47 +1575,62 @@
         "linux_x86_64": {
           "os": "linux",
           "cpu": "x86_64",
-          "asset": "fortitude-x86_64-unknown-linux-musl.tar.gz",
-          "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-x86_64-unknown-linux-musl.tar.gz",
-          "kind": "tar.gz",
-          "executable": "fortitude-x86_64-unknown-linux-musl/fortitude",
-          "checksums_url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-x86_64-unknown-linux-musl.tar.gz.sha256"
+          "asset": "fortitude_lint-{version}-py3-none-musllinux_1_2_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/80/b1/527658ebd840377919ad063b233f9efe24cc86a8d319f6197ac82ac8109e/fortitude_lint-{version}-py3-none-musllinux_1_2_x86_64.whl",
+          "kind": "zip",
+          "executable": "fortitude_lint-{version}.data/scripts/fortitude",
+          "pypi": {
+            "project": "fortitude-lint",
+            "filename": "fortitude_lint-{version}-py3-none-musllinux_1_2_x86_64.whl"
+          }
         },
         "linux_arm64": {
           "os": "linux",
           "cpu": "arm64",
-          "asset": "fortitude-aarch64-unknown-linux-musl.tar.gz",
-          "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-unknown-linux-musl.tar.gz",
-          "kind": "tar.gz",
-          "executable": "fortitude-aarch64-unknown-linux-musl/fortitude",
-          "checksums_url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-unknown-linux-musl.tar.gz.sha256"
+          "asset": "fortitude_lint-{version}-py3-none-musllinux_1_2_aarch64.whl",
+          "url": "https://files.pythonhosted.org/packages/bc/c5/f3cbff834bf246a6eaaf8892135d0257473fca9d4e3fea8af13499041035/fortitude_lint-{version}-py3-none-musllinux_1_2_aarch64.whl",
+          "kind": "zip",
+          "executable": "fortitude_lint-{version}.data/scripts/fortitude",
+          "pypi": {
+            "project": "fortitude-lint",
+            "filename": "fortitude_lint-{version}-py3-none-musllinux_1_2_aarch64.whl"
+          }
         },
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "fortitude-aarch64-apple-darwin.tar.gz",
-          "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "fortitude-aarch64-apple-darwin/fortitude",
-          "checksums_url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-apple-darwin.tar.gz.sha256"
+          "asset": "fortitude_lint-{version}-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/e1/a7/f1c29f0f6bfb8889c54d1037926616d4ede731c5def3ebce57f0a49efdd9/fortitude_lint-{version}-py3-none-macosx_11_0_arm64.whl",
+          "kind": "zip",
+          "executable": "fortitude_lint-{version}.data/scripts/fortitude",
+          "pypi": {
+            "project": "fortitude-lint",
+            "filename": "fortitude_lint-{version}-py3-none-macosx_11_0_arm64.whl"
+          }
         },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
-          "asset": "fortitude-x86_64-pc-windows-msvc.zip",
-          "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-x86_64-pc-windows-msvc.zip",
+          "asset": "fortitude_lint-{version}-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/32/fb/13b5e4c3bea4367cf998238e7a49546d662e5ca725616b1f80acd63b9ad3/fortitude_lint-{version}-py3-none-win_amd64.whl",
           "kind": "zip",
-          "executable": "fortitude.exe",
-          "checksums_url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-x86_64-pc-windows-msvc.zip.sha256"
+          "executable": "fortitude_lint-{version}.data/scripts/fortitude.exe",
+          "pypi": {
+            "project": "fortitude-lint",
+            "filename": "fortitude_lint-{version}-py3-none-win_amd64.whl"
+          }
         },
         "windows_arm64": {
           "os": "windows",
           "cpu": "arm64",
-          "asset": "fortitude-aarch64-pc-windows-msvc.zip",
-          "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-pc-windows-msvc.zip",
+          "asset": "fortitude_lint-{version}-py3-none-win_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/95/bf/290dda560d5d8abf50f6af9f2a40df10aa6dfff21aae445c83da649e5323/fortitude_lint-{version}-py3-none-win_arm64.whl",
           "kind": "zip",
-          "executable": "fortitude.exe",
-          "checksums_url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v{version}/fortitude-aarch64-pc-windows-msvc.zip.sha256"
+          "executable": "fortitude_lint-{version}.data/scripts/fortitude.exe",
+          "pypi": {
+            "project": "fortitude-lint",
+            "filename": "fortitude_lint-{version}-py3-none-win_arm64.whl"
+          }
         }
       }
     },

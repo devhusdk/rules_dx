@@ -2384,26 +2384,62 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "fortitude-aarch64-unknown-linux-musl",
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
       "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "fortitude-aarch64-unknown-linux-musl/fortitude",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude",
       "size": 16865488
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 106
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274198
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 716
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "fortitude-aarch64-unknown-linux-musl/fortitude",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude",
    "executable_sha256": "01b7ec2b40173b301b133f1beb890ccc0f658c55c0be302a40b1f6e681c72270",
    "interpreter": null,
    "licenses": [
@@ -2416,11 +2452,11 @@
    "needed_shared_libraries": [],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "5f8082794b5ed2927b73f260992ed1e5eac5e24cd5c0d473e262a1ac0cac0339",
-   "size": 4675997,
+   "sha256": "f61d7c5278636bf010d21bcda04d4e189b81efae99a647e067c248fcbf7e27e5",
+   "size": 4919677,
    "tool": "fortitude",
    "upstream_version": "0.10.1",
-   "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v0.10.1/fortitude-aarch64-unknown-linux-musl.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/bc/c5/f3cbff834bf246a6eaaf8892135d0257473fca9d4e3fea8af13499041035/fortitude_lint-0.10.1-py3-none-musllinux_1_2_aarch64.whl"
   },
   "linux_x86_64": {
    "abi_floor": {
@@ -2429,26 +2465,62 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "fortitude-x86_64-unknown-linux-musl",
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
       "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "fortitude-x86_64-unknown-linux-musl/fortitude",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude",
       "size": 18734136
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 105
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274198
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 716
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "fortitude-x86_64-unknown-linux-musl/fortitude",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude",
    "executable_sha256": "144fa9bb65a40e35cf08e5ea13bfb8d04d0a2ebb7fcb5e127cbc452aed664790",
    "interpreter": null,
    "licenses": [
@@ -2461,11 +2533,11 @@
    "needed_shared_libraries": [],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "bf54fbf1daac0f08e0ae61339d70bd4a244e3ab0386d96184155048c858fb816",
-   "size": 5104929,
+   "sha256": "4db97041d44c146bf50927bb1c4375d24109370269bbf411724ef7b7c52b0dec",
+   "size": 5300875,
    "tool": "fortitude",
    "upstream_version": "0.10.1",
-   "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v0.10.1/fortitude-x86_64-unknown-linux-musl.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/80/b1/527658ebd840377919ad063b233f9efe24cc86a8d319f6197ac82ac8109e/fortitude_lint-0.10.1-py3-none-musllinux_1_2_x86_64.whl"
   },
   "macos_arm64": {
    "abi_floor": {
@@ -2474,26 +2546,62 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "fortitude-aarch64-apple-darwin",
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
       "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "fortitude-aarch64-apple-darwin/fortitude",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude",
       "size": 17159424
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 102
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274312
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 716
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "fortitude-aarch64-apple-darwin/fortitude",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude",
    "executable_sha256": "7551ec0d6ffa916da5039f70a6e9250ec171bf8c1d2e6fb7b6e21fbb43427808",
    "interpreter": null,
    "licenses": [
@@ -2506,11 +2614,11 @@
    "needed_shared_libraries": [],
    "os": "macos",
    "runtime_files": [],
-   "sha256": "ae1b3f2da7fac7acaa0a3b27c8bab3547034f42f1fccc751d5dfac8ef0b5f232",
-   "size": 4599756,
+   "sha256": "52256a2782942f82dfb85a33b03b02dd573ac046ea5301a42dc7997c968b8c19",
+   "size": 4829566,
    "tool": "fortitude",
    "upstream_version": "0.10.1",
-   "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v0.10.1/fortitude-aarch64-apple-darwin.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/e1/a7/f1c29f0f6bfb8889c54d1037926616d4ede731c5def3ebce57f0a49efdd9/fortitude_lint-0.10.1-py3-none-macosx_11_0_arm64.whl"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -2522,17 +2630,59 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "fortitude.exe",
+      "mode": "0o755",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude.exe",
       "size": 17671168
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274689
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 719
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "fortitude.exe",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude.exe",
    "executable_sha256": "4f5902727c270734c081889410a391a82024c86bf252167b950cf3a5589ead99",
    "interpreter": null,
    "licenses": [
@@ -2545,11 +2695,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "30ae9ba2b51061b361fb053e8a62a25ab938861222ef285992c114f124cfb59a",
-   "size": 4615649,
+   "sha256": "4d517678aec0965973e0c5df92f3a54f3a0216a7e2bb1efc38681b8995c829dc",
+   "size": 5039113,
    "tool": "fortitude",
    "upstream_version": "0.10.1",
-   "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v0.10.1/fortitude-aarch64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/95/bf/290dda560d5d8abf50f6af9f2a40df10aa6dfff21aae445c83da649e5323/fortitude_lint-0.10.1-py3-none-win_arm64.whl"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -2561,17 +2711,59 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "fortitude.exe",
+      "mode": "0o755",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude.exe",
       "size": 19280896
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274684
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 719
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "fortitude.exe",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude.exe",
    "executable_sha256": "feb9750722d1963c6ad29ac2cba85d74981a22ee246f7293d5f1276d60a6cd30",
    "interpreter": null,
    "licenses": [
@@ -2584,11 +2776,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "b7d1dcb5a02946f6e38a60b7f7b60dfd3a8f6b82441d6c5afeaa3fbdad56a0c9",
-   "size": 4936753,
+   "sha256": "da64bfc8f838ccb59aea38ccf714b56dbadcde94f01f0b8d859e57bc01c6e016",
+   "size": 5356431,
    "tool": "fortitude",
    "upstream_version": "0.10.1",
-   "url": "https://github.com/PlasmaFAIR/fortitude/releases/download/v0.10.1/fortitude-x86_64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/32/fb/13b5e4c3bea4367cf998238e7a49546d662e5ca725616b1f80acd63b9ad3/fortitude_lint-0.10.1-py3-none-win_amd64.whl"
   }
  },
  "gersemi": {
@@ -6370,26 +6562,68 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ruff-aarch64-unknown-linux-gnu",
-      "size": 0
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ruff-aarch64-unknown-linux-gnu/ruff",
+      "name": "ruff-0.17.4.data/scripts/ruff",
       "size": 22427288
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 20805
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 143
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 413456
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 713
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ruff-aarch64-unknown-linux-gnu/ruff",
+   "executable": "ruff-0.17.4.data/scripts/ruff",
    "executable_sha256": "d2f0e1d536b4b52cefdda7eea3af0af4f107d57badc12b20ead1968bb6b45542",
    "interpreter": "/lib/ld-linux-aarch64.so.1",
    "licenses": [
@@ -6408,11 +6642,11 @@
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "b939676db4532f748dc38c41361a29260f18b3e24a787d46d9278e449c25c2cf",
-   "size": 9620670,
+   "sha256": "8ea6e0017c785f7282092b11e46338e4ebed1b9e575ebf2e55a8a1eda968241a",
+   "size": 10136900,
    "tool": "ruff",
    "upstream_version": "0.17.4",
-   "url": "https://github.com/astral-sh/ruff/releases/download/0.17.4/ruff-aarch64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/58/de/a392dc38b215798ae72e639d228b7f6c02d826a95d1c0ad7c4c0ee49ef5b/ruff-0.17.4-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
   },
   "linux_x86_64": {
    "abi_floor": {
@@ -6421,26 +6655,68 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ruff-x86_64-unknown-linux-gnu",
-      "size": 0
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ruff-x86_64-unknown-linux-gnu/ruff",
+      "name": "ruff-0.17.4.data/scripts/ruff",
       "size": 24549376
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 20805
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 141
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 414628
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 713
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "ruff-x86_64-unknown-linux-gnu/ruff",
+   "executable": "ruff-0.17.4.data/scripts/ruff",
    "executable_sha256": "4ef33997b4bb7c5f141527e90b2da0abe918108362ca1b9825c4d13adce0e347",
    "interpreter": "/lib64/ld-linux-x86-64.so.2",
    "licenses": [
@@ -6460,11 +6736,11 @@
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "3ab2b34aeacdbc1ea5c529cdbda3e05792633d587228123fd09f3b5a0facb27a",
-   "size": 10177351,
+   "sha256": "2cd025509b2e15721b426fc70fd946d71f43b3db3b08e946dfec2d696d911690",
+   "size": 10572829,
    "tool": "ruff",
    "upstream_version": "0.17.4",
-   "url": "https://github.com/astral-sh/ruff/releases/download/0.17.4/ruff-x86_64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/af/1b/62874f14c7873f27c7887d2b1ea41de990e14ba9518801ffe8eacb5d51a6/ruff-0.17.4-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
   },
   "macos_arm64": {
    "abi_floor": {
@@ -6473,26 +6749,68 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ruff-aarch64-apple-darwin",
-      "size": 0
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ruff-aarch64-apple-darwin/ruff",
+      "name": "ruff-0.17.4.data/scripts/ruff",
       "size": 22197616
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 20805
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 102
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 411327
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 713
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ruff-aarch64-apple-darwin/ruff",
+   "executable": "ruff-0.17.4.data/scripts/ruff",
    "executable_sha256": "80f10a353f138c90ceb4886f11b26e6e7eae9a7add9d38c6ad771dcaaab7ca4b",
    "interpreter": null,
    "licenses": [
@@ -6505,11 +6823,11 @@
    "needed_shared_libraries": [],
    "os": "macos",
    "runtime_files": [],
-   "sha256": "6ef8b3a7fd5294f5e8384ceb29784a6f5657da0853824312b1d2cef53aef17af",
-   "size": 9350605,
+   "sha256": "7ed2f416349944f908f9574215994602242b0836844eba48eec61473033afca0",
+   "size": 9432227,
    "tool": "ruff",
    "upstream_version": "0.17.4",
-   "url": "https://github.com/astral-sh/ruff/releases/download/0.17.4/ruff-aarch64-apple-darwin.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/28/32/89a94a8eb11fd505a381ae6f04e190d038d9958695209dc1786ce5cfcda3/ruff-0.17.4-py3-none-macosx_11_0_arm64.whl"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -6521,17 +6839,65 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "ruff.exe",
+      "mode": "0o755",
+      "name": "ruff-0.17.4.data/scripts/ruff.exe",
       "size": 24163120
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 21255
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 413926
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 716
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ruff.exe",
+   "executable": "ruff-0.17.4.data/scripts/ruff.exe",
    "executable_sha256": "06f6e0029087b0e02c6fcf6aff788e4b089d4aff958c49a7672d388095bbd8c7",
    "interpreter": null,
    "licenses": [
@@ -6544,11 +6910,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "44f5ca139d81e85fdc92c03ce759c30af834f6afaea22be449683b9e638e6b86",
-   "size": 9831205,
+   "sha256": "181ae38a9a8fb94925bf7d0794327b48d7fd7f4b50cfd84c0e999cc09ef8d131",
+   "size": 9889396,
    "tool": "ruff",
    "upstream_version": "0.17.4",
-   "url": "https://github.com/astral-sh/ruff/releases/download/0.17.4/ruff-aarch64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/68/9e/f1dbffcfb8ff25dadbc21f87a8b73c3848abe4abada9d4b08ccef8bec40c/ruff-0.17.4-py3-none-win_arm64.whl"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -6560,17 +6926,65 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "ruff.exe",
+      "mode": "0o755",
+      "name": "ruff-0.17.4.data/scripts/ruff.exe",
       "size": 26974000
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 21255
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 415088
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 716
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "ruff.exe",
+   "executable": "ruff-0.17.4.data/scripts/ruff.exe",
    "executable_sha256": "0e71094b51a4241cb725e76e6375c55c8433dd06ec380ab987c970edd1618565",
    "interpreter": null,
    "licenses": [
@@ -6583,11 +6997,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "d37f57c7a0cfb8ed5a39adc96f7a0a63767b3c5abe4629c4c84e33c06da46885",
-   "size": 10234551,
+   "sha256": "67c5a894fc054cf41f75f7afa24815de5a74329d97634126c2a1015740ff4e8c",
+   "size": 10292922,
    "tool": "ruff",
    "upstream_version": "0.17.4",
-   "url": "https://github.com/astral-sh/ruff/releases/download/0.17.4/ruff-x86_64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/bd/15/42af8a72d8946e3c9efd2bbf6641e462b6832783b0d043d63ef5b280ba7f/ruff-0.17.4-py3-none-win_amd64.whl"
   }
  },
  "scalafmt": {
@@ -8441,26 +8855,74 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ty-aarch64-unknown-linux-gnu",
-      "size": 0
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ty-aarch64-unknown-linux-gnu/ty",
+      "name": "ty-0.0.100.data/scripts/ty",
       "size": 28992040
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7379
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 143
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 379843
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 757
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ty-aarch64-unknown-linux-gnu/ty",
+   "executable": "ty-0.0.100.data/scripts/ty",
    "executable_sha256": "bf213365fb082af8b8e980ed02a00fe63134a95cc3228f0175f10ecfb68d4a5a",
    "interpreter": "/lib/ld-linux-aarch64.so.1",
    "licenses": [
@@ -8479,11 +8941,11 @@
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "c3e5c5ff6422d90a5f08481c9ccb7c2063676fcf9dc7fec96061881308bb2f89",
-   "size": 13717029,
+   "sha256": "1e85f94c680722635e07e24949faf2c52b62139e721ba724981801ac47ab6e67",
+   "size": 14317038,
    "tool": "ty",
    "upstream_version": "0.0.100",
-   "url": "https://github.com/astral-sh/ty/releases/download/0.0.100/ty-aarch64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/4b/45/ad4c8b88eacdb0e09590dbb90ca15b3eeebdaf91bfbfae265a00cad6608c/ty-0.0.100-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
   },
   "linux_x86_64": {
    "abi_floor": {
@@ -8492,26 +8954,74 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ty-x86_64-unknown-linux-gnu",
-      "size": 0
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ty-x86_64-unknown-linux-gnu/ty",
+      "name": "ty-0.0.100.data/scripts/ty",
       "size": 38147760
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7379
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 141
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 381015
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 757
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "ty-x86_64-unknown-linux-gnu/ty",
+   "executable": "ty-0.0.100.data/scripts/ty",
    "executable_sha256": "fcf4194f6e269e52f73129031d48ae3e4b2ad0fc5eff1feb4e6215835855579d",
    "interpreter": "/lib64/ld-linux-x86-64.so.2",
    "licenses": [
@@ -8531,11 +9041,11 @@
    ],
    "os": "linux",
    "runtime_files": [],
-   "sha256": "27267f4a8b89f235ab8e59e005d12475c231d662d7adf1b14f687e47b628b04f",
-   "size": 16696929,
+   "sha256": "e23076fd67dc5c740a5cd292f3bbc10b82127dd01df3cb559e12b3144ceef72d",
+   "size": 16749475,
    "tool": "ty",
    "upstream_version": "0.0.100",
-   "url": "https://github.com/astral-sh/ty/releases/download/0.0.100/ty-x86_64-unknown-linux-gnu.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/b8/56/02b46b2a5f78f6edbd29afde54fce4461dd6462f901974deac0c9c1a987b/ty-0.0.100-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
   },
   "macos_arm64": {
    "abi_floor": {
@@ -8544,26 +9054,74 @@
     "libstdcxx": null
    },
    "archive": {
-    "format": "tar.gz",
+    "format": "zip",
     "members": [
      {
       "is_executable": false,
-      "mode": "0o755",
-      "name": "ty-aarch64-apple-darwin",
-      "size": 0
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
      },
      {
       "is_executable": true,
       "mode": "0o755",
-      "name": "ty-aarch64-apple-darwin/ty",
+      "name": "ty-0.0.100.data/scripts/ty",
       "size": 27754928
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7379
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 102
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 378563
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 757
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ty-aarch64-apple-darwin/ty",
+   "executable": "ty-0.0.100.data/scripts/ty",
    "executable_sha256": "43c2a856896a4072cefe711555ed27e3b314d68efb0fe108e6eb513f007be725",
    "interpreter": null,
    "licenses": [
@@ -8576,11 +9134,11 @@
    "needed_shared_libraries": [],
    "os": "macos",
    "runtime_files": [],
-   "sha256": "22f993f68444218eca1633caaacc3c2615aa5f43122386ae811807aa7695c70a",
-   "size": 13360358,
+   "sha256": "c45a02b8d11675f009124ee082b070204e5c57721acb3b44b0567721db3710d5",
+   "size": 13437855,
    "tool": "ty",
    "upstream_version": "0.0.100",
-   "url": "https://github.com/astral-sh/ty/releases/download/0.0.100/ty-aarch64-apple-darwin.tar.gz"
+   "url": "https://files.pythonhosted.org/packages/57/3f/7a6790546398fdf4d2dcd2c496a9f229c018f9a72f8e95120432ee85609c/ty-0.0.100-py3-none-macosx_11_0_arm64.whl"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -8592,17 +9150,71 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "ty.exe",
+      "mode": "0o755",
+      "name": "ty-0.0.100.data/scripts/ty.exe",
       "size": 32229680
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7502
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 380436
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 760
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "arm64",
    "delivery_class": "standalone",
-   "executable": "ty.exe",
+   "executable": "ty-0.0.100.data/scripts/ty.exe",
    "executable_sha256": "fd364d8e03bf4e920316f72e086b7414ff6d1ac6fed938bca14eb3266a26ec07",
    "interpreter": null,
    "licenses": [
@@ -8615,11 +9227,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "7eb6eb8eb947f7a97e9bbd2066184f8b59bbd5908537637344f00fe02ad8bf30",
-   "size": 13860068,
+   "sha256": "e5ef15fae8544582d03c78b5287abd18eac78e5f21dff80b5febb2e038e97205",
+   "size": 13909648,
    "tool": "ty",
    "upstream_version": "0.0.100",
-   "url": "https://github.com/astral-sh/ty/releases/download/0.0.100/ty-aarch64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/5f/d5/5c46cefc47f3c18c09caf5a370eb9a70945d9f86fd79ac6e0a5e40180fe4/ty-0.0.100-py3-none-win_arm64.whl"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -8631,17 +9243,71 @@
     "format": "zip",
     "members": [
      {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
+     },
+     {
       "is_executable": true,
-      "mode": "0o0",
-      "name": "ty.exe",
+      "mode": "0o755",
+      "name": "ty-0.0.100.data/scripts/ty.exe",
       "size": 34061104
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7502
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 94
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 381598
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 760
      }
     ]
    },
-   "checksum_source": "upstream published checksums file",
+   "checksum_source": "PyPI JSON API sha256 digest",
    "cpu": "x86_64",
    "delivery_class": "standalone",
-   "executable": "ty.exe",
+   "executable": "ty-0.0.100.data/scripts/ty.exe",
    "executable_sha256": "ae28a9f62cbe03798b04c3a4790b4a1f24543811d492c20cc5580952c75f6367",
    "interpreter": null,
    "licenses": [
@@ -8654,11 +9320,11 @@
    "needed_shared_libraries": [],
    "os": "windows",
    "runtime_files": [],
-   "sha256": "bc3ba4794b31664182e4d5ea7c56619bcc9e58091eafc11f527b0f78f4fe4546",
-   "size": 14390323,
+   "sha256": "01c230d3046f0d5e8ab6e1def4131aab21659a1d290cc88b39b4fde04bfad0c0",
+   "size": 14440120,
    "tool": "ty",
    "upstream_version": "0.0.100",
-   "url": "https://github.com/astral-sh/ty/releases/download/0.0.100/ty-x86_64-pc-windows-msvc.zip"
+   "url": "https://files.pythonhosted.org/packages/3b/35/2becc700b2384a2d0b373626ed59c6706d2089888a14721199dba1aa3094/ty-0.0.100-py3-none-win_amd64.whl"
   }
  },
  "typos": {

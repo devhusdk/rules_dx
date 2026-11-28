@@ -339,6 +339,62 @@ fn loaded_calls_follows_aliases_and_nested_calls() {
 }
 
 #[test]
+fn globals_needs_follow_reads_and_reexports() {
+    let source = r#"load(":prebuilt.bzl", _prebuilt = "dx_prebuilt")
+load(":repo.bzl", "hub_repo")
+load(":tools.bzl", "TOOLS")
+load(":license.bzl", "LICENSE_IDS")
+
+_BUILD = "exports_files()"
+
+def _pins_impl(mctx):
+    for tool in mctx.modules:
+        hub_repo(name = tool, build = _BUILD)
+
+dx_pins = module_extension(implementation = _pins_impl)
+
+dx_licenses = module_extension(implementation = lambda mctx: LICENSE_IDS)
+
+dx_prebuilt = _prebuilt
+"#;
+    let globals = globals(source).expect("parses");
+    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
+    assert_eq!(needs("dx_pins"), [(":repo.bzl", "hub_repo")]);
+    assert_eq!(needs("dx_licenses"), [(":license.bzl", "LICENSE_IDS")]);
+    assert_eq!(needs("dx_prebuilt"), [(":prebuilt.bzl", "dx_prebuilt")]);
+    assert_eq!(needs("missing"), []);
+}
+
+#[test]
+fn globals_load_time_calls_reach_the_globals_they_can_mutate() {
+    let source = r#"load(":a.bzl", "A")
+load(":b.bzl", "B")
+load(":c.bzl", "C")
+
+_KINDS = []
+
+def _register(kind):
+    _KINDS.append(kind)
+
+_register(A)
+
+_TABLE = {}
+
+_TABLE["b"] = B
+
+_IGNORED = _register
+
+first, second = C, _TABLE
+
+kinds = _KINDS
+"#;
+    let globals = globals(source).expect("parses");
+    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
+    assert_eq!(needs("kinds"), [(":a.bzl", "A")]);
+    assert_eq!(needs("second"), [(":b.bzl", "B"), (":c.bzl", "C")]);
+}
+
+#[test]
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),

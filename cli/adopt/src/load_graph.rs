@@ -3,7 +3,7 @@ use dx_path::label::{Label, repo_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use dx_module_bazel::{Call, ModuleFile, Value, load_labels};
+use dx_module_bazel::{Call, ModuleFile, Value, globals, load_labels};
 
 fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxError> {
     match std::fs::read_to_string(workspace.join(rel)) {
@@ -82,6 +82,7 @@ pub struct ModuleInputs {
 struct ExtensionRoot {
     rel: String,
     package: String,
+    symbol: Option<String>,
     name: Option<String>,
     imports: BTreeSet<String>,
 }
@@ -387,10 +388,12 @@ fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
                 let known = imports.complete
                     && !imports.unknown.contains(binding)
                     && call.arg("isolate").is_none();
+                let symbol = binding_arg(call, 1, name_key);
                 roots.extensions.push(ExtensionRoot {
                     rel: target.0,
                     package: target.1,
-                    name: binding_arg(call, 1, name_key).filter(|_| known),
+                    name: symbol.clone().filter(|_| known),
+                    symbol,
                     imports: imports.by_binding.get(binding).cloned().unwrap_or_default(),
                 });
             }
@@ -693,6 +696,37 @@ impl LoadGraph<'_> {
         }
         seen
     }
+
+    /// The files whose content can change `symbol` of `rel`: `rel` itself and,
+    /// through the loads that `symbol` reads, the files that define them. A load
+    /// that `symbol` does not read cannot change its value.
+    fn symbol_closure(
+        &self,
+        rel: &str,
+        package: &str,
+        symbol: &str,
+    ) -> Result<BTreeSet<String>, DxError> {
+        let mut files = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![(rel.to_owned(), package.to_owned(), symbol.to_owned())];
+        while let Some((rel, package, symbol)) = pending.pop() {
+            if !seen.insert((rel.clone(), symbol.clone())) {
+                continue;
+            }
+            files.insert(rel.clone());
+            let Some(source) = read(self.workspace, &rel)? else {
+                continue;
+            };
+            let globals =
+                globals(&source).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+            for (module, symbol) in globals.needs(&symbol) {
+                if let Some((target, package)) = label_path(module, &package, &self.names) {
+                    pending.push((target, package, symbol.to_owned()));
+                }
+            }
+        }
+        Ok(files)
+    }
 }
 
 pub fn external_repos(
@@ -874,11 +908,14 @@ fn impact_graph<'a>(
             .cloned(),
     );
     let toolchain_inputs = graph.closure(&toolchain_roots);
-    let closures: Vec<BTreeSet<String>> = roots
+    let closures = roots
         .extensions
         .iter()
-        .map(|root| graph.closure(std::slice::from_ref(&root.rel)))
-        .collect();
+        .map(|root| match &root.symbol {
+            Some(symbol) => graph.symbol_closure(&root.rel, &root.package, symbol),
+            None => Ok(graph.closure(std::slice::from_ref(&root.rel))),
+        })
+        .collect::<Result<Vec<_>, DxError>>()?;
     let mut input_repos = BTreeSet::new();
     for rel in closures.iter().flatten().chain(&toolchain_inputs) {
         let Some(text) = read(workspace, rel)? else {
@@ -1667,29 +1704,30 @@ override_repo(other, tool = \"overridden\")\n";
     }
 
     #[test]
-    fn extension_files_follow_helper_loads() {
+    fn extension_files_follow_the_loads_their_symbol_reads() {
         let scratch = dx_test_scratch::scratch("dx-ext-helper-").unwrap();
         let root = scratch.path();
         write(
             root,
             "MODULE.bazel",
-            "module(name = \"demo\", repo_name = \"own\")\nx = use_extension(\"//tools:ext.bzl\", \"x\")\n",
+            "module(name = \"demo\", repo_name = \"own\")\nx = use_extension(\"//tools:ext.bzl\", \"x\")\ny = use_extension(\"//tools:ext.bzl\", \"y\")\n",
         ).unwrap();
         write(
             root,
             "tools/ext.bzl",
-            "load(\":helper.bzl\", \"h\")\nload(\"@demo//lib:shared.bzl\", \"s\")\nload(\"@own//lib:own.bzl\", \"o\")\nload(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n",
+            "load(\":helper.bzl\", \"h\")\nload(\"@demo//lib:shared.bzl\", \"s\")\nload(\"@own//lib:own.bzl\", \"o\")\nload(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\nload(\"//lib:only_y.bzl\", \"Y\")\n\ndef _x_impl(ctx):\n    http_archive(name = h + s)\n\nx = module_extension(implementation = _x_impl, doc = o)\n\ny = module_extension(implementation = lambda ctx: Y)\n",
         ).unwrap();
         write(
             root,
             "tools/helper.bzl",
-            "load(\"//lib:deep.bzl\", \"d\")\n",
+            "load(\"//lib:deep.bzl\", \"d\")\nload(\"//lib:unused.bzl\", \"u\")\n\nh = d\n",
         )
         .unwrap();
         write(root, "lib/shared.bzl", "S = 1\n").unwrap();
         write(root, "lib/own.bzl", "O = 1\n").unwrap();
         write(root, "lib/deep.bzl", "D = 1\n").unwrap();
         write(root, "lib/unused.bzl", "U = 1\n").unwrap();
+        write(root, "lib/only_y.bzl", "Y = 1\n").unwrap();
         write(
             root,
             "app/BUILD.bazel",
@@ -1701,18 +1739,22 @@ override_repo(other, tool = \"overridden\")\n";
                 root,
                 &[
                     "lib/deep.bzl",
+                    "lib/only_y.bzl",
                     "lib/own.bzl",
                     "lib/shared.bzl",
                     "lib/unused.bzl",
+                    "tools/ext.bzl",
                     "tools/helper.bzl"
                 ],
                 &[]
             ),
             [
                 extension("lib/deep.bzl", &["x"], &[]),
+                extension("lib/only_y.bzl", &["y"], &[]),
                 extension("lib/own.bzl", &["x"], &[]),
                 extension("lib/shared.bzl", &["x"], &["//app:all"]),
                 packages("lib/unused.bzl", &[]),
+                extension("tools/ext.bzl", &["x", "y"], &[]),
                 extension("tools/helper.bzl", &["x"], &[]),
             ]
         );

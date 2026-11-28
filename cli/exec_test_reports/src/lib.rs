@@ -561,7 +561,7 @@ fn coverage_gates(
     let coverage = verb == WorkflowVerb::Coverage;
     let threshold_ok = if coverage {
         coverage_threshold(
-            invocation.min_coverage,
+            invocation.coverage_minimums.min,
             account,
             sources,
             invocation.output,
@@ -574,14 +574,14 @@ fn coverage_gates(
     if coverage && let Some(account) = account {
         coverage_summary(
             account,
-            invocation.min_coverage.is_none(),
+            invocation.coverage_minimums.min.is_none(),
             invocation.output,
             err,
         );
     }
     let sources_ok = match account {
         Some(account) => {
-            let enforce = invocation.min_coverage.is_some();
+            let enforce = invocation.coverage_minimums.min.is_some();
             coverage_sources(sources, account, invocation.output, enforce, out, err)? || !enforce
         }
         None => true,
@@ -590,14 +590,14 @@ fn coverage_gates(
         coverage_event(
             sources,
             account,
-            invocation.min_coverage,
+            invocation.coverage_minimums.min,
             invocation.output,
             out,
         )?;
     }
     let changed_ok = if coverage {
         let gate = crate::changed_coverage::ChangedGate {
-            minimum: invocation.min_changed_line_coverage,
+            minimum: invocation.coverage_minimums.min_changed_lines,
             since: invocation.since.as_deref(),
             base: invocation.base.as_deref(),
             account,

@@ -761,7 +761,6 @@ mod tests {
         }
         for flag in [
             "--fail-on",
-            "--min-coverage",
             "--bazel",
             "--configured",
             "--to",

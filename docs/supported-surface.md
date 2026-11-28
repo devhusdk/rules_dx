@@ -282,8 +282,6 @@ Exit codes: `0`, `1`, `2`.
 | `--color` |  | `auto`, `always`, `never` |  |
 | `--fail-on` |  | `info`, `warning`, `error` |  |
 | `--here` |  |  |  |
-| `--min-changed-line-coverage` |  |  |  |
-| `--min-coverage` |  |  |  |
 | `--no-retry` |  |  |  |
 | `--output` | `-o` | `text`, `json` |  |
 | `--quiet` | `-q` |  |  |
@@ -7737,4 +7735,4 @@ Run these with `bazel run <target>`.
 | Schema | Version |
 | --- | --- |
 | `events.schema.json` | `4.2` |
-| `dx.schema.json` | `1.2` |
+| `dx.schema.json` | `1.3` |

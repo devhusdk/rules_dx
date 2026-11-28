@@ -915,6 +915,14 @@ pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
+/// Writes the `dx.toml [coverage]` table a coverage gate reads, such as `min = 80`.
+pub(crate) fn coverage_minimums(harness: &Harness, table: &str) {
+    harness.write_source(
+        "dx.toml",
+        &format!("schema_version = 1\n[coverage]\n{table}\n"),
+    );
+}
+
 pub(crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
     let harness = Harness::new(name);
     let uri = write_bep_artifact(&harness, "coverage.dat", tracefile);

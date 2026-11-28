@@ -40,11 +40,6 @@ fn strict_missing_values_fail_with_bare_flag() {
         })
     );
     assert_usage(
-        ["coverage", "--min-coverage"],
-        parse(&strings(&["coverage", "--min-coverage"])).unwrap_err(),
-        &["--min-coverage"],
-    );
-    assert_usage(
         ["docs", "--port"],
         parse(&strings(&["docs", "--port"])).unwrap_err(),
         &["--port"],
@@ -102,16 +97,6 @@ fn strict_bad_values_fail_with_contract_shapes() {
     for bad in ["sarif", "=out.sarif", "sarif="] {
         let words = ["lint", &format!("--report={bad}")];
         assert_usage(words, parse(&strings(&words)).unwrap_err(), &["report"]);
-    }
-    for words in [
-        vec!["coverage", "--min-coverage=eighty"],
-        vec!["coverage", "--min-coverage=101"],
-    ] {
-        assert_usage(
-            &words,
-            parse(&strings(&words)).unwrap_err(),
-            &["min-coverage"],
-        );
     }
     assert_eq!(
         parse(&strings(&["lint", "--color=bright"])),
@@ -187,9 +172,6 @@ fn strict_typed_values_map_to_dx_errors_in_either_flag_order() {
         assert_usage(&words, parse(&strings(&words)).unwrap_err(), &["--debug"]);
     }
     for (words, needle) in [
-        (vec!["coverage", "--min-coverage=eighty"], "min-coverage"),
-        (vec!["coverage", "--min-coverage=101"], "min-coverage"),
-        (vec!["coverage", "--min-coverage=-1"], "min-coverage"),
         (vec!["lint", "--report=sarif"], "report"),
         (vec!["lint", "--report=sarif="], "report"),
         (vec!["docs", "--serve", "--port=0"], "port"),
@@ -337,7 +319,6 @@ fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
         vec!["build", "--port=8080"],
         vec!["build", "--host=example.test"],
         vec!["build", "--open"],
-        vec!["lint", "--min-coverage=80"],
     ] {
         assert!(
             matches!(

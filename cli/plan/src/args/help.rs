@@ -251,10 +251,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     (Command::Test, &["test --affected", "test //pkg/..."]),
     (
         Command::Coverage,
-        &[
-            "coverage //pkg/...",
-            "coverage --min-coverage 80 --report lcov=lcov.info",
-        ],
+        &["coverage //pkg/...", "coverage --report lcov=lcov.info"],
     ),
     (
         Command::Bench,
@@ -524,7 +521,7 @@ mod tests {
             other => panic!("coverage --help: want Help, got {other:?}"),
         };
         assert!(
-            coverage.contains("--min-coverage"),
+            !coverage.contains("--min-coverage") && coverage.contains("dx.toml [coverage]"),
             "coverage flags:\n{coverage}"
         );
         let build = match parse(&strings(&["build", "--help"])) {

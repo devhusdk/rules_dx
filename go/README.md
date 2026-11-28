@@ -44,6 +44,20 @@ To change the tools, set `[families.go]` in `dx.toml`.
 
 ## Toolchain
 
+### Go SDK
+
+rules_dx registers no Go SDK. To pick the Go version, download one in your
+`MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_go", version = "<version>")
+
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+go_sdk.download(version = "1.27.4")
+```
+
+Without it, Bazel uses the SDK that `rules_go` registers.
+
 ### cgo
 
 cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with

@@ -365,8 +365,8 @@ actionlint_go_deps.module(
 )
 use_repo(actionlint_go_deps, "com_github_rhysd_actionlint")
 
-go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
-go_sdk.download(
+go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
+go_sdk_dev.download(
     sdks = {
         "darwin_amd64": [
             "go1.27.4.darwin-amd64.tar.gz",
@@ -395,8 +395,6 @@ go_sdk.download(
     },
     version = "1.27.4",
 )
-
-go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
 use_repo(go_sdk_dev, "go_toolchains")
 
 # floor: equals tested

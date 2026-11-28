@@ -77,9 +77,9 @@ rules_dx++swift+dx_swift_toolchains
 rules_flutter+
 rules_flutter++flutter+flutter_toolchains
 rules_go+
+rules_go++go_sdk+go_default_sdk
 rules_go++go_sdk+go_toolchains
 rules_go++go_sdk+io_bazel_rules_nogo
-rules_go++go_sdk+rules_dx__download_0_linux_amd64
 rules_java+
 rules_java++compatibility_proxy+compatibility_proxy
 rules_java++toolchains+local_jdk

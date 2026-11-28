@@ -102,10 +102,10 @@ Every check runs on every call. A skipped required job fails `dx-ci`. To turn a 
 
 ### Scope
 
-On pull requests, `check`, `test`, `build` and `coverage` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
+On pull requests, `check`, `build` and `coverage` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
 
 - `coverage` uses `//...` when `min_coverage` or `min_changed_line_coverage` is set.
-- With `--affected`, `check` also runs the affected tests in its `test` phase. The `test` check then gets their results from the cache.
+- With `--affected`, `check` runs the affected tests in its `test` phase, so the `test` check is skipped and the run uploads no `dx-reports-test-<platform>`. `build` still runs: `check` builds only what its phases and the tests need, not every affected target.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
 - When the checkout is not a merge commit, scoped checks warn and run `//...`.
 - When nothing is affected, the check passes and uploads no reports.
@@ -198,7 +198,7 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `platforms` | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `windows_x86_64`, `windows_arm64`. `[]` fails validation. |
 | `min_coverage` | Whole number 0 to 100. Fails below it. Empty sets no threshold. |
 | `min_changed_line_coverage` | Whole number 0 to 100. Pull requests only. Fails when fewer of the added executable lines are covered. Empty skips it. |
-| `affected_on_pr` | Default `true`. Use `--affected` on pull requests. |
+| `affected_on_pr` | Default `true`. Use `--affected` on pull requests, where `check` also runs the affected tests in place of the `test` check. |
 | `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
 | `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
 | `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.dx/local/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |

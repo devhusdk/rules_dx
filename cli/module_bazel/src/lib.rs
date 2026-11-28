@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+pub mod flow;
 pub mod identity;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1705,7 +1706,9 @@ impl Globals {
 /// plain names reads its right-hand side. Any other top-level statement is
 /// treated as defining every name it mentions. A statement that calls a function
 /// at load time can mutate any global it reaches, so every such global also
-/// reads that statement's names.
+/// reads that statement's names. Builtins that only build new values, such as
+/// `module_extension` or `attr.string`, mutate nothing unless the file binds
+/// their name itself.
 pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     let ast = parse_starlark(source)?;
     let mut globals = Globals::default();
@@ -1721,14 +1724,14 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
         StmtP::Statements(statements) => statements.iter().collect(),
         _ => vec![ast.statement()],
     };
-    let mut mutations = Vec::new();
+    let mut calling = Vec::new();
     for statement in statements {
         let mut reads = BTreeSet::new();
-        let mut calls = false;
+        let mut calls = Calls::default();
         let defines = match &statement.node {
             StmtP::Load(_) => continue,
             StmtP::Def(def) => {
-                statement_names(statement, &mut reads, &mut false);
+                statement_names(statement, &mut reads, &mut Calls::default());
                 for param in &def.params {
                     param.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
                 }
@@ -1752,11 +1755,21 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
                 .or_default()
                 .extend(reads.iter().cloned());
         }
-        if calls {
+        if calls.other || !calls.builtins.is_empty() {
             reads.extend(defines);
-            mutations.push(reads);
+            calling.push((reads, calls));
         }
     }
+    let mutations: Vec<BTreeSet<String>> = calling
+        .into_iter()
+        .filter(|(_, calls)| {
+            calls.other
+                || calls.builtins.iter().any(|name| {
+                    globals.loads.contains_key(name) || globals.reads.contains_key(name)
+                })
+        })
+        .map(|(reads, _)| reads)
+        .collect();
     loop {
         let mut grew = false;
         for names in &mutations {
@@ -1781,7 +1794,7 @@ fn plain_target(target: &AstAssignTarget) -> bool {
     }
 }
 
-fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut bool) {
+fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &target.node {
         AssignTargetP::Identifier(ident) => {
             names.insert(ident.node.ident.clone());
@@ -1797,7 +1810,7 @@ fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &
     }
 }
 
-fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut bool) {
+fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &statement.node {
         StmtP::Assign(assign) => target_names(&assign.lhs, names, calls),
         StmtP::AssignModify(target, _, _) => target_names(target, names, calls),
@@ -1821,12 +1834,60 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
     });
 }
 
-fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut bool) {
+/// Builtins that build a new value and never change their arguments.
+const PURE_BUILTINS: &[&str] = &[
+    "Label",
+    "aspect",
+    "depset",
+    "module_extension",
+    "provider",
+    "repository_rule",
+    "rule",
+    "select",
+    "struct",
+    "tag_class",
+];
+
+/// Builtin modules whose functions build a new value.
+const PURE_MODULES: &[&str] = &["attr"];
+
+/// The calls of a top-level statement: whether one can change its arguments,
+/// and the pure builtins it calls, which can only when the file rebinds them.
+#[derive(Default)]
+struct Calls {
+    other: bool,
+    builtins: BTreeSet<String>,
+}
+
+fn pure_builtin(callee: &AstExpr) -> Option<&str> {
+    let (name, known) = match &callee.node {
+        ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
+        ExprP::Dot(base, _) => match &base.node {
+            ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_MODULES),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    known.contains(&name).then_some(name)
+}
+
+/// Whether `callee` is a method of a string literal, which changes nothing.
+fn string_method(callee: &AstExpr) -> bool {
+    matches!(&callee.node, ExprP::Dot(base, _) if matches!(base.node, ExprP::Literal(AstLiteral::String(_))))
+}
+
+fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &expr.node {
         ExprP::Identifier(ident) => {
             names.insert(ident.node.ident.clone());
         }
-        ExprP::Call(..) => *calls = true,
+        ExprP::Call(callee, _) if string_method(callee) => {}
+        ExprP::Call(callee, _) => match pure_builtin(callee) {
+            Some(name) => {
+                calls.builtins.insert(name.to_owned());
+            }
+            None => calls.other = true,
+        },
         _ => {}
     }
     expr.visit_expr(|child| expr_names(child, names, calls));

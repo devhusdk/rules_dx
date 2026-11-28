@@ -5,6 +5,8 @@ use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, globals, load_labels};
 
+mod creators;
+
 fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxError> {
     match std::fs::read_to_string(workspace.join(rel)) {
         Ok(text) => Ok(Some(text)),
@@ -85,6 +87,8 @@ struct ExtensionRoot {
     symbol: Option<String>,
     name: Option<String>,
     imports: BTreeSet<String>,
+    aliased: bool,
+    tags: Vec<Call>,
 }
 
 struct ModuleRoots {
@@ -210,6 +214,7 @@ fn scan_inputs(file: &ModuleFile, package: &str, names: &[String], inputs: &mut 
 #[derive(Default)]
 struct Imports {
     by_binding: BTreeMap<String, BTreeSet<String>>,
+    aliased: BTreeSet<String>,
     unknown: BTreeSet<String>,
     complete: bool,
     passes_computed: bool,
@@ -281,6 +286,9 @@ fn imports_of(file: &ModuleFile, referenced: &mut BTreeSet<String>) -> Imports {
                 imports.complete = false;
                 continue;
             };
+            if !call.named.is_empty() {
+                imports.aliased.insert(binding.clone());
+            }
             (binding.as_str(), literal_names(call))
         } else if rules.contains(call.name.as_str()) {
             (
@@ -389,12 +397,20 @@ fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
                     && !imports.unknown.contains(binding)
                     && call.arg("isolate").is_none();
                 let symbol = binding_arg(call, 1, name_key);
+                let prefix = format!("{binding}.");
                 roots.extensions.push(ExtensionRoot {
                     rel: target.0,
                     package: target.1,
                     name: symbol.clone().filter(|_| known),
                     symbol,
                     imports: imports.by_binding.get(binding).cloned().unwrap_or_default(),
+                    aliased: imports.aliased.contains(binding),
+                    tags: file
+                        .calls()
+                        .iter()
+                        .filter(|call| call.name.starts_with(&prefix))
+                        .cloned()
+                        .collect(),
                 });
             }
         }
@@ -799,6 +815,8 @@ struct ExtensionClosure {
     aspect: bool,
     imports: BTreeSet<String>,
     inputs: BTreeSet<String>,
+    /// The inputs that feed a repository the whole build uses.
+    global: BTreeSet<String>,
 }
 
 fn extension_repo(name: &str, imports: &BTreeSet<String>, repo: &str) -> bool {
@@ -908,14 +926,8 @@ fn impact_graph<'a>(
             .cloned(),
     );
     let toolchain_inputs = graph.closure(&toolchain_roots);
-    let closures = roots
-        .extensions
-        .iter()
-        .map(|root| match &root.symbol {
-            Some(symbol) => graph.symbol_closure(&root.rel, &root.package, symbol),
-            None => Ok(graph.closure(std::slice::from_ref(&root.rel))),
-        })
-        .collect::<Result<Vec<_>, DxError>>()?;
+    let slices = extension_slices(&graph, &roots.extensions)?;
+    let closures: Vec<BTreeSet<String>> = slices.iter().map(|slice| slice.inputs.clone()).collect();
     let mut input_repos = BTreeSet::new();
     for rel in closures.iter().flatten().chain(&toolchain_inputs) {
         let Some(text) = read(workspace, rel)? else {
@@ -939,27 +951,36 @@ fn impact_graph<'a>(
     let extensions = roots
         .extensions
         .into_iter()
-        .zip(closures)
-        .map(|(root, inputs)| {
+        .zip(slices)
+        .map(|(root, slice)| {
             let makes = |repos: &BTreeSet<String>, name: &str| {
                 repos
                     .iter()
                     .any(|repo| extension_repo(name, &root.imports, repo))
             };
-            ExtensionClosure {
+            let global = match &root.name {
+                Some(name) if makes(&global_repos, name) => global_inputs(
+                    &graph,
+                    &root,
+                    name,
+                    &global_repos,
+                    slice.creators.as_deref(),
+                )?
+                .unwrap_or_else(|| slice.inputs.clone()),
+                _ => BTreeSet::new(),
+            };
+            Ok(ExtensionClosure {
                 aspect: root
                     .name
                     .as_ref()
                     .is_some_and(|name| makes(&aspect_used_repos, name)),
-                name: root
-                    .name
-                    .clone()
-                    .filter(|name| module_repos.is_some() && !makes(&global_repos, name)),
+                name: root.name.clone().filter(|_| module_repos.is_some()),
                 imports: root.imports,
-                inputs,
-            }
+                inputs: slice.inputs,
+                global,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, DxError>>()?;
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (rel, targets) in &graph.loads {
         for target in targets {
@@ -983,6 +1004,141 @@ fn impact_graph<'a>(
         loaders,
         packages,
     })
+}
+
+struct ExtensionSlice {
+    inputs: BTreeSet<String>,
+    creators: Option<Vec<creators::Creator>>,
+}
+
+/// The files each extension reads and, when its implementation can be
+/// followed, which of its repository-creating calls each file feeds.
+fn extension_slices(
+    graph: &LoadGraph<'_>,
+    roots: &[ExtensionRoot],
+) -> Result<Vec<ExtensionSlice>, DxError> {
+    let mut tags: BTreeMap<(&str, &str), BTreeMap<String, Vec<&Call>>> = BTreeMap::new();
+    for root in roots {
+        let Some(symbol) = &root.symbol else {
+            continue;
+        };
+        let classes = tags
+            .entry((root.rel.as_str(), symbol.as_str()))
+            .or_default();
+        for call in &root.tags {
+            if let Some((_, class)) = call.name.split_once('.') {
+                classes.entry(class.to_owned()).or_default().push(call);
+            }
+        }
+    }
+    let empty = BTreeMap::new();
+    roots
+        .iter()
+        .map(|root| {
+            let Some(symbol) = &root.symbol else {
+                return Ok(ExtensionSlice {
+                    inputs: graph.closure(std::slice::from_ref(&root.rel)),
+                    creators: None,
+                });
+            };
+            let classes = tags
+                .get(&(root.rel.as_str(), symbol.as_str()))
+                .unwrap_or(&empty);
+            let creators = creators::Creators::new(graph, classes).extension(
+                &root.rel,
+                &root.package,
+                symbol,
+            )?;
+            let inputs = match &creators {
+                Some(creators) => creators
+                    .iter()
+                    .flat_map(|creator| creator.files.iter().cloned())
+                    .collect(),
+                None => graph.symbol_closure(&root.rel, &root.package, symbol)?,
+            };
+            Ok(ExtensionSlice { inputs, creators })
+        })
+        .collect()
+}
+
+/// The inputs of a global extension that feed its global repositories: those
+/// read by a call whose repositories are unknown, are global, or are named by
+/// the code of a global repository. None when the repositories it makes cannot
+/// be told apart.
+fn global_inputs(
+    graph: &LoadGraph<'_>,
+    root: &ExtensionRoot,
+    name: &str,
+    global_repos: &BTreeSet<String>,
+    creators: Option<&[creators::Creator]>,
+) -> Result<Option<BTreeSet<String>>, DxError> {
+    let Some(creators) = creators else {
+        return Ok(None);
+    };
+    if root.aliased {
+        return Ok(None);
+    }
+    let global_names: BTreeSet<&str> = global_repos
+        .iter()
+        .filter(|repo| extension_repo(name, &root.imports, repo))
+        .map(|repo| {
+            repo.rsplit_once('+')
+                .map_or(repo.as_str(), |(_, internal)| internal)
+        })
+        .collect();
+    let mut global: Vec<bool> = creators
+        .iter()
+        .map(|creator| {
+            creator.names.as_ref().is_none_or(|names| {
+                names
+                    .iter()
+                    .any(|name| global_names.contains(name.as_str()))
+            })
+        })
+        .collect();
+    let mut literals: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    loop {
+        let mut files = BTreeSet::new();
+        for (creator, _) in creators.iter().zip(&global).filter(|(_, global)| **global) {
+            files.extend(creator.files.iter().cloned());
+        }
+        let mut named = BTreeSet::new();
+        for rel in &files {
+            if !literals.contains_key(rel) {
+                let found = match read(graph.workspace, rel)? {
+                    Some(text) => dx_module_bazel::string_literals(&text)
+                        .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
+                        .into_iter()
+                        .collect(),
+                    None => BTreeSet::new(),
+                };
+                literals.insert(rel.clone(), found);
+            }
+            named.extend(literals.get(rel).into_iter().flatten().cloned());
+        }
+        let mut changed = false;
+        for (creator, global) in creators.iter().zip(global.iter_mut()) {
+            if *global {
+                continue;
+            }
+            let names = creator.names.iter().flatten();
+            if names.into_iter().any(|repo| names_repo(&named, repo)) {
+                *global = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(Some(files));
+        }
+    }
+}
+
+/// Whether one of the strings names `repo` as `@repo` or holds a label in it.
+fn names_repo(literals: &BTreeSet<String>, repo: &str) -> bool {
+    let label = format!("@{repo}//");
+    literals
+        .iter()
+        .any(|literal| literal.contains(&label) || literal.strip_prefix('@') == Some(repo))
 }
 
 fn named_repos(
@@ -1150,7 +1306,9 @@ impl ImpactGraph<'_> {
         self.extensions
             .iter()
             .filter(|extension| uses(&extension.inputs))
-            .map(|extension| extension.name.is_some().then_some(extension))
+            .map(|extension| {
+                (extension.name.is_some() && !uses(&extension.global)).then_some(extension)
+            })
             .collect()
     }
 
@@ -1756,6 +1914,76 @@ override_repo(other, tool = \"overridden\")\n";
                 packages("lib/unused.bzl", &[]),
                 extension("tools/ext.bzl", &["x", "y"], &[]),
                 extension("tools/helper.bzl", &["x"], &[]),
+            ]
+        );
+    }
+
+    #[test]
+    fn toolchain_extension_files_count_for_the_repos_they_feed() {
+        let scratch = dx_test_scratch::scratch("dx-ext-repos-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\ntc = use_extension(\"//tools:api.bzl\", \"tc\")\ntc.lock(name = \"gems\", lock = \"//:gems.json\")\nuse_repo(tc, \"tc_toolchains\", \"gems\", \"launcher\", \"other\")\nregister_toolchains(\"@tc_toolchains//:all\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "tools/tc.bzl",
+            "load(\"//lib:warn.bzl\", \"warn\")\nload(\"//lib:rules.bzl\", \"gem_repo\", \"hub\", \"plain\")\nload(\"//lib:names.bzl\", \"HUB\")\nload(\"//lib:tools.bzl\", \"TOOLS\")\nload(\"//lib:other.bzl\", \"OTHER\")\n\ndef _gems(mctx, tag):\n    gem_repo(name = tag.name, text = mctx.read(tag.lock))\n\ndef _impl(mctx):\n    warn(mctx.modules)\n    for mod in mctx.modules:\n        for tag in mod.tags.lock:\n            _gems(mctx, tag)\n    hub(name = HUB, build = \"alias(name = \\\"x\\\", actual = \\\"@other//:x\\\")\")\n    plain(name = \"launcher\", tools = TOOLS)\n    plain(name = \"other\", tools = OTHER)\n    return mctx.extension_metadata(reproducible = True)\n\ntc = module_extension(implementation = _impl, tag_classes = {\"lock\": tag_class(attrs = {})})\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "tools/api.bzl",
+            "load(\":tc.bzl\", _tc = \"tc\")\n\ntc = _tc\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "lib/warn.bzl",
+            "load(\"//lib:texts.bzl\", \"TEXT\")\n\ndef warn(modules):\n    for mod in modules:\n        print(TEXT.format(mod.name))\n",
+        )
+        .unwrap();
+        write(root, "lib/texts.bzl", "TEXT = \"{}\"\n").unwrap();
+        write(
+            root,
+            "lib/rules.bzl",
+            "load(\"//lib:gemfile.bzl\", \"GEMFILE\")\n\ndef _gem_impl(rctx):\n    rctx.file(GEMFILE, rctx.attr.text)\n\ndef _impl(rctx):\n    rctx.file(\"BUILD.bazel\", \"\")\n\ngem_repo = repository_rule(implementation = _gem_impl)\nhub = repository_rule(implementation = _impl)\nplain = repository_rule(implementation = _impl)\n",
+        )
+        .unwrap();
+        write(root, "lib/gemfile.bzl", "GEMFILE = \"Gemfile\"\n").unwrap();
+        write(root, "lib/names.bzl", "HUB = \"tc_toolchains\"\n").unwrap();
+        write(root, "lib/tools.bzl", "TOOLS = {}\n").unwrap();
+        write(root, "lib/other.bzl", "OTHER = {}\n").unwrap();
+        let input = "module extension input";
+        assert_eq!(
+            impact(
+                root,
+                &[
+                    "lib/gemfile.bzl",
+                    "lib/names.bzl",
+                    "lib/other.bzl",
+                    "lib/rules.bzl",
+                    "lib/texts.bzl",
+                    "lib/tools.bzl",
+                    "lib/warn.bzl",
+                    "tools/api.bzl",
+                    "tools/tc.bzl",
+                ],
+                &[]
+            ),
+            [
+                extension("lib/gemfile.bzl", &["tc"], &[]),
+                global("lib/names.bzl", input),
+                global("lib/other.bzl", input),
+                global("lib/rules.bzl", input),
+                packages("lib/texts.bzl", &[]),
+                extension("lib/tools.bzl", &["tc"], &[]),
+                packages("lib/warn.bzl", &[]),
+                global("tools/api.bzl", input),
+                global("tools/tc.bzl", input),
             ]
         );
     }

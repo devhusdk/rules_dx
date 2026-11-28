@@ -165,7 +165,7 @@ applied to rules_dx's own `dx_crates` and are not exported to consumers: `clang_
 
 ## gomod-parser (crate annotation)
 
-`MODULE.bazel` patches gomod-parser 0.5.3 so a require version followed
+`MODULE.bazel` patches gomod-parser 0.6.0 so a require version followed
 directly by `//` parses (baz-scm/gomod-parser#52) with `glued_comment.patch`. It is applied to
 rules_dx's own `dx_crates` and needs nothing from consumers. Remove it once a
 gomod-parser release after 0.6.0 carries the fix.

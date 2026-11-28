@@ -1,5 +1,5 @@
 {
-  "checksum": "44f548be58b97b57ed04ff5bcec25667c4239d24ad37c67dc0461b0197eef94e",
+  "checksum": "81cef61af83bfd6e94593c7d40aaaa028a53abe5d8d3e87d3a7ca6620d4ab48a",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -8999,7 +8999,7 @@
       "common_attrs": {
         "deps": [
           {
-            "id": "gomod-parser 0.5.3",
+            "id": "gomod-parser 0.6.0",
             "target": "gomod_parser"
           }
         ],
@@ -12795,7 +12795,7 @@
       ],
       "version": "0.0.0"
     },
-    "gomod-parser 0.5.3": {
+    "gomod-parser 0.6.0": {
       "common_attrs": {
         "deps": [
           {
@@ -12821,8 +12821,8 @@
           "patches": [
             "@@rules_dx+//patches/gomod-parser:glued_comment.patch"
           ],
-          "sha256": "a3ceaf76d012a676dced39fab3888a41dfcaeea3e07ae8926e37dc4f0874b985",
-          "url": "https://static.crates.io/crates/gomod-parser/0.5.3/download"
+          "sha256": "b77aececc3ff386ca8c5999ca0114b2c02da2846e4e3cfe87091fc593030814e",
+          "url": "https://static.crates.io/crates/gomod-parser/0.6.0/download"
         }
       },
       "targets": [
@@ -12833,7 +12833,7 @@
           }
         }
       ],
-      "version": "0.5.3"
+      "version": "0.6.0"
     },
     "gopls_gen 0.0.0": {
       "common_attrs": {
@@ -33530,7 +33530,7 @@
     "errno 0.3.14",
     "flate2 1.1.10",
     "globset 0.4.20",
-    "gomod-parser 0.5.3",
+    "gomod-parser 0.6.0",
     "hex 0.4.3",
     "ignore 0.4.34",
     "jsonc-parser 0.34.0",

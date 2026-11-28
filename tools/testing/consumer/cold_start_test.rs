@@ -149,6 +149,11 @@ fn archive_sizes(repository_cache: &Path, fetches: &Fetches) -> (Vec<(u64, Strin
         .unchecked
         .iter()
         .map(|url| format!("downloads {url} without a checksum, so its bytes are not counted"))
+        .chain(fetches.unreadable.iter().map(|owner| {
+            format!(
+                "{owner} logged a download entry that cannot be read, so its bytes are not counted"
+            )
+        }))
         .collect();
     for (digest, owner) in &fetches.archives {
         let entry = cache::entry(repository_cache, digest);
@@ -182,7 +187,7 @@ fn byte_problems(stem: &str, bytes: u64, budget: &Value) -> Vec<String> {
     let margin = limit.saturating_mul(BYTE_MARGIN_PERCENT) / 100;
     if bytes > limit.saturating_add(margin) {
         vec![format!(
-            "downloads {bytes} bytes, above the budget {limit} plus {BYTE_MARGIN_PERCENT}%"
+            "downloads {bytes} bytes, above the budget {limit} plus {BYTE_MARGIN_PERCENT}%, raise the budget to {bytes} in core/modules/cold_start_byte_budget.json if the growth is intended"
         )]
     } else if bytes < limit - margin {
         vec![format!(
@@ -501,7 +506,9 @@ mod tests {
         assert!(byte_problems("go", 950, &budget).is_empty());
         assert_eq!(
             byte_problems("go", 1051, &budget),
-            ["downloads 1051 bytes, above the budget 1000 plus 5%"]
+            [
+                "downloads 1051 bytes, above the budget 1000 plus 5%, raise the budget to 1051 in core/modules/cold_start_byte_budget.json if the growth is intended"
+            ]
         );
         assert_eq!(
             byte_problems("go", 949, &budget),
@@ -531,6 +538,7 @@ mod tests {
             .into_iter()
             .collect(),
             unchecked: ["https://u/v".to_owned()].into_iter().collect(),
+            unreadable: ["odd+".to_owned()].into_iter().collect(),
             ..Fetches::default()
         };
         let (sizes, problems) = archive_sizes(&cache, &fetches);
@@ -541,12 +549,16 @@ mod tests {
                 (1, format!("small+ {small}"))
             ]
         );
-        assert_eq!(problems.len(), 2);
+        assert_eq!(problems.len(), 3);
         assert_eq!(
             problems[0],
             "downloads https://u/v without a checksum, so its bytes are not counted"
         );
-        assert!(problems[1].starts_with(&format!("gone+ downloaded {missing}, but ")));
+        assert_eq!(
+            problems[1],
+            "odd+ logged a download entry that cannot be read, so its bytes are not counted"
+        );
+        assert!(problems[2].starts_with(&format!("gone+ downloaded {missing}, but ")));
     }
 
     #[test]

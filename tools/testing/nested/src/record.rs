@@ -137,6 +137,7 @@ pub struct Fetches {
     pub downloaded: BTreeSet<String>,
     pub archives: BTreeMap<String, String>,
     pub unchecked: BTreeSet<String>,
+    pub unreadable: BTreeSet<String>,
 }
 
 impl Fetches {
@@ -161,7 +162,11 @@ impl Fetches {
             }
             let repo = context.strip_prefix(REPOSITORY).map(str::to_owned);
             let owner = repo.clone().unwrap_or(context);
-            for download in downloads.iter().flatten() {
+            for download in &downloads {
+                let Some(download) = download else {
+                    self.unreadable.insert(owner.clone());
+                    continue;
+                };
                 match (&download.digest, &download.url) {
                     (Some(digest), _) => {
                         self.archives
@@ -312,6 +317,7 @@ mod tests {
         let mut log = with(b"repository @@rules_x+", 5, &checked);
         log.extend(with(b"repository @@rules_y+", 4, &checked));
         log.extend(with(b"module extension ext", 4, &field(1, b"https://c/z")));
+        log.extend(with(b"repository @@rules_z+", 4, &[9, 1]));
         let mut fetches = Fetches::default();
         fetches.add(&log);
         assert_eq!(
@@ -323,8 +329,12 @@ mod tests {
             ["https://c/z"]
         );
         assert_eq!(
+            fetches.unreadable.into_iter().collect::<Vec<_>>(),
+            ["rules_z+"]
+        );
+        assert_eq!(
             fetches.downloaded.into_iter().collect::<Vec<_>>(),
-            ["rules_x+", "rules_y+"]
+            ["rules_x+", "rules_y+", "rules_z+"]
         );
     }
 

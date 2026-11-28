@@ -2,10 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
-use dx_nested::compose::{
-    built_tool_assets, rules_dx_override, rules_flutter_override, rules_py_override,
-    write_root_patch_override, write_rules_py_patches,
-};
+use dx_nested::compose::{built_tool_assets, rules_dx_override};
 use dx_nested::{self as nested, Case, footprint, plain_fixture};
 use dx_testing::{Run, read_text, resolve_runfiles, rules_dx_source, rules_dx_version, write_text};
 
@@ -115,28 +112,20 @@ fn the_polyglot_example_adopts_and_tests_green() {
         &root.join(".bazelversion"),
         &read_text(&source.join(".bazelversion")),
     );
-    let apple: String = [
-        ("apple_support", &["toolchains_gate.patch"][..]),
-        ("rules_swift", &[][..]),
-    ]
-    .into_iter()
-    .map(|(module, skip)| {
-        write_root_patch_override(&root, &source, module, skip)
-            .unwrap_or_else(|error| panic!("{error}"))
-    })
-    .collect();
     write_text(
         &root.join("MODULE.bazel"),
         &format!(
-            "module(name = \"adopt_polyglot\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n{}{}{}{}{apple}",
+            "module(name = \"adopt_polyglot\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n{}{}",
             rules_dx_version(&source).unwrap_or_else(|error| panic!("{error}")),
             rules_dx_override(&source),
             built_tool_assets(&[]).unwrap_or_else(|error| panic!("{error}")),
-            rules_py_override(),
-            rules_flutter_override(),
         ),
     );
-    write_rules_py_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
+    let plan = dx_adopt::plan_user_patches(&root)
+        .unwrap_or_else(|error| panic!("plan the rules_dx patches: {error}"));
+    assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+    dx_adopt::user_patches::apply(&root, &plan)
+        .unwrap_or_else(|error| panic!("write the rules_dx patches: {error}"));
     case.use_lock("adopt_polyglot");
     let init: &[&str] = if cfg!(windows) {
         &[

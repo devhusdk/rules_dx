@@ -55,6 +55,7 @@ rust_library(
     ],
     crate_root = "consumer.rs",
     deps = [
+        "//cli/adopt:dx_adopt",
         "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
         "//tools/testing/consumer:prebuilt_guard",
@@ -117,7 +118,6 @@ nested_bazel_test(
     },
     deps = [
         ":release_consumer",
-        "//cli/adopt:dx_adopt",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",
         "@crates//:serde_json",

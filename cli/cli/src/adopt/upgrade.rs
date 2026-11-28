@@ -863,7 +863,6 @@ mod tests {
         assert!(!root.join(".vscode").exists());
         assert!(!root.join(".github").exists());
         assert!(!root.join("CLAUDE.md").exists());
-        assert!(!root.join("third_party").exists());
         assert!(!root.join(".dx/bazelrc").exists());
     }
 
@@ -1254,8 +1253,11 @@ mod tests {
     fn a_handoff_drops_the_patch_include_and_the_same_version_writes_it() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-patches-", "1.2.3");
         let include = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
-        std::fs::write(root.join("MODULE.bazel"), format!("{}{include}", dep(module())))
-            .expect("module");
+        std::fs::write(
+            root.join("MODULE.bazel"),
+            format!("{}{include}", dep(module())),
+        )
+        .expect("module");
         let runner = Recorder::default();
         let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
         let (code, out, err) = run_with(&inv, &root, &runner);
@@ -1264,8 +1266,15 @@ mod tests {
         set_module_version(&root, module());
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0, "{out}{err}");
-        assert!(module_text(&root).contains(include), "{}", module_text(&root));
-        assert!(root.join("third_party/rules_dx/rules_dx.MODULE.bazel").is_file());
+        assert!(
+            module_text(&root).contains(include),
+            "{}",
+            module_text(&root)
+        );
+        assert!(
+            root.join("third_party/rules_dx/rules_dx.MODULE.bazel")
+                .is_file()
+        );
     }
 
     #[test]

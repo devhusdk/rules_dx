@@ -1579,7 +1579,7 @@ mod tests {
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
         let after = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-        assert_eq!(after, module);
+        assert_eq!(dx_adopt::user_patches::without_include(&after), module);
     }
 
     fn loading_workspace(name: &str, mode: &str) -> Harness {

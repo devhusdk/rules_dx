@@ -1,5 +1,5 @@
-//! The nested consumer setup the release consumer tests share: a `dx init` consumer with the root
-//! overrides, the tools this build made, and nested Bazel runs that report their stages.
+//! The nested consumer setup the release consumer tests share: a `dx init` consumer with the rules_dx
+//! patches, the tools this build made, and nested Bazel runs that report their stages.
 
 #![expect(
     clippy::expect_used,
@@ -9,10 +9,7 @@
 )]
 
 use dx_nested::Case;
-use dx_nested::compose::{
-    built_tool_assets, llvm_override, rules_dx_override, rules_flutter_override, rules_py_override,
-    rules_rust_override, windows_support_override, write_root_patch_override,
-};
+use dx_nested::compose::{built_tool_assets, rules_dx_override, write_root_patch_override};
 use dx_release_tools::candidate::file_url;
 use dx_testing::{Run, read_text, resolve_runfiles, write_text};
 use prebuilt_guard::{bundle_tools, stub_bundle};
@@ -257,8 +254,20 @@ fn copy_patches(source: &std::path::Path, case: &Case, package: &str) {
     );
 }
 
-/// Runs `dx <init>` in the empty `case`, then gives its module the root overrides, their patches and
-/// the tools this build made, logging the stages as `test`.
+/// Writes the rules_dx patches `dx generate --apply` gives `case`, except those of the `leave_out` modules.
+pub fn write_rules_dx_patches(case: &Case, leave_out: &[&str]) {
+    let modules = dx_adopt::user_patches::MODULES
+        .iter()
+        .filter(|module| !leave_out.contains(&module.name));
+    let plan = dx_adopt::user_patches::plan_with(case.root(), modules)
+        .unwrap_or_else(|error| panic!("plan the rules_dx patches: {error}"));
+    assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+    dx_adopt::user_patches::apply(case.root(), &plan)
+        .unwrap_or_else(|error| panic!("write the rules_dx patches: {error}"));
+}
+
+/// Runs `dx <init>` in the empty `case`, then gives its module the local rules_dx, the rules_dx
+/// patches and the tools this build made, logging the stages as `test`.
 pub fn init_consumer(
     case: &Case,
     source: &std::path::Path,
@@ -287,24 +296,16 @@ pub fn init_consumer(
             "dx init --apply writes {name} in an empty directory"
         );
     }
-    copy_rules_py_patches(source, case);
+    for package in ["ring", "gomod-parser"] {
+        copy_patches(source, case, package);
+    }
     let module_path = case.root().join("MODULE.bazel");
     let mut module = read_text(&module_path);
     module.push('\n');
-    module.push_str(&rules_py_override());
-    module.push_str(&rules_flutter_override());
-    module.push_str(&rules_rust_override());
-    module.push_str(&llvm_override());
-    module.push_str(&windows_support_override());
-    module.push_str(&apple_overrides(source, case.root()));
     module.push_str(&rules_dx_override(source));
-    // The nested server has no PATH; see candidate_consumer_test's rules_python override.
-    module.push_str(
-        &write_root_patch_override(case.root(), source, "rules_python", &RULES_PYTHON_SKIP)
-            .unwrap_or_else(|error| panic!("{error}")),
-    );
     module.push_str(&built_dx_asset(test));
     write_text(&module_path, &module);
+    write_rules_dx_patches(case, &[]);
     if cfg!(windows) {
         let rc_path = case.root().join(".bazelrc");
         let rc = std::fs::read_to_string(&rc_path).unwrap_or_default();

@@ -3,7 +3,8 @@ use std::ops::Range;
 use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
-use dx_user_patches::{GO_SDK_VERSION, GO_SDKS, MODULES, Module};
+use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
+pub use dx_user_patches::{MODULES, Module};
 
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
@@ -92,7 +93,10 @@ fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
         .collect()
 }
 
-fn plan_with(root: &Path, modules: &[Module]) -> Result<UserPatches, AdoptError> {
+pub fn plan_with<'a>(
+    root: &Path,
+    modules: impl IntoIterator<Item = &'a Module>,
+) -> Result<UserPatches, AdoptError> {
     let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(UserPatches::default());
     };
@@ -133,7 +137,12 @@ fn plan_with(root: &Path, modules: &[Module]) -> Result<UserPatches, AdoptError>
             }
             Decision::Include => {
                 let args = [("version".to_owned(), version)];
-                body.push_str(&override_text(module.name, module.patch_strip, &ours, &args));
+                body.push_str(&override_text(
+                    module.name,
+                    module.patch_strip,
+                    &ours,
+                    &args,
+                ));
                 body.push_str("\n\n");
             }
             Decision::Merge(call, args) => {
@@ -147,7 +156,11 @@ fn plan_with(root: &Path, modules: &[Module]) -> Result<UserPatches, AdoptError>
             }
         }
         patched.push(module);
-        if module.name == GO_MODULE && module.patches.iter().any(|patch| patch.file == GO_SHADOW_PATCH)
+        if module.name == GO_MODULE
+            && module
+                .patches
+                .iter()
+                .any(|patch| patch.file == GO_SHADOW_PATCH)
         {
             go = Some(module.version);
         }
@@ -198,7 +211,12 @@ fn plan_with(root: &Path, modules: &[Module]) -> Result<UserPatches, AdoptError>
     if !patched.is_empty() {
         let names: Vec<String> = patched
             .iter()
-            .flat_map(|module| module.patches.iter().map(|patch| file_name(module, patch.file)))
+            .flat_map(|module| {
+                module
+                    .patches
+                    .iter()
+                    .map(|patch| file_name(module, patch.file))
+            })
             .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let build = format!("{BUILD_HEADER}exports_files({})\n", string_list(&names, 0));
@@ -206,7 +224,11 @@ fn plan_with(root: &Path, modules: &[Module]) -> Result<UserPatches, AdoptError>
         want(format!("{DIR}/BUILD.bazel"), &build, &mut plan);
         for module in &patched {
             for patch in module.patches {
-                want(format!("{DIR}/{}", file_name(module, patch.file)), patch.text, &mut plan);
+                want(
+                    format!("{DIR}/{}", file_name(module, patch.file)),
+                    patch.text,
+                    &mut plan,
+                );
             }
         }
     }
@@ -300,12 +322,7 @@ fn their_patches(call: &Call) -> Vec<String> {
         .collect()
 }
 
-fn decide<'a>(
-    text: &str,
-    module: &Module,
-    user: &[&'a Call],
-    included: &[&Call],
-) -> Decision<'a> {
+fn decide<'a>(text: &str, module: &Module, user: &[&'a Call], included: &[&Call]) -> Decision<'a> {
     let name = module.name;
     if let Some(call) = user
         .iter()
@@ -318,9 +335,7 @@ fn decide<'a>(
         .iter()
         .any(|call| call.name == "single_version_override" && names(call, name))
     {
-        return Decision::Skip(format!(
-            "includes a single_version_override for {name}"
-        ));
+        return Decision::Skip(format!("includes a single_version_override for {name}"));
     }
     if let Some(version) = user
         .iter()

@@ -651,27 +651,8 @@ def alias_repository(cell, host_os = None, host_arch = None):
             return cell_repo(HUB_NAME, name)
     return cell_repo(HUB_NAME, cell)
 
-def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch = None):
-    """Returns the hub files: the toolchains and cc toolchains at the root, the runtime closure aliases under lib."""
-    content = []
-    arms = []
-    all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
-    for cell in all_cells:
-        info = musl_cells[cell] if cell in musl_cells else cells[cell]
-        target = getattr(info, "target_compatible_with", info.exec_compatible_with)
-        content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
-            cell,
-            repr(target),
-        ))
-        arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
-    content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
-    for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
-        content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    libraries = {name: all_cells for name in COMMON_LIBRARIES}
-    for name in os_libraries():
-        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-    for name, compatible in libraries.items():
-        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
+def toolchains_build(cells = CELLS, musl_cells = MUSL_CELLS):
+    """Returns the haskell package of the dx_toolchains hub: the GHC toolchains and the gated MinGW cc toolchains."""
     hub = dict(compatible_with = "both", target = "toolchain-impl", target_settings = [_TOOLCHAINS_ON])
     toolchains = [
         pins_hub(HUB_NAME, qualified_cells(musl_cells), _TOOLCHAIN_TYPE, cell_constraints = musl_cells, **hub),
@@ -693,7 +674,30 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
         for cell in sorted(qualified_cells(cells))
         if getattr(cells[cell], "mingw_cc", False)
     ]
+    return "package(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(cc_toolchains + toolchains)
+
+def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch = None):
+    """Returns the hub files: an empty root package and the runtime closure aliases under lib."""
+    content = []
+    arms = []
+    all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
+    for cell in all_cells:
+        info = musl_cells[cell] if cell in musl_cells else cells[cell]
+        target = getattr(info, "target_compatible_with", info.exec_compatible_with)
+        content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
+            cell,
+            repr(target),
+        ))
+        arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
+    content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
+    for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
+        content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
+    libraries = {name: all_cells for name in COMMON_LIBRARIES}
+    for name in os_libraries():
+        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
+    for name, compatible in libraries.items():
+        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
     return {
-        "BUILD.bazel": "package(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(cc_toolchains + toolchains),
+        "BUILD.bazel": "",
         LIBRARIES_PACKAGE + "/BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),
     }

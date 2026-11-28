@@ -6,7 +6,7 @@ load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "pin_problems", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "COMMON_LIBRARIES", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_library_dir", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "COMMON_LIBRARIES", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_library_dir", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries", "toolchains_build")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -125,14 +125,15 @@ def _checks():
     darwin_rts = drop_host_sdk_dirs(_DARWIN_RTS_CONF)
     settings = ghc_settings(_SETTINGS)
     windows_settings = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
-    checks = hub_checks(hub_files()["BUILD.bazel"], str(Label("//haskell:toolchain_type")), 10, ["@rules_haskell"]) + [
+    checks = hub_checks(toolchains_build(), str(Label("//haskell:toolchain_type")), 10, ["@rules_haskell"]) + [
         expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
         expect_equal("qualified cells", qualified_cells(), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
         expect_equal("windows is unblocked", CELLS["windows_x86_64"].blocker, ""),
         expect_true("windows host runs the windows cell", cell_matches_host("windows_x86_64", "windows server 2022", "amd64")),
         expect_false("linux never runs the windows cell", cell_matches_host("windows_x86_64", "linux", "amd64")),
         expect_equal("hub files", sorted(hub_files().keys()), ["BUILD.bazel", "lib/BUILD.bazel"]),
-        expect_equal("hub toolchain order", _hub_names(hub_files()["BUILD.bazel"]), ["cc_windows_x86_64"] + ["dx_haskell_toolchains__" + cell for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64", "linux_arm64_to_linux_x86_64", "linux_x86_64_to_linux_arm64", "macos_arm64_to_linux_arm64"]]),
+        expect_equal("the hub holds no toolchain", hub_files()["BUILD.bazel"], ""),
+        expect_equal("hub toolchain order", _hub_names(toolchains_build()), ["cc_windows_x86_64"] + ["dx_haskell_toolchains__" + cell for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64", "linux_arm64_to_linux_x86_64", "linux_x86_64_to_linux_arm64", "macos_arm64_to_linux_arm64"]]),
         expect_contains("a cross cell sets the C compiler target", ghc_settings(_SETTINGS, "aarch64-linux-gnu"), "(\"C compiler flags\", \"--target=aarch64-linux-gnu\")"),
         expect_contains("a cross cell sets the C++ compiler target", ghc_settings(_SETTINGS, "aarch64-linux-gnu"), "(\"C++ compiler flags\", \"--target=aarch64-linux-gnu\")"),
         expect_equal("cross cells", sorted([(cross.host, cross.target) for cross in CROSS_CELLS.values()]), [("linux_arm64", "linux_x86_64"), ("linux_x86_64", "linux_arm64"), ("macos_arm64", "linux_arm64")]),
@@ -141,19 +142,19 @@ def _checks():
         expect_equal("unix links need no PE flags", pe_link_attrs(""), ""),
         expect_equal("windows links write no PE timestamp", pe_link_attrs(".exe"), "\n    ghcopts = [\"-optl-Wl,--no-insert-timestamp\"],\n    cabalopts = [\"--ghc-option=-optl-Wl,--no-insert-timestamp\"],"),
         expect_equal("the llvm backend passes hermetic llc and opt", llvm_toolchain_attrs(True), "\n    llc = \"{}\",\n    opt = \"{}\",".format(Label("@llvm-project//llvm:llc"), Label("@llvm-project//llvm:opt"))),
-        expect_contains("cross cell runs on its host and targets its target", hub_files()["BUILD.bazel"], "name = \"dx_haskell_toolchains__linux_x86_64_to_linux_arm64\",\n    exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    target_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:aarch64\"],"),
+        expect_contains("cross cell runs on its host and targets its target", toolchains_build(), "name = \"dx_haskell_toolchains__linux_x86_64_to_linux_arm64\",\n    exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    target_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:aarch64\"],"),
         expect_equal("a linux x86_64 host aliases linux arm64 to its cross cell", alias_repository("linux_arm64", "linux", "amd64"), "dx_haskell_toolchains__linux_x86_64_to_linux_arm64"),
         expect_equal("a linux arm64 host aliases linux arm64 to its own cell", alias_repository("linux_arm64", "linux", "aarch64"), "dx_haskell_toolchains__linux_arm64"),
         expect_equal("a linux x86_64 host has no cross cell for macos", alias_repository("macos_arm64", "linux", "amd64"), "dx_haskell_toolchains__macos_arm64"),
         expect_contains("a macos host aliases linux arm64 to its cross cell", hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"], "\":linux_arm64_platform\": \"@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp\","),
         expect_contains("a platform without a cell gets the incompatible stub", hub_files()["lib/BUILD.bazel"], "\"//conditions:default\": \":unavailable\","),
-        expect_contains("cross cell points at its own repository", hub_files()["BUILD.bazel"], "@dx_haskell_toolchains__linux_x86_64_to_linux_arm64//:toolchain-impl"),
+        expect_contains("cross cell points at its own repository", toolchains_build(), "@dx_haskell_toolchains__linux_x86_64_to_linux_arm64//:toolchain-impl"),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",
             cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-9.10.3"], ["settings", "package.conf.d", "aarch64-linux-ghc-9.10.3"], "linux_x86_64"),
             (["settings", "package.conf.d"], ["settings", "package.conf.d", "aarch64-linux-ghc-9.10.3"]),
         ),
-        expect_contains("musl cell targets musl only", hub_files()["BUILD.bazel"], repr(MUSL_CELLS["linux_arm64_musl"].target_compatible_with)),
+        expect_contains("musl cell targets musl only", toolchains_build(), repr(MUSL_CELLS["linux_arm64_musl"].target_compatible_with)),
         expect_equal("x86_64 musl cell targets x86_64 musl", MUSL_CELLS["linux_x86_64_musl"].target_compatible_with, ["@platforms//os:linux", "@platforms//cpu:x86_64", str(Label("@llvm//constraints/libc:musl"))]),
         expect_equal("x86_64 musl ghc runs under its own loader", musl_argv(musl_config("linux_x86_64_musl"), "/r", "/w", "ghc"), ["/r/dx_closure/lib/ld-musl-x86_64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/x86_64-linux-ghc-9.10.3", "/r/bin/ghc", "-B/r/lib", "-pgmL/w/unlit", "-pgmi/w/ghc-iserv"]),
         expect_equal("arm64 musl ghc runs under the shipped loader", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "ghc")[:3], ["/r/dx_closure/lib/ld-musl-aarch64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/aarch64-linux-ghc-9.10.3"]),
@@ -169,8 +170,8 @@ def _checks():
         expect_contains("musl rts finds libm in the closure", closure_library_dirs(_RTS_CONF, CLOSURE_DIR), "dynamic-library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3"),
         expect_true("rts links extra libraries", links_extra_libraries(_RTS_CONF)),
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
-        expect_equal("windows cell gets one gated cc toolchain", hub_files()["BUILD.bazel"].count("@bazel_tools//tools/cpp:toolchain_type"), 1),
-        expect_contains("windows cell cc toolchain is gated", hub_files()["BUILD.bazel"], "target_settings = [\"@@//config:toolchains_on\", \"@@//haskell/private/toolchain:ghc_mingw_enabled\"]"),
+        expect_equal("windows cell gets one gated cc toolchain", toolchains_build().count("@bazel_tools//tools/cpp:toolchain_type"), 1),
+        expect_contains("windows cell cc toolchain is gated", toolchains_build(), "target_settings = [\"@@//config:toolchains_on\", \"@@//haskell/private/toolchain:ghc_mingw_enabled\"]"),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
         expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["dx_haskell"]["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
         expect_equal("cells that ship the checked-in gmp license", [name for name in sorted(ALL_CELLS) if getattr(ALL_CELLS[name], "gmp_license", False)], ["linux_arm64_musl", "linux_x86_64_musl", "macos_arm64", "windows_x86_64"]),

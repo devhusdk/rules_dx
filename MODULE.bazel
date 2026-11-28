@@ -652,11 +652,11 @@ osx.libraries(names = ["libffi"])
 use_repo(osx, "macos_sdk")
 
 # Gated on the Haskell-only flag, so it must come before the general C toolchains.
-register_toolchains("@dx_haskell_toolchains//:dx_haskell_toolchains__linux_arm64_musl")
+register_toolchains("@dx_toolchains//haskell:dx_haskell_toolchains__linux_arm64_musl")
 
-register_toolchains("@dx_haskell_toolchains//:dx_haskell_toolchains__linux_x86_64_musl")
+register_toolchains("@dx_toolchains//haskell:dx_haskell_toolchains__linux_x86_64_musl")
 
-register_toolchains("@dx_haskell_toolchains//:all")
+register_toolchains("@dx_toolchains//haskell:all")
 
 apple_cc_configure = use_extension("@apple_support//crosstool:setup.bzl", "apple_cc_configure_extension")
 use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
@@ -2332,7 +2332,19 @@ composer.lock(
 use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
-use_repo(haskell, "dx_haskell_toolchains", "dx_haskell_toolchains__windows_x86_64")
+use_repo(
+    haskell,
+    "dx_haskell_toolchains",
+    "dx_haskell_toolchains__linux_arm64",
+    "dx_haskell_toolchains__linux_arm64_musl",
+    "dx_haskell_toolchains__linux_arm64_to_linux_x86_64",
+    "dx_haskell_toolchains__linux_x86_64",
+    "dx_haskell_toolchains__linux_x86_64_musl",
+    "dx_haskell_toolchains__linux_x86_64_to_linux_arm64",
+    "dx_haskell_toolchains__macos_arm64",
+    "dx_haskell_toolchains__macos_arm64_to_linux_arm64",
+    "dx_haskell_toolchains__windows_x86_64",
+)
 
 cabal = use_extension("//haskell:extensions.bzl", "cabal")
 cabal.lock(

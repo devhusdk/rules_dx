@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: periareon/rules_julia#59, periareon/rules_julia#60
 diff -ruN a/julia/private/precompile.jl b/julia/private/precompile.jl
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl

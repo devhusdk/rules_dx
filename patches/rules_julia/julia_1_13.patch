@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14250)
+Upstream: periareon/rules_julia#55, periareon/rules_julia#56
 diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
 index 2ae68ed..71349e0 100644
 --- a/julia/private/versions.bzl

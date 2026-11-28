@@ -2533,6 +2533,7 @@ use_repo(
     "dotnet_runtime",
     "dotnet_runtime_linux_amd64",
     "dotnet_runtime_linux_arm64",
+    "oci_regctl_windows_amd64",
 )
 
 # floor: equals tested; @dx_toolchains//launcher registers the Windows aarch64 stubs until a release has hermetic-launcher#94

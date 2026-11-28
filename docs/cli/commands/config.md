@@ -132,6 +132,7 @@ exclude = ["//third_party/..."]
 | `large_files` | table | empty | Files the large-file check skips. |
 | `check` | table | empty | Extra checks for `dx check`. |
 | `affected` | table | empty | Settings for `--affected`. See below. |
+| `coverage` | table | empty | Coverage minimums. See below. |
 
 ### dx.toml `[families.<id>]`
 
@@ -171,6 +172,15 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` `--affected` diffs from. Left out, dx uses `origin/HEAD`, else `main` or `master`. A base given on the command line overrides it, see [Scope defaults](scope-defaults.md#--affected). |
+
+### dx.toml `[coverage]`
+
+`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Build, test, and coverage](build-test-coverage.md#coverage-minimums).
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `min` | integer | off | Whole percent, 0 to 100, of the eligible lines of the production sources in scope. Below it the run exits `1`. |
+| `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses: `--since`, else the merge base with `--base`, `[affected] base`, or the default branch. Below it the run exits `1`. It needs that base in the Git history. |
 
 ## security.toml
 

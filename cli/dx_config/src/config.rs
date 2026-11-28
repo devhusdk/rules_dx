@@ -46,6 +46,23 @@ pub struct DxConfig {
     pub check: CheckConfig,
     #[serde(default)]
     pub affected: AffectedConfig,
+    #[serde(default)]
+    pub coverage: CoverageConfig,
+}
+
+/// Coverage minimums that `dx coverage` and the coverage phase of `dx check --affected --coverage`
+/// enforce. A minimum left out is not enforced.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoverageConfig {
+    /// Whole percent, 0 to 100, of the eligible lines of the production sources in scope.
+    #[serde(default)]
+    #[schemars(range(max = 100))]
+    pub min: Option<u32>,
+    /// Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses.
+    #[serde(default)]
+    #[schemars(range(max = 100))]
+    pub min_changed_lines: Option<u32>,
 }
 
 /// Oversized files a change may keep. Lock files are always allowed.
@@ -174,6 +191,16 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
             message: located(text, &error, error.message().to_owned()),
         })?;
+    for (key, value) in [
+        ("min", config.coverage.min),
+        ("min_changed_lines", config.coverage.min_changed_lines),
+    ] {
+        if let Some(value) = value.filter(|value| *value > 100) {
+            return Err(LoadProblem::Invalid {
+                message: format!("[coverage] {key} = {value} is not a whole percent from 0 to 100"),
+            });
+        }
+    }
     for pattern in &config.scope.exclude {
         if !conventions::is_valid_pattern(pattern) {
             return Err(ConventionProblem::BadPattern {

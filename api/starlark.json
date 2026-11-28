@@ -8606,17 +8606,7 @@
           {
             "default": "",
             "mandatory": true,
-            "name": "advisory"
-          },
-          {
-            "default": "",
-            "mandatory": true,
             "name": "launchers"
-          },
-          {
-            "default": "",
-            "mandatory": true,
-            "name": "advisory_meta"
           }
         ]
       },

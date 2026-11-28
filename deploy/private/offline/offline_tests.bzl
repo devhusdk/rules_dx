@@ -1,7 +1,7 @@
 """Unit tests for vendored offline bundle manifests."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":offline.bzl", "offline_basenames_error", "offline_bundle_layout", "offline_launcher_error", "offline_meta_error", "offline_set_error", "offline_srcs_error")
+load(":offline.bzl", "offline_basenames_error", "offline_bundle_layout", "offline_launcher_error", "offline_srcs_error")
 
 def offline_unit_tests(name):
     starlark_test(
@@ -29,56 +29,16 @@ def offline_unit_tests(name):
             ),
             expect_equal(
                 "offline_bundle_layout lists the tree bootstrap reads, sorted",
-                offline_bundle_layout(
-                    "b",
-                    {"npm": ":n.json", "cargo": "//x:c.json"},
-                    [":d/bazelisk-linux-arm64", ":d/bazelisk-linux-amd64"],
-                    {"npm": ":n.meta.json", "cargo": "//x:c.meta.json"},
-                ),
+                offline_bundle_layout([":d/bazelisk-linux-arm64", ":d/bazelisk-linux-amd64"]),
                 [
-                    ["advisory", "cargo.json", "//x:c.json"],
-                    ["advisory", "cargo.meta.json", "//x:c.meta.json"],
-                    ["advisory", "npm.json", ":n.json"],
-                    ["advisory", "npm.meta.json", ":n.meta.json"],
                     ["bazelisk", "bazelisk-linux-amd64", ":d/bazelisk-linux-amd64"],
                     ["bazelisk", "bazelisk-linux-arm64", ":d/bazelisk-linux-arm64"],
                 ],
             ),
             expect_equal(
-                "offline_meta_error accepts one identity file per snapshot",
-                offline_meta_error({"cargo": ":c.json"}, {"cargo": ":c.meta.json"}),
-                "",
-            ),
-            expect_equal(
-                "offline_meta_error rejects a snapshot with no identity file",
-                offline_meta_error({"cargo": ":c.json", "npm": ":n.json"}, {"cargo": ":c.meta.json"}),
-                "offline_bundle: advisory set 'npm' has no advisory_meta identity file: " +
-                "add advisory_meta = {'npm': <npm.meta.json from advisory_prep>}",
-            ),
-            expect_equal(
-                "offline_meta_error rejects an identity file with no snapshot",
-                offline_meta_error({"cargo": ":c.json"}, {"cargo": ":c.meta.json", "npm": ":n.meta.json"}),
-                "offline_bundle: advisory_meta set 'npm' has no snapshot in advisory",
-            ),
-            expect_equal(
                 "offline_launcher_error rejects compiler and SDK files",
                 [offline_launcher_error(f) != "" for f in ["cl.exe", "link.exe", "gcc", "libstdc++.so.6", "vcruntime140.dll"]],
                 [True, True, True, True, True],
-            ),
-            expect_equal(
-                "offline_set_error rejects a toolchain cache",
-                offline_set_error("toolchain") != "",
-                True,
-            ),
-            expect_equal(
-                "offline_set_error accepts every vendored set",
-                [offline_set_error(set) for set in ["cargo", "npm", "maven", "nuget", "go", "rubygems"]],
-                ["", "", "", "", "", ""],
-            ),
-            expect_equal(
-                "offline_set_error rejects an unknown set",
-                offline_set_error("pypi"),
-                "offline_bundle: invalid advisory set 'pypi': want one of cargo, npm, maven, nuget, go, rubygems",
             ),
             expect_equal(
                 "offline_srcs_error rejects an empty bundle",
@@ -133,12 +93,11 @@ def offline_unit_tests(name):
         ],
     )
 
-def offline_file_tests(name, advisory, bazelisk):
+def offline_file_tests(name, bazelisk):
     starlark_test(
         name = name,
         mode = "execution",
         file_checks = {
-            advisory: "cargo.json\ncargo.meta.json",
             bazelisk: "bazelisk-linux-amd64\nbazelisk-windows-amd64.exe",
         },
     )

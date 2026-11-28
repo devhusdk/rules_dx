@@ -160,7 +160,7 @@
       "advisory_family": "cpan",
       "uses_repository": false,
       "lockfiles": ["cpanfile.snapshot"],
-      "osv_source": "https://metacpan.org/release/CPANSA-DB",
+      "osv_source": "https://github.com/briandfoy/cpan-security-advisory/releases/latest/download/cpan-security-advisory.json",
       "license_audit": false,
       "lock_required": false
     },

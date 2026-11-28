@@ -1,8 +1,8 @@
 {
   "ecosystem": "cpan",
   "inputs": {
-    "cpanfile": "307dd2fb89de2c4f944f91b43b72ee9f1957fbbb5a1a98c7defd009a48b4fd33",
-    "cpanfile.snapshot": "a2fa14f9124b4de114fa04f9d76ddd65d50f756919f1f347f38b88e0c9376e03"
+    "cpanfile": "6ca450424aea93ab73b960103b90fae89c826ee64ce11517ba0a7d7bb2eca031",
+    "cpanfile.snapshot": "9c06f5c111a47be90e89cda566aa5764a61f405233e4f978644ed4ebe9106493"
   },
   "packages": [
     {
@@ -81,24 +81,6 @@
         "CPAN::Meta::Check"
       ],
       "version": "0.018"
-    },
-    {
-      "archives": [
-        {
-          "sha256": "9393db0a7f02fdc482c56b9112a615125118ec002defe7766ada5118d13b7ccd",
-          "strip_prefix": "CPANSA-DB-20261101.010",
-          "urls": [
-            "https://cpan.metacpan.org/authors/id/B/BR/BRIANDFOY/CPANSA-DB-20261101.010.tar.gz"
-          ]
-        }
-      ],
-      "deps": [],
-      "name": "CPANSA-DB",
-      "provides": [
-        "CPAN::Audit::DB",
-        "CPANSA::DB"
-      ],
-      "version": "20261101.010"
     },
     {
       "archives": [

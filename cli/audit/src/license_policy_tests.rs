@@ -791,3 +791,17 @@ fn internal_entries_must_be_label_patterns() {
         "{error}"
     );
 }
+
+#[test]
+fn inventory_shape_stays_per_package_for_notice_aggregation() {
+    let entry = crate::license_policy::LicenseInventory {
+        package: "react".to_owned(),
+        set: "npm".to_owned(),
+        license: "MIT".to_owned(),
+        versions: "18.2.0".to_owned(),
+        text_present: true,
+        text: None,
+    };
+    crate::license_policy::validate_license_inventory(&entry).expect("valid");
+    assert!(entry.text_present);
+}

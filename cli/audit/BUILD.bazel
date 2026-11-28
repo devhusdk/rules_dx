@@ -20,10 +20,9 @@ rust_library(
     name = "dx_audit",
     srcs = [
         "src/advisory.rs",
-        "src/advisory_prep.rs",
+        "src/advisory_fetch.rs",
         "src/backend.rs",
         "src/config_schema.rs",
-        "src/curator.rs",
         "src/exception.rs",
         "src/exception_apply.rs",
         "src/exception_npm.rs",
@@ -84,7 +83,6 @@ rust_library(
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
-        "//dx/advisory_prep:__pkg__",
     ],
     # keep
     deps = [
@@ -124,12 +122,11 @@ rust_test(
     size = "small",
     srcs = [
         "src/advisory.rs",
-        "src/advisory_prep.rs",
-        "src/advisory_prep_tests.rs",
+        "src/advisory_fetch.rs",
+        "src/advisory_fetch_tests.rs",
         "src/backend.rs",
         "src/config_schema.rs",
         "src/config_schema_tests.rs",
-        "src/curator.rs",
         "src/exception.rs",
         "src/exception_apply.rs",
         "src/exception_npm.rs",

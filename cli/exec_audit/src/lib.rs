@@ -28,6 +28,10 @@ use std::path::{Path, PathBuf};
 
 use dx_exec_core::audit_policy::{PolicyError, audit_tier, read_policy_text};
 
+mod advisory_live;
+
+pub use advisory_live::load_advisories;
+
 #[cfg(test)]
 #[path = "audit_tests.rs"]
 mod tests;
@@ -55,22 +59,9 @@ pub enum AuditError {
     #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
     AdvisoryParse { set: String, detail: String },
     #[error(
-        "advisory_pin_missing: no `advisory {family}` line in .dx/pins for {set}; run `bazel run //dx/advisory_prep -- --pin` and add the printed line"
+        "advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}"
     )]
-    AdvisoryPinMissing { set: String, family: String },
-    #[error(
-        "advisory_pin_mismatch: the {family} snapshot for {set} has sha256 {actual}, .dx/pins says {want}"
-    )]
-    AdvisoryPinMismatch {
-        set: String,
-        family: String,
-        want: String,
-        actual: String,
-    },
-    #[error(
-        "advisory_refresh_failed: could not obtain the pinned {family} snapshot for {set}: {detail}"
-    )]
-    AdvisoryPinFetch {
+    AdvisoryFetch {
         set: String,
         family: String,
         detail: String,
@@ -89,7 +80,7 @@ pub enum AuditError {
     #[error(transparent)]
     SecurityInvalid(dx_audit::exception::SecurityProblem),
     #[error(
-        "offline_required: cannot obtain current advisory data for {set} without network: {detail} (re-run without --offline once connected)"
+        "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
     OfflineRequired { set: String, detail: String },
     #[error(transparent)]
@@ -109,14 +100,10 @@ impl From<PolicyError> for AuditError {
 impl AuditError {
     pub fn code(&self) -> &'static str {
         match self {
-            AuditError::AdvisoryPinMissing { .. } => dx_audit::advisory::CODE_ADVISORY_PIN_MISSING,
-            AuditError::AdvisoryPinMismatch { .. } => {
-                dx_audit::advisory::CODE_ADVISORY_PIN_MISMATCH
-            }
             AuditError::AdvisoryUnsupported { .. }
             | AuditError::AdvisoryUtf8 { .. }
             | AuditError::AdvisoryParse { .. }
-            | AuditError::AdvisoryPinFetch { .. } => {
+            | AuditError::AdvisoryFetch { .. } => {
                 dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED
             }
             AuditError::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
@@ -138,7 +125,7 @@ impl From<&AuditError> for DxError {
         let message = error.to_string();
         match error {
             AuditError::Read { error, .. } => DxError::from_io(message, error),
-            AuditError::AdvisoryPinFetch { .. } | AuditError::OfflineRequired { .. } => {
+            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
                 DxError::infra(message)
             }
             AuditError::NoOwningSet { .. }
@@ -146,8 +133,6 @@ impl From<&AuditError> for DxError {
             | AuditError::AdvisoryUnsupported { .. }
             | AuditError::AdvisoryUtf8 { .. }
             | AuditError::AdvisoryParse { .. }
-            | AuditError::AdvisoryPinMissing { .. }
-            | AuditError::AdvisoryPinMismatch { .. }
             | AuditError::LockMissing { .. }
             | AuditError::LockParse { .. }
             | AuditError::LockUnsupported { .. }
@@ -236,128 +221,6 @@ fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError
         workspace, rel,
     )?)
 }
-
-pub fn load_advisories(
-    workspace: &Path,
-    key: &str,
-    label: &str,
-    offline: bool,
-) -> Result<
-    (
-        Vec<dx_audit::vuln::Advisory>,
-        dx_audit::advisory::AdvisoryPin,
-    ),
-    AuditError,
-> {
-    let family = dx_audit::advisory::advisory_family(key)
-        .filter(|family| dx_audit::advisory::advisory_source(family).is_some())
-        .ok_or_else(|| AuditError::AdvisoryUnsupported {
-            set: label.to_owned(),
-        })?;
-    load_pinned(workspace, family, label, offline)
-}
-
-fn load_pinned(
-    workspace: &Path,
-    family: &str,
-    label: &str,
-    offline: bool,
-) -> Result<
-    (
-        Vec<dx_audit::vuln::Advisory>,
-        dx_audit::advisory::AdvisoryPin,
-    ),
-    AuditError,
-> {
-    let pins = std::fs::read_to_string(workspace.join(".dx/pins")).unwrap_or_default();
-    let pin = dx_audit::advisory::find_pin(&pins, family).ok_or_else(|| {
-        AuditError::AdvisoryPinMissing {
-            set: label.to_owned(),
-            family: family.to_owned(),
-        }
-    })?;
-    let fetch_error = |detail: String| AuditError::AdvisoryPinFetch {
-        set: label.to_owned(),
-        family: family.to_owned(),
-        detail,
-    };
-    let cache = workspace.join(pin.cache_rel());
-    let bytes = match std::fs::read(&cache) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if offline {
-                return Err(fetch_error(format!(
-                    "not cached at {} and --offline never fetches",
-                    pin.cache_rel()
-                )));
-            }
-            let bytes =
-                fetch_pinned(&pin.url).map_err(|error| fetch_error(error.message().to_owned()))?;
-            check_pin_sha(&pin, label, &bytes)?;
-            dx_atomic_fs::write_atomic(&cache, &bytes)
-                .map_err(|error| fetch_error(error.to_string()))?;
-            bytes
-        }
-        Err(error) => return Err(fetch_error(format!("could not read the cache: {error}"))),
-    };
-    check_pin_sha(&pin, label, &bytes)?;
-    let text = String::from_utf8(bytes).map_err(|error| {
-        tracing::info!(%error, "advisory snapshot is not valid UTF-8");
-        AuditError::AdvisoryUtf8 {
-            set: label.to_owned(),
-            rel: pin.cache_rel(),
-        }
-    })?;
-    let advisories =
-        dx_audit::vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
-            set: label.to_owned(),
-            detail: detail.to_string(),
-        })?;
-    Ok((advisories, pin))
-}
-
-fn check_pin_sha(
-    pin: &dx_audit::advisory::AdvisoryPin,
-    label: &str,
-    bytes: &[u8],
-) -> Result<(), AuditError> {
-    let actual = dx_digest::sha256_hex(bytes);
-    if actual == pin.sha256 {
-        return Ok(());
-    }
-    Err(AuditError::AdvisoryPinMismatch {
-        set: label.to_owned(),
-        family: pin.family.clone(),
-        want: pin.sha256.clone(),
-        actual,
-    })
-}
-
-fn fetch_pinned(url: &str) -> Result<Vec<u8>, DxError> {
-    if let Some(path) = dx_audit::advisory::file_url_path(url) {
-        return std::fs::read(&path)
-            .map_err(|error| DxError::from_io(format!("{}: {error}", path.display()), &error));
-    }
-    let scratch = tempfile::Builder::new()
-        .prefix("dx-advisory-pin-")
-        .tempdir()
-        .map_err(|error| DxError::from_io(error.to_string(), &error))?;
-    let file = scratch.path().join("snapshot");
-    let plan = dx_audit::advisory_prep::fetch_many_plan(
-        &[(url.to_owned(), file.clone())],
-        dx_audit::advisory_prep::DEFAULT_LIMITS,
-        1,
-    )
-    .map_err(|error| DxError::failure(error.to_string()))?;
-    dx_process::capture::run_checked(
-        std::process::Command::new(&plan.program).args(&plan.argv),
-        FETCH_TIMEOUT,
-    )
-    .map_err(|error| DxError::infra(format!("{url}: {error}")))?;
-    std::fs::read(&file).map_err(|error| DxError::from_io(format!("{url}: {error}"), &error))
-}
-
-const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
 
 fn no_dependency_sets() -> String {
     let cargo = dx_ecosystems::Ecosystem::Cargo;
@@ -629,9 +492,7 @@ pub(crate) fn bazel_inputs_for_configured(
         | AuditError::AdvisoryUnsupported { .. }
         | AuditError::AdvisoryUtf8 { .. }
         | AuditError::AdvisoryParse { .. }
-        | AuditError::AdvisoryPinMissing { .. }
-        | AuditError::AdvisoryPinMismatch { .. }
-        | AuditError::AdvisoryPinFetch { .. }
+        | AuditError::AdvisoryFetch { .. }
         | AuditError::LockMissing { .. }
         | AuditError::LockParse { .. }
         | AuditError::LockUnsupported { .. }
@@ -1055,15 +916,14 @@ struct Assessable {
     packages: Vec<dx_audit::vuln::LockedPackage>,
     lock_paths: LockPaths,
     advisories: Vec<dx_audit::vuln::Advisory>,
-    pin: dx_audit::advisory::AdvisoryPin,
     exception_set: String,
-    yanked_missing: bool,
 }
 
 fn collect_target(
     workspace: &Path,
     target: &AuditTarget<'_>,
     accepted_uncovered: &[&str],
+    today: &str,
     offline: bool,
 ) -> Result<Option<Assessable>, (&'static str, DxError)> {
     if !target.lock_covered() {
@@ -1099,42 +959,21 @@ fn collect_target(
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
-    let (advisories, pin) = load_advisories(workspace, &key, &label, offline).map_err(|error| {
-        let wrapped = if offline {
-            AuditError::OfflineRequired {
-                set: label.clone(),
-                detail: error.to_string(),
-            }
-        } else {
-            error
-        };
+    let fail = |error: AuditError| {
         (
-            wrapped.code(),
-            DxError::from(&wrapped).with_context(format!("failed to assess {label}")),
+            error.code(),
+            DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
-    })?;
-    let mut advisories = advisories;
-    let mut yanked_missing = false;
-    if let Some(yanked_key) = dx_audit::advisory::yanked_family(&key) {
-        match load_pinned(workspace, yanked_key, &label, offline) {
-            Ok((mut yanked, _)) => advisories.append(&mut yanked),
-            Err(AuditError::AdvisoryPinMissing { .. }) => yanked_missing = true,
-            Err(error) => {
-                let wrapped = if offline {
-                    AuditError::OfflineRequired {
-                        set: label.clone(),
-                        detail: error.to_string(),
-                    }
-                } else {
-                    error
-                };
-                return Err((
-                    wrapped.code(),
-                    DxError::from(&wrapped).with_context(format!("failed to assess {label}")),
-                ));
-            }
-        }
-    }
+    };
+    let base = dx_audit::advisory::source_base();
+    let base = base.as_deref();
+    let mut advisories =
+        advisory_live::load_advisories(workspace, &key, &label, today, offline, base)
+            .map_err(fail)?;
+    advisories.append(
+        &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
+            .map_err(fail)?,
+    );
     let exception_set = match target {
         AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
     };
@@ -1143,48 +982,8 @@ fn collect_target(
         packages,
         lock_paths,
         advisories,
-        pin,
         exception_set,
-        yanked_missing,
     }))
-}
-
-fn pin_diagnostics(
-    pin: &dx_audit::advisory::AdvisoryPin,
-    label: &str,
-    today: &str,
-) -> Option<DiagnosticEvent> {
-    let age = pin.age_days(today)?;
-    (age > dx_audit::advisory::PIN_MAX_AGE_DAYS).then(|| DiagnosticEvent {
-        rule: Some(format!("{}/advisory_pin_old", dx_audit::vuln::VULN_RULE_PREFIX)),
-        ..DiagnosticEvent::new(
-            Severity::Warning,
-            "vuln",
-            format!(
-                "advisory_pin_old: the {} advisory pin for {label} is from {} ({age} days old, over {}); refresh the advisory lines in .dx/pins",
-                pin.family,
-                pin.date,
-                dx_audit::advisory::PIN_MAX_AGE_DAYS
-            ),
-        )
-    })
-}
-
-fn yanked_unprepared_diagnostic(label: &str) -> DiagnosticEvent {
-    DiagnosticEvent {
-        rule: Some(format!(
-            "{}/yanked_unprepared",
-            dx_audit::vuln::VULN_RULE_PREFIX
-        )),
-        ..DiagnosticEvent::new(
-            Severity::Warning,
-            "vuln",
-            format!(
-                "yanked_unprepared: no yanked-version snapshot for {label}; run {} to check yanked versions",
-                dx_audit::advisory::REFRESH_COMMAND
-            ),
-        )
-    }
 }
 
 fn vuln_diagnostic(
@@ -1334,7 +1133,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         assess_bazel_set(workspace, set, acc);
         return;
     }
-    let assessable = match collect_target(workspace, target, accepted_uncovered, offline) {
+    let assessable = match collect_target(workspace, target, accepted_uncovered, today, offline) {
         Err((code, error)) => {
             if acc.incomplete.is_none() {
                 acc.incomplete = Some(error.to_string());
@@ -1350,21 +1149,8 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         packages,
         lock_paths,
         advisories,
-        pin,
         exception_set,
-        yanked_missing,
     } = assessable;
-    acc.diagnostics.extend(pin_diagnostics(&pin, &label, today));
-    if yanked_missing && policy.fails_on(dx_audit::vuln::AdvisoryKind::Yanked) {
-        if acc.incomplete.is_none() {
-            acc.incomplete = Some(format!(
-                "failed to assess {label}: no yanked-version snapshot; run {}",
-                dx_audit::advisory::REFRESH_COMMAND
-            ));
-        }
-    } else if yanked_missing {
-        acc.diagnostics.push(yanked_unprepared_diagnostic(&label));
-    }
     let (findings, unassessed) = dx_audit::vuln::match_packages(&packages, &advisories);
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {

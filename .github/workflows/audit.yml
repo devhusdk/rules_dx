@@ -493,14 +493,14 @@ jobs:
             fi
           done
   dispatch:
-    name: dispatch (ci and advisory-publish daily, dx-update on Mondays)
+    name: dispatch (ci daily, dx-update on Mondays)
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - name: Dispatch the advisory and update workflows
+      - name: Dispatch the ci and update workflows
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -508,7 +508,6 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run ci.yml --ref "$REF"
-          gh workflow run advisory-publish.yml --ref "$REF"
           if [ "$(date -u +%u)" = 1 ]; then
             gh workflow run dx-update.yml --ref "$REF"
           fi

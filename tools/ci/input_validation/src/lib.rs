@@ -68,8 +68,6 @@ pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
 const COVERAGE_TIMEOUT: u32 = 120;
 const MAX_TIMEOUT: u32 = 360;
 
-const SNAPSHOT_ARTIFACT: &str = "advisory-snapshots";
-
 fn check_line(check: &MatrixCheck) -> String {
     format!(
         "{}|{}|{}|{}",
@@ -528,11 +526,7 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         "checks_timeout".to_string(),
         timeout.min(MAX_TIMEOUT).to_string(),
     );
-    outputs.insert("artifact_suffix".to_string(), suffix.clone());
-    outputs.insert(
-        "snapshot_artifact".to_string(),
-        format!("{SNAPSHOT_ARTIFACT}{suffix}"),
-    );
+    outputs.insert("artifact_suffix".to_string(), suffix);
     let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|check| check.id).collect();
     let summary = vec![
         format!("{PLATFORMS_ENV} {platforms}"),

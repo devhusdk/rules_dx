@@ -57,8 +57,8 @@ the commit itself, so the changed-line minimum has no lines to check.
 Not included, compared with the GitHub reusable workflow:
 
 - Platforms other than Linux x86_64. The GitHub input is `platforms`.
-- The `security-audit` and `license-audit` checks and the advisory snapshots.
-  The GitHub inputs are `advisory_pr` and `invocation_id`.
+- The `security-audit` and `license-audit` checks. The GitHub input is
+  `invocation_id`.
 - A `remote_cache` input. Set the `DX_REMOTE_CACHE` variable below.
 - The `dx-fuzz-corpus` artifact. Each `fuzz` job starts from the checked-in
   seeds.

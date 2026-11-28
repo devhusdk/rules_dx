@@ -8,6 +8,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_audit",
     srcs = [
+        "src/advisory_live.rs",
         "src/audit_accept.rs",
         "src/audit_cyclonedx.rs",
         "src/audit_images.rs",
@@ -25,7 +26,6 @@ rust_library(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
-        "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -52,6 +52,8 @@ rust_test(
     name = "dx_exec_audit_test",
     size = "small",
     srcs = [
+        "src/advisory_live.rs",
+        "src/advisory_live_tests.rs",
         "src/audit_accept.rs",
         "src/audit_cyclonedx.rs",
         "src/audit_images.rs",
@@ -73,9 +75,9 @@ rust_test(
     # keep
     deps = [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
-        "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",

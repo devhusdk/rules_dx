@@ -14,8 +14,7 @@ const DEMO_CHANGED_SITE: &str = "DX_DEMO_CHANGED_SITE";
 const DEMO_POLYGLOT_SITE: &str = "DX_DEMO_POLYGLOT_SITE";
 const SITE_CHECK: &str = "DX_SITE_CHECK";
 const CONSUMER_SITE: &str = "DX_CONSUMER_SITE";
-const PUBLIC_RUST_CRATES: [&str; 12] = [
-    "dx_advisory_prep",
+const PUBLIC_RUST_CRATES: [&str; 11] = [
     "dx_tool_resolve",
     "dx_bootstrap",
     "dx_deploy_tools",

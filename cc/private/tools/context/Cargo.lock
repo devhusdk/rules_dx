@@ -19,15 +19,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "advisory_prep"
-version = "0.0.0"
-dependencies = [
- "chrono",
- "clap",
- "tempfile",
-]
-
-[[package]]
 name = "aead"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1656,15 +1647,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
  "toml",
-]
-
-[[package]]
-name = "dx_advisory_prep"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]

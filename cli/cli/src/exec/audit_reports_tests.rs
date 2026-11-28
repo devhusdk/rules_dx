@@ -676,35 +676,38 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
 }
 
 #[test]
-fn advisory_loader_rejects_corrupt_pinned_snapshots() {
+fn advisory_loader_rejects_unusable_advisory_data() {
     use dx_exec_audit::AuditError;
-    for variant in ["directory", "tampered", "invalid-json", "no-pin"] {
-        let harness = Harness::new(&format!("advisory-corrupt-{variant}"));
-        let json = if variant == "invalid-json" { "{" } else { "[]" };
-        write_advisory(&harness, "cargo", json);
-        let sha = dx_digest::sha256_hex(json.as_bytes());
+    let absent = "file:///dx-test-advisory-mirror-absent";
+    for variant in ["directory", "invalid-json", "unreachable"] {
+        let harness = Harness::new(&format!("advisory-unusable-{variant}"));
         let cached = harness
             .workspace
-            .join(format!(".dx/local/advisory/{sha}/cargo.json"));
+            .join(format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
         match variant {
-            "directory" => {
-                std::fs::remove_file(&cached).expect("remove snapshot");
-                std::fs::create_dir_all(&cached).expect("directory snapshot");
-            }
-            "tampered" => std::fs::write(&cached, "[ ]").expect("tamper"),
-            "no-pin" => std::fs::remove_file(harness.workspace.join(".dx/pins")).expect("pins"),
+            "directory" => std::fs::create_dir_all(&cached).expect("directory snapshot"),
+            "invalid-json" => write_advisory(&harness, "cargo", "{"),
             _ => {}
         }
-        let error = dx_exec_audit::load_advisories(&harness.workspace, "cargo", "cargo", false)
-            .expect_err(variant);
+        let error = dx_exec_audit::load_advisories(
+            &harness.workspace,
+            "cargo",
+            "cargo",
+            TEST_AUDIT_TODAY,
+            false,
+            Some(absent),
+        )
+        .expect_err(variant);
         let expected = match variant {
-            "directory" => matches!(error, AuditError::AdvisoryPinFetch { .. }),
-            "tampered" => matches!(error, AuditError::AdvisoryPinMismatch { .. }),
             "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
-            "no-pin" => matches!(error, AuditError::AdvisoryPinMissing { .. }),
-            _ => false,
+            _ => matches!(error, AuditError::AdvisoryFetch { .. }),
         };
         assert!(expected, "{variant}: {error}");
+        assert_eq!(
+            error.code(),
+            dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
+            "{variant}"
+        );
     }
 }
 
@@ -1322,17 +1325,21 @@ fn audit_errors_stay_typed_with_stable_display() {
         "security.toml is invalid: schema_version is missing"
     );
     let harness = Harness::new("audit-typed-missing");
-    let missing = dx_exec_audit::load_advisories(&harness.workspace, "cargo", "cargo", false)
-        .expect_err("missing pin fails");
-    assert!(matches!(missing, AuditError::AdvisoryPinMissing { .. }));
-    assert!(missing.to_string().contains("advisory_pin_missing"));
+    let missing = dx_exec_audit::load_advisories(
+        &harness.workspace,
+        "cargo",
+        "cargo",
+        TEST_AUDIT_TODAY,
+        true,
+        None,
+    )
+    .expect_err("offline without data fails");
+    assert!(matches!(missing, AuditError::OfflineRequired { .. }));
+    assert!(missing.to_string().contains("offline_required"));
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
-    assert_eq!(
-        missing.code(),
-        dx_audit::advisory::CODE_ADVISORY_PIN_MISSING
-    );
+    assert_eq!(missing.code(), "offline_required");
     assert_eq!(lock_missing.code(), "audit_failed");
     assert_eq!(security.code(), "audit_failed");
     assert_eq!(
@@ -1399,7 +1406,7 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
     });
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("offline_required"), "{err}");
-    assert!(err.contains("cannot obtain current advisory data"), "{err}");
+    assert!(err.contains("no advisory data on disk"), "{err}");
     assert!(err.contains("dx: offline_required:"), "{err}");
     let (code, out, err) = run_with(
         &["security", "--offline", "--output=json"],

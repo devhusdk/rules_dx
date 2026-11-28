@@ -156,8 +156,33 @@ fn scan_image(
         .execution_root()
         .map_err(|error| DxError::infra(error.to_string()))?;
     let image = Path::new(&root).join(image);
-    let cache =
-        dx_audit::image_scan::trivy_cache(Some(inputs.workspace), inputs.today, inputs.offline)?;
+    let download = |stage: &Path| -> Result<(), DxError> {
+        let mut argv = vec![trivy.to_string_lossy().into_owned()];
+        argv.extend(
+            dx_audit::image_scan::trivy_download_args(stage)
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned()),
+        );
+        let status = inputs
+            .runner
+            .run_hermetic(&argv, inputs.workspace, &[])
+            .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
+        if status.code == Some(0) {
+            Ok(())
+        } else {
+            Err(DxError::infra(format!(
+                "{}: trivy could not download its database (exit {:?})",
+                dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
+                status.code
+            )))
+        }
+    };
+    let cache = dx_audit::image_scan::trivy_cache(
+        Some(inputs.workspace),
+        inputs.today,
+        inputs.offline,
+        &download,
+    )?;
     let report = inputs.temp_dir.join(format!(
         "audit-trivy-{}-{}-{}.json",
         inputs.pid,

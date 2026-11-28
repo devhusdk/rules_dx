@@ -6,6 +6,7 @@ use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache,
+    trivy_download_args,
 };
 use dx_audit::tier_base::Tier;
 use dx_error::DxError;
@@ -14,7 +15,6 @@ use dx_process::capture::RunError;
 #[derive(Debug)]
 pub enum ScanError {
     Audit(DxError),
-    DatabaseMissing { cache: PathBuf },
     Run { binary: PathBuf, source: RunError },
     TrivyFailed { stderr: String },
     Policy(SecurityProblem),
@@ -24,11 +24,6 @@ impl fmt::Display for ScanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Audit(source) => write!(f, "{source}"),
-            Self::DatabaseMissing { cache } => write!(
-                f,
-                "trivy database missing in {}: db/metadata.json; pin it with advisory_prep --trivy --pin",
-                cache.display()
-            ),
             Self::Run { binary, source } => {
                 write!(f, "cannot run {}: {source}", binary.display())
             }
@@ -44,7 +39,7 @@ impl std::error::Error for ScanError {
             Self::Audit(source) => Some(source),
             Self::Run { source, .. } => Some(source),
             Self::Policy(source) => Some(source),
-            Self::DatabaseMissing { .. } | Self::TrivyFailed { .. } => None,
+            Self::TrivyFailed { .. } => None,
         }
     }
 }
@@ -158,15 +153,12 @@ pub fn scan_layout(
     run: impl Fn(&[OsString]) -> Result<String, ScanError>,
 ) -> Result<Vec<ImageFinding>, ScanError> {
     let severities = severity_list(floor).map_err(ScanError::Audit)?;
-    let cache = trivy_cache(workspace, &today(), false).map_err(ScanError::Audit)?;
-    if let Some(cache) = cache
-        .as_ref()
-        .filter(|cache| !cache.join("db").join("metadata.json").is_file())
-    {
-        return Err(ScanError::DatabaseMissing {
-            cache: cache.clone(),
-        });
-    }
+    let download = |stage: &Path| {
+        run(&trivy_download_args(stage))
+            .map(drop)
+            .map_err(|error| DxError::infra(format!("trivy database download: {error}")))
+    };
+    let cache = trivy_cache(workspace, &today(), false, &download).map_err(ScanError::Audit)?;
     let report = run(&trivy_args(layout, &severities, cache.as_deref(), None))?;
     let findings = parse_report(&report).map_err(ScanError::Audit)?;
     let toml = workspace.and_then(|root| std::fs::read_to_string(root.join("security.toml")).ok());
@@ -336,7 +328,14 @@ mod tests {
         }
         let found = scan_layout(Path::new("layout"), "HIGH", "", Some(&dir), |args| {
             let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
+            if text.contains(&"--download-db-only".into()) {
+                let cache = Path::new(args.last().expect("cache dir"));
+                std::fs::create_dir_all(cache.join("db")).expect("db");
+                std::fs::write(cache.join("db/metadata.json"), "{}").expect("metadata");
+                return Ok(String::new());
+            }
             assert!(text.contains(&"HIGH,CRITICAL".into()));
+            assert!(text.contains(&"--cache-dir".into()));
             Ok(DEBIAN_REPORT.to_owned())
         });
         std::fs::remove_dir_all(&dir).expect("cleanup");

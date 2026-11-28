@@ -40,7 +40,7 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | `--since <ref>` | With `--affected`: compares against this ref instead of the default branch merge-base. Without `--affected`, exits `2`. |
 | `--base <ref>` | With `--affected`: takes the merge-base with this branch instead of the default branch. Not with `--since`. |
 | `--here` | Uses the current directory tree. Not with scopes. |
-| `--offline` | Runs without network. Uses cached pinned snapshots, or fails with `offline_required`. |
+| `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
 | `--frozen` | Keeps manifest and lock resolution unchanged. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
@@ -93,7 +93,7 @@ JSON emits one `diagnostic` event per finding with `tool`, `rule`, `path`, `seve
 - License: tool `license`, rule `license/<license>`, `package` with `name`, `version` and `license`.
 - Secret: the Gitleaks rule id, for example `gitleaks/aws-key`.
 - A clean family emits a `notice`: `audit_security_clean` or `audit_license_clean`.
-- A failed family emits an `error`: `advisory_refresh_failed` (missing, stale or corrupt snapshot), `offline_required` or `audit_failed`.
+- A failed family emits an `error`: `advisory_refresh_failed` (advisory data that could not be downloaded or read), `offline_required` or `audit_failed`.
 
 Reports:
 
@@ -115,10 +115,10 @@ Reports:
 
 ### Vulnerabilities
 
-`dx security` matches each set's lock file against the advisory snapshot its family pins in `.dx/pins`. See [Advisory Snapshots](#advisory-snapshots).
+`dx security` matches each set's lock file against the current advisories of its family. See [Advisory Data](#advisory-data).
 
-- Families with snapshots: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families named under [Dependency Sets](#dependency-sets). The `npm-*` sets share the `npm` snapshot.
-- Sets without a snapshot print `no advisory coverage for <sets>`.
+- Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families named under [Dependency Sets](#dependency-sets). The `npm-*` sets share the `npm` advisories.
+- Sets without advisory data print `no advisory coverage for <sets>`.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - npm reads `pnpm-lock.yaml` (`lockfileVersion` 9.0), `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
 - A lock file without a dependency set (`mix.lock`, `pubspec.lock`, `poetry.lock` and others) is a warning finding. An `[[uncovered]]` entry whose `set` is the file path silences it.
@@ -126,9 +126,8 @@ Reports:
 
 Yanked versions:
 
-- Cargo sets also get a `cargo-yanked` snapshot from the crates.io sparse index. `uv` sets get a `pypi-yanked` snapshot from the PyPI JSON API; a version is yanked when every file of it is.
+- Cargo sets also check each locked crate in the crates.io sparse index. `uv` sets check each locked package in the PyPI JSON API; a version is yanked when every file of it is.
 - A locked yanked version is a `yanked` finding. It fails under the strict tier and is `info` under standard.
-- A set without its `advisory cargo-yanked ...` or `advisory pypi-yanked ...` pin warns with `yanked_unprepared`.
 - Other families have no yanked data and report nothing.
 
 ### Secrets
@@ -150,14 +149,14 @@ export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --v
 
 ### Container images
 
-When the scope holds `oci_deploy` targets, `dx security` builds each image and scans it with the pinned trivy against the trivy pin.
+When the scope holds `oci_deploy` targets, `dx security` builds each image and scans it with the pinned trivy against today's trivy database.
 
 - trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low`. Each finding has the rule `trivy/<advisory>`.
 - Critical and high findings are errors, medium findings are warnings and low findings are info. `--fail-on` decides which fail the run.
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
-- Under `--offline`, a trivy pin that is not cached fails with `advisory_refresh_failed`.
+- Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `advisory_refresh_failed`.
 
 ### `security.toml`
 
@@ -223,7 +222,7 @@ text_present = true
 
 Add `#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
 
-Expiry and snapshot age use today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
+Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
 
 ### Accept a finding
 
@@ -254,63 +253,20 @@ tools/dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bun
 - `gh attestation verify <file> --repo <owner/name>` runs too, so the [GitHub CLI](https://cli.github.com/) must be on `PATH`.
 - A changed byte, a different signer, a missing bundle or a missing `gh` exits `1`.
 
-## Advisory Snapshots
+## Advisory Data
 
-An advisory snapshot is a JSON file of known advisories for one family. Each snapshot is one line in `.dx/pins`:
+`dx security` and `dx license` download current advisory data when they run:
 
-```text
-advisory <family> <YYYY-MM-DD> <sha256> <url>
-```
+- the OSV `all.zip` of each advisory family the scoped locks need, and the CPANSA release JSON for `cpan`;
+- yanked versions for each locked cargo crate and `uv` package;
+- the trivy database, when the scope holds `oci_deploy` targets.
 
-- dx reads the cache `.dx/local/advisory/<sha256>/<family>.json`. On a miss it downloads `<url>` (`https://` or `file://`), checks the sha256 and fills the cache. `--offline` never downloads.
-- A family with no line fails with `advisory_pin_missing`.
-- A download or cached file with another sha256 fails with `advisory_pin_mismatch`.
-- A pin older than 14 days adds an `advisory_pin_old` warning with the pin date. Nothing else depends on today's date, so one commit gives one result.
-- dx's launchers ignore `advisory` lines.
+The data lands in `.dx/local/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
 
-To move the pins to the newest snapshots, run `dx update advisory`. See [Advisory pins](#advisory-pins).
-
-### Build snapshots
-
-```sh
-bazel run @rules_dx//dx/advisory_prep --
-bazel run @rules_dx//dx/advisory_prep -- --out .dx/local/advisory --date 2026-11-03
-bazel run @rules_dx//dx/advisory_prep -- --archive cargo=/path/cargo.zip
-bazel run @rules_dx//dx/advisory_prep -- --pin <dir> --pin-url-base <url>
-bazel run @rules_dx//dx/advisory_prep -- --help
-```
-
-`advisory_prep` converts one archive per advisory family your locks need. It writes `<out>/<family>.json` and the sidecar `<out>/<family>.meta.json`, which holds the set, source URL, payload `sha256`, stamped date and payload path. Relative paths are relative to the workspace root.
-
-| Flag | What it does |
-| --- | --- |
-| `--workspace <dir>` | Workspace with the locks to read. Default the workspace root. |
-| `--out <dir>` | Snapshot directory. Default `.dx/local/advisory`. |
-| `--date YYYY-MM-DD` | Date every sidecar carries. Default today, UTC. |
-| `--max-time <seconds>` | Limit for one download. Default `600`. |
-| `--connect-timeout <seconds>` | Connect limit for one download. Default `30`. |
-| `--retries <count>` | Attempts per download. Default `3`. |
-| `--retry-delay <seconds>` | Pause between attempts. Default `5`. |
-| `--archive FAMILY=PATH` | Converts a local archive instead of fetching. Repeatable. |
-| `--pin <dir>` | Also writes `<dir>/<date>/<family>.json` per family and prints the `advisory` lines for `.dx/pins`. The URLs point under the `devhusdk/rules_dx-advisory` release downloads unless you pass another base URL. |
-| `--trivy BINARY` | Also packs the trivy cache. With `--pin`, writes `<dir>/<date>/trivy.tar.gz` and prints an `advisory trivy ...` line. |
-| `--cargo-index URL` | Sparse index for the `cargo-yanked` snapshot. Default `https://index.crates.io`. |
-| `--pypi-index URL` | PyPI JSON API for the `pypi-yanked` snapshot. Default `https://pypi.org/pypi`. |
-| `--status-file <file>` | Appends `status`, `ecosystems` and `families` as `key=value` lines. |
-
-With `--pin`, upload the files as assets of the release `<date>` and add the printed lines to `.dx/pins`. `--pin` prints the `cargo-yanked` and `pypi-yanked` lines too.
-
-- With no advisory ecosystem needed, it prints `no advisory ecosystems needed`, exits `0` and reports `status=empty`, `ecosystems=0`.
-- Sets without a lock are not audited. Only `https` and `file` URLs are fetched.
-- A failure prints `advisory_prepare_failed: <family and reason>` and writes no snapshot for that family.
-
-The trivy pin: `oci_deploy` image scans fetch the archive, check its sha256 and unpack it to `.dx/local/advisory/<sha256>/trivy`. `DX_TRIVY_CACHE` overrides the pin with a cache directory. Without either, trivy uses its own cache. A trivy pin older than 14 days adds a warning.
-
-| Code | Meaning |
-| --- | --- |
-| `0` | Success. |
-| `1` | Preparation failure. |
-| `2` | Usage error. |
+- A download or conversion that fails is `advisory_refresh_failed`. The run is never clean.
+- `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`.
+- `DX_ADVISORY_BASE=<url>` reads every download from a mirror: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
+- The trivy database comes from trivy's own source. Set `TRIVY_DB_REPOSITORY` to use a mirror.
 
 ## Tool Resolution
 
@@ -383,7 +339,7 @@ dx update --apply <set:package>
 - A set name, such as `crates` or `go`.
 - `set:package`, such as `web:vue`, to limit the run to one package.
 - A label or path, such as `apps/web`, `//apps/web/...` or `//...`.
-- The built-in names `bazel`, `containers`, `github-actions`, `pins` and `advisory`.
+- The built-in names `bazel`, `containers`, `github-actions` and `pins`.
 
 No selector selects every set. Unknown names and unowned paths exit `2` and list the valid names.
 
@@ -623,26 +579,6 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, or an unknown set. |
 
-### Advisory pins
-
-```sh
-tools/dx update advisory
-tools/dx update advisory --apply
-tools/dx update advisory --pr
-```
-
-The `advisory` selector moves the `advisory` lines of `.dx/pins` to the newest release of `devhusdk/rules_dx-advisory`. It reads that release through the GitHub API and downloads no snapshot.
-
-- Without flags it writes nothing. It prints, per pinned family, the pin date, its age and whether the newest release is newer, then the branch `dx-update/advisory`, the pin diff, and the advisories `dx security` reports with the new pins and not with the old ones.
-- `--apply` rewrites only the `advisory` lines whose family the release has a pin for. Every other line stays. When `.dx/pins` has no `advisory` line yet, it adds one for every family in the release.
-- `--pr` does the same on the branch `dx-update/advisory` and opens or refreshes its pull request, with the pin diff and the new advisories in the body. It closes the pull request when the pins are current. It needs the same `git` and `gh` as other pull requests and never turns on auto-merge.
-
-To get bump pull requests on a schedule, call the reusable workflow from a scheduled workflow with `advisory_pr: true`. Its `advisory-bump` job runs `dx update advisory --pr`.
-
-To review a bump pull request, read the diff of `.dx/pins` and the list of new advisories in the body. Fix each new advisory, or accept it with `dx security --accept`, before you merge. A pull request with no new advisories only refreshes the data.
-
-For rules_dx maintainers: `.github/workflows/advisory-publish.yml` builds the snapshots every day with `advisory_prep --pin`, creates the release `YYYY-MM-DD` with the archives as assets and the pin lines as the body, and runs `dx update advisory --pr`. It publishes nothing when every snapshot sha256 equals the newest release. It needs the `devhusdk/rules_dx-advisory` repository and the `ADVISORY_RELEASE_TOKEN` secret, a token with release write access to it.
-
 ## Dependency Sets
 
 `dx update`, `dx security` and `dx license` read sets from the hubs in the root `MODULE.bazel` and the files it `include()`s.
@@ -712,7 +648,7 @@ use_repo(crate, "crates")
 - A check sets no repin variable, because cargo-bazel reads `CARGO_BAZEL_REPIN=false` as a crate named `false`. A shell `REPIN` that rewrites a lock during a check is restored and fails with `check_wrote`. A check sets `CARGO_BAZEL_DIGEST_CHECK=1` so crate_universe verifies `cargo-bazel-lock.json` against its inputs. A stale lock fails with `updater exited <code>`.
 - `--apply <set>:<crate>` repins one crate. Select one crate per cargo set per run. Repin-mode names (`all`, `workspace`, `false`, `0`, `off`) are refused. A crate with several locked versions fails with `updater exited <code>`. A check with a package is unsupported.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check and update of every cargo set. Update the stale set first.
-- `dx security` matches `Cargo.lock` crates against the `cargo` snapshot. `dx license` reads licenses from the declared `*.json` lock; `[[inventory]]` with `set = "cargo"` overrides them.
+- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads licenses from the declared `*.json` lock; `[[inventory]]` with `set = "cargo"` overrides them.
 
 ### maven
 
@@ -735,7 +671,7 @@ use_repo(maven, "maven")
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
 - A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`, and `--apply --frozen` with `frozen_locked`.
-- `dx security` matches the lock's `artifacts` against the `maven` snapshot. `dx license` needs `[[inventory]]` with `set = "maven"`.
+- `dx security` matches the lock's `artifacts` against the `maven` advisories. `dx license` needs `[[inventory]]` with `set = "maven"`.
 
 ### nuget
 
@@ -750,7 +686,7 @@ nuget.lock(
 - The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
 - `dx update --apply <set>` runs the pinned paket resolver, which writes both locks. `dx update` runs it in check mode.
 - `--apply --frozen` fails with `frozen_locked` and `--offline` fails with `offline_required`. A set takes no `set:package` for update.
-- `dx security` matches `paket.lock` against the `nuget` snapshot. `dx license` needs `[[inventory]]` with `set = "nuget"`.
+- `dx security` matches `paket.lock` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `set = "nuget"`.
 
 ### uv
 
@@ -768,7 +704,7 @@ export "$(dx tool_resolve --label @rules_dx//cli/update:python_interpreter --var
 - Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME`, `UV_*` and user `uv.toml` are ignored. A check with `--offline` adds `--offline`; a lock that needs a download fails with `updater exited 2`.
 - A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies`.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
-- `dx security` matches every `uv.lock` package against the `pypi` snapshot with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
+- `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
 ### go
 
@@ -783,7 +719,7 @@ go_deps.from_file(go_mod = "//third_party/go:go.mod")
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes. `--apply --frozen` fails with `frozen_locked`; a check with `--frozen` runs.
 - A set takes no `set:package` without a version. Edit the `require` in `go.mod` and run `dx update <set>`, or run `dx update <set>:<module> <version>`.
-- `dx security` matches `go.mod` requirements against the `go` snapshot.
+- `dx security` matches `go.mod` requirements against the `go` advisories.
 
 ### ruby
 
@@ -798,7 +734,7 @@ ruby.lock(
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
 - `dx update --apply <set>` runs the pinned Ruby resolver, which rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
 - `--offline` and `--frozen` are refused.
-- `dx security` matches `Gemfile.lock` against the `rubygems` snapshot. `dx license` needs `[[inventory]]` with `set = "ruby"`.
+- `dx security` matches `Gemfile.lock` against the `rubygems` advisories. `dx license` needs `[[inventory]]` with `set = "ruby"`.
 
 ### julia
 
@@ -826,7 +762,7 @@ composer.lock(
 
 - `composer.json` must sit beside `composer.lock.json`.
 - `dx update <set>:<vendor/name> <version>` edits the constraint in `composer.json` and runs the pinned Composer resolver, which rewrites `composer.lock.json` and `composer.lock`.
-- `dx security` matches `composer.lock` against the `packagist` snapshot.
+- `dx security` matches `composer.lock` against the `packagist` advisories.
 
 ### cpan
 
@@ -842,7 +778,7 @@ cpan.lock(
 - A check runs `carton install --deployment` in the set's directory through the pinned carton, with carton's `local/` tree outside the workspace. `--offline` fails with `offline_required`. A check takes no `set:package`.
 - `dx update <set>:<Module> --apply` runs `carton update <Module>`, then the pinned cpan resolver, so the snapshot and `cpan.lock.json` change together. `--offline` and `--frozen` fail with `offline_required` and `frozen_locked`.
 - `dx update <set>:<Module> <version> --apply` first rewrites the version on the module's `requires` line, keeping the operator, then refreshes as above.
-- `dx security` matches the distributions of `cpanfile.snapshot` against the `cpan` snapshot. `advisory_prep` builds it from `CPANSA::DB` through a pinned CPANSA dump, not from the host perl.
+- `dx security` matches the distributions of `cpanfile.snapshot` against the `cpan` advisories from the CPANSA release JSON.
 
 ### pub
 
@@ -916,7 +852,7 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 
 - `dx update <set>` resolves `Package.swift` with the managed Swift in a copy and compares the result with `Package.resolved`.
 - `dx update --apply <set>:<package> <version>` edits the `from:` or `exact:` version of the package, then runs `swift package update <package>`. The package is named by its identity: the last segment of its URL, without `.git`. A package that is not declared, or is pinned by `branch:`, `revision:` or `path:`, is refused.
-- `dx security` matches `Package.resolved` against the `swifturl` snapshot.
+- `dx security` matches `Package.resolved` against the `swifturl` advisories.
 
 ### hex
 
@@ -934,7 +870,7 @@ cabal.lock(name = "hackage", lock = "//third_party:cabal.lock.json")
 - The manifest is `cabal.project` in the package of the `deps` label. The locks are `cabal.project.freeze` and the `cabal.lock.json` beside it.
 - A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`; `--apply --frozen` fails with `frozen_locked`.
 - A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
-- `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` snapshot. Flags and `installed` boot packages are skipped.
+- `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
 - A `stack.yaml.lock` next to `cabal.project` joins the set's locks. `dx security` also reads the `hackage:` entries it completes under `packages:`.
 
 ### ansible

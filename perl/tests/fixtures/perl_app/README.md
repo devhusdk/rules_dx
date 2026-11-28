@@ -29,5 +29,4 @@ run `bazel run //perl/private/tools/lock -- --dir perl/tests/fixtures/perl_app/t
 | Platform | Status |
 | --- | --- |
 | linux_x86_64 | Qualified |
-| linux_arm64, macos_arm64, windows_x86_64 | Not qualified |
-| windows_arm64 | Unsupported |
+| linux_arm64, macos_arm64, windows_arm64, windows_x86_64 | Not qualified |

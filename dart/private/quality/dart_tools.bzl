@@ -28,10 +28,7 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
@@ -39,10 +36,7 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
@@ -50,10 +44,7 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

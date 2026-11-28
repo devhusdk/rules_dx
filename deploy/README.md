@@ -834,8 +834,8 @@ linux_package_deploy(
 - `release_tag`, `tag_from_head`, `notes`, `notes_file`, `build_mode`,
   `sbom`: as for [`github_deploy`](#github_deploy).
 
-`nfpm` runs on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64
-hosts.
+`nfpm` runs on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64 and
+Windows arm64 hosts.
 
 Build the files only:
 
@@ -1063,7 +1063,7 @@ conan_deploy(
   when the recipe sets none.
 - `conan`, `conan_files`: optional. A `conan` executable and the files it
   needs. Defaults to the pinned conan on Linux x86_64 and arm64, macOS x86_64
-  and arm64, and Windows x86_64. On other hosts the target is skipped unless
+  and arm64, and Windows x86_64 and arm64. On other hosts the target is skipped unless
   you set `conan`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 

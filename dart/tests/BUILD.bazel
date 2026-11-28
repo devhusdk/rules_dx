@@ -81,9 +81,9 @@ dx_wrapper_contract_tests(
             ["bin/main.dart"],
         ),
         expect_equal(
-            "no rules_dart sdk for windows arm64",
+            "rules_dart sdk for windows arm64",
             "windows_arm64" in DART_PLATFORMS,
-            False,
+            True,
         ),
     ],
     file_classes = [file_class for file_class, _ in DART_SOURCE_SPECS],

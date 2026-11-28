@@ -229,6 +229,7 @@ Ruby builds and tests on:
 - Linux arm64
 - Linux x86_64
 - macOS arm64
+- Windows arm64
 - Windows x86_64
 
 The [support matrix](../support-matrix.md) lists the platforms. The

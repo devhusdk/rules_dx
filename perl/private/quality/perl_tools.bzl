@@ -14,10 +14,7 @@ TOOLS = [
                 classes = ["perl"],
                 family = "perl",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "Windows ARM64 perl is not qualified",
-                },
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -37,10 +34,7 @@ TOOLS = [
                 classes = ["perl"],
                 family = "perl",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "Windows ARM64 perl is not qualified",
-                },
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

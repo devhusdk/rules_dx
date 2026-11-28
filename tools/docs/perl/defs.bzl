@@ -74,7 +74,7 @@ def _perl_doc_shard_impl(ctx):
     package = ctx.attr.package or lib.label.name
     action = perl_shard_action(ctx, lib[_PerlDirectSrcsInfo].srcs, package, ctx.label.name, ctx.file._driver, ctx.executable._extract)
     if action == None:
-        fail("perl_doc_shard " + str(ctx.label) + ": no pinned perl for this execution platform (rules_perl ships none for windows_arm64)")
+        fail("perl_doc_shard " + str(ctx.label) + ": no pinned perl for this execution platform")
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(

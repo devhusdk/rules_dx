@@ -48,6 +48,16 @@
       ],
       "version": "2.34.0"
     },
+    "conan_windows_arm64": {
+      "cpu": "aarch64",
+      "exe": "conan.exe",
+      "os": "windows",
+      "sha256": "4d55a8aec484eba2d1f005cd23347c28353b620cd601ed15fa3f39a1b3a2d9d7",
+      "urls": [
+        "https://github.com/conan-io/conan/releases/download/2.34.0/conan-2.34.0-windows-arm64.zip"
+      ],
+      "version": "2.34.0"
+    },
     "conan_windows_x86_64": {
       "cpu": "x86_64",
       "exe": "conan.exe",
@@ -85,6 +95,13 @@
       "sha256": "ae23377895437b18d4727b362e7ec4c2d38295eb9adf96008e0cbc813038df81",
       "urls": [
         "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_arm64.tar.gz"
+      ],
+      "version": "2.48.0"
+    },
+    "nfpm_windows_arm64": {
+      "sha256": "e1065f3201938e8375db4b0200c337196f75ef7948a4dd6724526852a6819d5a",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_arm64.zip"
       ],
       "version": "2.48.0"
     },

@@ -177,10 +177,10 @@ Perl builds and tests on:
 - Linux arm64
 - Linux x86_64
 - macOS arm64
+- Windows arm64
 - Windows x86_64
 
 The [support matrix](../support-matrix.md) lists the platforms.
-`windows_arm64` is not supported.
 
 rules_perl has no toolchain for other platforms. The rules mark their
 targets incompatible there, so a build fails instead of running the host

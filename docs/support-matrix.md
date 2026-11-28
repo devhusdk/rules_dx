@@ -25,7 +25,7 @@ The `build_test` through `lock_test` columns are conformance tests: shared tests
 | C# | none | `nuget` | `csharp_bench` | `csharp_fuzz_test` | all | all | all | all | all | all |
 | CUDA | `macos_arm64`: NVIDIA ships no CUDA toolkit for macOS | none: the CUDA toolkit is a pinned download | n/a | n/a | `linux_arm64`, `linux_x86_64`, `windows_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `windows_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `windows_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`; n/a: nvcc host compiler on Windows is cl.exe, which has no coverage | `linux_arm64`, `linux_x86_64`, `windows_arm64`, `windows_x86_64` | n/a: cuda has no package manager |
 | D | none | `dub` (no advisories) | `d_bench` | `d_fuzz_test` | all | all | all | all | all | all |
-| Dart | `windows_arm64`: rules_dart 0.9.1 ships no Windows arm64 SDK | `pub` | `dart_bench` | n/a | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`; n/a: dart supports no other windows platform | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` |
+| Dart | none | `pub` | `dart_bench` | n/a | all | all | all | all | `linux_arm64`, `linux_x86_64`, `macos_arm64`; n/a: dart cross-compiles to linux only from a windows host | all |
 | Elixir | none | `hex` | `elixir_bench` | n/a | all | all | all | all | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_arm64`; pending on `windows_x86_64` | all |
 | Erlang | none | `hex` from `hex.lock.json` or an `erlang.rebar` `rebar.lock` | `erlang_bench` | n/a | all | all | all | all | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_arm64`; pending on `windows_x86_64` | all |
 | Flutter | `windows_arm64`: rules_flutter 0.2.0 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS) | `pub` | n/a | n/a | n/a: flutter has no binary rule that prints to stdout | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | n/a: flutter has no binary rule that prints to stdout | n/a: flutter has no binary rule that prints to stdout |
@@ -40,12 +40,12 @@ The `build_test` through `lock_test` columns are conformance tests: shared tests
 | Lua | none | `luarocks` (no advisories) | `lua_bench` | n/a | all | all | all | all | n/a: lua_binary is a script the interpreter runs; it has no object format | all |
 | MDX | none | `npm` | n/a | n/a | n/a: mdx has no binary rule | all | all | all | n/a: mdx has no binary rule | n/a: mdx has no binary rule |
 | OCaml | `windows_x86_64`: conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2; `windows_arm64`: conda-forge ships no win-arm64 OCaml package | `opam` | `ocaml_bench` | `ocaml_fuzz_test` | `linux_arm64`, `linux_x86_64`, `macos_arm64` | `linux_arm64`, `linux_x86_64`, `macos_arm64` | `linux_arm64`, `linux_x86_64`, `macos_arm64` | `linux_arm64`, `linux_x86_64`, `macos_arm64` | `linux_arm64`, `linux_x86_64`, `macos_arm64` | `linux_arm64`, `linux_x86_64`, `macos_arm64` |
-| Perl | `windows_arm64`: Windows ARM64 perl is not qualified | `cpan` | `perl_bench` | n/a | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | n/a: perl_binary is a script the interpreter runs; it has no object format | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` |
+| Perl | none | `cpan` | `perl_bench` | n/a | all | all | all | all | n/a: perl_binary is a script the interpreter runs; it has no object format | all |
 | PHP | `windows_arm64`: static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build | `packagist` | `php_bench` | n/a | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | n/a: php_binary is a script the interpreter runs; it has no object format | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` |
 | PowerShell | none | `powershell` (no advisories) | n/a | n/a | all | all | all | all | n/a: powershell_binary is a script the interpreter runs; it has no object format | all |
 | Protobuf | none | none: schemas only, no packages | n/a | n/a | pending | pending | pending | pending | pending | pending |
 | Python | none | `uv`; none for `poetry.lock` and `Pipfile.lock`: uv is the supported manager | `python_bench` | `python_fuzz_test` | all | all | all | all | n/a: python_binary is a script the interpreter runs; it has no object format | all |
-| Ruby | `windows_arm64`: not in lang.json platforms | `ruby` | `ruby_bench` | n/a | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` | n/a: ruby_binary is a script the interpreter runs; it has no object format | `linux_arm64`, `linux_x86_64`, `macos_arm64`, `windows_x86_64` |
+| Ruby | none | `ruby` | `ruby_bench` | n/a | all | all | all | all | n/a: ruby_binary is a script the interpreter runs; it has no object format | all |
 | Rust | none | `cargo` | `rust_bench` | `rust_fuzz_test` | all | all | all | all | all | all |
 | Scala | none | `maven` | `scala_bench` | `scala_fuzz_test` | all | all | all | all | all | all |
 | Svelte | none | `npm` | n/a | n/a | n/a: svelte has no binary rule | all | all | all | n/a: svelte has no binary rule | n/a: svelte has no binary rule |
@@ -90,10 +90,10 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | C# | `roslyn`, `typos` | `csharpier` | `csc` | `csharp doc driver` | `roslyn IDE0051, IDE0052, IDE0060, IDE0005` |
 | CUDA | `clang_tidy`, `typos` | `clang_format` | `nvcc_syntax` | `doxygen` | none |
 | D | `dscanner`, `typos` | no | `ldc` | `ldc ddoc` | none |
-| Dart | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK), `typos` | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK) | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK) | `dart doc` | `dart unused_element` |
+| Dart | `dart`, `typos` | `dart` | `dart` | `dart doc` | `dart unused_element` |
 | Elixir | `credo`, `typos` | `mix_format` | `dialyzer`, `elixirc` (not on `windows_x86_64`: The elixirc replay needs a POSIX shell; `windows_arm64`: The elixirc replay needs a POSIX shell) | `Code.fetch_docs` | `elixirc unused variable, unused function` |
 | Erlang | `elvis`, `typos` | `erlfmt` | `dialyzer`, `erlc` | `edoc` | `erlc warn_unused_vars, warn_unused_function` |
-| Flutter | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK), `typos` | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK) | `dart` (not on `windows_arm64`: rules_dart ships no windows_arm64 SDK) | `dart doc` | `dart unused_element` |
+| Flutter | `dart`, `typos` | `dart` | `dart` | `dart doc` | `dart unused_element` |
 | Fortran | `fortitude`, `typos` | `ffmt` | `flang` | `ford` | `fortitude C191 unreachable-statement` |
 | F# | `fsharplint`, `typos` | `fantomas` | `fsc` | `fsharp doc driver` | `fsc FS1182 (--warnon:1182)` |
 | Go | `errcheck`, `govet`, `staticcheck`, `typos` | `gofumpt` | `gotype` | `go doc` | `staticcheck U1000` |
@@ -105,12 +105,12 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | Lua | `selene` (not on `windows_arm64`: the dx_quality_crates hub has no windows_arm64 cell), `typos` | `stylua` | `luals` | `ldoc` | `selene unused_variable` |
 | MDX | `eslint`, `lychee`, `typos` | `remark` | `tsc` | `mdx` | `eslint no-unused-vars` |
 | OCaml | `typos`, `zanuda` (not on `windows_x86_64`: zanuda has no Windows build; `windows_arm64`: zanuda has no Windows build) | `topiary` | `ocaml` | `odoc` | `ocamlc warnings 26, 27, 32 to 39` |
-| Perl | `perlcritic` (not on `windows_arm64`: Windows ARM64 perl is not qualified), `typos` | `perltidy` (not on `windows_arm64`: Windows ARM64 perl is not qualified) | n/a | `pod (perl)` | `perlcritic ProhibitUnusedVariables` |
+| Perl | `perlcritic`, `typos` | `perltidy` | n/a | `pod (perl)` | `perlcritic ProhibitUnusedVariables` |
 | PHP | `phpcs` (not on `windows_arm64`: static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build), `typos` | `prettier` | `phpstan` (not on `windows_arm64`: static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build) | `phpdocumentor` | `phpcs Generic.CodeAnalysis.UnusedFunctionParameter` |
 | PowerShell | `psscriptanalyzer`, `typos` | `psscriptanalyzer` | n/a | `pwsh` | `psscriptanalyzer PSUseDeclaredVarsMoreThanAssignments` |
 | Protobuf | `buf`, `typos` | `buf` | `buf` | `protoc` | none |
 | Python | `pydoclint`, `ruff`, `typos` | `ruff` | `ty` | `griffe` | `ruff F401, F841` |
-| Ruby | `rubocop` (not on `windows_arm64`: RubyInstaller arm64 Ruby is not pinned or qualified), `typos` | `rubocop` (not on `windows_arm64`: RubyInstaller arm64 Ruby is not pinned or qualified) | `sorbet` (not on `windows_x86_64`: Sorbet ships no Windows build; `windows_arm64`: Sorbet ships no Windows build) | `yard` | `rubocop Lint/UselessAssignment` |
+| Ruby | `rubocop`, `typos` | `rubocop` | `sorbet` (not on `windows_x86_64`: Sorbet ships no Windows build; `windows_arm64`: Sorbet ships no Windows build) | `yard` | `rubocop Lint/UselessAssignment` |
 | Rust | `clippy`, `typos` | `rustfmt` | `rustc` | `rustdoc` | `rustc dead_code` |
 | Scala | `scalafix`, `typos` | `scalafmt` | `scalac` | `scaladoc` | `scalac -Wunused` |
 | Svelte | `eslint`, `typos` | `prettier` | `tsc` | `svelte2tsx` | `eslint @typescript-eslint/no-unused-vars` |

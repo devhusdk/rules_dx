@@ -1042,6 +1042,7 @@ LANGS = json.decode("""{
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -1107,10 +1108,7 @@ LANGS = json.decode("""{
     "title": "Dart",
     "tools": [
       "dart"
-    ],
-    "unsupported": {
-      "windows_arm64": "rules_dart 0.9.1 ships no Windows arm64 SDK"
-    }
+    ]
   },
   "dockerfile": {
     "ecosystems": [],
@@ -2816,6 +2814,7 @@ LANGS = json.decode("""{
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -2864,10 +2863,7 @@ LANGS = json.decode("""{
     "tools": [
       "perlcritic",
       "perltidy"
-    ],
-    "unsupported": {
-      "windows_arm64": "Windows ARM64 perl is not qualified"
-    }
+    ]
   },
   "php": {
     "commands": {
@@ -3335,6 +3331,7 @@ LANGS = json.decode("""{
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {

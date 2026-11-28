@@ -1488,6 +1488,12 @@ dx_pins.archive(
     required = ["nfpm"],
 )
 dx_pins.archive(
+    name = "nfpm_windows_arm64",
+    build = "//deploy/private/tools:nfpm_windows.BUILD.bazel",
+    pins = "//deploy/private/pins:pins.json",
+    required = ["nfpm.exe"],
+)
+dx_pins.archive(
     name = "nfpm_windows_x86_64",
     build = "//deploy/private/tools:nfpm_windows.BUILD.bazel",
     pins = "//deploy/private/pins:pins.json",
@@ -1556,6 +1562,12 @@ dx_pins.archive(
     build = "//deploy/private/pins:conan.BUILD.bazel",
     pins = "//deploy/private/pins:pins.json",
     required = ["bin/conan"],
+)
+dx_pins.archive(
+    name = "conan_windows_arm64",
+    build = "//deploy/private/pins:conan.BUILD.bazel",
+    pins = "//deploy/private/pins:pins.json",
+    required = ["conan.exe"],
 )
 dx_pins.archive(
     name = "conan_windows_x86_64",
@@ -1670,6 +1682,7 @@ use_repo(
     "conan_linux_x86_64",
     "conan_macos_arm64",
     "conan_macos_x86_64",
+    "conan_windows_arm64",
     "conan_windows_x86_64",
     "cosign_linux_arm64",
     "cosign_linux_x86_64",
@@ -1740,6 +1753,7 @@ use_repo(
     "nfpm_linux_arm64",
     "nfpm_linux_x86_64",
     "nfpm_macos_arm64",
+    "nfpm_windows_arm64",
     "nfpm_windows_x86_64",
     "opam_linux_arm64",
     "opam_linux_x86_64",

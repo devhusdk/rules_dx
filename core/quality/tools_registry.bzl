@@ -4503,14 +4503,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "dart",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "rules_dart ships no windows_arm64 SDK"
-          }
+          "transport": "batched"
         },
         {
           "capability": "format",
@@ -4524,14 +4522,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "dart",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "rules_dart ships no windows_arm64 SDK"
-          }
+          "transport": "batched"
         },
         {
           "capability": "typecheck",
@@ -4545,14 +4541,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "dart",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "rules_dart ships no windows_arm64 SDK"
-          }
+          "transport": "batched"
         }
       ]
     }
@@ -8362,14 +8356,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "perlcritic",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "Windows ARM64 perl is not qualified"
-          }
+          "transport": "batched"
         }
       ]
     },
@@ -8429,14 +8421,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "perltidy",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "Windows ARM64 perl is not qualified"
-          }
+          "transport": "batched"
         }
       ]
     }
@@ -9314,14 +9304,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "rubocop",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "RubyInstaller arm64 Ruby is not pinned or qualified"
-          }
+          "transport": "batched"
         },
         {
           "capability": "lint",
@@ -9335,14 +9323,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
           "tool": "rubocop",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "RubyInstaller arm64 Ruby is not pinned or qualified"
-          }
+          "transport": "batched"
         }
       ]
     },

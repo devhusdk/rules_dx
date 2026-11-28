@@ -103,7 +103,10 @@ dx_conformance_suite(
         "package": "collection",
         "stale": "pubspec.stale.lock",
     },
-    not_applicable = {"cross_test:windows_x86_64": "dart supports no other windows platform"},
+    not_applicable = {
+        "cross_test:windows_arm64": "dart cross-compiles to linux only from a windows host",
+        "cross_test:windows_x86_64": "dart cross-compiles to linux only from a windows host",
+    },
     passing_test = ":pass_subject_test",
     quality = {
         "clean": ":conformance",

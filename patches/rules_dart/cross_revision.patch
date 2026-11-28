@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: aran/rules_dart#10, aran/rules_dart#11
 --- a/dart/toolchain.bzl
 +++ b/dart/toolchain.bzl
 @@ -35,6 +35,10 @@

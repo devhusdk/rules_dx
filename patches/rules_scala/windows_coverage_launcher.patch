@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream; fixes the use_jacoco TODO in _write_executable_windows)
+Upstream: bazel-contrib/rules_scala#2062, bazel-contrib/rules_scala#2063
 diff --git a/scala/private/phases/phase_write_executable.bzl b/scala/private/phases/phase_write_executable.bzl
 index 2cc314d..c803f55 100644
 --- a/scala/private/phases/phase_write_executable.bzl

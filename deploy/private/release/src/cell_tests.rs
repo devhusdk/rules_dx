@@ -167,8 +167,6 @@ fn patch_machine_flips_every_container() {
     }
 }
 
-const ROOT_MODULE: &str = "module(name = \"rules_dx\")\n\nbazel_dep(name = \"rules_a\", version = \"1\")\nbazel_dep(name = \"rules_b\", version = \"1\")\nbazel_dep(name = \"rules_c\", version = \"1\", dev_dependency = True)\narchive_override(\n    module_name = \"rules_a\",\n    patches = [\n        \"//patches/rules_a:fix.patch\",  # upstream: https://example.com/a\n    ],\n    urls = [\"https://example.com/a.tar.gz\"],\n)\n\nsingle_version_override(\n    module_name = \"rules_b\",\n    patches = [\"//patches/rules_b:b.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_c\",\n    patches = [\"//patches/rules_c:c.patch\"],\n)\nsingle_version_override(\n    module_name = \"transitive\",\n)\n";
-
 const SNIPPET: &str =
     "module(name = \"my_project\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -314,15 +312,6 @@ fn stage(cell: Cell, members: Members) -> Fixture {
     }
     std::fs::write(dir.path().join("checkout").join(".bazelversion"), "9.0.0\n")
         .expect("bazelversion");
-    std::fs::write(
-        dir.path().join("checkout").join("MODULE.bazel"),
-        ROOT_MODULE,
-    )
-    .expect("root module");
-    std::fs::create_dir_all(dir.path().join("checkout/patches/rules_a")).expect("patches");
-    std::fs::write(dir.path().join("checkout/patches/rules_a/fix.patch"), "fix").expect("patch");
-    std::fs::create_dir_all(dir.path().join("checkout/patches/rules_b")).expect("patches");
-    std::fs::write(dir.path().join("checkout/patches/rules_b/b.patch"), "b").expect("patch");
     let archive = dir.path().join("out").join(cell.archive_name());
     let refs: Vec<(&str, &[u8], u32)> = members
         .iter()
@@ -436,6 +425,7 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
                     "{exe_name} init --apply --no-generate --workspace {}{accept} in consumer",
                     fixture.inputs.work.join(CONSUMER_DIR).display()
                 ),
+                format!("{exe_name} generate --apply in consumer"),
                 format!("{exe_name} build //... in consumer"),
                 format!("{exe_name} test //... in consumer"),
                 format!("{exe_name} check //... in consumer"),
@@ -1308,7 +1298,7 @@ fn consumer_of(fixture: &Fixture) -> Consumer {
 
 #[test]
 fn consumer_module_composes_the_snippet_and_escapes_the_checkout() {
-    let module = consumer_module(SNIPPET, "", Path::new("C:\\src\\\"rules\"")).expect("module");
+    let module = consumer_module(SNIPPET, Path::new("C:\\src\\\"rules\"")).expect("module");
     assert!(module.starts_with("module(name = \"dx_release_consumer\")\n\n"));
     assert!(module.contains(
         "local_path_override(\n    module_name = \"rules_dx\",\n    path = \"C:\\\\src\\\\\\\"rules\\\"\",\n)\n"
@@ -1317,7 +1307,7 @@ fn consumer_module_composes_the_snippet_and_escapes_the_checkout() {
 
 #[test]
 fn consumer_module_builds_every_prebuilt_from_source() {
-    let module = consumer_module(SNIPPET, "", Path::new("/src")).expect("module");
+    let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
     for proxy in [
         "dx_prebuilt_source",
         "dx_gazelle_source",
@@ -1332,61 +1322,21 @@ fn consumer_module_builds_every_prebuilt_from_source() {
 }
 
 #[test]
-fn consumer_module_repeats_the_root_overrides() {
-    let module = consumer_module(SNIPPET, ROOT_MODULE, Path::new("/src")).expect("module");
-    assert!(!module.contains("rules_c"), "{module}");
-    assert!(!module.contains("transitive"), "{module}");
-    assert!(
-        module.ends_with(&format!(
-            "{}archive_override(\n    module_name = \"rules_a\",\n    patches = [\n        \"//patches/rules_a:fix.patch\",  # upstream: https://example.com/a\n    ],\n    urls = [\"https://example.com/a.tar.gz\"],\n)\nsingle_version_override(\n    module_name = \"rules_b\",\n    patches = [\"//patches/rules_b:b.patch\"],\n)\n",
-            "    path = \"/src\",\n)\n"
-        )),
-        "{module}"
-    );
-    assert!(!module.contains("bazel_dep(name = \"rules_a\""), "{module}");
-}
-
-#[test]
-fn root_overrides_reads_one_line_and_block_calls() {
-    let root = "bazel_dep(name = \"x\")\nbazel_dep(name = \"y\")\narchive_override(module_name = \"x\", urls = [\"u\"])\n# archive_override(\nfoo()\nsingle_version_override(module_name = \"y\")\n";
-    assert_eq!(
-        root_overrides(root),
-        [
-            "archive_override(module_name = \"x\", urls = [\"u\"])\n",
-            "single_version_override(module_name = \"y\")\n",
-        ]
-    );
-    assert_eq!(root_overrides(""), [] as [String; 0]);
-}
-
-#[test]
-fn override_patches_names_patch_files_and_rejects_others() {
-    let overrides = root_overrides(ROOT_MODULE);
-    assert_eq!(
-        override_patches(&overrides).expect("patches"),
-        [
-            ("patches/rules_a".to_owned(), "fix.patch".to_owned()),
-            ("patches/rules_b".to_owned(), "b.patch".to_owned()),
-        ]
-    );
-    for bad in [
-        "//patches/rules_a",
-        "//other:fix.patch",
-        "//patches/a:b/c.patch",
-    ] {
-        let block = vec![format!("archive_override(patches = [\"{bad}\"])\n")];
-        assert!(override_patches(&block).is_err(), "{bad}");
-    }
+fn consumer_module_leaves_the_rules_dx_patches_to_dx_generate() {
+    let module = consumer_module(SNIPPET, Path::new("/src")).expect("module");
+    assert!(!module.contains("single_version_override("), "{module}");
+    assert!(!module.contains("archive_override("), "{module}");
+    assert!(!module.contains("//patches/"), "{module}");
 }
 
 #[test]
 fn consumer_module_drops_the_init_header_and_module_call() {
     let init = format!("# dx: yours; dx adds its missing lines\n{SNIPPET}");
-    let module = consumer_module(&init, "", Path::new("/src")).expect("module");
+    let module = consumer_module(&init, Path::new("/src")).expect("module");
     assert_eq!(module.matches("module(").count(), 1, "{module}");
     let multi =
         "module(\n    name = \"x\",\n)\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-    let module = consumer_module(multi, "", Path::new("/src")).expect("module");
+    let module = consumer_module(multi, Path::new("/src")).expect("module");
     assert_eq!(module.matches("module(").count(), 1, "{module}");
     assert!(!module.contains("name = \"x\""), "{module}");
 }
@@ -1399,7 +1349,7 @@ fn consumer_module_rejects_bad_snippets() {
         "bazel_dep(name = \"rules_dx\", version = \"1\")\nlocal_path_override(\n)\n",
     ] {
         assert!(
-            consumer_module(snippet, "", Path::new("/src")).is_err(),
+            consumer_module(snippet, Path::new("/src")).is_err(),
             "{snippet}"
         );
     }
@@ -1431,22 +1381,16 @@ fn stage_consumer_renames_files_runs_init_and_restages_over_a_stale_dir() {
     let module = std::fs::read_to_string(dir.join("MODULE.bazel")).expect("module");
     assert_eq!(
         module,
-        consumer_module(SNIPPET, ROOT_MODULE, &consumer.checkout).expect("module")
+        consumer_module(SNIPPET, &consumer.checkout).expect("module")
     );
-    assert_eq!(
-        std::fs::read_to_string(dir.join("patches/rules_a/fix.patch")).expect("patch"),
-        "fix"
-    );
-    assert!(dir.join("patches/rules_a/BUILD.bazel").exists());
+    assert!(!dir.join("patches").exists());
     assert_eq!(
         std::fs::read_to_string(dir.join("config/BUILD.bazel")).expect("config"),
         CONSUMER_CONFIG_BUILD
     );
-    assert_eq!(
-        std::fs::read_to_string(dir.join("patches/rules_b/b.patch")).expect("patch"),
-        "b"
-    );
-    assert_eq!(runner.calls.borrow().len(), 1);
+    let calls = runner.calls.borrow();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(calls[1], "dx generate --apply in consumer");
     assert!(!dir.join(".bazelrc").exists());
 }
 
@@ -1483,12 +1427,12 @@ fn stage_consumer_reports_each_stage_that_fails() {
         ..good.clone()
     };
     assert!(run(&no_version, &FakeRunner::new()).contains("nowhere"));
-    std::fs::remove_file(good.checkout.join("patches/rules_a/fix.patch")).expect("rm patch");
-    assert!(run(&good, &FakeRunner::new()).contains("fix.patch"));
-    std::fs::write(good.checkout.join("patches/rules_a/fix.patch"), "fix").expect("patch");
     let mut runner = FakeRunner::new();
     runner.fail = vec!["init"];
     assert!(run(&good, &runner).contains("init broke"));
+    let mut runner = FakeRunner::new();
+    runner.fail = vec!["generate"];
+    assert!(run(&good, &runner).contains("generate broke"));
     let mut runner = FakeRunner::new();
     runner.snippet = None;
     assert!(run(&good, &runner).contains("wrote no MODULE.bazel:"));

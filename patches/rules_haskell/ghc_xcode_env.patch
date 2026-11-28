@@ -4,7 +4,7 @@ On macOS GHC's rts/ghc_ffi.h includes "ffi.h", which the SDK keeps under usr/inc
 The static library action takes the same Xcode env, since Xcode's libtool fails with "DEVELOPER_DIR not set" without it.
 cc_interop_info takes unsupported_features.
 defs.bzl hunks use one line of context so the file applies after hermetic_haskell.patch and on tweag master.
-Upstream: none (upstream-ready, not sent yet: #14271)
+Upstream: tweag/rules_haskell#2521, tweag/rules_haskell#2525
 
 diff --git a/haskell/cc.bzl b/haskell/cc.bzl
 --- a/haskell/cc.bzl

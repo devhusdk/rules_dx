@@ -38,8 +38,8 @@ cc_library(
 
 cc_test(
     name = "menu_test",
-    aspect_hints = ["//cc/tests/fixtures/cpp_app:gtest_tidy"],
     srcs = ["menu_test.cc"],
+    aspect_hints = ["//cc/tests/fixtures/cpp_app:gtest_tidy"],
     copts = ["-std=c++17"],
     data = ["menu.csv"],
     deps = [

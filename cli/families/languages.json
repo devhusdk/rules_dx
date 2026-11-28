@@ -534,6 +534,12 @@
   "languages": [
     {
       "name": "android",
+      "platforms": [
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -566,6 +572,11 @@
     },
     {
       "name": "ansible",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -619,6 +630,13 @@
         ]
       },
       "name": "api_spec",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -654,6 +672,9 @@
     },
     {
       "name": "apple",
+      "platforms": [
+        "macos_arm64"
+      ],
       "setup": {
         "cc_toolchains": true,
         "licenses": [
@@ -668,6 +689,13 @@
     },
     {
       "name": "asciidoc",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "core/quality:families/core.bzl",
         "classes": [
@@ -689,6 +717,13 @@
         ]
       },
       "name": "astro",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "javascript/private/quality:js.bzl",
         "classes": [
@@ -723,6 +758,13 @@
         ]
       },
       "name": "avro",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -751,6 +793,13 @@
     },
     {
       "name": "bicep",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -807,6 +856,13 @@
     },
     {
       "name": "capnproto",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -853,6 +909,13 @@
         ]
       },
       "name": "cc",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -924,6 +987,13 @@
     },
     {
       "name": "cloudformation",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -959,6 +1029,13 @@
     },
     {
       "name": "cmake",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -993,6 +1070,13 @@
         "dotnet_tool": "@rules_dx//csharp/private/ide:dotnet_tool"
       },
       "name": "csharp",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "dotnet/private/quality:dotnet.bzl",
         "classes": [
@@ -1021,6 +1105,12 @@
     },
     {
       "name": "cuda",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "cc/private/quality:cc.bzl",
         "classes": [
@@ -1065,6 +1155,13 @@
         ]
       },
       "name": "d",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1136,6 +1233,13 @@
         ]
       },
       "name": "dart",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1198,6 +1302,13 @@
     },
     {
       "name": "dockerfile",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -1244,6 +1355,13 @@
         ]
       },
       "name": "dotnet",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1286,6 +1404,13 @@
         ]
       },
       "name": "elixir",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1335,6 +1460,13 @@
         ]
       },
       "name": "erlang",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1370,6 +1502,13 @@
     },
     {
       "name": "flatbuffers",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -1390,6 +1529,12 @@
     },
     {
       "name": "flutter",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
       "setup": {
         "cc_toolchains": true
       }
@@ -1409,6 +1554,11 @@
         ]
       },
       "name": "fortran",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1477,6 +1627,13 @@
         "dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
       },
       "name": "fsharp",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "dotnet/private/quality:dotnet.bzl",
         "classes": [
@@ -1504,6 +1661,13 @@
         ]
       },
       "name": "go",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1577,6 +1741,12 @@
         ]
       },
       "name": "haskell",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1635,6 +1805,13 @@
     },
     {
       "name": "helm",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "kubernetes/private/quality:kubernetes.bzl",
         "classes": [
@@ -1670,6 +1847,13 @@
         ]
       },
       "name": "java",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1746,6 +1930,13 @@
         ]
       },
       "name": "javascript",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1839,6 +2030,12 @@
         ]
       },
       "name": "julia",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1907,6 +2104,13 @@
         ]
       },
       "name": "kotlin",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -1955,6 +2159,13 @@
     },
     {
       "name": "kubernetes",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2004,6 +2215,13 @@
         ]
       },
       "name": "lua",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2054,6 +2272,13 @@
     },
     {
       "name": "make",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2094,6 +2319,13 @@
         ]
       },
       "name": "mdx",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "javascript/private/quality:js.bzl",
         "classes": [
@@ -2119,6 +2351,10 @@
     },
     {
       "name": "msix",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "setup": {
         "licenses": [
           {
@@ -2146,6 +2382,11 @@
         ]
       },
       "name": "ocaml",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2223,6 +2464,13 @@
         ]
       },
       "name": "perl",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2279,6 +2527,12 @@
         ]
       },
       "name": "php",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -2334,6 +2588,13 @@
         ]
       },
       "name": "powershell",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2401,6 +2662,13 @@
         ]
       },
       "name": "python",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2468,6 +2736,13 @@
     },
     {
       "name": "qt",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "cc/private/quality:cc.bzl",
         "classes": [
@@ -2484,6 +2759,13 @@
     },
     {
       "name": "rego",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2527,6 +2809,13 @@
         ]
       },
       "name": "ruby",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2590,6 +2879,13 @@
         ]
       },
       "name": "rust",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2667,6 +2963,13 @@
         ]
       },
       "name": "scala",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2714,6 +3017,12 @@
     },
     {
       "name": "sql",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2749,6 +3058,13 @@
         ]
       },
       "name": "svelte",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "javascript/private/quality:js.bzl",
         "classes": [
@@ -2785,6 +3101,13 @@
         ]
       },
       "name": "swift",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2843,6 +3166,13 @@
     },
     {
       "name": "terraform",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [
@@ -2893,6 +3223,13 @@
     },
     {
       "name": "thrift",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "lint": [
@@ -2928,6 +3265,13 @@
         ]
       },
       "name": "typescript",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "javascript/private/quality:js.bzl",
         "classes": [
@@ -2966,6 +3310,13 @@
         ]
       },
       "name": "vue",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "bzl": "javascript/private/quality:js.bzl",
         "classes": [
@@ -2999,6 +3350,13 @@
         ]
       },
       "name": "zig",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
       "quality": {
         "aspects": {
           "format": [

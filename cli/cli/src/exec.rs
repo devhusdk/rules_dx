@@ -43,6 +43,8 @@ mod managed_staging;
 pub mod preset_sync;
 mod profile_report;
 #[cfg(test)]
+mod quality_build_tests;
+#[cfg(test)]
 mod quality_convergence_tests;
 #[cfg(test)]
 mod quality_delivery_tests;
@@ -52,8 +54,6 @@ mod quality_edits_tests;
 mod quality_json_tests;
 #[cfg(test)]
 mod quality_modes_tests;
-#[cfg(test)]
-mod quality_probe_tests;
 #[cfg(test)]
 mod quality_reporting_tests;
 #[cfg(test)]

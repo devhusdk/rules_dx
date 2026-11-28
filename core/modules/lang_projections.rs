@@ -269,6 +269,9 @@ fn families_languages_json(
             }
         }
         if row.len() > 1 {
+            if !manifest["platforms"].is_null() {
+                row.insert("platforms".to_owned(), manifest["platforms"].clone());
+            }
             rows.push((
                 str_at(&manifest["name"], "name")?.to_owned(),
                 Value::Object(row),
@@ -793,6 +796,7 @@ mod tests {
                 "depcheck": "python",
                 "semver": "pep440",
                 "ecosystems": ["pip"],
+                "platforms": ["linux_x86_64"],
                 "quality": {
                     "bzl": "py/private/quality:py.bzl",
                     "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},
@@ -908,6 +912,11 @@ mod tests {
         assert!(!ecosystems.contains("bare"), "{ecosystems}");
         let families = families_languages_json(&sample(), &no_core()).unwrap();
         assert!(families.contains("\"quality\": {"), "{families}");
+        let table: Value = serde_json::from_str(&families).unwrap();
+        assert_eq!(
+            table["languages"][0]["platforms"],
+            serde_json::json!(["linux_x86_64"])
+        );
         assert!(
             families.contains("\"python_interpreter\": \"@rules_dx//py:python\""),
             "{families}"

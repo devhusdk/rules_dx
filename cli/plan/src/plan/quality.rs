@@ -3,15 +3,13 @@ use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SHARD_OUTPUT_GROUP,
-    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag,
-    download_guards,
-    registry::{Consumer, aspects_for, probes_for, spec},
+    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
+    SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
+    registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label,
 };
 use crate::args::Command;
 use crate::resolve::ResolvedScope;
-use std::collections::BTreeSet;
 
 fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
     aspects
@@ -49,29 +47,6 @@ fn shaped_options(
     ];
     required.extend(bep_options(bep_path));
     required
-}
-
-fn shard_name(aspect: &str) -> &str {
-    let name = aspect.rsplit_once('%').map_or(aspect, |(_, name)| name);
-    name.strip_suffix("_aspect").unwrap_or(name)
-}
-
-const CORE_SHARDS: [&str; 3] = ["real_lint", "real_format", "real_typecheck"];
-
-#[must_use]
-pub fn select_aspects(
-    aspects: Vec<&'static str>,
-    shards: Option<&BTreeSet<String>>,
-) -> Vec<&'static str> {
-    aspects
-        .into_iter()
-        .filter(|aspect| {
-            let name = shard_name(aspect);
-            shards.is_none_or(|shards| {
-                !name.starts_with("real_") || CORE_SHARDS.contains(&name) || shards.contains(name)
-            })
-        })
-        .collect()
 }
 
 pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
@@ -154,9 +129,6 @@ pub fn plan_build(
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Selection<'a> {
-    pub shards: Option<&'a BTreeSet<String>>,
-    /// Probe aspects the build also runs, so it can check `shards` itself.
-    pub probes: &'a [&'static str],
     pub consumer: Option<Consumer<'a>>,
     pub unsafe_fixes: bool,
     pub online: bool,
@@ -170,10 +142,7 @@ pub fn plan_build_with(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = select_aspects(
-        command_aspects(command, selection.consumer),
-        selection.shards,
-    );
+    let aspects = command_aspects(command, selection.consumer);
     selected_plan(
         command,
         &aspects,
@@ -187,51 +156,17 @@ pub fn plan_build_with(
 
 #[must_use]
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
-    match consumer {
+    let aspects = match consumer {
         Some(consumer) => aspects_for(command, consumer),
         None => spec(command).aspects.to_vec(),
-    }
-}
-
-#[must_use]
-pub fn command_probes(commands: &[Command], consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
-    union(commands.iter().flat_map(|command| match consumer {
-        Some(consumer) => probes_for(*command, consumer),
-        None => merged_probes(*command),
-    }))
-}
-
-/// The rules_dx workspace holds every family, so one probe per capability covers them all.
-fn merged_probes(command: Command) -> Vec<&'static str> {
-    match command {
-        Command::Format => vec!["core/quality:merged_probe.bzl%real_merged_format_probe_aspect"],
-        Command::Lint => vec!["core/quality:merged_probe.bzl%real_merged_lint_probe_aspect"],
-        Command::Typecheck => {
-            vec!["core/quality:merged_probe.bzl%real_merged_typecheck_probe_aspect"]
-        }
-        Command::Security
-        | Command::License
-        | Command::Generate
-        | Command::Build
-        | Command::Test
-        | Command::Coverage
-        | Command::Bench
-        | Command::Run
-        | Command::Deploy
-        | Command::Check
-        | Command::Clean
-        | Command::Update
-        | Command::Sync
-        | Command::Init
-        | Command::Upgrade
-        | Command::Status
-        | Command::Watch
-        | Command::Completion
-        | Command::Docs
-        | Command::Worktree
-        | Command::Fuzz
-        | Command::Config
-        | Command::Fetch => spec(command).probes.to_vec(),
+    };
+    let (os, arch) = dx_shim::protocol::host_platform();
+    match crate::platform::platform_key(os, arch) {
+        Some(host) => aspects
+            .into_iter()
+            .filter(|aspect| runs_on(aspect, &host))
+            .collect(),
+        None => aspects,
     }
 }
 
@@ -243,13 +178,10 @@ pub fn plan_shared_build(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = select_aspects(
-        union(
-            commands
-                .iter()
-                .flat_map(|command| command_aspects(*command, selection.consumer)),
-        ),
-        selection.shards,
+    let aspects = union(
+        commands
+            .iter()
+            .flat_map(|command| command_aspects(*command, selection.consumer)),
     );
     selected_plan(
         Command::Check,
@@ -281,15 +213,11 @@ fn selected_plan(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = joined_labels(aspects.iter().chain(selection.probes).copied());
+    let aspects = joined_labels(aspects.iter().copied());
     let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
         groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
-    }
-    if !selection.probes.is_empty() {
-        groups.push(',');
-        groups.push_str(SHARD_OUTPUT_GROUP);
     }
     let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
     if selection.unsafe_fixes {
@@ -331,56 +259,6 @@ pub fn plan_docs(
             dx_families::DOCS_SCOPE_TOOLS,
         ))],
     )
-}
-
-pub fn plan_probe(
-    command: Command,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    consumer: Option<Consumer<'_>>,
-) -> Result<Option<BuildPlan>, DxError> {
-    plan_shared_probe(
-        &[command],
-        resolved,
-        bazel_options,
-        bep_path,
-        startup_options,
-        consumer,
-    )
-}
-
-pub fn plan_shared_probe(
-    commands: &[Command],
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    consumer: Option<Consumer<'_>>,
-) -> Result<Option<BuildPlan>, DxError> {
-    let probes = command_probes(commands, consumer);
-    if probes.is_empty() {
-        return Ok(None);
-    }
-    let command = match commands {
-        [only] => *only,
-        _ => Command::Check,
-    };
-    shaped_plan(
-        command,
-        resolved,
-        bazel_options,
-        startup_options,
-        &shaped_options(
-            &joined_labels(probes),
-            SHARD_OUTPUT_GROUP,
-            bazel_options,
-            bep_path,
-        ),
-        &[],
-    )
-    .map(Some)
 }
 
 fn shaped_plan(
@@ -730,6 +608,7 @@ mod tests {
     use crate::resolve::{FakeQuery, resolve};
     use dx_process::Scope;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
 
     fn resolved(targets: &[&str]) -> ResolvedScope {
@@ -743,107 +622,6 @@ mod tests {
             excluded: Vec::new(),
             kept: Vec::new(),
         }
-    }
-
-    #[test]
-    fn probe_argv_differs_from_build_argv_only_in_aspects_group_and_event_file() {
-        let user = strings(&["--config=ci", "--jobs=4"]);
-        let startup = strings(&["--output_base=out/ob"]);
-        for command in [Command::Lint, Command::Format, Command::Typecheck] {
-            let scope = resolved(&["//pkg:lib"]);
-            let build =
-                plan_build(command, &scope, &user, "out/bep.json", &startup).expect("build");
-            let probe = plan_probe(command, &scope, &user, "out/probe.json", &startup, None)
-                .expect("probe")
-                .expect("quality commands carry a probe");
-            assert_eq!(build.argv.len(), probe.argv.len());
-            let differing: Vec<(&String, &String)> = build
-                .argv
-                .iter()
-                .zip(&probe.argv)
-                .filter(|(left, right)| left != right)
-                .collect();
-            let probe_labels = joined_labels(command_probes(&[command], None));
-            assert_eq!(
-                differing,
-                vec![
-                    (
-                        &format!(
-                            "--aspects={}",
-                            joined_labels(spec(command).aspects.iter().copied())
-                        ),
-                        &format!("--aspects={probe_labels}")
-                    ),
-                    (
-                        &"--output_groups=dx_results,dx_skips".to_owned(),
-                        &"--output_groups=dx_shards".to_owned()
-                    ),
-                    (
-                        &"--build_event_json_file=out/bep.json".to_owned(),
-                        &"--build_event_json_file=out/probe.json".to_owned()
-                    ),
-                ],
-                "{command:?}"
-            );
-        }
-        assert!(
-            plan_probe(Command::Build, &resolved(&[]), &[], "out/p.json", &[], None)
-                .expect("plan")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn probe_with_present_extensions_passes_core_and_matching_family_probes() {
-        let scope = resolved(&["//pkg:lib"]);
-        let extensions = strings(&[".py", ".go"]).into_iter().collect();
-        let plan = plan_probe(
-            Command::Lint,
-            &scope,
-            &[],
-            "out/p.json",
-            &[],
-            Some(Consumer {
-                extensions: &extensions,
-            }),
-        )
-        .expect("plan")
-        .expect("probe");
-        let aspects = plan
-            .argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--aspects="))
-            .expect("aspects");
-        assert!(aspects.contains("core_probe.bzl%real_core_lint_probe_aspect"));
-        assert!(aspects.contains("python.bzl%real_python_lint_probe_aspect"));
-        assert!(aspects.contains("go.bzl%real_go_lint_probe_aspect"));
-        assert!(!aspects.contains("beam.bzl"));
-    }
-
-    #[test]
-    fn probe_with_rust_files_passes_the_rust_probe() {
-        let scope = resolved(&["//pkg:lib"]);
-        let extensions = strings(&[".rs"]).into_iter().collect();
-        let plan = plan_probe(
-            Command::Lint,
-            &scope,
-            &[],
-            "out/p.json",
-            &[],
-            Some(Consumer {
-                extensions: &extensions,
-            }),
-        )
-        .expect("plan")
-        .expect("probe");
-        let aspects = plan
-            .argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--aspects="))
-            .expect("aspects");
-        assert!(aspects.contains("rust.bzl%real_rust_lint_probe_aspect"));
-        assert!(!aspects.contains("python.bzl"));
-        assert!(!aspects.contains("go.bzl"));
     }
 
     const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";
@@ -879,192 +657,19 @@ mod tests {
     }
 
     #[test]
-    fn select_aspects_keeps_core_shards_and_the_probed_ones() {
-        let lint = spec(Command::Lint);
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), None),
-            lint.aspects.to_vec()
-        );
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), Some(&rust)),
-            vec![
-                "core/quality:families/core.bzl%real_lint_aspect",
-                ANDROID_SDK_ASPECT,
-                "rust/private/quality:rust.bzl%real_rust_lint_aspect",
-            ]
-        );
-        let web: BTreeSet<String> = ["real_biome_lint".to_owned()].into();
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), Some(&web)),
-            vec![
-                "core/quality:families/core.bzl%real_lint_aspect",
-                "core/quality:families/core.bzl%real_biome_lint_aspect",
-                ANDROID_SDK_ASPECT,
-            ]
-        );
-        let unknown: BTreeSet<String> = ["real_nonexistent_lint".to_owned()].into();
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), Some(&unknown)),
-            vec![
-                "core/quality:families/core.bzl%real_lint_aspect",
-                ANDROID_SDK_ASPECT,
-            ]
-        );
-        let format = spec(Command::Format);
-        assert_eq!(
-            select_aspects(format.aspects.to_vec(), Some(&BTreeSet::new())),
-            vec!["core/quality:families/core.bzl%real_format_aspect"]
-        );
-    }
-
-    #[test]
-    fn shared_probe_and_build_cover_every_command_and_keep_the_probed_shards() {
-        let commands = [Command::Format, Command::Lint, Command::Typecheck];
-        let aspects_of = |argv: &[String]| -> String {
-            argv.iter()
-                .find_map(|arg| arg.strip_prefix("--aspects="))
-                .expect("aspects")
-                .to_owned()
-        };
-        let probe = plan_shared_probe(&commands, &resolved(&[]), &[], "out/probe.json", &[], None)
-            .expect("probe")
-            .expect("quality commands carry a probe");
-        let probed = aspects_of(&probe.argv);
-        for command in commands {
-            for label in command_probes(&[command], None) {
-                assert_eq!(probed.matches(label).count(), 1, "{label} in {probed}");
-            }
-        }
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        let build = plan_shared_build(
-            &commands,
-            &resolved(&[]),
-            &[],
-            "out/bep.json",
-            &[],
-            Selection {
-                shards: Some(&rust),
-                ..Selection::default()
-            },
-        )
-        .expect("build");
-        let passed = aspects_of(&build.argv);
-        let names: Vec<&str> = passed.split(',').map(shard_name).collect();
-        assert_eq!(
-            names,
-            [
-                "real_format",
-                "real_lint",
-                "android_sdk",
-                "real_rust_lint",
-                "real_typecheck"
-            ]
-        );
-    }
-
-    #[test]
     fn quality_builds_keep_the_build_configuration() {
         let user = strings(&["--config=ci"]);
         for command in [Command::Lint, Command::Format, Command::Typecheck] {
-            let build = plan_build(command, &resolved(&[]), &user, "out/bep.json", &[])
+            let argv = plan_build(command, &resolved(&[]), &user, "out/bep.json", &[])
                 .expect("build")
                 .argv;
-            let probe = plan_probe(command, &resolved(&[]), &user, "out/probe.json", &[], None)
-                .expect("probe")
-                .expect("quality commands carry a probe")
-                .argv;
-            for argv in [build, probe] {
-                let settings: Vec<&str> = argv
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|arg| arg.starts_with("--@"))
-                    .collect();
-                assert_eq!(settings, BAZEL_SETTINGS, "{command:?}");
-            }
+            let settings: Vec<&str> = argv
+                .iter()
+                .map(String::as_str)
+                .filter(|arg| arg.starts_with("--@"))
+                .collect();
+            assert_eq!(settings, BAZEL_SETTINGS, "{command:?}");
         }
-    }
-
-    #[test]
-    fn selected_shards_reach_the_build_argv() {
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        let plan = plan_build_with(
-            Command::Lint,
-            &resolved(&[]),
-            &[],
-            "out/bep.json",
-            &[],
-            Selection {
-                shards: Some(&rust),
-                probes: &[],
-                consumer: None,
-                unsafe_fixes: false,
-                online: false,
-            },
-        )
-        .expect("plan");
-        assert!(plan.argv.contains(
-            &"--aspects=@rules_dx//core/quality:families/core.bzl%real_lint_aspect,@rules_dx//android/private/quality:android_sdk.bzl%android_sdk_aspect,@rules_dx//rust/private/quality:rust.bzl%real_rust_lint_aspect".to_owned()
-        ));
-    }
-
-    #[test]
-    fn folded_probes_join_the_build_aspects_and_shard_group() {
-        let commands = [Command::Format, Command::Lint, Command::Typecheck];
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        let probes = command_probes(&commands, None);
-        let plan = |probes: &[&'static str]| {
-            plan_shared_build(
-                &commands,
-                &resolved(&[]),
-                &[],
-                "out/bep.json",
-                &[],
-                Selection {
-                    shards: Some(&rust),
-                    probes,
-                    ..Selection::default()
-                },
-            )
-            .expect("plan")
-            .argv
-        };
-        let plain = plan(&[]);
-        let folded = plan(&probes);
-        let flag = |argv: &[String], name: &str| {
-            argv.iter()
-                .find_map(|arg| arg.strip_prefix(name))
-                .expect("flag")
-                .to_owned()
-        };
-        assert_eq!(
-            flag(&folded, "--aspects="),
-            format!(
-                "{},{}",
-                flag(&plain, "--aspects="),
-                joined_labels(probes.iter().copied())
-            )
-        );
-        assert_eq!(
-            flag(&folded, "--output_groups="),
-            format!("{},dx_shards", flag(&plain, "--output_groups="))
-        );
-        let rest = |argv: &[String]| -> Vec<String> {
-            argv.iter()
-                .filter(|arg| {
-                    !arg.starts_with("--aspects=") && !arg.starts_with("--output_groups=")
-                })
-                .cloned()
-                .collect()
-        };
-        assert_eq!(rest(&folded), rest(&plain));
-        let probe = plan_shared_probe(&commands, &resolved(&[]), &[], "out/bep.json", &[], None)
-            .expect("probe")
-            .expect("quality commands carry a probe");
-        assert_eq!(
-            flag(&probe.argv, "--aspects="),
-            joined_labels(probes.iter().copied())
-        );
     }
 
     #[test]
@@ -1112,7 +717,6 @@ mod tests {
         let mut lint_rest = lint.clone();
         lint_rest.remove(aspects_of(&lint));
         assert_eq!(rest, lint_rest);
-        assert!(!shared.iter().any(|arg| arg.contains("dx_shards")));
     }
 
     #[test]

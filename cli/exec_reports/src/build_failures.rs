@@ -426,13 +426,13 @@ mod tests {
     fn an_explicit_incompatible_target_gets_the_language_reason() {
         let mut event = to_failure_event_for_test();
         event.message = Some(
-            "Target //a:x is incompatible and cannot be built, but was explicitly requested.\n  @@rules_dx+//core/platforms:dart_unsupported"
+            "Target //a:x is incompatible and cannot be built, but was explicitly requested.\n  @@rules_dx+//core/platforms:haskell_unsupported"
                 .to_owned(),
         );
         super::add_skip_reason(&mut event);
         let message = event.message.unwrap();
         assert!(
-            message.contains("Dart is not supported on this platform"),
+            message.contains("Haskell is not supported on this platform"),
             "{message}"
         );
         let mut plain = to_failure_event_for_test();

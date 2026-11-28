@@ -716,10 +716,7 @@ use_repo(
     "prebuilt_protoc.win64",
 )
 
-dx_protoc = use_extension("//tools/platforms/protoc:extensions.bzl", "protoc")
-use_repo(dx_protoc, "dx_protoc_toolchains")
-
-register_toolchains("@dx_protoc_toolchains//:all")
+register_toolchains("@dx_toolchains//protoc:all")
 
 register_toolchains("@dx_powershell_toolchains//:all")
 
@@ -1900,12 +1897,11 @@ use_repo(
     "dx_swift_linux_aarch64",
     "dx_swift_linux_x86_64",
     "dx_swift_toolchain_impl",
-    "dx_swift_toolchains",
     "dx_swift_windows_aarch64",
     "dx_swift_windows_x86_64",
 )
 
-register_toolchains("@dx_swift_toolchains//:all")
+register_toolchains("@dx_toolchains//swift:all")
 
 swiftpm = use_extension("//swift:extensions.bzl", "swiftpm", dev_dependency = True)
 swiftpm.lock(
@@ -2026,7 +2022,7 @@ bazel_dep(name = "toml.bzl", version = "0.5.0")
 julia_toolchain = use_extension("//julia:extensions.bzl", "julia_toolchain")
 use_repo(julia_toolchain, "julia_toolchains")
 
-dx_toolchains = use_extension("//core:extensions.bzl", "dx_toolchains")
+dx_toolchains = use_extension("//core/private:toolchains_hub.bzl", "dx_toolchains")
 dx_toolchains.package(
     name = "cuda",
     build = "//cuda/private:toolchains.BUILD.bazel",
@@ -2191,7 +2187,7 @@ erlang = use_extension("//erlang:extensions.bzl", "erlang")
 use_repo(erlang, "dx_erlang_argparse", "dx_erlang_toolchains", "dx_erlang_toolchains__windows_arm64", "dx_erlang_toolchains__windows_x86_64", "dx_erlperf")
 
 elixir = use_extension("//elixir:extensions.bzl", "elixir")
-use_repo(elixir, "dx_credo", "dx_elixir", "dx_elixir_toolchains")
+use_repo(elixir, "dx_credo", "dx_elixir")
 
 hex = use_extension("//elixir:extensions.bzl", "hex")
 hex.lock(
@@ -2212,7 +2208,7 @@ hex_dev.lock(
 use_repo(hex_dev, "elixir_app_deps", "erlang_lock_deps")
 
 register_toolchains(
-    "@dx_elixir_toolchains//:all",
+    "@dx_toolchains//elixir:all",
     "@dx_erlang_toolchains//:all",
 )
 
@@ -2300,10 +2296,7 @@ use_repo(zig_hub, "zig_zig.tests.fixtures.zig_deps")
 # floor: equals tested
 bazel_dep(name = "lua", version = "5.5.0")
 
-lua = use_extension("//lua:extensions.bzl", "lua")
-use_repo(lua, "dx_lua_toolchains")
-
-register_toolchains("@dx_lua_toolchains//:all")
+register_toolchains("@dx_toolchains//lua:all")
 
 luarocks = use_extension("//lua:extensions.bzl", "luarocks", dev_dependency = True)
 luarocks.lock(
@@ -2313,9 +2306,9 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_launcher", "php_phpunit")
+use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_launcher", "php_phpunit")
 
-register_toolchains("@dx_php_toolchains//:all")
+register_toolchains("@dx_toolchains//php:all")
 
 php_coverage = use_extension("//php:extensions.bzl", "php_coverage")
 use_repo(php_coverage, "dx_php_coverage_windows_x86_64", "dx_php_pcov")
@@ -2369,9 +2362,21 @@ cabal_dev.lock(
 use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage", "haskell_stack_hackage")
 
 d = use_extension("//d:extensions.bzl", "d")
-use_repo(d, "dx_d_toolchains", "dx_d_toolchains__linux_arm64", "dx_d_toolchains__linux_x86_64", "dx_d_toolchains__macos_arm64", "dx_d_toolchains__windows_arm64", "dx_d_toolchains__windows_x86_64")
+use_repo(
+    d,
+    "dx_d_toolchains__linux_arm64",
+    "dx_d_toolchains__linux_arm64_to_linux_x86_64",
+    "dx_d_toolchains__linux_x86_64",
+    "dx_d_toolchains__linux_x86_64_to_linux_arm64",
+    "dx_d_toolchains__macos_arm64",
+    "dx_d_toolchains__macos_arm64_to_linux_arm64",
+    "dx_d_toolchains__windows_arm64",
+    "dx_d_toolchains__windows_arm64_to_windows_x86_64",
+    "dx_d_toolchains__windows_x86_64",
+    "dx_d_toolchains__windows_x86_64_to_windows_arm64",
+)
 
-register_toolchains("@dx_d_toolchains//:all")
+register_toolchains("@dx_toolchains//d:all")
 
 dub = use_extension("//d:extensions.bzl", "dub", dev_dependency = True)
 dub.lock(
@@ -3847,9 +3852,9 @@ appimage = use_extension("//appimage:extensions.bzl", "appimage")
 use_repo(appimage, "dx_appimage_tools")
 
 msix = use_extension("//msix:extensions.bzl", "msix")
-use_repo(msix, "dx_msix_toolchains", "dx_msix_tools")
+use_repo(msix, "dx_msix_tools")
 
-register_toolchains("@dx_msix_toolchains//:all")
+register_toolchains("@dx_toolchains//msix:all")
 
 windows_msvc_runtime = use_extension("@windows_support//windows:extensions.bzl", "msvc_runtime")
 use_repo(windows_msvc_runtime, "msvc_runtime")

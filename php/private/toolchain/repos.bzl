@@ -72,20 +72,6 @@ def phar_build(file):
     """Returns the BUILD file that exports one downloaded phar."""
     return 'package(default_visibility = ["//visibility:public"])\n\nexports_files([{}])\n'.format(repr(file))
 
-def _hub_impl(rctx):
-    rctx.file("REPO.bazel", "")
-    for path, content in rctx.attr.files.items():
-        rctx.file(path, content)
-    return rctx.repo_metadata(reproducible = True)
-
-php_hub = repository_rule(
-    implementation = _hub_impl,
-    doc = "Writes rendered files into a repository that downloads nothing.",
-    attrs = {
-        "files": attr.string_dict(doc = "Repository path to file content."),
-    },
-)
-
 def _archive_impl(rctx):
     if not rctx.attr.sha256:
         fail(rctx.name + ": set sha256; an archive without a digest is not pinned")

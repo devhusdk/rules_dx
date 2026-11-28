@@ -256,7 +256,6 @@ rules_dx++crate+dx_quality_crates__utf8parse-0.2.2
 rules_dx++crate+dx_quality_crates__walkdir-2.5.0
 rules_dx++crate+dx_quality_crates__yansi-1.0.1
 rules_dx++crate+dx_quality_crates__zmij-1.0.23
-rules_dx++d+dx_d_toolchains
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_coreutils
 rules_dx++dx_pins+dx_coreutils__linux_x86_64
@@ -296,19 +295,13 @@ rules_dx++dx_tools+jvm_google_java_format
 rules_dx++dx_tools+jvm_pkl_lsp
 rules_dx++dx_tools+jvm_pmd_dist
 rules_dx++dx_tools+jvm_spotbugs_dist
-rules_dx++elixir+dx_elixir_toolchains
 rules_dx++erlang+dx_erlang_toolchains
 rules_dx++haskell+dx_haskell_toolchains
-rules_dx++lua+dx_lua_toolchains
-rules_dx++msix+dx_msix_toolchains
 rules_dx++ocaml+dx_ocaml_toolchains
-rules_dx++php+dx_php_toolchains
-rules_dx++protoc+dx_protoc_toolchains
 rules_dx++python+dx_python_toolchains
 rules_dx++rust_toolchains+dx_rust_toolchains
 rules_dx++scala_config+dx_scala_toolchains
 rules_dx++scala_config+rules_scala_config
-rules_dx++swift+dx_swift_toolchains
 rules_flutter+
 rules_flutter++flutter+flutter_toolchains
 rules_go+

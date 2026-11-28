@@ -2645,17 +2645,6 @@ Tag `dx_prebuilt.from_source`:
 | --- | --- | --- | --- |
 | `tools` | `string_list` | no | `[]` |
 
-#### `dx_toolchains`
-
-Module extension.
-
-Tag `dx_toolchains.package`:
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `build` | `label` | yes |  |
-| `name` | `name` | yes |  |
-
 ### `@rules_dx//csharp:defs.bzl`
 
 #### `csharp_bench`
@@ -5387,12 +5376,6 @@ Macro or function.
 | `kwargs` | no |  |
 
 ### `@rules_dx//lua:extensions.bzl`
-
-#### `lua`
-
-Module extension.
-
-No tags.
 
 #### `luarocks`
 

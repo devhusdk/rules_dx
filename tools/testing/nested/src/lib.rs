@@ -2421,10 +2421,22 @@ fn exited_unreaped(pid: u32) {
 
 #[cfg(test)]
 fn held(args: &[&str]) -> Child {
-    probe_command(&[&["hold"][..], args].concat())
+    use std::io::BufRead as _;
+    let mut child = probe_command(&[&["hold"][..], args].concat())
         .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
         .spawn()
-        .expect("spawn a held probe")
+        .expect("spawn a held probe");
+    let mut ready = String::new();
+    let stdout = child
+        .stdout
+        .as_mut()
+        .expect("the held probe's stdout is piped");
+    std::io::BufReader::new(stdout)
+        .read_line(&mut ready)
+        .expect("read the held probe's ready line");
+    assert_eq!(ready, "held\n", "the held probe exited before it was ready");
+    child
 }
 
 #[cfg(test)]

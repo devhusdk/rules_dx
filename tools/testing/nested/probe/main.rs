@@ -34,6 +34,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Some("hold") => {
+            let mut out = std::io::stdout().lock();
+            writeln!(out, "held")
+                .and_then(|()| out.flush())
+                .map_err(|error| format!("hold: {error}"))?;
+            drop(out);
             std::io::stdin()
                 .read_to_end(&mut Vec::new())
                 .map_err(|error| format!("hold: {error}"))?;

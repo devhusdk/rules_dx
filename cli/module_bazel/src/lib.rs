@@ -2,13 +2,14 @@
 
 pub mod identity;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use starlark_syntax::codemap::Span;
 use starlark_syntax::syntax::ast::{
-    ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
+    ArgumentP, AssignTargetP, AstAssignTarget, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
 };
+use starlark_syntax::syntax::uniplate::Visit;
 use starlark_syntax::syntax::{AstModule, Dialect};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1654,6 +1655,181 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     ast.statement()
         .visit_expr(|expr| walk(expr, &bound, &mut out));
     Ok(out)
+}
+
+/// The top-level names of a Starlark file: where each loaded name comes from and
+/// which names each defined name reads.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Globals {
+    pub loads: BTreeMap<String, (String, String)>,
+    pub reads: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Globals {
+    /// The loads, as (module, symbol), that the value of `name` can depend on.
+    pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut pending = vec![name];
+        while let Some(name) = pending.pop() {
+            if !seen.insert(name) {
+                continue;
+            }
+            if let Some(reads) = self.reads.get(name) {
+                pending.extend(reads.iter().map(String::as_str));
+            }
+        }
+        seen.into_iter()
+            .filter_map(|name| self.loads.get(name))
+            .map(|(module, symbol)| (module.as_str(), symbol.as_str()))
+            .collect()
+    }
+
+    fn reached(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<&String> = names.iter().collect();
+        while let Some(name) = pending.pop() {
+            let Some(reads) = self.reads.get(name) else {
+                continue;
+            };
+            if seen.insert(name.clone()) {
+                pending.extend(reads);
+            }
+        }
+        seen
+    }
+}
+
+/// Reads the top-level bindings of `source`.
+///
+/// A `def` reads every name in its parameters and body, and an assignment to
+/// plain names reads its right-hand side. Any other top-level statement is
+/// treated as defining every name it mentions. A statement that calls a function
+/// at load time can mutate any global it reaches, so every such global also
+/// reads that statement's names.
+pub fn globals(source: &str) -> Result<Globals, ModuleError> {
+    let ast = parse_starlark(source)?;
+    let mut globals = Globals::default();
+    for load in ast.loads() {
+        for (local, symbol) in load.symbols {
+            globals.loads.insert(
+                local.to_owned(),
+                (load.module_id.to_owned(), symbol.to_owned()),
+            );
+        }
+    }
+    let statements = match &ast.statement().node {
+        StmtP::Statements(statements) => statements.iter().collect(),
+        _ => vec![ast.statement()],
+    };
+    let mut mutations = Vec::new();
+    for statement in statements {
+        let mut reads = BTreeSet::new();
+        let mut calls = false;
+        let defines = match &statement.node {
+            StmtP::Load(_) => continue,
+            StmtP::Def(def) => {
+                statement_names(statement, &mut reads, &mut false);
+                for param in &def.params {
+                    param.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
+                }
+                BTreeSet::from([def.name.node.ident.clone()])
+            }
+            StmtP::Assign(assign) if plain_target(&assign.lhs) => {
+                let mut defines = BTreeSet::new();
+                target_names(&assign.lhs, &mut defines, &mut calls);
+                statement.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
+                defines
+            }
+            _ => {
+                statement_names(statement, &mut reads, &mut calls);
+                reads.clone()
+            }
+        };
+        for name in &defines {
+            globals
+                .reads
+                .entry(name.clone())
+                .or_default()
+                .extend(reads.iter().cloned());
+        }
+        if calls {
+            reads.extend(defines);
+            mutations.push(reads);
+        }
+    }
+    loop {
+        let mut grew = false;
+        for names in &mutations {
+            for global in globals.reached(names) {
+                let reads = globals.reads.entry(global).or_default();
+                let before = reads.len();
+                reads.extend(names.iter().cloned());
+                grew |= reads.len() > before;
+            }
+        }
+        if !grew {
+            return Ok(globals);
+        }
+    }
+}
+
+fn plain_target(target: &AstAssignTarget) -> bool {
+    match &target.node {
+        AssignTargetP::Identifier(_) => true,
+        AssignTargetP::Tuple(targets) => targets.iter().all(plain_target),
+        AssignTargetP::Index(_) | AssignTargetP::Dot(..) => false,
+    }
+}
+
+fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut bool) {
+    match &target.node {
+        AssignTargetP::Identifier(ident) => {
+            names.insert(ident.node.ident.clone());
+        }
+        AssignTargetP::Tuple(targets) => {
+            for target in targets {
+                target_names(target, names, calls);
+            }
+        }
+        AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {
+            target.visit_expr(|expr| expr_names(expr, names, calls));
+        }
+    }
+}
+
+fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut bool) {
+    match &statement.node {
+        StmtP::Assign(assign) => target_names(&assign.lhs, names, calls),
+        StmtP::AssignModify(target, _, _) => target_names(target, names, calls),
+        StmtP::For(each) => target_names(&each.var, names, calls),
+        StmtP::Def(def) => {
+            names.insert(def.name.node.ident.clone());
+        }
+        StmtP::Statements(_)
+        | StmtP::Expression(_)
+        | StmtP::If(..)
+        | StmtP::IfElse(..)
+        | StmtP::Return(_)
+        | StmtP::Break
+        | StmtP::Continue
+        | StmtP::Pass
+        | StmtP::Load(_) => {}
+    }
+    statement.visit_children(|child| match child {
+        Visit::Stmt(statement) => statement_names(statement, names, calls),
+        Visit::Expr(expr) => expr_names(expr, names, calls),
+    });
+}
+
+fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut bool) {
+    match &expr.node {
+        ExprP::Identifier(ident) => {
+            names.insert(ident.node.ident.clone());
+        }
+        ExprP::Call(..) => *calls = true,
+        _ => {}
+    }
+    expr.visit_expr(|child| expr_names(child, names, calls));
 }
 
 pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {

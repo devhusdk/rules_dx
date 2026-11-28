@@ -39,7 +39,7 @@ def _ocaml_impl(mctx):
 
 ocaml = module_extension(
     implementation = _ocaml_impl,
-    doc = "Creates the pinned OCaml compilers and the toolchain hub.",
+    doc = "Creates the pinned OCaml compilers and the hub of their exec aliases.",
 )
 
 def _opam_impl(mctx):

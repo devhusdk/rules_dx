@@ -41,6 +41,7 @@ cc_binary(
 
 cc_test(
     name = "report_test",
+    aspect_hints = ["//cc/tests/fixtures/cpp_app:gtest_tidy"],
     srcs = ["report_test.cc"],
     copts = ["-std=c++17"],
     data = ["//cc/tests/fixtures/cpp_app/core:menu.csv"],

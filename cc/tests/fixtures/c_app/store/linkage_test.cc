@@ -1,16 +1,18 @@
+#include <array>
 #include <cstring>
 
 #include "cc/tests/fixtures/c_app/store/store.h"
 
 int main() {
   store_t store;
-  char err[64] = "";
-  if (store_load("cc/tests/fixtures/c_app/store/stock.json", &store, err,
-                 sizeof(err)) != 0) {
+  std::array<char, 64> err{};
+  if (store_load("cc/tests/fixtures/c_app/store/stock.json", &store, err.data(),
+                 err.size()) != 0) {
     return 1;
   }
-  const bool ok = store.count == 3 && store_find(&store, "nut-m6") != nullptr &&
-                  store_find(&store, "nut-m6")->qty == 0;
+  const bool loaded = store.count == 3 &&
+                      store_find(&store, "nut-m6") != nullptr &&
+                      store_find(&store, "nut-m6")->qty == 0;
   store_free(&store);
-  return ok ? 0 : 1;
+  return loaded ? 0 : 1;
 }

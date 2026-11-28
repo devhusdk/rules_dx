@@ -816,13 +816,13 @@ fn module_change(
             .iter()
             .any(|scope| scope.owner() != extension_scope::ROOT)
     {
-        let read = module_cache(workspace, startup_options);
         let head_registry = module_inputs::registry_files(&head_lock)?;
-        let graph = module_inputs::module_graph(&head_registry, &read, &names.multiple)?;
         let old: Vec<_> = module_inputs::registry_files(&base_lock)?
             .into_iter()
             .filter(|file| modules.contains(&file.name))
             .collect();
+        let read = module_cache(workspace, startup_options, runner, &[&head_registry, &old]);
+        let graph = module_inputs::module_graph(&head_registry, &read, &names.multiple)?;
         let old_graph = module_inputs::module_graph(&old, &read, &names.multiple)?;
         affected = module_inputs::closure(&modules, &graph.deps);
         if let Some(module) = affected.iter().find(|module| {
@@ -970,6 +970,7 @@ fn lock_repos(
     path: &str,
     readers: &BTreeSet<(String, String)>,
     workspace: &Path,
+    runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, dx_error::DxError> {
     let read_head = |rel: &str| {
@@ -995,8 +996,8 @@ fn lock_repos(
         .any(|scope| scope.owner() != extension_scope::ROOT)
     {
         let lock = read_head(ROOT_LOCK).map_err(dx_error::DxError::failure)?;
-        let read = module_cache(workspace, startup_options);
         let registry = module_inputs::registry_files(&lock)?;
+        let read = module_cache(workspace, startup_options, runner, &[&registry]);
         let graph = module_inputs::module_graph(&registry, &read, &names.multiple)?;
         for scope in &scopes {
             if let Some(reason) = module_inputs::shared_scope(&graph, scope, &BTreeSet::new()) {
@@ -1019,14 +1020,33 @@ fn lock_repos(
         .collect())
 }
 
-fn module_cache(workspace: &Path, startup_options: &[String]) -> impl Fn(&str) -> Option<String> {
+/// Reads registry MODULE.bazel files from the repository cache. A fresh CI
+/// runner holds only the files Bazel resolved for the head lock, so a file
+/// named only by the base lock falls back to the registry URL; without it
+/// every module bump would widen to `//...`.
+fn module_cache<'a>(
+    workspace: &Path,
+    startup_options: &[String],
+    runner: &'a dyn QueryRunner,
+    registries: &[&[module_inputs::RegistryFile]],
+) -> impl Fn(&str) -> Option<String> + 'a {
     let caches = dx_process::repository_caches(
         &|name| std::env::var(name).ok(),
         workspace,
         &|path| std::fs::read_to_string(path).ok(),
         startup_options,
     );
-    move |hash: &str| module_inputs::cached(&caches, hash)
+    let urls: BTreeMap<String, String> = registries
+        .iter()
+        .flat_map(|files| files.iter())
+        .map(|file| (file.hash.clone(), file.url.clone()))
+        .collect();
+    move |hash: &str| {
+        module_inputs::cached(&caches, hash).or_else(|| {
+            let bytes = runner.fetch_registry_file(urls.get(hash)?)?;
+            module_inputs::verified(bytes, hash)
+        })
+    }
 }
 
 const SHOWN_REPOS: usize = 5;
@@ -1469,7 +1489,7 @@ pub fn resolve_affected(
             ),
             Ok(narrowing) => {
                 let readers = inputs.readers.get(&path).cloned().unwrap_or_default();
-                let repos = match lock_repos(&path, &readers, workspace, startup_options) {
+                let repos = match lock_repos(&path, &readers, workspace, runner, startup_options) {
                     Ok(repos) => repos,
                     Err(reason) => {
                         push_widened(
@@ -2651,6 +2671,8 @@ mod tests {
         lock_extra: serde_json::Value,
     }
 
+    const LEAF_1_0: &str = "https://bcr.bazel.build/modules/leaf/1.0/MODULE.bazel";
+
     const UPDATE: Update = Update {
         leaf: "leaf",
         leaf_extra: "",
@@ -2983,6 +3005,46 @@ mod tests {
         std::fs::remove_dir_all(fixture.scratch.path().join("cache")).expect("drop cache");
         let query = base_reads(&fixture);
         assert!(widened_reason(&fixture, &query).starts_with("no cached MODULE.bazel for "));
+    }
+
+    fn without_cached_leaf_1_0(fixture: &EditWorkspace) -> &'static str {
+        let text = "module(name = \"leaf\", version = \"1.0\")\n";
+        let hash = dx_digest::sha256_hex(text.as_bytes());
+        let dir = fixture
+            .scratch
+            .path()
+            .join("cache/content_addressable/sha256")
+            .join(hash);
+        std::fs::remove_dir_all(dir).expect("drop leaf 1.0");
+        text
+    }
+
+    #[test]
+    fn base_module_file_missing_from_the_cache_is_fetched_from_its_registry() {
+        let fixture = edit_workspace("dx-changed-update-fetch-", UPDATE);
+        let text = without_cached_leaf_1_0(&fixture);
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&fixture.base_module),
+            FakeQuery::ok(&fixture.base_lock),
+            update_graph(),
+        ])
+        .serving(LEAF_1_0, text);
+        let selection = resolve_edit(&fixture, &query);
+        assert_eq!(
+            selection.targets,
+            strings(&["//d:all", "@@leaf+//:lib", "@@user+//:lib"])
+        );
+    }
+
+    #[test]
+    fn fetched_module_file_with_wrong_hash_widens() {
+        let fixture = edit_workspace("dx-changed-update-fetch-hash-", UPDATE);
+        without_cached_leaf_1_0(&fixture);
+        let query = base_reads(&fixture).serving(LEAF_1_0, "module(name = \"leaf\")\n");
+        assert_eq!(
+            widened_reason(&fixture, &query),
+            "no cached MODULE.bazel for leaf@1.0"
+        );
     }
 
     #[test]

@@ -46,6 +46,7 @@ pub(crate) struct RegistryFile {
     pub(crate) version: String,
     pub(crate) file: String,
     pub(crate) hash: String,
+    pub(crate) url: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -217,6 +218,7 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
             version: version.to_owned(),
             file: file.to_owned(),
             hash: hash.to_owned(),
+            url: url.clone(),
         });
     }
     let selected: BTreeSet<(String, String)> = files
@@ -255,12 +257,15 @@ pub(crate) fn cached(caches: &[PathBuf], hash: &str) -> Option<String> {
             .join("sha256")
             .join(hash)
             .join("file");
-        let bytes = std::fs::read(path).ok()?;
-        if dx_digest::sha256_hex(&bytes) != hash {
-            return None;
-        }
-        String::from_utf8(bytes).ok()
+        verified(std::fs::read(path).ok()?, hash)
     })
+}
+
+pub(crate) fn verified(bytes: Vec<u8>, hash: &str) -> Option<String> {
+    if dx_digest::sha256_hex(&bytes) != hash {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn dev_only(call: &Call) -> bool {
@@ -973,6 +978,7 @@ mod tests {
             version: "1".to_owned(),
             file: "MODULE.bazel".to_owned(),
             hash: hash.to_owned(),
+            url: format!("{R}/modules/{name}/1/MODULE.bazel"),
         }
     }
 

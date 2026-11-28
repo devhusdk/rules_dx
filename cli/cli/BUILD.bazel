@@ -129,6 +129,7 @@ rust_binary(
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/exec_core:dx_exec_core",
+        "//cli/http:dx_http",
         "//cli/ocaml_cc_driver",
         "//cli/output:dx_output",
         "//cli/path:dx_path",

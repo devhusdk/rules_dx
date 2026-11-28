@@ -427,6 +427,10 @@ impl<Q: QueryRunner> QueryRunner for RestartingQueryRunner<Q> {
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
+
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
 }
 
 #[cfg(test)]

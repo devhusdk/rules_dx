@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::AdoptError;
+
 /// The core file families of `core/quality/core_aspects.json` with the files that mean one is
 /// present: an extension with its dot, or an exact file name.
 fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
@@ -120,10 +122,12 @@ fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
     marks
 }
 
-#[must_use]
-pub fn consumer_quality_marks(root: &Path, targets: &[String]) -> Option<BTreeSet<String>> {
+pub fn consumer_quality_marks(
+    root: &Path,
+    targets: &[String],
+) -> Result<Option<BTreeSet<String>>, AdoptError> {
     if crate::module_deps::is_rules_dx_root(root) {
-        return None;
+        return Ok(None);
     }
     let dirs: Vec<&str> = targets.iter().map(|target| target_dir(target)).collect();
     let mut files = source_files(root);
@@ -135,7 +139,36 @@ pub fn consumer_quality_marks(root: &Path, targets: &[String]) -> Option<BTreeSe
                     .is_some_and(|rest| rest.starts_with('/'))
         })
     });
-    Some(with_licenses(root, extensions_of(&files)))
+    let mut marks = with_licenses(root, extensions_of(&files));
+    marks.extend(
+        selected_tools(root)?
+            .iter()
+            .map(|id| dx_families::tool_mark(id)),
+    );
+    Ok(Some(marks))
+}
+
+fn selected_tools(root: &Path) -> Result<BTreeSet<String>, AdoptError> {
+    let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
+        detail: error.to_string(),
+    })?;
+    let selection =
+        dx_config::effective(config.as_ref()).map_err(|error| AdoptError::DxConfig {
+            detail: error.to_string(),
+        })?;
+    Ok(selection
+        .families
+        .values()
+        .flat_map(|family| {
+            family
+                .lint
+                .iter()
+                .chain(&family.format)
+                .chain(&family.typecheck)
+                .chain(&family.audit)
+        })
+        .cloned()
+        .collect())
 }
 
 fn target_dir(target: &str) -> &str {
@@ -453,11 +486,47 @@ mod tests {
         write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "src/a.py", "").unwrap();
         let whole = ["//...".to_owned()];
-        let marks = consumer_quality_marks(dir.path(), &whole).expect("consumer marks");
+        let marks = consumer_quality_marks(dir.path(), &whole)
+            .expect("dx.toml")
+            .expect("consumer marks");
         assert!(marks.contains(".py"), "{marks:?}");
         assert!(!marks.contains(".rs"), "{marks:?}");
         write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(consumer_quality_marks(dir.path(), &whole), None);
+        assert_eq!(
+            consumer_quality_marks(dir.path(), &whole).expect("dx.toml"),
+            None
+        );
+    }
+
+    #[test]
+    fn consumer_quality_marks_name_the_tools_dx_toml_turns_on() {
+        let dir = workspace(&["README.md"], false);
+        let whole = ["//...".to_owned()];
+        let marks = || {
+            consumer_quality_marks(dir.path(), &whole)
+                .expect("dx.toml")
+                .expect("consumer marks")
+        };
+        let defaults = marks();
+        assert!(defaults.contains(".md"), "{defaults:?}");
+        assert!(
+            defaults.contains(&dx_families::tool_mark("biome")),
+            "{defaults:?}"
+        );
+        assert!(
+            !defaults.contains(&dx_families::tool_mark("vale")),
+            "{defaults:?}"
+        );
+        write(
+            dir.path(),
+            "dx.toml",
+            "schema_version = 1\n\n[families.markdown]\nlint = [\"vale\"]\n",
+        )
+        .unwrap();
+        let opted = marks();
+        assert!(opted.contains(&dx_families::tool_mark("vale")), "{opted:?}");
+        write(dir.path(), "dx.toml", "[families.nope]\n").unwrap();
+        assert!(consumer_quality_marks(dir.path(), &whole).is_err());
     }
 
     #[test]
@@ -474,7 +543,9 @@ mod tests {
         );
         let marks = |targets: &[&str]| {
             let targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
-            consumer_quality_marks(dir.path(), &targets).expect("consumer marks")
+            consumer_quality_marks(dir.path(), &targets)
+                .expect("dx.toml")
+                .expect("consumer marks")
         };
         for scope in [
             &["//app/..."][..],

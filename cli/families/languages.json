@@ -64,6 +64,9 @@
           ".mts",
           ".ts",
           ".tsx"
+        ],
+        "tools": [
+          "biome"
         ]
       },
       {
@@ -76,6 +79,9 @@
         "file_extensions": [
           ".rest",
           ".rst"
+        ],
+        "tools": [
+          "docstrfmt"
         ]
       },
       {
@@ -92,6 +98,9 @@
           ".md",
           ".rest",
           ".rst"
+        ],
+        "tools": [
+          "vale"
         ]
       },
       {

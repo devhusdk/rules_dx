@@ -48,6 +48,9 @@
         ".ts",
         ".tsx"
       ],
+      "tools": [
+        "biome"
+      ],
       "aspects": {
         "format": [
           "real_biome_format_aspect"
@@ -62,6 +65,9 @@
       "file_extensions": [
         ".rest",
         ".rst"
+      ],
+      "tools": [
+        "docstrfmt"
       ],
       "aspects": {
         "format": [
@@ -78,6 +84,9 @@
         ".md",
         ".rest",
         ".rst"
+      ],
+      "tools": [
+        "vale"
       ],
       "aspects": {
         "lint": [

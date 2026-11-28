@@ -393,6 +393,7 @@ go_sdk_dev.download(
     },
     version = "1.27.4",
 )
+go_sdk_dev.ignore_shadowed_dependency_sdks()
 use_repo(go_sdk_dev, "go_toolchains")
 
 # floor: equals tested

@@ -117,6 +117,7 @@ nested_bazel_test(
     },
     deps = [
         ":release_consumer",
+        "//cli/adopt:dx_adopt",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",
         "@crates//:serde_json",

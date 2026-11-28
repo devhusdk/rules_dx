@@ -36,6 +36,7 @@ mod rule_keys;
 pub mod scaffold;
 pub mod status;
 pub mod upgrade;
+pub mod user_patches;
 pub mod version;
 pub mod watch;
 
@@ -44,6 +45,7 @@ mod local_paths_tests;
 
 pub use avro_cpp::{AvroCpp, plan_avro_cpp};
 pub use error::AdoptError;
+pub use user_patches::{UserPatches, plan_user_patches};
 pub use families::{
     consumer_file_extensions, consumer_quality_marks, detected_families, file_extensions,
     quality_marks,

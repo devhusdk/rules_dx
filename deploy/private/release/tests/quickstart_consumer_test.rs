@@ -2,6 +2,7 @@
 
 use dx_nested::{self as nested, Case, compose, footprint, plain_fixture};
 use dx_testing::{read_text, resolve_runfiles, rules_dx_source, write_text};
+use std::path::{Path, PathBuf};
 use release_consumer::{external_repos, init_consumer, run_in};
 
 const TEST: &str = "quickstart_consumer_test";
@@ -147,9 +148,10 @@ fn the_readme_quickstart_runs_as_written() {
         let languages = nested::case("quickstart_languages");
         init_consumer(&languages, &source, &dx, &args, TEST);
         languages.use_lock("release_quickstart_languages");
-        for lang in ["go", "java", "rust"] {
+        for lang in ["java", "rust"] {
             failures.extend(language_failure(&languages, lang));
         }
+        failures.extend(go_failures(&languages, &source, &dx, &args));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -198,8 +200,7 @@ fn warm_failure(case: &Case, name: &str, budget: &serde_json::Value) -> Option<S
         .map(|error| format!("{name} warm after_test:\n{error}"))
 }
 
-fn language_failure(case: &Case, lang: &str) -> Option<String> {
-    let budget = load_budget(&format!("DX_{}_CONSUMER_BUDGET", lang.to_uppercase()));
+fn write_language(case: &Case, lang: &str) -> PathBuf {
     let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
         .unwrap_or_else(|error| panic!("DX_CONSUMER_JSON: {error}"));
     let snapshot = read_text(&snapshot);
@@ -212,11 +213,145 @@ fn language_failure(case: &Case, lang: &str) -> Option<String> {
     {
         write_text(&package.join(rel), text);
     }
+    package
+}
+
+fn remove_package(package: &Path) {
+    std::fs::remove_dir_all(package)
+        .unwrap_or_else(|error| panic!("remove {}: {error}", package.display()));
+}
+
+fn language_failure(case: &Case, lang: &str) -> Option<String> {
+    let budget = load_budget(&format!("DX_{}_CONSUMER_BUDGET", lang.to_uppercase()));
+    let package = write_language(case, lang);
     test_on_a_fresh_server(case, &format!("dx test //... with a {lang} package"));
     let failure = warm_failure(case, lang, &budget);
-    std::fs::remove_dir_all(&package)
-        .unwrap_or_else(|error| panic!("remove {}: {error}", package.display()));
+    remove_package(&package);
     failure
+}
+
+struct GoCost {
+    go_toolchains: u64,
+    footprint: footprint::Footprint,
+}
+
+fn go_cost(case: &Case, name: &str) -> GoCost {
+    let warm = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
+    let footprint = plain_fixture::measure_case(case).unwrap_or_else(|error| panic!("{error}"));
+    eprintln!(
+        "{name}: {} {}",
+        warm.to_json(),
+        footprint.to_json()
+    );
+    GoCost {
+        go_toolchains: warm
+            .toolchains_by_source
+            .iter()
+            .filter(|(source, _)| source.contains("go_sdk"))
+            .map(|(_, count)| count)
+            .sum(),
+        footprint,
+    }
+}
+
+fn go_failures(plain: &Case, source: &Path, dx: &Path, init: &[String]) -> Vec<String> {
+    let budget = load_budget("DX_GO_CONSUMER_BUDGET");
+    let package = write_language(plain, "go");
+    test_on_a_fresh_server(plain, "dx test //... with a go package");
+    let mut failures: Vec<String> = warm_failure(plain, "go", &budget).into_iter().collect();
+    let before = go_cost(plain, "go");
+    let plain_fetches = fetches_in_a_copy(plain, "quickstart_go_again");
+    remove_package(&package);
+
+    let patched = nested::case("quickstart_go_patched");
+    init_consumer(&patched, source, dx, init, TEST);
+    patched.use_lock("release_quickstart_go_patched");
+    write_language(&patched, "go");
+    let plan = dx_adopt::plan_user_patches(patched.root())
+        .unwrap_or_else(|error| panic!("plan the rules_dx patches: {error}"));
+    assert!(plan.notes.is_empty(), "{:?}", plan.notes);
+    dx_adopt::user_patches::apply(patched.root(), &plan)
+        .unwrap_or_else(|error| panic!("write the rules_dx patches: {error}"));
+    test_on_a_fresh_server(&patched, "dx test //... with a go package and the rules_dx patches");
+    let after = go_cost(&patched, "go patched");
+    if after.go_toolchains >= before.go_toolchains {
+        failures.push(format!(
+            "the rules_dx patches register {} Go SDK toolchains, and the consumer without them {}",
+            after.go_toolchains, before.go_toolchains
+        ));
+    }
+    if after.footprint.lock_extensions != before.footprint.lock_extensions {
+        failures.push(format!(
+            "the rules_dx patches evaluate {} module extensions, and the consumer without them {}",
+            after.footprint.lock_extensions, before.footprint.lock_extensions
+        ));
+    }
+    if after.footprint.external_repos > before.footprint.external_repos {
+        failures.push(format!(
+            "the rules_dx patches fetch {} repositories, and the consumer without them {}",
+            after.footprint.external_repos, before.footprint.external_repos
+        ));
+    }
+
+    let fetches = fetches_in_a_copy(&patched, "quickstart_go_patched_again");
+    if fetches.archives.len() > plain_fetches.archives.len() {
+        failures.push(format!(
+            "the rules_dx patches download {} archives, and the consumer without them {}: {:?} against {:?}",
+            fetches.archives.len(),
+            plain_fetches.archives.len(),
+            fetches.archives.values().collect::<Vec<_>>(),
+            plain_fetches.archives.values().collect::<Vec<_>>()
+        ));
+    }
+    let include = read_text(&patched.root().join("third_party/rules_dx/rules_dx.MODULE.bazel"));
+    let refetched: Vec<&String> = fetches
+        .ran
+        .iter()
+        .filter(|repo| {
+            include.split("module_name = \"").skip(1).any(|rest| {
+                let module = rest.split('"').next().unwrap_or_default();
+                repo.trim_start_matches('@') == format!("{module}+")
+            })
+        })
+        .collect();
+    if !refetched.is_empty() {
+        failures.push(format!(
+            "a second workspace fetched patched modules again instead of reading the repository contents cache: {refetched:?}"
+        ));
+    }
+    failures
+}
+
+fn fetches_in_a_copy(case: &Case, name: &str) -> nested::record::Fetches {
+    let copy = nested::case(name);
+    copy_workspace(case.root(), copy.root());
+    let mut fetches = nested::record::Fetches::default();
+    let run = copy.bazel_logged(&["build", "--nobuild", "//go/..."], &mut fetches);
+    assert!(run.status.success(), "{name}: {}", run.combined());
+    eprintln!("{name}: ran {:?}, archives {:?}", fetches.ran, fetches.archives);
+    fetches
+}
+
+fn copy_workspace(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display())) {
+        let entry = entry.unwrap_or_else(|error| panic!("read {}: {error}", from.display()));
+        let name = entry.file_name();
+        let kind = entry
+            .file_type()
+            .unwrap_or_else(|error| panic!("stat {}: {error}", entry.path().display()));
+        if kind.is_symlink() || name.to_string_lossy().starts_with("bazel-") {
+            continue;
+        }
+        let target = to.join(&name);
+        if kind.is_dir() {
+            std::fs::create_dir_all(&target)
+                .unwrap_or_else(|error| panic!("create {}: {error}", target.display()));
+            copy_workspace(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target)
+                .unwrap_or_else(|error| panic!("copy {}: {error}", target.display()));
+        }
+    }
 }
 
 fn load_budget(variable: &str) -> serde_json::Value {

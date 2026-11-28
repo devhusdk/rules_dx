@@ -1,6 +1,8 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
+load("//rust:defs.bzl", "rust_library")
+load(":users.bzl", "ROOT_ONLY_MODULES", "ROOT_ONLY_PATCHES", "user_patches_rs")
 
 exports_files(["README.md"])
 
@@ -20,6 +22,21 @@ py_unittest_test(
 
 # Lists patches and carries whose upstream fix is in a release. Run by the
 # patch-upstream job of .github/workflows/audit.yml, which files the result as an issue.
+py_binary(
+    name = "users",
+    srcs = ["users.py"],
+    main = "users.py",
+)
+
+py_unittest_test(
+    name = "users_unit_test",
+    size = "small",
+    srcs = [
+        "users.py",
+        "users_test.py",
+    ],
+)
+
 py_binary(
     name = "upstream",
     srcs = ["upstream.py"],
@@ -42,7 +59,7 @@ genrule(
         "//:MODULE.bazel",
     ],
     outs = ["README.generated.md"],
-    cmd = "$(execpath :render) $(execpath //:MODULE.bazel) $(execpath README.md) > $@",
+    cmd = "$(execpath :render) $(execpath //:MODULE.bazel) $(execpath README.md) {} > $@".format(" ".join(ROOT_ONLY_MODULES + ROOT_ONLY_PATCHES)),
     tools = [":render"],
 )
 
@@ -51,9 +68,30 @@ write_source_files(
     files = {"README.md": ":readme_generated"},
 )
 
+user_patches_rs(name = "user_patches_rs")
+
+filegroup(
+    name = "user_patch_files",
+    srcs = [":user_patches_rs"],
+    output_group = "patches",
+)
+
+# keep
+rust_library(
+    name = "dx_user_patches",
+    srcs = [":user_patches_rs"],
+    compile_data = [":user_patch_files"],
+    crate_name = "dx_user_patches",
+    crate_root = ":user_patches_rs",
+    visibility = ["//cli/adopt:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "users.bzl",
+    ],
     tags = ["corpus"],
 )
 

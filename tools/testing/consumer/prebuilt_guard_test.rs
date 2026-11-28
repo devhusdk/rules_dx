@@ -202,21 +202,6 @@ fn stub_pins(
     tags
 }
 
-#[must_use]
-pub fn host_stub_pins() -> String {
-    let key = host().unwrap_or_else(|error| panic!("{error}"));
-    let host = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
-    let registry = runfile("DX_PREBUILT_REGISTRY");
-    let bundle = bundle_tools(&runfile("DX_PREBUILT_PYTHON_HUB_TARGETS"))
-        .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
-    stub_pins(
-        &host_tools(&registry, &key),
-        &target_keys(&registry, &runfile("DX_PREBUILT_TARGET_TOOLS")),
-        &bundle,
-        host,
-    )
-}
-
 pub fn compiles_no_rules_dx_tool(var: &str) {
     let langs = dx_testing::env_text(var);
     let langs: Vec<&str> = langs.split_whitespace().collect();

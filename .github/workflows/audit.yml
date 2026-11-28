@@ -76,7 +76,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --nocache_test_results --test_timeout=2400 --test_env=DX_NESTED_BAZEL_NETWORK=1 "$@" //deploy/private/release/tests:release_consumer_smoke_test --test_arg=--exact --test_arg=quickstart_consumer_test::the_readme_quickstart_runs_as_written
+          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --nocache_test_results --test_timeout=2400 --test_env=DX_NESTED_BAZEL_NETWORK=1 "$@" //deploy/private/release/tests:quickstart_consumer_test
   hermetic:
     name: hermetic (no-install and network-denied consumer qualification)
     timeout-minutes: 120
@@ -106,7 +106,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "$@" //deploy/private/release/tests:release_consumer_smoke_test
+          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "$@" //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test
       - name: Write job summary
         if: always()
         env:
@@ -140,7 +140,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_output=all --test_timeout=2400 "$@" //deploy/private/release/tests:release_consumer_smoke_test --test_arg=--exact --test_arg=quickstart_consumer_test::bcr_test_module_runs_its_presubmit_targets --test_arg=quickstart_consumer_test::the_readme_quickstart_runs_as_written
+          bazel test --noshow_progress --test_output=all --test_timeout=2400 "$@" //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:quickstart_consumer_test
   hermetic-windows:
     name: hermetic-windows (MSVC isolation on ${{ matrix.platform }})
     timeout-minutes: 90
@@ -195,7 +195,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_output=errors --test_timeout=2400 "$@" //deploy/private/release/tests:release_consumer_smoke_test --test_arg=--exact --test_arg=quickstart_consumer_test::the_readme_quickstart_runs_as_written
+          bazel test --noshow_progress --test_output=errors --test_timeout=2400 "$@" //deploy/private/release/tests:quickstart_consumer_test
   determinism:
     name: determinism (two cold builds, exec logs compared, shard ${{ matrix.shard }})
     timeout-minutes: 45

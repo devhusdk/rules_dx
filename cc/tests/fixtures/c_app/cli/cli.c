@@ -103,6 +103,16 @@ static int put_item(FILE *out, const store_item *item) {
          put(out, "\n");
 }
 
+static int flushed(FILE *stream) {
+  return fflush(stream) == 0 && ferror(stream) == 0;
+}
+
+static int finish(FILE *out, FILE *err, int written, int code) {
+  int out_ok = flushed(out);
+  int err_ok = flushed(err);
+  return written && out_ok && err_ok ? code : 1;
+}
+
 int cli_run(int argc, char **argv, FILE *out, FILE *err) {
   char packaged[PATH_MAX_LEN];
   char resolved[PATH_MAX_LEN];
@@ -119,7 +129,9 @@ int cli_run(int argc, char **argv, FILE *out, FILE *err) {
   store_t store;
   char message[64] = "";
   if (store_load(path, &store, message, sizeof(message)) != 0) {
-    return put(err, "stock: ") && put(err, message) && put(err, "\n") ? 3 : 1;
+    return finish(out, err,
+                  put(err, "stock: ") && put(err, message) && put(err, "\n"),
+                  3);
   }
   int code = 0;
   int written = 1;
@@ -148,5 +160,5 @@ int cli_run(int argc, char **argv, FILE *out, FILE *err) {
     code = 2;
   }
   store_free(&store);
-  return written ? code : 1;
+  return finish(out, err, written, code);
 }

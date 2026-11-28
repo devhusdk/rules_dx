@@ -49,6 +49,15 @@ static int run_unwritable(char **argv, int argc) {
   return fclose(sink) == 0 ? code : -1;
 }
 
+static int run_full(char **argv, int argc) {
+  FILE *sink = fopen("/dev/full", "w");
+  if (sink == NULL) {
+    return 1;
+  }
+  int code = cli_run(argc, argv, sink, sink);
+  return fclose(sink) == 0 || code == 1 ? code : -1;
+}
+
 static int append(char *buf, size_t cap, size_t *used, const char *text) {
   size_t pos = *used;
   while (*text != '\0' && pos + 1 < cap) {
@@ -156,6 +165,8 @@ static int check_unwritable(void) {
   char *no_file[] = {"stock", "--file",
                      "cc/tests/fixtures/c_app/store/absent.json", "list"};
   CHECK(run_unwritable(no_file, 4) == 1);
+  CHECK(run_full(list, 2) == 1);
+  CHECK(run_full(missing, 3) == 1);
   return 0;
 }
 
@@ -176,7 +187,6 @@ static int check_tree_and_working_dir(const char *root) {
   return 0;
 }
 
-/* Resolves the packaged stock file through each runfiles fallback in turn. */
 static int check_runfiles_fallbacks(void) {
   char root[4096];
   char tmp[4096];

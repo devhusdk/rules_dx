@@ -2,7 +2,7 @@
 
 load("//cli/prebuilt:launcher.bzl", "FROM_SOURCE", "native_launcher_repos")
 load(":cells.bzl", "PHP_CELLS")
-load(":repos.bzl", "HUB_NAME", "SOURCES_BUILD", "VERSION_FILE", "hub_build", "phar_build", "php_archive", "php_hub", "runtime_build", "runtime_repository_name")
+load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "php_archive", "runtime_build", "runtime_repository_name")
 
 def _php_impl(mctx):
     pins = json.decode(mctx.read(Label("//php:pins.json")))
@@ -19,7 +19,6 @@ def _php_impl(mctx):
             sha256 = pins["cells"][cell]["sha256"],
             urls = pins["cells"][cell]["urls"],
         )
-    php_hub(name = HUB_NAME, files = {"BUILD.bazel": hub_build(PHP_CELLS.keys())})
     for name, file, pin in [
         ("php_composer", "composer.phar", tools["composer"]),
         ("php_phpunit", "phpunit.phar", tools["phpunit"]),
@@ -47,6 +46,6 @@ def _php_impl(mctx):
 
 php = module_extension(
     implementation = _php_impl,
-    doc = "Creates the pinned PHP runtimes, Composer, PHPUnit, the native launcher and the toolchain hub.",
+    doc = "Creates the pinned PHP runtimes, Composer, PHPUnit and the native launcher.",
     tag_classes = {"from_source": FROM_SOURCE},
 )

@@ -1,4 +1,4 @@
-"""The swift extension: the Swift archives, the Windows installers, the Swift toolchains and the dx_swift_toolchains hub."""
+"""The swift extension: the Swift archives, the Windows installers and the Swift toolchains."""
 
 load("@dx_pins_data//:pins.bzl", "DATA", "PINS")
 load("//core:toolchain.bzl", "toolchain_target")
@@ -26,7 +26,7 @@ def _platform(os, cpu):
     return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
 
 def swift_hub():
-    """Returns the BUILD file of the dx_swift_toolchains hub."""
+    """Returns the swift package of the dx_toolchains hub."""
     linux = [
         toolchain_target(
             name = "toolchain_%s_%s" % (exec_cpu, target_cpu),
@@ -77,7 +77,7 @@ def _build_file_repo_impl(rctx):
 
 _build_file_repo = repository_rule(
     implementation = _build_file_repo_impl,
-    doc = "Writes one BUILD file: the toolchain hub or the toolchains it registers.",
+    doc = "Writes the BUILD file of the repository of the toolchains the hub registers.",
     attrs = {"build": attr.string(mandatory = True, doc = "BUILD file content of the repository.")},
 )
 
@@ -113,10 +113,9 @@ def _swift_impl(module_ctx):
             version = pins["swift_windows"]["version"],
         )
     _build_file_repo(name = _TOOLCHAIN_REPO, build = swift_toolchain_build())
-    _build_file_repo(name = "dx_swift_toolchains", build = swift_hub())
     return module_ctx.extension_metadata(reproducible = True)
 
 swift = module_extension(
     implementation = _swift_impl,
-    doc = "Declares the Swift archives, the Windows installers, the Swift toolchains and the dx_swift_toolchains hub.",
+    doc = "Declares the Swift archives, the Windows installers and the Swift toolchains.",
 )

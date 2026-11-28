@@ -1,6 +1,4 @@
-"""The `dx_protoc_toolchains` hub: protobuf's prebuilt protoc for every exec platform, gated by toolchains_on."""
-
-load("//core:repo.bzl", "hub_repo")
+"""The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, gated by toolchains_on."""
 
 _PLATFORMS = [
     ("linux_aarch64", "linux", "aarch64", "linux_aarch_64"),
@@ -24,7 +22,8 @@ toolchain(
     toolchain_type = "{toolchain_type}",
 )"""
 
-def _build():
+def protoc_toolchains():
+    """Returns the protoc package of the dx_toolchains hub."""
     lines = ['package(default_visibility = ["//visibility:public"])']
     for name, os, cpu, repo in _PLATFORMS:
         lines.append(_TOOLCHAIN.format(
@@ -36,12 +35,3 @@ def _build():
             toolchain_type = str(Label("@protobuf//bazel/private:proto_toolchain_type")),
         ))
     return "\n".join(lines) + "\n"
-
-def _impl(mctx):
-    hub_repo(name = "dx_protoc_toolchains", files = {"BUILD.bazel": _build()})
-    return mctx.extension_metadata(reproducible = True)
-
-protoc = module_extension(
-    implementation = _impl,
-    doc = "Declares the `dx_protoc_toolchains` hub that rules_dx registers for consumers.",
-)

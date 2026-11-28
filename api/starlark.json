@@ -5553,28 +5553,6 @@
             "name": "from_source"
           }
         ]
-      },
-      {
-        "name": "dx_toolchains",
-        "tag_classes": [
-          {
-            "attrs": [
-              {
-                "default": "",
-                "mandatory": true,
-                "name": "build",
-                "type": "LABEL"
-              },
-              {
-                "default": "",
-                "mandatory": true,
-                "name": "name",
-                "type": "NAME"
-              }
-            ],
-            "name": "package"
-          }
-        ]
       }
     ],
     "functions": [],
@@ -14660,10 +14638,6 @@
   {
     "aspects": [],
     "extensions": [
-      {
-        "name": "lua",
-        "tag_classes": []
-      },
       {
         "name": "luarocks",
         "tag_classes": [

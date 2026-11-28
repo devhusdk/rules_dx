@@ -2,6 +2,18 @@
 
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
 
+def lua_hub():
+    """Returns the lua package of the dx_toolchains hub."""
+    return "\n".join([
+        "toolchain(",
+        "    name = \"lua\",",
+        "    toolchain = %s," % repr(str(Label(":lua"))),
+        "    toolchain_type = %s," % repr(str(LUA_TOOLCHAIN_TYPE)),
+        "    visibility = [\"//visibility:public\"],",
+        ")",
+        "",
+    ])
+
 def _lua_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         launcher = ctx.executable.launcher,

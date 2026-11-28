@@ -7,8 +7,6 @@ load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_SHA256", "BUILDTOOLS_URL", "BUIL
 
 HUB_NAME = "dx_msix_tools"
 
-TOOLCHAINS_HUB_NAME = "dx_msix_toolchains"
-
 _TOOLCHAIN_CPUS = {"arm64": "@platforms//cpu:arm64", "x64": "@platforms//cpu:x86_64"}
 
 _TOOLCHAIN_NAMES = {"arm64": "windows_arm64", "x64": "windows_x86_64"}
@@ -43,7 +41,7 @@ def hub_build(licensed):
     return text
 
 def toolchains_hub_build():
-    """Returns the BUILD text of the dx_msix_toolchains hub."""
+    """Returns the msix package of the dx_toolchains hub."""
     return "\n".join([
         toolchain_target(
             name = _TOOLCHAIN_NAMES[arch],
@@ -65,10 +63,9 @@ def _msix_impl(mctx):
         )
     else:
         hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build(False)})
-    hub_repo(name = TOOLCHAINS_HUB_NAME, files = {"BUILD.bazel": toolchains_hub_build()})
     return mctx.extension_metadata(reproducible = True)
 
 msix = module_extension(
     implementation = _msix_impl,
-    doc = "Declares the pinned Windows SDK Build Tools repository and the dx_msix_toolchains hub.",
+    doc = "Declares the pinned Windows SDK Build Tools repository.",
 )

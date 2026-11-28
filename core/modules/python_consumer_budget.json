@@ -1,13 +1,13 @@
 {
   "after_test": {
     "modules": 71,
-    "lock_bytes": 867064,
+    "lock_bytes": 310000,
     "lock_extensions": 9,
     "external_repos": 207
   },
   "after_check": {
     "modules": 71,
-    "lock_bytes": 867064,
+    "lock_bytes": 310000,
     "lock_extensions": 9,
     "external_repos": 209
   }

@@ -414,9 +414,9 @@ pub fn render_layer_with(layer: Layer, repo: &str, warnings_as_errors: Option<bo
 }
 
 const CC_OFF_FLAGS: [&str; 5] = [
-    "common:linux --@rules_dx//config:cc_toolchains=false",
+    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
     "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --@rules_dx//config:cc_toolchains=false",
+    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
     "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];

@@ -259,9 +259,9 @@ fn renders_standard() {
     common --modify_execution_info=PySdist.*=+block-network
 
     # No family needs a C or C++ toolchain.
-    common:linux --@rules_dx//config:cc_toolchains=false
+    common:linux --repo_env=DX_CC_TOOLCHAINS=off
     common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-    common:macos --@rules_dx//config:cc_toolchains=false
+    common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
     == .dx/bazelrc/performance.bazelrc
@@ -434,9 +434,9 @@ fn renders_strict() {
     common --modify_execution_info=PySdist.*=+block-network
 
     # No family needs a C or C++ toolchain.
-    common:linux --@rules_dx//config:cc_toolchains=false
+    common:linux --repo_env=DX_CC_TOOLCHAINS=off
     common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-    common:macos --@rules_dx//config:cc_toolchains=false
+    common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
     == .dx/bazelrc/performance.bazelrc
@@ -846,9 +846,9 @@ fn renders_existing_exports() {
     common --modify_execution_info=PySdist.*=+block-network
 
     # No family needs a C or C++ toolchain.
-    common:linux --@rules_dx//config:cc_toolchains=false
+    common:linux --repo_env=DX_CC_TOOLCHAINS=off
     common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-    common:macos --@rules_dx//config:cc_toolchains=false
+    common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
     == .dx/bazelrc/performance.bazelrc
@@ -1023,9 +1023,9 @@ fn renders_no_root_build() {
     common --modify_execution_info=PySdist.*=+block-network
 
     # No family needs a C or C++ toolchain.
-    common:linux --@rules_dx//config:cc_toolchains=false
+    common:linux --repo_env=DX_CC_TOOLCHAINS=off
     common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-    common:macos --@rules_dx//config:cc_toolchains=false
+    common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
     == .dx/bazelrc/performance.bazelrc
@@ -1201,9 +1201,9 @@ fn renders_mixed_tiers() {
     common --modify_execution_info=PySdist.*=+block-network
 
     # No family needs a C or C++ toolchain.
-    common:linux --@rules_dx//config:cc_toolchains=false
+    common:linux --repo_env=DX_CC_TOOLCHAINS=off
     common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-    common:macos --@rules_dx//config:cc_toolchains=false
+    common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
     == .dx/bazelrc/performance.bazelrc
@@ -1861,13 +1861,13 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
         &["core", "json", "markdown"],
     ] {
         let found = rc(None, families);
-        assert!(!found.contains("cc_toolchains"), "{found}");
+        assert!(!found.contains(&off), "{found}");
     }
     let named = rc(
         Some("schema_version = 1\n[families.cc]\ntier = \"standard\"\n"),
         &["python"],
     );
-    assert!(!named.contains("cc_toolchains"), "{named}");
+    assert!(!named.contains(&off), "{named}");
 }
 
 #[test]

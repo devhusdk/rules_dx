@@ -53,26 +53,32 @@ php_pcov_runtime = rule(
     toolchains = [TOOLCHAIN_TYPE],
 )
 
-def php_pcov_runtimes(name, coverage_cells):
-    """Declares `name`: the PCOV runtime of the target cell under coverage, an empty filegroup otherwise; `<name>_static` is incompatible with the coverage cells."""
+def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
+    """Declares `name`: the PCOV runtime of the target cell under coverage, an empty filegroup otherwise; each `<name>_<cell>` runs only on its cell and `<name>_static` on the other PHP cells."""
     visibility = ["//:__subpackages__"]
+    incompatible = [Label("@platforms//:incompatible")]
     cases = {}
     for cell in sorted(coverage_cells):
         repo = "@dx_php_coverage_" + cell
+        setting = cell_setting("//php/private/toolchain", cell)
         php_pcov_runtime(
             name = name + "_" + cell,
             extensions = [repo + "//:ext/php_mbstring.dll"],
             files = repo + "//:files",
             interpreter = repo + "//:php.exe",
             pcov = repo + "//:php_pcov.dll",
+            target_compatible_with = select({
+                setting: [],
+                "//conditions:default": incompatible,
+            }),
             visibility = visibility,
         )
-        cases[cell_setting("//php/private/toolchain", cell)] = ":" + name + "_" + cell
+        cases[setting] = ":" + name + "_" + cell
     php_pcov_runtime(
         name = name + "_static",
         pcov = "@dx_prebuilt//:pcov",
-        target_compatible_with = select({
-            setting: [Label("@platforms//:incompatible")]
+        target_compatible_with = target_compatible_with + select({
+            setting: incompatible
             for setting in cases
         } | {"//conditions:default": []}),
         visibility = visibility,

@@ -43,13 +43,7 @@ impl From<EditError> for AddError {
             | EditError::Ambiguous { .. }
             | EditError::NeedsSha { .. }
             | EditError::PinsUnresolved { .. }
-            | EditError::Version(_)
-            | EditError::FloorNeedsReason
-            | EditError::ReasonNeedsFloor
-            | EditError::FloorNotBazelDep { .. }
-            | EditError::UnsafeReason { .. }
-            | EditError::FloorAboveTested { .. }
-            | EditError::TestedBelowFloor { .. }) => AddError::Update(other),
+            | EditError::Version(_)) => AddError::Update(other),
         }
     }
 }

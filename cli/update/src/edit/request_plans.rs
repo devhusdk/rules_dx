@@ -1,4 +1,4 @@
-use super::{DepVersion, EditError, UpdateSet, WORKFLOW_DIR, WidenVersion};
+use super::{EditError, UpdateSet, WORKFLOW_DIR, WidenVersion};
 use dx_adopt::lock_hubs::manifest_of;
 use dx_error::DxError;
 
@@ -40,10 +40,8 @@ pub(super) fn plan_module_bazel(
     content: &str,
     package: &str,
     version: &WidenVersion,
-    target: &DepVersion,
 ) -> Result<String, EditError> {
     use dx_module_bazel::ModuleError;
-    use std::cmp::Ordering;
     let new = match version {
         WidenVersion::Semver(version) => version.to_string(),
         WidenVersion::GitTag(_)
@@ -60,52 +58,16 @@ pub(super) fn plan_module_bazel(
         }
     };
     let module = dx_module_bazel::ModuleFile::parse(content).map_err(module_error(package))?;
-    let floor = module
-        .bazel_dep_version(package)
-        .map_err(module_error(package))?
-        .value
-        .clone();
-    let tested = match module.override_version(package) {
-        Ok(literal) => Some(literal.value.clone()),
+    let with_override = match module.set_override_version(package, &new) {
+        Ok(edited) => dx_module_bazel::ModuleFile::parse(&edited).map_err(module_error(package))?,
         Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
-            None
+            module
         }
         Err(other) => return Err(module_error(package)(other)),
     };
-    match (target, tested) {
-        (DepVersion::Tested, Some(_)) => {
-            if dx_module_bazel::compare_module_versions(&new, &floor) == Ordering::Less {
-                return Err(EditError::TestedBelowFloor {
-                    package: package.to_owned(),
-                    tested: new,
-                    floor,
-                });
-            }
-            module
-                .set_override_version(package, &new)
-                .map_err(module_error(package))
-        }
-        (DepVersion::Tested, None) => module
-            .set_bazel_dep_version(package, &new)
-            .map_err(module_error(package)),
-        (DepVersion::Floor { reason }, tested) => {
-            if let Some(tested) = tested
-                && dx_module_bazel::compare_module_versions(&new, &tested) == Ordering::Greater
-            {
-                return Err(EditError::FloorAboveTested {
-                    package: package.to_owned(),
-                    floor: new,
-                    tested,
-                });
-            }
-            let edited = module
-                .set_bazel_dep_version(package, &new)
-                .map_err(module_error(package))?;
-            dx_module_bazel::ModuleFile::parse(&edited)
-                .and_then(|module| module.set_floor_comment(package, reason))
-                .map_err(module_error(package))
-        }
-    }
+    with_override
+        .set_bazel_dep_version(package, &new)
+        .map_err(module_error(package))
 }
 
 pub(super) fn plan_oci_pull(
@@ -178,11 +140,12 @@ fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditE
         | dx_module_bazel::ModuleError::OverrideAmbiguous { .. }
         | dx_module_bazel::ModuleError::OverrideComputedName { .. }
         | dx_module_bazel::ModuleError::OverrideMissingVersion { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }
-        | dx_module_bazel::ModuleError::UnsafeComment { .. }) => EditError::UnsupportedManifest {
-            manifest: "MODULE.bazel".to_owned(),
-            reason: other.to_string(),
-        },
+        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }) => {
+            EditError::UnsupportedManifest {
+                manifest: "MODULE.bazel".to_owned(),
+                reason: other.to_string(),
+            }
+        }
     }
 }
 

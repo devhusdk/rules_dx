@@ -2031,12 +2031,6 @@
         {
           "aliases": [],
           "defaults": [],
-          "name": "--floor",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
           "name": "--frozen",
           "values": []
         },
@@ -2093,12 +2087,6 @@
           ],
           "defaults": [],
           "name": "--quiet",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--reason",
           "values": []
         },
         {

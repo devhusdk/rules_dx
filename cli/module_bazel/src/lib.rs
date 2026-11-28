@@ -113,8 +113,6 @@ pub enum ModuleError {
     OverrideMissingVersion { name: String, line: usize },
     #[error("single_version_override {name:?} at line {line} has a computed version")]
     OverrideComputedVersion { name: String, line: usize },
-    #[error("{value:?} cannot be written into a one-line comment")]
-    UnsafeComment { value: String },
 }
 
 pub const FLOOR_MARKER: &str = "# floor: ";
@@ -521,34 +519,6 @@ impl ModuleFile {
             })
             .collect();
         Ok(Some(reasons.join(" ")))
-    }
-
-    pub fn set_floor_comment(&self, name: &str, reason: &str) -> Result<String, ModuleError> {
-        let reason = reason.trim();
-        if reason.is_empty() || reason.chars().any(char::is_control) {
-            return Err(ModuleError::UnsafeComment {
-                value: reason.to_owned(),
-            });
-        }
-        let call = self.bazel_dep(name)?;
-        let (start, _) = self.floor_lines(call)?;
-        let line_start = text_at(&self.source, ..call.span.start)?
-            .rfind('\n')
-            .map_or(0, |at| at + 1);
-        let indent = text_at(&self.source, line_start..call.span.start)?;
-        let eol = line_ending(&self.source);
-        let text = format!("{indent}{FLOOR_MARKER}{reason}{eol}");
-        let mut out = String::with_capacity(self.source.len() + text.len());
-        out.push_str(text_at(&self.source, ..start)?);
-        out.push_str(&text);
-        out.push_str(text_at(&self.source, line_start..)?);
-        let reparsed = ModuleFile::parse(&out)?;
-        if reparsed.floor_comment(name)?.as_deref() != Some(reason) {
-            return Err(ModuleError::NoInsertPoint {
-                reason: "floor comment did not round-trip".to_owned(),
-            });
-        }
-        Ok(out)
     }
 
     fn floor_lines(&self, call: &Call) -> Result<(usize, Vec<&str>), ModuleError> {

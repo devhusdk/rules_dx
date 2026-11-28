@@ -149,7 +149,6 @@ pub(crate) struct Flags {
     pub(crate) min_age: Option<u32>,
     pub(crate) allow_major: bool,
     pub(crate) max_prs: Option<u16>,
-    pub(crate) floor: bool,
     pub(crate) reason: Option<String>,
     pub(crate) accept: Vec<String>,
     pub(crate) expires: Option<String>,
@@ -705,22 +704,6 @@ flag_group! {
 }
 
 flag_group! {
-    /// Edit the `bazel_dep` floor instead of the tested override (needs a version and --reason).
-    FloorFlag, {
-        #[arg(long, overrides_with = "floor")]
-        floor: bool,
-    }
-}
-
-flag_group! {
-    /// Why this floor is the oldest supported version (needs --floor).
-    ReasonFlag, {
-        #[arg(long, value_name = "TEXT", overrides_with = "reason", value_parser = non_empty)]
-        reason: Option<String>,
-    }
-}
-
-flag_group! {
     /// Append an exception for a finding (needs --reason and --expires).
     AcceptFlag, {
         #[arg(long, value_name = "FINDING", action = clap::ArgAction::Append, value_parser = non_empty)]
@@ -781,13 +764,6 @@ composite_group! {
         verify: VerifyFlag,
         repo: RepoFlag,
         bundle: BundleFlag,
-    }
-}
-
-composite_group! {
-    FloorArgs, {
-        floor: FloorFlag,
-        reason: ReasonFlag,
     }
 }
 
@@ -1208,7 +1184,6 @@ command_args! {
         min_age: MinAgeFlag,
         allow_major: AllowMajorFlag,
         max_prs: MaxPrsFlag,
-        floor: FloorArgs,
     };
     Sync => 15, BazelTail, { output: OutputFlag, };
     Init => 16, NoPassthroughTail, {

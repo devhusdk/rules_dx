@@ -1250,40 +1250,6 @@ fn mutate_and_env_are_unknown_commands() {
 }
 
 #[test]
-fn floor_and_reason_parse_only_on_an_update_with_a_version() {
-    let got = parse(&strings(&[
-        "update",
-        "bazel:rules_cc",
-        "0.2.0",
-        "--floor",
-        "--reason",
-        "oldest passing",
-    ]))
-    .expect("update floor");
-    assert!(got.floor);
-    assert!(got.edits_version());
-    assert_eq!(got.reason.as_deref(), Some("oldest passing"));
-    let bare = parse(&strings(&["update", "bazel:rules_cc", "0.2.0"])).expect("update version");
-    assert!(!bare.floor);
-    assert_eq!(bare.reason, None);
-    for words in [
-        vec!["update", "--floor"],
-        vec!["update", "cargo:anyhow", "--floor"],
-        vec!["build", "bazel:rules_cc", "0.2.0", "--floor"],
-        vec!["update", "--reason", "x"],
-        vec!["build", "//a:one", "--reason", "x"],
-    ] {
-        assert!(
-            matches!(
-                parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption { .. } | ArgsError::UnknownOption { .. })
-            ),
-            "{words:?}"
-        );
-    }
-}
-
-#[test]
 fn update_pr_takes_a_scope() {
     let got = parse(&strings(&["update", "--pr", "cargo"])).expect("pr");
     assert!(got.pr);
@@ -1306,8 +1272,6 @@ fn update_pr_takes_a_scope() {
     for words in [
         vec!["update", "--pr", "--outdated"],
         vec!["update", "--pr", "--apply"],
-        vec!["update", "--pr", "--floor"],
-        vec!["update", "--pr", "--reason", "x"],
         vec!["update", "--pr", "--offline"],
         vec!["update", "--pr", "cargo:anyhow", "1.0.0"],
         vec!["update", "--automerge=all"],
@@ -1336,8 +1300,6 @@ fn update_outdated_is_a_read_only_listing() {
     assert!(!parse(&strings(&["update"])).expect("bare").outdated);
     for words in [
         vec!["update", "--outdated", "--apply"],
-        vec!["update", "--outdated", "--floor"],
-        vec!["update", "--outdated", "--reason", "x"],
         vec!["update", "--outdated", "cargo:anyhow", "1.0.0"],
         vec!["build", "--outdated"],
     ] {

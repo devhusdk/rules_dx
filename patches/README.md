@@ -89,6 +89,7 @@ Some upstream fixes are carried as rules_dx code instead of a patch, such as ext
 | `rules_py` | 2.0.0-alpha.11 | `host_libc_glibc.patch` | The uv host repo reports glibc 2.28 on Linux without running `ldd` and libsystem 14.0 on macOS without running `sw_vers`, so it fetches where neither is on PATH (aspect-build/rules_py#1686). |
 | `rules_py` | 2.0.0-alpha.11 | `win32_x86_32.patch` | The `win32` wheel tag matches `@platforms//cpu:x86_32`, so x86_64 Windows selects the `win_amd64` wheel (aspect-build/rules_py#1685). |
 | `rules_py` | 2.0.0-alpha.11 | `uv_extensions_bzl.patch` | `@rules_py//uv:extensions` is a public `bzl_library` of `uv/extensions.bzl`, so `//tools/api` extracts `//python:extensions.bzl` (upstream-ready; drop when a rules_py release has it) |
+| `rules_py` | 2.0.0-alpha.11 | `windows_runtime_libs.patch` | The Windows interpreter's runtime files include `libs/`, so MSVC sdist builds find `python3*.lib` to link against (aspect-build/rules_py#1700). |
 | `avro-cpp` | 1.12.0.bcr.1 | `iterator.patch` | Missing std includes (`<iterator>`, `<memory>`, `<vector>`) with libc++, added to the headers that use them; `Exception.hh` includes `fmt/format.h` for fmt 12; `avrogencpp` header guards drop the time-seeded random suffix, so two runs write the same header. |
 | `fmt` | 12.2.0.bcr.1 | none | Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #6592 |
 | `gcc_toolchain` | 0.13.0 | `sanitizer_spec.patch` | Ships `libsanitizer.spec` so GCC `-fsanitize=` links in the sandbox (upstream f0rmiga/gcc-toolchain#253) |

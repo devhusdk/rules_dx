@@ -9,6 +9,7 @@ exports_files([
     "uv_extensions_bzl.patch",
     "venv_bin_files.patch",
     "win32_x86_32.patch",
+    "windows_runtime_libs.patch",
 ])
 
 real_source_target(

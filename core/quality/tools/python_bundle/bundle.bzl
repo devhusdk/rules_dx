@@ -41,7 +41,7 @@ python_tool_bundle = rule(
         "tool_modules": attr.label_list(allow_files = [".py"], mandatory = True, doc = "The modules tool_main imports beside the locked packages, copied next to it."),
         "uv_platform": attr.string(mandatory = True),
         "windows": attr.bool(),
-        "_interpreter": attr.label(default = "@python_3_12//:python3", allow_single_file = True, cfg = "exec"),
+        "_interpreter": attr.label(default = "//cli/update:python_interpreter", allow_single_file = True, cfg = "exec"),
         "_script": attr.label(default = ":build_bundle", executable = True, cfg = "exec"),
         "_uv": attr.label(default = "@dx_tools//:uv", executable = True, cfg = "exec"),
     },

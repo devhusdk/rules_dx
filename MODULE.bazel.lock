@@ -22,11 +22,8 @@
     "https://bcr.bazel.build/modules/abseil-py/2.1.0/source.json": "0e8fc4f088ce07099c1cd6594c20c7ddbb48b4b3c0849b7d94ba94be88ff042b",
     "https://bcr.bazel.build/modules/apple_support/2.12.0/MODULE.bazel": "dd64cc02d13adb1db4cd399c033e5d7bbd6854fac0a4752c76c20144f5255814",
     "https://bcr.bazel.build/modules/apple_support/2.12.0/source.json": "c4330493f8a697a80abe0a7da3513c41d44e3a273075ecde433bb6cf84aadec9",
-    "https://bcr.bazel.build/modules/aspect_bazel_lib/2.19.2/MODULE.bazel": "30dfabbfae0139b1f0036e01c201dd4c0167da3017f0b7ef3820d78e07622989",
-    "https://bcr.bazel.build/modules/aspect_bazel_lib/2.21.1/MODULE.bazel": "07e3ce3eaaa50dbd0be7fa0094e36890478937adc780ec53e77fd9fe543af8b1",
     "https://bcr.bazel.build/modules/aspect_bazel_lib/2.22.5/MODULE.bazel": "004ba890363d05372a97248c37205ae64b6fa31047629cd2c0895a9d0c7779e8",
     "https://bcr.bazel.build/modules/aspect_bazel_lib/2.22.5/source.json": "ac2c3213df8f985785f1d0aeb7f0f73d5324e6e67d593d9b9470fb74a25d4a9b",
-    "https://bcr.bazel.build/modules/aspect_bazel_lib/2.8.1/MODULE.bazel": "812d2dd42f65dca362152101fbec418029cc8fd34cbad1a2fde905383d705838",
     "https://bcr.bazel.build/modules/aspect_rules_jest/0.26.0/MODULE.bazel": "b32a16d50f02d5c65f727a2c98a280739f7bccad3a5c691342503dbba8006312",
     "https://bcr.bazel.build/modules/aspect_rules_jest/0.26.0/source.json": "e978f5f3f368a8fe4a56d3f01b2e77a53c7042ceb9cb6abad86193a9a19ba31a",
     "https://bcr.bazel.build/modules/aspect_rules_js/3.6.0/MODULE.bazel": "f7cd94cfa20f6a6dcf1d19d025b97a2a0298013296e4b3d3204c28ee46d0fcfa",
@@ -551,7 +548,6 @@
     "https://bcr.bazel.build/modules/stardoc/0.5.1/MODULE.bazel": "1a05d92974d0c122f5ccf09291442580317cdd859f07a8655f1db9a60374f9f8",
     "https://bcr.bazel.build/modules/stardoc/0.5.3/MODULE.bazel": "c7f6948dae6999bf0db32c1858ae345f112cacf98f174c7a8bb707e41b974f1c",
     "https://bcr.bazel.build/modules/stardoc/0.5.6/MODULE.bazel": "c43dabc564990eeab55e25ed61c07a1aadafe9ece96a4efabb3f8bf9063b71ef",
-    "https://bcr.bazel.build/modules/stardoc/0.6.2/MODULE.bazel": "7060193196395f5dd668eda046ccbeacebfd98efc77fed418dbe2b82ffaa39fd",
     "https://bcr.bazel.build/modules/stardoc/0.7.0/MODULE.bazel": "05e3d6d30c099b6770e97da986c53bd31844d7f13d41412480ea265ac9e8079c",
     "https://bcr.bazel.build/modules/stardoc/0.7.1/MODULE.bazel": "3548faea4ee5dda5580f9af150e79d0f6aea934fc60c1cc50f4efdd9420759e7",
     "https://bcr.bazel.build/modules/stardoc/0.7.1/source.json": "b6500ffcd7b48cd72c29bb67bcac781e12701cc0d6d55d266a652583cfcdab01",
@@ -45071,7 +45067,7 @@
       },
       "os:linux,arch:amd64": {
         "bzlTransitiveDigest": "deml12rlwztLOUsW2NVj4Ar1ZTJbhO8gqQfk4xDAnJk=",
-        "usagesDigest": "zP9F/BlVvJiABrDJq/OS3w7OUp/Kgp3UDfhOW0URLqw=",
+        "usagesDigest": "SZ5UW6v/X87I1yfBnJkf63u6qYoZKfnRrnqPe+6oVM0=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -45084,447 +45080,6 @@
           "ENV:RULES_PYTHON_REPO_DEBUG_VERBOSITY \\0"
         ],
         "generatedRepoSpecs": {
-          "python_3_14_aarch64-apple-darwin": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "30a18bcb9ab75e485b4bf4e5d783dde165571e7e42c56dff47a2d2c5345183a4",
-              "patches": [],
-              "platform": "aarch64-apple-darwin",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_aarch64-apple-darwin-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "e534b332fcb864d8c4dd5f3323b116986473ff8e6fa67ea35353cbb12d296a8d",
-              "patches": [],
-              "platform": "aarch64-apple-darwin-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_aarch64-pc-windows-msvc": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "42c9ff7f8b00480c43f6e5bfceacb43533ebfddac2c6fc16f4de5946fb4af992",
-              "patches": [],
-              "platform": "aarch64-pc-windows-msvc",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_aarch64-pc-windows-msvc-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "34dbf896be5f95c9b8d5aeff79fa6f2d137c4997717a06a1fc31d63077476910",
-              "patches": [],
-              "platform": "aarch64-pc-windows-msvc-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_aarch64-unknown-linux-gnu": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "dcc31ce7b9ddbbffac160da7fff0cc069054f43eca52382a7d0eebf94e985b88",
-              "patches": [],
-              "platform": "aarch64-unknown-linux-gnu",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_aarch64-unknown-linux-gnu-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "0e1a53019d273a9a0a62181fc9d8851639d80fdf7048e3a093f0d9babc9f9582",
-              "patches": [],
-              "platform": "aarch64-unknown-linux-gnu-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_i686-pc-windows-msvc": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "b4f0deb702bb1b49a0c63cd46d8478d5b8b187a5ce976835cd0c40c644ddd5cb",
-              "patches": [],
-              "platform": "i686-pc-windows-msvc",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_i686-pc-windows-msvc-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "d9438e90329d823477b3e1d5ae8c56fc95fbb848b845c56ee91331f12397fa6d",
-              "patches": [],
-              "platform": "i686-pc-windows-msvc-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_ppc64le-unknown-linux-gnu": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "9c4bc85c66c13a16b066f9b1680ddf5eb795c8b9dd058c410f7419a2c888ba29",
-              "patches": [],
-              "platform": "ppc64le-unknown-linux-gnu",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_ppc64le-unknown-linux-gnu-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "69f1239a8e2915d64511c768f133924fde45f1a3320e362388c7a554cd736928",
-              "patches": [],
-              "platform": "ppc64le-unknown-linux-gnu-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_riscv64-unknown-linux-gnu": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "8212346f3dc86135490791c96f4918989703707ce3134d53b5ff5ec056f02a14",
-              "patches": [],
-              "platform": "riscv64-unknown-linux-gnu",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_riscv64-unknown-linux-gnu-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "c4acd27749915b9d01b8f6feefc5dbaee73c1d46fdfad6075f44ff64da7d40ed",
-              "patches": [],
-              "platform": "riscv64-unknown-linux-gnu-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_s390x-unknown-linux-gnu": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "788b73e7aa9ef0b8cf3205edd54cf756ec4d8b24d219c839f868f623a0e74a5c",
-              "patches": [],
-              "platform": "s390x-unknown-linux-gnu",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_s390x-unknown-linux-gnu-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "b4ef5ae9dc1bcc31e0cae98d0dbb4e3fdd0d23f6102bb4cdfcee9f21288a1f68",
-              "patches": [],
-              "platform": "s390x-unknown-linux-gnu-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-apple-darwin": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "01cedae5d4a66ac570e13cb35fa570d0e79ba8e9affd4518a5d85b6c2b98ff10",
-              "patches": [],
-              "platform": "x86_64-apple-darwin",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-apple-darwin-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "267ccee35aa4f172e6370f6aa96194e819e98a8198db47dafc258ac9d4df80f4",
-              "patches": [],
-              "platform": "x86_64-apple-darwin-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-pc-windows-msvc": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "98bbe6a0d798bcbad142e96e5930a330e4dc407638e898b515c51eb73a27580d",
-              "patches": [],
-              "platform": "x86_64-pc-windows-msvc",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-pc-windows-msvc-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "c7109d06a79765eff9b92285b697fd2145ab950e9161c1116828a02145ddbe46",
-              "patches": [],
-              "platform": "x86_64-pc-windows-msvc-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-unknown-linux-gnu": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "1b38024924eb7f4cf0cab45d7b871d1f1991354190fccd2625ac7529a43786e2",
-              "patches": [],
-              "platform": "x86_64-unknown-linux-gnu",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-unknown-linux-gnu-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "b2717fefdda8a904c2104abfb43ef42d9efdb6d3a0c678340f7f374f81a8d87b",
-              "patches": [],
-              "platform": "x86_64-unknown-linux-gnu-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-unknown-linux-musl": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "4c03a4d9d582ce3610f622c2d69c9a83cbfbdd6fc1d75689820f8f54aa73f0dc",
-              "patches": [],
-              "platform": "x86_64-unknown-linux-musl",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14_x86_64-unknown-linux-musl-freethreaded": {
-            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
-            "attributes": {
-              "sha256": "b0c14a8a4e43b75157ad6a34e623304c74ebe0d7f14ba6d5b9ac82583113a0a7",
-              "patches": [],
-              "platform": "x86_64-unknown-linux-musl-freethreaded",
-              "python_version": "3.14.10",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
-              "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz"
-              ],
-              "strip_prefix": "python",
-              "libpython": "auto"
-            }
-          },
-          "python_3_14": {
-            "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%toolchain_aliases",
-            "attributes": {
-              "python_version": "3.14.10",
-              "user_repository_name": "python_3_14",
-              "platforms": [
-                "aarch64-apple-darwin",
-                "aarch64-apple-darwin-freethreaded",
-                "aarch64-pc-windows-msvc",
-                "aarch64-pc-windows-msvc-freethreaded",
-                "aarch64-unknown-linux-gnu",
-                "aarch64-unknown-linux-gnu-freethreaded",
-                "i686-pc-windows-msvc",
-                "i686-pc-windows-msvc-freethreaded",
-                "ppc64le-unknown-linux-gnu",
-                "ppc64le-unknown-linux-gnu-freethreaded",
-                "riscv64-unknown-linux-gnu",
-                "riscv64-unknown-linux-gnu-freethreaded",
-                "s390x-unknown-linux-gnu",
-                "s390x-unknown-linux-gnu-freethreaded",
-                "x86_64-apple-darwin",
-                "x86_64-apple-darwin-freethreaded",
-                "x86_64-pc-windows-msvc",
-                "x86_64-pc-windows-msvc-freethreaded",
-                "x86_64-unknown-linux-gnu",
-                "x86_64-unknown-linux-gnu-freethreaded",
-                "x86_64-unknown-linux-musl",
-                "x86_64-unknown-linux-musl-freethreaded"
-              ]
-            }
-          },
-          "python_3_14_host": {
-            "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%host_compatible_python_repo",
-            "attributes": {
-              "base_name": "python_3_14_host",
-              "platforms": [
-                "x86_64-unknown-linux-gnu",
-                "x86_64-unknown-linux-gnu-freethreaded",
-                "x86_64-unknown-linux-musl",
-                "x86_64-unknown-linux-musl-freethreaded"
-              ],
-              "os_names": {
-                "0": "linux",
-                "1": "linux",
-                "2": "linux",
-                "3": "linux"
-              },
-              "arch_names": {
-                "0": "x86_64",
-                "1": "x86_64",
-                "2": "x86_64",
-                "3": "x86_64"
-              },
-              "python_versions": {
-                "0": "3.14.10",
-                "1": "3.14.10",
-                "2": "3.14.10",
-                "3": "3.14.10"
-              },
-              "impl_repo_names": {
-                "0": "python_3_14_x86_64-unknown-linux-gnu",
-                "1": "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
-                "2": "python_3_14_x86_64-unknown-linux-musl",
-                "3": "python_3_14_x86_64-unknown-linux-musl-freethreaded"
-              }
-            }
-          },
           "python_3_10_aarch64-apple-darwin": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
@@ -45970,6 +45525,239 @@
               "impl_repo_names": {
                 "0": "python_3_11_x86_64-unknown-linux-gnu",
                 "1": "python_3_11_x86_64-unknown-linux-musl"
+              }
+            }
+          },
+          "python_3_12_aarch64-apple-darwin": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "fbf4afef53c2a6b72bb741bc06d5671a9dfaf87bd84e5aa73ac9b3d0d589f14e",
+              "patches": [],
+              "platform": "aarch64-apple-darwin",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_aarch64-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "ad585318bfe47980cbaa90be12a65319c5b4eec7472655428528068e710a6c9a",
+              "patches": [],
+              "platform": "aarch64-pc-windows-msvc",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_aarch64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "a945427411dc6851a1393533b74a4a1ac434321ae397f2ec69897a9b4fde032b",
+              "patches": [],
+              "platform": "aarch64-unknown-linux-gnu",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_i686-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "7fa1b64745ebcf20b61d9debf7320d6d8ec3238c5863e7f873610ce58b40fa26",
+              "patches": [],
+              "platform": "i686-pc-windows-msvc",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_ppc64le-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "293b1cb86de9e841bc362f6edcffabb9887a91f9ae382b82916de922ffecff5f",
+              "patches": [],
+              "platform": "ppc64le-unknown-linux-gnu",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_riscv64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "2cf04c3763302c1a552ffdc52f204f35157f1fc2b68683a88907cc03cd914d76",
+              "patches": [],
+              "platform": "riscv64-unknown-linux-gnu",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_s390x-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "f847bb0efbb72bdb6b8ea3074f099691c9a004cb8d490ba12242501f10432817",
+              "patches": [],
+              "platform": "s390x-unknown-linux-gnu",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_x86_64-apple-darwin": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "a962e47df522889eaa7ff0d6a56203f1079f68aabb65ffdbe8455f362bc769f3",
+              "patches": [],
+              "platform": "x86_64-apple-darwin",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_x86_64-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5",
+              "patches": [],
+              "platform": "x86_64-pc-windows-msvc",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_x86_64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "6a79e922e50006b601f29e688407659da1c2b86ebcd4e9c7254cf234be8b89de",
+              "patches": [],
+              "platform": "x86_64-unknown-linux-gnu",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12_x86_64-unknown-linux-musl": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "4d9432edbbf38a9d61711ba5ad6d870de3d5899d93eaf686e9cbeb5b0686de90",
+              "patches": [],
+              "platform": "x86_64-unknown-linux-musl",
+              "python_version": "3.12.16",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_12": {
+            "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%toolchain_aliases",
+            "attributes": {
+              "python_version": "3.12.16",
+              "user_repository_name": "python_3_12",
+              "platforms": [
+                "aarch64-apple-darwin",
+                "aarch64-pc-windows-msvc",
+                "aarch64-unknown-linux-gnu",
+                "i686-pc-windows-msvc",
+                "ppc64le-unknown-linux-gnu",
+                "riscv64-unknown-linux-gnu",
+                "s390x-unknown-linux-gnu",
+                "x86_64-apple-darwin",
+                "x86_64-pc-windows-msvc",
+                "x86_64-unknown-linux-gnu",
+                "x86_64-unknown-linux-musl"
+              ]
+            }
+          },
+          "python_3_12_host": {
+            "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%host_compatible_python_repo",
+            "attributes": {
+              "base_name": "python_3_12_host",
+              "platforms": [
+                "x86_64-unknown-linux-gnu",
+                "x86_64-unknown-linux-musl"
+              ],
+              "os_names": {
+                "0": "linux",
+                "1": "linux"
+              },
+              "arch_names": {
+                "0": "x86_64",
+                "1": "x86_64"
+              },
+              "python_versions": {
+                "0": "3.12.16",
+                "1": "3.12.16"
+              },
+              "impl_repo_names": {
+                "0": "python_3_12_x86_64-unknown-linux-gnu",
+                "1": "python_3_12_x86_64-unknown-linux-musl"
               }
             }
           },
@@ -47070,236 +46858,444 @@
               }
             }
           },
-          "python_3_12_aarch64-apple-darwin": {
+          "python_3_14_aarch64-apple-darwin": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "fbf4afef53c2a6b72bb741bc06d5671a9dfaf87bd84e5aa73ac9b3d0d589f14e",
+              "sha256": "30a18bcb9ab75e485b4bf4e5d783dde165571e7e42c56dff47a2d2c5345183a4",
               "patches": [],
               "platform": "aarch64-apple-darwin",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-apple-darwin-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_aarch64-pc-windows-msvc": {
+          "python_3_14_aarch64-apple-darwin-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "ad585318bfe47980cbaa90be12a65319c5b4eec7472655428528068e710a6c9a",
+              "sha256": "e534b332fcb864d8c4dd5f3323b116986473ff8e6fa67ea35353cbb12d296a8d",
+              "patches": [],
+              "platform": "aarch64-apple-darwin-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_aarch64-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "42c9ff7f8b00480c43f6e5bfceacb43533ebfddac2c6fc16f4de5946fb4af992",
               "patches": [],
               "platform": "aarch64-pc-windows-msvc",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-pc-windows-msvc-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_aarch64-unknown-linux-gnu": {
+          "python_3_14_aarch64-pc-windows-msvc-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "a945427411dc6851a1393533b74a4a1ac434321ae397f2ec69897a9b4fde032b",
+              "sha256": "34dbf896be5f95c9b8d5aeff79fa6f2d137c4997717a06a1fc31d63077476910",
+              "patches": [],
+              "platform": "aarch64-pc-windows-msvc-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-pc-windows-msvc-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_aarch64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "dcc31ce7b9ddbbffac160da7fff0cc069054f43eca52382a7d0eebf94e985b88",
               "patches": [],
               "platform": "aarch64-unknown-linux-gnu",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_i686-pc-windows-msvc": {
+          "python_3_14_aarch64-unknown-linux-gnu-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "7fa1b64745ebcf20b61d9debf7320d6d8ec3238c5863e7f873610ce58b40fa26",
+              "sha256": "0e1a53019d273a9a0a62181fc9d8851639d80fdf7048e3a093f0d9babc9f9582",
+              "patches": [],
+              "platform": "aarch64-unknown-linux-gnu-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_i686-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "b4f0deb702bb1b49a0c63cd46d8478d5b8b187a5ce976835cd0c40c644ddd5cb",
               "patches": [],
               "platform": "i686-pc-windows-msvc",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-i686-pc-windows-msvc-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_ppc64le-unknown-linux-gnu": {
+          "python_3_14_i686-pc-windows-msvc-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "293b1cb86de9e841bc362f6edcffabb9887a91f9ae382b82916de922ffecff5f",
+              "sha256": "d9438e90329d823477b3e1d5ae8c56fc95fbb848b845c56ee91331f12397fa6d",
+              "patches": [],
+              "platform": "i686-pc-windows-msvc-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-i686-pc-windows-msvc-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_ppc64le-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "9c4bc85c66c13a16b066f9b1680ddf5eb795c8b9dd058c410f7419a2c888ba29",
               "patches": [],
               "platform": "ppc64le-unknown-linux-gnu",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_riscv64-unknown-linux-gnu": {
+          "python_3_14_ppc64le-unknown-linux-gnu-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "2cf04c3763302c1a552ffdc52f204f35157f1fc2b68683a88907cc03cd914d76",
+              "sha256": "69f1239a8e2915d64511c768f133924fde45f1a3320e362388c7a554cd736928",
+              "patches": [],
+              "platform": "ppc64le-unknown-linux-gnu-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-ppc64le-unknown-linux-gnu-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_riscv64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "8212346f3dc86135490791c96f4918989703707ce3134d53b5ff5ec056f02a14",
               "patches": [],
               "platform": "riscv64-unknown-linux-gnu",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_s390x-unknown-linux-gnu": {
+          "python_3_14_riscv64-unknown-linux-gnu-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "f847bb0efbb72bdb6b8ea3074f099691c9a004cb8d490ba12242501f10432817",
+              "sha256": "c4acd27749915b9d01b8f6feefc5dbaee73c1d46fdfad6075f44ff64da7d40ed",
+              "patches": [],
+              "platform": "riscv64-unknown-linux-gnu-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-riscv64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_s390x-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "788b73e7aa9ef0b8cf3205edd54cf756ec4d8b24d219c839f868f623a0e74a5c",
               "patches": [],
               "platform": "s390x-unknown-linux-gnu",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-s390x-unknown-linux-gnu-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_x86_64-apple-darwin": {
+          "python_3_14_s390x-unknown-linux-gnu-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "a962e47df522889eaa7ff0d6a56203f1079f68aabb65ffdbe8455f362bc769f3",
+              "sha256": "b4ef5ae9dc1bcc31e0cae98d0dbb4e3fdd0d23f6102bb4cdfcee9f21288a1f68",
+              "patches": [],
+              "platform": "s390x-unknown-linux-gnu-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-s390x-unknown-linux-gnu-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_x86_64-apple-darwin": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "01cedae5d4a66ac570e13cb35fa570d0e79ba8e9affd4518a5d85b6c2b98ff10",
               "patches": [],
               "platform": "x86_64-apple-darwin",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-apple-darwin-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_x86_64-pc-windows-msvc": {
+          "python_3_14_x86_64-apple-darwin-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5",
+              "sha256": "267ccee35aa4f172e6370f6aa96194e819e98a8198db47dafc258ac9d4df80f4",
+              "patches": [],
+              "platform": "x86_64-apple-darwin-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_x86_64-pc-windows-msvc": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "98bbe6a0d798bcbad142e96e5930a330e4dc407638e898b515c51eb73a27580d",
               "patches": [],
               "platform": "x86_64-pc-windows-msvc",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_x86_64-unknown-linux-gnu": {
+          "python_3_14_x86_64-pc-windows-msvc-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "6a79e922e50006b601f29e688407659da1c2b86ebcd4e9c7254cf234be8b89de",
+              "sha256": "c7109d06a79765eff9b92285b697fd2145ab950e9161c1116828a02145ddbe46",
+              "patches": [],
+              "platform": "x86_64-pc-windows-msvc-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-pc-windows-msvc-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_x86_64-unknown-linux-gnu": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "1b38024924eb7f4cf0cab45d7b871d1f1991354190fccd2625ac7529a43786e2",
               "patches": [],
               "platform": "x86_64-unknown-linux-gnu",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12_x86_64-unknown-linux-musl": {
+          "python_3_14_x86_64-unknown-linux-gnu-freethreaded": {
             "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
             "attributes": {
-              "sha256": "4d9432edbbf38a9d61711ba5ad6d870de3d5899d93eaf686e9cbeb5b0686de90",
+              "sha256": "b2717fefdda8a904c2104abfb43ef42d9efdb6d3a0c678340f7f374f81a8d87b",
               "patches": [],
-              "platform": "x86_64-unknown-linux-musl",
-              "python_version": "3.12.16",
-              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+              "platform": "x86_64-unknown-linux-gnu-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
               "urls": [
-                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
-                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
-                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-unknown-linux-musl-install_only.tar.gz"
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-gnu-freethreaded-install_only.tar.gz"
               ],
               "strip_prefix": "python",
               "libpython": "auto"
             }
           },
-          "python_3_12": {
+          "python_3_14_x86_64-unknown-linux-musl": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "4c03a4d9d582ce3610f622c2d69c9a83cbfbdd6fc1d75689820f8f54aa73f0dc",
+              "patches": [],
+              "platform": "x86_64-unknown-linux-musl",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14_x86_64-unknown-linux-musl-freethreaded": {
+            "repoRuleId": "@@rules_python+//python/private:python_repository.bzl%python_repository",
+            "attributes": {
+              "sha256": "b0c14a8a4e43b75157ad6a34e623304c74ebe0d7f14ba6d5b9ac82583113a0a7",
+              "patches": [],
+              "platform": "x86_64-unknown-linux-musl-freethreaded",
+              "python_version": "3.14.10",
+              "release_filename": "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
+                "https://releases.astral.sh/github/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz",
+                "https://github.com/indygreg/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-unknown-linux-musl-freethreaded-install_only.tar.gz"
+              ],
+              "strip_prefix": "python",
+              "libpython": "auto"
+            }
+          },
+          "python_3_14": {
             "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%toolchain_aliases",
             "attributes": {
-              "python_version": "3.12.16",
-              "user_repository_name": "python_3_12",
+              "python_version": "3.14.10",
+              "user_repository_name": "python_3_14",
               "platforms": [
                 "aarch64-apple-darwin",
+                "aarch64-apple-darwin-freethreaded",
                 "aarch64-pc-windows-msvc",
+                "aarch64-pc-windows-msvc-freethreaded",
                 "aarch64-unknown-linux-gnu",
+                "aarch64-unknown-linux-gnu-freethreaded",
                 "i686-pc-windows-msvc",
+                "i686-pc-windows-msvc-freethreaded",
                 "ppc64le-unknown-linux-gnu",
+                "ppc64le-unknown-linux-gnu-freethreaded",
                 "riscv64-unknown-linux-gnu",
+                "riscv64-unknown-linux-gnu-freethreaded",
                 "s390x-unknown-linux-gnu",
+                "s390x-unknown-linux-gnu-freethreaded",
                 "x86_64-apple-darwin",
+                "x86_64-apple-darwin-freethreaded",
                 "x86_64-pc-windows-msvc",
+                "x86_64-pc-windows-msvc-freethreaded",
                 "x86_64-unknown-linux-gnu",
-                "x86_64-unknown-linux-musl"
+                "x86_64-unknown-linux-gnu-freethreaded",
+                "x86_64-unknown-linux-musl",
+                "x86_64-unknown-linux-musl-freethreaded"
               ]
             }
           },
-          "python_3_12_host": {
+          "python_3_14_host": {
             "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%host_compatible_python_repo",
             "attributes": {
-              "base_name": "python_3_12_host",
+              "base_name": "python_3_14_host",
               "platforms": [
                 "x86_64-unknown-linux-gnu",
-                "x86_64-unknown-linux-musl"
+                "x86_64-unknown-linux-gnu-freethreaded",
+                "x86_64-unknown-linux-musl",
+                "x86_64-unknown-linux-musl-freethreaded"
               ],
               "os_names": {
                 "0": "linux",
-                "1": "linux"
+                "1": "linux",
+                "2": "linux",
+                "3": "linux"
               },
               "arch_names": {
                 "0": "x86_64",
-                "1": "x86_64"
+                "1": "x86_64",
+                "2": "x86_64",
+                "3": "x86_64"
               },
               "python_versions": {
-                "0": "3.12.16",
-                "1": "3.12.16"
+                "0": "3.14.10",
+                "1": "3.14.10",
+                "2": "3.14.10",
+                "3": "3.14.10"
               },
               "impl_repo_names": {
-                "0": "python_3_12_x86_64-unknown-linux-gnu",
-                "1": "python_3_12_x86_64-unknown-linux-musl"
+                "0": "python_3_14_x86_64-unknown-linux-gnu",
+                "1": "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
+                "2": "python_3_14_x86_64-unknown-linux-musl",
+                "3": "python_3_14_x86_64-unknown-linux-musl-freethreaded"
               }
             }
           },
@@ -47307,28 +47303,6 @@
             "repoRuleId": "@@rules_python+//python/private:pythons_hub.bzl%hub_repo",
             "attributes": {
               "toolchain_names": [
-                "python_3_14_aarch64-apple-darwin",
-                "python_3_14_aarch64-apple-darwin-freethreaded",
-                "python_3_14_aarch64-pc-windows-msvc",
-                "python_3_14_aarch64-pc-windows-msvc-freethreaded",
-                "python_3_14_aarch64-unknown-linux-gnu",
-                "python_3_14_aarch64-unknown-linux-gnu-freethreaded",
-                "python_3_14_i686-pc-windows-msvc",
-                "python_3_14_i686-pc-windows-msvc-freethreaded",
-                "python_3_14_ppc64le-unknown-linux-gnu",
-                "python_3_14_ppc64le-unknown-linux-gnu-freethreaded",
-                "python_3_14_riscv64-unknown-linux-gnu",
-                "python_3_14_riscv64-unknown-linux-gnu-freethreaded",
-                "python_3_14_s390x-unknown-linux-gnu",
-                "python_3_14_s390x-unknown-linux-gnu-freethreaded",
-                "python_3_14_x86_64-apple-darwin",
-                "python_3_14_x86_64-apple-darwin-freethreaded",
-                "python_3_14_x86_64-pc-windows-msvc",
-                "python_3_14_x86_64-pc-windows-msvc-freethreaded",
-                "python_3_14_x86_64-unknown-linux-gnu",
-                "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
-                "python_3_14_x86_64-unknown-linux-musl",
-                "python_3_14_x86_64-unknown-linux-musl-freethreaded",
                 "python_3_10_aarch64-apple-darwin",
                 "python_3_10_aarch64-unknown-linux-gnu",
                 "python_3_10_i686-pc-windows-msvc",
@@ -47350,6 +47324,17 @@
                 "python_3_11_x86_64-pc-windows-msvc",
                 "python_3_11_x86_64-unknown-linux-gnu",
                 "python_3_11_x86_64-unknown-linux-musl",
+                "python_3_12_aarch64-apple-darwin",
+                "python_3_12_aarch64-pc-windows-msvc",
+                "python_3_12_aarch64-unknown-linux-gnu",
+                "python_3_12_i686-pc-windows-msvc",
+                "python_3_12_ppc64le-unknown-linux-gnu",
+                "python_3_12_riscv64-unknown-linux-gnu",
+                "python_3_12_s390x-unknown-linux-gnu",
+                "python_3_12_x86_64-apple-darwin",
+                "python_3_12_x86_64-pc-windows-msvc",
+                "python_3_12_x86_64-unknown-linux-gnu",
+                "python_3_12_x86_64-unknown-linux-musl",
                 "python_3_13_aarch64-apple-darwin",
                 "python_3_13_aarch64-apple-darwin-freethreaded",
                 "python_3_13_aarch64-pc-windows-msvc",
@@ -47404,127 +47389,138 @@
                 "python_3_9_x86_64-pc-windows-msvc",
                 "python_3_9_x86_64-unknown-linux-gnu",
                 "python_3_9_x86_64-unknown-linux-musl",
-                "python_3_12_aarch64-apple-darwin",
-                "python_3_12_aarch64-pc-windows-msvc",
-                "python_3_12_aarch64-unknown-linux-gnu",
-                "python_3_12_i686-pc-windows-msvc",
-                "python_3_12_ppc64le-unknown-linux-gnu",
-                "python_3_12_riscv64-unknown-linux-gnu",
-                "python_3_12_s390x-unknown-linux-gnu",
-                "python_3_12_x86_64-apple-darwin",
-                "python_3_12_x86_64-pc-windows-msvc",
-                "python_3_12_x86_64-unknown-linux-gnu",
-                "python_3_12_x86_64-unknown-linux-musl"
+                "python_3_14_aarch64-apple-darwin",
+                "python_3_14_aarch64-apple-darwin-freethreaded",
+                "python_3_14_aarch64-pc-windows-msvc",
+                "python_3_14_aarch64-pc-windows-msvc-freethreaded",
+                "python_3_14_aarch64-unknown-linux-gnu",
+                "python_3_14_aarch64-unknown-linux-gnu-freethreaded",
+                "python_3_14_i686-pc-windows-msvc",
+                "python_3_14_i686-pc-windows-msvc-freethreaded",
+                "python_3_14_ppc64le-unknown-linux-gnu",
+                "python_3_14_ppc64le-unknown-linux-gnu-freethreaded",
+                "python_3_14_riscv64-unknown-linux-gnu",
+                "python_3_14_riscv64-unknown-linux-gnu-freethreaded",
+                "python_3_14_s390x-unknown-linux-gnu",
+                "python_3_14_s390x-unknown-linux-gnu-freethreaded",
+                "python_3_14_x86_64-apple-darwin",
+                "python_3_14_x86_64-apple-darwin-freethreaded",
+                "python_3_14_x86_64-pc-windows-msvc",
+                "python_3_14_x86_64-pc-windows-msvc-freethreaded",
+                "python_3_14_x86_64-unknown-linux-gnu",
+                "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
+                "python_3_14_x86_64-unknown-linux-musl",
+                "python_3_14_x86_64-unknown-linux-musl-freethreaded"
               ],
               "toolchain_repo_names": {
-                "0": "python_3_14_aarch64-apple-darwin",
-                "1": "python_3_14_aarch64-apple-darwin-freethreaded",
-                "2": "python_3_14_aarch64-pc-windows-msvc",
-                "3": "python_3_14_aarch64-pc-windows-msvc-freethreaded",
-                "4": "python_3_14_aarch64-unknown-linux-gnu",
-                "5": "python_3_14_aarch64-unknown-linux-gnu-freethreaded",
-                "6": "python_3_14_i686-pc-windows-msvc",
-                "7": "python_3_14_i686-pc-windows-msvc-freethreaded",
-                "8": "python_3_14_ppc64le-unknown-linux-gnu",
-                "9": "python_3_14_ppc64le-unknown-linux-gnu-freethreaded",
-                "10": "python_3_14_riscv64-unknown-linux-gnu",
-                "11": "python_3_14_riscv64-unknown-linux-gnu-freethreaded",
-                "12": "python_3_14_s390x-unknown-linux-gnu",
-                "13": "python_3_14_s390x-unknown-linux-gnu-freethreaded",
-                "14": "python_3_14_x86_64-apple-darwin",
-                "15": "python_3_14_x86_64-apple-darwin-freethreaded",
-                "16": "python_3_14_x86_64-pc-windows-msvc",
-                "17": "python_3_14_x86_64-pc-windows-msvc-freethreaded",
-                "18": "python_3_14_x86_64-unknown-linux-gnu",
-                "19": "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
-                "20": "python_3_14_x86_64-unknown-linux-musl",
-                "21": "python_3_14_x86_64-unknown-linux-musl-freethreaded",
-                "22": "python_3_10_aarch64-apple-darwin",
-                "23": "python_3_10_aarch64-unknown-linux-gnu",
-                "24": "python_3_10_i686-pc-windows-msvc",
-                "25": "python_3_10_ppc64le-unknown-linux-gnu",
-                "26": "python_3_10_riscv64-unknown-linux-gnu",
-                "27": "python_3_10_s390x-unknown-linux-gnu",
-                "28": "python_3_10_x86_64-apple-darwin",
-                "29": "python_3_10_x86_64-pc-windows-msvc",
-                "30": "python_3_10_x86_64-unknown-linux-gnu",
-                "31": "python_3_10_x86_64-unknown-linux-musl",
-                "32": "python_3_11_aarch64-apple-darwin",
-                "33": "python_3_11_aarch64-pc-windows-msvc",
-                "34": "python_3_11_aarch64-unknown-linux-gnu",
-                "35": "python_3_11_i686-pc-windows-msvc",
-                "36": "python_3_11_ppc64le-unknown-linux-gnu",
-                "37": "python_3_11_riscv64-unknown-linux-gnu",
-                "38": "python_3_11_s390x-unknown-linux-gnu",
-                "39": "python_3_11_x86_64-apple-darwin",
-                "40": "python_3_11_x86_64-pc-windows-msvc",
-                "41": "python_3_11_x86_64-unknown-linux-gnu",
-                "42": "python_3_11_x86_64-unknown-linux-musl",
-                "43": "python_3_13_aarch64-apple-darwin",
-                "44": "python_3_13_aarch64-apple-darwin-freethreaded",
-                "45": "python_3_13_aarch64-pc-windows-msvc",
-                "46": "python_3_13_aarch64-pc-windows-msvc-freethreaded",
-                "47": "python_3_13_aarch64-unknown-linux-gnu",
-                "48": "python_3_13_aarch64-unknown-linux-gnu-freethreaded",
-                "49": "python_3_13_i686-pc-windows-msvc",
-                "50": "python_3_13_i686-pc-windows-msvc-freethreaded",
-                "51": "python_3_13_ppc64le-unknown-linux-gnu",
-                "52": "python_3_13_ppc64le-unknown-linux-gnu-freethreaded",
-                "53": "python_3_13_riscv64-unknown-linux-gnu",
-                "54": "python_3_13_riscv64-unknown-linux-gnu-freethreaded",
-                "55": "python_3_13_s390x-unknown-linux-gnu",
-                "56": "python_3_13_s390x-unknown-linux-gnu-freethreaded",
-                "57": "python_3_13_x86_64-apple-darwin",
-                "58": "python_3_13_x86_64-apple-darwin-freethreaded",
-                "59": "python_3_13_x86_64-pc-windows-msvc",
-                "60": "python_3_13_x86_64-pc-windows-msvc-freethreaded",
-                "61": "python_3_13_x86_64-unknown-linux-gnu",
-                "62": "python_3_13_x86_64-unknown-linux-gnu-freethreaded",
-                "63": "python_3_13_x86_64-unknown-linux-musl",
-                "64": "python_3_13_x86_64-unknown-linux-musl-freethreaded",
-                "65": "python_3_15_aarch64-apple-darwin",
-                "66": "python_3_15_aarch64-apple-darwin-freethreaded",
-                "67": "python_3_15_aarch64-pc-windows-msvc",
-                "68": "python_3_15_aarch64-pc-windows-msvc-freethreaded",
-                "69": "python_3_15_aarch64-unknown-linux-gnu",
-                "70": "python_3_15_aarch64-unknown-linux-gnu-freethreaded",
-                "71": "python_3_15_i686-pc-windows-msvc",
-                "72": "python_3_15_i686-pc-windows-msvc-freethreaded",
-                "73": "python_3_15_ppc64le-unknown-linux-gnu",
-                "74": "python_3_15_ppc64le-unknown-linux-gnu-freethreaded",
-                "75": "python_3_15_riscv64-unknown-linux-gnu",
-                "76": "python_3_15_riscv64-unknown-linux-gnu-freethreaded",
-                "77": "python_3_15_s390x-unknown-linux-gnu",
-                "78": "python_3_15_s390x-unknown-linux-gnu-freethreaded",
-                "79": "python_3_15_x86_64-apple-darwin",
-                "80": "python_3_15_x86_64-apple-darwin-freethreaded",
-                "81": "python_3_15_x86_64-pc-windows-msvc",
-                "82": "python_3_15_x86_64-pc-windows-msvc-freethreaded",
-                "83": "python_3_15_x86_64-unknown-linux-gnu",
-                "84": "python_3_15_x86_64-unknown-linux-gnu-freethreaded",
-                "85": "python_3_15_x86_64-unknown-linux-musl",
-                "86": "python_3_15_x86_64-unknown-linux-musl-freethreaded",
-                "87": "python_3_9_aarch64-apple-darwin",
-                "88": "python_3_9_aarch64-unknown-linux-gnu",
-                "89": "python_3_9_i686-pc-windows-msvc",
-                "90": "python_3_9_ppc64le-unknown-linux-gnu",
-                "91": "python_3_9_riscv64-unknown-linux-gnu",
-                "92": "python_3_9_s390x-unknown-linux-gnu",
-                "93": "python_3_9_x86_64-apple-darwin",
-                "94": "python_3_9_x86_64-pc-windows-msvc",
-                "95": "python_3_9_x86_64-unknown-linux-gnu",
-                "96": "python_3_9_x86_64-unknown-linux-musl",
-                "97": "python_3_12_aarch64-apple-darwin",
-                "98": "python_3_12_aarch64-pc-windows-msvc",
-                "99": "python_3_12_aarch64-unknown-linux-gnu",
-                "100": "python_3_12_i686-pc-windows-msvc",
-                "101": "python_3_12_ppc64le-unknown-linux-gnu",
-                "102": "python_3_12_riscv64-unknown-linux-gnu",
-                "103": "python_3_12_s390x-unknown-linux-gnu",
-                "104": "python_3_12_x86_64-apple-darwin",
-                "105": "python_3_12_x86_64-pc-windows-msvc",
-                "106": "python_3_12_x86_64-unknown-linux-gnu",
-                "107": "python_3_12_x86_64-unknown-linux-musl"
+                "0": "python_3_10_aarch64-apple-darwin",
+                "1": "python_3_10_aarch64-unknown-linux-gnu",
+                "2": "python_3_10_i686-pc-windows-msvc",
+                "3": "python_3_10_ppc64le-unknown-linux-gnu",
+                "4": "python_3_10_riscv64-unknown-linux-gnu",
+                "5": "python_3_10_s390x-unknown-linux-gnu",
+                "6": "python_3_10_x86_64-apple-darwin",
+                "7": "python_3_10_x86_64-pc-windows-msvc",
+                "8": "python_3_10_x86_64-unknown-linux-gnu",
+                "9": "python_3_10_x86_64-unknown-linux-musl",
+                "10": "python_3_11_aarch64-apple-darwin",
+                "11": "python_3_11_aarch64-pc-windows-msvc",
+                "12": "python_3_11_aarch64-unknown-linux-gnu",
+                "13": "python_3_11_i686-pc-windows-msvc",
+                "14": "python_3_11_ppc64le-unknown-linux-gnu",
+                "15": "python_3_11_riscv64-unknown-linux-gnu",
+                "16": "python_3_11_s390x-unknown-linux-gnu",
+                "17": "python_3_11_x86_64-apple-darwin",
+                "18": "python_3_11_x86_64-pc-windows-msvc",
+                "19": "python_3_11_x86_64-unknown-linux-gnu",
+                "20": "python_3_11_x86_64-unknown-linux-musl",
+                "21": "python_3_12_aarch64-apple-darwin",
+                "22": "python_3_12_aarch64-pc-windows-msvc",
+                "23": "python_3_12_aarch64-unknown-linux-gnu",
+                "24": "python_3_12_i686-pc-windows-msvc",
+                "25": "python_3_12_ppc64le-unknown-linux-gnu",
+                "26": "python_3_12_riscv64-unknown-linux-gnu",
+                "27": "python_3_12_s390x-unknown-linux-gnu",
+                "28": "python_3_12_x86_64-apple-darwin",
+                "29": "python_3_12_x86_64-pc-windows-msvc",
+                "30": "python_3_12_x86_64-unknown-linux-gnu",
+                "31": "python_3_12_x86_64-unknown-linux-musl",
+                "32": "python_3_13_aarch64-apple-darwin",
+                "33": "python_3_13_aarch64-apple-darwin-freethreaded",
+                "34": "python_3_13_aarch64-pc-windows-msvc",
+                "35": "python_3_13_aarch64-pc-windows-msvc-freethreaded",
+                "36": "python_3_13_aarch64-unknown-linux-gnu",
+                "37": "python_3_13_aarch64-unknown-linux-gnu-freethreaded",
+                "38": "python_3_13_i686-pc-windows-msvc",
+                "39": "python_3_13_i686-pc-windows-msvc-freethreaded",
+                "40": "python_3_13_ppc64le-unknown-linux-gnu",
+                "41": "python_3_13_ppc64le-unknown-linux-gnu-freethreaded",
+                "42": "python_3_13_riscv64-unknown-linux-gnu",
+                "43": "python_3_13_riscv64-unknown-linux-gnu-freethreaded",
+                "44": "python_3_13_s390x-unknown-linux-gnu",
+                "45": "python_3_13_s390x-unknown-linux-gnu-freethreaded",
+                "46": "python_3_13_x86_64-apple-darwin",
+                "47": "python_3_13_x86_64-apple-darwin-freethreaded",
+                "48": "python_3_13_x86_64-pc-windows-msvc",
+                "49": "python_3_13_x86_64-pc-windows-msvc-freethreaded",
+                "50": "python_3_13_x86_64-unknown-linux-gnu",
+                "51": "python_3_13_x86_64-unknown-linux-gnu-freethreaded",
+                "52": "python_3_13_x86_64-unknown-linux-musl",
+                "53": "python_3_13_x86_64-unknown-linux-musl-freethreaded",
+                "54": "python_3_15_aarch64-apple-darwin",
+                "55": "python_3_15_aarch64-apple-darwin-freethreaded",
+                "56": "python_3_15_aarch64-pc-windows-msvc",
+                "57": "python_3_15_aarch64-pc-windows-msvc-freethreaded",
+                "58": "python_3_15_aarch64-unknown-linux-gnu",
+                "59": "python_3_15_aarch64-unknown-linux-gnu-freethreaded",
+                "60": "python_3_15_i686-pc-windows-msvc",
+                "61": "python_3_15_i686-pc-windows-msvc-freethreaded",
+                "62": "python_3_15_ppc64le-unknown-linux-gnu",
+                "63": "python_3_15_ppc64le-unknown-linux-gnu-freethreaded",
+                "64": "python_3_15_riscv64-unknown-linux-gnu",
+                "65": "python_3_15_riscv64-unknown-linux-gnu-freethreaded",
+                "66": "python_3_15_s390x-unknown-linux-gnu",
+                "67": "python_3_15_s390x-unknown-linux-gnu-freethreaded",
+                "68": "python_3_15_x86_64-apple-darwin",
+                "69": "python_3_15_x86_64-apple-darwin-freethreaded",
+                "70": "python_3_15_x86_64-pc-windows-msvc",
+                "71": "python_3_15_x86_64-pc-windows-msvc-freethreaded",
+                "72": "python_3_15_x86_64-unknown-linux-gnu",
+                "73": "python_3_15_x86_64-unknown-linux-gnu-freethreaded",
+                "74": "python_3_15_x86_64-unknown-linux-musl",
+                "75": "python_3_15_x86_64-unknown-linux-musl-freethreaded",
+                "76": "python_3_9_aarch64-apple-darwin",
+                "77": "python_3_9_aarch64-unknown-linux-gnu",
+                "78": "python_3_9_i686-pc-windows-msvc",
+                "79": "python_3_9_ppc64le-unknown-linux-gnu",
+                "80": "python_3_9_riscv64-unknown-linux-gnu",
+                "81": "python_3_9_s390x-unknown-linux-gnu",
+                "82": "python_3_9_x86_64-apple-darwin",
+                "83": "python_3_9_x86_64-pc-windows-msvc",
+                "84": "python_3_9_x86_64-unknown-linux-gnu",
+                "85": "python_3_9_x86_64-unknown-linux-musl",
+                "86": "python_3_14_aarch64-apple-darwin",
+                "87": "python_3_14_aarch64-apple-darwin-freethreaded",
+                "88": "python_3_14_aarch64-pc-windows-msvc",
+                "89": "python_3_14_aarch64-pc-windows-msvc-freethreaded",
+                "90": "python_3_14_aarch64-unknown-linux-gnu",
+                "91": "python_3_14_aarch64-unknown-linux-gnu-freethreaded",
+                "92": "python_3_14_i686-pc-windows-msvc",
+                "93": "python_3_14_i686-pc-windows-msvc-freethreaded",
+                "94": "python_3_14_ppc64le-unknown-linux-gnu",
+                "95": "python_3_14_ppc64le-unknown-linux-gnu-freethreaded",
+                "96": "python_3_14_riscv64-unknown-linux-gnu",
+                "97": "python_3_14_riscv64-unknown-linux-gnu-freethreaded",
+                "98": "python_3_14_s390x-unknown-linux-gnu",
+                "99": "python_3_14_s390x-unknown-linux-gnu-freethreaded",
+                "100": "python_3_14_x86_64-apple-darwin",
+                "101": "python_3_14_x86_64-apple-darwin-freethreaded",
+                "102": "python_3_14_x86_64-pc-windows-msvc",
+                "103": "python_3_14_x86_64-pc-windows-msvc-freethreaded",
+                "104": "python_3_14_x86_64-unknown-linux-gnu",
+                "105": "python_3_14_x86_64-unknown-linux-gnu-freethreaded",
+                "106": "python_3_14_x86_64-unknown-linux-musl",
+                "107": "python_3_14_x86_64-unknown-linux-musl-freethreaded"
               },
               "toolchain_target_compatible_with_map": {
                 "0": [
@@ -47532,75 +47528,75 @@
                   "@platforms//cpu:aarch64"
                 ],
                 "1": [
-                  "@platforms//os:macos",
+                  "@platforms//os:linux",
                   "@platforms//cpu:aarch64"
                 ],
                 "2": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//cpu:x86_32"
                 ],
                 "3": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc"
                 ],
                 "4": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//cpu:riscv64"
                 ],
                 "5": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//cpu:s390x"
                 ],
                 "6": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
                 ],
                 "7": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//cpu:x86_64"
                 ],
                 "8": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "9": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "10": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "11": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:aarch64"
                 ],
                 "12": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
+                  "@platforms//cpu:aarch64"
                 ],
                 "13": [
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
+                ],
+                "14": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc"
+                ],
+                "15": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:riscv64"
+                ],
+                "16": [
                   "@platforms//os:linux",
                   "@platforms//cpu:s390x"
                 ],
-                "14": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
-                ],
-                "15": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
-                ],
-                "16": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
-                ],
                 "17": [
-                  "@platforms//os:windows",
+                  "@platforms//os:macos",
                   "@platforms//cpu:x86_64"
                 ],
                 "18": [
-                  "@platforms//os:linux",
+                  "@platforms//os:windows",
                   "@platforms//cpu:x86_64"
                 ],
                 "19": [
@@ -47612,11 +47608,11 @@
                   "@platforms//cpu:x86_64"
                 ],
                 "21": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "22": [
-                  "@platforms//os:macos",
+                  "@platforms//os:windows",
                   "@platforms//cpu:aarch64"
                 ],
                 "23": [
@@ -47660,207 +47656,207 @@
                   "@platforms//cpu:aarch64"
                 ],
                 "33": [
-                  "@platforms//os:windows",
+                  "@platforms//os:macos",
                   "@platforms//cpu:aarch64"
                 ],
                 "34": [
-                  "@platforms//os:linux",
+                  "@platforms//os:windows",
                   "@platforms//cpu:aarch64"
                 ],
                 "35": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//cpu:aarch64"
                 ],
                 "36": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:aarch64"
                 ],
                 "37": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//cpu:aarch64"
                 ],
                 "38": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
                 ],
                 "39": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
                 ],
                 "40": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc"
                 ],
                 "41": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:ppc"
                 ],
                 "42": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:riscv64"
                 ],
                 "43": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:riscv64"
                 ],
                 "44": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:s390x"
                 ],
                 "45": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:s390x"
                 ],
                 "46": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
                 ],
                 "47": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
                 ],
                 "48": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_64"
                 ],
                 "49": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//cpu:x86_64"
                 ],
                 "50": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_64"
                 ],
                 "51": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "52": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "53": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//cpu:x86_64"
                 ],
                 "54": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "55": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "56": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:aarch64"
                 ],
                 "57": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:aarch64"
                 ],
                 "58": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:aarch64"
                 ],
                 "59": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:aarch64"
                 ],
                 "60": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:x86_32"
                 ],
                 "61": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
                 ],
                 "62": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:ppc"
                 ],
                 "63": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:ppc"
                 ],
                 "64": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//cpu:riscv64"
                 ],
                 "65": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:riscv64"
                 ],
                 "66": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:s390x"
                 ],
                 "67": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:s390x"
                 ],
                 "68": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
                 ],
                 "69": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
                 ],
                 "70": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_64"
                 ],
                 "71": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//cpu:x86_64"
                 ],
                 "72": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_64"
                 ],
                 "73": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "74": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:x86_64"
                 ],
                 "75": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//cpu:x86_64"
                 ],
                 "76": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "77": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
+                  "@platforms//cpu:aarch64"
                 ],
                 "78": [
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
+                ],
+                "79": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc"
+                ],
+                "80": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:riscv64"
+                ],
+                "81": [
                   "@platforms//os:linux",
                   "@platforms//cpu:s390x"
                 ],
-                "79": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
-                ],
-                "80": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
-                ],
-                "81": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
-                ],
                 "82": [
-                  "@platforms//os:windows",
+                  "@platforms//os:macos",
                   "@platforms//cpu:x86_64"
                 ],
                 "83": [
-                  "@platforms//os:linux",
+                  "@platforms//os:windows",
                   "@platforms//cpu:x86_64"
                 ],
                 "84": [
@@ -47872,83 +47868,83 @@
                   "@platforms//cpu:x86_64"
                 ],
                 "86": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
+                  "@platforms//os:macos",
+                  "@platforms//cpu:aarch64"
                 ],
                 "87": [
                   "@platforms//os:macos",
                   "@platforms//cpu:aarch64"
                 ],
                 "88": [
-                  "@platforms//os:linux",
+                  "@platforms//os:windows",
                   "@platforms//cpu:aarch64"
                 ],
                 "89": [
                   "@platforms//os:windows",
-                  "@platforms//cpu:x86_32"
+                  "@platforms//cpu:aarch64"
                 ],
                 "90": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:ppc"
+                  "@platforms//cpu:aarch64"
                 ],
                 "91": [
                   "@platforms//os:linux",
-                  "@platforms//cpu:riscv64"
+                  "@platforms//cpu:aarch64"
                 ],
                 "92": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:s390x"
-                ],
-                "93": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:x86_64"
-                ],
-                "94": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:x86_64"
-                ],
-                "95": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
-                ],
-                "96": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_64"
-                ],
-                "97": [
-                  "@platforms//os:macos",
-                  "@platforms//cpu:aarch64"
-                ],
-                "98": [
-                  "@platforms//os:windows",
-                  "@platforms//cpu:aarch64"
-                ],
-                "99": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:aarch64"
-                ],
-                "100": [
                   "@platforms//os:windows",
                   "@platforms//cpu:x86_32"
                 ],
-                "101": [
+                "93": [
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_32"
+                ],
+                "94": [
                   "@platforms//os:linux",
                   "@platforms//cpu:ppc"
                 ],
-                "102": [
+                "95": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc"
+                ],
+                "96": [
                   "@platforms//os:linux",
                   "@platforms//cpu:riscv64"
                 ],
-                "103": [
+                "97": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:riscv64"
+                ],
+                "98": [
                   "@platforms//os:linux",
                   "@platforms//cpu:s390x"
                 ],
-                "104": [
+                "99": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:s390x"
+                ],
+                "100": [
                   "@platforms//os:macos",
                   "@platforms//cpu:x86_64"
                 ],
-                "105": [
+                "101": [
+                  "@platforms//os:macos",
+                  "@platforms//cpu:x86_64"
+                ],
+                "102": [
                   "@platforms//os:windows",
+                  "@platforms//cpu:x86_64"
+                ],
+                "103": [
+                  "@platforms//os:windows",
+                  "@platforms//cpu:x86_64"
+                ],
+                "104": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_64"
+                ],
+                "105": [
+                  "@platforms//os:linux",
                   "@platforms//cpu:x86_64"
                 ],
                 "106": [
@@ -47965,70 +47961,71 @@
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "1": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "2": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "3": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "4": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "5": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "6": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "7": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "8": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "9": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "10": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "11": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "12": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "13": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "14": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "15": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "16": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "17": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "18": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
+                "15": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "16": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "17": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "18": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
                 "19": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "20": [
@@ -48036,8 +48033,7 @@
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "21": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "22": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
@@ -48079,187 +48075,188 @@
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "33": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "34": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "35": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "36": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "37": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "38": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "39": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "40": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "39": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "40": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
                 "41": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "42": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
-                ],
-                "43": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "44": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "45": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "46": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "47": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "48": [
+                "43": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "49": [
+                "44": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "45": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "46": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
-                "50": [
+                "47": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
-                "51": [
+                "48": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "49": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "50": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "51": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "52": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "53": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "54": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "55": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "56": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "57": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "58": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "59": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "60": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "61": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "62": [
+                "59": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "60": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "61": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "62": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "63": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "64": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "65": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "66": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "67": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "68": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "69": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
-                ],
-                "70": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "71": [
+                "66": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "67": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "68": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
-                "72": [
+                "69": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
-                "73": [
+                "70": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "71": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "72": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "73": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "74": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "75": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "76": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "77": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "78": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "79": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "80": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "81": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "82": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
-                ],
-                "83": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
+                "80": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "81": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                ],
+                "82": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "83": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
                 "84": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "85": [
@@ -48267,109 +48264,108 @@
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "86": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "87": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "88": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "89": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "90": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "91": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "92": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                ],
+                "93": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "94": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "93": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
-                "94": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
                 "95": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "96": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "97": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "98": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "99": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "100": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "101": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
                 ],
                 "102": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
                 ],
                 "103": [
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'"
+                ],
+                "104": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
-                "104": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
-                ],
                 "105": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'"
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
                 ],
                 "106": [
                   "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
-                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_glibc'"
+                  "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ],
                 "107": [
-                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_no'",
+                  "'@@rules_python+//python/config_settings:_is_py_freethreaded_yes'",
                   "'@@rules_python+//python/config_settings:_is_py_linux_libc_musl'"
                 ]
               },
               "toolchain_platform_keys": {
                 "0": "aarch64-apple-darwin",
-                "1": "aarch64-apple-darwin-freethreaded",
-                "2": "aarch64-pc-windows-msvc",
-                "3": "aarch64-pc-windows-msvc-freethreaded",
-                "4": "aarch64-unknown-linux-gnu",
-                "5": "aarch64-unknown-linux-gnu-freethreaded",
-                "6": "i686-pc-windows-msvc",
-                "7": "i686-pc-windows-msvc-freethreaded",
-                "8": "ppc64le-unknown-linux-gnu",
-                "9": "ppc64le-unknown-linux-gnu-freethreaded",
-                "10": "riscv64-unknown-linux-gnu",
-                "11": "riscv64-unknown-linux-gnu-freethreaded",
-                "12": "s390x-unknown-linux-gnu",
-                "13": "s390x-unknown-linux-gnu-freethreaded",
-                "14": "x86_64-apple-darwin",
-                "15": "x86_64-apple-darwin-freethreaded",
-                "16": "x86_64-pc-windows-msvc",
-                "17": "x86_64-pc-windows-msvc-freethreaded",
-                "18": "x86_64-unknown-linux-gnu",
-                "19": "x86_64-unknown-linux-gnu-freethreaded",
+                "1": "aarch64-unknown-linux-gnu",
+                "2": "i686-pc-windows-msvc",
+                "3": "ppc64le-unknown-linux-gnu",
+                "4": "riscv64-unknown-linux-gnu",
+                "5": "s390x-unknown-linux-gnu",
+                "6": "x86_64-apple-darwin",
+                "7": "x86_64-pc-windows-msvc",
+                "8": "x86_64-unknown-linux-gnu",
+                "9": "x86_64-unknown-linux-musl",
+                "10": "aarch64-apple-darwin",
+                "11": "aarch64-pc-windows-msvc",
+                "12": "aarch64-unknown-linux-gnu",
+                "13": "i686-pc-windows-msvc",
+                "14": "ppc64le-unknown-linux-gnu",
+                "15": "riscv64-unknown-linux-gnu",
+                "16": "s390x-unknown-linux-gnu",
+                "17": "x86_64-apple-darwin",
+                "18": "x86_64-pc-windows-msvc",
+                "19": "x86_64-unknown-linux-gnu",
                 "20": "x86_64-unknown-linux-musl",
-                "21": "x86_64-unknown-linux-musl-freethreaded",
-                "22": "aarch64-apple-darwin",
+                "21": "aarch64-apple-darwin",
+                "22": "aarch64-pc-windows-msvc",
                 "23": "aarch64-unknown-linux-gnu",
                 "24": "i686-pc-windows-msvc",
                 "25": "ppc64le-unknown-linux-gnu",
@@ -48380,126 +48376,126 @@
                 "30": "x86_64-unknown-linux-gnu",
                 "31": "x86_64-unknown-linux-musl",
                 "32": "aarch64-apple-darwin",
-                "33": "aarch64-pc-windows-msvc",
-                "34": "aarch64-unknown-linux-gnu",
-                "35": "i686-pc-windows-msvc",
-                "36": "ppc64le-unknown-linux-gnu",
-                "37": "riscv64-unknown-linux-gnu",
-                "38": "s390x-unknown-linux-gnu",
-                "39": "x86_64-apple-darwin",
-                "40": "x86_64-pc-windows-msvc",
-                "41": "x86_64-unknown-linux-gnu",
-                "42": "x86_64-unknown-linux-musl",
-                "43": "aarch64-apple-darwin",
-                "44": "aarch64-apple-darwin-freethreaded",
-                "45": "aarch64-pc-windows-msvc",
-                "46": "aarch64-pc-windows-msvc-freethreaded",
-                "47": "aarch64-unknown-linux-gnu",
-                "48": "aarch64-unknown-linux-gnu-freethreaded",
-                "49": "i686-pc-windows-msvc",
-                "50": "i686-pc-windows-msvc-freethreaded",
-                "51": "ppc64le-unknown-linux-gnu",
-                "52": "ppc64le-unknown-linux-gnu-freethreaded",
-                "53": "riscv64-unknown-linux-gnu",
-                "54": "riscv64-unknown-linux-gnu-freethreaded",
-                "55": "s390x-unknown-linux-gnu",
-                "56": "s390x-unknown-linux-gnu-freethreaded",
-                "57": "x86_64-apple-darwin",
-                "58": "x86_64-apple-darwin-freethreaded",
-                "59": "x86_64-pc-windows-msvc",
-                "60": "x86_64-pc-windows-msvc-freethreaded",
-                "61": "x86_64-unknown-linux-gnu",
-                "62": "x86_64-unknown-linux-gnu-freethreaded",
-                "63": "x86_64-unknown-linux-musl",
-                "64": "x86_64-unknown-linux-musl-freethreaded",
-                "65": "aarch64-apple-darwin",
-                "66": "aarch64-apple-darwin-freethreaded",
-                "67": "aarch64-pc-windows-msvc",
-                "68": "aarch64-pc-windows-msvc-freethreaded",
-                "69": "aarch64-unknown-linux-gnu",
-                "70": "aarch64-unknown-linux-gnu-freethreaded",
-                "71": "i686-pc-windows-msvc",
-                "72": "i686-pc-windows-msvc-freethreaded",
-                "73": "ppc64le-unknown-linux-gnu",
-                "74": "ppc64le-unknown-linux-gnu-freethreaded",
-                "75": "riscv64-unknown-linux-gnu",
-                "76": "riscv64-unknown-linux-gnu-freethreaded",
-                "77": "s390x-unknown-linux-gnu",
-                "78": "s390x-unknown-linux-gnu-freethreaded",
-                "79": "x86_64-apple-darwin",
-                "80": "x86_64-apple-darwin-freethreaded",
-                "81": "x86_64-pc-windows-msvc",
-                "82": "x86_64-pc-windows-msvc-freethreaded",
-                "83": "x86_64-unknown-linux-gnu",
-                "84": "x86_64-unknown-linux-gnu-freethreaded",
+                "33": "aarch64-apple-darwin-freethreaded",
+                "34": "aarch64-pc-windows-msvc",
+                "35": "aarch64-pc-windows-msvc-freethreaded",
+                "36": "aarch64-unknown-linux-gnu",
+                "37": "aarch64-unknown-linux-gnu-freethreaded",
+                "38": "i686-pc-windows-msvc",
+                "39": "i686-pc-windows-msvc-freethreaded",
+                "40": "ppc64le-unknown-linux-gnu",
+                "41": "ppc64le-unknown-linux-gnu-freethreaded",
+                "42": "riscv64-unknown-linux-gnu",
+                "43": "riscv64-unknown-linux-gnu-freethreaded",
+                "44": "s390x-unknown-linux-gnu",
+                "45": "s390x-unknown-linux-gnu-freethreaded",
+                "46": "x86_64-apple-darwin",
+                "47": "x86_64-apple-darwin-freethreaded",
+                "48": "x86_64-pc-windows-msvc",
+                "49": "x86_64-pc-windows-msvc-freethreaded",
+                "50": "x86_64-unknown-linux-gnu",
+                "51": "x86_64-unknown-linux-gnu-freethreaded",
+                "52": "x86_64-unknown-linux-musl",
+                "53": "x86_64-unknown-linux-musl-freethreaded",
+                "54": "aarch64-apple-darwin",
+                "55": "aarch64-apple-darwin-freethreaded",
+                "56": "aarch64-pc-windows-msvc",
+                "57": "aarch64-pc-windows-msvc-freethreaded",
+                "58": "aarch64-unknown-linux-gnu",
+                "59": "aarch64-unknown-linux-gnu-freethreaded",
+                "60": "i686-pc-windows-msvc",
+                "61": "i686-pc-windows-msvc-freethreaded",
+                "62": "ppc64le-unknown-linux-gnu",
+                "63": "ppc64le-unknown-linux-gnu-freethreaded",
+                "64": "riscv64-unknown-linux-gnu",
+                "65": "riscv64-unknown-linux-gnu-freethreaded",
+                "66": "s390x-unknown-linux-gnu",
+                "67": "s390x-unknown-linux-gnu-freethreaded",
+                "68": "x86_64-apple-darwin",
+                "69": "x86_64-apple-darwin-freethreaded",
+                "70": "x86_64-pc-windows-msvc",
+                "71": "x86_64-pc-windows-msvc-freethreaded",
+                "72": "x86_64-unknown-linux-gnu",
+                "73": "x86_64-unknown-linux-gnu-freethreaded",
+                "74": "x86_64-unknown-linux-musl",
+                "75": "x86_64-unknown-linux-musl-freethreaded",
+                "76": "aarch64-apple-darwin",
+                "77": "aarch64-unknown-linux-gnu",
+                "78": "i686-pc-windows-msvc",
+                "79": "ppc64le-unknown-linux-gnu",
+                "80": "riscv64-unknown-linux-gnu",
+                "81": "s390x-unknown-linux-gnu",
+                "82": "x86_64-apple-darwin",
+                "83": "x86_64-pc-windows-msvc",
+                "84": "x86_64-unknown-linux-gnu",
                 "85": "x86_64-unknown-linux-musl",
-                "86": "x86_64-unknown-linux-musl-freethreaded",
-                "87": "aarch64-apple-darwin",
-                "88": "aarch64-unknown-linux-gnu",
-                "89": "i686-pc-windows-msvc",
-                "90": "ppc64le-unknown-linux-gnu",
-                "91": "riscv64-unknown-linux-gnu",
-                "92": "s390x-unknown-linux-gnu",
-                "93": "x86_64-apple-darwin",
-                "94": "x86_64-pc-windows-msvc",
-                "95": "x86_64-unknown-linux-gnu",
-                "96": "x86_64-unknown-linux-musl",
-                "97": "aarch64-apple-darwin",
-                "98": "aarch64-pc-windows-msvc",
-                "99": "aarch64-unknown-linux-gnu",
-                "100": "i686-pc-windows-msvc",
-                "101": "ppc64le-unknown-linux-gnu",
-                "102": "riscv64-unknown-linux-gnu",
-                "103": "s390x-unknown-linux-gnu",
-                "104": "x86_64-apple-darwin",
-                "105": "x86_64-pc-windows-msvc",
-                "106": "x86_64-unknown-linux-gnu",
-                "107": "x86_64-unknown-linux-musl"
+                "86": "aarch64-apple-darwin",
+                "87": "aarch64-apple-darwin-freethreaded",
+                "88": "aarch64-pc-windows-msvc",
+                "89": "aarch64-pc-windows-msvc-freethreaded",
+                "90": "aarch64-unknown-linux-gnu",
+                "91": "aarch64-unknown-linux-gnu-freethreaded",
+                "92": "i686-pc-windows-msvc",
+                "93": "i686-pc-windows-msvc-freethreaded",
+                "94": "ppc64le-unknown-linux-gnu",
+                "95": "ppc64le-unknown-linux-gnu-freethreaded",
+                "96": "riscv64-unknown-linux-gnu",
+                "97": "riscv64-unknown-linux-gnu-freethreaded",
+                "98": "s390x-unknown-linux-gnu",
+                "99": "s390x-unknown-linux-gnu-freethreaded",
+                "100": "x86_64-apple-darwin",
+                "101": "x86_64-apple-darwin-freethreaded",
+                "102": "x86_64-pc-windows-msvc",
+                "103": "x86_64-pc-windows-msvc-freethreaded",
+                "104": "x86_64-unknown-linux-gnu",
+                "105": "x86_64-unknown-linux-gnu-freethreaded",
+                "106": "x86_64-unknown-linux-musl",
+                "107": "x86_64-unknown-linux-musl-freethreaded"
               },
               "toolchain_python_versions": {
-                "0": "3.14.10",
-                "1": "3.14.10",
-                "2": "3.14.10",
-                "3": "3.14.10",
-                "4": "3.14.10",
-                "5": "3.14.10",
-                "6": "3.14.10",
-                "7": "3.14.10",
-                "8": "3.14.10",
-                "9": "3.14.10",
-                "10": "3.14.10",
-                "11": "3.14.10",
-                "12": "3.14.10",
-                "13": "3.14.10",
-                "14": "3.14.10",
-                "15": "3.14.10",
-                "16": "3.14.10",
-                "17": "3.14.10",
-                "18": "3.14.10",
-                "19": "3.14.10",
-                "20": "3.14.10",
-                "21": "3.14.10",
-                "22": "3.10.22",
-                "23": "3.10.22",
-                "24": "3.10.22",
-                "25": "3.10.22",
-                "26": "3.10.22",
-                "27": "3.10.22",
-                "28": "3.10.22",
-                "29": "3.10.22",
-                "30": "3.10.22",
-                "31": "3.10.22",
-                "32": "3.11.18",
-                "33": "3.11.18",
-                "34": "3.11.18",
-                "35": "3.11.18",
-                "36": "3.11.18",
-                "37": "3.11.18",
-                "38": "3.11.18",
-                "39": "3.11.18",
-                "40": "3.11.18",
-                "41": "3.11.18",
-                "42": "3.11.18",
+                "0": "3.10.22",
+                "1": "3.10.22",
+                "2": "3.10.22",
+                "3": "3.10.22",
+                "4": "3.10.22",
+                "5": "3.10.22",
+                "6": "3.10.22",
+                "7": "3.10.22",
+                "8": "3.10.22",
+                "9": "3.10.22",
+                "10": "3.11.18",
+                "11": "3.11.18",
+                "12": "3.11.18",
+                "13": "3.11.18",
+                "14": "3.11.18",
+                "15": "3.11.18",
+                "16": "3.11.18",
+                "17": "3.11.18",
+                "18": "3.11.18",
+                "19": "3.11.18",
+                "20": "3.11.18",
+                "21": "3.12.16",
+                "22": "3.12.16",
+                "23": "3.12.16",
+                "24": "3.12.16",
+                "25": "3.12.16",
+                "26": "3.12.16",
+                "27": "3.12.16",
+                "28": "3.12.16",
+                "29": "3.12.16",
+                "30": "3.12.16",
+                "31": "3.12.16",
+                "32": "3.13.18",
+                "33": "3.13.18",
+                "34": "3.13.18",
+                "35": "3.13.18",
+                "36": "3.13.18",
+                "37": "3.13.18",
+                "38": "3.13.18",
+                "39": "3.13.18",
+                "40": "3.13.18",
+                "41": "3.13.18",
+                "42": "3.13.18",
                 "43": "3.13.18",
                 "44": "3.13.18",
                 "45": "3.13.18",
@@ -48511,17 +48507,17 @@
                 "51": "3.13.18",
                 "52": "3.13.18",
                 "53": "3.13.18",
-                "54": "3.13.18",
-                "55": "3.13.18",
-                "56": "3.13.18",
-                "57": "3.13.18",
-                "58": "3.13.18",
-                "59": "3.13.18",
-                "60": "3.13.18",
-                "61": "3.13.18",
-                "62": "3.13.18",
-                "63": "3.13.18",
-                "64": "3.13.18",
+                "54": "3.15.2",
+                "55": "3.15.2",
+                "56": "3.15.2",
+                "57": "3.15.2",
+                "58": "3.15.2",
+                "59": "3.15.2",
+                "60": "3.15.2",
+                "61": "3.15.2",
+                "62": "3.15.2",
+                "63": "3.15.2",
+                "64": "3.15.2",
                 "65": "3.15.2",
                 "66": "3.15.2",
                 "67": "3.15.2",
@@ -48533,38 +48529,38 @@
                 "73": "3.15.2",
                 "74": "3.15.2",
                 "75": "3.15.2",
-                "76": "3.15.2",
-                "77": "3.15.2",
-                "78": "3.15.2",
-                "79": "3.15.2",
-                "80": "3.15.2",
-                "81": "3.15.2",
-                "82": "3.15.2",
-                "83": "3.15.2",
-                "84": "3.15.2",
-                "85": "3.15.2",
-                "86": "3.15.2",
-                "87": "3.9.25",
-                "88": "3.9.25",
-                "89": "3.9.25",
-                "90": "3.9.25",
-                "91": "3.9.25",
-                "92": "3.9.25",
-                "93": "3.9.25",
-                "94": "3.9.25",
-                "95": "3.9.25",
-                "96": "3.9.25",
-                "97": "3.12.16",
-                "98": "3.12.16",
-                "99": "3.12.16",
-                "100": "3.12.16",
-                "101": "3.12.16",
-                "102": "3.12.16",
-                "103": "3.12.16",
-                "104": "3.12.16",
-                "105": "3.12.16",
-                "106": "3.12.16",
-                "107": "3.12.16"
+                "76": "3.9.25",
+                "77": "3.9.25",
+                "78": "3.9.25",
+                "79": "3.9.25",
+                "80": "3.9.25",
+                "81": "3.9.25",
+                "82": "3.9.25",
+                "83": "3.9.25",
+                "84": "3.9.25",
+                "85": "3.9.25",
+                "86": "3.14.10",
+                "87": "3.14.10",
+                "88": "3.14.10",
+                "89": "3.14.10",
+                "90": "3.14.10",
+                "91": "3.14.10",
+                "92": "3.14.10",
+                "93": "3.14.10",
+                "94": "3.14.10",
+                "95": "3.14.10",
+                "96": "3.14.10",
+                "97": "3.14.10",
+                "98": "3.14.10",
+                "99": "3.14.10",
+                "100": "3.14.10",
+                "101": "3.14.10",
+                "102": "3.14.10",
+                "103": "3.14.10",
+                "104": "3.14.10",
+                "105": "3.14.10",
+                "106": "3.14.10",
+                "107": "3.14.10"
               },
               "toolchain_set_python_version_constraints": {
                 "0": "False",
@@ -48685,7 +48681,7 @@
                 "python_3_15_host",
                 "python_3_9_host"
               ],
-              "default_python_version": "3.12",
+              "default_python_version": "3.14",
               "minor_mapping": {
                 "3.10": "3.10.22",
                 "3.11": "3.11.18",
@@ -48762,13 +48758,13 @@
             "repoRuleId": "@@rules_python+//python/private:toolchains_repo.bzl%multi_toolchain_aliases",
             "attributes": {
               "python_versions": {
-                "3.14": "python_3_14",
                 "3.10": "python_3_10",
                 "3.11": "python_3_11",
+                "3.12": "python_3_12",
                 "3.13": "python_3_13",
                 "3.15": "python_3_15",
                 "3.9": "python_3_9",
-                "3.12": "python_3_12",
+                "3.14": "python_3_14",
                 "3.8": "python_3_8"
               }
             }

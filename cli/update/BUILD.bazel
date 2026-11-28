@@ -211,13 +211,25 @@ real_source_target(
 
 alias(
     name = "python_interpreter",
-    actual = "@python_3_12//:python3",
+    actual = select({
+        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:bin/python3",
+        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:bin/python3",
+        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:bin/python3",
+        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:python.exe",
+        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:python.exe",
+    }),
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "python_files",
-    actual = "@python_3_12//:files",
+    actual = select({
+        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:files",
+        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:files",
+        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:files",
+        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:files",
+        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:files",
+    }),
     visibility = ["//visibility:public"],
 )
 

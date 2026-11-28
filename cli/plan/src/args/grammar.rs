@@ -570,7 +570,7 @@ flag_group! {
 }
 
 flag_group! {
-    /// Run without network; uses pinned cached snapshots or fails.
+    /// Run without network; uses data already on disk or fails.
     OfflineFlag, {
         #[arg(long, overrides_with = "offline")]
         offline: bool,

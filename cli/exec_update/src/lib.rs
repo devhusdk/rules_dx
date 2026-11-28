@@ -5,7 +5,6 @@ mod staged;
 mod test_env;
 mod update;
 mod update_add_missing;
-mod update_advisory;
 mod update_outdated;
 mod update_pr;
 mod update_prune;
@@ -24,9 +23,7 @@ pub fn execute_update(invocation: &Invocation, env: Env<'_>, dispatch: Dispatch<
         invocation.command == Command::Update,
         "update dispatch guards commands"
     );
-    if update_advisory::selected(invocation) {
-        update_advisory::execute_update_advisory(invocation, env, dispatch)
-    } else if invocation.pr {
+    if invocation.pr {
         update_pr::execute_update_pr(invocation, env, dispatch)
     } else if invocation.outdated {
         update_outdated::execute_update_outdated(invocation, env)

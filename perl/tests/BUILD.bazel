@@ -9,16 +9,6 @@ exports_files(["defs_tests.bzl"])
 
 perl_wrapper_contract_tests(name = "wrapper_contract_tests")
 
-rust_test(
-    name = "cpansa_dump_smoke_test",
-    size = "small",
-    srcs = ["cpansa_dump_smoke_test.rs"],
-    data = ["//perl/private/tools:cpansa_dump"],
-    env = {"CPANSA_DUMP": "$(rootpath //perl/private/tools:cpansa_dump)"},
-    tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
 hub_order_test(
     name = "hub_order_test",
     size = "small",

@@ -92,11 +92,9 @@ The other jobs:
 | Job | What it does |
 |---|---|
 | `validate (inputs)` | Checks the inputs. Runs first. |
-| `advisory snapshots (one run, every platform)` | Prepares the advisory snapshots once for all platforms. |
-| `security-audit` | Runs `dx security //...` in its own job per platform. |
-| `advisory pin bump` | Runs when `advisory_pr` is `true`. Opens the advisory pin pull request. |
+| `security-audit` | Runs `dx security //...` in its own job per platform. It downloads current advisory data. |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
-| `dx-ci (aggregate)` | Reports the result of `validate`, `checks`, `security-audit` and the advisory snapshots. |
+| `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. |
 
 Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, set it under `[families.<id>]` in `dx.toml` (see [Choose tools and tier](cli/commands/quality.md#choose-tools-and-tier)). CI and local runs then agree.
 
@@ -135,7 +133,7 @@ Common failures:
 |---|---|
 | Rejected input | Use a value listed under [Inputs](#inputs). |
 | `Config value 'ci' is not defined in any .rc file` | Add the `.bazelrc` lines under [Caches](#caches). |
-| `advisory_refresh_failed` | Rerun the workflow, or run `bazel run @rules_dx//dx/advisory_prep --`. See [Advisory Snapshots](cli/commands/audit-update.md#advisory-snapshots). |
+| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit-update.md#advisory-data). |
 | Stale `MODULE.bazel.lock` | Run `bazel mod deps` and commit the lock file. |
 | Skipped, cancelled or missing check | Rerun the pull request run. |
 
@@ -204,7 +202,6 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
 | `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` on Linux x86_64. The job runs `dx deploy --affected`. Pull requests with `affected_on_pr` dry-run only the deployments the change reaches. A Starlark or module change, or a deleted file, checks every release deployment. |
 | `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
-| `advisory_pr` | Default `false`. Run `dx update advisory --pr`, which opens or refreshes the `dx-update/advisory` pull request that moves the advisory pins in `.dx/pins` to the newest snapshot release. Call the workflow from a `schedule` trigger with `contents: write` and `pull-requests: write` permissions. |
 | `invocation_id` | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls. |
 
 | Secret | Meaning |

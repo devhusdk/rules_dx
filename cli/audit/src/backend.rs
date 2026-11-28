@@ -1,4 +1,3 @@
-use crate::advisory_prep::PrepError;
 use crate::secrets::{
     CONFIG_FLAG, EXIT_CODE_FLAG, IGNORE_PATH_FLAG, REDACT_FLAG, REPORT_FORMAT_FLAG,
     REPORT_PATH_FLAG, SARIF_FORMAT,
@@ -93,102 +92,9 @@ pub fn plan_secrets(
     })
 }
 
-fn hub(ecosystem: &str) -> Result<&'static dx_families::Hub, PrepError> {
-    dx_families::hub(ecosystem).ok_or_else(|| PrepError::MissingHub {
-        ecosystem: ecosystem.to_owned(),
-    })
-}
-
-fn lock_name(ecosystem: &str) -> Result<String, PrepError> {
-    let hub = hub(ecosystem)?;
-    Ok(hub
-        .lock
-        .clone()
-        .or_else(|| hub.state.clone())
-        .unwrap_or_else(|| hub.manifest.clone()))
-}
-
-fn go_manifest() -> Result<String, PrepError> {
-    Ok(hub("go")?.manifest.clone())
-}
-
-fn under(dir: &str, ecosystem: &str) -> Result<String, PrepError> {
-    let name = lock_name(ecosystem)?;
-    Ok(if dir.is_empty() {
-        name
-    } else {
-        format!("{dir}/{name}")
-    })
-}
-
-pub fn vuln_locks(set: &str) -> Result<Vec<String>, PrepError> {
-    Ok(match set {
-        "cargo" => vec![under("cc/private/tools/context", "cargo")?],
-        "npm" => vec![
-            under("", "npm")?,
-            "package-lock.json".to_owned(),
-            "yarn.lock".to_owned(),
-        ],
-        "npm-adopt" => vec![under("javascript/tests/fixtures/adopt_js_ts", "npm")?],
-        "npm-adopt-polyglot" => vec![under("examples/adopt-polyglot", "npm")?],
-        "npm-tools" => vec![under("javascript/private/quality", "npm")?],
-        "maven" => vec![under("third_party/jvm", "maven")?],
-        "nuget" => vec![format!("third_party/dotnet/{}", lock_name("nuget")?)],
-        "powershell" => vec![under("third_party/powershell", "powershell")?],
-        "go" => vec![format!("third_party/go/{}", go_manifest()?)],
-        "ruby" | "rubygems" => vec![
-            under("third_party/ruby", "ruby")?,
-            under("ruby/tests/fixtures/adopt_ruby", "ruby")?,
-        ],
-        _ => Vec::new(),
-    })
-}
-
-pub fn is_empty_set(set: &str) -> Result<bool, PrepError> {
-    Ok(vuln_locks(set)?.is_empty())
-}
-
-#[cfg(test)]
-pub fn sets_without_coverage<'a>(sets: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut out: Vec<&'a str> = Vec::new();
-    for set in sets {
-        if is_empty_set(set).unwrap() && !out.contains(&set) {
-            out.push(set);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn vuln_locks(set: &str) -> Vec<String> {
-        super::vuln_locks(set).unwrap()
-    }
-
-    fn is_empty_set(set: &str) -> bool {
-        super::is_empty_set(set).unwrap()
-    }
-
-    fn lock_name(ecosystem: &str) -> String {
-        super::lock_name(ecosystem).unwrap()
-    }
-
-    fn go_manifest() -> String {
-        super::go_manifest().unwrap()
-    }
-
-    #[test]
-    fn a_missing_hub_entry_is_an_error() {
-        assert_eq!(
-            hub("no-such-ecosystem").unwrap_err(),
-            PrepError::MissingHub {
-                ecosystem: "no-such-ecosystem".to_owned()
-            }
-        );
-        assert!(super::lock_name("no-such-ecosystem").is_err());
-    }
 
     fn hermetic_gitleaks() -> String {
         if cfg!(windows) {
@@ -286,100 +192,6 @@ mod tests {
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
         assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
-    }
-
-    #[test]
-    fn vuln_locks_pin_per_set_coverage() {
-        let pnpm = lock_name("npm");
-        assert_eq!(
-            vuln_locks("cargo"),
-            [format!("cc/private/tools/context/{}", lock_name("cargo"))]
-        );
-        assert_eq!(
-            vuln_locks("npm"),
-            [
-                pnpm.clone(),
-                "package-lock.json".to_owned(),
-                "yarn.lock".to_owned()
-            ]
-        );
-        assert_eq!(
-            vuln_locks("npm-adopt"),
-            [format!("javascript/tests/fixtures/adopt_js_ts/{pnpm}")]
-        );
-        assert_eq!(
-            vuln_locks("npm-adopt-polyglot"),
-            [format!("examples/adopt-polyglot/{pnpm}")]
-        );
-        assert_eq!(
-            vuln_locks("npm-tools"),
-            [format!("javascript/private/quality/{pnpm}")]
-        );
-        assert_eq!(
-            vuln_locks("maven"),
-            [format!("third_party/jvm/{}", lock_name("maven"))]
-        );
-        assert_eq!(
-            vuln_locks("nuget"),
-            [format!("third_party/dotnet/{}", lock_name("nuget"))]
-        );
-        assert_eq!(
-            vuln_locks("go"),
-            [format!("third_party/go/{}", go_manifest())]
-        );
-        assert_eq!(
-            vuln_locks("powershell"),
-            [format!(
-                "third_party/powershell/{}",
-                lock_name("powershell")
-            )]
-        );
-        let gemfile = lock_name("ruby");
-        assert_eq!(
-            vuln_locks("ruby"),
-            [
-                format!("third_party/ruby/{gemfile}"),
-                format!("ruby/tests/fixtures/adopt_ruby/{gemfile}"),
-            ]
-        );
-        assert!(!is_empty_set("ruby"));
-        assert_eq!(
-            vuln_locks("rubygems"),
-            vuln_locks("ruby"),
-            "the family name resolves to the same locks as its set"
-        );
-        assert!(!is_empty_set("go"));
-        assert!(!is_empty_set("cargo"));
-        assert!(!is_empty_set("npm-adopt"));
-        assert!(is_empty_set("unknown-set"));
-    }
-
-    #[test]
-    fn sets_without_coverage_names_each_gap_once() {
-        assert_eq!(
-            sets_without_coverage(["uv", "cargo", "uv", "npm-adopt", "npm"]),
-            vec!["uv"]
-        );
-        assert_eq!(
-            sets_without_coverage(["cargo", "npm", "maven", "nuget", "go"]),
-            [] as [&str; 0]
-        );
-        assert_eq!(
-            sets_without_coverage([
-                "cargo",
-                "npm",
-                "npm-adopt",
-                "npm-adopt-polyglot",
-                "npm-tools",
-                "maven",
-                "nuget",
-                "powershell",
-                "go",
-                "ruby"
-            ]),
-            [] as [&str; 0]
-        );
-        assert_eq!(sets_without_coverage(["unknown-set"]), vec!["unknown-set"]);
     }
 
     #[test]

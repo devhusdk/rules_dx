@@ -30,13 +30,6 @@ perl_binary(
     ],
 )
 
-perl_binary(
-    name = "cpansa_dump",
-    srcs = ["cpansa_dump.pl"],
-    main = "cpansa_dump.pl",
-    deps = ["@dx_perl_cpan//CPANSA-DB"],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

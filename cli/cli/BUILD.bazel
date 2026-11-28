@@ -382,6 +382,7 @@ rust_test(
         "@dx_tools//:lychee",
     ],
     env = {
+        "DX_ADVISORY_BASE": "file:///dx-test-advisory-mirror-absent",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
         "DX_TEST_GITLEAKS": "$(rootpath @dx_tools//:gitleaks)",
         "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",

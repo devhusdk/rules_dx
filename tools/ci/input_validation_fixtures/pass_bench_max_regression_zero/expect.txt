@@ -7,4 +7,3 @@ out checks [{"id":"check","args":["check"],"reports":["sarif=check.sarif"],"pass
 out checks_timeout "360"
 out platforms ["linux_x86_64"]
 out runners {"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}
-out snapshot_artifact "advisory-snapshots"

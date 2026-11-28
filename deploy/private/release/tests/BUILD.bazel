@@ -55,7 +55,6 @@ rust_library(
     ],
     crate_root = "consumer.rs",
     deps = [
-        "//cli/digest:dx_digest",
         "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
         "//tools/testing/consumer:prebuilt_guard",

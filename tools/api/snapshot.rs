@@ -954,8 +954,8 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
         assert_eq!(package_of("BUILD.bazel").expect("root BUILD"), "");
         assert_eq!(package_of("./BUILD.bazel").expect("root BUILD"), "");
         assert_eq!(
-            package_of("dx/advisory_prep/BUILD.bazel").expect("package BUILD"),
-            "dx/advisory_prep"
+            package_of("dx/launch/BUILD.bazel").expect("package BUILD"),
+            "dx/launch"
         );
         assert!(package_of("dx/README.md").is_err());
     }

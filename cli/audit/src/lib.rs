@@ -17,10 +17,9 @@ macro_rules! key_names {
 }
 
 pub mod advisory;
-pub mod advisory_prep;
+pub mod advisory_fetch;
 pub mod backend;
 pub mod config_schema;
-pub mod curator;
 pub mod exception;
 pub mod image_scan;
 pub mod license_expr;

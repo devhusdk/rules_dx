@@ -70,6 +70,14 @@ impl Runner for AuditRunner {
                 }
             }
         }
+        if argv.iter().any(|arg| arg == "--download-db-only")
+            && let Some(at) = argv.iter().position(|arg| arg == "--cache-dir")
+            && let Some(cache) = argv.get(at + 1)
+        {
+            let db = Path::new(cache).join("db");
+            std::fs::create_dir_all(&db).expect("fake trivy db");
+            std::fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
+        }
         if let Some(report) = &self.trivy_report {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--output"
@@ -235,6 +243,7 @@ pub(super) fn write_cargo_lock(harness: &Harness) {
         &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
         "[[package]]\nname = \"serde\"\nversion = \"1.0.100\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
+    seed_yanked(harness, "cargo", &["serde"]);
 }
 
 fn write_empty_cargo_lock(harness: &Harness) {
@@ -314,42 +323,46 @@ pub(super) fn write_npm_locks(harness: &Harness) {
 
 pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
     let family = dx_audit::advisory::advisory_family(set).expect("supported set needs a family");
-    let url = dx_audit::advisory::advisory_source(family).expect("supported set needs a source");
-    write_pin(harness, family, url, TEST_AUDIT_TODAY, json);
+    write_cached(harness, family, TEST_AUDIT_TODAY, json);
 }
 
-pub(super) fn write_pin(harness: &Harness, family: &str, url: &str, date: &str, json: &str) {
-    let pin = dx_audit::advisory::AdvisoryPin {
-        family: family.to_owned(),
-        date: date.to_owned(),
-        sha256: dx_digest::sha256_hex(json.as_bytes()),
-        url: url.to_owned(),
-    };
-    harness.write_source(&pin.cache_rel(), json);
-    let pins_path = harness.workspace.join(".dx/pins");
-    let old = std::fs::read_to_string(&pins_path).unwrap_or_default();
-    let prefix = format!("advisory {family} ");
-    let mut pins: String = old
-        .lines()
-        .filter(|line| !line.starts_with(&prefix))
-        .map(|line| format!("{line}\n"))
-        .collect::<Vec<_>>()
-        .concat();
-    pins.push_str(&pin.line());
-    pins.push('\n');
-    harness.write_source(".dx/pins", &pins);
+pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
+    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+}
+
+fn yanked_rel(key: &str) -> String {
+    let family = dx_audit::advisory::yanked_family(key).expect("a set with yanked versions");
+    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+}
+
+fn edit_yanked(harness: &Harness, key: &str, edit: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)) {
+    let rel = yanked_rel(key);
+    let mut map = std::fs::read_to_string(harness.workspace.join(&rel))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    edit(&mut map);
+    harness.write_source(&rel, &serde_json::Value::Object(map).to_string());
+}
+
+pub(super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
+    edit_yanked(harness, key, &|map| {
+        for name in names {
+            map.entry((*name).to_owned())
+                .or_insert_with(|| serde_json::json!([]));
+        }
+    });
+}
+
+pub(super) fn write_yanked(harness: &Harness, key: &str, name: &str, versions: &[&str]) {
+    edit_yanked(harness, key, &|map| {
+        map.insert(name.to_owned(), serde_json::json!(versions));
+    });
 }
 
 pub(super) fn write_standard_tier(harness: &Harness) {
     harness.write_source("dx.toml", "schema_version = 1\ntier = \"standard\"\n");
 }
-
-pub(super) fn write_yanked(harness: &Harness, key: &str, json: &str) {
-    let url = format!("https://example.invalid/{key}.json");
-    write_pin(harness, key, &url, TEST_AUDIT_TODAY, json);
-}
-
-const SERDE_YANKED: &str = r#"[{"id":"YANKED-1.0.100","package":"serde","versions":"=1.0.100","severity":"unknown","fixed":[],"set":"cargo","kind":"yanked"}]"#;
 
 #[test]
 pub(super) fn audit_live_yanked_cargo_version_fails_only_under_the_strict_base() {
@@ -360,7 +373,7 @@ pub(super) fn audit_live_yanked_cargo_version_fails_only_under_the_strict_base()
             &|harness| {
                 write_cargo_lock(harness);
                 write_advisory(harness, "cargo", "[]");
-                write_yanked(harness, "cargo-yanked", SERDE_YANKED);
+                write_yanked(harness, "cargo", "serde", &["1.0.100"]);
                 harness.write_source(
                     "dx.toml",
                     &format!(
@@ -381,44 +394,31 @@ tier = \"{profile}\"
 }
 
 #[test]
-pub(super) fn audit_live_missing_yanked_snapshot_only_warns_under_the_standard_base() {
-    let (code, out, err) = run_with(
-        &["security", "//cc/private/tools/context:hello"],
-        &AuditRunner::clean(),
-        &|harness| {
+pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
+    for (extra, code_word) in [
+        (None, dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED),
+        (Some("--offline"), "offline_required"),
+    ] {
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(extra);
+        argv.push("//cc/private/tools/context:hello");
+        let (code, out, err) = run_with(&argv, &AuditRunner::clean(), &|harness| {
             write_cargo_lock(harness);
             write_advisory(harness, "cargo", "[]");
+            harness.write_source(&yanked_rel("cargo"), "{}");
             write_standard_tier(harness);
-        },
-    );
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(
-        format!("{out}{err}").contains("yanked_unprepared"),
-        "{out}{err}"
-    );
-}
-
-#[test]
-pub(super) fn audit_live_missing_yanked_snapshot_is_incomplete_under_the_strict_base() {
-    let (code, out, err) = run_with(
-        &["security", "//cc/private/tools/context:hello"],
-        &AuditRunner::clean(),
-        &|harness| {
-            write_cargo_lock(harness);
-            write_advisory(harness, "cargo", "[]");
-            harness.write_source("dx.toml", "schema_version = 1\ntier = \"strict\"\n");
-        },
-    );
-    let shown = format!("{out}{err}");
-    assert_ne!(code, 0, "{shown}");
-    assert!(shown.contains("no yanked-version snapshot"), "{shown}");
+        });
+        assert_eq!(code, 1, "{extra:?}: {out}{err}");
+        assert!(out.contains(code_word), "{extra:?}: {out}{err}");
+        assert!(out.contains("cargo-yanked"), "{extra:?}: {out}{err}");
+    }
 }
 
 pub(super) fn write_all_empty_advisories(harness: &Harness) {
     for set in ["cargo", "npm", "maven", "nuget", "go"] {
         write_advisory(harness, set, "[]");
     }
-    write_yanked(harness, "cargo-yanked", "[]");
+    seed_yanked(harness, "cargo", &["serde"]);
 }
 
 #[test]
@@ -714,13 +714,7 @@ pub(super) fn audit_live_vendored_mirror_analyzes_offline_like_upstream() {
     let (code, _out, err) = run_with(&["security", "//third_party/go:go"], &runner, &|harness| {
         write_go_mod(harness);
         let json = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
-        write_pin(
-            harness,
-            "go",
-            "file:///opt/dx-offline/advisory/go.json",
-            TEST_AUDIT_TODAY,
-            json,
-        );
+        write_advisory(harness, "go", json);
     });
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("audit_failed"), "{err}");
@@ -954,121 +948,38 @@ pub(super) fn audit_live_missing_advisory_fails_never_empty_clean() {
     );
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        err.contains("dx: advisory_pin_missing: audit security:"),
+        err.contains("dx: advisory_refresh_failed: audit security:"),
         "{err}"
     );
     assert!(!out.contains("audit security: clean"), "{out}");
 }
 
 #[test]
-pub(super) fn audit_live_old_advisory_pin_warns_and_still_assesses() {
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(
-        &["security", "//cc/private/tools/context:hello"],
-        &runner,
-        &|harness| {
-            write_cargo_lock(harness);
-            let url = dx_audit::advisory::advisory_source("cargo").expect("source");
-            write_pin(harness, "cargo", url, "2000-01-01", "[]");
-            write_standard_tier(harness);
-        },
-    );
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(
-        format!("{out}{err}").contains("advisory_pin_old"),
-        "{out}{err}"
-    );
-    assert!(format!("{out}{err}").contains("2000-01-01"), "{out}{err}");
-}
-
-fn write_cargo_pin_from_file(harness: &Harness, json: &str, cached: bool) -> String {
-    let source = harness.workspace.join("upstream/cargo.json");
-    std::fs::create_dir_all(source.parent().expect("parent")).expect("dir");
-    std::fs::write(&source, json).expect("asset");
-    let url = dx_audit::advisory::file_url(&source).expect("file url");
-    write_cargo_lock(harness);
-    write_pin(harness, "cargo", &url, TEST_AUDIT_TODAY, json);
-    let pin = dx_audit::advisory::find_pin(
-        &std::fs::read_to_string(harness.workspace.join(".dx/pins")).expect("pins"),
-        "cargo",
-    )
-    .expect("pin");
-    if !cached {
-        std::fs::remove_file(harness.workspace.join(pin.cache_rel())).expect("uncache");
-    }
-    pin.cache_rel()
-}
-
-#[test]
-pub(super) fn audit_live_pinned_snapshot_ignores_a_newer_upstream_advisory() {
-    let newer = r#"[{"id":"RUSTSEC-9999-0001","package":"hello","versions":">=0.0.0","severity":"high","fixed":[],"set":"cargo"}]"#;
-    let (code, out, err) = run_with(
-        &["security", "//cc/private/tools/context:hello"],
-        &AuditRunner::clean(),
-        &|harness| {
-            let cache = write_cargo_pin_from_file(harness, "[]", true);
-            std::fs::write(harness.workspace.join("upstream/cargo.json"), newer).expect("newer");
-            assert!(harness.workspace.join(cache).is_file());
-            write_standard_tier(harness);
-        },
-    );
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(
-        !format!("{out}{err}").contains("RUSTSEC-9999"),
-        "{out}{err}"
-    );
-}
-
-#[test]
-pub(super) fn audit_live_pinned_snapshot_is_fetched_into_the_cache_on_a_miss() {
-    let cache_rel = RefCell::new(String::new());
-    let (code, out, err) = run_with(
-        &["security", "//cc/private/tools/context:hello"],
-        &AuditRunner::clean(),
-        &|harness| {
-            *cache_rel.borrow_mut() = write_cargo_pin_from_file(harness, "[]", false);
-            write_standard_tier(harness);
-        },
-    );
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(cache_rel.borrow().contains(".dx/local/advisory/"));
-}
-
-#[test]
-pub(super) fn audit_live_changed_pin_sha_fails_with_a_mismatch() {
-    let (code, out, err) = run_with(
-        &[
-            "security",
-            "--output=json",
-            "//cc/private/tools/context:hello",
-        ],
-        &AuditRunner::clean(),
-        &|harness| {
-            write_cargo_pin_from_file(harness, "[]", false);
-            let pins_path = harness.workspace.join(".dx/pins");
-            let pins = std::fs::read_to_string(&pins_path).expect("pins");
-            let sha = dx_digest::sha256_hex(b"[]");
-            std::fs::write(&pins_path, pins.replace(&sha, &"a".repeat(64))).expect("pins");
-        },
-    );
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(out.contains("advisory_pin_mismatch"), "{out}{err}");
-}
-
-#[test]
-pub(super) fn audit_live_offline_never_fetches_an_uncached_pin() {
+pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
+    let serde = r#"[{"id":"RUSTSEC-2020-0001","package":"serde","versions":">=1.0.0","severity":"high","fixed":[],"set":"cargo"}]"#;
+    let setup = |harness: &Harness| {
+        write_cargo_lock(harness);
+        write_cached(harness, "cargo", "2026-01-01", "[]");
+        write_cached(harness, "cargo", "2026-01-10", serde);
+        write_standard_tier(harness);
+    };
     let (code, out, err) = run_with(
         &["security", "--offline", "//cc/private/tools/context:hello"],
         &AuditRunner::clean(),
-        &|harness| {
-            write_cargo_pin_from_file(harness, "[]", false);
-        },
+        &setup,
     );
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        format!("{out}{err}").contains("offline_required"),
+        format!("{out}{err}").contains("RUSTSEC-2020-0001"),
         "{out}{err}"
     );
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &setup,
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("advisory_refresh_failed"), "{out}{err}");
 }
 
 #[test]
@@ -1092,28 +1003,24 @@ pub(super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh_fa
         .expect("error event");
     assert_eq!(
         error["code"],
-        serde_json::json!(dx_audit::advisory::CODE_ADVISORY_PIN_MISSING),
+        serde_json::json!(dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED),
         "{out}"
     );
 }
 
 #[test]
-pub(super) fn audit_live_tampered_advisory_fails_on_sha_mismatch() {
-    let runner = AuditRunner::clean();
+pub(super) fn audit_live_unreadable_cached_advisory_fails() {
     let (code, out, err) = run_with(
         &["security", "//cc/private/tools/context:hello"],
-        &runner,
+        &AuditRunner::clean(),
         &|harness| {
             write_cargo_lock(harness);
-            let url = dx_audit::advisory::advisory_source("cargo").expect("source");
-            write_pin(harness, "cargo", url, TEST_AUDIT_TODAY, "[]");
-            let sha = dx_digest::sha256_hex(b"[]");
-            harness.write_source(&format!(".dx/local/advisory/{sha}/cargo.json"), "[ ]");
+            write_advisory(harness, "cargo", "not json");
         },
     );
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        err.contains("dx: advisory_pin_mismatch: audit security:"),
+        err.contains("dx: advisory_refresh_failed: audit security:"),
         "{err}"
     );
     assert!(!out.contains("audit security: clean"), "{out}");
@@ -1171,7 +1078,7 @@ fn write_junit_exception(harness: &Harness) {
 }
 
 #[test]
-pub(super) fn audit_live_license_exception_expiry_follows_the_pinned_date() {
+pub(super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_on(
         &["license", "//third_party/jvm:maven_install"],

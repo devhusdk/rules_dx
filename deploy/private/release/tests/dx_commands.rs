@@ -209,19 +209,7 @@ fn update(consumer: &Consumer) -> Result<(), String> {
 }
 
 fn security(consumer: &Consumer) -> Result<(), String> {
-    let mut pins = read_text(&consumer.case.root().join(".dx/pins"));
-    let snapshot = "[]";
-    let sha256 = dx_digest::sha256_hex(snapshot.as_bytes());
-    for family in ["cargo", "cargo-yanked"] {
-        consumer.write(
-            &format!(".dx/local/advisory/{sha256}/{family}.json"),
-            snapshot,
-        );
-        pins.push_str(&format!(
-            "advisory {family} {AUDIT_TODAY} {sha256} https://example.test/{family}.json\n"
-        ));
-    }
-    consumer.write(".dx/pins", &pins);
+    consumer.write(&format!(".dx/local/advisory/{AUDIT_TODAY}/cargo.json"), "[]");
     expect(consumer, &["security"], 0, &["audit security: clean"])?;
     consumer.write("leak/BUILD.bazel", "exports_files([\"settings.txt\"])\n");
     consumer.write(

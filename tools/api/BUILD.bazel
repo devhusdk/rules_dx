@@ -34,7 +34,6 @@ _COMMAND_BUILDS = [
     "//:BUILD.bazel",
     "//deploy:BUILD.bazel",
     "//dx:BUILD.bazel",
-    "//dx/advisory_prep:BUILD.bazel",
     "//dx/launch:BUILD.bazel",
 ]
 

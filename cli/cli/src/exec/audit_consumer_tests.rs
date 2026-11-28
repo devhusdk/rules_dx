@@ -14,8 +14,9 @@ mod tests {
             .expect("registry name")
     }
 
-    use super::super::audit_live_tests::{AuditRunner, write_advisory, write_pin};
+    use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
     use super::super::test_support::Harness;
+    use std::path::Path;
     use super::super::test_support::{event_kinds, json_events};
 
     fn uv_module() -> String {
@@ -51,6 +52,7 @@ source = { registry = "https://pypi.org/simple" }
         let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
         harness.write_source("MODULE.bazel", module);
         harness.write_source("dx.toml", "schema_version = 1\ntier = \"standard\"\n");
+        seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
         harness.write_source(
             &format!("apps/frontend/{}", manifest_of(Ecosystem::Uv)),
             PYPROJECT,
@@ -214,31 +216,29 @@ source = { registry = "https://pypi.org/simple" }
         assert_eq!(code, 0, "{out}{err}");
         assert!(out.contains("audit_security_clean"), "{out}");
         assert!(
-            !out.replace("vuln/yanked_unprepared", "").contains("vuln/"),
+            !out.contains("vuln/"),
             "{out}"
         );
     }
 
     #[test]
-    fn consumer_old_advisory_pin_warns_and_still_reports_findings() {
+    fn consumer_offline_reports_findings_from_older_cached_advisories() {
         let harness = consumer_harness("stale", &uv_module(), true);
         let lock = lock_with(&registry_package("django", "3.2.0"));
         harness.write_source(
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
             &lock,
         );
-        let url = dx_audit::advisory::advisory_source("pypi").expect("source");
-        write_pin(&harness, "pypi", url, "2020-01-01", DJANGO_ADVISORY);
+        write_cached(&harness, "pypi", "2020-01-01", DJANGO_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(
-            &["security", "--output=json", "pypi-frontend"],
+            &["security", "--output=json", "--offline", "pypi-frontend"],
             &runner,
             &harness,
         );
         let all = format!("{out}{err}");
         assert_ne!(code, 0, "{all}");
-        assert!(all.contains("advisory_pin_old"), "{all}");
-        assert!(all.contains("2020-01-01"), "{all}");
+        assert!(all.contains("vuln/PYSEC-2021-0001"), "{all}");
         assert!(!all.contains("audit_security_clean"), "{all}");
     }
 
@@ -249,7 +249,7 @@ source = { registry = "https://pypi.org/simple" }
         assert_ne!(code, 0, "{out}{err}");
         assert!(out.contains("failed to assess pypi-frontend"), "{out}{err}");
         assert!(out.contains("offline_required"), "{out}{err}");
-        assert!(out.contains("advisory pypi"), "{out}{err}");
+        assert!(out.contains("pypi advisories"), "{out}{err}");
     }
 
     #[test]
@@ -674,7 +674,7 @@ source = { registry = "https://pypi.org/simple" }
         );
         assert_ne!(code, 0, "{out}{err}");
         assert!(out.contains("failed to assess frontend"), "{out}{err}");
-        assert!(out.contains("advisory npm"), "{out}{err}");
+        assert!(out.contains("npm advisories"), "{out}{err}");
         assert!(!out.contains("no advisory coverage"), "{out}");
         assert!(!out.contains("audit_security_clean"), "{out}");
     }
@@ -859,7 +859,7 @@ source = { registry = "https://pypi.org/simple" }
             let (code, out, err) = run_with(&argv, &runner, &harness);
             assert_ne!(code, 0, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess gems"), "{out}{err}");
-            assert!(out.contains("advisory rubygems"), "{out}{err}");
+            assert!(out.contains("rubygems advisories"), "{out}{err}");
             assert!(!out.contains("no advisory coverage"), "{out}");
             assert!(!out.contains("audit_security_clean"), "{out}");
             if extra.is_some() {
@@ -916,6 +916,7 @@ source = { registry = "https://pypi.org/simple" }
             &format!("apps/rs/{}", Ecosystem::Cargo.lockfile()),
             SMALLVEC_LOCK,
         );
+        seed_yanked(&harness, "cargo", &["smallvec"]);
         harness.write_source(
             "apps/rs/cargo-bazel-lock.json",
             "{\"crates\": {\"smallvec 1.6.0\": {\"name\": \"smallvec\", \"version\": \"1.6.0\", \"license\": \"MIT OR Apache-2.0\"}}}\n",
@@ -962,7 +963,7 @@ source = { registry = "https://pypi.org/simple" }
             let (code, out, err) = run_with(&argv, &runner, &harness);
             assert_ne!(code, 0, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess crates"), "{out}{err}");
-            assert!(out.contains("advisory cargo"), "{out}{err}");
+            assert!(out.contains("cargo advisories"), "{out}{err}");
             assert!(!out.contains("no advisory coverage"), "{out}");
             assert!(!out.contains("audit_security_clean"), "{out}");
             if extra.is_some() {
@@ -1193,7 +1194,7 @@ source = { registry = "https://pypi.org/simple" }
             let (code, out, err) = run_with(&argv, &runner, &harness);
             assert_ne!(code, 0, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess maven"), "{out}{err}");
-            assert!(out.contains("advisory maven"), "{out}{err}");
+            assert!(out.contains("maven advisories"), "{out}{err}");
             assert!(!out.contains("audit_security_clean"), "{out}");
             if extra.is_some() {
                 assert!(out.contains("offline_required"), "{out}{err}");
@@ -1259,7 +1260,7 @@ source = { registry = "https://pypi.org/simple" }
         let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
         assert_ne!(code, 0, "{out}{err}");
         assert!(out.contains("failed to assess nuget"), "{out}{err}");
-        assert!(out.contains("advisory nuget"), "{out}{err}");
+        assert!(out.contains("nuget advisories"), "{out}{err}");
         assert!(!out.contains("audit_security_clean"), "{out}");
     }
 
@@ -1327,7 +1328,7 @@ source = { registry = "https://pypi.org/simple" }
             let (code, out, err) = run_with(&argv, &runner, &harness);
             assert_ne!(code, 0, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess go"), "{out}{err}");
-            assert!(out.contains("advisory go"), "{out}{err}");
+            assert!(out.contains("go advisories"), "{out}{err}");
             assert!(!out.contains("audit_security_clean"), "{out}");
             if extra.is_some() {
                 assert!(out.contains("offline_required"), "{out}{err}");
@@ -1367,18 +1368,13 @@ source = { registry = "https://pypi.org/simple" }
             &format!("perl/third_party/{}", cpan_lock()),
             &format!("{{\"packages\":[{{\"name\":\"Mojolicious\",\"archives\":[{{\"strip_prefix\":\"{release}\"}}]}}]}}\n"),
         );
-        let prepared = dx_audit::advisory_prep::cpan_snapshot(
-            CPANSA,
-            "1.002",
-            super::super::test_support::TEST_AUDIT_TODAY,
-        )
-        .expect("prepared");
-        write_pin(
+        let records = dx_audit::advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}"))
+            .expect("cpan records");
+        write_cached(
             &harness,
             "cpan",
-            dx_audit::advisory::advisory_source("cpan").expect("source"),
             super::super::test_support::TEST_AUDIT_TODAY,
-            std::str::from_utf8(&prepared.payload).expect("utf8"),
+            std::str::from_utf8(&records).expect("utf8"),
         );
         harness
     }
@@ -1514,8 +1510,27 @@ source = { registry = "https://pypi.org/simple" }
         assert!(build.iter().any(|arg| arg == "//app:image_config"));
         let trivy = calls
             .iter()
-            .find(|argv| argv[0] == super::super::audit_live_tests::hermetic_trivy())
+            .find(|argv| {
+                argv[0] == super::super::audit_live_tests::hermetic_trivy()
+                    && argv.iter().any(|arg| arg == "--input")
+            })
             .expect("trivy");
+        let cache = harness.workspace.join(format!(
+            ".dx/local/advisory/{}/trivy",
+            super::super::test_support::TEST_AUDIT_TODAY
+        ));
+        assert!(
+            trivy
+                .windows(2)
+                .any(|pair| pair[0] == "--cache-dir" && Path::new(&pair[1]) == cache),
+            "{trivy:?}"
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|argv| argv.iter().any(|arg| arg == "--download-db-only")),
+            "{calls:?}"
+        );
         let image = trivy.last().expect("image");
         assert!(
             image.ends_with("image.tar") && image.contains("execroot"),

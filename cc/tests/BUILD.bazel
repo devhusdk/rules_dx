@@ -9,6 +9,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
 load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
+load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
@@ -142,6 +143,11 @@ clang_syntax_unit_tests(
 
 nvcc_syntax_unit_tests(
     name = "nvcc_syntax_unit",
+    size = "small",
+)
+
+header_language_analysis_tests(
+    name = "header_language_skips_external_test",
     size = "small",
 )
 
@@ -837,6 +843,7 @@ real_source_target(
         "clang_syntax_tests.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
+        "header_language_tests.bzl",
         "hub_tests.bzl",
         "msvc_repos_tests.bzl",
         "msvc_toolchain_tests.bzl",

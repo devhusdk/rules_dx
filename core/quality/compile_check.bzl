@@ -294,6 +294,8 @@ _SPECS = {
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
 
+_LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
+
 def _forwarded(info):
     return [info, OutputGroupInfo(compile_check = depset(info.diagnostics + info.statuses))]
 
@@ -308,7 +310,7 @@ def _compile_check_impl(target, ctx):
         upstream = None
         if hasattr(attrs, "upstream"):
             upstream = single_target(attrs.upstream)
-        elif ctx.rule.kind in ["cc_binary", "cc_test"]:
+        elif ctx.rule.kind in _LINKED_FORTRAN_KINDS:
             for dep in getattr(attrs, "deps", []):
                 if dep.label.name == target.label.name + "_fortran" and CompileCheckInfo in dep:
                     upstream = dep
@@ -375,10 +377,16 @@ def _compile_check_impl(target, ctx):
         sources.append(source)
     return _forwarded(CompileCheckInfo(diagnostics = diagnostics, sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
 
+def _compile_check_edges(ctx):
+    """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""
+    if ctx.rule.qualified_kind.rule_name in _LINKED_FORTRAN_KINDS:
+        return ["upstream", "deps"]
+    return ["upstream"]
+
 compile_check_aspect = aspect(
     implementation = _compile_check_impl,
     doc = "Replays the Fortran, D, Haskell, OCaml, Swift and Zig compile actions of a target without producing outputs.",
-    attr_aspects = ["upstream", "deps"],
+    attr_aspects = _compile_check_edges,
     propagation_predicate = real_in_main_repo,
     attrs = {
         "_dx": attr.label(

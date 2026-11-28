@@ -8,7 +8,6 @@ load(
     "//core/quality/testdata:all_languages.bzl",
     "real_python_lint_aspect",
     "real_python_typecheck_aspect",
-    "real_typecheck_probe_aspect",
     _ASPECTS_BY_RESULT = "REAL_ASPECTS_BY_RESULT",
 )
 load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
@@ -165,7 +164,7 @@ _policy_generated_test = analysistest.make(
     _policy_generated_impl,
 )
 
-_generated_subject = config_subject_rule([real_typecheck_probe_aspect])
+_generated_subject = config_subject_rule([real_python_lint_aspect, real_python_typecheck_aspect])
 
 def _tier_base_inputs(env):
     paths = {}
@@ -201,8 +200,6 @@ _unknown_typecheck_lint_test = analysistest.make(
 )
 
 _unknown_typecheck_shard_test = failure_test_rule(_UNKNOWN_TYPECHECK_SETTINGS, [real_python_typecheck_aspect])
-
-_unknown_typecheck_probe_test = failure_test_rule(_UNKNOWN_TYPECHECK_SETTINGS, [real_typecheck_probe_aspect])
 
 def policy_config_tests(name):
     """Proves policy configs bind a target, aspect_hints override them, tier bases follow the profile, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
@@ -275,12 +272,6 @@ def policy_config_tests(name):
         expected_failure_substring = "pipeline: unknown tool 'nope': not in the ruleset adapter registry",
         target_under_test = fixture,
     )
-    _unknown_typecheck_probe_test(
-        name = name + "_unknown_typecheck_probe",
-        size = "small",
-        expected_failure_substring = "policy: family 'python' selects typecheck tool 'nope' with no wired executable",
-        target_under_test = fixture,
-    )
     native.test_suite(name = name, tests = [
         name + "_policy",
         name + "_hint",
@@ -291,7 +282,6 @@ def policy_config_tests(name):
         name + "_tier_base_generated_strict",
         name + "_unknown_typecheck_lint",
         name + "_unknown_typecheck_shard",
-        name + "_unknown_typecheck_probe",
     ])
 
 def consumer_policy_tests(name, cases, **kwargs):

@@ -31,7 +31,7 @@ fn core_labels(command: &str) -> Vec<String> {
     }
     dx_families::core_quality()
         .iter()
-        .flat_map(|files| files.labels(command, false))
+        .flat_map(|files| files.labels(command))
         .collect()
 }
 
@@ -43,7 +43,7 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
             let mut labels: Vec<&'static str> =
                 core_labels(command).into_iter().map(leak).collect();
             for language in dx_families::quality_languages() {
-                labels.extend(language.labels(command, false).into_iter().map(leak));
+                labels.extend(language.labels(command).into_iter().map(leak));
             }
             if command == "docs" {
                 for language in dx_families::docs_languages() {

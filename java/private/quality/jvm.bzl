@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
@@ -203,19 +203,3 @@ real_jvm_lint_aspect = real_make_aspect(_CFG, "real_jvm_lint")
 real_jvm_typecheck_aspect = real_make_aspect(_CFG, "real_jvm_typecheck")
 
 real_pkl_lint_aspect = real_make_aspect(_CFG, "real_pkl_lint")
-
-JvmShardProbeInfo = provider(
-    doc = "Shard names the jvm shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_jvm_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "jvm", JvmShardProbeInfo)
-
-real_jvm_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "jvm", JvmShardProbeInfo)
-
-real_jvm_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "jvm", JvmShardProbeInfo)

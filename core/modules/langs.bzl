@@ -103,15 +103,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".yaml",
         ".yml"
-      ],
-      "probes": {
-        "format": [
-          "real_ansible_format_probe_aspect"
-        ],
-        "lint": [
-          "real_ansible_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -185,18 +177,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".proto"
-      ],
-      "probes": {
-        "format": [
-          "real_protobuf_format_probe_aspect"
-        ],
-        "lint": [
-          "real_protobuf_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_protobuf_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "OpenAPI and AsyncAPI",
     "tools": [
@@ -388,15 +369,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".avsc"
-      ],
-      "probes": {
-        "lint": [
-          "real_generation_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_generation_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "Avro",
     "tools": [
@@ -456,15 +429,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".bicep",
         ".bicepparam"
-      ],
-      "probes": {
-        "format": [
-          "real_bicep_format_probe_aspect"
-        ],
-        "lint": [
-          "real_bicep_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "setup": {
       "hubs": [
@@ -624,18 +589,7 @@ LANGS = json.decode("""{
         ".ipp",
         ".m",
         ".mm"
-      ],
-      "probes": {
-        "format": [
-          "real_cc_format_probe_aspect"
-        ],
-        "lint": [
-          "real_cc_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_cc_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -699,12 +653,7 @@ LANGS = json.decode("""{
         ".yml",
         ".json",
         ".template"
-      ],
-      "probes": {
-        "lint": [
-          "real_cloudformation_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "CloudFormation",
     "tools": [
@@ -750,15 +699,7 @@ LANGS = json.decode("""{
       ],
       "file_names": [
         "CMakeLists.txt"
-      ],
-      "probes": {
-        "format": [
-          "real_cmake_format_probe_aspect"
-        ],
-        "lint": [
-          "real_cmake_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "CMake",
     "tools": [
@@ -965,18 +906,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".d"
-      ],
-      "probes": {
-        "format": [
-          "real_d_format_probe_aspect"
-        ],
-        "lint": [
-          "real_d_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_d_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -1076,18 +1006,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".dart"
-      ],
-      "probes": {
-        "format": [
-          "real_dart_format_probe_aspect"
-        ],
-        "lint": [
-          "real_dart_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_dart_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": true,
     "setup": {
@@ -1153,12 +1072,7 @@ LANGS = json.decode("""{
       "file_names": [
         "Containerfile",
         "Dockerfile"
-      ],
-      "probes": {
-        "lint": [
-          "real_dockerfile_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "Dockerfile",
     "tools": [
@@ -1212,18 +1126,7 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "dotnet/private/quality:dotnet.bzl",
-      "file_extensions": [],
-      "probes": {
-        "format": [
-          "real_dotnet_format_probe_aspect"
-        ],
-        "lint": [
-          "real_dotnet_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_dotnet_typecheck_probe_aspect"
-        ]
-      }
+      "file_extensions": []
     },
     "title": ".NET",
     "tools": []
@@ -1383,18 +1286,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".erl",
         ".hrl"
-      ],
-      "probes": {
-        "format": [
-          "real_beam_format_probe_aspect"
-        ],
-        "lint": [
-          "real_beam_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_beam_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "title": "Erlang",
@@ -1563,18 +1455,7 @@ LANGS = json.decode("""{
         ".f08",
         ".f90",
         ".f95"
-      ],
-      "probes": {
-        "format": [
-          "real_fortran_format_probe_aspect"
-        ],
-        "lint": [
-          "real_fortran_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_fortran_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -1728,18 +1609,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".go"
-      ],
-      "probes": {
-        "format": [
-          "real_go_format_probe_aspect"
-        ],
-        "lint": [
-          "real_go_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_go_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": true,
     "setup": {
@@ -1830,18 +1700,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".hs"
-      ],
-      "probes": {
-        "format": [
-          "real_haskell_format_probe_aspect"
-        ],
-        "lint": [
-          "real_haskell_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_haskell_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -1992,18 +1851,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".java"
-      ],
-      "probes": {
-        "format": [
-          "real_jvm_format_probe_aspect"
-        ],
-        "lint": [
-          "real_jvm_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_jvm_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2112,18 +1960,7 @@ LANGS = json.decode("""{
         ".js",
         ".jsx",
         ".mjs"
-      ],
-      "probes": {
-        "format": [
-          "real_js_format_probe_aspect"
-        ],
-        "lint": [
-          "real_js_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_js_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": true,
     "setup": {
@@ -2227,18 +2064,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".jl"
-      ],
-      "probes": {
-        "format": [
-          "real_julia_format_probe_aspect"
-        ],
-        "lint": [
-          "real_julia_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_julia_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2336,18 +2162,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".kt",
         ".kts"
-      ],
-      "probes": {
-        "format": [
-          "real_kotlin_format_probe_aspect"
-        ],
-        "lint": [
-          "real_kotlin_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_kotlin_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "title": "Kotlin",
@@ -2402,15 +2217,7 @@ LANGS = json.decode("""{
         ".json",
         ".yaml",
         ".yml"
-      ],
-      "probes": {
-        "format": [
-          "real_kubernetes_format_probe_aspect"
-        ],
-        "lint": [
-          "real_kubernetes_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "Kubernetes",
     "tools": [
@@ -2473,18 +2280,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".lua"
-      ],
-      "probes": {
-        "format": [
-          "real_lua_format_probe_aspect"
-        ],
-        "lint": [
-          "real_lua_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_lua_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2546,15 +2342,7 @@ LANGS = json.decode("""{
         "GNUmakefile",
         "Makefile",
         "makefile"
-      ],
-      "probes": {
-        "format": [
-          "real_make_format_probe_aspect"
-        ],
-        "lint": [
-          "real_make_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "Make",
     "tools": [
@@ -2733,18 +2521,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".ml",
         ".mli"
-      ],
-      "probes": {
-        "format": [
-          "real_ocaml_format_probe_aspect"
-        ],
-        "lint": [
-          "real_ocaml_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_ocaml_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2835,15 +2612,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".pl",
         ".pm"
-      ],
-      "probes": {
-        "format": [
-          "real_perl_format_probe_aspect"
-        ],
-        "lint": [
-          "real_perl_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2922,15 +2691,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".php"
-      ],
-      "probes": {
-        "lint": [
-          "real_php_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_php_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -3024,15 +2785,7 @@ LANGS = json.decode("""{
         ".ps1",
         ".psd1",
         ".psm1"
-      ],
-      "probes": {
-        "format": [
-          "real_powershell_format_probe_aspect"
-        ],
-        "lint": [
-          "real_powershell_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -3134,18 +2887,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".py",
         ".pyi"
-      ],
-      "probes": {
-        "format": [
-          "real_python_format_probe_aspect"
-        ],
-        "lint": [
-          "real_python_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_python_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -3254,18 +2996,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".rego"
-      ],
-      "probes": {
-        "format": [
-          "real_rego_format_probe_aspect"
-        ],
-        "lint": [
-          "real_rego_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_rego_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "Rego",
     "tools": [
@@ -3355,18 +3086,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".rb",
         ".rbs"
-      ],
-      "probes": {
-        "format": [
-          "real_ruby_format_probe_aspect"
-        ],
-        "lint": [
-          "real_ruby_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_ruby_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -3469,18 +3189,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".rs"
-      ],
-      "probes": {
-        "format": [
-          "real_rust_format_probe_aspect"
-        ],
-        "lint": [
-          "real_rust_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_rust_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": true,
     "setup": {
@@ -3582,18 +3291,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".sc",
         ".scala"
-      ],
-      "probes": {
-        "format": [
-          "real_scala_format_probe_aspect"
-        ],
-        "lint": [
-          "real_scala_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_scala_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "title": "Scala",
@@ -3634,15 +3332,7 @@ LANGS = json.decode("""{
       ],
       "file_extensions": [
         ".sql"
-      ],
-      "probes": {
-        "format": [
-          "real_sql_format_probe_aspect"
-        ],
-        "lint": [
-          "real_sql_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "title": "SQL",
     "tools": [
@@ -3779,18 +3469,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".swift"
-      ],
-      "probes": {
-        "format": [
-          "real_swift_format_probe_aspect"
-        ],
-        "lint": [
-          "real_swift_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_swift_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -3857,18 +3536,7 @@ LANGS = json.decode("""{
       "file_extensions": [
         ".tf",
         ".tfvars"
-      ],
-      "probes": {
-        "format": [
-          "real_terraform_format_probe_aspect"
-        ],
-        "lint": [
-          "real_terraform_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_terraform_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "setup": {
       "hubs": [
@@ -4145,18 +3813,7 @@ LANGS = json.decode("""{
       },
       "file_extensions": [
         ".zig"
-      ],
-      "probes": {
-        "format": [
-          "real_zig_format_probe_aspect"
-        ],
-        "lint": [
-          "real_zig_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_zig_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {

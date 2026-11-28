@@ -71,14 +71,6 @@
       "typecheck": [
         "real_php_typecheck_aspect"
       ]
-    },
-    "probes": {
-      "lint": [
-        "real_php_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_php_typecheck_probe_aspect"
-      ]
     }
   },
   "docs": {

@@ -39,20 +39,6 @@
       }
     },
     {
-      "bzl": "core/quality:families/core_probe.bzl",
-      "probes": {
-        "format": [
-          "real_core_format_probe_aspect"
-        ],
-        "lint": [
-          "real_core_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_core_typecheck_probe_aspect"
-        ]
-      }
-    },
-    {
       "bzl": "core/quality:families/cue.bzl",
       "family": "cue",
       "owner": "core",

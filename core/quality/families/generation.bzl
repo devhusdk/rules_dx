@@ -2,7 +2,7 @@
 
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_resolve_list")
 load("//flatbuffers:defs.bzl", "FlatBuffersInfo")
 load("//thrift:defs.bzl", "ThriftInfo")
 
@@ -146,17 +146,3 @@ real_flatbuffers_typecheck_aspect = real_make_aspect(_CFG, "real_flatbuffers_typ
 real_thrift_lint_aspect = real_make_aspect(_CFG, "real_thrift_lint")
 
 real_thrift_typecheck_aspect = real_make_aspect(_CFG, "real_thrift_typecheck")
-
-GenerationShardProbeInfo = provider(
-    doc = "Shard names the generation shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_generation_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "generation", GenerationShardProbeInfo)
-
-real_generation_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "generation", GenerationShardProbeInfo)

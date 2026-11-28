@@ -1,6 +1,6 @@
 """Dockerfile real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect")
 
 TOOLS = {
     "hadolint": {
@@ -44,15 +44,3 @@ _CFG = real_config(
 )
 
 real_dockerfile_lint_aspect = real_make_aspect(_CFG, "real_dockerfile_lint")
-
-DockerfileShardProbeInfo = provider(
-    doc = "Shard names the dockerfile shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_dockerfile_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "dockerfile", DockerfileShardProbeInfo)

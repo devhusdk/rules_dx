@@ -1,6 +1,6 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
@@ -65,19 +65,3 @@ real_kotlin_format_aspect = real_make_aspect(_CFG, "real_kotlin_format")
 real_kotlin_lint_aspect = real_make_aspect(_CFG, "real_kotlin_lint")
 
 real_kotlin_typecheck_aspect = real_make_aspect(_CFG, "real_kotlin_typecheck")
-
-KotlinShardProbeInfo = provider(
-    doc = "Shard names the kotlin shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-QUALITY_CFG = _CFG
-
-real_kotlin_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "kotlin", KotlinShardProbeInfo)
-
-real_kotlin_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "kotlin", KotlinShardProbeInfo)
-
-real_kotlin_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "kotlin", KotlinShardProbeInfo)

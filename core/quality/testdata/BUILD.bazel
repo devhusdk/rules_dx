@@ -17,8 +17,8 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
-load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_shard_files", "real_docs_subject", "real_family_probe_subject", "real_shard_probe_subject")
-load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests", "real_family_probe_tests", "real_shard_probe_tests")
+load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_shard_files", "real_docs_subject")
+load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_typecheck_subject")
@@ -1069,157 +1069,6 @@ real_aspect_fixture_tests(
     ],
 )
 
-real_shard_probe_subject(
-    name = "fixture_real_cc_probe_subject",
-    format_probe = ":fixture_real_cc",
-    lint_probe = ":fixture_real_cc",
-    target = ":fixture_real_cc",
-    typecheck_probe = ":fixture_real_cc",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_graphql_probe_subject",
-    format_probe = ":fixture_real_graphql",
-    lint_probe = ":fixture_real_graphql",
-    target = ":fixture_real_graphql",
-    typecheck_probe = ":fixture_real_graphql",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_java_hinted_probe_subject",
-    format_probe = ":fixture_real_java_hinted",
-    lint_probe = ":fixture_real_java_hinted",
-    target = ":fixture_real_java_hinted",
-    typecheck_probe = ":fixture_real_java_hinted",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_mixed_probe_subject",
-    format_probe = ":fixture_real_mixed",
-    lint_probe = ":fixture_real_mixed",
-    target = ":fixture_real_mixed",
-    typecheck_probe = ":fixture_real_mixed",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_no_format_probe_subject",
-    format_probe = ":fixture_real_no_format",
-    lint_probe = ":fixture_real_no_format",
-    target = ":fixture_real_no_format",
-    typecheck_probe = ":fixture_real_no_format",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_python_probe_subject",
-    format_probe = ":fixture_real_python",
-    lint_probe = ":fixture_real_python",
-    target = ":fixture_real_python",
-    typecheck_probe = ":fixture_real_python",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_rust_probe_subject",
-    format_probe = ":fixture_real_rust",
-    lint_probe = ":fixture_real_rust",
-    target = ":fixture_real_rust",
-    typecheck_probe = ":fixture_real_rust",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_scala_probe_subject",
-    format_probe = ":fixture_real_scala",
-    lint_probe = ":fixture_real_scala",
-    target = ":fixture_real_scala",
-    typecheck_probe = ":fixture_real_scala",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_shell_probe_subject",
-    format_probe = ":fixture_real_shell",
-    lint_probe = ":fixture_real_shell",
-    target = ":fixture_real_shell",
-    typecheck_probe = ":fixture_real_shell",
-)
-
-real_shard_probe_subject(
-    name = "fixture_upstream_cc_probe_subject",
-    format_probe = ":fixture_upstream_cc",
-    lint_probe = ":fixture_upstream_cc",
-    target = ":fixture_upstream_cc",
-    typecheck_probe = ":fixture_upstream_cc",
-)
-
-real_shard_probe_subject(
-    name = "fixture_upstream_rust_probe_subject",
-    format_probe = ":fixture_upstream_rust",
-    lint_probe = ":fixture_upstream_rust",
-    target = ":fixture_upstream_rust",
-    typecheck_probe = ":fixture_upstream_rust",
-)
-
-real_shard_probe_subject(
-    name = "fixture_wrapped_cc_no_format_upstream_probe_subject",
-    format_probe = ":fixture_wrapped_cc_no_format_upstream",
-    lint_probe = ":fixture_wrapped_cc_no_format_upstream",
-    target = ":fixture_wrapped_cc_no_format_upstream",
-    typecheck_probe = ":fixture_wrapped_cc_no_format_upstream",
-)
-
-real_shard_probe_subject(
-    name = "plain_probe_subject",
-    format_probe = ":plain",
-    lint_probe = ":plain",
-    target = ":plain",
-    typecheck_probe = ":plain",
-)
-
-real_source_target(
-    name = "fixture_real_family_probe",
-    c_srcs = ["real_clean.c"],
-    graphql_srcs = ["real_clean.graphql"],
-    python_srcs = ["real_clean.py"],
-    rust_srcs = ["clean.rs"],
-    starlark_srcs = ["real_clean.bzl"],
-)
-
-real_family_probe_subject(
-    name = "fixture_real_family_probe_subject",
-    target = ":fixture_real_family_probe",
-)
-
-real_family_probe_subject(
-    name = "rust_test_crate_family_probe_subject",
-    testonly = True,
-    target = ":fake_format_test",
-)
-
-real_family_probe_tests(
-    name = "real_family_probe",
-    subjects = [
-        ":fixture_real_family_probe_subject",
-        ":rust_test_crate_family_probe_subject",
-    ],
-)
-
-real_shard_probe_tests(
-    name = "real_shard_probe",
-    subjects = [
-        ":fixture_real_cc_probe_subject",
-        ":fixture_real_graphql_probe_subject",
-        ":fixture_real_java_hinted_probe_subject",
-        ":fixture_real_mixed_probe_subject",
-        ":fixture_real_no_format_probe_subject",
-        ":fixture_real_python_probe_subject",
-        ":fixture_real_rust_probe_subject",
-        ":fixture_real_scala_probe_subject",
-        ":fixture_real_shell_probe_subject",
-        ":fixture_upstream_cc_probe_subject",
-        ":fixture_upstream_rust_probe_subject",
-        ":fixture_wrapped_cc_no_format_upstream_probe_subject",
-        ":plain_probe_subject",
-    ],
-)
-
 genrule(
     name = "alternate_ruff",
     srcs = ["@dx_tools//:ruff"],
@@ -1873,9 +1722,7 @@ test_suite(
         ":pulldown_cmark_no_pipelining_test",
         ":real_aspect_presence",
         ":real_docs_shards",
-        ":real_family_probe",
         ":real_result_check_spaces_test",
-        ":real_shard_probe",
         ":real_typecheck_presence",
         ":scalafmt_errors_test",
         ":scalafmt_errors_test_upstream",

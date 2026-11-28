@@ -364,7 +364,7 @@ def real_upstream_direct_sources(recognizers, target, ctx):
 _SHARD_CAPABILITIES = ["format", "lint", "typecheck"]
 
 RealClassInfo = provider(
-    doc = "One target's quality classification, made once and read by every shard and probe aspect.",
+    doc = "One target's quality classification, made once and read by every shard aspect.",
     fields = {
         "direct_files": "class id to the main-repository files it owns",
         "path_to_file": "workspace path to its File",
@@ -414,7 +414,7 @@ def _real_classify_impl(target, ctx):
 
 real_classify_aspect = aspect(
     implementation = _real_classify_impl,
-    doc = "Classifies a main-repository target's quality sources once for every shard and probe aspect.",
+    doc = "Classifies a main-repository target's quality sources once for every shard aspect.",
     attrs = {"_policy": _REAL_BASE_ATTRS["_policy"]},
     provides = [RealClassInfo],
 )
@@ -431,7 +431,7 @@ def _shared_stages(target, capability):
     return (resolved, found.direct_files, found.path_to_file)
 
 def real_resolved_stages(cfg, target, ctx, capability, what):
-    """Resolves one target's pipeline stages for both the real shards and the probe."""
+    """Resolves one target's pipeline stages for the real shards."""
     policy = ctx.attr._policy[QualityPolicyInfo]
     policy_error = real_policy_error(cfg, policy, capability, what)
     if policy_error != "":
@@ -767,14 +767,6 @@ def real_make_aspect(cfg, shard_name):
         required_aspect_providers = shard.get("required_aspect_providers", []),
     )
 
-RealShardProbeInfo = provider(
-    doc = "Shard names the shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
 def real_shard_result_stems(cfg):
     """Maps each shard's dx_results stem ("real-" + capability + suffix) to its shard name."""
     return {
@@ -790,80 +782,3 @@ def real_wired_capabilities(cfg):
             if shard["capability"] not in wired.setdefault(tool, []):
                 wired[tool].append(shard["capability"])
     return {tool: sorted(caps) for tool, caps in wired.items()}
-
-def _probe_shards(cfg, resolved, capability):
-    """Names every shard of the capability whose tool filter keeps a stage."""
-    shards = []
-    for shard_name in sorted(cfg.shards.keys()):
-        shard = cfg.shards[shard_name]
-        if shard["capability"] != capability:
-            continue
-        if len(filter_pipeline_by_tools(resolved, shard["tools"])) > 0:
-            shards.append(shard_name)
-    return shards
-
-def real_make_merged_probe_aspect(cfgs, capability, info = RealShardProbeInfo):
-    """Builds one shard probe aspect for one capability over several family configs."""
-
-    def _impl(target, ctx):
-        what = "real_aspect (" + str(target.label) + ")"
-        shards = {}
-        for cfg in cfgs:
-            (resolved, _direct_files, _path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
-            if len(resolved) > 0:
-                for name in _probe_shards(cfg, resolved, capability):
-                    shards[name] = True
-        if capability == "format":
-            crate = getattr(ctx.rule.attr, "crate", None)
-            if type(crate) == "Target" and crate.label.repo_name == "" and info in crate:
-                for name in crate[info].shards:
-                    shards[name] = True
-        names = sorted(shards.keys())
-        if len(names) == 0:
-            return []
-        out = ctx.actions.declare_file(target.label.name + ".dx-shards-" + capability + "-merged.json")
-        ctx.actions.write(out, json.encode({"shards": names}))
-        return [
-            OutputGroupInfo(dx_shards = depset([out])),
-            info(capability = capability, shards = names),
-        ]
-
-    return aspect(
-        implementation = _impl,
-        attr_aspects = ["aspect_hints", "crate"] if capability == "format" else ["aspect_hints"],
-        propagation_predicate = real_in_main_repo,
-        attrs = {"_policy": _REAL_BASE_ATTRS["_policy"]},
-        requires = [real_classify_aspect],
-        doc = "Writes the " + capability + " shard names each target needs, for every family it covers, to the dx_shards output group.",
-    )
-
-def real_make_probe_aspect(cfg, capability, family = "", info = RealShardProbeInfo):
-    """Builds the tool-free shard probe aspect for one capability."""
-
-    def _impl(target, ctx):
-        what = "real_aspect (" + str(target.label) + ")"
-        (resolved, _direct_files, _path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
-        crate_shards = []
-        if capability == "format":
-            crate = getattr(ctx.rule.attr, "crate", None)
-            if type(crate) == "Target" and crate.label.repo_name == "" and info in crate:
-                crate_shards = list(crate[info].shards)
-        shards = _probe_shards(cfg, resolved, capability) if len(resolved) > 0 else []
-        shards = sorted({name: True for name in shards + crate_shards}.keys())
-        if len(shards) == 0:
-            return []
-        out = ctx.actions.declare_file(target.label.name + ".dx-shards-" + capability + ("-" + family if family else "") + ".json")
-        ctx.actions.write(out, json.encode({"shards": shards}))
-        return [
-            OutputGroupInfo(dx_shards = depset([out])),
-            info(capability = capability, shards = shards),
-        ]
-
-    return aspect(
-        implementation = _impl,
-        attr_aspects = ["aspect_hints", "crate"] if capability == "format" else ["aspect_hints"],
-        propagation_predicate = real_in_main_repo,
-        attrs = {"_policy": _REAL_BASE_ATTRS["_policy"]},
-        requires = [real_classify_aspect],
-        doc = "Writes the " + capability + " shard names each target needs to the dx_shards output group.",
-    )

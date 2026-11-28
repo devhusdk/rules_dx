@@ -1,4 +1,4 @@
-"""The rules_rust 0.75.0 crate_universe `crate` extension with patches/rules_rust/crate_universe_lazy_host_tools.patch, patches/rules_rust/crate_universe_module_labels.patch and bazelbuild/rules_rust#4386 applied; Http, Git and Path crate BUILD files pass NO_COVERAGE_FEATURES to cargo_build_script."""
+"""The rules_rust 0.75.0 crate_universe `crate` extension with patches/rules_rust/crate_universe_lazy_host_tools.patch, patches/rules_rust/crate_universe_module_labels.patch and bazelbuild/rules_rust#4386 applied; Http, Git and Path crate BUILD files pass NO_COVERAGE_FEATURES to cargo_build_script, and hubs of non-root modules get no cargo_toml_env_vars targets, as the root-only //cargo/settings:cargo_toml_env_vars patch would leave them empty."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
@@ -145,6 +145,9 @@ def _collect_render_config(module, repository):
 
     if not config["regen_command"]:
         config["regen_command"] = "bazel mod show_repo '{}'".format(module.name)
+
+    if not module.is_root:
+        config["generate_cargo_toml_env_vars"] = False
 
     return config
 

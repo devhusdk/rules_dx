@@ -47,21 +47,29 @@ jobs:
             echo "common --config=rbe"
             echo "common $BB_ARGS"
           } >> user.bazelrc
-      - name: Open rule-set floor-raise PRs
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: |
-          set -euo pipefail
-          gh auth setup-git
-          tools/dx update --pr --allow-major --automerge=none bazel:rules_php bazel:rules_lua bazel:rules_qt
       - name: Open update PRs
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
           set -euo pipefail
           gh auth setup-git
-          tools/dx update --pr
+          tools/dx update --pr --automerge=minor | tee "$RUNNER_TEMP/update.txt"
+      - name: Open one PR per major update
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          [ -f "$RUNNER_TEMP/update.txt" ] || exit 0
+          status=0
+          sed -n 's/^skipped \([^ ]*\) .*: major$/\1/p' "$RUNNER_TEMP/update.txt" | sort -u > "$RUNNER_TEMP/major.txt"
+          while read -r package; do
+            tools/dx update --pr --allow-major --automerge=none "$package" || status=1
+          done < "$RUNNER_TEMP/major.txt"
+          exit "$status"
       - name: Refresh per-platform lock entries
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
@@ -76,7 +84,11 @@ jobs:
                   git show "$ref:MODULE.bazel.lock" | jq -c --argjson keys "$keys" '.moduleExtensions | [$keys[] as $k | .[$k]]'
                 done | uniq | wc -l
               )"
-              if [ "$changed" -gt 1 ]; then
-                gh workflow run lock-refresh.yml --ref "$branch" -f pr="$number"
+              nested=false
+              if ! git diff --quiet origin/main "origin/$branch" -- MODULE.bazel; then
+                nested=true
+              fi
+              if [ "$changed" -gt 1 ] || [ "$nested" = true ]; then
+                gh workflow run lock-refresh.yml --ref "$branch" -f pr="$number" -f nested="$nested"
               fi
             done

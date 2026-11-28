@@ -493,7 +493,7 @@ jobs:
             fi
           done
   dispatch:
-    name: dispatch (ci daily, dx-update on Mondays)
+    name: dispatch (ci and dx-update daily)
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -508,9 +508,7 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run ci.yml --ref "$REF"
-          if [ "$(date -u +%u)" = 1 ]; then
-            gh workflow run dx-update.yml --ref "$REF"
-          fi
+          gh workflow run dx-update.yml --ref "$REF"
   report:
     name: report
     if: ${{ always() && github.ref == 'refs/heads/main' && !contains(needs.*.result, 'cancelled') }}

@@ -374,11 +374,13 @@ jobs:
           bazel_bin="$(command -v bazel)"
           case "$HOST" in windows-*) bazel_bin="$(cygpath -w "$bazel_bin")" ;; esac
           bazel run //tools/testing:determinism_check -- --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "${targets[@]}"
+          ext=""
+          case "$HOST" in windows-*) ext=".exe" ;; esac
+          cp "$out/dx-hpc-lcov-$HOST" "$RUNNER_TEMP/hpc-lcov-check$ext"
+          "$RUNNER_TEMP/hpc-lcov-check$ext" +RTS --info -RTS
           if test "$HOST" != linux-arm64; then
-            check="$RUNNER_TEMP/weeder-check"
-            case "$HOST" in windows-*) check="$check.exe" ;; esac
-            cp "$out/dx-weeder-$HOST" "$check"
-            "$check" --version
+            cp "$out/dx-weeder-$HOST" "$RUNNER_TEMP/weeder-check$ext"
+            "$RUNNER_TEMP/weeder-check$ext" --version
           fi
           if test "$HOST" = "linux-x86_64"; then
             weeder="$(jq -c '.packages[] | select(.name == "weeder") | {version, archive: .archives[0]}' haskell/private/tools/weeder/cabal.lock.json)"

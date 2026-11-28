@@ -5,7 +5,7 @@ load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
 load(":repo.bzl", "ARCHIVE_TYPES", "hub_repo", "pinned_archive")
 load(":root_only.bzl", "warn_dropped_tags")
-load(":toolchain.bzl", "cell_archive_rule", "cell_repo", "host_archive_rule", "pins_hub")
+load(":toolchain.bzl", "cell_archive_rule", "cell_repo", "exec_alias_hub", "host_archive_rule")
 
 _FILE_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -36,6 +36,7 @@ def _dx_pins_impl(mctx):
     archives = {}
     data = {}
     sources = {}
+    toolchains = {}
     for mod in mctx.modules:
         for tag in mod.tags.data:
             sources[tag.name] = json.decode(mctx.read(tag.pins))
@@ -57,7 +58,9 @@ def _dx_pins_impl(mctx):
                 continue
             for cell, pin in pins["cells"].items():
                 cell_archive_rule(name = cell_repo(tag.name, cell), build = build, pin = json.encode(pin), tool = tag.name)
-            hub_repo(name = tag.name, files = {"BUILD.bazel": pins_hub(tag.name, pins["cells"].keys(), str(tag.toolchain_type), tag.compatible_with, tag.exec_aliases)})
+            toolchains[tag.name] = {"compatible_with": tag.compatible_with, "toolchain_type": str(tag.toolchain_type)}
+            if tag.exec_aliases:
+                hub_repo(name = tag.name, files = {"BUILD.bazel": exec_alias_hub(tag.name, pins["cells"].keys(), tag.exec_aliases)})
         for tag in mod.tags.archive:
             pin = json.decode(mctx.read(tag.pins))["archives"][tag.key or tag.name]
             archives[tag.name] = pin
@@ -92,12 +95,12 @@ def _dx_pins_impl(mctx):
                 type = archive_type,
                 urls = pin["urls"],
             )
-    hub_repo(name = "dx_pins_data", files = {"BUILD.bazel": "exports_files([\"pins.bzl\"])\n", "pins.bzl": "PINS = " + repr(data) + "\n\nDATA = " + repr(sources) + "\n\nARCHIVES = " + repr(archives) + "\n"})
+    hub_repo(name = "dx_pins_data", files = {"BUILD.bazel": "exports_files([\"pins.bzl\"])\n", "pins.bzl": "PINS = " + repr(data) + "\n\nDATA = " + repr(sources) + "\n\nARCHIVES = " + repr(archives) + "\n\nTOOLCHAINS = " + repr(toolchains) + "\n"})
     return mctx.extension_metadata(reproducible = True)
 
 dx_pins = module_extension(
     implementation = _dx_pins_impl,
-    doc = "Creates the repositories of every pins.json: one per cell and a toolchain hub, one host-selected repository, or one patched source archive.",
+    doc = "Creates the repositories of every pins.json: one per cell and an exec alias hub, one host-selected repository, or one patched source archive.",
     tag_classes = {
         "archive": tag_class(
             doc = "One source archive from an archives entry of a pins.json, pruned and patched. The entry is exported as ARCHIVES[name] from @dx_pins_data.",
@@ -122,15 +125,15 @@ dx_pins = module_extension(
             },
         ),
         "pin": tag_class(
-            doc = "One pins.json. With a toolchain_type it makes a repository per cell and a hub of toolchain() targets; without, one repository of the host cell.",
+            doc = "One pins.json. With a toolchain_type it makes a repository per cell, whose toolchain() targets @dx_toolchains//<name> holds; without, one repository of the host cell.",
             attrs = {
                 "aliases": attr.string_dict(doc = "Host cell to the pinned cell that serves it."),
                 "build": attr.label(allow_single_file = True, doc = "BUILD file template; {binary} is replaced by the cell's binary path. Unset records the pins in dx_pins_data only."),
                 "compatible_with": attr.string(default = "exec", values = ["both", "exec", "target"], doc = "Which toolchain() constraint attributes the cell platform fills."),
-                "exec_aliases": attr.string_list(doc = "Targets of each cell repository the hub exposes as aliases selecting the exec platform's cell."),
-                "name": attr.string(mandatory = True, doc = "Hub, or sole, repository name."),
+                "exec_aliases": attr.string_list(doc = "Targets of each cell repository that the <name> repository exposes as aliases selecting the exec platform's cell."),
+                "name": attr.string(mandatory = True, doc = "Repository name, or the prefix of the cell repositories."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version and cells."),
-                "toolchain_type": attr.label(doc = "Toolchain type the hub registers; unset for a host-selected repository."),
+                "toolchain_type": attr.label(doc = "Toolchain type of the cells' toolchain() targets; unset for a host-selected repository."),
             },
         ),
     },

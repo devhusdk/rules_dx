@@ -712,9 +712,9 @@ use_repo(
 
 register_toolchains("@dx_toolchains//protoc:all")
 
-register_toolchains("@dx_powershell_toolchains//:all")
+register_toolchains("@dx_toolchains//dx_powershell_toolchains:all")
 
-register_toolchains("@dx_coreutils//:all")
+register_toolchains("@dx_toolchains//dx_coreutils:all")
 
 # needed: @rules_ruby (dx_pins extension) loads @bazel_features
 bazel_dep(name = "bazel_features", version = "1.56.0")
@@ -1690,7 +1690,6 @@ use_repo(
     "cosign_windows_x86_64",
     "cpp_app_fmt",
     "cuda_redistrib_json",
-    "dx_coreutils",
     "dx_coreutils__linux_arm64",
     "dx_coreutils__linux_x86_64",
     "dx_coreutils__macos_arm64",
@@ -1706,6 +1705,9 @@ use_repo(
     "dx_elvis",
     "dx_erlfmt",
     "dx_fortran_toolchains",
+    "dx_fortran_toolchains__linux_arm64",
+    "dx_fortran_toolchains__linux_x86_64",
+    "dx_fortran_toolchains__macos_arm64",
     "dx_jazzer",
     "dx_jazzer_api",
     "dx_jmh_asm",
@@ -1727,7 +1729,6 @@ use_repo(
     "dx_paket",
     "dx_penlight",
     "dx_pins_data",
-    "dx_powershell_toolchains",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",
@@ -2240,7 +2241,7 @@ fpm.lock(
 )
 use_repo(fpm, "fpm_fortran.tests.fixtures.fpm_deps")
 
-register_toolchains("@dx_fortran_toolchains//:all")
+register_toolchains("@dx_toolchains//dx_fortran_toolchains:all")
 
 zig_sdk = use_extension("//zig/private:rules_zig.bzl", "zig_sdk")
 zig_sdk.index(file = "@rules_zig//zig/private:versions.json")

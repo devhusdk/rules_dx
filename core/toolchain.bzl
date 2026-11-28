@@ -166,13 +166,40 @@ def cell_repo(name, cell):
     """Returns the name of the repository holding one cell of a pin."""
     return name + "__" + cell
 
-def pins_hub(name, cells, toolchain_type, compatible_with = "exec", exec_aliases = [], os_constraints = {}, exec_toolchain_type = None, variants = {}, companion_types = {}, alias_defaults = {}, repository = None, target = "toolchain", target_settings = None, cell_constraints = {}):
-    """Returns the hub BUILD file of a pin: one toolchain() per cell and an alias per exec_aliases target selecting the exec cell."""
-    constraints = {
+def _exec_constraints(cells, os_constraints, cell_constraints):
+    return {
         cell: [_OS_CONSTRAINTS[cell.partition("_")[0]], _CPU_CONSTRAINTS[cell.partition("_")[2]]] + os_constraints.get(cell.partition("_")[0], [])
         for cell in cells
         if cell not in cell_constraints
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}
+
+def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_defaults = {}, repository = None, cell_constraints = {}):
+    """Returns an alias per exec_aliases target selecting the exec platform's cell, with the config_setting of each cell."""
+    constraints = _exec_constraints(cells, os_constraints, cell_constraints)
+    parts = [
+        'config_setting(\n    name = "{}_exec",\n    constraint_values = {},\n)\n'.format(cell, repr(constraints[cell]))
+        for cell in sorted(cells)
+    ]
+    aliases = exec_aliases if type(exec_aliases) == "dict" else {target: "//:" + target for target in exec_aliases}
+
+    # An alias without a default is incompatible off the cells, so Bazel skips its dependents there.
+    incompatible = repr({":{}_exec".format(cell): [] for cell in sorted(cells)} | {"//conditions:default": ["@platforms//:incompatible"]})
+    parts.extend([
+        'alias(\n    name = "{}",\n    actual = select({}),\n{}    visibility = ["//visibility:public"],\n)\n'.format(
+            alias,
+            repr(
+                {":{}_exec".format(cell): "@{}{}".format(repository or cell_repo(name, cell), aliases[alias]) for cell in sorted(cells)} |
+                ({"//conditions:default": alias_defaults[alias]} if alias in alias_defaults else {}),
+            ),
+            "" if alias in alias_defaults else "    target_compatible_with = select({}),\n".format(incompatible),
+        )
+        for alias in aliases
+    ])
+    return "\n".join(parts)
+
+def pins_hub(name, cells, toolchain_type, compatible_with = "exec", exec_aliases = [], os_constraints = {}, exec_toolchain_type = None, variants = {}, companion_types = {}, alias_defaults = {}, repository = None, target = "toolchain", target_settings = None, cell_constraints = {}):
+    """Returns the hub BUILD file of a pin: one toolchain() per cell and the exec_alias_hub of exec_aliases."""
+    constraints = _exec_constraints(cells, os_constraints, cell_constraints)
     target_constraints = constraints | {cell: cell_constraints[cell].target_compatible_with for cell in cells if cell in cell_constraints}
     sides = ["exec", "target"] if compatible_with == "both" else [compatible_with]
     parts = []
@@ -217,23 +244,5 @@ def pins_hub(name, cells, toolchain_type, compatible_with = "exec", exec_aliases
             for cell in sorted(cells)
         ])
     if exec_aliases:
-        parts.extend([
-            'config_setting(\n    name = "{}_exec",\n    constraint_values = {},\n)\n'.format(cell, repr(constraints[cell]))
-            for cell in sorted(cells)
-        ])
-        aliases = exec_aliases if type(exec_aliases) == "dict" else {target: "//:" + target for target in exec_aliases}
-
-        # An alias without a default is incompatible off the cells, so Bazel skips its dependents there.
-        incompatible = repr({":{}_exec".format(cell): [] for cell in sorted(cells)} | {"//conditions:default": ["@platforms//:incompatible"]})
-        parts.extend([
-            'alias(\n    name = "{}",\n    actual = select({}),\n{}    visibility = ["//visibility:public"],\n)\n'.format(
-                alias,
-                repr(
-                    {":{}_exec".format(cell): "@{}{}".format(repository or cell_repo(name, cell), aliases[alias]) for cell in sorted(cells)} |
-                    ({"//conditions:default": alias_defaults[alias]} if alias in alias_defaults else {}),
-                ),
-                "" if alias in alias_defaults else "    target_compatible_with = select({}),\n".format(incompatible),
-            )
-            for alias in aliases
-        ])
+        parts.append(exec_alias_hub(name, cells, exec_aliases, os_constraints, alias_defaults, repository, cell_constraints))
     return "\n".join(parts)

@@ -53,7 +53,7 @@ fn write(path: &Path, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap_or_else(|error| panic!("write {path:?}: {error}"));
 }
 
-/// Commits the source tree in a scratch git dir. Returns the scratch git dir and the commit.
+/// Commits the source tree in a scratch git dir that reuses a checkout's objects and index. Returns the scratch git dir and the commit.
 fn snapshot_commit(root: &Path, scratch: &Path) -> (PathBuf, String) {
     let git = |dir: &Path, args: &[&str]| dx_test_scratch::git(dir, scratch, args).unwrap();
     let git_dir = scratch.join("snapshot.git");
@@ -63,6 +63,29 @@ fn snapshot_commit(root: &Path, scratch: &Path) -> (PathBuf, String) {
     let tree_root = root.to_string_lossy().into_owned();
     git(&git_dir, &["config", "core.bare", "false"]);
     git(&git_dir, &["config", "core.worktree", tree_root.as_str()]);
+    if root.join(".git").exists() {
+        let paths = git(
+            root,
+            &["rev-parse", "--path-format=absolute", "--git-path", "objects", "--git-path", "index"],
+        );
+        let Some((objects, index)) = paths.split_once('\n') else {
+            panic!("git rev-parse --git-path in {root:?} printed {paths:?}");
+        };
+        let index = index.trim();
+        write(&git_dir.join("objects/info/alternates"), format!("{objects}\n").as_bytes());
+        std::fs::copy(index, git_dir.join("index"))
+            .unwrap_or_else(|error| panic!("copy {index}: {error}"));
+        let ignored = git(&git_dir, &["ls-files", "--cached", "--ignored", "--exclude-standard", "-z"]);
+        if !ignored.is_empty() {
+            let list = scratch.join("ignored");
+            write(&list, ignored.as_bytes());
+            let from = format!("--pathspec-from-file={}", list.to_string_lossy());
+            git(
+                &git_dir,
+                &["--literal-pathspecs", "rm", "--cached", "--quiet", from.as_str(), "--pathspec-file-nul"],
+            );
+        }
+    }
     git(&git_dir, &["add", "-A"]);
     let tree = git(&git_dir, &["write-tree"]);
     let sha = git(&git_dir, &["commit-tree", tree.as_str(), "-m", "candidate"]);

@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream; rules_dx issue #13448)
+Upstream: JuliaLang/julia#65344
 --- a/src/builtins.c
 +++ b/src/builtins.c
 @@ -320,6 +320,35 @@

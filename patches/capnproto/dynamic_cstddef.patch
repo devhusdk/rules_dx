@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: capnproto/capnproto#2964, capnproto/capnproto#2966
 --- a/src/capnp/dynamic.h
 +++ b/src/capnp/dynamic.h
 @@ -32,6 +32,7 @@

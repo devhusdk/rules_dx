@@ -185,8 +185,7 @@ pub fn windows_support_override() -> String {
 }
 
 /// The patches of `//patches/rules_flutter` that `rules_flutter_override` names, without `.patch`.
-pub const RULES_FLUTTER_PATCHES: [&str; 5] = [
-    "lock_extension",
+pub const RULES_FLUTTER_PATCHES: [&str; 4] = [
     "windows_golden_comparator",
     "flutter_extension_loads",
     "host_independent_extension",
@@ -785,12 +784,11 @@ mod tests {
     }
 
     #[test]
-    fn rules_flutter_pin_matches_the_root_module() {
-        let root: String = root_pin("rules_flutter")
-            .lines()
-            .filter(|line| !line.contains(":dx_bzl_srcs.patch\""))
-            .map(|line| format!("{line}\n"))
-            .collect();
+    fn rules_flutter_pin_matches_the_root_module_without_its_root_only_patches() {
+        let root = without_patches(
+            &root_pin("rules_flutter"),
+            &["lock_extension.patch", "read_repos_not_reproducible.patch"],
+        );
         assert_eq!(root, rules_flutter_override());
     }
 

@@ -750,10 +750,19 @@ pub enum BzlImpact {
         names: BTreeSet<String>,
         packages: BTreeSet<String>,
     },
+    /// An aspect that dx runs reads the change. A command-line aspect cannot change what a rule
+    /// builds, so only commands that run aspects widen; builds and tests stay with the packages
+    /// that load the file and the users of the extension repos.
+    Aspect {
+        reason: String,
+        names: BTreeSet<String>,
+        packages: BTreeSet<String>,
+    },
 }
 
 struct ExtensionClosure {
     name: Option<String>,
+    aspect: bool,
     imports: BTreeSet<String>,
     inputs: BTreeSet<String>,
 }
@@ -773,6 +782,7 @@ struct ImpactGraph<'a> {
     bazelrc_repos: BTreeSet<String>,
     bazelrc_flag_labels: Vec<(String, String)>,
     aspect_repos: BTreeSet<String>,
+    bazelrc_aspect_repos: BTreeSet<String>,
     module_repos: Option<BTreeSet<String>>,
     input_repos: BTreeSet<String>,
     extensions: Vec<ExtensionClosure>,
@@ -805,7 +815,8 @@ fn impact_graph<'a>(
     let mut global_repos = roots.referenced.clone();
     global_repos.extend(bazelrc.repos.iter().cloned());
     global_repos.extend(
-        aspects
+        bazelrc
+            .aspects
             .iter()
             .chain(roots.toolchains.iter().map(|(pattern, _)| pattern))
             .chain(&bazelrc.toolchains)
@@ -845,21 +856,23 @@ fn impact_graph<'a>(
         .map(|(rel, _)| rel)
         .collect();
     let bazelrc_aspect_inputs = graph.closure(&bazelrc_aspect_roots);
-    let mut aspect_repos = BTreeSet::new();
-    for rel in &aspect_inputs {
-        let Some(text) = read(workspace, rel)? else {
-            continue;
-        };
-        aspect_repos.extend(
-            string_literals(&text)
-                .into_iter()
-                .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
-                .filter_map(repo_of)
-                .filter(|repo| !main_repo(repo, &graph.names))
-                .map(str::to_owned),
-        );
-    }
-    global_repos.extend(aspect_repos.iter().cloned());
+    let aspect_repos = named_repos(&graph, &aspect_inputs)?;
+    let bazelrc_aspect_repos = named_repos(&graph, &bazelrc_aspect_inputs)?;
+    global_repos.extend(bazelrc_aspect_repos.iter().cloned());
+    let mut aspect_used_repos = aspect_repos.clone();
+    aspect_used_repos.extend(
+        aspects
+            .iter()
+            .filter_map(|label| repo_of(label))
+            .map(str::to_owned),
+    );
+    aspect_used_repos.extend(
+        aspect_inputs
+            .iter()
+            .filter_map(|rel| graph.external.get(rel))
+            .flatten()
+            .cloned(),
+    );
     let toolchain_inputs = graph.closure(&toolchain_roots);
     let closures: Vec<BTreeSet<String>> = roots
         .extensions
@@ -880,7 +893,7 @@ fn impact_graph<'a>(
         closures
             .iter()
             .flatten()
-            .chain(&aspect_inputs)
+            .chain(&bazelrc_aspect_inputs)
             .chain(&toolchain_inputs)
             .filter_map(|rel| graph.external.get(rel))
             .flatten()
@@ -890,15 +903,24 @@ fn impact_graph<'a>(
         .extensions
         .into_iter()
         .zip(closures)
-        .map(|(root, inputs)| ExtensionClosure {
-            name: root.name.filter(|name| {
-                module_repos.is_some()
-                    && !global_repos
-                        .iter()
-                        .any(|repo| extension_repo(name, &root.imports, repo))
-            }),
-            imports: root.imports,
-            inputs,
+        .map(|(root, inputs)| {
+            let makes = |repos: &BTreeSet<String>, name: &str| {
+                repos
+                    .iter()
+                    .any(|repo| extension_repo(name, &root.imports, repo))
+            };
+            ExtensionClosure {
+                aspect: root
+                    .name
+                    .as_ref()
+                    .is_some_and(|name| makes(&aspect_used_repos, name)),
+                name: root
+                    .name
+                    .clone()
+                    .filter(|name| module_repos.is_some() && !makes(&global_repos, name)),
+                imports: root.imports,
+                inputs,
+            }
         })
         .collect();
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -914,6 +936,7 @@ fn impact_graph<'a>(
         bazelrc_repos: bazelrc.repos,
         bazelrc_flag_labels: bazelrc.flag_labels,
         aspect_repos,
+        bazelrc_aspect_repos,
         module_repos,
         input_repos,
         extensions,
@@ -923,6 +946,27 @@ fn impact_graph<'a>(
         loaders,
         packages,
     })
+}
+
+fn named_repos(
+    graph: &LoadGraph<'_>,
+    rels: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, DxError> {
+    let mut repos = BTreeSet::new();
+    for rel in rels {
+        let Some(text) = read(graph.workspace, rel)? else {
+            continue;
+        };
+        repos.extend(
+            string_literals(&text)
+                .into_iter()
+                .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
+                .filter_map(repo_of)
+                .filter(|repo| !main_repo(repo, &graph.names))
+                .map(str::to_owned),
+        );
+    }
+    Ok(repos)
 }
 
 fn aspect_file(aspect: &str) -> &str {
@@ -1060,24 +1104,55 @@ impl ImpactGraph<'_> {
         selected
     }
 
+    /// The extensions whose inputs `uses` matches, or `None` when one of them makes a repo that
+    /// every target may reach.
     fn extensions_using(
         &self,
         uses: impl Fn(&BTreeSet<String>) -> bool,
-    ) -> Option<BTreeSet<String>> {
-        let mut names = BTreeSet::new();
-        for extension in self.extensions.iter().filter(|e| uses(&e.inputs)) {
-            names.insert(extension.name.clone()?);
+    ) -> Option<Vec<&ExtensionClosure>> {
+        self.extensions
+            .iter()
+            .filter(|extension| uses(&extension.inputs))
+            .map(|extension| extension.name.is_some().then_some(extension))
+            .collect()
+    }
+
+    fn effect(
+        &self,
+        extensions: &[&ExtensionClosure],
+        packages: BTreeSet<String>,
+        aspect: Option<String>,
+    ) -> BzlImpact {
+        let names: BTreeSet<String> = extensions
+            .iter()
+            .filter_map(|extension| extension.name.clone())
+            .collect();
+        let aspect = aspect.or_else(|| {
+            extensions
+                .iter()
+                .filter(|extension| extension.aspect)
+                .find_map(|extension| extension.name.as_ref())
+                .map(|name| format!("aspects use repos of module extension {name}"))
+        });
+        let (names, packages) = self.with_extensions(names, packages);
+        match aspect {
+            Some(reason) => BzlImpact::Aspect {
+                reason,
+                names,
+                packages,
+            },
+            None if names.is_empty() => BzlImpact::Packages(packages),
+            None => BzlImpact::Extensions { names, packages },
         }
-        Some(names)
     }
 
     fn with_extensions(
         &self,
         names: BTreeSet<String>,
         mut packages: BTreeSet<String>,
-    ) -> BzlImpact {
+    ) -> (BTreeSet<String>, BTreeSet<String>) {
         if names.is_empty() {
-            return BzlImpact::Packages(packages);
+            return (names, packages);
         }
         let starts = self
             .graph
@@ -1095,7 +1170,7 @@ impl ImpactGraph<'_> {
             .map(|(rel, _)| rel.as_str())
             .collect();
         packages.extend(self.loading_packages(starts));
-        BzlImpact::Extensions { names, packages }
+        (names, packages)
     }
 
     fn loads_repo(&self, inputs: &BTreeSet<String>, repo: &str) -> bool {
@@ -1119,15 +1194,20 @@ pub fn bzl_impact(
         let extensions = graph.extensions_using(|inputs| inputs.contains(path));
         let effect = match extensions {
             None => BzlImpact::Global(format!("module extension input {path}")),
-            Some(_) if graph.aspect_inputs.contains(path) => {
-                BzlImpact::Global(format!("aspect input {path}"))
-            }
             Some(_) if graph.toolchain_inputs.contains(path) => {
                 BzlImpact::Global(format!("toolchain input {path}"))
             }
-            Some(names) => {
-                graph.with_extensions(names, graph.loading_packages(vec![path.as_str()]))
+            Some(_) if graph.bazelrc_aspect_inputs.contains(path) => {
+                BzlImpact::Global(format!("bazelrc aspect input {path}"))
             }
+            Some(extensions) => graph.effect(
+                &extensions,
+                graph.loading_packages(vec![path.as_str()]),
+                graph
+                    .aspect_inputs
+                    .contains(path)
+                    .then(|| format!("aspect input {path}")),
+            ),
         };
         impact.insert(path.clone(), effect);
     }
@@ -1225,47 +1305,38 @@ pub fn repo_impact(
     let graph = impact_graph(workspace, aspect_labels)?;
     let mut impact = BTreeMap::new();
     for repo in repos {
-        let Some(names) = graph.extensions_using(|inputs| graph.loads_repo(inputs, repo)) else {
+        let Some(extensions) = graph.extensions_using(|inputs| graph.loads_repo(inputs, repo))
+        else {
             impact.insert(
                 repo.clone(),
                 BzlImpact::Global(format!("module extension input loads @{repo}")),
             );
             continue;
         };
-        let effect = if graph.loads_repo(&graph.aspect_inputs, repo)
-            || graph
-                .aspects
-                .iter()
-                .any(|label| repo_of(label).is_some_and(|name| repo_matches(name, repo)))
-        {
-            BzlImpact::Global(format!("aspect loads @{repo}"))
-        } else if graph
-            .aspect_repos
-            .iter()
-            .any(|name| repo_matches(name, repo))
-        {
-            BzlImpact::Global(format!("aspect attribute names @{repo}"))
+        let named = |names: &BTreeSet<String>| names.iter().any(|name| repo_matches(name, repo));
+        let effect = if graph.loads_repo(&graph.bazelrc_aspect_inputs, repo) {
+            BzlImpact::Global(format!("bazelrc aspect loads @{repo}"))
+        } else if named(&graph.bazelrc_aspect_repos) {
+            BzlImpact::Global(format!("bazelrc aspect attribute names @{repo}"))
         } else if graph.loads_repo(&graph.toolchain_inputs, repo) {
             BzlImpact::Global(format!("toolchain input loads @{repo}"))
-        } else if graph
-            .input_repos
-            .iter()
-            .any(|name| repo_matches(name, repo))
-        {
+        } else if named(&graph.input_repos) {
             BzlImpact::Global(format!("module extension or toolchain input names @{repo}"))
-        } else if graph
-            .module_repos
-            .as_ref()
-            .is_none_or(|names| names.iter().any(|name| repo_matches(name, repo)))
-        {
+        } else if graph.module_repos.as_ref().is_none_or(named) {
             BzlImpact::Global(format!("MODULE.bazel call names @{repo}"))
-        } else if graph
-            .bazelrc_repos
-            .iter()
-            .any(|name| repo_matches(name, repo))
-        {
+        } else if named(&graph.bazelrc_repos) {
             BzlImpact::Global(format!("bazelrc names @{repo}"))
         } else {
+            let aspect = if graph.loads_repo(&graph.aspect_inputs, repo)
+                || graph
+                    .aspects
+                    .iter()
+                    .any(|label| repo_of(label).is_some_and(|name| repo_matches(name, repo)))
+            {
+                Some(format!("aspect loads @{repo}"))
+            } else {
+                named(&graph.aspect_repos).then(|| format!("aspect attribute names @{repo}"))
+            };
             let starts = graph
                 .graph
                 .external
@@ -1273,7 +1344,7 @@ pub fn repo_impact(
                 .filter(|(_, names)| names.iter().any(|name| repo_matches(name, repo)))
                 .map(|(rel, _)| rel.as_str())
                 .collect();
-            graph.with_extensions(names, graph.loading_packages(starts))
+            graph.effect(&extensions, graph.loading_packages(starts), aspect)
         };
         impact.insert(repo.clone(), effect);
     }
@@ -1382,6 +1453,14 @@ mod tests {
         )
     }
 
+    fn aspect(reason: &str, names: &[&str], packages: &[&str]) -> BzlImpact {
+        BzlImpact::Aspect {
+            reason: reason.to_owned(),
+            names: names.iter().map(ToString::to_string).collect(),
+            packages: packages.iter().map(ToString::to_string).collect(),
+        }
+    }
+
     fn packages(path: &str, packages: &[&str]) -> (String, BzlImpact) {
         (
             path.to_owned(),
@@ -1470,7 +1549,7 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
     }
 
     #[test]
-    fn repos_named_by_aspect_attributes_reach_everything() {
+    fn repos_named_by_aspect_attributes_widen_only_aspects() {
         let scratch = dx_test_scratch::scratch("dx-ext-aspect-attr-").unwrap();
         let root = scratch.path();
         write(
@@ -1494,7 +1573,10 @@ plain = use_extension(\"//e:plain.bzl\", \"plain\")\nuse_repo(plain, \"plain_rep
             impact(root, &["e/trim.bzl", "e/plain.bzl"], &aspects),
             [
                 extension("e/plain.bzl", &["plain"], &[]),
-                global("e/trim.bzl", "module extension input"),
+                (
+                    "e/trim.bzl".to_owned(),
+                    aspect("aspects use repos of module extension trim", &["trim"], &[])
+                ),
             ]
         );
         assert_eq!(
@@ -1504,8 +1586,20 @@ plain = use_extension(\"//e:plain.bzl\", \"plain\")\nuse_repo(plain, \"plain_rep
                     "plain_repo".to_owned(),
                     BzlImpact::Packages(BTreeSet::new())
                 ),
-                repo_global("trim.tool", "aspect attribute names"),
+                (
+                    "trim.tool".to_owned(),
+                    aspect("aspect attribute names @trim.tool", &[], &[])
+                ),
             ]
+        );
+        write(root, ".bazelrc", "build --aspects=//q:aspect.bzl%lint\n").unwrap();
+        assert_eq!(
+            impact(root, &["e/trim.bzl"], &[]),
+            [global("e/trim.bzl", "module extension input")]
+        );
+        assert_eq!(
+            repo_effects(root, &["trim.tool"], &[]),
+            [repo_global("trim.tool", "bazelrc aspect attribute names")]
         );
     }
 
@@ -1911,7 +2005,7 @@ override_repo(other, tool = \"overridden\")\n";
     }
 
     #[test]
-    fn aspects_from_bazelrc_and_caller_widen() {
+    fn bazelrc_aspects_widen_and_caller_aspects_widen_only_aspects() {
         let scratch = dx_test_scratch::scratch("dx-load-aspects-").unwrap();
         let root = scratch.path();
         write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
@@ -1930,6 +2024,12 @@ override_repo(other, tool = \"overridden\")\n";
         write(root, "rc/aspect.bzl", "load(\":rc_helper.bzl\", \"h\")\n").unwrap();
         write(root, "rc/rc_helper.bzl", "H = 1\n").unwrap();
         write(root, "core/quality/aspects.bzl", "A = 1\n").unwrap();
+        write(
+            root,
+            "app/BUILD.bazel",
+            "load(\"//core/quality:aspects.bzl\", \"a\")\n",
+        )
+        .unwrap();
         write(root, "plain.bzl", "P = 1\n").unwrap();
         assert_eq!(
             impact(
@@ -1938,9 +2038,12 @@ override_repo(other, tool = \"overridden\")\n";
                 &["@demo//core/quality:aspects.bzl%lint_aspect"]
             ),
             [
-                global("core/quality/aspects.bzl", "aspect input"),
+                (
+                    "core/quality/aspects.bzl".to_owned(),
+                    aspect("aspect input core/quality/aspects.bzl", &[], &["//app:all"])
+                ),
                 packages("plain.bzl", &[]),
-                global("rc/rc_helper.bzl", "aspect input"),
+                global("rc/rc_helper.bzl", "bazelrc aspect input"),
             ]
         );
     }
@@ -2396,7 +2499,7 @@ override_repo(other, tool = \"overridden\")\n";
     }
 
     #[test]
-    fn repo_impact_widens_for_extension_aspect_toolchain_and_bazelrc() {
+    fn repo_impact_widens_for_extension_toolchain_and_bazelrc_and_aspects_for_aspects() {
         let scratch = dx_test_scratch::scratch("dx-repo-global-").unwrap();
         let root = scratch.path();
         write(
@@ -2409,18 +2512,24 @@ override_repo(other, tool = \"overridden\")\n";
         write(root, "asp/aspect.bzl", "load(\"@asp//:defs.bzl\", \"a\")\n").unwrap();
         write(
             root,
+            "rc/aspect.bzl",
+            "load(\"@rc_tool//:defs.bzl\", \"r\")\n",
+        )
+        .unwrap();
+        write(
+            root,
             ".bazelrc",
-            "build --platforms=@plat//:p\nbuild:ci --@flag//:f=1\n",
+            "build --platforms=@plat//:p\nbuild:ci --@flag//:f=1\nbuild --aspects=//rc:aspect.bzl%r\n",
         )
         .unwrap();
         assert_eq!(
             repo_effects(
                 root,
-                &["asp", "ext", "flag", "own", "plat", "tc"],
+                &["asp", "ext", "flag", "own", "plat", "rc_tool", "tc"],
                 &["//asp:aspect.bzl%a", "@own//:a.bzl%a"]
             ),
             [
-                repo_global("asp", "aspect loads"),
+                ("asp".to_owned(), aspect("aspect loads @asp", &[], &[])),
                 (
                     "ext".to_owned(),
                     BzlImpact::Extensions {
@@ -2429,8 +2538,9 @@ override_repo(other, tool = \"overridden\")\n";
                     }
                 ),
                 repo_global("flag", "bazelrc names"),
-                repo_global("own", "aspect loads"),
+                ("own".to_owned(), aspect("aspect loads @own", &[], &[])),
                 repo_global("plat", "bazelrc names"),
+                repo_global("rc_tool", "bazelrc aspect loads"),
                 repo_global("tc", "toolchain input loads"),
             ]
         );

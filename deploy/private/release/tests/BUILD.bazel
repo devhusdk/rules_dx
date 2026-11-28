@@ -102,11 +102,19 @@ nested_bazel_test(
     data = _INIT_CONSUMER_DATA + [
         "//:README.md",
         "//core/modules:core_budget.json",
+        "//core/modules:go_consumer_budget.json",
+        "//core/modules:java_consumer_budget.json",
         "//core/modules:python_consumer_budget.json",
+        "//core/modules:rust_consumer_budget.json",
+        "@dx_consumer_fixtures//:consumer.json",
     ],
     env = _INIT_CONSUMER_ENV | {
+        "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
         "DX_CORE_BUDGET": "$(rootpath //core/modules:core_budget.json)",
+        "DX_GO_CONSUMER_BUDGET": "$(rootpath //core/modules:go_consumer_budget.json)",
+        "DX_JAVA_CONSUMER_BUDGET": "$(rootpath //core/modules:java_consumer_budget.json)",
         "DX_PYTHON_CONSUMER_BUDGET": "$(rootpath //core/modules:python_consumer_budget.json)",
+        "DX_RUST_CONSUMER_BUDGET": "$(rootpath //core/modules:rust_consumer_budget.json)",
     },
     deps = [
         ":release_consumer",

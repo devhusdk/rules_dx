@@ -169,12 +169,16 @@ exports_files([
     "consumer_deps.bzl",
     "core_budget.json",
     "cuda.bzl",
+    "go_consumer_budget.json",
+    "java_consumer_budget.json",
+    "rust_consumer_budget.json",
     "rust.bzl",
     "python.bzl",
     "langs.bzl",
     "lock.schema.json",
     "lock_registry.bzl",
     "python_consumer_budget.json",
+    "adopt_polyglot_budget.json",
     "versions.bzl",
 ])
 

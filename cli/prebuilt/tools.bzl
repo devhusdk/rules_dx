@@ -29,11 +29,11 @@ def _exec_native(tool):
 
 _HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
-def _haskell(tool, role, source):
+def _haskell(tool, role, source, platforms = _HASKELL):
     return struct(
         asset = "dx-" + tool.replace("_", "-") + "-{os}-{cpu}",
         role = role,
-        platforms = _HASKELL,
+        platforms = platforms,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = source,
         member = "",
@@ -287,7 +287,7 @@ TOOLS = {
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.Main"),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main"),
     "hpc_lcov": _haskell("hpc_lcov", "target", "@rules_dx//haskell/private/coverage:hpc_lcov_source"),
-    "weeder": _haskell("weeder", "exec", "@rules_dx//haskell/private/tools/weeder/bin:source"),
+    "weeder": _haskell("weeder", "exec", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"]),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
@@ -297,7 +297,7 @@ TOOLS = {
     "nixfmt": struct(
         asset = "dx-nixfmt-{os}-{cpu}",
         role = "exec",
-        platforms = ["linux_arm64", "macos_arm64"],
+        platforms = ["macos_arm64"],
         fallbacks = {},
         source = "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source",
         member = "",

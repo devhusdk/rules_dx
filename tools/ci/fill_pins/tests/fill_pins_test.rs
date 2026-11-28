@@ -162,7 +162,7 @@ fn tool_manifest() -> String {
     for asset in PYTHON_TOOLS.iter().flat_map(|tool| assets(tool)) {
         lines.push(format!("{}  {asset}\n", hash(8)));
     }
-    assert_eq!(lines.len(), 57);
+    assert_eq!(lines.len(), 56);
     lines.concat()
 }
 

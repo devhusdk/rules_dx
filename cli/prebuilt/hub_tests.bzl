@@ -80,7 +80,7 @@ def _checks():
     consumer_pinned = with_native_tools(pinned_build, release_tools, consumer = True)
     topiary_windows_arm = [a for a in native["topiary"] if a.key == "windows_aarch64"][0]
     source_haskell = with_native_tools(alias_build(SOURCE_LABEL), plan_native_tools("1.2.3", {}, URL_TEMPLATE, {}))
-    weeder_pins = {"weeder": {"linux_arm64": _HASH, "windows_x86_64": _HASH}}
+    weeder_pins = {"weeder": {"linux_x86_64": _HASH, "windows_x86_64": _HASH}}
     pinned_haskell = plan_native_tools("1.2.3", weeder_pins, URL_TEMPLATE, {})
     pinned_haskell_build = with_native_tools(alias_build(SOURCE_LABEL), pinned_haskell)
     weeder_windows_arm = [a for a in pinned_haskell["weeder"] if a.key == "windows_aarch64"][0]
@@ -164,7 +164,7 @@ def _checks():
         expect_contains("the registry lists the code generators for fill_pins", registry_lines(), "thrift macos_arm64 dx-thrift-macos-arm64"),
         expect_equal("native tools run on the exec platform except hpc_lcov, julia_internal, kcov, launcher, pcov and runtime", [t for t in NATIVE_TOOLS if TOOLS[t].role != "exec"], ["hpc_lcov", "julia_internal", "kcov", "launcher", "pcov", "runtime"]),
         expect_equal("the target tools", target_tools(), ["hpc_lcov", "julia_internal", "kcov", "launcher", "pcov", "runtime"]),
-        expect_equal("release tool assets", [asset_name(t, k) for t in ["deadnix", "selene", "nixfmt", "kcov"] for k in TOOLS[t].platforms], ["dx-deadnix-linux-arm64", "dx-deadnix-linux-x86_64", "dx-deadnix-macos-arm64", "dx-deadnix-windows-x86_64", "dx-selene-linux-arm64", "dx-selene-linux-x86_64", "dx-selene-macos-arm64", "dx-selene-windows-x86_64", "dx-nixfmt-linux-arm64", "dx-nixfmt-macos-arm64", "dx-kcov-linux-arm64", "dx-kcov-linux-x86_64"]),
+        expect_equal("release tool assets", [asset_name(t, k) for t in ["deadnix", "selene", "nixfmt", "kcov"] for k in TOOLS[t].platforms], ["dx-deadnix-linux-arm64", "dx-deadnix-linux-x86_64", "dx-deadnix-macos-arm64", "dx-deadnix-windows-x86_64", "dx-selene-linux-arm64", "dx-selene-linux-x86_64", "dx-selene-macos-arm64", "dx-selene-windows-x86_64", "dx-nixfmt-macos-arm64", "dx-kcov-linux-arm64", "dx-kcov-linux-x86_64"]),
         expect_equal("yamllint assets", [asset_name("yamllint", k) for k in TOOLS["yamllint"].platforms], ["dx-yamllint-linux-arm64.tar.gz", "dx-yamllint-linux-x86_64.tar.gz", "dx-yamllint-macos-arm64.tar.gz", "dx-yamllint-windows-arm64.tar.gz", "dx-yamllint-windows-x86_64.tar.gz"]),
         expect_equal("ansible-lint is released for every platform but windows arm64", [asset_name("ansible_lint_tool", k) for k in TOOLS["ansible_lint_tool"].platforms], ["dx-ansible-lint-linux-arm64.tar.gz", "dx-ansible-lint-linux-x86_64.tar.gz", "dx-ansible-lint-macos-arm64.tar.gz", "dx-ansible-lint-windows-x86_64.tar.gz"]),
         expect_contains("the registry lists each python tool for fill_pins", registry_lines(), "cfn_lint windows_arm64 dx-cfn-lint-windows-arm64.tar.gz"),
@@ -216,7 +216,7 @@ def _checks():
         expect_equal("the native hub loads native_binary once", native_build.count("native_binary.bzl"), 1),
         expect_false("a source hub selects no native download", "dx_topiary_prebuilt" in source_native),
         expect_true("a pinned native tool loads native_binary", with_native_tools(alias_build(SOURCE_LABEL), native).startswith('load("@bazel_skylib//rules:native_binary.bzl", "native_binary")\n')),
-        expect_equal("haskell assets", [asset_name(t, k) for t in ["hpc_lcov", "weeder"] for k in TOOLS[t].platforms], ["dx-hpc-lcov-linux-arm64", "dx-hpc-lcov-linux-x86_64", "dx-hpc-lcov-macos-arm64", "dx-hpc-lcov-windows-x86_64", "dx-weeder-linux-arm64", "dx-weeder-linux-x86_64", "dx-weeder-macos-arm64", "dx-weeder-windows-x86_64"]),
+        expect_equal("haskell assets", [asset_name(t, k) for t in ["hpc_lcov", "weeder"] for k in TOOLS[t].platforms], ["dx-hpc-lcov-linux-arm64", "dx-hpc-lcov-linux-x86_64", "dx-hpc-lcov-macos-arm64", "dx-hpc-lcov-windows-x86_64", "dx-weeder-linux-x86_64", "dx-weeder-macos-arm64", "dx-weeder-windows-x86_64"]),
         expect_contains("the registry lists the haskell tools for fill_pins", registry_lines(), "weeder macos_arm64 dx-weeder-macos-arm64"),
         expect_equal("hpc_lcov runs on the target platform", TOOLS["hpc_lcov"].role, "target"),
         expect_equal("weeder runs on the exec platform", TOOLS["weeder"].role, "exec"),
@@ -229,7 +229,7 @@ def _checks():
         expect_false("a source hub downloads no haskell tool", "dx_weeder_prebuilt_" in source_haskell),
         expect_equal("windows arm64 takes the x86_64 haskell download", weeder_windows_arm.repo, "dx_weeder_prebuilt_windows_x86_64"),
         expect_equal("windows arm64 runs the x86_64 exe", weeder_windows_arm.exe, "weeder.exe"),
-        expect_contains("a pinned haskell tool selects its platform", pinned_haskell_build, '":native_linux_aarch64": ":weeder_linux_aarch64",'),
+        expect_contains("a pinned haskell tool selects its platform", pinned_haskell_build, '":native_linux_x86_64": ":weeder_linux_x86_64",'),
         expect_contains("windows arm64 runs the shared haskell download", pinned_haskell_build, 'name = "weeder_windows_aarch64",\n    src = "@dx_weeder_prebuilt_windows_x86_64//file:weeder.exe",'),
         expect_contains("an unpinned haskell platform builds from source", pinned_haskell_build, '"//conditions:default": "@rules_dx//haskell/private/tools/weeder/bin:source",'),
         expect_true("a pinned haskell hub loads native_binary", pinned_haskell_build.startswith('load("@bazel_skylib//rules:native_binary.bzl", "native_binary")\n')),

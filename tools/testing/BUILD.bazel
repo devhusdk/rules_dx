@@ -4,6 +4,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
 load(":child_runfiles.bzl", "child_runfiles")
+load(":module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs_glob")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
 load(":test.bzl", "testing_rust_test")
 
@@ -209,7 +210,10 @@ rust_test(
         ":dx_source_closure",
         "//:module_srcs",
     ],
-    env = {"DX_SOURCE_CLOSURE": "$(rlocationpath :dx_source_closure)"},
+    env = {
+        "DX_MODULE_SRCS_EXCLUDE": " ".join(MODULE_SRCS_EXCLUDE),
+        "DX_SOURCE_CLOSURE": "$(rlocationpath :dx_source_closure)",
+    },
     deps = [":dx_testing"],
 )
 
@@ -463,6 +467,7 @@ real_source_target(
         "child_runfiles.bzl",
         "hello_output.bzl",
         "hub_order_tests.bzl",
+        "module_srcs.bzl",
         "nested_bazel.bzl",
         "nested_repository_cache.bzl",
         "repos.bzl",
@@ -485,6 +490,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

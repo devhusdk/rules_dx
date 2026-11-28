@@ -6,6 +6,7 @@ load("//deploy/private:github.bzl", "github_deploy")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//deploy/private:pypi.bzl", "pypi_deploy")
 load("//deploy/private:sbom.bzl", "sbom")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":sbom_tests.bzl", "plain_file_sbom_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 
@@ -121,6 +122,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

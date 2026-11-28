@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core:cells.bzl", "cell_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":pins.bzl", "CELLS")
 
 package(default_visibility = ["//visibility:public"])
@@ -44,6 +45,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

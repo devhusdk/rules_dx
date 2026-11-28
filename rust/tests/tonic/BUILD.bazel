@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 proto_library(
     name = "greeter_proto",
@@ -40,6 +41,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

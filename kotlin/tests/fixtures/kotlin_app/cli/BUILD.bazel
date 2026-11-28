@@ -2,6 +2,7 @@ load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 # gazelle:resolve kotlin grades.BuildInfo //kotlin/tests/fixtures/kotlin_app/grades
 # gazelle:resolve kotlin grades.GradeException //kotlin/tests/fixtures/kotlin_app/grades
@@ -108,6 +109,6 @@ real_source_target(
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

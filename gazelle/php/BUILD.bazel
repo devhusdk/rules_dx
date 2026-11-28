@@ -4,6 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php:defs.bzl", "php_binary")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 go_library(
     name = "php",
@@ -108,6 +109,6 @@ rust_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

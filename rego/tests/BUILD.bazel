@@ -9,6 +9,7 @@ load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs_tests.bzl", "owns_rego_class_test", "test_descriptor_test", "test_sources_test", "transitive_context_test")
 
 rego_library(
@@ -172,6 +173,6 @@ no_coverage_build_scripts_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

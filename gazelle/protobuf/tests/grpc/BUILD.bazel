@@ -4,6 +4,7 @@ load("@rules_go//proto:def.bzl", "go_proto_library")
 load("//go:defs.bzl", "go_binary")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
 
 package(
@@ -111,6 +112,9 @@ proto_package_tests(name = "other_package_tests")
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + [
+        "pyproject.toml",
+        "uv.lock",
+    ],
     visibility = ["//:__subpackages__"],
 )

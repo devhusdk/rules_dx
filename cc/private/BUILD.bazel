@@ -1,9 +1,14 @@
 # gazelle:ignore
 # gazelle:exclude fuzz_driver.cc
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs.bzl", "cc_coverage_probe", "cc_library")
 
-package(default_visibility = ["//cc:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//cc:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "bench_run.sh",
@@ -27,7 +32,7 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
 

@@ -1,5 +1,6 @@
 load("@dx_pins_data//:pins.bzl", "DATA")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _ARCHIVES = DATA["dx_deploy"]["archives"]
 
@@ -123,6 +124,6 @@ dx_go_binary_file(name = "go")
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

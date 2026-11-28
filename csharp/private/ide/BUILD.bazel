@@ -2,6 +2,7 @@
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -17,8 +18,5 @@ ide_acquisition_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(
-        ["**"],
-        exclude = ["**/tests/**"],
-    ),
+    srcs = module_srcs_glob(),
 )

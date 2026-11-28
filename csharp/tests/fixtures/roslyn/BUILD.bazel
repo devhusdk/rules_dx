@@ -2,6 +2,7 @@ load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(
     default_testonly = True,
@@ -72,6 +73,6 @@ real_source_target(
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

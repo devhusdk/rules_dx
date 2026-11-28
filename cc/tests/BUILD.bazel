@@ -4,6 +4,7 @@ load("//cc/private/toolchain:identity_subject.bzl", "cc_toolchain_identity_subje
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
 load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests")
@@ -885,6 +886,6 @@ resolved_cc_toolchain(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

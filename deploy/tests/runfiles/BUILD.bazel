@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(
     default_testonly = True,
@@ -92,6 +93,6 @@ real_source_target(
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

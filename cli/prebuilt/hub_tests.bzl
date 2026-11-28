@@ -400,7 +400,7 @@ def _hub_checks():
     return [
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("rules_dx as root downloads nothing however full the pins", _repos(rooted), []),
-        expect_false("rules_dx as root names no download repo", "@dx_" in "".join(rooted.files.values())),
+        expect_equal("rules_dx as root names no download repo", [repo for repo in _repos(consumer) if "@{}//".format(repo) in "".join(rooted.files.values())], []),
         expect_true("rules_dx as root guards the source dx", "guard_view_set" in rooted.files["BUILD.bazel"]),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),

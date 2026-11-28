@@ -28,12 +28,15 @@ fn is_driver_warning(line: &str) -> bool {
         .is_some_and(|(message, rule)| !message.is_empty() && rule.starts_with("clang-diagnostic-"))
 }
 
+fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.get(1..3).is_some_and(|s| s == ":\\" || s == ":/")
+}
+
 fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
     if let Some(file) = files.iter().copied().find(|f| *f == path) {
         return Some(file);
     }
-    let absolute = path.starts_with('/') || path.get(1..3).is_some_and(|s| s == ":\\" || s == ":/");
-    if !absolute {
+    if !is_absolute(path) {
         return None;
     }
     let path = path.replace('\\', "/");
@@ -47,6 +50,7 @@ fn in_external_repository(path: &str) -> bool {
     let path = path.replace('\\', "/");
     let exec = path
         .rsplit_once("/execroot/")
+        .filter(|_| is_absolute(&path))
         .and_then(|(_, rest)| rest.split_once('/'))
         .map_or(path.as_str(), |(_, exec)| exec);
     let exec = exec
@@ -310,6 +314,10 @@ mod tests {
             "bazel-out/k8-fastbuild/bin/cc/store_build.h"
         ));
         assert!(!in_external_repository("/s/execroot/_main/cc/a.h"));
+        assert!(!in_external_repository("tools/execroot/x/external/a.h"));
+        assert!(in_external_repository(
+            "C:\\s\\execroot\\_main\\external\\r\\a.h"
+        ));
         let generated = "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n";
         assert!(matches!(
             parse_clang_tidy(generated.as_bytes(), Some(0), &[file]),

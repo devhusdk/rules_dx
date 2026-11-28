@@ -145,7 +145,9 @@ fn indirect_consumer(name: &str) -> Case {
     let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
     let dep = dep();
     assert!(module.contains(&dep), "{module}");
-    let module = module.replace(
+    let from_source = nested::compose::rules_dx_from_source("rules_dx");
+    assert!(module.contains(&from_source), "{module}");
+    let module = module.replace(&from_source, "").replace(
         &dep,
         "bazel_dep(name = \"mid\", version = \"0.0.0\")\nlocal_path_override(module_name = \"mid\", path = \"mid\")\nlocal_path_override(module_name = \"own_cc\", path = \"own_cc\")\n",
     );

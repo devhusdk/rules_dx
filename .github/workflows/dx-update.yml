@@ -53,21 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          tools/dx update --pr --automerge=minor | tee "$RUNNER_TEMP/update.txt"
-      - name: Open one PR per major update
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: |
-          set -euo pipefail
-          gh auth setup-git
-          [ -f "$RUNNER_TEMP/update.txt" ] || exit 0
-          status=0
-          sed -n 's/^skipped \([^ ]*\) .*: major$/\1/p' "$RUNNER_TEMP/update.txt" | sort -u > "$RUNNER_TEMP/major.txt"
-          while read -r package; do
-            tools/dx update --pr --allow-major --automerge=none "$package" || status=1
-          done < "$RUNNER_TEMP/major.txt"
-          exit "$status"
+          tools/dx update --pr --allow-major --automerge=all
       - name: Refresh per-platform lock entries
         if: ${{ !cancelled() }}
         env:

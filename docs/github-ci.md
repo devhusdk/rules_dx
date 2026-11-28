@@ -269,7 +269,9 @@ jobs:
 
 ## Dependency updates
 
-`dx-update.yml` runs `tools/dx update --pr` every Monday at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
+`dx-update.yml` runs `tools/dx update --pr --allow-major --automerge=all` every Monday at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
+
+Every update, major ones included, auto-merges once CI is green.
 
 1. Allow auto-merge in the repository settings.
 2. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).

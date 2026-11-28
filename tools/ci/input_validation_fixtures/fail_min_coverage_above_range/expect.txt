@@ -1,3 +1,0 @@
-input {"DX_MIN_COVERAGE": "101"}
-exit 1
-says dx-ci: DX_MIN_COVERAGE='101' is not a whole percent from 0 to 100.

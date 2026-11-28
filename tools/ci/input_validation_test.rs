@@ -16,20 +16,16 @@ const CONSUMER_WORKFLOW: &str = ".github/workflows/release-consumer.yml";
 const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
 const DOCS: &str = "docs/github-ci.md";
 const CALLERS: [&str; 1] = [CI_WORKFLOW];
-const INPUTS: [&str; 6] = [
+const INPUTS: [&str; 4] = [
     "DX_PLATFORMS",
-    "DX_MIN_COVERAGE",
-    "DX_MIN_CHANGED_LINE_COVERAGE",
     "DX_INVOCATION_ID",
     "DX_FUZZ_TIME",
     "DX_BENCH_MAX_REGRESSION",
 ];
-const PLAIN_OUTPUTS: [&str; 6] = [
+const PLAIN_OUTPUTS: [&str; 4] = [
     "artifact_suffix",
     "check_lines",
     "checks_timeout",
-    "min_changed_line_coverage",
-    "min_coverage",
     "snapshot_artifact",
 ];
 

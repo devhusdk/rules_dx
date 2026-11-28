@@ -13,8 +13,6 @@ fn cli(temp: &Path, invocation_id: &str) -> Cli {
         "linux_x86_64",
         "--invocation-id",
         invocation_id,
-        "--min-changed-line-coverage",
-        "",
         "--sha",
         "abc123",
         "--server-url",
@@ -59,7 +57,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
         "{body}"
     );
     assert!(
-        body.contains("Changed-line gate exit: not configured\n"),
+        body.contains("Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines"),
         "{body}"
     );
     let summary = fs::read_to_string(temp.join("summary.md")).expect("summary");
@@ -67,7 +65,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
 }
 
 #[test]
-fn an_empty_runner_temp_renders_unknown_and_not_configured() {
+fn an_empty_runner_temp_renders_unknown_and_not_run() {
     let scratch = dx_test_scratch::scratch("coverage-summary-empty").unwrap();
     let cli = cli(scratch.path(), "");
     let body = render(&inputs(&cli));

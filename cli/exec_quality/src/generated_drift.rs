@@ -67,8 +67,8 @@ fn drift(path: &str, what: &str) -> DiagnosticEvent {
 }
 
 fn pin_mismatch(workspace: &Path, tracked: &BTreeSet<String>) -> Vec<DiagnosticEvent> {
-    let running = env!("CARGO_PKG_VERSION");
-    if !tracked.contains(".dx/pins") || running == "0.0.0" {
+    let running = dx_adopt::DX_VERSION;
+    if !tracked.contains(".dx/pins") {
         return Vec::new();
     }
     match dx_adopt::read_version_pin(workspace) {

@@ -186,7 +186,7 @@ impl Bazel {
     }
 
     fn file(&self, root: &Path, flags: &[&str], target: &str) -> Result<PathBuf, String> {
-        Ok(root.join(self.exec_path(flags, target)?))
+        Ok(root.join(self.exec_path(flags, &format!("config({target}, target)"))?))
     }
 
     fn source(&self, output_base: &Path, workspace: &Path, label: &str) -> Result<PathBuf, String> {

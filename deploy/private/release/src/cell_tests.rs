@@ -438,7 +438,7 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
                 ),
                 format!("{exe_name} build //... in consumer"),
                 format!("{exe_name} test //... in consumer"),
-                format!("{exe_name} check --diff //... in consumer"),
+                format!("{exe_name} check //... in consumer"),
             ]
         );
         assert!(

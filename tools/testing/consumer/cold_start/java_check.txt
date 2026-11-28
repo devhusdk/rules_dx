@@ -1,6 +1,5 @@
 # The repositories a fresh Java-only consumer fetches for its `dx check` analysis alone, one
-# canonical name per line. //tools/testing/consumer:network_test
-# fails when this list grows or shrinks; when it fails it prints the measured list to paste here.
+# canonical name per line. //tools/testing/consumer:consumer_network_lib_test checks its format.
 _main
 apple_support+
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains

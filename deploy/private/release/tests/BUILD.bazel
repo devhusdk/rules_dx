@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing:nested_bazel.bzl", "BUILT_TOOLS_DATA", "BUILT_TOOLS_ENV")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -8,69 +9,143 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-nested_bazel_test(
-    name = "release_consumer_smoke_test",
-    size = "small",
+_PATCHES = [
+    "//patches/apple_support:gcov_gcno_file.patch",
+    "//patches/apple_support:xcode_absolute_tools.patch",
+    "//patches/gomod-parser:glued_comment.patch",
+    "//patches/llvm:patches",
+    "//patches/ring:clang_cl_aarch64_windows.patch",
+    "//patches/ring:msvc_fiat_include_path.patch",
+    "//patches/rules_flutter:flutter_extension_loads.patch",
+    "//patches/rules_flutter:host_independent_extension.patch",
+    "//patches/rules_flutter:lock_extension.patch",
+    "//patches/rules_flutter:sdk_source_once.patch",
+    "//patches/rules_flutter:windows_golden_comparator.patch",
+    "//patches/rules_py:patches",
+    "//patches/rules_rust:patches",
+    "//patches/rules_swift:windows_absolute_sdk.patch",
+    "//patches/rules_swift:windows_swift_testing.patch",
+    "//patches/rules_swift:windows_unknown_vendor.patch",
+    "//patches/rules_swift:xcode_select_absolute_path.patch",
+]
+
+_CONSUMER_DATA = [
+    "//:module_srcs",
+    "//cli/cli:dx",
+    "//core/coreutils:applets",
+] + _PATCHES
+
+_CONSUMER_ENV = {
+    "DX_BIN": "$(rootpath //cli/cli:dx)",
+    "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
+}
+
+_INIT_CONSUMER_DATA = _CONSUMER_DATA + ["//cli/prebuilt:python_hub_targets"] + BUILT_TOOLS_DATA
+
+_INIT_CONSUMER_ENV = _CONSUMER_ENV | {
+    "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rootpath //cli/prebuilt:python_hub_targets)",
+} | BUILT_TOOLS_ENV
+
+rust_library(
+    name = "release_consumer",
     testonly = True,
     srcs = [
-        "candidate_consumer_test.rs",
-        "dx_commands_test.rs",
-        "quickstart_consumer_test.rs",
-        "release_consumer_test.rs",
+        "consumer.rs",
+        "dx_commands.rs",
     ],
-    cache = "release",
-    cache_locks = "//tools/testing/nested_cache:release_locks",
-    crate_name = "release_consumer_smoke_test",
-    crate_root = "release_consumer_test.rs",
-    data = [
-        "//:README.md",
-        "//.bcr:presubmit.yml",
-        "//:module_srcs",
-        "//bcr_test_module:files",
-        "//bcr_test_module/main_in_dep:files",
-        "//bcr_test_module/qt_hello:files",
-        "//cli/prebuilt:python_hub_targets",
-        "//core/coreutils:applets",
-        "//core/modules:core_budget.json",
-        "//core/modules:python_consumer_budget.json",
-        "//deploy:module_srcs",
-        "//patches/apple_support:gcov_gcno_file.patch",
-        "//patches/apple_support:xcode_absolute_tools.patch",
-        "//patches/gomod-parser:glued_comment.patch",
-        "//patches/llvm:patches",
-        "//patches/ring:clang_cl_aarch64_windows.patch",
-        "//patches/ring:msvc_fiat_include_path.patch",
-        "//patches/rules_flutter:flutter_extension_loads.patch",
-        "//patches/rules_flutter:host_independent_extension.patch",
-        "//patches/rules_flutter:lock_extension.patch",
-        "//patches/rules_flutter:sdk_source_once.patch",
-        "//patches/rules_flutter:windows_golden_comparator.patch",
-        "//patches/rules_py:patches",
-        "//patches/rules_rust:patches",
-        "//patches/rules_swift:windows_absolute_sdk.patch",
-        "//patches/rules_swift:windows_swift_testing.patch",
-        "//patches/rules_swift:windows_unknown_vendor.patch",
-        "//patches/rules_swift:xcode_select_absolute_path.patch",
-        "//swift/tests:consumer_srcs",
-    ] + BUILT_TOOLS_DATA,
-    env = {
-        "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
-        "DX_BIN": "$(rootpath //cli/cli:dx)",
-        "DX_CORE_BUDGET": "$(rootpath //core/modules:core_budget.json)",
-        "DX_PYTHON_CONSUMER_BUDGET": "$(rootpath //core/modules:python_consumer_budget.json)",
-        "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rootpath //cli/prebuilt:python_hub_targets)",
-    } | BUILT_TOOLS_ENV,
-    shard_count = 5,
+    crate_root = "consumer.rs",
     deps = [
         "//cli/digest:dx_digest",
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
         "//tools/testing/consumer:prebuilt_guard",
         "//tools/testing/nested:dx_nested",
         "@crates//:serde_json",
     ],
+)
+
+rust_test(
+    name = "release_consumer_lib_test",
+    size = "small",
+    crate = ":release_consumer",
+    data = ["//cli/cli:dx"],
+    env = {"DX_BIN": "$(rootpath //cli/cli:dx)"},
+)
+
+nested_bazel_test(
+    name = "candidate_consumer_test",
+    size = "small",
+    srcs = ["candidate_consumer_test.rs"],
+    cache = "release",
+    cache_locks = "//tools/testing/nested_cache:release_locks",
+    data = _CONSUMER_DATA + [
+        "//deploy:module_srcs",
+        "//swift/tests:consumer_srcs",
+    ],
+    env = _CONSUMER_ENV,
+    deps = [
+        ":release_consumer",
+        "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
+        "//deploy/private/release:dx_release_tools",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
+nested_bazel_test(
+    name = "quickstart_consumer_test",
+    size = "small",
+    srcs = ["quickstart_consumer_test.rs"],
+    cache = "release",
+    cache_locks = "//tools/testing/nested_cache:release_locks",
+    data = _INIT_CONSUMER_DATA + [
+        "//:README.md",
+        "//core/modules:core_budget.json",
+        "//core/modules:python_consumer_budget.json",
+    ],
+    env = _INIT_CONSUMER_ENV | {
+        "DX_CORE_BUDGET": "$(rootpath //core/modules:core_budget.json)",
+        "DX_PYTHON_CONSUMER_BUDGET": "$(rootpath //core/modules:python_consumer_budget.json)",
+    },
+    deps = [
+        ":release_consumer",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+        "@crates//:serde_json",
+    ],
+)
+
+nested_bazel_test(
+    name = "bcr_consumer_test",
+    size = "small",
+    srcs = ["bcr_consumer_test.rs"],
+    cache = "release",
+    cache_locks = "//tools/testing/nested_cache:release_locks",
+    data = _INIT_CONSUMER_DATA + [
+        "//.bcr:presubmit.yml",
+        "//bcr_test_module:files",
+        "//bcr_test_module/main_in_dep:files",
+        "//bcr_test_module/qt_hello:files",
+    ],
+    env = _INIT_CONSUMER_ENV,
+    deps = [
+        ":release_consumer",
+        "//deploy/private/release:dx_release_tools",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
+nested_bazel_test(
+    name = "dx_commands_test",
+    size = "small",
+    srcs = ["dx_commands_test.rs"],
+    cache = "release",
+    cache_locks = "//tools/testing/nested_cache:release_locks",
+    data = _INIT_CONSUMER_DATA,
+    env = _INIT_CONSUMER_ENV,
+    deps = [":release_consumer"],
 )
 
 real_source_target(

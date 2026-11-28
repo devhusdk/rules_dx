@@ -88,19 +88,19 @@ jobs:
         include:
           - platform: linux_x86_64
             runner: ubuntu-latest
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:release_consumer_smoke_test //tools/testing/hermetic:cpp_rust
+            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
           - platform: macos_arm64
             runner: macos-15
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:release_consumer_smoke_test //apple/tests:consumer_build_test //tools/testing/hermetic:cpp_rust
+            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //apple/tests:consumer_build_test //tools/testing/hermetic:cpp_rust
           - platform: windows_x86_64
             runner: windows-latest
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:release_consumer_smoke_test //tools/testing/hermetic:cpp_rust
+            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
           - platform: linux_arm64
             runner: ubuntu-24.04-arm
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:release_consumer_smoke_test //tools/testing/hermetic:cpp_rust
+            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
           - platform: windows_arm64
             runner: windows-11-arm
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:release_consumer_smoke_test //tools/testing/hermetic:cpp_rust
+            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

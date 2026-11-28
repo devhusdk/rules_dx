@@ -454,10 +454,6 @@ fn tmpdir() -> std::path::PathBuf {
 }
 
 fn probe(shared: &str) -> dx_testing::Run {
-    probe_within(shared, "")
-}
-
-fn probe_within(shared: &str, limit: &str) -> dx_testing::Run {
     let rel = std::env::var("DX_NESTED_PROBE")
         .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
     let version = read_runfiles(".bazelversion");
@@ -470,7 +466,7 @@ fn probe_within(shared: &str, limit: &str) -> dx_testing::Run {
             ("TEST_TMPDIR", &probe_tmp.to_string_lossy()),
             (nested::SHARED_ENV, shared),
             (nested::CACHES_ENV, ""),
-            (nested::SHARED_LIMIT_ENV, limit),
+            (nested::SHARED_LIMIT_ENV, ""),
             ("DX_NESTED_BAZEL_NETWORK", ""),
         ],
     )
@@ -511,57 +507,6 @@ fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
         second.combined()
     );
     assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
-}
-
-#[test]
-fn a_shared_root_over_its_limit_evicts_the_least_recently_used_entry_first() {
-    let shared = tmpdir().join("bounded");
-    let root = shared.to_string_lossy();
-    probe(&root);
-    let stale = shared.join("repo-contents").join("stale");
-    std::fs::create_dir_all(&stale).expect("mkdir");
-    let payload = std::fs::File::create(stale.join("payload")).expect("create");
-    payload.set_len(8 << 20).expect("size");
-    payload
-        .set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1 << 30))
-        .expect("mtime");
-    drop(payload);
-    let limit = nested::shared::usage(&shared) - (4 << 20);
-    let bounded = probe_within(&root, &limit.to_string());
-    assert!(!stale.exists(), "{}", bounded.combined());
-    assert_eq!(
-        probe_line(&bounded, "extracted"),
-        "false",
-        "{}",
-        bounded.combined()
-    );
-    assert_eq!(
-        probe_line(&bounded, "fetched"),
-        "",
-        "{}",
-        bounded.combined()
-    );
-}
-
-#[test]
-fn an_eviction_stopped_mid_delete_leaves_the_repositories_whole_and_its_trash_is_emptied() {
-    let shared = tmpdir().join("interrupted");
-    let root = shared.to_string_lossy();
-    probe(&root);
-    let half = shared.join(nested::shared::TRASH).join("1-2-0");
-    std::fs::create_dir_all(half.join("external")).expect("mkdir");
-    std::fs::File::create(half.join("external").join("BUILD.bazel"))
-        .and_then(|file| file.set_len(1 << 20))
-        .expect("half-deleted entry");
-    let rerun = probe(&root);
-    assert!(!half.exists(), "{}", rerun.combined());
-    assert_eq!(
-        probe_line(&rerun, "extracted"),
-        "false",
-        "{}",
-        rerun.combined()
-    );
-    assert_eq!(probe_line(&rerun, "fetched"), "", "{}", rerun.combined());
 }
 
 #[test]

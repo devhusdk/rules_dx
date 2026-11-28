@@ -1,6 +1,6 @@
 # The repositories a fresh Go-only consumer fetches on its first `bazel build //...` and
-# `bazel test //...`, one canonical name per line. //tools/testing/consumer:network_test
-# fails when this list grows or shrinks; when it fails it prints the measured list to paste here.
+# `bazel test //...`, one canonical name per line.
+# //tools/testing/consumer:consumer_network_lib_test checks its format and its byte budget entry.
 _main
 apple_support+
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains

@@ -11,7 +11,7 @@
 - `ci.yml` job `analysis-scaling` runs `//tools/testing:analysis_scaling_check`, which analyzes the `//tools/testing/deep_graph` chains of depth 100 and 400 with the `dx check`, `dx docs` and `dx sync` aspects and fails when depth 400 takes more than 8 or less than 2 times depth 100.
 - `audit.yml`: the only workflow with a schedule, daily at `17 3 * * *` UTC, and by dispatch. No job retries a test. Its jobs:
   - `network`: the tests tagged `network-consumer`.
-  - `quickstart`: the README quickstart case of `//deploy/private/release/tests:release_consumer_smoke_test` with the network on (`DX_NESTED_BAZEL_NETWORK=1`) and no cached result.
+  - `quickstart`: `//deploy/private/release/tests:quickstart_consumer_test`, the README quickstart, with the network on (`DX_NESTED_BAZEL_NETWORK=1`) and no cached result.
   - `hermetic`, `hermetic-macos` and `hermetic-windows`: the clean-machine consumer qualifications, with no installs and the network denied, on `linux_x86_64`, `macos_arm64`, `windows_x86_64` and `windows_arm64`. Each uploads `hermetic-evidence-<platform>`.
   - `determinism`: seven shards. Each builds a seventh of the top-level packages that hold one target of each `lang.json` entry_points kind, plus `//appimage/...` (shard 0), `//cli/archive/...` (shard 1), `//android/private/packaging/...` (shard 2), `//msix/tests/...` (shard 3), `//deploy/private:all` (shard 5) or the rest of `//deploy/private/...` (shard 6), twice in fresh output bases with no cache and compares the execution logs against `tools/ci/determinism_allowlist.txt`.
   - `msix-install`: `//msix/tests:install_test` on `windows_x86_64`, which installs the signed and unsigned packages and launches the app.

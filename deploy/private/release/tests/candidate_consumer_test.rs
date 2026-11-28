@@ -14,7 +14,7 @@ use dx_release_tools::candidate::{
 };
 use dx_testing::{Run, resolve_runfiles, rules_dx_source};
 
-use crate::quickstart_consumer_test::{bazel, ok};
+use release_consumer::{bazel, ok};
 
 const VERSION: &str = "1.2.3-rc1";
 
@@ -112,7 +112,7 @@ fn consumer(candidate: &Candidate, archive: &Path, registry: &Path) -> Case {
         )
         .as_bytes(),
     );
-    rc.extend_from_slice(crate::quickstart_consumer_test::WINDOWS_SYMLINKS.as_bytes());
+    rc.extend_from_slice(release_consumer::WINDOWS_SYMLINKS.as_bytes());
     write(&root.join(".bazelrc"), &rc);
     let source = rules_dx_source().unwrap_or_else(|error| panic!("{error}"));
     // The nested server has no PATH, so the macOS python toolchain repo needs the root's
@@ -121,7 +121,7 @@ fn consumer(candidate: &Candidate, archive: &Path, registry: &Path) -> Case {
         &root,
         &source,
         "rules_python",
-        &crate::quickstart_consumer_test::RULES_PYTHON_SKIP,
+        &release_consumer::RULES_PYTHON_SKIP,
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let module = format!(
@@ -134,7 +134,7 @@ fn consumer(candidate: &Candidate, archive: &Path, registry: &Path) -> Case {
         llvm_override(),
         windows_support_override(),
         rules_python,
-        crate::quickstart_consumer_test::apple_overrides(&source, &root),
+        release_consumer::apple_overrides(&source, &root),
     );
     assert!(!module.contains("module_name = \"rules_dx\""), "{module}");
     write_rules_py_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
@@ -172,7 +172,7 @@ fn dx(case: &Case, command: &str, extra: &[&str]) -> Run {
     let mut argv: Vec<&str> = vec![command, "--workspace", workspace.as_str()];
     argv.extend_from_slice(extra);
     let mut env = vec![("HOME", home.as_str()), ("PATH", path.as_str())];
-    let bazel_sh = crate::quickstart_consumer_test::nested_env()
+    let bazel_sh = release_consumer::nested_env()
         .into_iter()
         .find(|(name, _)| *name == "BAZEL_SH")
         .map(|(_, value)| value);
@@ -183,7 +183,7 @@ fn dx(case: &Case, command: &str, extra: &[&str]) -> Run {
 }
 
 fn stage(name: &str) {
-    crate::stage("candidate_consumer_test", name);
+    release_consumer::stage("candidate_consumer_test", name);
 }
 
 /// Consumes the archive through the registry and checks what Bazel fetched.

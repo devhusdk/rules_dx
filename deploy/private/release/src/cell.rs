@@ -122,12 +122,6 @@ pub enum CellError {
         snippet: String,
     },
     SnippetOverride,
-    PatchNoTarget {
-        label: String,
-    },
-    PatchOutsidePatches {
-        label: String,
-    },
     UnknownArgument {
         flag: String,
     },
@@ -204,10 +198,6 @@ impl fmt::Display for CellError {
             Self::SnippetOverride => {
                 f.write_str("dx init snippet already carries a local_path_override")
             }
-            Self::PatchNoTarget { label } => write!(f, "override patch //{label} has no target"),
-            Self::PatchOutsidePatches { label } => {
-                write!(f, "override patch //{label} is outside //patches")
-            }
             Self::UnknownArgument { flag } => write!(f, "unknown argument {flag:?}"),
             Self::NeedsValue { flag } => write!(f, "{flag} needs a value"),
             Self::GivenTwice { flag } => write!(f, "{flag} given twice"),
@@ -240,8 +230,6 @@ impl std::error::Error for CellError {
             | Self::RecordSchema { .. }
             | Self::SnippetRulesDx { .. }
             | Self::SnippetOverride
-            | Self::PatchNoTarget { .. }
-            | Self::PatchOutsidePatches { .. }
             | Self::UnknownArgument { .. }
             | Self::NeedsValue { .. }
             | Self::GivenTwice { .. }
@@ -544,74 +532,7 @@ fn rules_dx_override(checkout: &Path) -> String {
     )
 }
 
-const OVERRIDE_CALLS: [&str; 2] = ["archive_override(", "single_version_override("];
-
-fn string_arg<'a>(call: &'a str, key: &str) -> Option<&'a str> {
-    let rest = call.split_once(&format!("{key} = \""))?.1;
-    rest.split_once('"').map(|(value, _)| value)
-}
-
-fn shipped_deps(root_module: &str) -> Vec<&str> {
-    root_module
-        .lines()
-        .filter(|line| line.starts_with("bazel_dep(") && !line.contains("dev_dependency = True"))
-        .filter_map(|line| string_arg(line, "name"))
-        .collect()
-}
-
-#[must_use]
-pub fn root_overrides(root_module: &str) -> Vec<String> {
-    let shipped = shipped_deps(root_module);
-    let mut blocks = Vec::new();
-    let mut open: Option<Vec<&str>> = None;
-    for line in root_module.lines() {
-        if let Some(block) = open.as_mut() {
-            block.push(line);
-            if line.trim_end() == ")" {
-                blocks.extend(open.take().map(|block| format!("{}\n", block.join("\n"))));
-            }
-        } else if OVERRIDE_CALLS.iter().any(|call| line.starts_with(call)) {
-            if line.trim_end().ends_with(')') {
-                blocks.push(format!("{line}\n"));
-            } else {
-                open = Some(vec![line]);
-            }
-        }
-    }
-    blocks.retain(|block| {
-        string_arg(block, "module_name").is_some_and(|module| shipped.contains(&module))
-    });
-    blocks
-}
-
-pub fn override_patches(overrides: &[String]) -> Result<Vec<(String, String)>, CellError> {
-    let mut patches = Vec::new();
-    for block in overrides {
-        for label in block.split('"').skip(1).step_by(2) {
-            let Some(label) = label.strip_prefix("//") else {
-                continue;
-            };
-            let Some((package, file)) = label.split_once(':') else {
-                return Err(CellError::PatchNoTarget {
-                    label: label.to_owned(),
-                });
-            };
-            if !package.starts_with("patches/") || file.contains('/') {
-                return Err(CellError::PatchOutsidePatches {
-                    label: label.to_owned(),
-                });
-            }
-            patches.push((package.to_owned(), file.to_owned()));
-        }
-    }
-    Ok(patches)
-}
-
-pub fn consumer_module(
-    init_module: &str,
-    root_module: &str,
-    checkout: &Path,
-) -> Result<String, CellError> {
+pub fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellError> {
     let mut kept = Vec::new();
     let mut in_module = false;
     for line in init_module.lines() {
@@ -634,11 +555,10 @@ pub fn consumer_module(
         return Err(CellError::SnippetOverride);
     }
     Ok(format!(
-        "module(name = {})\n\n{}\n{}{}",
+        "module(name = {})\n\n{}\n{}",
         starlark_string(CONSUMER_MODULE),
         snippet.trim_end(),
         rules_dx_override(checkout),
-        root_overrides(root_module).concat(),
     ))
 }
 
@@ -697,20 +617,8 @@ fn stage_consumer_in(
     ran(runner, exe, &init, &dir)?;
     let module_path = dir.join("MODULE.bazel");
     let written = path_io::read_to_string(&module_path).map_err(CellError::InitWroteNoModule)?;
-    let root = path_io::read_to_string(&consumer.checkout.join("MODULE.bazel"))?;
-    let module = consumer_module(&written, &root, &consumer.checkout)?;
+    let module = consumer_module(&written, &consumer.checkout)?;
     path_io::write_scratch(&module_path, module.as_bytes())?;
-    for (package, file) in override_patches(&root_overrides(&root))? {
-        let build = dir.join(&package).join("BUILD.bazel");
-        if !build.exists() {
-            path_io::create_dir_all(&dir.join(&package))?;
-            path_io::write_scratch(&build, b"")?;
-        }
-        copy(
-            consumer.checkout.join(&package).join(&file),
-            &format!("{package}/{file}"),
-        )?;
-    }
     path_io::create_dir_all(&dir.join("config"))?;
     path_io::write_scratch(
         &dir.join("config/BUILD.bazel"),
@@ -729,6 +637,7 @@ fn stage_consumer_in(
         text.push_str(WINDOWS_BAZELRC);
         path_io::write_scratch(&rc, text.as_bytes())?;
     }
+    ran(runner, exe, &["generate", "--apply"], &dir)?;
     Ok(dir)
 }
 

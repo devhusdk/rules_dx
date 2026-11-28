@@ -30,11 +30,11 @@ def _cargo_bazel_generator_impl(repository_ctx):
         fail("cargo-bazel was fetched to {}".format(generator))
     repository_ctx.file("BUILD.bazel", _BUILD.format(generator.basename), executable = False)
     if hasattr(repository_ctx, "repo_metadata"):
-        return repository_ctx.repo_metadata(reproducible = True)
+        return repository_ctx.repo_metadata(reproducible = False)
     return None
 
 cargo_bazel_generator = repository_rule(
-    doc = "Downloads the pinned `cargo-bazel` of the host, or the one named by `CARGO_BAZEL_GENERATOR_URL`.",
+    doc = "Downloads the pinned `cargo-bazel` of the host, or the one named by `CARGO_BAZEL_GENERATOR_URL`; not cached, because the `crate` extension runs it while it fetches.",
     implementation = _cargo_bazel_generator_impl,
     environ = GENERATOR_ENV_VARS,
     attrs = {

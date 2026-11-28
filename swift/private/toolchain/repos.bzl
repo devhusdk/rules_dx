@@ -152,6 +152,16 @@ def swift_libs_build(sysroot):
         return build + _SYSROOT_STUB
     return build + _SYSROOT_ALIAS.format(actual = repr(str(sysroot)))
 
+_PATCHELF = "_patchelf"
+
+_PWSH = "_pwsh"
+
+def _fetch_pinned_tool(repository_ctx, cells, cell, output):
+    """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
+    pin = json.decode(cells)[cell]
+    repository_ctx.download_and_extract(url = pin["urls"], sha256 = pin["sha256"], output = output, stripPrefix = pin.get("strip_prefix", ""))
+    return repository_ctx.path(output + "/" + pin["binary"])
+
 def _linux_host(repository_ctx):
     return host_cell(repository_ctx).startswith("linux_")
 
@@ -161,7 +171,7 @@ def _swift_libs_linux_impl(repository_ctx):
         return repository_ctx.repo_metadata(reproducible = True)
     triple = repository_ctx.attr.triple
     sysroot = repository_ctx.path(repository_ctx.attr.sysroot.same_package_label("REPO.bazel")).dirname
-    patchelf = repository_ctx.attr._patchelf
+    patchelf = _fetch_pinned_tool(repository_ctx, repository_ctx.attr.patchelf, host_cell(repository_ctx), _PATCHELF)
     for lib in _HOST_LIBS:
         candidates = [sysroot.get_child(d).get_child(lib) for d in ["lib/" + triple, "usr/lib/" + triple]]
         found = [c for c in candidates if c.exists]
@@ -174,17 +184,18 @@ def _swift_libs_linux_impl(repository_ctx):
             fail("patchelf {} failed ({}):\n{}\n{}".format(lib, result.return_code, result.stdout, result.stderr))
     for name, path in _LINK_LIBS.items():
         repository_ctx.symlink(sysroot.get_child(path.format(triple = triple)).realpath, "link_libs/" + name)
+    repository_ctx.delete(_PATCHELF)
     repository_ctx.file("BUILD.bazel", swift_libs_build(repository_ctx.attr.sysroot))
-    return repository_ctx.repo_metadata(reproducible = True)
+    return repository_ctx.repo_metadata(reproducible = False)
 
 swift_libs_linux_repo = repository_rule(
     implementation = _swift_libs_linux_impl,
     attrs = {
         "sysroot": attr.label(mandatory = True, doc = "The files of the Ubuntu sysroot the libraries come from."),
+        "patchelf": attr.string(mandatory = True, doc = "JSON of the patchelf pins by host cell; the repository downloads its own patchelf."),
         "triple": attr.string(mandatory = True, values = ["aarch64-linux-gnu", "x86_64-linux-gnu"]),
-        "_patchelf": attr.label(default = Label("@dx_patchelf//:bin/patchelf")),
     },
-    doc = "The sysroot libraries the Swift tools load, with their RUNPATH set to their own directory, and the libraries Swift binaries link, stubbed on non-Linux hosts.",
+    doc = "The sysroot libraries the Swift tools load, with their RUNPATH set to their own directory, and the libraries Swift binaries link, stubbed on non-Linux hosts; not cached, because swift_linux_repo reads it while it fetches.",
 )
 
 _SWIFT_LINUX_STUB_TOOLS = [
@@ -397,7 +408,7 @@ def _swift_windows_impl(repository_ctx):
         _SEVEN_ZIP + "/full",
         args = ["-t7z", "-i!7z.exe", "-i!7z.dll"],
     )
-    pwsh = repository_ctx.path(Label("@dx_powershell_toolchains__{}//:pwsh.exe".format(cell)))
+    pwsh = _fetch_pinned_tool(repository_ctx, repository_ctx.attr.pwsh, cell, _PWSH)
     script = repository_ctx.path(Label(":extract_windows.ps1"))
     result = repository_ctx.execute(
         [
@@ -428,6 +439,7 @@ def _swift_windows_impl(repository_ctx):
         fail("extracting the Swift Windows installer failed ({}):\n{}\n{}".format(result.return_code, result.stdout, result.stderr))
     repository_ctx.delete("swift.exe")
     repository_ctx.delete(_SEVEN_ZIP)
+    repository_ctx.delete(_PWSH)
     return repository_ctx.repo_metadata(reproducible = True)
 
 swift_windows_repo = repository_rule(
@@ -436,6 +448,7 @@ swift_windows_repo = repository_rule(
         "cell": attr.string(mandatory = True, values = ["windows_arm64", "windows_x86_64"]),
         "installer_sha256": attr.string(mandatory = True),
         "installer_urls": attr.string_list(mandatory = True),
+        "pwsh": attr.string(mandatory = True, doc = "JSON of the PowerShell pins by cell; the repository downloads its own pwsh."),
         "seven_zip_sha256": attr.string(mandatory = True),
         "seven_zip_urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),

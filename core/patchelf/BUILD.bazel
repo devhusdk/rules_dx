@@ -3,10 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "patchelf.build",
-    "pins.json",
-])
+exports_files(["pins.json"])
 
 filegroup(
     name = "module_srcs",

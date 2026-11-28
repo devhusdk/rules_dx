@@ -1,6 +1,6 @@
 """The swift extension: the Swift archives, the Windows installers, the Swift toolchains and the dx_swift_toolchains hub."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("@dx_pins_data//:pins.bzl", "DATA", "PINS")
 load("//core:toolchain.bzl", "toolchain_target")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_repo")
 
@@ -87,6 +87,7 @@ def _swift_impl(module_ctx):
         linux = pins["swift_linux"]
         swift_libs_linux_repo(
             name = "dx_swift_libs_linux_" + cpu,
+            patchelf = json.encode(DATA["dx_patchelf"]["cells"]),
             sysroot = Label("@dx_swift_sysroot_linux_%s//:files" % cpu),
             triple = cpu + "-linux-gnu",
         )
@@ -106,6 +107,7 @@ def _swift_impl(module_ctx):
             cell = cell,
             installer_sha256 = installer["sha256"],
             installer_urls = installer["urls"],
+            pwsh = json.encode(PINS["dx_powershell_toolchains"]["cells"]),
             seven_zip_sha256 = seven_zip["sha256"],
             seven_zip_urls = seven_zip["urls"],
             version = pins["swift_windows"]["version"],

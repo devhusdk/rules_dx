@@ -317,7 +317,7 @@ _HUB_ALIAS = """alias(
 )
 """
 
-_OS_LIBRARY = """haskell_toolchain_library(
+_LIBRARY = """haskell_toolchain_library(
     name = "{name}",
     target_compatible_with = select({{
 {arms}        "//conditions:default": ["{incompatible}"],
@@ -655,7 +655,8 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     """Returns the hub files: the toolchains and cc toolchains at the root, the runtime closure aliases under lib."""
     content = []
     arms = []
-    for cell in qualified_cells(musl_cells) + qualified_cells(cells):
+    all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
+    for cell in all_cells:
         info = musl_cells[cell] if cell in musl_cells else cells[cell]
         target = getattr(info, "target_compatible_with", info.exec_compatible_with)
         content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
@@ -666,11 +667,11 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
     for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    for name in COMMON_LIBRARIES:
-        content.append("haskell_toolchain_library(name = \"{}\")\n".format(name))
+    libraries = {name: all_cells for name in COMMON_LIBRARIES}
     for name in os_libraries():
-        compatible = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-        content.append(_OS_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
+        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
+    for name, compatible in libraries.items():
+        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
     hub = dict(compatible_with = "both", target = "toolchain-impl", target_settings = [_TOOLCHAINS_ON])
     toolchains = [
         pins_hub(HUB_NAME, qualified_cells(musl_cells), _TOOLCHAIN_TYPE, cell_constraints = musl_cells, **hub),

@@ -7,6 +7,7 @@ load("//d/private/toolchain:repos.bzl", d_toolchains = "hub_build")
 load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
 load("//elixir/private/toolchain:repos.bzl", elixir_toolchains = "hub_build")
 load("//erlang/private/toolchain:repos.bzl", erlang_toolchains = "toolchains_build")
+load("//haskell/private/toolchain:repos.bzl", haskell_toolchains = "toolchains_build")
 load("//lua/private/toolchain:toolchain.bzl", lua_toolchains = "lua_hub")
 load("//msix/private:repos.bzl", msix_toolchains = "toolchains_hub_build")
 load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
@@ -19,6 +20,7 @@ _GENERATED = {
     "d": d_toolchains,
     "elixir": lambda: elixir_toolchains(ELIXIR_CELLS),
     "erlang": erlang_toolchains,
+    "haskell": haskell_toolchains,
     "lua": lua_toolchains,
     "msix": msix_toolchains,
     "ocaml": ocaml_toolchains,

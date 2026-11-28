@@ -3,12 +3,12 @@
     "modules": 71,
     "lock_bytes": 287513,
     "lock_extensions": 9,
-    "external_repos": 192
+    "external_repos": 191
   },
   "after_check": {
     "modules": 71,
     "lock_bytes": 287513,
     "lock_extensions": 9,
-    "external_repos": 192
+    "external_repos": 191
   }
 }

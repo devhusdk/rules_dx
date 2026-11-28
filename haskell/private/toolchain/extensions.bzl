@@ -27,7 +27,7 @@ def _haskell_impl(mctx):
 
 haskell = module_extension(
     implementation = _haskell_impl,
-    doc = "Creates the pinned GHC bindists and the toolchain hub.",
+    doc = "Creates the pinned GHC bindists and the hub of their library aliases.",
 )
 
 def _cabal_impl(mctx):

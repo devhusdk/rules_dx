@@ -142,8 +142,8 @@ rust_test(
     crate_name = "dx_adopt",
     crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
-        ":python_files",
-        ":python_interpreter",
+        "//cli/update:python_files",
+        "//cli/update:python_interpreter",
         "//:.bazelversion",
         "//:MODULE.bazel",
         "//:package.json",
@@ -159,7 +159,7 @@ rust_test(
         "DX_CONSUMER_TEMPLATE": "$(rootpath //deploy/private/release:consumer/consumer.BUILD.bazel)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
-        "DX_PYTHON": "$(rootpath :python_interpreter)",
+        "DX_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "DX_REPO_BAZEL_WRAPPER": "$(rootpath //tools:bazel)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },
@@ -197,16 +197,6 @@ rust_test(
         "@crates//:thiserror",
         "@crates//:toml",
     ],
-)
-
-alias(
-    name = "python_interpreter",
-    actual = "@python_3_12//:python3",
-)
-
-alias(
-    name = "python_files",
-    actual = "@python_3_12//:files",
 )
 
 exports_files([

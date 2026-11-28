@@ -359,15 +359,23 @@ mod tests {
                 .all(|label| !label.contains("biome") && !label.contains("docstrfmt")),
             "{format:?}"
         );
-        let web = extensions(&[".json", ".md"]);
-        let lint = aspects_for(Command::Lint, consumer(&web));
+        let biome_on = dx_families::tool_mark("biome");
+        let vale_on = dx_families::tool_mark("vale");
+        let defaults = extensions(&[".json", ".md", &biome_on]);
+        let lint = aspects_for(Command::Lint, consumer(&defaults));
+        assert!(lint.contains(&biome) && !lint.contains(&vale), "{lint:?}");
+        let prose = extensions(&[".json", ".md", &biome_on, &vale_on]);
+        let lint = aspects_for(Command::Lint, consumer(&prose));
         assert!(lint.contains(&biome) && lint.contains(&vale), "{lint:?}");
+        let selected_only = extensions(&[".rs", &biome_on, &vale_on]);
+        let lint = aspects_for(Command::Lint, consumer(&selected_only));
+        assert!(!lint.contains(&biome) && !lint.contains(&vale), "{lint:?}");
+        let docstrfmt = "core/quality:families/core.bzl%real_docstrfmt_format_aspect";
         let rst = extensions(&[".rst"]);
+        assert!(!aspects_for(Command::Format, consumer(&rst)).contains(&docstrfmt));
+        let rst = extensions(&[".rst", &dx_families::tool_mark("docstrfmt")]);
         let format = aspects_for(Command::Format, consumer(&rst));
-        assert!(
-            format.contains(&"core/quality:families/core.bzl%real_docstrfmt_format_aspect"),
-            "{format:?}"
-        );
+        assert!(format.contains(&docstrfmt), "{format:?}");
     }
 
     #[test]

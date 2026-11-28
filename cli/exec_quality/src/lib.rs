@@ -47,7 +47,7 @@ use dx_output::{
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with};
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
-use dx_plan::resolve::{ResolvedScope, path_filter, resolve, widen_config_scopes};
+use dx_plan::resolve::{ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -310,7 +310,15 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    let extensions = dx_adopt::consumer_quality_marks(env.workspace, &resolved.targets);
+    let extensions = match dx_adopt::consumer_quality_marks(env.workspace, &resolved.targets) {
+        Ok(extensions) => extensions,
+        Err(error) => {
+            let error = ResolveError::Config {
+                message: error.to_string(),
+            };
+            return resolve_failed(request.common.output, env.out, env.err, &error);
+        }
+    };
     let consumer = extensions
         .as_ref()
         .map(|extensions| Consumer { extensions });

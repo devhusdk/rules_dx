@@ -15,6 +15,7 @@ fn quality_entries_merge_by_aspect_file() {
             file_extensions: vec![".x".to_owned(), ".y".to_owned()],
             file_names: Vec::new(),
             licenses: Vec::new(),
+            tools: Vec::new(),
             aspects: BTreeMap::from([("lint".to_owned(), vec!["a_lint".to_owned()])]),
             platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
@@ -32,6 +33,21 @@ fn file_name_entry_is_wanted_by_its_file_name() {
     let named = std::collections::BTreeSet::from(["Xfile".to_owned()]);
     assert!(merged[0].wanted(&named));
     assert!(!merged[0].wanted(&std::collections::BTreeSet::new()));
+}
+
+#[test]
+fn tool_entry_is_wanted_only_with_its_files_and_its_selected_tool() {
+    let merged = parse_quality(&[r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [".x"]}}"#])
+        .expect("parse");
+    let mut entry = merged[0].clone();
+    entry.tools = vec!["xlint".to_owned()];
+    let marks = |names: &[&str]| -> std::collections::BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    assert!(!entry.wanted(&marks(&[".x"])));
+    assert!(!entry.wanted(&marks(&[&tool_mark("xlint")])));
+    assert!(entry.wanted(&marks(&[".x", &tool_mark("xlint")])));
+    assert!(merged[0].wanted(&marks(&[".x"])));
 }
 
 #[test]
@@ -139,11 +155,13 @@ fn scoped_core_rows_are_the_tool_shards_with_their_marks() {
         !biome.file_extensions.iter().any(|ext| ext == ".rs"),
         "{biome:?}"
     );
+    assert_eq!(biome.tools, ["biome"]);
     for row in scoped {
         assert!(
             !row.file_extensions.is_empty() || !row.file_names.is_empty(),
             "{row:?}"
         );
+        assert_eq!(row.tools.len(), 1, "{row:?}");
         assert!(
             core_quality().iter().any(|core| core == row),
             "{row:?} is a core row"

@@ -19,6 +19,7 @@ pub struct QualityFiles {
     /// License ids whose acceptance in the consumer's `MODULE.bazel` asks for the aspect file, as
     /// the `license:<id>` marks of `wanted`.
     pub licenses: Vec<String>,
+    pub tools: Vec<String>,
     /// Aspect names defined in `bzl`, by command.
     pub aspects: BTreeMap<String, Vec<String>>,
     #[serde(skip)]
@@ -30,14 +31,17 @@ impl QualityFiles {
     /// needs the aspect file.
     #[must_use]
     pub fn wanted(&self, marks: &BTreeSet<String>) -> bool {
-        self.file_extensions
+        let present = self
+            .file_extensions
             .iter()
             .chain(&self.file_names)
             .any(|mark| marks.contains(mark))
             || self
                 .licenses
                 .iter()
-                .any(|id| marks.contains(&license_mark(id)))
+                .any(|id| marks.contains(&license_mark(id)));
+        present
+            && (self.tools.is_empty() || self.tools.iter().any(|id| marks.contains(&tool_mark(id))))
     }
 
     #[must_use]
@@ -61,6 +65,11 @@ impl QualityFiles {
 #[must_use]
 pub fn license_mark(id: &str) -> String {
     format!("license:{id}")
+}
+
+#[must_use]
+pub fn tool_mark(id: &str) -> String {
+    format!("tool:{id}")
 }
 
 /// The `docs` entry of one `<lang>/lang.json`.

@@ -42,25 +42,24 @@ pub fn rules_dx_override(rules_dx: &Path) -> String {
     )
 }
 
-/// The root `dx_prebuilt.asset` tags that serve each `(name, url, sha256)` tool for the host, as a released `pins.bzl` does.
-///
-/// # Errors
-/// When the host os or cpu has no `@platforms` value `dx_prebuilt` serves.
-pub fn dx_prebuilt_assets(assets: &[(&str, &str, &str)]) -> Result<String, String> {
+fn host_asset_tags(
+    proxy: &str,
+    extension: &str,
+    assets: &[(&str, &str, &str)],
+) -> Result<String, String> {
     let os = match std::env::consts::OS {
         os @ ("linux" | "macos" | "windows") => os,
-        other => return Err(format!("dx_prebuilt serves no dx for os {other}")),
+        other => return Err(format!("{extension} serves no tool for os {other}")),
     };
     let cpu = match std::env::consts::ARCH {
         cpu @ ("x86_64" | "aarch64") => cpu,
-        other => return Err(format!("dx_prebuilt serves no dx for cpu {other}")),
+        other => return Err(format!("{extension} serves no tool for cpu {other}")),
     };
     let mut module =
-        "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n"
-            .to_owned();
+        format!("{proxy} = use_extension(\"@rules_dx//core:extensions.bzl\", \"{extension}\")\n");
     for (name, url, sha256) in assets {
         module.push_str(&format!(
-            "dx_prebuilt.asset(\n    name = {},\n    os = {},\n    cpu = {},\n    url = {},\n    sha256 = {},\n)\n",
+            "{proxy}.asset(\n    name = {},\n    os = {},\n    cpu = {},\n    url = {},\n    sha256 = {},\n)\n",
             starlark_string(name),
             starlark_string(os),
             starlark_string(cpu),
@@ -69,6 +68,62 @@ pub fn dx_prebuilt_assets(assets: &[(&str, &str, &str)]) -> Result<String, Strin
         ));
     }
     Ok(module)
+}
+
+/// The root `dx_prebuilt.asset` tags that serve each `(name, url, sha256)` tool for the host, as a released `pins.bzl` does.
+///
+/// # Errors
+/// When the host os or cpu has no `@platforms` value `dx_prebuilt` serves.
+pub fn dx_prebuilt_assets(assets: &[(&str, &str, &str)]) -> Result<String, String> {
+    host_asset_tags("dx_prebuilt", "dx_prebuilt", assets)
+}
+
+const BUILT_PREBUILT_TOOLS: [(&str, &str); 3] = [
+    ("dx", "DX_BUILT_DX"),
+    ("launcher", "DX_BUILT_LAUNCHER"),
+    ("runtime", "DX_BUILT_RUNTIME"),
+];
+
+fn file_url(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}
+
+fn built_tool(var: &str) -> Result<(String, String), String> {
+    let key = std::env::var(var).map_err(|_| format!("{var} must name a built tool"))?;
+    let path = dx_testing::rlocation(key.trim()).map_err(|error| format!("{var}: {error}"))?;
+    Ok((file_url(&path), dx_testing::sha256_file(&path)?))
+}
+
+/// The root asset tags that serve the dx, launcher, runtime and gazelle of `BUILT_TOOLS_ENV`, and each `(name, url, sha256)` of `extra`.
+///
+/// # Errors
+/// When a `BUILT_TOOLS_ENV` variable names no readable file, or the host has no release platform.
+pub fn built_tool_assets(extra: &[(&str, &str, &str)]) -> Result<String, String> {
+    let mut built = Vec::new();
+    for (name, var) in BUILT_PREBUILT_TOOLS {
+        let (url, sha256) = built_tool(var)?;
+        built.push((name.to_owned(), url, sha256));
+    }
+    let mut prebuilt: Vec<(&str, &str, &str)> = built
+        .iter()
+        .map(|(name, url, sha256)| (name.as_str(), url.as_str(), sha256.as_str()))
+        .collect();
+    prebuilt.extend_from_slice(extra);
+    let (url, sha256) = built_tool("DX_BUILT_GAZELLE")?;
+    Ok(format!(
+        "{}{}",
+        dx_prebuilt_assets(&prebuilt)?,
+        host_asset_tags(
+            "dx_gazelle_built",
+            "dx_gazelle",
+            &[("gazelle", &url, &sha256)]
+        )?
+    ))
 }
 
 /// The workspace rules log contexts of the modules that `module` overrides with `local_path_override`.
@@ -509,6 +564,28 @@ mod tests {
         assert!(asset.contains(&format!("cpu = \"{}\"", std::env::consts::ARCH)));
         assert!(asset.contains("url = \"file:///tmp/dx\""));
         assert!(asset.contains(&format!("sha256 = \"{sha}\"")));
+    }
+
+    #[test]
+    fn host_asset_tags_load_the_extension_through_the_proxy() {
+        let sha = "b".repeat(64);
+        let tags = host_asset_tags(
+            "dx_gazelle_built",
+            "dx_gazelle",
+            &[("gazelle", "file:///tmp/gazelle", &sha)],
+        )
+        .expect("a supported host");
+        assert!(tags.starts_with(
+            "dx_gazelle_built = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n"
+        ));
+        assert_eq!(tags.matches("dx_gazelle_built.asset(").count(), 1);
+        assert!(tags.contains("name = \"gazelle\""));
+    }
+
+    #[test]
+    fn file_url_keeps_one_root_slash() {
+        assert_eq!(file_url(Path::new("/tmp/dx")), "file:///tmp/dx");
+        assert_eq!(file_url(Path::new("C:\\t\\dx.exe")), "file:///C:/t/dx.exe");
     }
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";

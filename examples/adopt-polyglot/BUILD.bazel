@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:nested_bazel.bzl", "BUILT_TOOLS_DATA", "BUILT_TOOLS_ENV")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -68,14 +69,13 @@ nested_bazel_test(
     data = [
         ":sources",
         "//:module_srcs",
-        "//cli/cli:dx",
         "//core/coreutils:applets",
         "//patches/rules_py:patches",
-    ],
+    ] + BUILT_TOOLS_DATA,
     env = {
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_BIN": "$(rootpath //cli/cli:dx)",
-    },
+    } | BUILT_TOOLS_ENV,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

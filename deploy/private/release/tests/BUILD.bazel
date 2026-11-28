@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:nested_bazel.bzl", "BUILT_TOOLS_DATA", "BUILT_TOOLS_ENV")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 
 package(
@@ -27,8 +28,6 @@ nested_bazel_test(
         "//bcr_test_module:files",
         "//bcr_test_module/main_in_dep:files",
         "//bcr_test_module/qt_hello:files",
-        "//cli/cli:dx",
-        "//cli/launcher:exec_launcher",
         "//cli/prebuilt:python_hub_targets",
         "//core/coreutils:applets",
         "//core/modules:core_budget.json",
@@ -52,15 +51,14 @@ nested_bazel_test(
         "//patches/rules_swift:windows_unknown_vendor.patch",
         "//patches/rules_swift:xcode_select_absolute_path.patch",
         "//swift/tests:consumer_srcs",
-    ],
+    ] + BUILT_TOOLS_DATA,
     env = {
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_BIN": "$(rootpath //cli/cli:dx)",
-        "DX_LAUNCHER": "$(rootpath //cli/launcher:exec_launcher)",
         "DX_CORE_BUDGET": "$(rootpath //core/modules:core_budget.json)",
         "DX_PYTHON_CONSUMER_BUDGET": "$(rootpath //core/modules:python_consumer_budget.json)",
         "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rootpath //cli/prebuilt:python_hub_targets)",
-    },
+    } | BUILT_TOOLS_ENV,
     shard_count = 5,
     deps = [
         "//cli/digest:dx_digest",

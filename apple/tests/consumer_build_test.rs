@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use dx_nested::compose::{
-    rules_flutter_override, rules_py_override, write_root_patch_override,
+    built_tool_assets, rules_flutter_override, rules_py_override, write_root_patch_override,
     write_root_patch_overrides, write_rules_py_patches,
 };
 
@@ -77,6 +77,7 @@ fn one_macro_call_builds_each_app_with_no_flag() {
     write_rules_py_patches(case.root(), &source).unwrap_or_else(|error| panic!("{error}"));
     let mut root_overrides =
         write_root_patch_overrides(case.root(), &source).unwrap_or_else(|error| panic!("{error}"));
+    root_overrides.push_str(&built_tool_assets(&[]).unwrap_or_else(|error| panic!("{error}")));
     for (module, skip) in [
         ("apple_support", &["toolchains_gate.patch"][..]),
         ("rules_swift", &[][..]),

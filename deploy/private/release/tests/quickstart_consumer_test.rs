@@ -2,8 +2,8 @@
 //! against this checkout.
 
 use dx_nested::compose::{
-    dx_prebuilt_assets, llvm_override, rules_dx_override, rules_flutter_override,
-    rules_py_override, rules_rust_override, windows_support_override, write_root_patch_override,
+    built_tool_assets, llvm_override, rules_dx_override, rules_flutter_override, rules_py_override,
+    rules_rust_override, windows_support_override, write_root_patch_override,
 };
 use dx_nested::{self as nested, Case, footprint, plain_fixture};
 use dx_release_tools::candidate::file_url;
@@ -112,32 +112,21 @@ pub(crate) const RULES_PYTHON_SKIP: [&str; 1] = ["lock_extension.patch"];
 /// The symlink line `docs/cli/commands/windows.md` has a Windows user add to `.bazelrc` or `user.bazelrc`.
 pub(crate) const WINDOWS_SYMLINKS: &str = "startup:windows --windows_enable_symlinks\n";
 
-/// The root `dx_prebuilt.asset` lines that serve `dx` and `launcher`, the ones this test built,
-/// and each Python tool from a stub archive written under `TEST_TMPDIR/<stubs>`, as a release serves
-/// those tools from archives.
-fn built_dx_asset(dx: &std::path::Path, stubs: &str) -> String {
-    let launcher = resolve_runfiles(
-        &std::env::var("DX_LAUNCHER").expect("DX_LAUNCHER must name the launcher"),
-    );
+/// The root asset lines that serve the tools this test built and each Python tool from a stub archive
+/// written under `TEST_TMPDIR/<stubs>`, as a release serves those tools from archives.
+fn built_dx_asset(stubs: &str) -> String {
     let sha256 = |path: &std::path::Path| {
         dx_testing::sha256_file(path).unwrap_or_else(|error| panic!("{error}"))
     };
-    let mut assets = vec![
-        ("dx".to_owned(), file_url(dx), sha256(dx)),
-        (
-            "launcher".to_owned(),
-            file_url(&launcher),
-            sha256(&launcher),
-        ),
-    ];
-    for (tool, archive) in python_tool_stubs(stubs) {
-        assets.push((tool, file_url(&archive), sha256(&archive)));
-    }
-    let assets: Vec<(&str, &str, &str)> = assets
+    let stubs: Vec<(String, String, String)> = python_tool_stubs(stubs)
+        .into_iter()
+        .map(|(tool, archive)| (tool, file_url(&archive), sha256(&archive)))
+        .collect();
+    let stubs: Vec<(&str, &str, &str)> = stubs
         .iter()
         .map(|(tool, url, sha256)| (tool.as_str(), url.as_str(), sha256.as_str()))
         .collect();
-    dx_prebuilt_assets(&assets).unwrap_or_else(|error| panic!("{error}"))
+    built_tool_assets(&stubs).unwrap_or_else(|error| panic!("{error}"))
 }
 
 fn python_tool_stubs(stubs: &str) -> Vec<(String, std::path::PathBuf)> {
@@ -323,7 +312,7 @@ pub(crate) fn init_consumer(
         &write_root_patch_override(case.root(), source, "rules_python", &RULES_PYTHON_SKIP)
             .unwrap_or_else(|error| panic!("{error}")),
     );
-    module.push_str(&built_dx_asset(dx, test));
+    module.push_str(&built_dx_asset(test));
     write_text(&module_path, &module);
     if cfg!(windows) {
         let rc_path = case.root().join(".bazelrc");
@@ -484,8 +473,6 @@ fn bcr_test_module_runs_its_presubmit_targets() {
     let source = rules_dx_source().unwrap_or_else(|error| panic!("{error}"));
     let presubmit = read_text(&source.join(".bcr/presubmit.yml"));
     let case = nested::case("quickstart_bcr");
-    // `run @rules_dx//dx/launch:dx` takes the dx this test built, as a release's `pins.bzl` serves dx.
-    let dx = resolve_runfiles(&std::env::var("DX_BIN").expect("DX_BIN must name dx"));
     for name in [
         "BUILD.bazel",
         "MODULE.bazel",
@@ -514,7 +501,7 @@ fn bcr_test_module_runs_its_presubmit_targets() {
     module.push_str(&llvm_override());
     module.push_str(&windows_support_override());
     module.push_str(&apple_overrides(&source, case.root()));
-    module.push_str(&built_dx_asset(&dx, "quickstart_bcr"));
+    module.push_str(&built_dx_asset("quickstart_bcr"));
     write_text(&module_path, &module);
     case.use_lock("release_bcr");
 

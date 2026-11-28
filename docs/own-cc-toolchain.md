@@ -35,7 +35,7 @@ use_repo(gcc_toolchains, "my_gcc_x86_64")
 register_toolchains("@my_gcc_x86_64//:all")
 ```
 
-Use the same `gcc_toolchain` version that rules_dx pins in its `MODULE.bazel`.
+rules_dx tests this with `gcc_toolchain` 0.13.0.
 
 ### Coverage and sanitizers with GCC
 

@@ -114,7 +114,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -205,7 +205,7 @@ jobs:
             build --nokeep_state_after_build
             ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -331,7 +331,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-lint
         if: ${{ always() && (env.DX_LINK_CHECK_ONLINE == 'true' || env.DX_BUF_BREAKING == 'true') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: ${{ runner.temp }}/dx-reports/lint
       - name: Upload the lint reports
@@ -345,7 +345,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-check
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"check"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: ${{ runner.temp }}/dx-reports/check
       - name: Upload the check reports
@@ -359,7 +359,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-test
         if: ${{ always() && env.DX_AFFECTED != 'true' && contains(needs.validate.outputs.checks, '"id":"test"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: ${{ runner.temp }}/dx-reports/test
       - name: Upload the test reports
@@ -373,7 +373,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-build
         if: ${{ always() && contains(needs.validate.outputs.checks, '"id":"build"') }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: ${{ runner.temp }}/dx-reports/build
       - name: Upload the build reports
@@ -405,7 +405,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: ${{ runner.temp }}/dx-reports/coverage
       - name: Upload the coverage reports
@@ -509,7 +509,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -534,7 +534,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-advisory
         if: ${{ steps.prepare.outputs.status != 'empty' || steps.prepare.outputs.trivy == 'true' }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: .dx/local/advisory
       - name: Publish the advisory snapshots
@@ -567,7 +567,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -621,7 +621,7 @@ jobs:
           external-cache: false
           bazelrc: ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -675,7 +675,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -724,7 +724,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-corpus
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: .dx/local/fuzz
       - name: Upload the fuzz corpus
@@ -739,7 +739,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-crashes
         if: ${{ failure() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: .dx/local/fuzz
       - name: Upload the crashes
@@ -805,7 +805,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
@@ -844,7 +844,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-bench
         if: ${{ github.event_name == 'push' && !cancelled() }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@99ef0c76ef17460aa7dc96405274717baddb63c5 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
         with:
           path: .dx/local/bench/last.json
       - name: Upload the results

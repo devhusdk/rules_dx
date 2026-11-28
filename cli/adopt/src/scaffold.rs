@@ -203,7 +203,7 @@ pub const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
 pub const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
-pub const CONSUMER_WORKFLOW_PIN: &str = "99ef0c76ef17460aa7dc96405274717baddb63c5";
+pub const CONSUMER_WORKFLOW_PIN: &str = "15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc";
 
 pub const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
 

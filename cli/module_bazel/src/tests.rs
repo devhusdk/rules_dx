@@ -395,6 +395,50 @@ kinds = _KINDS
 }
 
 #[test]
+fn globals_pure_builtins_mutate_nothing_unless_rebound() {
+    let source = r#"load(":impl.bzl", "IMPL")
+load(":doc.bzl", "DOC")
+
+def _impl(mctx):
+    return IMPL
+
+ext = module_extension(
+    implementation = _impl,
+    doc = DOC,
+    tag_classes = {"pin": tag_class(attrs = {"name": attr.string(doc = ", ".join(DOC))})},
+)
+"#;
+    let needs = |source: &str, name: &str| {
+        globals(source)
+            .expect("parses")
+            .needs(name)
+            .into_iter()
+            .map(|(module, symbol)| (module.to_owned(), symbol.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let found = |module: &str, symbol: &str| (module.to_owned(), symbol.to_owned());
+    assert_eq!(needs(source, "_impl"), [found(":impl.bzl", "IMPL")]);
+    assert_eq!(
+        needs(source, "ext"),
+        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
+    );
+    let other = source.replace("\", \".join(DOC)", "make()");
+    assert_eq!(
+        needs(&other, "_impl"),
+        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
+    );
+    let rebound = format!("load(\":ext.bzl\", \"tag_class\")\n{source}");
+    assert_eq!(
+        needs(&rebound, "_impl"),
+        [
+            found(":doc.bzl", "DOC"),
+            found(":ext.bzl", "tag_class"),
+            found(":impl.bzl", "IMPL"),
+        ]
+    );
+}
+
+#[test]
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
@@ -1718,7 +1762,10 @@ fn flow_calls_read_their_arguments_and_the_control_around_them() {
     )
     .expect("parses")
     .expect("defined");
-    let tag_name = flow::Value::Attr(Box::new(flow::Value::Tag("pin".to_owned())), "name".to_owned());
+    let tag_name = flow::Value::Attr(
+        Box::new(flow::Value::Tag("pin".to_owned())),
+        "name".to_owned(),
+    );
     let control = reads(&["SKIP"], &["extra", "mctx"]);
     assert_eq!(
         found.params,

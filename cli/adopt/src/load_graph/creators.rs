@@ -21,9 +21,35 @@ use super::{LoadGraph, label_path, read};
 
 /// Builtins that never create a repository.
 const QUIET_BUILTINS: &[&str] = &[
-    "Label", "abs", "all", "any", "bool", "dict", "dir", "enumerate", "fail", "float", "getattr",
-    "hasattr", "hash", "int", "len", "list", "max", "min", "print", "range", "repr", "reversed",
-    "set", "sorted", "str", "struct", "tuple", "type", "zip",
+    "Label",
+    "abs",
+    "all",
+    "any",
+    "bool",
+    "dict",
+    "dir",
+    "enumerate",
+    "fail",
+    "float",
+    "getattr",
+    "hasattr",
+    "hash",
+    "int",
+    "len",
+    "list",
+    "max",
+    "min",
+    "print",
+    "range",
+    "repr",
+    "reversed",
+    "set",
+    "sorted",
+    "str",
+    "struct",
+    "tuple",
+    "type",
+    "zip",
 ];
 
 /// Builtin modules whose functions never create a repository.
@@ -98,7 +124,9 @@ impl<'g, 'a> Creators<'g, 'a> {
         package: &str,
         symbol: &str,
     ) -> Result<Option<Vec<Creator>>, DxError> {
-        let Some((rel, package, symbol)) = self.definition(rel, package, symbol, 0)? else {
+        let mut chain = BTreeSet::new();
+        let Some((rel, package, symbol)) = self.definition(rel, package, symbol, &mut chain, 0)?
+        else {
             return Ok(None);
         };
         let Some(Binding::Call {
@@ -112,7 +140,7 @@ impl<'g, 'a> Creators<'g, 'a> {
             return Ok(None);
         }
         let Some((impl_rel, impl_package, impl_name)) =
-            self.definition(&rel, &package, &implementation, 0)?
+            self.definition(&rel, &package, &implementation, &mut chain, 0)?
         else {
             return Ok(None);
         };
@@ -122,9 +150,9 @@ impl<'g, 'a> Creators<'g, 'a> {
         let source = self.source(&rel)?;
         let globals = dx_module_bazel::globals(&source)
             .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
-        let mut header = BTreeSet::from([rel.clone()]);
+        let mut header = chain;
         for name in globals.reads.get(&symbol).into_iter().flatten() {
-            if *name != implementation {
+            if *name != implementation && *name != symbol {
                 header.extend(self.closure(&rel, &package, name)?);
             }
         }
@@ -163,41 +191,54 @@ impl<'g, 'a> Creators<'g, 'a> {
     }
 
     /// The file, package and name that define `name` of `rel`, following loads
-    /// and aliases within the workspace.
+    /// and aliases within the workspace. Each file on the way goes to `via`.
     fn definition(
         &mut self,
         rel: &str,
         package: &str,
         name: &str,
+        via: &mut BTreeSet<String>,
         depth: usize,
     ) -> Result<Option<(String, String, String)>, DxError> {
         if depth > MAX_DEPTH {
             return Ok(None);
         }
+        via.insert(rel.to_owned());
         match self.binding(rel, name)? {
             Some(Binding::Load { module, symbol }) => {
                 match label_path(&module, package, &self.graph.names) {
-                    Some((rel, package)) => self.definition(&rel, &package, &symbol, depth + 1),
+                    Some((rel, package)) => {
+                        self.definition(&rel, &package, &symbol, via, depth + 1)
+                    }
                     None => Ok(None),
                 }
             }
-            Some(Binding::Alias(other)) => self.definition(rel, package, &other, depth + 1),
+            Some(Binding::Alias(other)) => self.definition(rel, package, &other, via, depth + 1),
             Some(_) => Ok(Some((rel.to_owned(), package.to_owned(), name.to_owned()))),
             None => Ok(None),
         }
     }
 
-    fn target(&mut self, rel: &str, package: &str, name: &str, depth: usize) -> Result<Target, DxError> {
+    /// What calling `name` of `rel` runs. Each file on the way goes to `via`.
+    fn target(
+        &mut self,
+        rel: &str,
+        package: &str,
+        name: &str,
+        via: &mut BTreeSet<String>,
+        depth: usize,
+    ) -> Result<Target, DxError> {
         if depth > MAX_DEPTH {
             return Ok(Target::Other);
         }
+        via.insert(rel.to_owned());
         Ok(match self.binding(rel, name)? {
             None if QUIET_BUILTINS.contains(&name) => Target::Quiet,
             None => Target::Other,
             Some(Binding::Def) => Target::Def(rel.to_owned(), package.to_owned(), name.to_owned()),
             Some(Binding::Load { module, symbol }) => {
                 match label_path(&module, package, &self.graph.names) {
-                    Some((rel, package)) => self.target(&rel, &package, &symbol, depth + 1)?,
+                    Some((rel, package)) => self.target(&rel, &package, &symbol, via, depth + 1)?,
                     None if module.starts_with(BAZEL_TOOLS_REPO)
                         && BAZEL_TOOLS_RULES.contains(&symbol.as_str()) =>
                     {
@@ -206,13 +247,18 @@ impl<'g, 'a> Creators<'g, 'a> {
                     None => Target::Other,
                 }
             }
-            Some(Binding::Alias(other)) => self.target(rel, package, &other, depth + 1)?,
+            Some(Binding::Alias(other)) => self.target(rel, package, &other, via, depth + 1)?,
             Some(Binding::Call { callee, .. }) if callee == "repository_rule" => Target::Rule,
             Some(_) => Target::Other,
         })
     }
 
-    fn closure(&mut self, rel: &str, package: &str, name: &str) -> Result<BTreeSet<String>, DxError> {
+    fn closure(
+        &mut self,
+        rel: &str,
+        package: &str,
+        name: &str,
+    ) -> Result<BTreeSet<String>, DxError> {
         let key = (rel.to_owned(), name.to_owned());
         if let Some(files) = self.closures.get(&key) {
             return Ok(files.clone());
@@ -252,17 +298,25 @@ impl<'g, 'a> Creators<'g, 'a> {
         })
     }
 
-    fn constant(&mut self, rel: &str, package: &str, name: &str, depth: usize) -> Result<Known, DxError> {
+    fn constant(
+        &mut self,
+        rel: &str,
+        package: &str,
+        name: &str,
+        depth: usize,
+    ) -> Result<Known, DxError> {
         if depth > MAX_DEPTH {
             return Ok(Known::Unknown);
         }
-        Ok(match self.definition(rel, package, name, depth)? {
-            Some((rel, _, name)) => match self.binding(&rel, &name)? {
-                Some(Binding::Str(value)) => Known::Str(BTreeSet::from([value])),
-                _ => Known::Unknown,
+        Ok(
+            match self.definition(rel, package, name, &mut BTreeSet::new(), depth)? {
+                Some((rel, _, name)) => match self.binding(&rel, &name)? {
+                    Some(Binding::Str(value)) => Known::Str(BTreeSet::from([value])),
+                    _ => Known::Unknown,
+                },
+                None => Known::Unknown,
             },
-            None => Known::Unknown,
-        })
+        )
     }
 
     /// The values of `attr` across the tags of `class`, when every tag sets it
@@ -282,22 +336,35 @@ impl<'g, 'a> Creators<'g, 'a> {
         values.map_or(Known::Unknown, Known::Str)
     }
 
-    fn walk(&mut self, frame: Frame, def: &str, inherited: &BTreeSet<String>) -> Result<(), DxError> {
+    fn walk(
+        &mut self,
+        frame: Frame,
+        def: &str,
+        inherited: &BTreeSet<String>,
+    ) -> Result<(), DxError> {
         let mut here = inherited.clone();
         here.insert(frame.rel.clone());
         let key = (frame.rel.clone(), def.to_owned());
         let source = self.source(&frame.rel)?;
         let flow = function(&source, def)
             .map_err(|error| DxError::failure(format!("{}: {error}", frame.rel)))?;
-        let (Some(flow), false) = (flow, frame.stack.contains(&key) || frame.stack.len() > MAX_DEPTH)
-        else {
+        let (Some(flow), false) = (
+            flow,
+            frame.stack.contains(&key) || frame.stack.len() > MAX_DEPTH,
+        ) else {
             here.extend(self.closure(&frame.rel, &frame.package, def)?);
-            self.out.push(Creator { names: None, files: here });
+            self.out.push(Creator {
+                names: None,
+                files: here,
+            });
             return Ok(());
         };
         if flow.opaque {
             here.extend(self.closure(&frame.rel, &frame.package, def)?);
-            self.out.push(Creator { names: None, files: here });
+            self.out.push(Creator {
+                names: None,
+                files: here,
+            });
             return Ok(());
         }
         let mut frame = frame;
@@ -322,14 +389,23 @@ impl<'g, 'a> Creators<'g, 'a> {
         let mut base = here.clone();
         base.extend(self.files(frame, &call.control)?);
         let mut args = BTreeSet::new();
-        for arg in call.positional.iter().chain(call.named.iter().map(|(_, arg)| arg)) {
+        for arg in call
+            .positional
+            .iter()
+            .chain(call.named.iter().map(|(_, arg)| arg))
+        {
             args.extend(self.files(frame, &arg.reads)?);
         }
         if let Some(unpacked) = &call.unpacked {
             args.extend(self.files(frame, unpacked)?);
         }
         let (target, callee) = match &call.callee {
-            Callee::Global(name) => (self.target(&frame.rel, &frame.package, name, 0)?, name),
+            Callee::Global(name) => {
+                let mut via = BTreeSet::new();
+                let target = self.target(&frame.rel, &frame.package, name, &mut via, 0)?;
+                base.extend(via);
+                (target, name)
+            }
             Callee::Member(receiver, _) => {
                 if self.quiet_receiver(frame, receiver)? {
                     return Ok(());
@@ -338,7 +414,10 @@ impl<'g, 'a> Creators<'g, 'a> {
             }
             Callee::Value => {
                 base.extend(args);
-                self.out.push(Creator { names: None, files: base });
+                self.out.push(Creator {
+                    names: None,
+                    files: base,
+                });
                 return Ok(());
             }
         };
@@ -358,10 +437,12 @@ impl<'g, 'a> Creators<'g, 'a> {
                 base.extend(args);
                 base.extend(self.closure(&frame.rel, &frame.package, callee)?);
                 let names = match call.named.iter().find(|(name, _)| name == "name") {
-                    Some((_, arg)) if call.unpacked.is_none() => match self.known(frame, &arg.value, 0)? {
-                        Known::Str(names) => Some(names),
-                        Known::Tag(_) | Known::Unknown => None,
-                    },
+                    Some((_, arg)) if call.unpacked.is_none() => {
+                        match self.known(frame, &arg.value, 0)? {
+                            Known::Str(names) => Some(names),
+                            Known::Tag(_) | Known::Unknown => None,
+                        }
+                    }
                     _ => None,
                 };
                 self.out.push(Creator { names, files: base });
@@ -370,7 +451,10 @@ impl<'g, 'a> Creators<'g, 'a> {
             Target::Other => {
                 base.extend(args);
                 base.extend(self.closure(&frame.rel, &frame.package, callee)?);
-                self.out.push(Creator { names: None, files: base });
+                self.out.push(Creator {
+                    names: None,
+                    files: base,
+                });
                 Ok(())
             }
         }
@@ -399,8 +483,8 @@ impl<'g, 'a> Creators<'g, 'a> {
         def: &str,
     ) -> Result<BTreeMap<String, (BTreeSet<String>, Known)>, DxError> {
         let source = self.source(rel)?;
-        let Some(callee) = function(&source, def)
-            .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
+        let Some(callee) =
+            function(&source, def).map_err(|error| DxError::failure(format!("{rel}: {error}")))?
         else {
             return Ok(BTreeMap::new());
         };
@@ -426,7 +510,10 @@ impl<'g, 'a> Creators<'g, 'a> {
                         Some(&named.remove(index).1)
                     });
                     match arg {
-                        Some(arg) => (self.files(frame, &arg.reads)?, self.known(frame, &arg.value, 0)?),
+                        Some(arg) => (
+                            self.files(frame, &arg.reads)?,
+                            self.known(frame, &arg.value, 0)?,
+                        ),
                         None => match &param.default {
                             Some(default) => {
                                 let default_frame = Frame {

@@ -959,10 +959,14 @@ fn impact_graph<'a>(
                     .any(|repo| extension_repo(name, &root.imports, repo))
             };
             let global = match &root.name {
-                Some(name) if makes(&global_repos, name) => {
-                    global_inputs(&graph, &root, name, &global_repos, slice.creators.as_deref())?
-                        .unwrap_or_else(|| slice.inputs.clone())
-                }
+                Some(name) if makes(&global_repos, name) => global_inputs(
+                    &graph,
+                    &root,
+                    name,
+                    &global_repos,
+                    slice.creators.as_deref(),
+                )?
+                .unwrap_or_else(|| slice.inputs.clone()),
                 _ => BTreeSet::new(),
             };
             Ok(ExtensionClosure {
@@ -1018,7 +1022,9 @@ fn extension_slices(
         let Some(symbol) = &root.symbol else {
             continue;
         };
-        let classes = tags.entry((root.rel.as_str(), symbol.as_str())).or_default();
+        let classes = tags
+            .entry((root.rel.as_str(), symbol.as_str()))
+            .or_default();
         for call in &root.tags {
             if let Some((_, class)) = call.name.split_once('.') {
                 classes.entry(class.to_owned()).or_default().push(call);
@@ -1038,8 +1044,11 @@ fn extension_slices(
             let classes = tags
                 .get(&(root.rel.as_str(), symbol.as_str()))
                 .unwrap_or(&empty);
-            let creators =
-                creators::Creators::new(graph, classes).extension(&root.rel, &root.package, symbol)?;
+            let creators = creators::Creators::new(graph, classes).extension(
+                &root.rel,
+                &root.package,
+                symbol,
+            )?;
             let inputs = match &creators {
                 Some(creators) => creators
                     .iter()
@@ -1081,7 +1090,9 @@ fn global_inputs(
         .iter()
         .map(|creator| {
             creator.names.as_ref().is_none_or(|names| {
-                names.iter().any(|name| global_names.contains(name.as_str()))
+                names
+                    .iter()
+                    .any(|name| global_names.contains(name.as_str()))
             })
         })
         .collect();
@@ -1914,13 +1925,19 @@ override_repo(other, tool = \"overridden\")\n";
         write(
             root,
             "MODULE.bazel",
-            "module(name = \"demo\")\ntc = use_extension(\"//tools:tc.bzl\", \"tc\")\ntc.lock(name = \"gems\", lock = \"//:gems.json\")\nuse_repo(tc, \"tc_toolchains\", \"gems\", \"launcher\", \"other\")\nregister_toolchains(\"@tc_toolchains//:all\")\n",
+            "module(name = \"demo\")\ntc = use_extension(\"//tools:api.bzl\", \"tc\")\ntc.lock(name = \"gems\", lock = \"//:gems.json\")\nuse_repo(tc, \"tc_toolchains\", \"gems\", \"launcher\", \"other\")\nregister_toolchains(\"@tc_toolchains//:all\")\n",
         )
         .unwrap();
         write(
             root,
             "tools/tc.bzl",
             "load(\"//lib:warn.bzl\", \"warn\")\nload(\"//lib:rules.bzl\", \"gem_repo\", \"hub\", \"plain\")\nload(\"//lib:names.bzl\", \"HUB\")\nload(\"//lib:tools.bzl\", \"TOOLS\")\nload(\"//lib:other.bzl\", \"OTHER\")\n\ndef _gems(mctx, tag):\n    gem_repo(name = tag.name, text = mctx.read(tag.lock))\n\ndef _impl(mctx):\n    warn(mctx.modules)\n    for mod in mctx.modules:\n        for tag in mod.tags.lock:\n            _gems(mctx, tag)\n    hub(name = HUB, build = \"alias(name = \\\"x\\\", actual = \\\"@other//:x\\\")\")\n    plain(name = \"launcher\", tools = TOOLS)\n    plain(name = \"other\", tools = OTHER)\n    return mctx.extension_metadata(reproducible = True)\n\ntc = module_extension(implementation = _impl, tag_classes = {\"lock\": tag_class(attrs = {})})\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "tools/api.bzl",
+            "load(\":tc.bzl\", _tc = \"tc\")\n\ntc = _tc\n",
         )
         .unwrap();
         write(
@@ -1952,6 +1969,7 @@ override_repo(other, tool = \"overridden\")\n";
                     "lib/texts.bzl",
                     "lib/tools.bzl",
                     "lib/warn.bzl",
+                    "tools/api.bzl",
                     "tools/tc.bzl",
                 ],
                 &[]
@@ -1964,6 +1982,7 @@ override_repo(other, tool = \"overridden\")\n";
                 packages("lib/texts.bzl", &[]),
                 extension("lib/tools.bzl", &["tc"], &[]),
                 packages("lib/warn.bzl", &[]),
+                global("tools/api.bzl", input),
                 global("tools/tc.bzl", input),
             ]
         );

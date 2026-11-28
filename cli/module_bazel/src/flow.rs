@@ -104,7 +104,10 @@ pub struct Function {
 /// What a top-level name of a file is bound to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Binding {
-    Load { module: String, symbol: String },
+    Load {
+        module: String,
+        symbol: String,
+    },
     Def,
     Str(String),
     Alias(String),
@@ -364,7 +367,9 @@ fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
 fn target_reads(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
     match &target.node {
         AssignTargetP::Identifier(_) => {}
-        AssignTargetP::Tuple(targets) => targets.iter().for_each(|target| target_reads(target, out)),
+        AssignTargetP::Tuple(targets) => {
+            targets.iter().for_each(|target| target_reads(target, out))
+        }
         AssignTargetP::Index(pair) => {
             names(&pair.0, out);
             names(&pair.1, out);
@@ -545,7 +550,9 @@ impl Walk {
                     (ExprP::Dot(base, class), _) if matches!(&base.node, ExprP::Dot(_, tags) if tags.node == "tags") => {
                         Raw::Tag(class.node.clone())
                     }
-                    (_, Some(items)) => strings(items.iter().map(Some)).map_or(Raw::Unknown, Raw::Str),
+                    (_, Some(items)) => {
+                        strings(items.iter().map(Some)).map_or(Raw::Unknown, Raw::Str)
+                    }
                     _ => Raw::Unknown,
                 };
                 self.assign(ident.node.ident.clone(), value);
@@ -695,7 +702,9 @@ impl Walk {
         };
         for param in &self.params {
             if let Some(deps) = self.deps.get(param) {
-                let mut reads = expand(deps);
+                let mut deps = deps.clone();
+                deps.extend(self.escapes.iter().cloned());
+                let mut reads = expand(&deps);
                 reads.params.remove(param);
                 if reads != Reads::default() {
                     function.writes.insert(param.clone(), reads);
@@ -718,7 +727,7 @@ impl Walk {
                     .iter()
                     .map(|(name, raw)| (name.clone(), arg(raw)))
                     .collect(),
-                unpacked: call.unpacked.as_ref().map(&expand),
+                unpacked: call.unpacked.as_ref().map(expand),
             });
         }
         function

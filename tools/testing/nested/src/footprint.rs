@@ -160,7 +160,7 @@ fn count_configurations(config_json: &str) -> Result<u64, String> {
 fn heap_bytes(text: &str) -> Result<u64, String> {
     let text = text.trim();
     let digits = text.trim_end_matches(char::is_alphabetic);
-    let scale = match &text[digits.len()..] {
+    let scale = match text.get(digits.len()..).unwrap_or_default() {
         "B" => 1,
         "KB" => 1_000,
         "MB" => 1_000_000,
@@ -184,7 +184,10 @@ pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), String> 
         budget.get("heap_bytes"),
         HEAP_HEADROOM_PERCENT,
     ));
-    match budget.get("toolchains_by_source").and_then(Value::as_object) {
+    match budget
+        .get("toolchains_by_source")
+        .and_then(Value::as_object)
+    {
         None => problems.push("toolchains_by_source: no budget is set".to_owned()),
         Some(limits) => {
             let sources: BTreeSet<&str> = limits
@@ -225,12 +228,7 @@ fn count_problem(name: &str, value: u64, limit: Option<&Value>) -> Option<String
     }
 }
 
-fn headroom_problem(
-    name: &str,
-    value: u64,
-    limit: Option<&Value>,
-    percent: u64,
-) -> Option<String> {
+fn headroom_problem(name: &str, value: u64, limit: Option<&Value>, percent: u64) -> Option<String> {
     let Some(limit) = limit.and_then(Value::as_u64) else {
         return Some(format!("{name}: no budget is set"));
     };
@@ -454,7 +452,10 @@ RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabe
         assert_eq!(measured.configurations, 3);
         assert_eq!(measured.heap_bytes, 412_000_000);
         assert_eq!(
-            measured.toolchains_by_source.into_iter().collect::<Vec<_>>(),
+            measured
+                .toolchains_by_source
+                .into_iter()
+                .collect::<Vec<_>>(),
             [
                 ("_main".to_owned(), 1),
                 ("platforms".to_owned(), 1),
@@ -522,7 +523,10 @@ RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabe
             "heap_bytes",
             "toolchains_by_source",
         ] {
-            assert!(error.contains(&format!("{name}: no budget is set")), "{error}");
+            assert!(
+                error.contains(&format!("{name}: no budget is set")),
+                "{error}"
+            );
         }
     }
 }

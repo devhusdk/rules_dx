@@ -1,8 +1,25 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "clang_tidy_config")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["fmt.BUILD.bazel"])
+
+genrule(
+    name = "gtest_clang_tidy",
+    srcs = select({
+        "//config:config_tier_strict": ["//core/quality/tiers/clang_tidy:strict.clang-tidy"],
+        "//conditions:default": ["//core/quality/tiers/clang_tidy:standard.clang-tidy"],
+    }),
+    outs = ["gtest.clang-tidy"],
+    cmd = "sed '$$ s/$$/,/' $< > $@ && printf '  -cert-err58-cpp,\\n  -cppcoreguidelines-avoid-goto,\\n  -modernize-type-traits\\n' >> $@",
+)
+
+clang_tidy_config(
+    name = "gtest_tidy",
+    src = ":gtest_clang_tidy",
+    allow_generated = True,
+)
 
 filegroup(
     name = "consumer_srcs",

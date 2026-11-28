@@ -81,10 +81,47 @@ cc_library(
 
 cc_library(
     name = "header_only",
-    hdrs = ["dep.h"],
+    hdrs = [
+        "dep.h",
+        ":generated_h",
+    ],
     aspect_hints = [":tidy_config"],
     visibility = ["//core/quality:__pkg__"],
     tags = ["manual"],
+)
+
+cc_library(
+    name = "cpp_dep",
+    srcs = ["cpp_dep.cc"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "header_only_cpp_dep",
+    hdrs = ["widget.h"],
+    visibility = ["//core/quality:__pkg__"],
+    tags = ["manual"],
+    deps = [":cpp_dep"],
+)
+
+cc_library(
+    name = "header_only_cpp_std",
+    hdrs = ["widget.h"],
+    copts = ["-std=c++17"],
+    visibility = ["//core/quality:__pkg__"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "c_impl",
+    implementation_deps = [":cpp_dep"],
+)
+
+cc_library(
+    name = "header_only_c_api",
+    hdrs = ["dep.h"],
+    visibility = ["//core/quality:__pkg__"],
+    deps = [":c_impl"],
 )
 
 genrule(

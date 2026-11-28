@@ -2,8 +2,10 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "cc/tests/fixtures/cpp_app/app/report.h"
 #include "cc/tests/fixtures/cpp_app/core/menu.h"
@@ -19,28 +21,34 @@ std::string from_invoking_directory(const std::string &path) {
   return (std::filesystem::path(base) / path).string();
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
+int run(const std::vector<std::string> &args) {
   using rules_cc::cc::runfiles::Runfiles;
   std::string path;
-  if (argc > 1) {
-    path = from_invoking_directory(argv[1]);
+  if (args.size() > 1) {
+    path = from_invoking_directory(args.at(1));
   } else {
     std::string error;
     std::unique_ptr<Runfiles> runfiles(
-        Runfiles::Create(argv[0], BAZEL_CURRENT_REPOSITORY, &error));
+        Runfiles::Create(args.at(0), BAZEL_CURRENT_REPOSITORY, &error));
     if (runfiles == nullptr) {
       std::cerr << "pantry: " << error << "\n";
       return 3;
     }
     path = runfiles->Rlocation(MENU_RLOCATION);
   }
+  std::cout << pantry::render_report(pantry::load_menu(path));
+  return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
   try {
-    std::cout << pantry::render_report(pantry::load_menu(path));
+    return run(std::vector<std::string>(argv, std::next(argv, argc)));
   } catch (const std::exception &e) {
     std::cerr << "pantry: " << e.what() << "\n";
-    return 4;
+  } catch (...) {
+    std::cerr << "pantry: unknown error\n";
   }
-  return 0;
+  return 4;
 }

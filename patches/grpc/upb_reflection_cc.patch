@@ -2,7 +2,7 @@ Upstream: none (rules_dx only: needs protobuf 37; grpc master pins protobuf 35.1
 diff --git a/BUILD b/BUILD
 --- a/BUILD
 +++ b/BUILD
-@@ -4795,6 +4795,7 @@
+@@ -4794,6 +4794,7 @@
          "@com_google_protobuf//upb/json",
          "@com_google_protobuf//upb/mem",
          "@com_google_protobuf//upb/reflection",

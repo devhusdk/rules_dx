@@ -1,7 +1,7 @@
 Upstream: none (rules_dx only: locks the python extension per platform)
 --- a/python/private/python.bzl
 +++ b/python/private/python.bzl
-@@ -464,7 +464,7 @@
+@@ -484,7 +484,7 @@
          )
  
      if bazel_features.external_deps.extension_metadata_has_reproducible:
@@ -10,12 +10,3 @@ Upstream: none (rules_dx only: locks the python extension per platform)
      else:
          return None
  
-@@ -1644,6 +1644,8 @@
-         "toolchain": _toolchain,
-     },
-     environ = ["RULES_PYTHON_BZLMOD_DEBUG"],
-+    os_dependent = True,
-+    arch_dependent = True,
- )
- 
- _DEBUG_BUILD_CONTENT = """

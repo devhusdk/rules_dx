@@ -205,7 +205,7 @@ bazel_dep(name = "googletest", version = "1.18.0.bcr.1", dev_dependency = True)
 bazel_dep(name = "google_benchmark", version = "1.10.0")
 
 # floor: equals tested
-bazel_dep(name = "rules_python", version = "2.4.6")
+bazel_dep(name = "rules_python", version = "2.5.1")
 
 # lock_extension.patch locks the host-dependent python extension per platform; lock-refresh.yml refreshes it.
 single_version_override(
@@ -215,7 +215,7 @@ single_version_override(
         "//patches/rules_python:install_name_tool.patch",
         "//patches/rules_python:lock_extension.patch",
     ],
-    version = "2.4.6",
+    version = "2.5.1",
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
@@ -408,17 +408,16 @@ bazel_dep(name = "rules_proto", version = "7.1.0")
 bazel_dep(name = "protobuf", version = "37.0-rc3")
 
 # floor: equals tested
-bazel_dep(name = "grpc", version = "1.85.1", dev_dependency = True)
+bazel_dep(name = "grpc", version = "1.85.4", dev_dependency = True)
 single_version_override(
     module_name = "grpc",
     patch_cmds = ["rm -rf src/core/ext/upb-gen/google/protobuf src/core/ext/upbdefs-gen/google/protobuf"],
     patch_strip = 1,
     patches = [
-        "//patches/grpc:pip_parse_no_310.patch",
         "//patches/grpc:upb_reflection_cc.patch",
         "//patches/grpc:register_toolchains_dev.patch",
     ],
-    version = "1.85.1",
+    version = "1.85.4",
 )
 
 # floor: equals tested
@@ -429,9 +428,7 @@ bazel_dep(name = "envoy_api", version = "0.0.0-20260901-005c18a.bcr.1", dev_depe
 
 single_version_override(
     module_name = "protoc-gen-validate",
-    patch_strip = 1,
-    patches = ["//patches/protoc-gen-validate:pip_parse_no_39_310.patch"],
-    version = "1.2.1.bcr.2",
+    version = "1.3.3",
 )
 
 # floor: equals tested

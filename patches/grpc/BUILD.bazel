@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "pip_parse_no_310.patch",
     "register_toolchains_dev.patch",
     "upb_reflection_cc.patch",
 ])

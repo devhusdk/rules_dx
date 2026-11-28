@@ -304,8 +304,8 @@ pub struct Invocation {
     pub max_findings: Option<u32>,
     pub unsafe_fixes: bool,
     pub online: bool,
-    pub min_coverage: Option<u32>,
-    pub min_changed_line_coverage: Option<u32>,
+    /// The minimums from `dx.toml [coverage]`, filled in before a coverage run. No flag sets them.
+    pub coverage_minimums: dx_config::CoverageConfig,
     pub targets: Vec<String>,
     pub(super) bazel_options: Vec<String>,
     pub(super) app_args: Vec<String>,
@@ -802,8 +802,7 @@ mod tests {
             max_findings: None,
             unsafe_fixes: false,
             online: false,
-            min_coverage: None,
-            min_changed_line_coverage: None,
+            coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),
             bazel_options: Vec::new(),
             app_args: Vec::new(),
@@ -1338,7 +1337,7 @@ mod tests {
             .quality_request()
             .expect("request");
         let debug = format!("{request:?}");
-        for unrelated in ["serve", "offline", "frozen", "min_coverage"] {
+        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
             assert!(
                 !debug.contains(unrelated),
                 "typed quality request cannot represent {unrelated}: {debug}"

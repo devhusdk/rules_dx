@@ -1291,18 +1291,6 @@
         {
           "aliases": [],
           "defaults": [],
-          "name": "--min-changed-line-coverage",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--min-coverage",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
           "name": "--no-retry",
           "values": []
         },

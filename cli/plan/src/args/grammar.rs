@@ -57,13 +57,6 @@ fn non_empty(raw: &str) -> Result<String, dx_error::DxError> {
     }
 }
 
-fn percent(raw: &str) -> Result<u32, dx_error::DxError> {
-    match raw.parse::<u32>() {
-        Ok(value) if value <= 100 => Ok(value),
-        _ => Err(dx_error::DxError::usage(format!("want 0-100, got {raw:?}"))),
-    }
-}
-
 #[must_use]
 pub fn fuzz_seconds(raw: &str) -> Option<u64> {
     let (digits, unit) = match raw.strip_suffix(['s', 'm', 'h']) {
@@ -123,8 +116,6 @@ pub(crate) struct Flags {
     pub(crate) build_slots_wait: Option<String>,
     pub(crate) include_edits: bool,
     pub(crate) max_findings: Option<u32>,
-    pub(crate) min_coverage: Option<u32>,
-    pub(crate) min_changed_line_coverage: Option<u32>,
     pub(crate) apply: bool,
     pub(crate) unsafe_fixes: bool,
     pub(crate) online: bool,
@@ -398,34 +389,6 @@ flag_group! {
     MaxFindingsFlag, {
         #[arg(long = "max-findings", value_name = "n", overrides_with = "max_findings")]
         max_findings: Option<u32>,
-    }
-}
-
-flag_group! {
-    /// Require at least this coverage percent (0-100).
-    MinCoverageFlag, {
-        #[arg(
-            long,
-            value_name = "percent",
-            allow_negative_numbers = true,
-            overrides_with = "min_coverage",
-            value_parser = percent
-        )]
-        min_coverage: Option<u32>,
-    }
-}
-
-flag_group! {
-    /// Require at least this coverage percent (0-100) on lines changed since the merge-base.
-    MinChangedLineCoverageFlag, {
-        #[arg(
-            long,
-            value_name = "percent",
-            allow_negative_numbers = true,
-            overrides_with = "min_changed_line_coverage",
-            value_parser = percent
-        )]
-        min_changed_line_coverage: Option<u32>,
     }
 }
 
@@ -1181,8 +1144,6 @@ command_args! {
     Coverage => 8, BazelTail, {
         output: OutputFlag,
         fail_on: FailOnFlag,
-        min_coverage: MinCoverageFlag,
-        min_changed_line_coverage: MinChangedLineCoverageFlag,
         timings: TimingsFlag,
         no_retry: NoRetryFlag,
         report: ReportFlag,
@@ -1611,11 +1572,6 @@ mod tests {
             );
         }
         for words in [
-            vec!["coverage", "--min-coverage=eighty"],
-            vec!["coverage", "--min-coverage=101"],
-            vec!["coverage", "--min-changed-line-coverage=eighty"],
-            vec!["coverage", "--min-changed-line-coverage=101"],
-            vec!["coverage", "--min-changed-line-coverage=-1"],
             vec!["lint", "--report=sarif"],
             vec!["docs", "--serve", "--port=0"],
             vec!["docs", "--serve", "--port=notanumber"],
@@ -1631,12 +1587,6 @@ mod tests {
             vec!["build", "--debug"],
             vec!["build", "--release"],
             vec!["lint", "--verbose"],
-            vec!["coverage", "--min-coverage=80"],
-            vec!["coverage", "--min-coverage=0"],
-            vec!["coverage", "--min-coverage=100"],
-            vec!["coverage", "--min-changed-line-coverage=80"],
-            vec!["coverage", "--min-changed-line-coverage=0"],
-            vec!["coverage", "--min-changed-line-coverage=100"],
             vec!["lint", "--report=sarif=out.sarif"],
             vec!["docs", "--serve", "--port=1"],
             vec!["docs", "--serve", "--port=65535"],

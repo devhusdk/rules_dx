@@ -69,6 +69,24 @@ impl Consumer {
         write_text(&self.case.root().join(rel), text);
     }
 
+    /// Sets the `dx.toml [coverage]` table on top of `kept`, the consumer's own `dx.toml`.
+    fn coverage_minimums(&self, kept: Option<&str>, table: &str) {
+        let base = kept.unwrap_or("schema_version = 1\n");
+        self.write("dx.toml", &format!("{base}\n[coverage]\n{table}\n"));
+    }
+
+    fn restore_dx_toml(&self, kept: Option<&str>) -> Result<(), String> {
+        let path = self.case.root().join("dx.toml");
+        match kept {
+            Some(text) => {
+                write_text(&path, text);
+                Ok(())
+            }
+            None => std::fs::remove_file(&path)
+                .map_err(|error| format!("remove {}: {error}", path.display())),
+        }
+    }
+
     fn remove(&self, rel: &str) -> Result<(), String> {
         let path = self.case.root().join(rel);
         std::fs::remove_dir_all(&path)
@@ -240,16 +258,11 @@ fn fetch(consumer: &Consumer) -> Result<(), String> {
 fn coverage(consumer: &Consumer) -> Result<(), String> {
     let lcov = consumer.scratch.join("lcov.info");
     let report = format!("lcov={}", lcov.display());
+    let kept = std::fs::read_to_string(consumer.case.root().join("dx.toml")).ok();
+    consumer.coverage_minimums(kept.as_deref(), "min = 10");
     expect(
         consumer,
-        &[
-            "coverage",
-            "--report",
-            &report,
-            "--min-coverage",
-            "10",
-            "//app/...",
-        ],
+        &["coverage", "--report", &report, "//app/..."],
         0,
         &["meets minimum 10%"],
     )?;
@@ -257,24 +270,21 @@ fn coverage(consumer: &Consumer) -> Result<(), String> {
     if !text.contains("calc.rs") {
         return Err(format!("{} names no calc.rs:\n{text}", lcov.display()));
     }
+    consumer.coverage_minimums(kept.as_deref(), "min = 100");
     expect(
         consumer,
-        &["coverage", "--min-coverage", "100", "//app/..."],
+        &["coverage", "//app/..."],
         1,
         &["coverage_below_minimum"],
     )?;
+    consumer.coverage_minimums(kept.as_deref(), "min_changed_lines = 80");
     expect(
         consumer,
-        &[
-            "coverage",
-            "--min-changed-line-coverage",
-            "80",
-            "--output=json",
-            "//app/...",
-        ],
+        &["coverage", "--output=json", "//app/..."],
         1,
         &["changed_line_coverage", "unavailable"],
     )?;
+    consumer.restore_dx_toml(kept.as_deref())?;
     expect(
         consumer,
         &["coverage", "--fail-on", "never", "//app/..."],

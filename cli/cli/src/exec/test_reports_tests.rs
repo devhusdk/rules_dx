@@ -154,7 +154,8 @@ fn coverage_empty_tracefile_skipped_when_valid_present() {
         ..harness
     };
     let harness = owning_a(harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
@@ -172,7 +173,8 @@ fn coverage_whitespace_only_tracefile_skipped() {
         ..harness
     };
     let harness = owning_a(harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
@@ -183,7 +185,8 @@ const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
 fn coverage_min_coverage_passes_at_threshold() {
     let harness = coverage_harness("cov-threshold-ok", MINIMAL_LCOV.as_bytes());
     let harness = owning_a(harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
@@ -196,7 +199,8 @@ fn coverage_merges_the_lcov_a_php_test_writes() {
         harness,
         "v2 cell linux_x86_64\nprod source php/tests/fixtures/hello/src/Hello/Greeter.php\n",
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("(2/2 lines) meets minimum 100%"), "{err}");
 }
@@ -210,7 +214,8 @@ fn coverage_merges_the_lcov_a_julia_test_writes() {
         harness,
         "v2 cell linux_x86_64\nprod source julia/tests/fixtures/hello/src/Greet.jl\n",
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("(2/2 lines) meets minimum 100%"), "{err}");
 }
@@ -223,7 +228,8 @@ fn coverage_merges_the_lcov_a_haskell_test_writes() {
         harness,
         "v2 cell linux_x86_64\nprod source haskell/private/coverage/fixture/Greeter.hs\n",
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=50"]);
+    coverage_minimums(&harness, "min = 50");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("50.00% (1/2 lines) meets minimum 50%"),
@@ -239,7 +245,8 @@ fn coverage_merges_the_lcov_an_ocaml_test_writes() {
         harness,
         "v2 cell linux_x86_64\nprod source ocaml/tests/runtime/greet.ml\n",
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=50"]);
+    coverage_minimums(&harness, "min = 50");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("50.00% (1/2 lines) meets minimum 50%"),
@@ -297,19 +304,11 @@ fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
 }
 
 #[test]
-fn coverage_flag_overrides_the_dx_toml_minimum() {
-    let harness = coverage_harness("cov-threshold-config-flag", HALF_LCOV.as_bytes());
-    let harness = with_sources(harness, PY_SOURCES);
-    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=50"]);
-    assert_eq!(code, 0, "{err}");
-}
-
-#[test]
 fn coverage_min_coverage_fails_below_threshold() {
     let harness = coverage_harness("cov-threshold-low", HALF_LCOV.as_bytes());
     let harness = with_sources(harness, PY_SOURCES);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=80"]);
+    coverage_minimums(&harness, "min = 80");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(err.contains("50.00% (1/2 lines)"), "{err}");
@@ -319,7 +318,8 @@ fn coverage_min_coverage_fails_below_threshold() {
 fn coverage_min_coverage_failure_reports_json_event() {
     let harness = coverage_harness("cov-threshold-json", HALF_LCOV.as_bytes());
     let harness = with_sources(harness, PY_SOURCES);
-    let (code, out, _) = harness.run(&["coverage", "--output=json", "--min-coverage=80"]);
+    coverage_minimums(&harness, "min = 80");
+    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("coverage_below_minimum"), "{out}");
 }
@@ -328,7 +328,8 @@ fn coverage_min_coverage_failure_reports_json_event() {
 fn coverage_min_coverage_fails_without_executable_lines() {
     let harness = coverage_harness("cov-threshold-empty", b"SF:src/a.py\nend_of_record\n");
     let harness = with_sources(harness, PY_SOURCES);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=80"]);
+    coverage_minimums(&harness, "min = 80");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("no executable lines"), "{err}");
 }
@@ -352,7 +353,8 @@ fn coverage_min_coverage_rejects_invalid_markers() {
         ..harness
     };
     let harness = with_sources(harness, "v2 cell linux_x86_64\nprod source src/lib.rs\n");
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=80"]);
+    coverage_minimums(&harness, "min = 80");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
 }
@@ -376,7 +378,8 @@ fn coverage_min_coverage_counts_d_sources() {
         ..harness
     };
     let harness = with_sources(harness, "v2 cell linux_x86_64\nprod source src/adder.d\n");
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=80"]);
+    coverage_minimums(&harness, "min = 80");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(err.contains("1/2 lines"), "{err}");
@@ -519,7 +522,8 @@ fn script_checkout(harness: &Harness) {
 fn coverage_tracked_orphan_fails_min_coverage() {
     let harness = sources_harness("cov-orphan-min", ORPHAN_MANIFEST, MINIMAL_LCOV);
     script_checkout(&harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains(ORPHAN_MESSAGE), "{err}");
 }
@@ -549,12 +553,8 @@ fn coverage_tracked_orphan_is_a_notice_without_minimum() {
 fn coverage_tracked_check_skips_scoped_runs() {
     let harness = sources_harness("cov-orphan-scoped", ORPHAN_MANIFEST, MINIMAL_LCOV);
     script_checkout(&harness);
-    let (code, _, err) = harness.run(&[
-        "coverage",
-        "--output=text",
-        "--min-coverage=100",
-        "//src:lib",
-    ]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text", "//src:lib"]);
     assert_eq!(code, 0, "{err}");
     assert!(!err.contains(ORPHAN_MESSAGE), "{err}");
 }
@@ -564,7 +564,8 @@ fn coverage_tracked_check_skips_non_git_workspace() {
     let harness = sources_harness("cov-orphan-nogit", ORPHAN_MANIFEST, MINIMAL_LCOV);
     harness.query.script_checkout_git(128, "");
     harness.query.script_checkout_git(128, "");
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("dx: tracked sources unavailable: not a Git work tree"),
@@ -578,7 +579,8 @@ fn coverage_tracked_query_failure_fails_min_coverage() {
     script_checkout(&harness);
     harness.query.outputs.borrow_mut().clear();
     harness.query.script_failure(1, "ERROR: boom\n");
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("tracked sources unavailable:"), "{err}");
 }
@@ -606,7 +608,8 @@ fn coverage_event_carries_sha_dirty_and_collector() {
 #[test]
 fn coverage_zero_hit_line_fails_min_coverage() {
     let harness = sources_harness("cov-sources-zero-hit", PY_SOURCES, HALF_LCOV);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(
             err.contains(
@@ -619,7 +622,8 @@ fn coverage_zero_hit_line_fails_min_coverage() {
 #[test]
 fn coverage_report_without_manifests_fails_min_coverage() {
     let harness = coverage_harness("cov-sources-none", MINIMAL_LCOV.as_bytes());
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(
@@ -635,7 +639,8 @@ fn coverage_event_reports_the_cell_account() {
         "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
         MINIMAL_LCOV,
     );
-    let (code, out, _) = harness.run(&["coverage", "--output=json", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1, "{out}");
     let events: Vec<serde_json::Value> = out
         .lines()
@@ -764,7 +769,8 @@ fn coverage_absent_production_source_fails_min_coverage() {
         "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
         MINIMAL_LCOV,
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(!err.contains("meets minimum"), "{err}");
     assert!(
@@ -788,7 +794,8 @@ fn coverage_unowned_report_path_fails_min_coverage() {
         "v2 cell linux_x86_64\nprod source src/other.py\n",
         "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/other.py\nDA:1,1\nend_of_record\n",
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(
             err.contains(
@@ -805,7 +812,8 @@ fn coverage_invalid_source_manifest_fails_min_coverage() {
         "v2 cell unknown\n",
         MINIMAL_LCOV,
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(
         err.contains("dx: coverage_sources_incomplete: invalid coverage source manifest"),
@@ -820,7 +828,8 @@ fn coverage_sources_error_is_a_json_error_under_min_coverage() {
         "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
         MINIMAL_LCOV,
     );
-    let (code, out, _) = harness.run(&["coverage", "--output=json", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1, "{out}");
     let error = out
         .lines()
@@ -841,7 +850,8 @@ fn coverage_test_only_sources_pass_min_coverage() {
         "v2 cell linux_x86_64\nprod source src/a.py\ntest source src/a_test.py\n",
         MINIMAL_LCOV,
     );
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(!err.contains("coverage_sources_incomplete"), "{err}");
 }
@@ -857,7 +867,8 @@ fn coverage_missing_source_manifest_blocks_min_coverage() {
         ]),
         ..harness
     };
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(
         err.contains("dx: incomplete_results: //a:lib did not report its coverage source manifest"),
@@ -1322,7 +1333,8 @@ fn coverage_missing_artifact_blocks_min_coverage() {
         raw_bep: Some(lines),
         ..harness
     };
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(!err.contains("meets minimum"), "{err}");
@@ -1340,7 +1352,8 @@ fn coverage_invalid_artifact_blocks_min_coverage() {
         ]),
         ..harness
     };
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
@@ -1368,7 +1381,8 @@ fn coverage_superseded_attempt_is_not_required() {
         ..harness
     };
     let harness = owning_a(harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
@@ -1413,7 +1427,8 @@ fn coverage_uninstrumented_test_does_not_demand_coverage() {
         ..harness
     };
     let harness = owning_a(harness);
-    let (code, _, err) = harness.run(&["coverage", "--output=text", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 0, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
@@ -1459,7 +1474,8 @@ fn coverage_incomplete_json_agrees_with_exit_status() {
         ]),
         ..harness
     };
-    let (code, out, _) = harness.run(&["coverage", "--output=json", "--min-coverage=100"]);
+    coverage_minimums(&harness, "min = 100");
+    let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("incomplete_results"), "{out}");
     assert!(out.contains("\"results_complete\":false"), "{out}");

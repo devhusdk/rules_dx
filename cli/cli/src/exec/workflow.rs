@@ -68,10 +68,7 @@ fn with_coverage_minimums(
         .map(|config| config.coverage)
         .unwrap_or_default();
     let mut configured = invocation.clone();
-    configured.min_coverage = invocation.min_coverage.or(coverage.min);
-    configured.min_changed_line_coverage = invocation
-        .min_changed_line_coverage
-        .or(coverage.min_changed_lines);
+    configured.coverage_minimums = coverage;
     Ok(configured)
 }
 

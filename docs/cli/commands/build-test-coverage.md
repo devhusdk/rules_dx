@@ -6,7 +6,7 @@ Use `dx build`, `dx test`, `dx coverage` and `dx run` to build your code, run it
 dx build //...
 dx test --affected
 dx test //pkg/... -- --test_filter=case_name
-dx coverage --min-coverage 80 --report lcov=lcov.info //pkg/...
+dx coverage --report lcov=lcov.info //pkg/...
 dx run //app:bin -- --port=8080
 ```
 
@@ -46,15 +46,15 @@ dx test //pkg:test -- --test_filter=case_name
 
 ## `dx coverage`
 
-Run tests and collect LCOV coverage. Optionally fail below a minimum.
+Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--affected [--since <ref>|--base <ref>]] [--timings] [--no-retry] [--fail-on info|warning|error] [--min-coverage <percent>] [--min-changed-line-coverage <percent>] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--affected [--since <ref>|--base <ref>]] [--timings] [--no-retry] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
 dx coverage //pkg/...
-dx coverage --min-coverage 80 --report lcov=lcov.info
+dx coverage --report lcov=lcov.info
 ```
 
 ## `dx run`
@@ -92,8 +92,6 @@ dx run --release //app -- --port 8080
 | `--timings` | all four | Print where build time went. For `run`, it reports on the build step. |
 | `--no-retry` | `build`, `test`, `coverage` | Do not run Bazel again after a remote cache error. |
 | `--fail-on info\|warning\|error` | `coverage` | Fail on findings of this severity or worse. Default `warning`. |
-| `--min-coverage <percent>` | `coverage` | Fail below this whole percent (0-100). |
-| `--min-changed-line-coverage <percent>` | `coverage` | Fail below this whole percent (0-100) on lines changed since the merge-base. |
 | `--bazel-option <token>` | `run` | Pass one Bazel option to the build and the run. Repeatable. |
 | `--report <kind>=<path>` | `build`, `test`, `coverage` | Write a report. Repeatable. `-` is stdout. |
 | `-o, --output text\|json` | all four | Choose the output format. |
@@ -181,7 +179,7 @@ dx: test: 12/40 tests finished, 1 failed, 3m00s
 
 JSON adds a `test_outcome` event per result that did not plainly pass. Each case in it has `classname`, `name`, `outcome` and `message`. It also has `file` and `line` when the report's `file` and `line` attributes, or the first workspace-relative `path:line` in the failure text, give them. `results.json` cases carry the same fields.
 
-`dx coverage` prints the total, such as `dx: coverage 83.4% (1204/1444 lines)`. With `--min-coverage`, the minimum check prints the total instead. Then it lists up to ten least covered files as `percent covered/eligible path`. JSON carries the totals in the `coverage` event.
+`dx coverage` prints the total, such as `dx: coverage 83.4% (1204/1444 lines)`. With a `[coverage] min`, the minimum check prints the total instead. Then it lists up to ten least covered files as `percent covered/eligible path`. JSON carries the totals in the `coverage` event.
 
 `--output json` streams events while the command runs. An agent session defaults to `--output=json`. `--output` and `DX_OUTPUT` win.
 
@@ -241,7 +239,7 @@ min = 80
 min_changed_lines = 90
 ```
 
-`--min-coverage` and `--min-changed-line-coverage` override `min` and `min_changed_lines` for one `dx coverage` run. See [`[coverage]`](config.md#dxtoml-coverage) for the keys.
+No flag sets a minimum. See [`[coverage]`](config.md#dxtoml-coverage) for the keys.
 
 `min` counts the eligible lines of every production source in the scope. That includes the production sources the targets depend on, such as a shared library outside your patterns. It also fails on:
 
@@ -292,7 +290,7 @@ Write the marker in a comment of the file's language:
 | `--` | Haskell, Lua |
 | `(* *)` | OCaml |
 
-A marker that covers no instrumented line fails `--min-coverage`. So does a marker that excludes every instrumented line of a file.
+A marker that covers no instrumented line fails the `min` gate. So does a marker that excludes every instrumented line of a file.
 
 ## Signals
 

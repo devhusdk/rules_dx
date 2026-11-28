@@ -54,7 +54,7 @@ fn command_option_ownership_rejects_every_unsupported_surface() {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--lint-scope",
@@ -66,12 +66,6 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
         "--include-edits",
         &["--include-edits", "--output=json"],
         &["lint", "typecheck", "format", "check"],
-    ),
-    ("--min-coverage", &["--min-coverage=1"], &["coverage"]),
-    (
-        "--min-changed-line-coverage",
-        &["--min-changed-line-coverage=1"],
-        &["coverage"],
     ),
     ("--serve", &["--serve"], &["docs"]),
     ("--port", &["--serve", "--port=8080"], &["docs"]),

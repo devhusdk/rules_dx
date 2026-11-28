@@ -45,7 +45,6 @@ mod local_paths_tests;
 
 pub use avro_cpp::{AvroCpp, plan_avro_cpp};
 pub use error::AdoptError;
-pub use user_patches::{UserPatches, plan_user_patches};
 pub use families::{
     consumer_file_extensions, consumer_quality_marks, detected_families, file_extensions,
     quality_marks,
@@ -97,6 +96,7 @@ pub use upgrade::{
     override_missing_base_message, suppression_lines, tool_swaps, upgrade_recovery_message,
     upgrade_retry_command,
 };
+pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{
     DX_VERSION, MODULE_VERSION, local_path_overrides, module_dependency_status,
     module_rules_dx_version, pin_is_valid, pin_rewrite_hint, read_module_dependency,

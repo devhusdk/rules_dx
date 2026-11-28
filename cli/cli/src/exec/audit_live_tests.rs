@@ -335,7 +335,11 @@ fn yanked_rel(key: &str) -> String {
     format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
-fn edit_yanked(harness: &Harness, key: &str, edit: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)) {
+fn edit_yanked(
+    harness: &Harness,
+    key: &str,
+    edit: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>),
+) {
     let rel = yanked_rel(key);
     let mut map = std::fs::read_to_string(harness.workspace.join(&rel))
         .ok()

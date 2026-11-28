@@ -120,10 +120,7 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
         .map_err(|error| error.into_error(refuse))
 }
 
-fn plan_overrides(
-    includes: &[ModuleFile],
-    out: &mut String,
-) -> Result<(), AdoptError> {
+fn plan_overrides(includes: &[ModuleFile], out: &mut String) -> Result<(), AdoptError> {
     let file = ModuleFile::parse(out).map_err(refuse)?;
     if any_override(&file, includes, FMT_MODULE).is_none() {
         append(

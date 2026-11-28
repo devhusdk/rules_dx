@@ -664,6 +664,7 @@ filegroup(
         "//deploy:module_srcs",
         "//deploy/private/image_demo:module_srcs",
         "//deploy/private/install:module_srcs",
+        "//deploy/private/oci_toolchains:module_srcs",
         "//deploy/private/offline:module_srcs",
         "//deploy/private/offline/bootstrap:module_srcs",
         "//deploy/private/pins:module_srcs",

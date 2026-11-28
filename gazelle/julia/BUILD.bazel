@@ -2,6 +2,7 @@ load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("@rules_julia//julia:defs.bzl", "julia_binary", "julia_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -47,6 +48,7 @@ julia_binary(
     name = "stdlib_dump",
     srcs = ["stdlib_dump.jl"],
     main = "stdlib_dump.jl",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
 julia_test(
@@ -58,6 +60,7 @@ julia_test(
     ],
     data = ["stdlib.txt"],
     main = "stdlib_dump.jl",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
 go_test(

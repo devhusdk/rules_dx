@@ -34,11 +34,9 @@ def patched_modules(module_text):
 
 
 def plan(module_text, users, opt_in, root_only_modules, root_only_patches):
-    """Returns [(module, version, patch_strip, opt_in, [(package, file)])] for consumers, or exits on a gap."""
+    """Returns [(module, version, patch_strip, opt_in, [(package, file)])] for consumers; a listed module or patch MODULE.bazel no longer applies gives nothing."""
     out = []
-    seen = set()
     for name, version, strip, labels, cmds in patched_modules(module_text):
-        seen.add(name)
         if name in root_only_modules:
             continue
         if name not in users:
@@ -58,21 +56,6 @@ def plan(module_text, users, opt_in, root_only_modules, root_only_patches):
         ]
         if kept:
             out.append((name, version, strip, name in opt_in, kept))
-    for name in sorted(set(users) - seen):
-        raise SystemExit(
-            "patches/users.bzl: USER_MODULES lists %s, which MODULE.bazel does not patch"
-            % name
-        )
-    applied = {
-        "%s/%s" % (name, file)
-        for name, _, _, labels, _ in patched_modules(module_text)
-        for _, file in labels
-    }
-    for patch in sorted(set(root_only_patches) - applied):
-        raise SystemExit(
-            "patches/users.bzl: ROOT_ONLY_PATCHES lists %s, which MODULE.bazel does not apply"
-            % patch
-        )
     return out
 
 

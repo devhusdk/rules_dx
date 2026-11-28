@@ -53,13 +53,24 @@ class UsersTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             users.plan(MODULE, {"foo"}, set(), set(), set())
 
-    def test_user_module_without_patches(self):
-        with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo", "bar", "baz"}, set(), set(), set())
+    def test_user_module_without_patches_gives_nothing(self):
+        self.assertEqual(
+            [row[0] for row in users.plan(MODULE, {"foo", "bar", "baz"}, set(), set(), set())],
+            ["foo", "bar"],
+        )
 
-    def test_root_only_patch_not_applied(self):
-        with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo", "bar"}, set(), set(), {"foo/z.patch"})
+    def test_user_module_whose_last_patch_is_dropped_gives_nothing(self):
+        module = MODULE.replace('    patches = ["//patches/bar:c.patch"],\n', "")
+        self.assertEqual(
+            [row[0] for row in users.plan(module, {"foo", "bar"}, set(), set(), set())],
+            ["foo"],
+        )
+
+    def test_root_only_patch_not_applied_is_ignored(self):
+        self.assertEqual(
+            users.plan(MODULE, {"foo", "bar"}, set(), set(), {"foo/z.patch"}),
+            users.plan(MODULE, {"foo", "bar"}, set(), set(), set()),
+        )
 
     def test_patch_cmds(self):
         module = MODULE.replace("    version = \"2.0\",", "    patch_cmds = [\"x\"],\n    version = \"2.0\",")

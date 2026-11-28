@@ -1,4 +1,4 @@
-Upstream: none (not yet sent upstream)
+Upstream: aran/rules_dart#12, aran/rules_dart#13
 diff -ruN a/dart/private/tools/kernel_tool/declared_view.dart b/dart/private/tools/kernel_tool/declared_view.dart
 --- a/dart/private/tools/kernel_tool/declared_view.dart
 +++ b/dart/private/tools/kernel_tool/declared_view.dart

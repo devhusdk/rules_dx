@@ -81,6 +81,17 @@ pub fn rewrite(text: &str, release: &Release) -> String {
     for pin in &release.pins {
         newest.entry(pin.family.as_str()).or_insert(pin);
     }
+    if pins(text).is_empty() {
+        let mut out = text.to_owned();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        for pin in newest.values() {
+            out.push_str(&pin.line());
+            out.push('\n');
+        }
+        return out;
+    }
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\n', '\r']);
@@ -251,6 +262,18 @@ mod tests {
         );
         assert_eq!(out, expected);
         assert_eq!(rewrite(&out, &release()), out);
+    }
+
+    #[test]
+    fn rewrite_seeds_every_release_pin_when_none_is_pinned() {
+        let expected = format!(
+            "0.0.0\n{}\n{}\n",
+            pin_line("cargo", "2026-11-05", SHA_B),
+            pin_line("npm", "2026-11-05", SHA_B)
+        );
+        assert_eq!(rewrite("0.0.0\n", &release()), expected);
+        assert_eq!(rewrite("0.0.0", &release()), expected);
+        assert_eq!(rewrite(&expected, &release()), expected);
     }
 
     #[test]

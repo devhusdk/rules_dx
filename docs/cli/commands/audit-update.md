@@ -634,7 +634,7 @@ tools/dx update advisory --pr
 The `advisory` selector moves the `advisory` lines of `.dx/pins` to the newest release of `devhusdk/rules_dx-advisory`. It reads that release through the GitHub API and downloads no snapshot.
 
 - Without flags it writes nothing. It prints, per pinned family, the pin date, its age and whether the newest release is newer, then the branch `dx-update/advisory`, the pin diff, and the advisories `dx security` reports with the new pins and not with the old ones.
-- `--apply` rewrites only the `advisory` lines whose family the release has a pin for. Every other line stays.
+- `--apply` rewrites only the `advisory` lines whose family the release has a pin for. Every other line stays. When `.dx/pins` has no `advisory` line yet, it adds one for every family in the release.
 - `--pr` does the same on the branch `dx-update/advisory` and opens or refreshes its pull request, with the pin diff and the new advisories in the body. It closes the pull request when the pins are current. It needs the same `git` and `gh` as other pull requests and never turns on auto-merge.
 
 To get bump pull requests on a schedule, call the reusable workflow from a scheduled workflow with `advisory_pr: true`. Its `advisory-bump` job runs `dx update advisory --pr`.

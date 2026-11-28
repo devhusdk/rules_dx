@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cancel-on-close-${{ github.ref }}
+  group: cancel-on-close-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:

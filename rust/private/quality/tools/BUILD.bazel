@@ -1,6 +1,7 @@
 # gazelle:ignore
 
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -114,6 +115,6 @@ dx_unavailable_tool(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

@@ -312,6 +312,54 @@ fn quoted_file_names_skip_bzl_comments_and_labels() {
     assert_eq!(names, ["BUILD.bazel", "a.mjs"]);
 }
 
+fn segment_matches(pattern: &str, name: &str) -> bool {
+    let Some((head, tail)) = pattern.split_once('*') else {
+        return pattern == name;
+    };
+    name.strip_prefix(head).is_some_and(|rest| {
+        rest.char_indices()
+            .map(|(at, _)| at)
+            .chain([rest.len()])
+            .any(|at| {
+                rest.get(at..)
+                    .is_some_and(|suffix| segment_matches(tail, suffix))
+            })
+    })
+}
+
+fn segments_match(pattern: &[&str], path: &[&str]) -> bool {
+    match (pattern.split_first(), path.split_first()) {
+        (None, None) => true,
+        (Some((&"**", rest)), _) => {
+            segments_match(rest, path)
+                || path
+                    .split_first()
+                    .is_some_and(|(_, tail)| segments_match(pattern, tail))
+        }
+        (Some((segment, rest)), Some((name, tail))) => {
+            segment_matches(segment, name) && segments_match(rest, tail)
+        }
+        _ => false,
+    }
+}
+
+fn glob_matches(pattern: &str, path: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let path: Vec<&str> = path.split('/').collect();
+    segments_match(&pattern, &path)
+}
+
+#[test]
+fn glob_matches_follows_bazel_glob_segments() {
+    assert!(glob_matches("**/*_test.*", "resolve_test.rs"));
+    assert!(glob_matches("**/*_test.*", "src/x/lib_test.rs"));
+    assert!(glob_matches("**/testdata/**", "testdata/golden.lock.json"));
+    assert!(glob_matches("**/tests/**", "a/tests/b/c.txt"));
+    assert!(!glob_matches("**/*_test.*", "windows_test_console.cc"));
+    assert!(!glob_matches("**/tests/**", "tests.rs"));
+    assert!(!glob_matches("**/testdata/**", "my_testdata/x.txt"));
+}
+
 #[test]
 fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
     let root = dx_testing::rules_dx_source().unwrap();
@@ -321,6 +369,9 @@ fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
         !packages.is_empty(),
         "no private packages found below {root:?}"
     );
+    let excluded_text = dx_testing::env_text("DX_MODULE_SRCS_EXCLUDE");
+    let excluded: Vec<&str> = excluded_text.split_whitespace().collect();
+    assert!(!excluded.is_empty(), "DX_MODULE_SRCS_EXCLUDE is empty");
     let mut missing = Vec::new();
     for package in packages {
         if in_runfiles(&format!("{package}/BUILD.bazel")).is_none() {
@@ -330,7 +381,10 @@ fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
             .unwrap_or_else(|error| panic!("{package}/BUILD.bazel: {error}"));
         for name in quoted_file_names(&build) {
             let rel = format!("{package}/{name}");
-            if root.join(&rel).is_file() && in_runfiles(&rel).is_none() {
+            if root.join(&rel).is_file()
+                && !excluded.iter().any(|pattern| glob_matches(pattern, &name))
+                && in_runfiles(&rel).is_none()
+            {
                 missing.push(format!("{rel} (referenced by {package}/BUILD.bazel)"));
             }
         }

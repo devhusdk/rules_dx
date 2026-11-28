@@ -14,6 +14,7 @@ load("//cuda/private/toolchain:check.bzl", "arch_errors", "compiler_errors", "co
 load("//cuda/private/toolchain:transition.bzl", "CUDA_HOST_COMPILER_SETTING", "cuda_host_settings")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_tests.bzl", "cuda_cell_tests")
 load(":defs.bzl", "component_sources_test", "coverage_keep_test", "device_link_hermetic_test", "gcc_device_link_hermetic_test", "gcc_hermetic_toolchain_test", "gpu_test_declared_test", "hermetic_toolchain_test", "strict_flags_test", "with_clang_compiler", "with_gpu_device")
 load(":license_gate_tests.bzl", "cuda_license_gate_tests")
@@ -606,7 +607,7 @@ cc_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
 

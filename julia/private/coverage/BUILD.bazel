@@ -3,6 +3,7 @@ load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", "julia_pkg_resolve")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -56,6 +57,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

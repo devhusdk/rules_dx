@@ -1,6 +1,7 @@
 # gazelle:exclude coverage_runner.zig
 # Why: a zig_test coverage build passes it as test_runner; it is no module.
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":mode.bzl", "zig_release_fast")
 
 package(default_visibility = [
@@ -55,6 +56,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

@@ -5,6 +5,7 @@ load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group", "aspect_leaf")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":analysis_tests.bzl", "observations_only_tests", "runner_shape_tests", "subject_analysis_tests")
 load(":arithmetic_tests.bzl", "arithmetic_load_tests", "arithmetic_unit_tests")
 load(":aspect_tests.bzl", "aspect_subject_tests")
@@ -402,6 +403,6 @@ starlark_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

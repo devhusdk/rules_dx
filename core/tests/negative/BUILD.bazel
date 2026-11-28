@@ -2,6 +2,7 @@ load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:subject.bzl", "example_subject")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":negative_tests.bzl", "empty_file_blocks_demo", "red_failing_checks", "red_missing_fragment", "red_missing_observation", "wrong_phase_demo")
 
 exports_files(["negative_tests.bzl"])
@@ -72,6 +73,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

@@ -1,6 +1,7 @@
 # gazelle:exclude BenchMain.cs
 
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -30,8 +31,5 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(
-        ["**"],
-        exclude = ["**/tests/**"],
-    ),
+    srcs = module_srcs_glob(),
 )

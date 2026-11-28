@@ -1,12 +1,14 @@
 # gazelle:ignore
 # gazelle:resolve cc common_types.h //thrift/tests:shapes_cc
 # gazelle:resolve cc shape_types.h //thrift/tests:shapes_cc
-load("//core/quality:fixtures.bzl", "real_source_target")
+
 load("//cc:defs.bzl", "cc_test")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs_tests.bzl", "thrift_library_tests")
 load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
@@ -145,6 +147,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

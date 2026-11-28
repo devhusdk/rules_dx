@@ -1,5 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
 
 dart_package_metadata(
     name = "pubspec-metadata",
@@ -7,8 +10,6 @@ dart_package_metadata(
 )
 
 # gazelle:dx_external pub dart/private/bench/pubspec.lock dx_dart_bench_deps
-
-package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "pubspec.lock",
@@ -31,6 +32,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

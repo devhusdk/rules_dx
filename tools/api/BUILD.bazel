@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:langs.bzl", "LANGS")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing/consumer:fixtures.bzl", "CONSUMER_FIXTURES")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":bzl_srcs.bzl", "bzl_srcs")
@@ -359,7 +360,7 @@ rust_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
 

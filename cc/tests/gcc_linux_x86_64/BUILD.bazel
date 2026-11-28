@@ -5,6 +5,7 @@ load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_f
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_testonly = True)
 
@@ -223,6 +224,6 @@ test_suite(
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

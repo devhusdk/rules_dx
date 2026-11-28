@@ -6,6 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
 load("//javascript:defs.bzl", "javascript_web_app")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":release.bzl", "release_artifact")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -412,6 +413,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

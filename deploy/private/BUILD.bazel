@@ -9,6 +9,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
 load(":archive_tests.bzl", "archive_unit_tests", "consumer_archive_unit_tests")
@@ -2473,7 +2474,7 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]) + ["//helm/private:module_srcs"],
+    srcs = module_srcs_glob() + ["//helm/private:module_srcs"],
     visibility = ["//:__subpackages__"],
 )
 

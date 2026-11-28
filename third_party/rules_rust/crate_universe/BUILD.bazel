@@ -1,7 +1,9 @@
 # gazelle:dx_rust_corpus false
 
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

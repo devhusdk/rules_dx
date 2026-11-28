@@ -8,6 +8,7 @@ load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_te
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":failure_tests.bzl", "flatbuffers_cc_stage_test", "flatbuffers_chain_stage_test", "flatbuffers_java_stage_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_java_test", "flatbuffers_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
@@ -296,7 +297,7 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
 

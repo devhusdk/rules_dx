@@ -7,6 +7,7 @@ load("//appimage:defs.bzl", "appimage_package")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_tests.bzl", "arm64_action_test", "data_paths_test", "dedup_action_test", "unsupported_cpu_test", "x86_64_action_test")
 load(":toolchain_tests.bzl", "appimage_metadata_tests")
 
@@ -270,7 +271,10 @@ rust_test(
         "DX_APPIMAGE_NORESOURCE": "$(rootpaths :dxhello_noresource)",
         "DX_APPIMAGE_RUNTIME": "$(rootpath :runtime_native)",
     },
-    tags = ["block-network", "row:appimage"],
+    tags = [
+        "block-network",
+        "row:appimage",
+    ],
     target_compatible_with = _LINUX,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -319,6 +323,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

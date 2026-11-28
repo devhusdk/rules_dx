@@ -3,6 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:archive.bzl", "archive_deploy")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_test.bzl", "aarch64_link_test")
 load(":defs.bzl", "cross_deployment")
 
@@ -79,6 +80,6 @@ real_source_target(
 filegroup(
     name = "module_srcs",
     testonly = False,
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )

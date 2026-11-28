@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -61,14 +62,14 @@ go_library(
         "jvmplatform.go",
         "langcore.go",
         "manifest.go",
-        "modulefile.go",
         "moduledeps.go",
+        "modulefile.go",
         "naming.go",
-        "policyconfig.go",
         "nodestdlib.go",
         "npmhub.go",
         "npmproject.go",
         "pnpmworkspace.go",
+        "policyconfig.go",
         "registry.go",
         "remedy.go",
         "singlelang.go",
@@ -121,8 +122,8 @@ go_test(
         "manifest_test.go",
         "moduledeps_test.go",
         "naming_test.go",
-        "policyconfig_test.go",
         "npmhub_test.go",
+        "policyconfig_test.go",
         "registry_test.go",
         "remedy_test.go",
         "singlelang_test.go",
@@ -146,6 +147,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

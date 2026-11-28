@@ -10,6 +10,7 @@ load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//zig:defs.bzl", "zig_binary")
 
 rust_binary(
@@ -171,6 +172,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

@@ -2,6 +2,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":libc.bzl", "glibc_at_least")
 
 package(default_visibility = ["//visibility:public"])
@@ -58,6 +59,6 @@ qt_corpus(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

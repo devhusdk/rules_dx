@@ -2,6 +2,7 @@ load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_java//java:defs.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":proguard.bzl", "unsupported_proguard_allowlister")
 
 package_group(
@@ -92,6 +93,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

@@ -10,6 +10,7 @@ load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wran
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//javascript/private/quality:defs.bzl", "js_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -386,6 +387,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

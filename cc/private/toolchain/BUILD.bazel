@@ -1,7 +1,7 @@
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":pins.bzl", "GCC_GLIBC", "GCC_VERSION")
 load(":runtime_libs.bzl", "gcc_runtime_libs")
 load(":select.bzl", "gcov_tool")
@@ -150,6 +150,6 @@ native_runtime(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

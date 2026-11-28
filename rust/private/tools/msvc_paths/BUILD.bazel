@@ -2,6 +2,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust//rust/private:rust.bzl", "rust_binary_without_process_wrapper", "rust_library_without_process_wrapper")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":exec_tool.bzl", "exec_tool")
 
 _RUSTC_FLAGS = select({
@@ -106,6 +107,6 @@ exports_files(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

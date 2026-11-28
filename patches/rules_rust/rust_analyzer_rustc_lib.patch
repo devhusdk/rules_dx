@@ -1,4 +1,4 @@
-Upstream: none (upstream PR to open: the rust-analyzer toolchain must carry rustc_lib, which the binary loads from $ORIGIN/../lib)
+Upstream: bazelbuild/rules_rust#4485, bazelbuild/rules_rust#4486
 diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
 --- a/rust/private/repository_utils.bzl
 +++ b/rust/private/repository_utils.bzl

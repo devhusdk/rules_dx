@@ -133,10 +133,12 @@ nested_bazel_test(
         "//cli/prebuilt:python_hub_targets",
         "//cli/prebuilt:registry",
         "//cli/prebuilt:target_tools",
+        "//core/modules:cold_start_byte_budget.json",
         "//patches/rules_py:patches",
         "@dx_consumer_fixtures//:consumer.json",
     ],
     env = COLD_START_ENV | {
+        "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
         "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
         "DX_GO_GUARD_LANGS": " ".join(GO_GUARD_LANGS),
         "DX_JAVA_GUARD_LANGS": " ".join(JAVA_GUARD_LANGS),

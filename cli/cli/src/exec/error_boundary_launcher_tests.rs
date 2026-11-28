@@ -660,6 +660,9 @@ fn text_mode_failures_keep_stdout_empty() {
 #[test]
 fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let consumer = Consumer::new();
+    let workspace = consumer.workspace();
+    let plan = dx_adopt::plan_user_patches(&workspace).expect("plan");
+    dx_adopt::user_patches::apply(&workspace, &plan).expect("patches");
     let (result, witness) = consumer.stage_findings();
     fs::create_dir_all(consumer.workspace().join("rep.sarif")).expect("destination dir");
     let outcome = consumer.run(

@@ -236,6 +236,32 @@ fn matrix_checks_are_unique_ids() {
     }
 }
 
+#[test]
+fn one_check_line_runs_the_quality_phases_in_one_dx_check() {
+    let verbs: Vec<&str> = MATRIX_CHECKS
+        .iter()
+        .filter_map(|check| check.args.first().copied())
+        .collect();
+    assert_eq!(
+        verbs.iter().filter(|verb| **verb == "check").count(),
+        1,
+        "{verbs:?}"
+    );
+    for phase in ["generate", "format", "lint", "typecheck"] {
+        assert!(
+            !verbs.contains(&phase),
+            "dx check already runs {phase}: {verbs:?}"
+        );
+    }
+    let check = MATRIX_CHECKS
+        .iter()
+        .find(|check| check.id == "check")
+        .expect("check row");
+    assert_eq!(check.args, ["check"]);
+    assert_eq!(check.reports, ["sarif=check.sarif"]);
+    assert!(check.passthrough);
+}
+
 fn table() -> Vec<(String, String)> {
     PLATFORMS
         .iter()

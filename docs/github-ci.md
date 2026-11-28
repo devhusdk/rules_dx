@@ -75,18 +75,17 @@ A target is one thing Bazel can build or test, such as a library or a test. A la
 
 Most jobs first run `dx completion bash`. It writes the gitignored `.dx/bazelrc` files, so the next Bazel command reads the rules_dx Bazel settings.
 
-Per platform, `checks (<platform>)` runs these in order. A failing check does not stop the next one.
+Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
 | Check | Command | Reports |
 |---|---|---|
-| `lint` | `dx lint` | `lint.sarif` |
-| `typecheck` | `dx typecheck` | `typecheck.sarif` |
-| `format` | `dx format` | none |
-| `generate` | `dx generate //...` | none |
+| `check` | `dx check` | `check.sarif` |
 | `license-audit` | `dx license //...` | none |
 | `test` | `dx test --timings` | `junit.xml`, `failures.json`, `results.json` |
 | `build` | `dx build --timings` | `failures.json` |
 | `coverage` | `dx coverage` | `failures.json`, `results.json` |
+
+`check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
 The other jobs:
 
@@ -103,16 +102,17 @@ Every check runs on every call. A skipped required job fails `dx-ci`. To turn a 
 
 ### Scope
 
-On pull requests, `lint`, `typecheck`, `format`, `test`, `build` and `coverage` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
+On pull requests, `check`, `test`, `build` and `coverage` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
 
 - `coverage` uses `//...` when `min_coverage` or `min_changed_line_coverage` is set.
+- With `--affected`, `check` also runs the affected tests in its `test` phase. The `test` check then gets their results from the cache.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
 - When the checkout is not a merge commit, scoped checks warn and run `//...`.
 - When nothing is affected, the check passes and uploads no reports.
 
 ## Read a failure
 
-1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: tools/dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A scoped check with nothing affected adds `(nothing affected)`. A failed `lint` or `typecheck` also adds up to 10 annotations on the affected lines and a table of the first 50 findings.
+1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: tools/dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A scoped check with nothing affected adds `(nothing affected)`. A failed `check` adds its `dx: phases:` line, such as `check phases: generate clean, format clean, lint findings, typecheck clean`, up to 10 annotations on the affected lines, and a table of the first 50 findings.
 2. Open the failed job log.
 3. Download the reports with the GitHub CLI:
 
@@ -123,7 +123,7 @@ On pull requests, `lint`, `typecheck`, `format`, `test`, `build` and `coverage` 
 
 Report artifacts:
 
-- Names: `dx-reports-lint-<platform>`, `dx-reports-typecheck-<platform>`, `dx-reports-test-<platform>`, `dx-reports-build-<platform>` and `dx-reports-coverage-<platform>`. With `invocation_id` set, the name ends in `-<invocation_id>`.
+- Names: `dx-reports-check-<platform>`, `dx-reports-test-<platform>`, `dx-reports-build-<platform>` and `dx-reports-coverage-<platform>`. With `invocation_id` set, the name ends in `-<invocation_id>`.
 - They are kept 3 days.
 - They carry test output and log tails. Treat them like logs.
 - The test and build artifacts also carry `profile-<check>.json`, the `--timings` report.
@@ -199,8 +199,8 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `min_coverage` | Whole number 0 to 100. Fails below it. Empty sets no threshold. |
 | `min_changed_line_coverage` | Whole number 0 to 100. Pull requests only. Fails when fewer of the added executable lines are covered. Empty skips it. |
 | `affected_on_pr` | Default `true`. Use `--affected` on pull requests. |
-| `buf_breaking_on_pr` | Default `false`. On pull requests, run `lint` with `--breaking-against` so `buf breaking` compares the proto files with the pull request base. |
-| `link_check_online` | Default `false`. Run `lint` with `--online` so lychee checks external links. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
+| `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
+| `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
 | `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.dx/local/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
 | `fuzz_time` | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`. |
 | `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.dx/local/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |

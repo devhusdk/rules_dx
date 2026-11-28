@@ -20,8 +20,7 @@ fn entries(text: &str) -> Vec<&str> {
 }
 
 fn runfile(key: &str) -> String {
-    let path = dx_testing::rlocation(key.trim())
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
+    let path = dx_testing::rlocation(key.trim()).unwrap_or_else(|error| panic!("{key}: {error}"));
     dx_testing::read_text(&path)
 }
 
@@ -72,7 +71,9 @@ fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
     }
     for key in budget.keys().collect::<BTreeSet<_>>() {
         if key.ends_with(ANALYSIS_SUFFIX) || !stems.contains(key.as_str()) {
-            problems.push(format!("{key} has a byte budget but no recorded build list"));
+            problems.push(format!(
+                "{key} has a byte budget but no recorded build list"
+            ));
         }
     }
     problems

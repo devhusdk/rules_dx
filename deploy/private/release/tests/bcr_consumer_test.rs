@@ -1,10 +1,10 @@
 //! Runs `bcr_test_module`'s presubmit targets for this host as written, against this checkout.
 
+use dx_nested as nested;
 use dx_nested::compose::{
     llvm_override, rules_dx_override, rules_flutter_override, rules_py_override,
     rules_rust_override, windows_support_override,
 };
-use dx_nested as nested;
 use dx_release_tools::presubmit;
 use dx_testing::{read_text, rules_dx_source, write_text};
 use release_consumer::{

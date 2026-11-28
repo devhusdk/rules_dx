@@ -568,7 +568,7 @@ mod tests {
     use dx_testing::resolve_runfiles;
 
     #[test]
-        fn every_dx_command_has_a_case() {
+    fn every_dx_command_has_a_case() {
         let dx = resolve_runfiles(&std::env::var("DX_BIN").expect("DX_BIN must name dx"));
         let help = dx_testing::run(&dx, &["--help"], &[]).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(

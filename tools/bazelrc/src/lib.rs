@@ -955,8 +955,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 67);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 67);
+        assert_eq!(total, 64);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 64);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1066,7 +1066,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 67);
+        assert_eq!(flags.len(), 64);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

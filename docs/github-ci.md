@@ -269,7 +269,7 @@ jobs:
 
 ## Dependency updates
 
-`dx-update.yml` runs `tools/dx update --pr --allow-major --automerge=all` every Monday at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
+`dx-update.yml` runs `tools/dx update --pr --allow-major --automerge=all` every day at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
 
 Every update, major ones included, auto-merges once CI is green.
 

@@ -1235,7 +1235,7 @@ mod tests {
             .find(|f| f.path == ".github/workflows/dx-update.yml")
             .expect("dx-update scaffold");
         for want in [
-            "cron: \"0 4 * * 1\"",
+            "cron: \"0 4 * * *\"",
             "workflow_dispatch",
             "contents: write",
             "pull-requests: write",

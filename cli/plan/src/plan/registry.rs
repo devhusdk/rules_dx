@@ -213,6 +213,12 @@ fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
         })
 }
 
+#[must_use]
+pub fn runs_on(label: &str, platform: &str) -> bool {
+    let file = label.split_once('%').map_or(label, |(file, _)| file);
+    quality_owner(file).is_none_or(|language| language.runs_on(platform))
+}
+
 fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
     dx_families::quality_languages()
         .iter()
@@ -476,6 +482,16 @@ mod tests {
             });
             assert!(used, "{} names no aspect", language.bzl);
         }
+    }
+
+    #[test]
+    fn aspects_of_a_language_run_only_on_its_platforms() {
+        let php = "core/quality:families/php.bzl%real_php_lint_aspect";
+        assert!(spec(Command::Lint).aspects.contains(&php));
+        assert!(runs_on(php, "linux_x86_64"));
+        assert!(!runs_on(php, "windows_arm64"));
+        let core = "core/quality:families/core.bzl%real_lint_aspect";
+        assert!(runs_on(core, "windows_arm64"));
     }
 
     #[test]

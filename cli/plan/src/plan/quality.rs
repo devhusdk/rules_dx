@@ -5,7 +5,7 @@ use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
     SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
-    registry::{Consumer, aspects_for, spec},
+    registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label,
 };
 use crate::args::Command;
@@ -156,9 +156,17 @@ pub fn plan_build_with(
 
 #[must_use]
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
-    match consumer {
+    let aspects = match consumer {
         Some(consumer) => aspects_for(command, consumer),
         None => spec(command).aspects.to_vec(),
+    };
+    let (os, arch) = dx_shim::protocol::host_platform();
+    match crate::platform::platform_key(os, arch) {
+        Some(host) => aspects
+            .into_iter()
+            .filter(|aspect| runs_on(aspect, &host))
+            .collect(),
+        None => aspects,
     }
 }
 

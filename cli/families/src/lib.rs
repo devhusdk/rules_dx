@@ -23,6 +23,8 @@ pub struct QualityFiles {
     pub aspects: BTreeMap<String, Vec<String>>,
     /// Probe aspect names defined in `bzl`, by command.
     pub probes: BTreeMap<String, Vec<String>>,
+    #[serde(skip)]
+    pub platforms: Vec<String>,
 }
 
 impl QualityFiles {
@@ -38,6 +40,11 @@ impl QualityFiles {
                 .licenses
                 .iter()
                 .any(|id| marks.contains(&license_mark(id)))
+    }
+
+    #[must_use]
+    pub fn runs_on(&self, platform: &str) -> bool {
+        self.platforms.is_empty() || self.platforms.iter().any(|supported| supported == platform)
     }
 
     /// The `bzl%name` labels of the aspects (or probes) of `command`.
@@ -240,6 +247,8 @@ pub fn core_docs() -> &'static [DocsFiles] {
 struct Manifest {
     #[serde(default)]
     name: String,
+    #[serde(default)]
+    platforms: Vec<String>,
     #[serde(default)]
     commands: BTreeMap<String, String>,
     quality: Option<ManifestQuality>,
@@ -474,6 +483,7 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
             entry.file_extensions.extend(quality.file_extensions);
             entry.file_names.extend(quality.file_names);
             entry.licenses.extend(quality.licenses);
+            entry.platforms.extend(manifest.platforms);
             for (target, source) in [
                 (&mut entry.aspects, quality.aspects),
                 (&mut entry.probes, quality.probes),
@@ -493,6 +503,8 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
             files.file_names = names.into_iter().collect();
             let licenses: BTreeSet<String> = files.licenses.drain(..).collect();
             files.licenses = licenses.into_iter().collect();
+            let platforms: BTreeSet<String> = files.platforms.drain(..).collect();
+            files.platforms = platforms.into_iter().collect();
             files
         })
         .collect()

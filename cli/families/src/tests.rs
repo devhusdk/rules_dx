@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn quality_entries_merge_by_aspect_file() {
     let merged = parse_quality(&[
-        r#"{"quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".y"]}}"#,
-        r#"{"quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}, "probes": {"lint": ["a_probe"]}}}"#,
+        r#"{"platforms": ["macos_arm64", "linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".y"]}}"#,
+        r#"{"platforms": ["linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}, "probes": {"lint": ["a_probe"]}}}"#,
         r#"{"name": "no quality"}"#,
     ])
     .expect("parse");
@@ -17,6 +17,7 @@ fn quality_entries_merge_by_aspect_file() {
             licenses: Vec::new(),
             aspects: BTreeMap::from([("lint".to_owned(), vec!["a_lint".to_owned()])]),
             probes: BTreeMap::from([("lint".to_owned(), vec!["a_probe".to_owned()])]),
+            platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
     );
     assert!(parse_quality(&["{"]).is_err());

@@ -149,9 +149,6 @@ impl<R: Runner> Runner for FailFrom<R> {
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        if is_shard_probe(argv) {
-            return self.inner.run(argv, cwd, env);
-        }
         let launch = self.launches.get();
         self.launches.set(launch + 1);
         let status = self.inner.run(argv, cwd, env)?;
@@ -176,9 +173,6 @@ impl<R: Runner> Runner for FailAt<R> {
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        if is_shard_probe(argv) {
-            return self.inner.run(argv, cwd, env);
-        }
         let launch = self.launches.get();
         self.launches.set(launch + 1);
         let status = self.inner.run(argv, cwd, env)?;
@@ -296,12 +290,6 @@ struct StagedRunner {
 
 impl Runner for StagedRunner {
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        if is_shard_probe(argv) {
-            return Ok(ChildStatus {
-                code: Some(1),
-                signal: None,
-            });
-        }
         let launch = self.launches.get();
         self.launches.set(launch + 1);
         let generate = env.iter().any(|(key, _)| *key == GENERATE_ENV_INTENDED);
@@ -3085,9 +3073,6 @@ impl<R: Runner> Runner for StaleBuild<R> {
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let status = self.inner.run(argv, cwd, env)?;
-        if is_shard_probe(argv) {
-            return Ok(status);
-        }
         if let Some(path) = env
             .iter()
             .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))

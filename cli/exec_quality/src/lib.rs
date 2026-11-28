@@ -28,12 +28,13 @@ use crate::results::{Collected, collect_results, invert_repo_mapping};
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED,
-    CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code,
-    check_stdout_write, emit_built, emit_event, findings_summary, operational_output, own_account,
-    pre_exec, preset_rewritten, read_actions, read_output_events, remove_scratch, report_dx_error, run_bazel_output,
-    report_failure, resolve_failed, server_died, temp_path_not_utf8, warn_scope_excluded,
+    CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS,
+    CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects,
+    PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
+    findings_summary, operational_output, own_account, pre_exec, preset_rewritten, read_actions,
+    read_output_events, remove_scratch, report_dx_error, report_failure, resolve_failed,
+    run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::notice_codes::{CODE_CHANGES_PROPOSED, CODE_TOOL_SKIPPED};
@@ -44,9 +45,7 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
-use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with,
-};
+use dx_plan::plan::{BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with};
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{ResolvedScope, path_filter, resolve, widen_config_scopes};
 use std::collections::{BTreeMap, BTreeSet};
@@ -347,20 +346,18 @@ fn run_quality_request(
             ),
             Err(exit) => return exit,
         },
-        None => {
-            match run_quality_build(request, &mut env, kind, &build, &bep) {
-                Ok((run, foreign, events)) => (
-                    run,
-                    BepRead {
-                        path: bep.clone(),
-                        foreign,
-                        owned: true,
-                        events,
-                    },
-                ),
-                Err(exit) => return exit,
-            }
-        }
+        None => match run_quality_build(request, &mut env, kind, &build, &bep) {
+            Ok((run, foreign, events)) => (
+                run,
+                BepRead {
+                    path: bep.clone(),
+                    foreign,
+                    owned: true,
+                    events,
+                },
+            ),
+            Err(exit) => return exit,
+        },
     };
     let bazel_code = build_run.code;
     let compile_only = build_run.compile_only;

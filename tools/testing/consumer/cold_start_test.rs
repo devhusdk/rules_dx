@@ -20,8 +20,6 @@ const FOREIGN: &[(&str, &[&str])] = &[
             "rules_ruby",
             "perl",
             "zig",
-            "remotejdk25",
-            "python_3_",
         ],
     ),
     (
@@ -234,6 +232,20 @@ fn cold_start_list(stem: &str) -> BTreeSet<String> {
     ))
 }
 
+const BUILD_FOREIGN: &[(&str, &[&str])] = &[("java", &["remotejdk25", "python_3_"])];
+
+fn build_foreign_fragments(lang: &str) -> Vec<&'static str> {
+    let build = BUILD_FOREIGN
+        .iter()
+        .find(|(name, _)| *name == lang)
+        .map_or(&[][..], |(_, fragments)| fragments);
+    foreign_fragments(lang)
+        .iter()
+        .chain(build)
+        .copied()
+        .collect()
+}
+
 fn foreign_fragments(lang: &str) -> &'static [&'static str] {
     FOREIGN
         .iter()
@@ -250,9 +262,8 @@ fn cold_case(name: &str, lang: &str) -> Case {
     Case::language_consumer(name, lang, &extra).unwrap_or_else(|error| panic!("{error}"))
 }
 
-fn assert_fetches_only(case: &Case, stem: &str, lang: &str, fetches: &Fetches) {
+fn assert_fetches_only(case: &Case, stem: &str, foreign: &[&str], fetches: &Fetches) {
     let want = cold_start_list(stem);
-    let foreign = foreign_fragments(lang);
     let info = case.bazel(&["info", "output_base"]);
     assert!(info.status.success(), "bazel info: {}", info.combined());
     let measured = fetched(&std::path::PathBuf::from(info.stdout.trim()).join("external"));
@@ -283,14 +294,19 @@ pub fn fetches_only_its_cold_start_list(lang: &str) {
             &mut fetches,
         );
     }
-    assert_fetches_only(&case, lang, lang, &fetches);
+    assert_fetches_only(&case, lang, &build_foreign_fragments(lang), &fetches);
 }
 
 pub fn check_analysis_fetches_only_its_cold_start_list(lang: &str) {
     let case = cold_case(&format!("{lang}_check_cold_start"), lang);
     let mut fetches = Fetches::default();
     analyze_check_aspects(&case, &mut fetches);
-    assert_fetches_only(&case, &format!("{lang}_check"), lang, &fetches);
+    assert_fetches_only(
+        &case,
+        &format!("{lang}_check"),
+        foreign_fragments(lang),
+        &fetches,
+    );
 }
 
 #[cfg(test)]
@@ -404,7 +420,7 @@ mod tests {
             !problems(
                 &measured,
                 &measured,
-                foreign_fragments("java"),
+                &build_foreign_fragments("java"),
                 &[],
                 &fetches,
             )

@@ -49,7 +49,7 @@ fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
 fn in_external_repository(path: &str) -> bool {
     let path = path.replace('\\', "/");
     let exec = path
-        .rsplit_once("/execroot/")
+        .split_once("/execroot/")
         .filter(|_| is_absolute(&path))
         .and_then(|(_, rest)| rest.split_once('/'))
         .map_or(path.as_str(), |(_, exec)| exec);
@@ -315,6 +315,9 @@ mod tests {
         ));
         assert!(!in_external_repository("/s/execroot/_main/cc/a.h"));
         assert!(!in_external_repository("tools/execroot/x/external/a.h"));
+        assert!(!in_external_repository(
+            "/s/execroot/_main/tools/execroot/x/external/a.h"
+        ));
         assert!(in_external_repository(
             "C:\\s\\execroot\\_main\\external\\r\\a.h"
         ));

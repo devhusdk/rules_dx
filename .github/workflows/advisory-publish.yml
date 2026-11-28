@@ -78,9 +78,5 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: |
           set -euo pipefail
-          if ! grep -q '^advisory ' .dx/pins; then
-            echo "no advisory lines in .dx/pins; nothing to bump"
-            exit 0
-          fi
           gh auth setup-git
           tools/dx update advisory --pr

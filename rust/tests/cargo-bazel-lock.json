@@ -1,5 +1,5 @@
 {
-  "checksum": "af3ccca6da54e8979fddac0daa4d74b5f08af623862559ee0cd3e710faefb904",
+  "checksum": "1a62311223878bedcf3e00bece79ccca95a7d73c801acaa1319dc602b0a56b47",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -35,7 +35,8 @@
       "x86_64-apple-ios"
     ],
     "cfg(any(target_os = \"macos\", target_os = \"openbsd\", target_os = \"vita\", target_os = \"emscripten\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
     ],
     "cfg(any(windows, unix))": [
       "aarch64-apple-darwin",
@@ -44,6 +45,7 @@
       "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -59,6 +61,7 @@
       "aarch64-apple-ios-sim",
       "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
@@ -73,6 +76,9 @@
     ],
     "wasm32-wasip1": [
       "wasm32-wasip1"
+    ],
+    "x86_64-apple-darwin": [
+      "x86_64-apple-darwin"
     ],
     "x86_64-apple-ios": [
       "x86_64-apple-ios"
@@ -467,6 +473,12 @@
               }
             ],
             "aarch64-unknown-linux-gnu": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-apple-darwin": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"

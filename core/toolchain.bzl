@@ -10,7 +10,7 @@ visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "
 
 _WALK_LIMIT = 1000000
 
-_HOST_CELLS = [
+HOST_CELLS = [
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
@@ -65,7 +65,7 @@ def pin_checks(cells, version, archive_attr = "archive"):
     return [
         expect_true("digests are sha256", all([is_sha256(p.sha256) for p in pins])),
         expect_true("urls name the version and archive", all([version in p.urls[0] and p.urls[0].endswith(getattr(p, archive_attr)) for p in pins])),
-        expect_equal("cells are host cells", [c for c in cells if c not in _HOST_CELLS], []),
+        expect_equal("cells are host cells", [c for c in cells if c not in HOST_CELLS], []),
     ]
 
 def digest_problems(name, value):

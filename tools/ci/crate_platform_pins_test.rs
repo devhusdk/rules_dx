@@ -6,7 +6,9 @@ const LOCKFILE: &str = "cargo-bazel-lock.json";
 const WINDOWS_ARM: &str = "aarch64-pc-windows-msvc";
 const WINDOWS_X86: &str = "x86_64-pc-windows-msvc";
 
-const DECLARED_TRIPLES: [&str; 12] = [
+const MACOS_X86: &str = "x86_64-apple-darwin";
+
+const DECLARED_TRIPLES: [&str; 13] = [
     "aarch64-apple-darwin",
     "aarch64-apple-ios",
     "aarch64-apple-ios-sim",
@@ -15,16 +17,18 @@ const DECLARED_TRIPLES: [&str; 12] = [
     "aarch64-unknown-linux-gnu",
     "wasm32-unknown-unknown",
     "wasm32-wasip1",
+    MACOS_X86,
     "x86_64-apple-ios",
     "x86_64-linux-android",
     WINDOWS_X86,
     "x86_64-unknown-linux-gnu",
 ];
 
-const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
+const PLATFORM_CONDITIONS: [(&str, &[&str]); 12] = [
     ("aarch64-apple-darwin", &["aarch64-apple-darwin"]),
     (WINDOWS_ARM, &[WINDOWS_ARM]),
     ("aarch64-unknown-linux-gnu", &["aarch64-unknown-linux-gnu"]),
+    (MACOS_X86, &[MACOS_X86]),
     (WINDOWS_X86, &[WINDOWS_X86]),
     ("x86_64-unknown-linux-gnu", &["x86_64-unknown-linux-gnu"]),
     (
@@ -36,6 +40,7 @@ const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
             "aarch64-linux-android",
             WINDOWS_ARM,
             "aarch64-unknown-linux-gnu",
+            MACOS_X86,
             "x86_64-apple-ios",
             "x86_64-linux-android",
             WINDOWS_X86,
@@ -58,6 +63,7 @@ const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
             "aarch64-apple-darwin",
             "aarch64-apple-ios",
             "aarch64-apple-ios-sim",
+            MACOS_X86,
             "x86_64-apple-ios",
         ],
     ),
@@ -69,6 +75,7 @@ const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
             "aarch64-apple-ios-sim",
             "aarch64-linux-android",
             "aarch64-unknown-linux-gnu",
+            MACOS_X86,
             "x86_64-apple-ios",
             "x86_64-linux-android",
             "x86_64-unknown-linux-gnu",

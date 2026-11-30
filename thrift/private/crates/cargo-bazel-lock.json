@@ -1,5 +1,5 @@
 {
-  "checksum": "74cb878c54efcc9d951d2fd1be9e4689d5e7c78ddb47fc455ed34c3822ae5bce",
+  "checksum": "1cb7346641c6d4a1411dc3ce918085e5fe6313633f35a510c9566536ae993867",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -27,6 +27,7 @@
       "aarch64-unknown-linux-gnu",
       "wasm32-unknown-unknown",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
@@ -37,6 +38,9 @@
     ],
     "wasm32-wasip1": [
       "wasm32-wasip1"
+    ],
+    "x86_64-apple-darwin": [
+      "x86_64-apple-darwin"
     ],
     "x86_64-apple-ios": [
       "x86_64-apple-ios"

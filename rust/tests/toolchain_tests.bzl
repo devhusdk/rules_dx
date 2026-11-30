@@ -3,7 +3,7 @@
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
-load("//rust/private/toolchain:hub.bzl", "target_triples")
+load("//rust/private/toolchain:hub.bzl", "crate_triples", "target_triples")
 
 _AT = "@"
 
@@ -55,6 +55,24 @@ def toolchain_identity_tests(name, size = "small"):
                     "x86_64-pc-windows-msvc",
                     "x86_64-unknown-linux-gnu",
                     "x86_64-unknown-linux-musl",
+                ],
+            ),
+            expect_equal(
+                "crate hubs resolve for every Rust platform, Android, iOS and wasm triple, and leave musl to the glibc settings",
+                crate_triples(["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
+                [
+                    "aarch64-apple-darwin",
+                    "aarch64-apple-ios",
+                    "aarch64-apple-ios-sim",
+                    "aarch64-linux-android",
+                    "aarch64-pc-windows-msvc",
+                    "aarch64-unknown-linux-gnu",
+                    "wasm32-unknown-unknown",
+                    "wasm32-wasip1",
+                    "x86_64-apple-ios",
+                    "x86_64-linux-android",
+                    "x86_64-pc-windows-msvc",
+                    "x86_64-unknown-linux-gnu",
                 ],
             ),
         ],

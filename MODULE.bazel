@@ -3229,16 +3229,6 @@ crate.from_cargo(
         "//cc/tests/gcc_linux_arm64:Cargo.toml",
         "//csharp/tests/fixtures/roslyn:Cargo.toml",
     ],
-    supported_platform_triples = [
-        "aarch64-apple-darwin",
-        "aarch64-pc-windows-msvc",
-        "aarch64-unknown-linux-gnu",
-        "wasm32-unknown-unknown",
-        "wasm32-wasip1",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-linux-gnu",
-        "x86_64-unknown-nixos-gnu",
-    ],
 )
 use_repo(crate, "dx_crates__anyhow-1.0.104", crates = "dx_crates")
 
@@ -3277,12 +3267,6 @@ crate.from_cargo(
         "//rust/private/tools/progenitor:Cargo.toml",
         "//rust/private/tools/topiary:Cargo.toml",
     ],
-    supported_platform_triples = [
-        "aarch64-apple-darwin",
-        "aarch64-unknown-linux-gnu",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-linux-gnu",
-    ],
 )
 use_repo(crate, "dx_quality_crates", "dx_quality_crates__anyhow-1.0.104")
 
@@ -3291,12 +3275,6 @@ crate.from_cargo(
     cargo_lockfile = "//thrift/private/crates:Cargo.lock",
     lockfile = "//thrift/private/crates:cargo-bazel-lock.json",
     manifests = ["//thrift/private/crates:Cargo.toml"],
-    supported_platform_triples = [
-        "aarch64-apple-darwin",
-        "aarch64-unknown-linux-gnu",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-linux-gnu",
-    ],
 )
 use_repo(crate, "dx_thrift_crates", "dx_thrift_crates__libc-0.2.191")
 
@@ -3330,16 +3308,6 @@ crate_fixtures.from_cargo(
         "//rust/tests/fixtures/native_call:Cargo.toml",
         "//rust/tests/fixtures/fuzz:Cargo.toml",
         "//rust/tests/fixtures/bench:Cargo.toml",
-    ],
-    supported_platform_triples = [
-        "aarch64-apple-darwin",
-        "aarch64-pc-windows-msvc",
-        "aarch64-unknown-linux-gnu",
-        "wasm32-unknown-unknown",
-        "wasm32-wasip1",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-linux-gnu",
-        "x86_64-unknown-nixos-gnu",
     ],
 )
 use_repo(

@@ -25,15 +25,30 @@ MUSL_TRIPLES = {
     "linux_x86_64": "x86_64-unknown-linux-musl",
 }
 
-def target_triples(rust_platforms):
-    """Returns the sorted Rust target triples for the Rust manifest platforms, their musl variants and every Android and iOS triple."""
+WASM_TRIPLES = {
+    "wasip1_wasm32": "wasm32-wasip1",
+    "web_wasm32": "wasm32-unknown-unknown",
+}
+
+def _platform_and_mobile_triples(rust_platforms):
     unknown = [p for p in rust_platforms if p not in PLATFORM_TRIPLES]
     if unknown:
         fail("rust/lang.json platforms have no Rust triple: {}".format(", ".join(unknown)))
     triples = {PLATFORM_TRIPLES[p]: True for p in rust_platforms}
-    triples.update({MUSL_TRIPLES[p]: True for p in rust_platforms if p in MUSL_TRIPLES})
     triples.update({t: True for t in rust_triples()})
     triples.update({t: True for t in ios_rust_triples()})
+    return triples
+
+def target_triples(rust_platforms):
+    """Returns the sorted Rust target triples for the Rust manifest platforms, their musl variants and every Android and iOS triple."""
+    triples = _platform_and_mobile_triples(rust_platforms)
+    triples.update({MUSL_TRIPLES[p]: True for p in rust_platforms if p in MUSL_TRIPLES})
+    return sorted(triples.keys())
+
+def crate_triples(rust_platforms):
+    """Returns the sorted triples a crate hub resolves for: the Rust manifest platforms, every Android, iOS and wasm triple; a musl build selects its glibc triple's dependencies, as rules_rust has no musl platform setting."""
+    triples = _platform_and_mobile_triples(rust_platforms)
+    triples.update({t: True for t in WASM_TRIPLES.values()})
     return sorted(triples.keys())
 
 def target_constraints(triples):

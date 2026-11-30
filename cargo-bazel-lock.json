@@ -1,10 +1,18 @@
 {
-  "checksum": "81cef61af83bfd6e94593c7d40aaaa028a53abe5d8d3e87d3a7ca6620d4ab48a",
+  "checksum": "551130bce07c9df7f0680e2980d7760b3ddfb96e4e38b5fe05a3244443a2466c",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
     ],
-    "aarch64-linux-android": [],
+    "aarch64-apple-ios": [
+      "aarch64-apple-ios"
+    ],
+    "aarch64-apple-ios-sim": [
+      "aarch64-apple-ios-sim"
+    ],
+    "aarch64-linux-android": [
+      "aarch64-linux-android"
+    ],
     "aarch64-pc-windows-gnullvm": [],
     "aarch64-pc-windows-msvc": [
       "aarch64-pc-windows-msvc"
@@ -16,44 +24,60 @@
       "aarch64-pc-windows-msvc"
     ],
     "cfg(all(all(target_arch = \"aarch64\", target_endian = \"little\"), target_vendor = \"apple\", any(target_os = \"ios\", target_os = \"macos\", target_os = \"tvos\", target_os = \"visionos\", target_os = \"watchos\")))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim"
     ],
     "cfg(all(any(all(target_arch = \"aarch64\", target_endian = \"little\"), all(target_arch = \"arm\", target_endian = \"little\")), any(target_os = \"android\", target_os = \"linux\")))": [
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu"
     ],
     "cfg(all(any(target_arch = \"x86_64\", target_arch = \"arm64ec\"), target_env = \"msvc\", not(windows_raw_dylib)))": [
       "x86_64-pc-windows-msvc"
     ],
-    "cfg(all(any(target_os = \"linux\", target_os = \"android\"), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": [],
+    "cfg(all(any(target_os = \"linux\", target_os = \"android\"), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": [
+      "aarch64-linux-android",
+      "x86_64-linux-android"
+    ],
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), not(any(all(target_os = \"linux\", target_env = \"\"), getrandom_backend = \"custom\", getrandom_backend = \"linux_raw\", getrandom_backend = \"rdrand\", getrandom_backend = \"rndr\"))))": [
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(not(curve25519_dalek_backend = \"fiat\"), not(curve25519_dalek_backend = \"serial\"), target_arch = \"x86_64\"))": [
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(not(rustix_use_libc), not(miri), target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\"))))": [
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(not(windows), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "wasm32-unknown-unknown",
-      "wasm32-wasip1"
+      "wasm32-wasip1",
+      "x86_64-apple-ios",
+      "x86_64-linux-android"
     ],
     "cfg(all(target_arch = \"aarch64\", target_env = \"msvc\", not(windows_raw_dylib)))": [
       "aarch64-pc-windows-msvc"
     ],
-    "cfg(all(target_arch = \"aarch64\", target_os = \"android\"))": [],
+    "cfg(all(target_arch = \"aarch64\", target_os = \"android\"))": [
+      "aarch64-linux-android"
+    ],
     "cfg(all(target_arch = \"aarch64\", target_os = \"linux\"))": [
       "aarch64-unknown-linux-gnu"
     ],
     "cfg(all(target_arch = \"aarch64\", target_vendor = \"apple\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim"
     ],
     "cfg(all(target_arch = \"loongarch64\", target_os = \"linux\"))": [],
     "cfg(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\")))": [
@@ -66,58 +90,79 @@
     "cfg(all(target_arch = \"x86\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": [],
     "cfg(all(target_arch = \"x86\", target_env = \"msvc\", not(windows_raw_dylib)))": [],
     "cfg(all(target_arch = \"x86_64\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": [
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(target_os = \"emscripten\", wasm_bindgen_unstable_tokio))": [],
     "cfg(all(target_os = \"uefi\", getrandom_backend = \"efi_rng\"))": [],
     "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))": [
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(unix, not(target_os = \"macos\")))": [
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any())": [],
     "cfg(any(target_arch = \"aarch64\", target_arch = \"x86\", target_arch = \"x86_64\"))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_arch = \"aarch64\", target_arch = \"x86_64\", target_arch = \"x86\"))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_arch = \"x86\", target_arch = \"x86_64\"))": [
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_os = \"android\", target_os = \"linux\", target_os = \"macos\", target_os = \"hurd\"))": [
       "aarch64-apple-darwin",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"hurd\", target_os = \"illumos\", target_os = \"cygwin\", all(target_os = \"horizon\", target_arch = \"arm\")))": [],
     "cfg(any(target_os = \"freebsd\", target_os = \"netbsd\"))": [],
-    "cfg(any(target_os = \"freebsd\", target_os = \"openbsd\", target_os = \"netbsd\", target_os = \"dragonflybsd\", target_os = \"ios\"))": [],
+    "cfg(any(target_os = \"freebsd\", target_os = \"openbsd\", target_os = \"netbsd\", target_os = \"dragonflybsd\", target_os = \"ios\"))": [
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "x86_64-apple-ios"
+    ],
     "cfg(any(target_os = \"haiku\", target_os = \"redox\", target_os = \"nto\", target_os = \"aix\"))": [],
-    "cfg(any(target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": [],
+    "cfg(any(target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": [
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "x86_64-apple-ios"
+    ],
     "cfg(any(target_os = \"linux\", target_os = \"android\"))": [
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_os = \"macos\", target_os = \"freebsd\", target_os = \"openbsd\", target_os = \"netbsd\", target_os = \"dragonfly\"))": [
       "aarch64-apple-darwin"
@@ -126,52 +171,78 @@
       "aarch64-apple-darwin"
     ],
     "cfg(any(target_vendor = \"apple\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "x86_64-apple-ios"
     ],
     "cfg(any(unix, target_os = \"hermit\", target_os = \"wasi\"))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(unix, target_os = \"wasi\"))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(curve25519_dalek_backend = \"fiat\")": [],
     "cfg(not(all(target_arch = \"arm\", target_os = \"none\")))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
       "wasm32-unknown-unknown",
       "wasm32-wasip1",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(not(target_arch = \"wasm32\"))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(target_arch = \"aarch64\")": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu"
     ],
@@ -180,15 +251,19 @@
       "wasm32-wasip1"
     ],
     "cfg(target_arch = \"x86_64\")": [
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(target_family = \"wasm\")": [
       "wasm32-unknown-unknown",
       "wasm32-wasip1"
     ],
-    "cfg(target_os = \"android\")": [],
+    "cfg(target_os = \"android\")": [
+      "aarch64-linux-android",
+      "x86_64-linux-android"
+    ],
     "cfg(target_os = \"haiku\")": [],
     "cfg(target_os = \"hermit\")": [],
     "cfg(target_os = \"macos\")": [
@@ -206,13 +281,20 @@
       "x86_64-pc-windows-msvc"
     ],
     "cfg(target_vendor = \"apple\")": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "x86_64-apple-ios"
     ],
     "cfg(unix)": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(windows)": [
       "aarch64-pc-windows-msvc",
@@ -227,16 +309,18 @@
     "wasm32-wasip1": [
       "wasm32-wasip1"
     ],
+    "x86_64-apple-ios": [
+      "x86_64-apple-ios"
+    ],
+    "x86_64-linux-android": [
+      "x86_64-linux-android"
+    ],
     "x86_64-pc-windows-gnullvm": [],
     "x86_64-pc-windows-msvc": [
       "x86_64-pc-windows-msvc"
     ],
     "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "xtensa-esp32s2-none-elf": []
   },
@@ -2140,16 +2224,28 @@
             "aarch64-apple-darwin": [
               "std"
             ],
+            "aarch64-apple-ios": [
+              "std"
+            ],
+            "aarch64-apple-ios-sim": [
+              "std"
+            ],
+            "aarch64-linux-android": [
+              "std"
+            ],
             "aarch64-unknown-linux-gnu": [
               "std"
             ],
             "wasm32-wasip1": [
               "std"
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               "std"
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              "std"
+            ],
+            "x86_64-unknown-linux-gnu": [
               "std"
             ]
           }
@@ -3083,12 +3179,6 @@
                 "id": "libc 0.2.189",
                 "target": "libc"
               }
-            ],
-            "x86_64-unknown-nixos-gnu": [
-              {
-                "id": "libc 0.2.189",
-                "target": "libc"
-              }
             ]
           }
         },
@@ -3360,6 +3450,24 @@
                 "target": "iana_time_zone"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
+              }
+            ],
             "aarch64-pc-windows-msvc": [
               {
                 "id": "windows-link 0.2.1",
@@ -3382,6 +3490,18 @@
                 "target": "wasm_bindgen"
               }
             ],
+            "x86_64-apple-ios": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
+              }
+            ],
+            "x86_64-linux-android": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
+              }
+            ],
             "x86_64-pc-windows-msvc": [
               {
                 "id": "windows-link 0.2.1",
@@ -3389,12 +3509,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "id": "iana-time-zone 0.1.65",
-                "target": "iana_time_zone"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "id": "iana-time-zone 0.1.65",
                 "target": "iana_time_zone"
@@ -4297,7 +4411,17 @@
     },
     "combine 4.6.9": {
       "common_attrs": {
+        "crate_features": [
+          "alloc",
+          "bytes",
+          "default",
+          "std"
+        ],
         "deps": [
+          {
+            "id": "bytes 1.12.1",
+            "target": "bytes"
+          },
           {
             "id": "memchr 2.8.3",
             "target": "memchr"
@@ -11031,13 +11155,25 @@
             "aarch64-apple-darwin": [
               "default"
             ],
+            "aarch64-apple-ios": [
+              "default"
+            ],
+            "aarch64-apple-ios-sim": [
+              "default"
+            ],
+            "aarch64-linux-android": [
+              "default"
+            ],
             "aarch64-unknown-linux-gnu": [
               "default"
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               "default"
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              "default"
+            ],
+            "x86_64-unknown-linux-gnu": [
               "default"
             ]
           }
@@ -11973,6 +12109,21 @@
               "default",
               "std"
             ],
+            "aarch64-apple-ios": [
+              "alloc",
+              "default",
+              "std"
+            ],
+            "aarch64-apple-ios-sim": [
+              "alloc",
+              "default",
+              "std"
+            ],
+            "aarch64-linux-android": [
+              "alloc",
+              "default",
+              "std"
+            ],
             "aarch64-pc-windows-msvc": [
               "alloc",
               "default",
@@ -11988,17 +12139,22 @@
               "default",
               "std"
             ],
+            "x86_64-apple-ios": [
+              "alloc",
+              "default",
+              "std"
+            ],
+            "x86_64-linux-android": [
+              "alloc",
+              "default",
+              "std"
+            ],
             "x86_64-pc-windows-msvc": [
               "alloc",
               "default",
               "std"
             ],
             "x86_64-unknown-linux-gnu": [
-              "alloc",
-              "default",
-              "std"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "alloc",
               "default",
               "std"
@@ -13558,6 +13714,18 @@
               "default",
               "std"
             ],
+            "aarch64-apple-ios": [
+              "default",
+              "std"
+            ],
+            "aarch64-apple-ios-sim": [
+              "default",
+              "std"
+            ],
+            "aarch64-linux-android": [
+              "default",
+              "std"
+            ],
             "aarch64-pc-windows-msvc": [
               "default",
               "std"
@@ -13570,15 +13738,19 @@
               "default",
               "std"
             ],
+            "x86_64-apple-ios": [
+              "default",
+              "std"
+            ],
+            "x86_64-linux-android": [
+              "default",
+              "std"
+            ],
             "x86_64-pc-windows-msvc": [
               "default",
               "std"
             ],
             "x86_64-unknown-linux-gnu": [
-              "default",
-              "std"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "default",
               "std"
             ]
@@ -16631,15 +16803,26 @@
     },
     "linux-raw-sys 0.12.1": {
       "common_attrs": {
-        "crate_features": [
-          "auxvec",
-          "elf",
-          "errno",
-          "general",
-          "ioctl",
-          "no_std",
-          "prctl"
-        ],
+        "crate_features": {
+          "common": [
+            "general",
+            "ioctl",
+            "no_std",
+            "prctl"
+          ],
+          "selects": {
+            "aarch64-unknown-linux-gnu": [
+              "auxvec",
+              "elf",
+              "errno"
+            ],
+            "x86_64-unknown-linux-gnu": [
+              "auxvec",
+              "elf",
+              "errno"
+            ]
+          }
+        },
         "edition": "2021"
       },
       "library_target_name": "linux_raw_sys",
@@ -17363,15 +17546,31 @@
             "os-poll"
           ],
           "selects": {
+            "aarch64-apple-ios": [
+              "default",
+              "log"
+            ],
+            "aarch64-apple-ios-sim": [
+              "default",
+              "log"
+            ],
+            "aarch64-linux-android": [
+              "default",
+              "log"
+            ],
             "aarch64-unknown-linux-gnu": [
               "default",
               "log"
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               "default",
               "log"
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              "default",
+              "log"
+            ],
+            "x86_64-unknown-linux-gnu": [
               "default",
               "log"
             ]
@@ -17380,6 +17579,24 @@
         "deps": {
           "common": [],
           "selects": {
+            "aarch64-apple-ios": [
+              {
+                "id": "log 0.4.34",
+                "target": "log"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "log 0.4.34",
+                "target": "log"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "log 0.4.34",
+                "target": "log"
+              }
+            ],
             "aarch64-unknown-linux-gnu": [
               {
                 "id": "log 0.4.34",
@@ -17404,13 +17621,19 @@
                 "target": "windows_sys"
               }
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               {
                 "id": "log 0.4.34",
                 "target": "log"
               }
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              {
+                "id": "log 0.4.34",
+                "target": "log"
+              }
+            ],
+            "x86_64-unknown-linux-gnu": [
               {
                 "id": "log 0.4.34",
                 "target": "log"
@@ -22060,19 +22283,43 @@
                 "target": "libc"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
             "aarch64-unknown-linux-gnu": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
               }
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
               }
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-unknown-linux-gnu": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
@@ -22945,6 +23192,24 @@
                 "target": "tokio_util"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
             "aarch64-pc-windows-msvc": [
               {
                 "id": "tokio-util 0.7.20",
@@ -23033,6 +23298,18 @@
                 "target": "tokio_util"
               }
             ],
+            "x86_64-apple-ios": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
+            "x86_64-linux-android": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
             "x86_64-pc-windows-msvc": [
               {
                 "id": "tokio-util 0.7.20",
@@ -23040,12 +23317,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "id": "tokio-util 0.7.20",
-                "target": "tokio_util"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "id": "tokio-util 0.7.20",
                 "target": "tokio_util"
@@ -23605,6 +23876,27 @@
               "pty",
               "termios"
             ],
+            "aarch64-apple-ios": [
+              "event",
+              "pipe",
+              "process",
+              "pty",
+              "termios"
+            ],
+            "aarch64-apple-ios-sim": [
+              "event",
+              "pipe",
+              "process",
+              "pty",
+              "termios"
+            ],
+            "aarch64-linux-android": [
+              "event",
+              "pipe",
+              "process",
+              "pty",
+              "termios"
+            ],
             "aarch64-unknown-linux-gnu": [
               "event",
               "pipe",
@@ -23612,14 +23904,21 @@
               "pty",
               "termios"
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               "event",
               "pipe",
               "process",
               "pty",
               "termios"
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              "event",
+              "pipe",
+              "process",
+              "pty",
+              "termios"
+            ],
+            "x86_64-unknown-linux-gnu": [
               "event",
               "pipe",
               "process",
@@ -23637,6 +23936,39 @@
           ],
           "selects": {
             "aarch64-apple-darwin": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "aarch64-apple-ios": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "aarch64-linux-android": [
               {
                 "alias": "libc_errno",
                 "id": "errno 0.3.14",
@@ -23682,6 +24014,28 @@
               }
             ],
             "wasm32-wasip1": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-apple-ios": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-linux-android": [
               {
                 "alias": "libc_errno",
                 "id": "errno 0.3.14",
@@ -26345,6 +26699,15 @@
             "aarch64-apple-darwin": [
               "const_new"
             ],
+            "aarch64-apple-ios": [
+              "const_new"
+            ],
+            "aarch64-apple-ios-sim": [
+              "const_new"
+            ],
+            "aarch64-linux-android": [
+              "const_new"
+            ],
             "aarch64-pc-windows-msvc": [
               "const_new"
             ],
@@ -26354,13 +26717,16 @@
             "wasm32-wasip1": [
               "const_new"
             ],
+            "x86_64-apple-ios": [
+              "const_new"
+            ],
+            "x86_64-linux-android": [
+              "const_new"
+            ],
             "x86_64-pc-windows-msvc": [
               "const_new"
             ],
             "x86_64-unknown-linux-gnu": [
-              "const_new"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "const_new"
             ]
           }
@@ -26611,6 +26977,26 @@
             "once"
           ],
           "selects": {
+            "x86_64-apple-ios": [
+              "barrier",
+              "default",
+              "lazy",
+              "lock_api",
+              "lock_api_crate",
+              "mutex",
+              "rwlock",
+              "spin_mutex"
+            ],
+            "x86_64-linux-android": [
+              "barrier",
+              "default",
+              "lazy",
+              "lock_api",
+              "lock_api_crate",
+              "mutex",
+              "rwlock",
+              "spin_mutex"
+            ],
             "x86_64-pc-windows-msvc": [
               "barrier",
               "default",
@@ -26622,16 +27008,6 @@
               "spin_mutex"
             ],
             "x86_64-unknown-linux-gnu": [
-              "barrier",
-              "default",
-              "lazy",
-              "lock_api",
-              "lock_api_crate",
-              "mutex",
-              "rwlock",
-              "spin_mutex"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "barrier",
               "default",
               "lazy",
@@ -26646,6 +27022,20 @@
         "deps": {
           "common": [],
           "selects": {
+            "x86_64-apple-ios": [
+              {
+                "alias": "lock_api_crate",
+                "id": "lock_api 0.4.14",
+                "target": "lock_api"
+              }
+            ],
+            "x86_64-linux-android": [
+              {
+                "alias": "lock_api_crate",
+                "id": "lock_api 0.4.14",
+                "target": "lock_api"
+              }
+            ],
             "x86_64-pc-windows-msvc": [
               {
                 "alias": "lock_api_crate",
@@ -26654,13 +27044,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "alias": "lock_api_crate",
-                "id": "lock_api 0.4.14",
-                "target": "lock_api"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "alias": "lock_api_crate",
                 "id": "lock_api 0.4.14",
@@ -27557,10 +27940,6 @@
             "x86_64-unknown-linux-gnu": [
               "visit",
               "visit-mut"
-            ],
-            "x86_64-unknown-nixos-gnu": [
-              "visit",
-              "visit-mut"
             ]
           }
         },
@@ -27652,15 +28031,6 @@
               "visit-mut"
             ],
             "x86_64-unknown-linux-gnu": [
-              "default",
-              "derive",
-              "extra-traits",
-              "fold",
-              "proc-macro",
-              "visit",
-              "visit-mut"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "default",
               "derive",
               "extra-traits",
@@ -27872,6 +28242,24 @@
                 "target": "xattr"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "xattr 1.6.1",
+                "target": "xattr"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "xattr 1.6.1",
+                "target": "xattr"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "xattr 1.6.1",
+                "target": "xattr"
+              }
+            ],
             "aarch64-unknown-linux-gnu": [
               {
                 "id": "xattr 1.6.1",
@@ -27884,13 +28272,19 @@
                 "target": "libc"
               }
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-ios": [
               {
                 "id": "xattr 1.6.1",
                 "target": "xattr"
               }
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-linux-android": [
+              {
+                "id": "xattr 1.6.1",
+                "target": "xattr"
+              }
+            ],
+            "x86_64-unknown-linux-gnu": [
               {
                 "id": "xattr 1.6.1",
                 "target": "xattr"
@@ -27949,6 +28343,24 @@
                 "target": "getrandom"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
             "aarch64-pc-windows-msvc": [
               {
                 "id": "getrandom 0.4.3",
@@ -27979,6 +28391,18 @@
                 "target": "getrandom"
               }
             ],
+            "x86_64-apple-ios": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
+            "x86_64-linux-android": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
             "x86_64-pc-windows-msvc": [
               {
                 "id": "getrandom 0.4.3",
@@ -27986,12 +28410,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "id": "getrandom 0.4.3",
-                "target": "getrandom"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "id": "getrandom 0.4.3",
                 "target": "getrandom"
@@ -28499,6 +28917,21 @@
               "sync",
               "time"
             ],
+            "aarch64-apple-ios": [
+              "fs",
+              "sync",
+              "time"
+            ],
+            "aarch64-apple-ios-sim": [
+              "fs",
+              "sync",
+              "time"
+            ],
+            "aarch64-linux-android": [
+              "fs",
+              "sync",
+              "time"
+            ],
             "aarch64-pc-windows-msvc": [
               "fs",
               "sync",
@@ -28515,6 +28948,16 @@
               "sync",
               "time"
             ],
+            "x86_64-apple-ios": [
+              "fs",
+              "sync",
+              "time"
+            ],
+            "x86_64-linux-android": [
+              "fs",
+              "sync",
+              "time"
+            ],
             "x86_64-pc-windows-msvc": [
               "fs",
               "sync",
@@ -28522,11 +28965,6 @@
               "windows-sys"
             ],
             "x86_64-unknown-linux-gnu": [
-              "fs",
-              "sync",
-              "time"
-            ],
-            "x86_64-unknown-nixos-gnu": [
               "fs",
               "sync",
               "time"
@@ -28559,6 +28997,36 @@
                 "target": "socket2"
               }
             ],
+            "aarch64-apple-ios": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
+              }
+            ],
+            "aarch64-apple-ios-sim": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
+              }
+            ],
+            "aarch64-linux-android": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
+              }
+            ],
             "aarch64-pc-windows-msvc": [
               {
                 "id": "socket2 0.6.5",
@@ -28585,6 +29053,26 @@
                 "target": "libc"
               }
             ],
+            "x86_64-apple-ios": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
+              }
+            ],
+            "x86_64-linux-android": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
+              }
+            ],
             "x86_64-pc-windows-msvc": [
               {
                 "id": "socket2 0.6.5",
@@ -28596,16 +29084,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "id": "libc 0.2.189",
-                "target": "libc"
-              },
-              {
-                "id": "socket2 0.6.5",
-                "target": "socket2"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
@@ -31455,12 +31933,6 @@
               }
             ],
             "x86_64-unknown-linux-gnu": [
-              {
-                "id": "libc 0.2.189",
-                "target": "libc"
-              }
-            ],
-            "x86_64-unknown-nixos-gnu": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"

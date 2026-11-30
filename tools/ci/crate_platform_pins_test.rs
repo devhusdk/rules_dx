@@ -1,68 +1,77 @@
 use std::collections::BTreeSet;
 
-use dx_testing::{read_json, read_runfiles, runfiles_root, serde_json::Value};
+use dx_testing::{read_json, runfiles_root, serde_json::Value};
 
 const LOCKFILE: &str = "cargo-bazel-lock.json";
-const MODULE: &str = "MODULE.bazel";
 const WINDOWS_ARM: &str = "aarch64-pc-windows-msvc";
 const WINDOWS_X86: &str = "x86_64-pc-windows-msvc";
 
-const QUALIFIED_TRIPLES: [&str; 5] = [
+const DECLARED_TRIPLES: [&str; 12] = [
     "aarch64-apple-darwin",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-linux-android",
     WINDOWS_ARM,
-    "aarch64-unknown-linux-gnu",
-    WINDOWS_X86,
-    "x86_64-unknown-linux-gnu",
-];
-
-const PRESERVED_TRIPLES: [&str; 7] = [
-    "aarch64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "wasm32-unknown-unknown",
     "wasm32-wasip1",
+    "x86_64-apple-ios",
+    "x86_64-linux-android",
     WINDOWS_X86,
     "x86_64-unknown-linux-gnu",
-    "x86_64-unknown-nixos-gnu",
 ];
 
-const PLATFORM_CONDITIONS: [(&str, &[&str]); 12] = [
+const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
     ("aarch64-apple-darwin", &["aarch64-apple-darwin"]),
     (WINDOWS_ARM, &[WINDOWS_ARM]),
     ("aarch64-unknown-linux-gnu", &["aarch64-unknown-linux-gnu"]),
     (WINDOWS_X86, &[WINDOWS_X86]),
-    (
-        "x86_64-unknown-linux-gnu",
-        &["x86_64-unknown-linux-gnu", "x86_64-unknown-nixos-gnu"],
-    ),
-    ("x86_64-unknown-nixos-gnu", &["x86_64-unknown-nixos-gnu"]),
+    ("x86_64-unknown-linux-gnu", &["x86_64-unknown-linux-gnu"]),
     (
         "cfg(any(target_arch = \"aarch64\", target_arch = \"x86_64\", target_arch = \"x86\"))",
         &[
             "aarch64-apple-darwin",
+            "aarch64-apple-ios",
+            "aarch64-apple-ios-sim",
+            "aarch64-linux-android",
             WINDOWS_ARM,
             "aarch64-unknown-linux-gnu",
+            "x86_64-apple-ios",
+            "x86_64-linux-android",
             WINDOWS_X86,
             "x86_64-unknown-linux-gnu",
-            "x86_64-unknown-nixos-gnu",
         ],
     ),
     (
         "cfg(any(target_os = \"linux\", target_os = \"android\"))",
         &[
+            "aarch64-linux-android",
             "aarch64-unknown-linux-gnu",
+            "x86_64-linux-android",
             "x86_64-unknown-linux-gnu",
-            "x86_64-unknown-nixos-gnu",
         ],
     ),
     ("cfg(target_os = \"windows\")", &[WINDOWS_ARM, WINDOWS_X86]),
-    ("cfg(target_vendor = \"apple\")", &["aarch64-apple-darwin"]),
+    (
+        "cfg(target_vendor = \"apple\")",
+        &[
+            "aarch64-apple-darwin",
+            "aarch64-apple-ios",
+            "aarch64-apple-ios-sim",
+            "x86_64-apple-ios",
+        ],
+    ),
     (
         "cfg(unix)",
         &[
             "aarch64-apple-darwin",
+            "aarch64-apple-ios",
+            "aarch64-apple-ios-sim",
+            "aarch64-linux-android",
             "aarch64-unknown-linux-gnu",
+            "x86_64-apple-ios",
+            "x86_64-linux-android",
             "x86_64-unknown-linux-gnu",
-            "x86_64-unknown-nixos-gnu",
         ],
     ),
     ("cfg(windows)", &[WINDOWS_ARM, WINDOWS_X86]),
@@ -71,28 +80,7 @@ const PLATFORM_CONDITIONS: [(&str, &[&str]); 12] = [
 const DEP_GROUPS: [&str; 4] = ["deps", "dev_deps", "proc_macro_deps", "proc_macro_dev_deps"];
 
 fn declared_triples() -> BTreeSet<String> {
-    let text = read_runfiles(MODULE);
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines
-        .iter()
-        .position(|line| {
-            line.trim_start()
-                .starts_with("supported_platform_triples = [")
-        })
-        .unwrap_or_else(|| panic!("{MODULE} sets no supported_platform_triples"));
-    lines[start + 1..]
-        .iter()
-        .take_while(|line| !line.trim_start().starts_with(']'))
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix('"')?;
-            let end = rest.find('"')?;
-            Some(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .to_owned(),
-            )
-        })
-        .collect()
+    DECLARED_TRIPLES.iter().map(|triple| (*triple).to_owned()).collect()
 }
 
 fn lock() -> Value {
@@ -148,35 +136,13 @@ fn select_keys() -> Vec<(String, BTreeSet<String>)> {
 }
 
 #[test]
-fn every_qualified_platform_declares_its_rust_triple() {
-    let declared = declared_triples();
-    for triple in QUALIFIED_TRIPLES {
-        assert!(
-            declared.contains(triple),
-            "{triple} backs a qualified platform and {MODULE} must declare it"
-        );
-    }
-}
-
-#[test]
-fn the_triples_crate_universe_already_covered_stay_declared() {
-    let declared = declared_triples();
-    for triple in PRESERVED_TRIPLES {
-        assert!(
-            declared.contains(triple),
-            "{triple} was already supported and {MODULE} must keep declaring it"
-        );
-    }
-}
-
-#[test]
 fn generated_conditions_name_only_declared_triples() {
     let declared = declared_triples();
     for (condition, triples) in conditions() {
         for triple in triples {
             assert!(
                 declared.contains(&triple),
-                "{condition} names {triple}, which {MODULE} does not declare"
+                "{condition} names {triple}, which the crate hubs do not declare"
             );
         }
     }

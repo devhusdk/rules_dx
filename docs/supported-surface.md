@@ -6622,7 +6622,7 @@ Tag `cargo.from_cargo`:
 | `name` | `name` | no | `"crates"` |
 | `skip_cargo_lockfile_overwrite` | `boolean` | no | `False` |
 | `strip_internal_dependencies_from_cargo_lockfile` | `boolean` | no | `False` |
-| `supported_platform_triples` | `string_list` | no | `["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "wasm32-unknown-unknown", "wasm32-wasip1", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-unknown-nixos-gnu"]` |
+| `supported_platform_triples` | `string_list` | no | `[]` |
 
 Tag `cargo.from_specs`:
 
@@ -6638,7 +6638,7 @@ Tag `cargo.from_specs`:
 | `name` | `name` | no | `"crates"` |
 | `skip_cargo_lockfile_overwrite` | `boolean` | no | `False` |
 | `strip_internal_dependencies_from_cargo_lockfile` | `boolean` | no | `False` |
-| `supported_platform_triples` | `string_list` | no | `["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "wasm32-unknown-unknown", "wasm32-wasip1", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-unknown-nixos-gnu"]` |
+| `supported_platform_triples` | `string_list` | no | `[]` |
 
 Tag `cargo.render_config`:
 
@@ -7408,6 +7408,7 @@ Tag `zig.lock`:
 | `@rules_dx//config:clippy_output_diagnostics` | `alias` | `@rules_rust//rust/settings:clippy_output_diagnostics` |  |
 | `@rules_dx//config:config_tier` | `string_flag` | `strict` | `standard`, `strict` |
 | `@rules_dx//config:extra_rustc_flag` | `alias` | `@rules_rust//rust/settings:extra_rustc_flag` |  |
+| `@rules_dx//config:python_version` | `alias` | pinned |  |
 | `@rules_dx//config:rustc_output_diagnostics` | `alias` | `@rules_rust//rust/settings:rustc_output_diagnostics` |  |
 | `@rules_dx//config:tool_actionlint` | `label_flag` | `@dx_tools//:actionlint` |  |
 | `@rules_dx//config:tool_ansible_lint` | `label_flag` | `@dx_prebuilt//:python_tool_ansible_lint_tool` |  |

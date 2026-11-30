@@ -3,6 +3,7 @@
 //config:clippy_output_diagnostics alias "@rules_rust//rust/settings:clippy_output_diagnostics"
 //config:config_tier string_flag "strict" ["standard", "strict"]
 //config:extra_rustc_flag alias "@rules_rust//rust/settings:extra_rustc_flag"
+//config:python_version alias "@rules_py//py/private/interpreter:python_version"
 //config:rustc_output_diagnostics alias "@rules_rust//rust/settings:rustc_output_diagnostics"
 //config:tool_actionlint label_flag "@dx_tools//:actionlint"
 //config:tool_ansible_lint label_flag "@dx_prebuilt//:python_tool_ansible_lint_tool"

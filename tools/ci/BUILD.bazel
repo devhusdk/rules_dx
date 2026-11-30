@@ -205,10 +205,7 @@ rust_test(
     ),
     crate_name = "crate_platform_pins_test",
     crate_root = "crate_platform_pins_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//:cargo-bazel-lock.json",
-    ],
+    data = ["//:cargo-bazel-lock.json"],
     deps = [
         "//tools/testing:dx_testing",
     ],

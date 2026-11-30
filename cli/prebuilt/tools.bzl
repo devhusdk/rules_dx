@@ -1,5 +1,7 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci"])
 
 RELEASE_OS = {
@@ -12,8 +14,6 @@ RELEASE_CPU = {
     "arm64": "aarch64",
     "x86_64": "x86_64",
 }
-
-_NATIVE = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]
 
 _PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
@@ -71,7 +71,7 @@ def _native_exec(source):
     return struct(
         asset = "dx-{tool}-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = source,
         member = "",
@@ -199,7 +199,7 @@ TOOLS = {
     "dx": struct(
         asset = "dx-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = "@rules_dx//cli/cli:dx",
         member = "",
@@ -209,7 +209,7 @@ TOOLS = {
     "gazelle": struct(
         asset = "dx-gazelle-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = "@dx_gazelle//:gazelle_source",
         member = "",
@@ -220,7 +220,7 @@ TOOLS = {
     "launcher": struct(
         asset = "dx-launcher-{os}-{cpu}",
         role = "target",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {},
         source = "@rules_dx//cli/launcher:exec_launcher",
         member = "",
@@ -230,7 +230,7 @@ TOOLS = {
     "runtime": struct(
         asset = "dx-runtime-{os}-{cpu}",
         role = "target",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {},
         source = "@rules_dx//cli/runtime:dx_runtime",
         member = "",
@@ -243,7 +243,7 @@ TOOLS = {
     "ldoc_main": struct(
         asset = "dx-ldoc-main-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = "@rules_dx//tools/docs/lua:ldoc_main",
         member = "",
@@ -253,7 +253,7 @@ TOOLS = {
     "oapi_codegen": struct(
         asset = "dx-oapi-codegen-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
         member = "",
@@ -263,7 +263,7 @@ TOOLS = {
     "gopackagesdriver": struct(
         asset = "dx-gopackagesdriver-{os}-{cpu}",
         role = "exec",
-        platforms = _NATIVE,
+        platforms = HOST_PLATFORMS,
         fallbacks = {"windows_arm64": "windows_x86_64"},
         source = "@rules_go//go/tools/gopackagesdriver",
         member = "",

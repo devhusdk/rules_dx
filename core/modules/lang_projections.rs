@@ -15,7 +15,7 @@ const NON_LANGUAGE: [&str; 1] = ["appimage"];
 const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
 /// The `<kind>=<path>` arguments; `all_languages_src` and `core_aspects` are the inputs.
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 13] = [
     "all_languages.bzl",
     "all_languages_src",
     "conformance_quality.bzl",
@@ -26,7 +26,12 @@ const KINDS: [&str; 10] = [
     "lock_registry.bzl",
     "lock_registry.json",
     "quality_members.bzl",
+    "platforms.bzl",
+    "platforms.rs",
+    "platforms_json",
 ];
+
+const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
 const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
 const LOADS_END: &str = "# END GENERATED LANG ASPECT LOADS\n";
@@ -720,6 +725,120 @@ fn quality_members_bzl(
     Ok(text)
 }
 
+struct PlatformTable {
+    platforms: Map<String, Value>,
+    os_constraints: Value,
+    cpu_constraints: Value,
+    host: Vec<String>,
+    supported: Vec<String>,
+}
+
+fn platform_constraints(name: &str, row: &Value, table: &Value) -> Result<Vec<Value>, String> {
+    let os = str_at(row.get("os").unwrap_or(&Value::Null), &format!("{name} os"))?;
+    let cpu = str_at(
+        row.get("cpu").unwrap_or(&Value::Null),
+        &format!("{name} cpu"),
+    )?;
+    let mut constraints = table
+        .get("os")
+        .and_then(|os_table| os_table.get(os))
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{name}: os {os} is not in the os table"))?
+        .clone();
+    let cpu_constraint = table
+        .get("cpu")
+        .and_then(|cpu_table| cpu_table.get(cpu))
+        .filter(|constraint| constraint.is_string())
+        .ok_or_else(|| format!("{name}: cpu {cpu} is not in the cpu table"))?;
+    if !constraints.contains(cpu_constraint) {
+        constraints.push(cpu_constraint.clone());
+    }
+    Ok(constraints)
+}
+
+fn platform_table(table: &Value) -> Result<PlatformTable, String> {
+    let rows = table["platforms"]
+        .as_object()
+        .ok_or("platforms.json platforms is not an object")?;
+    let mut found = PlatformTable {
+        platforms: Map::new(),
+        os_constraints: table["os"].clone(),
+        cpu_constraints: table["cpu"].clone(),
+        host: Vec::new(),
+        supported: Vec::new(),
+    };
+    for (name, row) in rows {
+        let mut entry = row
+            .as_object()
+            .ok_or_else(|| format!("{name} is not an object"))?
+            .clone();
+        for key in ["owner", "rust", "c"] {
+            str_at(&row[key], &format!("{name} {key}"))?;
+        }
+        let host = row["host"]
+            .as_bool()
+            .ok_or_else(|| format!("{name} host is not a boolean"))?;
+        let supported = row["supported"]
+            .as_bool()
+            .ok_or_else(|| format!("{name} supported is not a boolean"))?;
+        if supported && !host {
+            return Err(format!("{name} is supported but not a host"));
+        }
+        if host {
+            found.host.push(name.clone());
+        }
+        if supported {
+            found.supported.push(name.clone());
+        }
+        entry.insert(
+            "constraints".to_owned(),
+            Value::Array(platform_constraints(name, row, table)?),
+        );
+        entry
+            .entry("libc")
+            .or_insert_with(|| Value::Object(Map::new()));
+        found.platforms.insert(name.clone(), Value::Object(entry));
+    }
+    Ok(found)
+}
+
+fn platforms_bzl(table: &Value) -> Result<String, String> {
+    let table = platform_table(table)?;
+    let platforms = json_decode_line("PLATFORMS", Value::Object(table.platforms))?;
+    let os = json_decode_line("OS_CONSTRAINTS", table.os_constraints)?;
+    let cpu = json_decode_line("CPU_CONSTRAINTS", table.cpu_constraints)?;
+    let host = name_list(&table.host)?;
+    let supported = name_list(&table.supported)?;
+    Ok(format!(
+        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
+    ))
+}
+
+fn name_list(names: &[String]) -> Result<String, String> {
+    let quoted = names
+        .iter()
+        .map(|name| serde_json::to_string(name).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(format!("[{}]", quoted.join(", ")))
+}
+
+fn rust_names(name: &str, names: &[String]) -> Result<String, String> {
+    Ok(format!(
+        "pub const {name}: [&str; {}] = {};\n",
+        names.len(),
+        name_list(names)?
+    ))
+}
+
+fn platforms_rs(table: &Value) -> Result<String, String> {
+    let table = platform_table(table)?;
+    Ok(format!(
+        "{}{}",
+        rust_names("HOST_PLATFORMS", &table.host)?,
+        rust_names("SUPPORTED_PLATFORMS", &table.supported)?
+    ))
+}
+
 /// Splits `<kind>=<path>... -- <lang.json>...` into named paths and inputs.
 fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
     let mut named = BTreeMap::new();
@@ -769,6 +888,18 @@ fn render(
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
         "quality_members.bzl" => quality_members_bzl(manifests, core),
+        "platforms.bzl" | "platforms.rs" => {
+            let table = read_manifest(
+                named
+                    .get("platforms_json")
+                    .ok_or("platforms outputs need platforms_json=<platforms.json>")?,
+            )?;
+            if kind == "platforms.bzl" {
+                platforms_bzl(&table)
+            } else {
+                platforms_rs(&table)
+            }
+        }
         _ => Err(format!("{kind}: not an output")),
     }
 }
@@ -785,7 +916,10 @@ fn run(args: &[OsString]) -> Result<(), String> {
             .ok_or("needs core_aspects=<core_aspects.json>")?,
     )?;
     for (kind, path) in &named {
-        if matches!(*kind, "all_languages_src" | "core_aspects") {
+        if matches!(
+            *kind,
+            "all_languages_src" | "core_aspects" | "platforms_json"
+        ) {
             continue;
         }
         let text = render(kind, &manifests, &core, &named)?;
@@ -1171,5 +1305,50 @@ mod tests {
         let (named, inputs) = parse(&args).unwrap();
         assert_eq!(named.get("langs.bzl"), Some(&PathBuf::from("out")));
         assert_eq!(inputs, vec![PathBuf::from("a/lang.json")]);
+    }
+    fn sample_platforms() -> Value {
+        serde_json::json!({
+            "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
+            "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+            "platforms": {
+                "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu"},
+                "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown"}
+            }
+        })
+    }
+
+    #[test]
+    fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
+        let text = platforms_bzl(&sample_platforms()).unwrap();
+        let table = platform_table(&sample_platforms()).unwrap();
+        assert_eq!(
+            table.platforms["linux_arm64"]["constraints"],
+            serde_json::json!(["@platforms//os:linux", "@platforms//cpu:aarch64"])
+        );
+        assert_eq!(
+            table.platforms["web_wasm32"]["constraints"],
+            serde_json::json!(["@platforms//os:none", "@platforms//cpu:wasm32"])
+        );
+        assert!(
+            text.contains("HOST_PLATFORMS = [\"linux_arm64\"]\n"),
+            "{text}"
+        );
+        assert!(text.contains("visibility(\"public\")"), "{text}");
+        assert_eq!(
+            platforms_rs(&sample_platforms()).unwrap(),
+            "pub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
+        );
+    }
+
+    #[test]
+    fn platform_table_rejects_unknown_cpus_and_guest_support() {
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["cpu"] = serde_json::json!("riscv64");
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "linux_arm64: cpu riscv64 is not in the cpu table");
+        let mut table = sample_platforms();
+        table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "web_wasm32 is supported but not a host");
     }
 }

@@ -1,8 +1,8 @@
 """Android native tuple and configuration coverage."""
 
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//android/private/platforms:defs.bzl", "api_floor", "clang_target", "constraint_list", "cpu_for", "effective_api_level", "ndk_prebuilt_dir", "platform_label", "rust_triples", "sysroot_api_dir", "triple_for")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_default_library_config", "android_library_config_errors", "android_ndk_revision_errors", "android_tuple_errors", "android_tuples")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 def _config(**kwargs):
     base = android_default_library_config("device")
@@ -15,12 +15,12 @@ def _platform_checks():
     checks.append(expect_equal("device triple", triple_for("device"), "aarch64-linux-android"))
     checks.append(expect_equal("emulator triple", triple_for("emulator"), "x86_64-linux-android"))
     checks.append(expect_equal("unknown triple is empty", triple_for("watch"), ""))
-    checks.append(expect_equal("device cpu", cpu_for("device"), str(Label("@platforms//cpu:arm64"))))
+    checks.append(expect_equal("device cpu", cpu_for("device"), str(Label("@platforms//cpu:aarch64"))))
     checks.append(expect_equal("emulator cpu", cpu_for("emulator"), str(Label("@platforms//cpu:x86_64"))))
     checks.append(expect_equal(
         "device constraints",
         constraint_list("device"),
-        [str(Label("@platforms//os:android")), str(Label("@platforms//cpu:arm64"))],
+        [str(Label("@platforms//os:android")), str(Label("@platforms//cpu:aarch64"))],
     ))
     checks.append(expect_equal(
         "emulator constraints",

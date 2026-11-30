@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//platforms/private:names.bzl", "OS_CONSTRAINTS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
+load("//platforms/private:names.bzl", "PLATFORMS")
 load("//platforms/private:target.bzl", "current_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -9,6 +10,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "defs.bzl",
     "extensions.bzl",
+    "platforms.json",
 ])
 
 [

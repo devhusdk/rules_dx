@@ -1,17 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use dx_platforms::HOST_PLATFORMS;
 use dx_testing::{env_file, read_json, resolve_runfiles, serde_json::Value};
 
 const POLICY: &str = "tools/ci/tool_policy.json";
-
-const HOST_CELLS: [&str; 6] = [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "macos_x86_64",
-    "windows_arm64",
-    "windows_x86_64",
-];
 
 const DOWNLOAD_KEYS: [&str; 3] = ["sha256", "url", "urls"];
 
@@ -21,7 +13,7 @@ fn entry_name(path: &[&str]) -> String {
     let mut name: Vec<&str> = path
         .iter()
         .copied()
-        .take_while(|segment| !HOST_CELLS.contains(segment))
+        .take_while(|segment| !HOST_PLATFORMS.contains(segment))
         .take(2)
         .collect();
     if name.len() > 1 && name.last() == Some(&"cells") {

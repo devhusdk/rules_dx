@@ -4,15 +4,21 @@ load("@dx_pins_data//:pins.bzl", "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
+load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
+def _display_order(name):
+    return (TABLE[name]["os"], 0 if TABLE[name]["cpu"] == "x86_64" else 1)
+
 PLATFORMS = [
-    {"constraints": [], "cpu": "x86_64", "id": "linux_x86_64", "os": "linux"},
-    {"constraints": [], "cpu": "arm64", "id": "linux_arm64", "os": "linux"},
-    {"constraints": [], "cpu": "arm64", "id": "macos_arm64", "os": "macos"},
-    {"constraints": WINDOWS_MSVC_HOST_CONSTRAINTS, "cpu": "x86_64", "id": "windows_x86_64", "os": "windows"},
-    {"constraints": WINDOWS_MSVC_HOST_CONSTRAINTS, "cpu": "arm64", "id": "windows_arm64", "os": "windows"},
+    {
+        "constraints": WINDOWS_MSVC_HOST_CONSTRAINTS if TABLE[name]["os"] == "windows" else [],
+        "cpu": TABLE[name]["cpu"],
+        "id": name,
+        "os": TABLE[name]["os"],
+    }
+    for name in sorted(SUPPORTED_PLATFORMS, key = _display_order)
 ]
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]

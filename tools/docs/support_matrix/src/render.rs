@@ -291,7 +291,11 @@ fn not_on(facts: &Facts, declared: &BTreeMap<String, String>) -> String {
     let notes: Vec<String> = facts
         .platforms
         .iter()
-        .filter_map(|p| declared.get(&p.id).map(|reason| format!("`{}`: {reason}", p.id)))
+        .filter_map(|p| {
+            declared
+                .get(&p.id)
+                .map(|reason| format!("`{}`: {reason}", p.id))
+        })
         .collect();
     if notes.is_empty() {
         String::new()

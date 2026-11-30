@@ -1,3 +1,4 @@
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
@@ -17,73 +18,22 @@ platform(
     parents = ["@platforms//host"],
 )
 
-platform(
-    name = "linux_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
-)
+[
+    platform(
+        name = name,
+        constraint_values = PLATFORMS[name]["constraints"] + (WINDOWS_MSVC_HOST_CONSTRAINTS if PLATFORMS[name]["os"] == "windows" else []),
+    )
+    for name in HOST_PLATFORMS
+]
 
-platform(
-    name = "linux_arm64_musl",
-    constraint_values = [
-        "@llvm//constraints/libc:musl",
-        "@llvm//constraints/pie:off",
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
-)
-
-platform(
-    name = "linux_x86_64",
-    constraint_values = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
-)
-
-platform(
-    name = "linux_x86_64_musl",
-    constraint_values = [
-        "@llvm//constraints/libc:musl",
-        "@llvm//constraints/pie:off",
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
-)
-
-platform(
-    name = "macos_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ],
-)
-
-platform(
-    name = "macos_x86_64",
-    constraint_values = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:macos",
-    ],
-)
-
-platform(
-    name = "windows_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:windows",
-    ] + WINDOWS_MSVC_HOST_CONSTRAINTS,
-)
-
-platform(
-    name = "windows_x86_64",
-    constraint_values = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
-    ] + WINDOWS_MSVC_HOST_CONSTRAINTS,
-)
+[
+    platform(
+        name = name + "_" + libc,
+        constraint_values = PLATFORMS[name]["constraints"] + variant["constraints"] + ["@llvm//constraints/pie:off"],
+    )
+    for name in HOST_PLATFORMS
+    for libc, variant in PLATFORMS[name]["libc"].items()
+]
 
 real_source_target(
     name = "corpus_starlark",

@@ -1,10 +1,12 @@
 # gazelle:ignore
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
-load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_default_config_analysis_tests", "env_default_tree_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
+load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_default_config_analysis_tests", "env_default_tree_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
 load("//core/env/tests:plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -209,35 +211,7 @@ env_tool(
     executable = "@llvm//tools:clangd",
 )
 
-config_setting(
-    name = "linux_x86_64",
-    constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-)
-
-config_setting(
-    name = "linux_arm64",
-    constraint_values = ["@platforms//os:linux", "@platforms//cpu:arm64"],
-)
-
-config_setting(
-    name = "macos_x86_64",
-    constraint_values = ["@platforms//os:macos", "@platforms//cpu:x86_64"],
-)
-
-config_setting(
-    name = "macos_arm64",
-    constraint_values = ["@platforms//os:macos", "@platforms//cpu:arm64"],
-)
-
-config_setting(
-    name = "windows_x86_64",
-    constraint_values = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
-)
-
-config_setting(
-    name = "windows_arm64",
-    constraint_values = ["@platforms//os:windows", "@platforms//cpu:arm64"],
-)
+platform_settings(names = HOST_PLATFORMS)
 
 alias(
     name = "node",

@@ -1,14 +1,14 @@
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE")
+load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "PLATFORMS")
+
+_TUPLE_PLATFORMS = {"device": "android_arm64", "emulator": "android_x86_64"}
 
 TUPLES = {
-    "device": struct(
-        cpu = str(Label("@platforms//cpu:arm64")),
-        rust_triple = "aarch64-linux-android",
-    ),
-    "emulator": struct(
-        cpu = str(Label("@platforms//cpu:x86_64")),
-        rust_triple = "x86_64-linux-android",
-    ),
+    name: struct(
+        cpu = str(Label(CPU_CONSTRAINTS[PLATFORMS[platform]["cpu"]])),
+        rust_triple = PLATFORMS[platform]["rust"],
+    )
+    for name, platform in _TUPLE_PLATFORMS.items()
 }
 
 _CXX_RUNTIMES = ["shared", "static", "none"]

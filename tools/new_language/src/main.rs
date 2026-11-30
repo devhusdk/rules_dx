@@ -4,13 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const PLATFORMS: [&str; 5] = [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64",
-];
+use dx_platforms::SUPPORTED_PLATFORMS;
 
 fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -27,7 +21,7 @@ fn title_of(name: &str) -> String {
 }
 
 fn manifest(name: &str, title: &str) -> String {
-    let platforms = PLATFORMS
+    let platforms = SUPPORTED_PLATFORMS
         .iter()
         .map(|platform| format!("    \"{platform}\""))
         .collect::<Vec<_>>()

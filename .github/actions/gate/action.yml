@@ -46,20 +46,15 @@ runs:
         # shellcheck disable=SC2086
         set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
         printf '%s\n' 'build --notrack_incremental_state' 'build --nokeep_state_after_build' >> user.bazelrc
-        pr_tags=-network-consumer,-audit
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         read -ra COMMAND <<<"$COMMAND_LINE"
-        filters=()
         report=(--max-findings 0 --lint-scope closure)
-        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-          filters=("--test_tag_filters=$pr_tags")
-        fi
         if [[ " $COMMAND_LINE " == *" --coverage "* && -n "$LCOV" ]]; then
           mkdir -p "$(dirname "$LCOV")"
           report+=(--report "lcov=$LCOV")
         fi
-        "$dx" "${COMMAND[@]}" --affected --output=json "${report[@]}" -- "$@" --keep_going "${filters[@]}" < /dev/null | tee "$out"
+        "$dx" "${COMMAND[@]}" --affected --output=json "${report[@]}" -- "$@" --keep_going < /dev/null | tee "$out"
     - name: Print the failing test log tails
       if: ${{ failure() && steps.check.outcome == 'failure' }}
       shell: bash

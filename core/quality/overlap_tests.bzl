@@ -10,8 +10,10 @@ load(":tools.bzl", "TOOLS")
 visibility("private")
 
 EXPECTED_ALTERNATIVES = {
+    "format/toml": ["taplo", "tombi"],
     "lint/javascript": ["biome", "eslint"],
     "lint/jsx": ["biome", "eslint"],
+    "lint/toml": ["taplo", "tombi"],
     "lint/tsx": ["biome", "eslint"],
     "lint/typescript": ["biome", "eslint"],
 }

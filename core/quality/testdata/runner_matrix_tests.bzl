@@ -313,7 +313,9 @@ _runner_matrix_test = rule(
             mandatory = True,
         ),
         "tool_names": attr.string_list(),
-        "tool_binaries": attr.label_list(),
+        "tool_binaries": attr.label_list(
+            cfg = no_coverage_transition,
+        ),
         "path_tool_owners": attr.string_list(
             doc = "Tool whose child PATH carries each path tool.",
         ),

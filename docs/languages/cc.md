@@ -24,6 +24,7 @@ For a C and C++ project, `MODULE.bazel` then looks like this:
 module(name = "my_project")
 
 bazel_dep(name = "rules_dx", version = "<release>")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["visual-studio-build-tools"], terms_sha256 = {"visual-studio-build-tools": "9284a30da91bfdf5c56a681a6c007a0376cec75f069596dc6d28c3218c9e23d3"})
 ```

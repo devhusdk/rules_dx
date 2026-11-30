@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
-    ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache,
-    trivy_download_args,
+    ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
 };
 use dx_audit::tier_base::Tier;
 use dx_error::DxError;

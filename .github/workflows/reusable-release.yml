@@ -49,7 +49,8 @@ jobs:
     env:
       DX_DEPLOYABLES: ${{ inputs.deployables }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -98,11 +99,9 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - *checkout
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
@@ -138,18 +137,8 @@ jobs:
       attestations: write
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
-          external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
+      - *checkout
+      - *setup-bazel
       - name: Publish
         shell: bash
         env:

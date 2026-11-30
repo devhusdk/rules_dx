@@ -111,12 +111,17 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
         loose: Vec::new(),
         indirect: false,
     };
+    let mut aliased = false;
     for item in Parser::new_from_str(content) {
         let (event, span) = item.map_err(|error| WorkflowYamlError::Parse(error.to_string()))?;
         match event {
             Event::DocumentStart(_) => stack.clear(),
             Event::Alias(_) => {
-                found.indirect = true;
+                let (_, is_key, key) = child_role(stack.last());
+                if !is_key && key.as_deref() == Some("uses") {
+                    found.indirect = true;
+                }
+                aliased = true;
                 advance(&mut stack);
             }
             Event::Scalar(value, style, _, _) => {
@@ -186,6 +191,9 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
         }
+    }
+    if aliased && found.loose.len() > found.pins.len() {
+        found.indirect = true;
     }
     Ok(found)
 }

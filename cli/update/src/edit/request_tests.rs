@@ -417,6 +417,25 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         widen(aliased_elsewhere),
         Err(EditError::NotFound { .. })
     ));
+    let aliased_reference = "jobs:\n  a:\n    steps:\n      - uses: &pin actions/checkout@v1\n  b:\n    steps:\n      - uses: *pin\n";
+    assert!(matches!(
+        widen(aliased_reference),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
+}
+
+#[test]
+fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
+    let sha = "a".repeat(40);
+    let workflow = |checkout: &str| {
+        format!(
+            "jobs:\n  a:\n    steps:\n      - &checkout\n        uses: actions/checkout@{checkout} # v4\n      - &cache\n        uses: actions/cache@v1\n  b:\n    steps:\n      - *checkout\n      - *cache\n      - uses: actions/upload-artifact@v1\n"
+        )
+    };
+    let parsed = crate::edit::gha::parse_workflow_pins(&workflow("v4")).expect("parse");
+    assert!(!parsed.indirect);
+    assert_eq!(parsed.pins.len(), 3);
+    assert_eq!(widen(&workflow("v4")).expect("edit"), workflow(&sha));
 }
 
 #[test]

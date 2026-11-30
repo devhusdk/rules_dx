@@ -71,7 +71,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Check the docs inputs
@@ -89,14 +90,16 @@ jobs:
               exit 1
             fi
           done
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
           disk-cache: false
           repository-cache: false
           external-cache: false
-      - name: Configure the remote cache credential helper
+      - &remote-cache-helper
+        name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
       - name: Lint the docs scope
         env:
@@ -147,18 +150,9 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
-          external-cache: false
-      - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
       - name: Build rendered site
         run: |
           # shellcheck disable=SC2086

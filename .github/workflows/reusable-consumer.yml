@@ -97,19 +97,23 @@ jobs:
       artifact_suffix: ${{ steps.validate.outputs.artifact_suffix }}
       checks: ${{ steps.validate.outputs.checks }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
           disk-cache: false
           repository-cache: false
           external-cache: false
-      - name: Configure the remote cache credential helper
+      - &remote-cache-helper
+        name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
-      - name: Write the Bazel preset layers
+      - &preset-layers
+        name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
           if [ -s .dx/pins ] && [ -f tools/dx ]; then
@@ -198,20 +202,8 @@ jobs:
             build --notrack_incremental_state
             build --nokeep_state_after_build
             ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
-      - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
-      - name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
-        run: |
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd completion bash > /dev/null
-            else
-              tools/dx completion bash > /dev/null
-            fi
-          else
-            bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
+      - *remote-cache-helper
+      - *preset-layers
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -511,20 +503,8 @@ jobs:
           repository-cache: false
           external-cache: false
           bazelrc: ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
-      - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
-      - name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
-        run: |
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd completion bash > /dev/null
-            else
-              tools/dx completion bash > /dev/null
-            fi
-          else
-            bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
+      - *remote-cache-helper
+      - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |
           # shellcheck disable=SC2086
@@ -546,30 +526,10 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
-          external-cache: false
-      - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
-      - name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
-        run: |
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd completion bash > /dev/null
-            else
-              tools/dx completion bash > /dev/null
-            fi
-          else
-            bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
+      - *preset-layers
       - name: Find the last fuzz corpus
         id: corpus
         env:
@@ -645,13 +605,7 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && inputs.affected_on_pr && 2 || 0 }}
           persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
-          external-cache: false
+      - *setup-bazel
       - name: Dry run the release deployments
         shell: bash
         env:
@@ -676,30 +630,10 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
-          external-cache: false
-      - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
-      - name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
-        run: |
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd completion bash > /dev/null
-            else
-              tools/dx completion bash > /dev/null
-            fi
-          else
-            bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
+      - *preset-layers
       - name: Run the benchmarks
         shell: bash
         env:

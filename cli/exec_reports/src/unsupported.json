@@ -11,6 +11,12 @@
     },
     "title": "Flutter"
   },
+  "//core/platforms:fortran_unsupported": {
+    "platforms": {
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+    },
+    "title": "Fortran"
+  },
   "//core/platforms:haskell_unsupported": {
     "platforms": {
       "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
@@ -30,6 +36,13 @@
       "macos_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows"
     },
     "title": "MSIX"
+  },
+  "//core/platforms:ocaml_unsupported": {
+    "platforms": {
+      "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
+      "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
+    },
+    "title": "OCaml"
   },
   "//core/platforms:php_unsupported": {
     "platforms": {

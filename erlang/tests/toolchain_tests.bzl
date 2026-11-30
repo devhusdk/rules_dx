@@ -1,7 +1,7 @@
 """Erlang toolchain pin, launcher and cell tests."""
 
+load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load("//erlang/private/toolchain:cells.bzl", "cell_cases", "cell_setting", "unknown_cells")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION", "WINDOWS_DROPPED_PATHS")
 load("//erlang/private/toolchain:repos.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "dropped_application", "erl_script", "erts_mismatch_message", "hub_build", "is_windows_cell", "nif_compatible_cases", "nif_header_cases", "nif_include_dir", "toolchains_build")
 
@@ -74,15 +74,17 @@ def erlang_metadata_tests(name, size):
 
 _DEFAULT = "//conditions:default"
 
+_PACKAGE = "//erlang/private/toolchain"
+
 def _cell_checks():
-    cases = cell_cases(CELLS.keys())
+    cases = cell_cases(_PACKAGE, CELLS.keys(), "erlang")
     return [
-        expect_equal("one case per cell", sorted([str(key) for key in cases if key != _DEFAULT]), sorted([str(cell_setting(cell)) for cell in CELLS])),
+        expect_equal("one case per cell", sorted([str(key) for key in cases if key != _DEFAULT]), sorted([str(cell_setting(_PACKAGE, cell)) for cell in CELLS])),
         expect_equal("pinned cells allow the target", [cases[key] for key in cases if key != _DEFAULT], [[] for _ in CELLS]),
         expect_equal("other cells are incompatible", [str(label) for label in cases[_DEFAULT]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:erlang_unsupported"))]),
-        expect_equal("settings live in the toolchain package", str(cell_setting("linux_arm64")), str(Label("//erlang/private/toolchain:cell_linux_arm64"))),
-        expect_equal("unknown cells are reported", unknown_cells(["linux_x86_64", "linux_riscv64"]), ["linux_riscv64"]),
-        expect_equal("no cells is always incompatible", list(cell_cases([]).keys()), [_DEFAULT]),
+        expect_equal("settings live in the toolchain package", str(cell_setting(_PACKAGE, "linux_arm64")), str(Label("//erlang/private/toolchain:cell_linux_arm64"))),
+        expect_equal("unknown cells are reported", unknown_cells(CELLS, ["linux_x86_64", "linux_riscv64"]), ["linux_riscv64"]),
+        expect_equal("no cells is always incompatible", list(cell_cases(_PACKAGE, [], "erlang").keys()), [_DEFAULT]),
     ]
 
 def erlang_cell_tests(name, size):

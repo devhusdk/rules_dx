@@ -9,19 +9,19 @@ load("@rules_erlang//:erlang_xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 load("@rules_erlang//:escript.bzl", _escript_archive = "escript_archive")
 load("@rules_erlang//:eunit2.bzl", _eunit = "eunit")
 load("@rules_erlang//tools:erlang_toolchain.bzl", "erlang_dirs")
-load("//core:rlocation.bzl", "runfiles_path")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
+load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_setdefaults", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo")
-load("//erlang/private/toolchain:cells.bzl", "otp_compatible_with")
-load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
+load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
 load(":kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
@@ -31,9 +31,9 @@ ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
 
 ErlangAppInfo = _ErlangAppInfo
 
-ERLANG_NIF_COMPATIBLE_WITH = otp_compatible_with([cell for cell in ERLANG_CELLS if cell not in OTP_NIF_UNPORTED_CELLS])
+ERLANG_NIF_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_NIF_UNPORTED_CELLS], "erlang")
 
-ERLANG_DIALYZER_COMPATIBLE_WITH = otp_compatible_with([cell for cell in ERLANG_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS])
+ERLANG_DIALYZER_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS], "erlang")
 
 DEFAULT_TEST_ERLC_OPTS = _DEFAULT_TEST_ERLC_OPTS
 

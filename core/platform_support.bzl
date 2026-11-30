@@ -1,11 +1,10 @@
 """One platform_support value per language, read by the support matrix and the language's compatibility select."""
 
 load("//core/modules:langs.bzl", "LANGS")
-load(":cells.bzl", "cell_setting", "unknown_cells", "unsupported_constraint")
+load(":cells.bzl", "cell_setting", "compat_cases", "unknown_cells")
+load(":platform_key.bzl", "platform_constraints", "platform_key")
 
 visibility("public")
-
-_INCOMPATIBLE = Label("@platforms//:incompatible")
 
 def lang_cells(lang):
     """Returns the platform ids a language's lang.json lists."""
@@ -13,7 +12,7 @@ def lang_cells(lang):
 
 def lang_platforms(lang):
     """Returns {id: (os, cpu)} for the platforms a language's lang.json lists."""
-    return {id: tuple(id.split("_", 1)) for id in lang_cells(lang)}
+    return {id: platform_key(id) for id in lang_cells(lang)}
 
 def platform_support(label, symbol, any_of, settings, unsupported = None):
     """Returns the platforms a language's targets accept."""
@@ -21,10 +20,7 @@ def platform_support(label, symbol, any_of, settings, unsupported = None):
 
 def compatible_with(support):
     """Returns the target_compatible_with select of a platform_support."""
-    default = [_INCOMPATIBLE]
-    if support.unsupported:
-        default.append(unsupported_constraint(support.unsupported))
-    return select({setting: [] for setting in support.settings} | {"//conditions:default": default})
+    return select(compat_cases(support.settings, support.unsupported))
 
 def cells_support(label, symbol, pinned, cells, package, field = "exec_compatible_with", unsupported = None, settings = {}):
     """Returns the platform_support of the given pinned cells."""
@@ -44,7 +40,7 @@ def os_cpu_support(label, symbol, platforms, settings, unsupported):
     return platform_support(
         label,
         symbol,
-        [["@platforms//os:" + os, "@platforms//cpu:" + cpu] for os, cpu in sorted(platforms.values())],
+        [platform_constraints(id) for id in sorted(platforms)],
         settings,
         unsupported,
     )

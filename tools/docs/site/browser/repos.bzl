@@ -1,5 +1,7 @@
 """Firefox acquisition for the documentation browser harness, pinned in tools/docs/site/browser/pins.json."""
 
+load("//core:platform_key.bzl", "platform_constraints")
+
 _EXECUTABLE = "firefox/firefox"
 
 _REPOSITORY_PREFIX = "dx_firefox_"
@@ -9,11 +11,6 @@ _CELL_KEYS = ["binary", "sha256", "type", "urls"]
 def repository_name(platform):
     """Returns the repository name one platform's Firefox is acquired into."""
     return _REPOSITORY_PREFIX + platform
-
-def constraints(platform):
-    """Returns the os and cpu constraint values of one pinned cell."""
-    os, cpu = platform.split("_", 1)
-    return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
 
 def no_match_error(pins):
     """Returns the diagnostic for an execution platform upstream ships no Firefox for."""
@@ -44,7 +41,7 @@ def hub_build(pins):
         lines.append("config_setting(")
         lines.append('    name = "%s",' % platform)
         lines.append("    constraint_values = [")
-        for constraint in constraints(platform):
+        for constraint in platform_constraints(platform):
             lines.append('        "%s",' % constraint)
         lines.append("    ],")
         lines.append(")")

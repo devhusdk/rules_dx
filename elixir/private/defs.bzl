@@ -3,15 +3,15 @@
 load("@rules_elixir//:elixir_app.bzl", _elixir_app = "elixir_app")
 load("@rules_elixir//:ex_unit_test.bzl", _ex_unit_test = "ex_unit_test")
 load("@rules_erlang//:erlang_app_info.bzl", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
-load("//erlang/private:beam.bzl", "beam_info")
-load("//core:rlocation.bzl", "runfiles_path")
-load("//erlang/private:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
-load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo")
-load("//erlang/private/toolchain:cells.bzl", "otp_compatible_with")
-load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS")
+load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//erlang/private:beam.bzl", "beam_info")
+load("//erlang/private:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
+load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo")
+load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", OTP_CELLS = "CELLS")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _COVER_LOAD = "COVER_LOAD", _ELIXIR_CELLS = "ELIXIR_CELLS", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 
 COVER_LOAD = _COVER_LOAD
@@ -20,7 +20,7 @@ ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH
 
 ErlangAppInfo = _ErlangAppInfo
 
-ELIXIR_DIALYZER_COMPATIBLE_WITH = otp_compatible_with([cell for cell in ELIXIR_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS])
+ELIXIR_DIALYZER_COMPATIBLE_WITH = cells_compatible_with(OTP_CELLS, "//erlang/private/toolchain", [cell for cell in ELIXIR_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS], "erlang")
 
 ELIXIR_SOURCE_GLOBS = ["lib/**/*.ex"]
 

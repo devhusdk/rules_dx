@@ -23,11 +23,15 @@ lang_unsupported(name = "erlang_unsupported")
 
 lang_unsupported(name = "flutter_unsupported")
 
+lang_unsupported(name = "fortran_unsupported")
+
 lang_unsupported(name = "haskell_unsupported")
 
 lang_unsupported(name = "julia_unsupported")
 
 lang_unsupported(name = "msix_unsupported")
+
+lang_unsupported(name = "ocaml_unsupported")
 
 lang_unsupported(name = "perl_unsupported")
 

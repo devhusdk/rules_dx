@@ -322,10 +322,10 @@ fn go_failures(plain: &Case, source: &Path, dx: &Path, init: &[String]) -> Vec<S
 }
 
 fn fetches_in_a_copy(case: &Case, name: &str) -> nested::record::Fetches {
-    let copy = nested::case(name);
-    copy_workspace(case.root(), copy.root());
+    let copy = case.second_workspace(name);
+    copy_workspace(case.root(), &copy);
     let mut fetches = nested::record::Fetches::default();
-    let run = copy.bazel_logged(&["build", "--nobuild", "//go/..."], &mut fetches);
+    let run = case.bazel_logged(&copy, &["build", "--nobuild", "//go/..."], &mut fetches);
     assert!(run.status.success(), "{name}: {}", run.combined());
     eprintln!(
         "{name}: ran {:?}, archives {:?}",

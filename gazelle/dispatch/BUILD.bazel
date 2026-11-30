@@ -28,11 +28,16 @@ gazelle_languages_test_source(name = "all_languages_test_go")
 go_test(
     name = "dispatch_test",
     srcs = [
+        "build_loads_test.go",
         "conformance_test.go",
         "lang_test.go",
         ":all_languages_test_go",
     ],
-    data = ["lang.go"],
+    data = [
+        "lang.go",
+        ":module_srcs",
+        "//gazelle/common:module_srcs",
+    ] + ["//gazelle/%s:module_srcs" % name for name in GAZELLE_LANGUAGES],
     embed = [":dispatch"],
     pure = "on",
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [

@@ -1,8 +1,5 @@
 """The gazelle runners of `//dx:generate` and `//dx:generate_check`."""
 
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:rlocation.bzl", "rlocation_path")
-
 visibility(["//dx/...", "//tools/..."])
 
 GENERATE_EXCLUDES = [
@@ -10,33 +7,25 @@ GENERATE_EXCLUDES = [
     "-exclude=**/node_modules",
 ]
 
-def gazelle_launch_descriptor(gazelle, mode, gazelle_args):
-    """Returns the launcher descriptor that runs gazelle."""
-    lines = ["program=" + gazelle, "verb=update", "verb=fix", "arg=-bzlmod"]
+def gazelle_args(mode, extra_args):
+    """Returns the arguments that `bazel run` passes to gazelle before the caller's own."""
     defaults = ["-mode", mode] if mode else []
-    lines.extend(["default_arg=" + arg for arg in defaults + gazelle_args])
-    return "\n".join(lines) + "\n"
+    return ["update", "-bzlmod"] + defaults + extra_args
 
 def _dx_gazelle_run_impl(ctx):
-    descriptor = gazelle_launch_descriptor(
-        gazelle = rlocation_path(ctx, ctx.executable.gazelle),
-        mode = ctx.attr.mode,
-        gazelle_args = ctx.attr.gazelle_args,
-    )
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, descriptor)
-    runfiles = ctx.runfiles(files = [ctx.executable.gazelle])
-    runfiles = runfiles.merge_all([launcher_runfiles, ctx.attr.gazelle[DefaultInfo].default_runfiles])
-    return [DefaultInfo(executable = launcher, runfiles = runfiles)]
+    gazelle = ctx.executable.gazelle
+    runner = ctx.actions.declare_file(ctx.label.name + ("." + gazelle.extension if gazelle.extension else ""))
+    ctx.actions.symlink(output = runner, target_file = gazelle, is_executable = True)
+    runfiles = ctx.runfiles(files = [runner]).merge(ctx.attr.gazelle[DefaultInfo].default_runfiles)
+    return [DefaultInfo(executable = runner, runfiles = runfiles)]
 
 _dx_gazelle_run = rule(
     implementation = _dx_gazelle_run_impl,
-    attrs = NATIVE_LAUNCHER_ATTRS | {
+    attrs = {
         "gazelle": attr.label(mandatory = True, executable = True, cfg = "target", doc = "The gazelle binary."),
-        "gazelle_args": attr.string_list(doc = "Arguments after the gazelle command."),
-        "mode": attr.string(doc = "The gazelle -mode value."),
     },
     executable = True,
-    doc = "Runs gazelle through the native launcher, so no shell tools and no Go SDK are needed.",
+    doc = "Runs the gazelle binary itself with its arguments in `args`, so running it needs no launcher, shell or Go SDK.",
 )
 
 def dx_generate(name, mode = None, visibility = None):
@@ -44,7 +33,6 @@ def dx_generate(name, mode = None, visibility = None):
     _dx_gazelle_run(
         name = name,
         gazelle = "@dx_gazelle//:gazelle",
-        gazelle_args = GENERATE_EXCLUDES,
-        mode = mode,
+        args = gazelle_args(mode, GENERATE_EXCLUDES),
         visibility = visibility,
     )

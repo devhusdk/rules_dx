@@ -1156,6 +1156,7 @@ impl Server {
     /// Returns `Err` when the operation fails.
     pub fn enter(&mut self) -> Result<PathBuf, String> {
         let root = self.workspace();
+        keep_recorded(&self.home, &root)?;
         reset(&root)?;
         Ok(root)
     }
@@ -1976,6 +1977,20 @@ impl Case {
     }
 
     #[must_use]
+    #[track_caller]
+    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+    pub fn second_workspace(&self, name: &str) -> PathBuf {
+        let root = self.server().home().join(WORKSPACES).join(name);
+        if root == self.root {
+            panic!("nested bazel: {name} is the case workspace");
+        }
+        if let Err(error) = reset(&root) {
+            panic!("nested bazel: workspace {name}: {error}");
+        }
+        root
+    }
+
+    #[must_use]
     pub fn user_root(&self) -> PathBuf {
         self.server().user_root()
     }
@@ -2051,7 +2066,7 @@ impl Case {
     #[must_use]
     #[track_caller]
     #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-    pub fn bazel_logged(&self, args: &[&str], fetches: &mut record::Fetches) -> Run {
+    pub fn bazel_logged(&self, root: &Path, args: &[&str], fetches: &mut record::Fetches) -> Run {
         let logs = self.server().home().join(RECORD_LOGS);
         if let Err(error) = std::fs::create_dir_all(&logs) {
             panic!("cannot create {}: {error}", logs.display());
@@ -2063,7 +2078,14 @@ impl Case {
         let flag = format!("--experimental_workspace_rules_log_file={}", slashed(&log));
         let mut full = args.to_vec();
         full.push(&flag);
-        let run = self.bazel(&full);
+        let run = {
+            let server = self.server();
+            capture(
+                bazel_command_at(server.home(), root, &full, &[]),
+                "nested bazel",
+                server.config.offline,
+            )
+        };
         match std::fs::read(&log) {
             Ok(bytes) => fetches.add(&bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

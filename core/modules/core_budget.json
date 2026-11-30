@@ -1,12 +1,16 @@
 {
   "after_test": {
-    "modules": 71,
+    "modules": 70,
     "lock_bytes": 287513,
     "lock_extensions": 9,
-    "external_repos": 191
+    "external_repos": 191,
+    "registered_toolchains": 0,
+    "configurations": 3,
+    "heap_bytes": 43000000,
+    "toolchains_by_source": {}
   },
   "after_check": {
-    "modules": 71,
+    "modules": 70,
     "lock_bytes": 287513,
     "lock_extensions": 9,
     "external_repos": 191

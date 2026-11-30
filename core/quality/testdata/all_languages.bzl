@@ -414,6 +414,57 @@ real_zig_typecheck_aspect = _real_zig_typecheck_aspect
 _FAMILY_TOOLS = _ANDROID_SDK_TOOLS | _ANSIBLE_TOOLS | _BICEP_TOOLS | _CC_TOOLS | _CLOUDFORMATION_TOOLS | _CMAKE_TOOLS | _CORE_TOOLS | _CUE_TOOLS | _GENERATION_TOOLS | _HTML_TEMPLATE_TOOLS | _JSONNET_TOOLS | _LATEX_TOOLS | _NIX_TOOLS | _OCI_IMAGE_TOOLS | _PHP_TOOLS | _PKL_TOOLS | _PROTOBUF_TOOLS | _SHELL_TOOLS | _TEXT_TOOLS | _TYPST_TOOLS | _XML_TOOLS | _YAML_TOOLS | _D_TOOLS | _DART_TOOLS | _DOCKERFILE_TOOLS | _DOTNET_TOOLS | _BEAM_TOOLS | _FORTRAN_TOOLS | _GO_TOOLS | _HASKELL_TOOLS | _JVM_TOOLS | _JS_TOOLS | _JULIA_TOOLS | _KOTLIN_TOOLS | _KUBERNETES_TOOLS | _LUA_TOOLS | _MAKE_TOOLS | _OCAML_TOOLS | _PERL_TOOLS | _POWERSHELL_TOOLS | _PYTHON_TOOLS | _REGO_TOOLS | _RUBY_TOOLS | _RUST_TOOLS | _SCALA_TOOLS | _SQL_TOOLS | _SWIFT_TOOLS | _TERRAFORM_TOOLS | _ZIG_TOOLS
 _FAMILY_SHARD_SPECS = _ANDROID_SDK_SHARD_SPECS | _ANSIBLE_SHARD_SPECS | _BICEP_SHARD_SPECS | _CC_SHARD_SPECS | _CLOUDFORMATION_SHARD_SPECS | _CMAKE_SHARD_SPECS | _CORE_SHARD_SPECS | _CUE_SHARD_SPECS | _GENERATION_SHARD_SPECS | _HTML_TEMPLATE_SHARD_SPECS | _JSONNET_SHARD_SPECS | _LATEX_SHARD_SPECS | _NIX_SHARD_SPECS | _OCI_IMAGE_SHARD_SPECS | _PHP_SHARD_SPECS | _PKL_SHARD_SPECS | _PROTOBUF_SHARD_SPECS | _SHELL_SHARD_SPECS | _TEXT_SHARD_SPECS | _TYPST_SHARD_SPECS | _XML_SHARD_SPECS | _YAML_SHARD_SPECS | _D_SHARD_SPECS | _DART_SHARD_SPECS | _DOCKERFILE_SHARD_SPECS | _DOTNET_SHARD_SPECS | _BEAM_SHARD_SPECS | _FORTRAN_SHARD_SPECS | _GO_SHARD_SPECS | _HASKELL_SHARD_SPECS | _JVM_SHARD_SPECS | _JS_SHARD_SPECS | _JULIA_SHARD_SPECS | _KOTLIN_SHARD_SPECS | _KUBERNETES_SHARD_SPECS | _LUA_SHARD_SPECS | _MAKE_SHARD_SPECS | _OCAML_SHARD_SPECS | _PERL_SHARD_SPECS | _POWERSHELL_SHARD_SPECS | _PYTHON_SHARD_SPECS | _REGO_SHARD_SPECS | _RUBY_SHARD_SPECS | _RUST_SHARD_SPECS | _SCALA_SHARD_SPECS | _SQL_SHARD_SPECS | _SWIFT_SHARD_SPECS | _TERRAFORM_SHARD_SPECS | _ZIG_SHARD_SPECS
 _FAMILY_HOOKS = _ANDROID_SDK_HOOKS | _ANSIBLE_HOOKS | _BICEP_HOOKS | _CC_HOOKS | _CLOUDFORMATION_HOOKS | _CMAKE_HOOKS | _CORE_HOOKS | _CUE_HOOKS | _GENERATION_HOOKS | _HTML_TEMPLATE_HOOKS | _JSONNET_HOOKS | _LATEX_HOOKS | _NIX_HOOKS | _OCI_IMAGE_HOOKS | _PHP_HOOKS | _PKL_HOOKS | _PROTOBUF_HOOKS | _SHELL_HOOKS | _TEXT_HOOKS | _TYPST_HOOKS | _XML_HOOKS | _YAML_HOOKS | _D_HOOKS | _DART_HOOKS | _DOCKERFILE_HOOKS | _DOTNET_HOOKS | _BEAM_HOOKS | _FORTRAN_HOOKS | _GO_HOOKS | _HASKELL_HOOKS | _JVM_HOOKS | _JS_HOOKS | _JULIA_HOOKS | _KOTLIN_HOOKS | _KUBERNETES_HOOKS | _LUA_HOOKS | _MAKE_HOOKS | _OCAML_HOOKS | _PERL_HOOKS | _POWERSHELL_HOOKS | _PYTHON_HOOKS | _REGO_HOOKS | _RUBY_HOOKS | _RUST_HOOKS | _SCALA_HOOKS | _SQL_HOOKS | _SWIFT_HOOKS | _TERRAFORM_HOOKS | _ZIG_HOOKS
+_FAMILY_FILES = {
+    "android/private/quality:android_sdk.bzl": struct(shard_specs = _ANDROID_SDK_SHARD_SPECS, tools = _ANDROID_SDK_TOOLS),
+    "ansible/private/quality:ansible.bzl": struct(shard_specs = _ANSIBLE_SHARD_SPECS, tools = _ANSIBLE_TOOLS),
+    "bicep/private/quality:bicep.bzl": struct(shard_specs = _BICEP_SHARD_SPECS, tools = _BICEP_TOOLS),
+    "cc/private/quality:cc.bzl": struct(shard_specs = _CC_SHARD_SPECS, tools = _CC_TOOLS),
+    "cloudformation/private/quality:cloudformation.bzl": struct(shard_specs = _CLOUDFORMATION_SHARD_SPECS, tools = _CLOUDFORMATION_TOOLS),
+    "cmake/private/quality:cmake.bzl": struct(shard_specs = _CMAKE_SHARD_SPECS, tools = _CMAKE_TOOLS),
+    "core/quality:families/core.bzl": struct(shard_specs = _CORE_SHARD_SPECS, tools = _CORE_TOOLS),
+    "core/quality:families/cue.bzl": struct(shard_specs = _CUE_SHARD_SPECS, tools = _CUE_TOOLS),
+    "core/quality:families/generation.bzl": struct(shard_specs = _GENERATION_SHARD_SPECS, tools = _GENERATION_TOOLS),
+    "core/quality:families/html_template.bzl": struct(shard_specs = _HTML_TEMPLATE_SHARD_SPECS, tools = _HTML_TEMPLATE_TOOLS),
+    "core/quality:families/jsonnet.bzl": struct(shard_specs = _JSONNET_SHARD_SPECS, tools = _JSONNET_TOOLS),
+    "core/quality:families/latex.bzl": struct(shard_specs = _LATEX_SHARD_SPECS, tools = _LATEX_TOOLS),
+    "core/quality:families/nix.bzl": struct(shard_specs = _NIX_SHARD_SPECS, tools = _NIX_TOOLS),
+    "core/quality:families/oci_image.bzl": struct(shard_specs = _OCI_IMAGE_SHARD_SPECS, tools = _OCI_IMAGE_TOOLS),
+    "core/quality:families/php.bzl": struct(shard_specs = _PHP_SHARD_SPECS, tools = _PHP_TOOLS),
+    "core/quality:families/pkl.bzl": struct(shard_specs = _PKL_SHARD_SPECS, tools = _PKL_TOOLS),
+    "core/quality:families/protobuf.bzl": struct(shard_specs = _PROTOBUF_SHARD_SPECS, tools = _PROTOBUF_TOOLS),
+    "core/quality:families/shell.bzl": struct(shard_specs = _SHELL_SHARD_SPECS, tools = _SHELL_TOOLS),
+    "core/quality:families/text.bzl": struct(shard_specs = _TEXT_SHARD_SPECS, tools = _TEXT_TOOLS),
+    "core/quality:families/typst.bzl": struct(shard_specs = _TYPST_SHARD_SPECS, tools = _TYPST_TOOLS),
+    "core/quality:families/xml.bzl": struct(shard_specs = _XML_SHARD_SPECS, tools = _XML_TOOLS),
+    "core/quality:families/yaml.bzl": struct(shard_specs = _YAML_SHARD_SPECS, tools = _YAML_TOOLS),
+    "d/private/quality:d.bzl": struct(shard_specs = _D_SHARD_SPECS, tools = _D_TOOLS),
+    "dart/private/quality:dart.bzl": struct(shard_specs = _DART_SHARD_SPECS, tools = _DART_TOOLS),
+    "dockerfile/private/quality:dockerfile.bzl": struct(shard_specs = _DOCKERFILE_SHARD_SPECS, tools = _DOCKERFILE_TOOLS),
+    "dotnet/private/quality:dotnet.bzl": struct(shard_specs = _DOTNET_SHARD_SPECS, tools = _DOTNET_TOOLS),
+    "erlang/private/quality:beam.bzl": struct(shard_specs = _BEAM_SHARD_SPECS, tools = _BEAM_TOOLS),
+    "fortran/private/quality:fortran.bzl": struct(shard_specs = _FORTRAN_SHARD_SPECS, tools = _FORTRAN_TOOLS),
+    "go/private/quality:go.bzl": struct(shard_specs = _GO_SHARD_SPECS, tools = _GO_TOOLS),
+    "haskell/private/quality:haskell.bzl": struct(shard_specs = _HASKELL_SHARD_SPECS, tools = _HASKELL_TOOLS),
+    "java/private/quality:jvm.bzl": struct(shard_specs = _JVM_SHARD_SPECS, tools = _JVM_TOOLS),
+    "javascript/private/quality:js.bzl": struct(shard_specs = _JS_SHARD_SPECS, tools = _JS_TOOLS),
+    "julia/private/quality:julia.bzl": struct(shard_specs = _JULIA_SHARD_SPECS, tools = _JULIA_TOOLS),
+    "kotlin/private/quality:kotlin.bzl": struct(shard_specs = _KOTLIN_SHARD_SPECS, tools = _KOTLIN_TOOLS),
+    "kubernetes/private/quality:kubernetes.bzl": struct(shard_specs = _KUBERNETES_SHARD_SPECS, tools = _KUBERNETES_TOOLS),
+    "lua/private/quality:lua.bzl": struct(shard_specs = _LUA_SHARD_SPECS, tools = _LUA_TOOLS),
+    "make/private/quality:make.bzl": struct(shard_specs = _MAKE_SHARD_SPECS, tools = _MAKE_TOOLS),
+    "ocaml/private/quality:ocaml.bzl": struct(shard_specs = _OCAML_SHARD_SPECS, tools = _OCAML_TOOLS),
+    "perl/private/quality:perl.bzl": struct(shard_specs = _PERL_SHARD_SPECS, tools = _PERL_TOOLS),
+    "powershell/private/quality:powershell.bzl": struct(shard_specs = _POWERSHELL_SHARD_SPECS, tools = _POWERSHELL_TOOLS),
+    "python/private/quality:python.bzl": struct(shard_specs = _PYTHON_SHARD_SPECS, tools = _PYTHON_TOOLS),
+    "rego/private/quality:rego.bzl": struct(shard_specs = _REGO_SHARD_SPECS, tools = _REGO_TOOLS),
+    "ruby/private/quality:ruby.bzl": struct(shard_specs = _RUBY_SHARD_SPECS, tools = _RUBY_TOOLS),
+    "rust/private/quality:rust.bzl": struct(shard_specs = _RUST_SHARD_SPECS, tools = _RUST_TOOLS),
+    "scala/private/quality:scala.bzl": struct(shard_specs = _SCALA_SHARD_SPECS, tools = _SCALA_TOOLS),
+    "sql/private/quality:sql.bzl": struct(shard_specs = _SQL_SHARD_SPECS, tools = _SQL_TOOLS),
+    "swift/private/quality:swift.bzl": struct(shard_specs = _SWIFT_SHARD_SPECS, tools = _SWIFT_TOOLS),
+    "terraform/private/quality:terraform.bzl": struct(shard_specs = _TERRAFORM_SHARD_SPECS, tools = _TERRAFORM_TOOLS),
+    "zig/private/quality:zig.bzl": struct(shard_specs = _ZIG_SHARD_SPECS, tools = _ZIG_TOOLS),
+}
 # END GENERATED FAMILY TABLES
 
 _JVM_CHECK_TOOLS = ["javac", "kotlinc", "scalac"]
@@ -509,6 +560,25 @@ def real_shard_result_stems():
 def real_wired_capabilities():
     """Maps each tool to the sorted capabilities a built shard aspect runs for it."""
     return _real_wired_capabilities(_CFG)
+
+def _toolchain_type_name(toolchain):
+    if type(toolchain) == "string":
+        return str(Label(toolchain))
+    if type(toolchain) == "Label":
+        return str(toolchain)
+    return str(toolchain.toolchain_type)
+
+def real_aspect_tools():
+    """Maps each shard aspect, as `<file>%<aspect>`, to the tools and toolchain types it wires."""
+    found = {}
+    for file, tables in _FAMILY_FILES.items():
+        cfg = real_config(tools = tables.tools, shard_specs = tables.shard_specs)
+        for shard_name, shard in cfg.shards.items():
+            found["%s%%%s_aspect" % (file, shard_name)] = {
+                "toolchains": sorted([_toolchain_type_name(t) for t in shard.get("toolchains", [])]),
+                "tools": shard["tools"],
+            }
+    return found
 
 real_tool_table_shape_error = _real_tool_table_shape_error
 real_skip_notes = _real_skip_notes

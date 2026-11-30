@@ -114,12 +114,14 @@ pub fn quality_marks(root: &Path) -> BTreeSet<String> {
 
 fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
     let module = std::fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
-    marks.extend(
-        crate::licenses::accepted_license_ids(&module)
-            .iter()
-            .map(|id| dx_families::license_mark(id)),
-    );
+    marks.extend(license_marks(&module));
     marks
+}
+
+fn license_marks(module: &str) -> impl Iterator<Item = String> {
+    crate::licenses::accepted_license_ids(module)
+        .into_iter()
+        .map(|id| dx_families::license_mark(&id))
 }
 
 pub fn consumer_quality_marks(
@@ -139,23 +141,32 @@ pub fn consumer_quality_marks(
                     .is_some_and(|rest| rest.starts_with('/'))
         })
     });
-    let mut marks = with_licenses(root, extensions_of(&files));
-    marks.extend(
-        selected_tools(root)?
-            .iter()
-            .map(|id| dx_families::tool_mark(id)),
-    );
-    Ok(Some(marks))
-}
-
-fn selected_tools(root: &Path) -> Result<BTreeSet<String>, AdoptError> {
+    let module = std::fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
         detail: error.to_string(),
     })?;
-    let selection =
-        dx_config::effective(config.as_ref()).map_err(|error| AdoptError::DxConfig {
-            detail: error.to_string(),
-        })?;
+    project_quality_marks(&files, &module, config.as_ref()).map(Some)
+}
+
+pub fn project_quality_marks(
+    paths: &[String],
+    module: &str,
+    config: Option<&dx_config::DxConfig>,
+) -> Result<BTreeSet<String>, AdoptError> {
+    let mut marks = extensions_of(paths);
+    marks.extend(license_marks(module));
+    marks.extend(
+        selected_tools(config)?
+            .iter()
+            .map(|id| dx_families::tool_mark(id)),
+    );
+    Ok(marks)
+}
+
+fn selected_tools(config: Option<&dx_config::DxConfig>) -> Result<BTreeSet<String>, AdoptError> {
+    let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
+        detail: error.to_string(),
+    })?;
     Ok(selection
         .families
         .values()

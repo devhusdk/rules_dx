@@ -470,9 +470,9 @@ def support_unit_tests(name):
                 [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
             ),
             expect_equal(
-                "cmake cmakelint lint record is owned, batched, check-only and covers four platforms",
+                "cmake cmakelint lint record is owned, batched, check-only and covers every platform",
                 [with_platforms(CMAKE_CMAKELINT_SUPPORT)["platforms"], CMAKE_CMAKELINT_SUPPORT["fix"], CMAKE_CMAKELINT_SUPPORT["transport"], CMAKE_CMAKELINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
+                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
             ),
             expect_equal(
                 "make mbake format record is owned, batched, fixable and proven on linux_x86_64",
@@ -480,14 +480,14 @@ def support_unit_tests(name):
                 [["linux_x86_64"], "supported", "batched", "owned"],
             ),
             expect_equal(
-                "sql sqlfluff format record is owned, batched, fixable and covers four platforms",
+                "sql sqlfluff format record is owned, batched, fixable and covers every platform",
                 [with_platforms(SQL_SQLFLUFF_FORMAT_SUPPORT)["platforms"], SQL_SQLFLUFF_FORMAT_SUPPORT["fix"], SQL_SQLFLUFF_FORMAT_SUPPORT["transport"], SQL_SQLFLUFF_FORMAT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "supported", "batched", "owned"],
+                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "supported", "batched", "owned"],
             ),
             expect_equal(
-                "sql sqlfluff lint record is owned, batched, check-only and covers four platforms",
+                "sql sqlfluff lint record is owned, batched, check-only and covers every platform",
                 [with_platforms(SQL_SQLFLUFF_LINT_SUPPORT)["platforms"], SQL_SQLFLUFF_LINT_SUPPORT["fix"], SQL_SQLFLUFF_LINT_SUPPORT["transport"], SQL_SQLFLUFF_LINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
+                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
             ),
             expect_equal(
                 "dockerfile and php prettier records cover four platforms",

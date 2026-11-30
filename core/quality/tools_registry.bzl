@@ -1102,6 +1102,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
@@ -8106,6 +8107,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
@@ -9772,6 +9774,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "qualified",
@@ -9850,6 +9853,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
@@ -9868,6 +9872,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",
@@ -10571,6 +10576,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "linux_arm64",
             "linux_x86_64",
             "macos_arm64",
+            "windows_arm64",
             "windows_x86_64"
           ],
           "state": "supported",

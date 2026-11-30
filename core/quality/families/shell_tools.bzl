@@ -38,7 +38,7 @@ TOOLS = [
                 classes = ["shell"],
                 family = "shell",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 state = "qualified",
                 transport = "single",
             ),

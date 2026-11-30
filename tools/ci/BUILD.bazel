@@ -15,6 +15,7 @@ filegroup(
 filegroup(
     name = "actionlint_fixtures",
     srcs = [
+        "actionlint_fixtures/.github/actions/broken/action.yml",
         "actionlint_fixtures/.github/workflows/invalid.yml",
         "actionlint_fixtures/.github/workflows/reusable.yml",
     ],
@@ -151,6 +152,7 @@ rust_test(
 )
 
 # Upstream: rhysd/actionlint#651
+# Upstream: rhysd/actionlint#46
 rust_test(
     name = "actionlint_test",
     size = "small",
@@ -165,19 +167,25 @@ rust_test(
     data = [
         ":actionlint_fixtures",
         "//.github:actionlint.yaml",
+        "//.github:actions",
         "//.github:workflows",
+        "//core/quality/tools/python:check_jsonschema",
         "//examples:docs-ci/caller.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
     ],
     env = {
         "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
+        "DX_ACTIONS": "$(rootpaths //.github:actions)",
+        "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
+        "@crates//:serde_json",
     ],
 )
 

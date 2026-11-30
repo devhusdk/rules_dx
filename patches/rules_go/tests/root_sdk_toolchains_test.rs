@@ -1,6 +1,11 @@
-//! The Go toolchains hub declares one SDK per exec platform.
+//! The Go toolchains hub declares one SDK per exec platform. Each SDK repository rules_go names after
+//! a download tag keeps the `_<goos>_<goarch>` suffix of its exec platform, the host's too, and the
+//! host compatible SDK is the host's toolchain SDK, so SDK paths and action keys match upstream
+//! rules_go on every host.
 
 use std::collections::BTreeMap;
+
+type Sdks = BTreeMap<(String, String), Vec<String>>;
 
 fn quoted<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     line.trim()
@@ -9,16 +14,15 @@ fn quoted<'a>(line: &'a str, key: &str) -> Option<&'a str> {
         .strip_suffix("\",")
 }
 
-#[test]
-fn each_exec_platform_has_one_sdk() {
+fn hub_sdks() -> (std::path::PathBuf, Sdks) {
     let build = dx_testing::env_file("DX_GO_TOOLCHAINS_BUILD");
     let text = dx_testing::read_text(&build);
-    let mut sdks: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut sdks = Sdks::new();
     let mut repo = None;
     let mut goarch = None;
     for line in text.lines() {
         if let Some(value) = quoted(line, "go_toolchain_repo") {
-            repo = Some(value.to_owned());
+            repo = Some(value.trim_start_matches('@').to_owned());
         } else if let Some(value) = quoted(line, "exec_goarch") {
             goarch = Some(value.to_owned());
         } else if let Some(goos) = quoted(line, "exec_goos")
@@ -34,10 +38,71 @@ fn each_exec_platform_has_one_sdk() {
         }
     }
     assert!(!sdks.is_empty(), "{} declares no Go SDK", build.display());
+    (build, sdks)
+}
+
+fn host_go_platform() -> Option<(String, String)> {
+    let goos = match std::env::consts::OS {
+        "linux" => "linux",
+        "macos" => "darwin",
+        "windows" => "windows",
+        _ => return None,
+    };
+    let goarch = match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        _ => return None,
+    };
+    Some((goos.to_owned(), goarch.to_owned()))
+}
+
+#[test]
+fn each_exec_platform_has_one_sdk() {
+    let (build, sdks) = hub_sdks();
     let shared: Vec<_> = sdks.iter().filter(|(_, repos)| repos.len() > 1).collect();
     assert!(
         shared.is_empty(),
         "{} registers several SDKs for one exec platform: {shared:?}",
+        build.display()
+    );
+}
+
+#[test]
+fn download_sdk_repos_keep_their_platform_suffix() {
+    let (build, sdks) = hub_sdks();
+    let host = host_go_platform();
+    assert!(
+        host.as_ref().is_some_and(|host| sdks.contains_key(host)),
+        "{} registers no Go SDK for the host {host:?} ({} {}): {sdks:?}",
+        build.display(),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    let unsuffixed: Vec<_> = sdks
+        .iter()
+        .flat_map(|((goos, goarch), repos)| {
+            let suffix = format!("_{goos}_{goarch}");
+            repos
+                .iter()
+                .filter(move |repo| repo.contains("_download_") && !repo.ends_with(&suffix))
+        })
+        .collect();
+    assert!(
+        unsuffixed.is_empty(),
+        "{} registers download SDK repositories without their exec platform suffix: {unsuffixed:?}",
+        build.display()
+    );
+}
+
+#[test]
+fn host_compatible_sdk_is_the_hosts_toolchain_sdk() {
+    let (build, sdks) = hub_sdks();
+    let canonical = dx_testing::env_text("DX_GO_HOST_COMPATIBLE_SDK_REPO");
+    let repo = canonical.rsplit_once('+').map(|(_, repo)| repo);
+    let host_repos = host_go_platform().and_then(|host| sdks.get(&host));
+    assert!(
+        repo.is_some_and(|repo| host_repos.is_some_and(|repos| repos.iter().any(|r| r == repo))),
+        "go_host_compatible_sdk_label picks {canonical:?}, but {} registers {host_repos:?} for the host",
         build.display()
     );
 }

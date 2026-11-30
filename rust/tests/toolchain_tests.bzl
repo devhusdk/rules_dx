@@ -2,14 +2,14 @@
 
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 load("//rust/private/toolchain:hub.bzl", "target_triples")
 
 _AT = "@"
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/private/toolchain:identity_under_test
-field clippy.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain
-field clippy.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/rust_toolchain/bin/clippy-driver
+field clippy.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:clippy_toolchain
+field clippy.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/clippy_toolchain/bin/clippy-driver
 field rustc.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain
 field rustc.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/rust_toolchain/bin/rustc
 field rustfmt.owner=""" + _AT + """@rules_rust++rust+rustfmt_""" + RUSTFMT_VERSION + """__x86_64-unknown-linux-gnu_tools//:bin/rustfmt
@@ -29,9 +29,14 @@ def toolchain_identity_tests(name, size = "small"):
         mode = "load",
         checks = [
             expect_equal(
-                "clippy binds to the main Rust toolchain type",
+                "rustc binds to the main Rust toolchain type",
                 RUST_TOOLCHAIN_TYPE,
                 "@rules_rust//rust:toolchain_type",
+            ),
+            expect_equal(
+                "clippy binds to the registered clippy toolchain type",
+                CLIPPY_TOOLCHAIN_TYPE,
+                "@rules_rust//rust/clippy:toolchain_type",
             ),
             expect_equal(
                 "rustfmt binds to the registered rustfmt toolchain type",

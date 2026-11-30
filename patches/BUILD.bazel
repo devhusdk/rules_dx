@@ -2,6 +2,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":users.bzl", "ROOT_ONLY_MODULES", "ROOT_ONLY_PATCHES", "user_patches_rs")
 
 exports_files(["README.md"])
@@ -69,6 +70,12 @@ write_source_files(
 )
 
 user_patches_rs(name = "user_patches_rs")
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
 
 filegroup(
     name = "user_patch_files",

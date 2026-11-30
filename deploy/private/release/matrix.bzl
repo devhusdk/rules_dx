@@ -2,8 +2,8 @@
 
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
-load(":sbom.bzl", "sbom_release")
 load(":notice.bzl", "notice_bundle")
+load(":sbom.bzl", "sbom_release")
 
 RELEASE_MATRIX_SCHEMA = "release-matrix/v1"
 

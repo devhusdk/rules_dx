@@ -2,14 +2,10 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls")
+load("//core:platform_key.bzl", "platform_constraints")
 load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
 
 visibility(["//..."])
-
-def constraints(platform):
-    """Returns the os and cpu constraint values of one pinned cell."""
-    os, cpu = platform.split("_", 1)
-    return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
 
 def repository_name(platform):
     """Returns the repository name one platform's Chromium is fetched into."""
@@ -26,7 +22,7 @@ def hub_build(platforms):
         lines += [
             "config_setting(",
             '    name = "%s",' % platform,
-            "    constraint_values = %s," % repr(constraints(platform)),
+            "    constraint_values = %s," % repr(platform_constraints(platform)),
             '    visibility = ["//visibility:public"],',
             ")",
             "",

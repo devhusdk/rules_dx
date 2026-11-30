@@ -1,21 +1,19 @@
 """The public per-language platform setting that consumer packages use as a select key."""
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("//core:platform_support.bzl", "lang_platforms")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:langs.bzl", "LANGS")
 
 visibility("private")
 
 def lang_platform_setting(name):
     """Declares a public setting that matches any platform the named language's lang.json lists."""
-    platforms = lang_platforms(name)
-    for id, (os, cpu) in platforms.items():
+    platforms = lang_cells(name)
+    for id in platforms:
         native.config_setting(
             name = name + "_" + id,
-            constraint_values = [
-                "@platforms//os:" + os,
-                "@platforms//cpu:" + cpu,
-            ],
+            constraint_values = platform_constraints(id),
         )
 
     selects.config_setting_group(

@@ -1,6 +1,6 @@
 """Per-cell platform settings and compatibility selects, shared by toolchains."""
 
-visibility(["//android/...", "//core/...", "//cuda/...", "//d/...", "//erlang/...", "//haskell/...", "//msix/...", "//ocaml/...", "//php/...", "//qt/..."])
+visibility(["//android/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//haskell/...", "//msix/...", "//ocaml/...", "//php/...", "//qt/..."])
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
@@ -16,13 +16,16 @@ def unsupported_constraint(lang):
     """Returns the constraint_value that no platform sets, marking the named language as unsupported."""
     return Label("//core/platforms:" + lang + "_unsupported")
 
+def compat_cases(settings, unsupported = None):
+    """Returns the target_compatible_with select cases that accept only the given config settings."""
+    default = [_INCOMPATIBLE]
+    if unsupported:
+        default.append(unsupported_constraint(unsupported))
+    return {setting: [] for setting in settings} | {"//conditions:default": default}
+
 def cell_cases(package, cells, unsupported = None, settings = {}):
     """Returns the select cases that accept only the given cells."""
-    cases = {settings.get(cell, cell_setting(package, cell)): [] for cell in sorted(cells)}
-    cases["//conditions:default"] = [_INCOMPATIBLE]
-    if unsupported:
-        cases["//conditions:default"].append(unsupported_constraint(unsupported))
-    return cases
+    return compat_cases([settings.get(cell, cell_setting(package, cell)) for cell in sorted(cells)], unsupported)
 
 def cells_compatible_with(pinned, package, cells, unsupported = None, settings = {}):
     """Returns a target_compatible_with select for the given cells."""

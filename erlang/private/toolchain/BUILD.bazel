@@ -1,29 +1,42 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":cells.bzl", "otp_cell_settings", "otp_compatible_with")
+load(":pins.bzl", "CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "cells.bzl",
     "otp.bzl",
     "pins.bzl",
     "repos.bzl",
     "extensions.bzl",
 ])
 
-otp_cell_settings(name = "cell")
+cell_settings(
+    name = "cell",
+    cells = CELLS,
+)
 
 build_test(
     name = "otp_windows_arm64",
-    target_compatible_with = otp_compatible_with(["windows_arm64"]),
+    target_compatible_with = cells_compatible_with(
+        CELLS,
+        "//erlang/private/toolchain",
+        ["windows_arm64"],
+        "erlang",
+    ),
     targets = ["@dx_erlang_toolchains__windows_arm64//:otp"],
 )
 
 build_test(
     name = "otp_windows_x86_64",
-    target_compatible_with = otp_compatible_with(["windows_x86_64"]),
+    target_compatible_with = cells_compatible_with(
+        CELLS,
+        "//erlang/private/toolchain",
+        ["windows_x86_64"],
+        "erlang",
+    ),
     targets = ["@dx_erlang_toolchains__windows_x86_64//:otp"],
 )
 
@@ -31,7 +44,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "cells.bzl",
         "otp.bzl",
         "pins.bzl",
         "repos.bzl",

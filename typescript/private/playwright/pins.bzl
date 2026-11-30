@@ -1,6 +1,7 @@
 """Playwright and Chromium pins of typescript_playwright_test; the data is in typescript/pins.json."""
 
 load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core:platform_key.bzl", "platform_constraints")
 
 visibility(["//..."])
 
@@ -12,11 +13,7 @@ CHROMIUM_REVISION = _PINS["revision"]
 
 CHROMIUM_VERSION = _PINS["version"]
 
-def _constraints(platform):
-    os, cpu = platform.split("_", 1)
-    return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
-
-ARTIFACTS = {platform: struct(constraints = _constraints(platform)) for platform in _PINS["cells"]}
+ARTIFACTS = {platform: struct(constraints = platform_constraints(platform)) for platform in _PINS["cells"]}
 
 def playwright_compatible_with():
     """Returns the target_compatible_with select that accepts only platforms with a pinned Chromium."""

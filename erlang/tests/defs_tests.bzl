@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_erlang//tools:erlang_toolchain.bzl", "windows_tree_home_commands")
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
+load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -10,7 +11,6 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_CELLS", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopt_cases", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
-load("//erlang/private/toolchain:cells.bzl", "cell_cases")
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -72,7 +72,7 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("named suites keep their node", ct_run_args(["-sname peer_host"]), ["-sname peer_host"]),
             expect_equal("long names keep their node", ct_run_args(["-name", "a@b"]), ["-name", "a@b"]),
             expect_equal("apps compile on every OTP cell", ERLANG_CELLS, ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
-            expect_equal("other cells are incompatible", [str(c) for c in cell_cases(["linux_x86_64"])["//conditions:default"]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:erlang_unsupported"))]),
+            expect_equal("other cells are incompatible", [str(c) for c in cell_cases("//erlang/private/toolchain", ["linux_x86_64"], "erlang")["//conditions:default"]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:erlang_unsupported"))]),
             expect_equal("tools run from the real exe path", otp_launch_descriptor("+otp+root", "erl", None, True), "program=+otp+root/bin/erl.exe\nenv_default=PATH\t/dx_no_path\n"),
             expect_equal("a native launcher reads the descriptor beside it", native_launch_descriptor_path("bin/dialyzer.exe"), "bin/dialyzer.launch"),
             expect_equal("escripts pass the archive as the path", otp_launch_descriptor("+otp+root", "escript", "_main/x.escript", True), "program=+otp+root/bin/escript.exe\npath=_main/x.escript\nenv_default=PATH\t/dx_no_path\n"),

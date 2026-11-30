@@ -3,6 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":ghcr.bzl", "ghcr_headers")
 load(":host.bzl", "host_cell")
+load(":platform_key.bzl", "platform_constraints", "platform_key")
 load(":repo.bzl", "gem_extract")
 
 visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//swift/..."])
@@ -158,17 +159,13 @@ def hub_checks(hub, toolchain_type, count, forbidden = []):
         expect_equal("hub toolchain count", hub.count("toolchain("), count),
     ] + [expect_true("hub does not name " + repo, repo not in hub) for repo in forbidden]
 
-_OS_CONSTRAINTS = {"linux": "@platforms//os:linux", "macos": "@platforms//os:macos", "windows": "@platforms//os:windows"}
-
-_CPU_CONSTRAINTS = {"arm64": "@platforms//cpu:aarch64", "x86_64": "@platforms//cpu:x86_64"}
-
 def cell_repo(name, cell):
     """Returns the name of the repository holding one cell of a pin."""
     return name + "__" + cell
 
 def _exec_constraints(cells, os_constraints, cell_constraints):
     return {
-        cell: [_OS_CONSTRAINTS[cell.partition("_")[0]], _CPU_CONSTRAINTS[cell.partition("_")[2]]] + os_constraints.get(cell.partition("_")[0], [])
+        cell: platform_constraints(cell) + os_constraints.get(platform_key(cell)[0], [])
         for cell in cells
         if cell not in cell_constraints
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}

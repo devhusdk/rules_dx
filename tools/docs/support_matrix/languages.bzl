@@ -317,6 +317,7 @@ LANGUAGES = [
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford", shard = "fortran_doc_shard"),
         dead_code = ["fortitude C191 unreachable-statement"],
+        unsupported = "//core/platforms:fortran_unsupported",
     ),
     _language(
         "fsharp",
@@ -402,6 +403,7 @@ LANGUAGES = [
         deps = "`opam`",
         doc = struct(tool = "odoc", shard = "ocaml_doc_shard"),
         dead_code = ["ocamlc warnings 26, 27, 32 to 39"],
+        unsupported = "//core/platforms:ocaml_unsupported",
     ),
     _language(
         "perl",
@@ -543,6 +545,7 @@ NOT_LANGUAGES = [
     "families",
     "gazelle",
     "patches",
+    "platforms",
     "third_party",
     "tools",
 ]

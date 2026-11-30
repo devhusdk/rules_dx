@@ -1009,6 +1009,18 @@ pub fn pinned_env(var: &str) -> PinnedVar {
     PinnedVar::classify(std::env::var_os(var))
 }
 
+/// The GitHub token `gh` authenticates with: `GH_TOKEN`, then `GITHUB_TOKEN`, skipping empty values.
+#[must_use]
+pub fn github_token() -> Option<String> {
+    github_token_from(|name| std::env::var(name).ok())
+}
+
+fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ["GH_TOKEN", "GITHUB_TOKEN"]
+        .into_iter()
+        .find_map(|name| lookup(name).filter(|value| !value.is_empty()))
+}
+
 /// Bound for one `--version` probe; a tool that cannot answer in this time is treated as absent.
 const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 

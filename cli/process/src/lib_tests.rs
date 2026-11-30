@@ -1701,3 +1701,24 @@ fn bazel_env_changes_reach_only_bazel_and_yield_to_the_caller() {
     apply_env_changes(&mut git, &changes);
     assert_eq!(envs(&git), []);
 }
+
+#[test]
+fn github_token_prefers_gh_token_and_skips_empty_values() {
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        }
+    };
+    assert_eq!(
+        github_token_from(env(&[("GITHUB_TOKEN", "b"), ("GH_TOKEN", "a")])),
+        Some("a".to_owned())
+    );
+    assert_eq!(
+        github_token_from(env(&[("GH_TOKEN", ""), ("GITHUB_TOKEN", "b")])),
+        Some("b".to_owned())
+    );
+    assert_eq!(github_token_from(env(&[("GH_TOKEN", "")])), None);
+}

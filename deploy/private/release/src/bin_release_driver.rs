@@ -227,7 +227,7 @@ fn run(argv: &[String]) -> i32 {
     }
     let backend = GhBackend {
         program: "gh".to_owned(),
-        token: std::env::var("GH_TOKEN").ok(),
+        token: dx_process::github_token(),
         api: release_api(
             std::env::var("GH_REPO")
                 .ok()

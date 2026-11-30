@@ -250,11 +250,7 @@ fn rewrite_fixed(path: &str) {
         Ok(bytes) => bytes,
         Err(_) => return,
     };
-    let out = fixed_bytes(&bytes);
-    let tmp = format!("{path}.dxtmp");
-    if std::fs::write(&tmp, &out).is_ok()
-        && let Err(error) = std::fs::rename(&tmp, path)
-    {
+    if let Err(error) = dx_atomic_fs::write_scratch(Path::new(path), &fixed_bytes(&bytes)) {
         eprintln!("fake_format: cannot replace {path}: {error}");
     }
 }

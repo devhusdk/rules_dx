@@ -100,7 +100,7 @@ def refs(value):
 
 
 class GitHub:
-    """Minimal GitHub REST client. Reads GITHUB_TOKEN or GH_TOKEN when set."""
+    """Minimal GitHub REST client. Reads GH_TOKEN or GITHUB_TOKEN when set."""
 
     def __init__(self, token):
         self._token = token
@@ -356,7 +356,7 @@ def report(api, root):
 
 def main(argv):
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", ".")
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if argv[1:2] == ["--released"]:
         found = released_tags(GitHub(token), workspace, argv[3:])
         with open(argv[2], "w", encoding="utf-8", newline="\n") as handle:

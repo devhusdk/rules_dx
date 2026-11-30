@@ -17,6 +17,8 @@ const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
 const HELMFMT_HOME_REL: &str = "dx-helmfmt/home";
 const BUF_CACHE_REL: &str = "dx-buf/cache";
+const TOMBI_CACHE_REL: &str = "dx-tombi/cache";
+const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 const LATEXINDENT_HOME_REL: &str = "dx-latexindent/home";
 const LATEXINDENT_PAR_DIR: &str = "dx-latexindent-par";
 const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
@@ -715,6 +717,13 @@ fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsS
     }
     if tool_id == "typstyle" || tool_id == "prettier" {
         env.push((OsString::from("NO_COLOR"), OsString::from("1")));
+    }
+    if tool_id == "tombi" {
+        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
+        env.push((
+            OsString::from("TOMBI_CACHE_HOME"),
+            scratch.root().join(TOMBI_CACHE_REL).into_os_string(),
+        ));
     }
     if tool_id == "docstrfmt" {
         env.push((OsString::from("PYTHONUTF8"), OsString::from("1")));

@@ -160,6 +160,66 @@
         }
       }
     },
+    "tombi": {
+      "version": "1.11.3",
+      "release_page": "https://github.com/tombi-toml/tombi/releases/tag/v{version}",
+      "licenses": [
+        {
+          "name": "MIT",
+          "source": "https://github.com/tombi-toml/tombi/blob/v{version}/LICENSE"
+        }
+      ],
+      "cells": {
+        "linux_x86_64": {
+          "os": "linux",
+          "cpu": "x86_64",
+          "asset": "tombi-cli-{version}-x86_64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-x86_64-unknown-linux-musl.tar.gz",
+          "kind": "tar.gz",
+          "executable": "tombi-cli-{version}-x86_64-unknown-linux-musl/tombi"
+        },
+        "linux_arm64": {
+          "os": "linux",
+          "cpu": "arm64",
+          "asset": "tombi-cli-{version}-aarch64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-aarch64-unknown-linux-musl.tar.gz",
+          "kind": "tar.gz",
+          "executable": "tombi-cli-{version}-aarch64-unknown-linux-musl/tombi"
+        },
+        "macos_x86_64": {
+          "os": "macos",
+          "cpu": "x86_64",
+          "asset": "tombi-cli-{version}-x86_64-apple-darwin.tar.gz",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-x86_64-apple-darwin.tar.gz",
+          "kind": "tar.gz",
+          "executable": "tombi-cli-{version}-x86_64-apple-darwin/tombi"
+        },
+        "macos_arm64": {
+          "os": "macos",
+          "cpu": "arm64",
+          "asset": "tombi-cli-{version}-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-aarch64-apple-darwin.tar.gz",
+          "kind": "tar.gz",
+          "executable": "tombi-cli-{version}-aarch64-apple-darwin/tombi"
+        },
+        "windows_x86_64": {
+          "os": "windows",
+          "cpu": "x86_64",
+          "asset": "tombi-cli-{version}-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-x86_64-pc-windows-msvc.zip",
+          "kind": "zip",
+          "executable": "tombi.exe"
+        },
+        "windows_arm64": {
+          "os": "windows",
+          "cpu": "arm64",
+          "asset": "tombi-cli-{version}-aarch64-pc-windows-msvc.zip",
+          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-aarch64-pc-windows-msvc.zip",
+          "kind": "zip",
+          "executable": "tombi.exe"
+        }
+      }
+    },
     "vale": {
       "version": "3.26.0",
       "release_page": "https://github.com/vale-cli/vale/releases/tag/v{version}",

@@ -2617,6 +2617,93 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
     },
     {
       "adapters": {
+        "format": [
+          "toml"
+        ],
+        "lint": [
+          "toml"
+        ]
+      },
+      "concerns": {
+        "format": "format",
+        "lint": "lint"
+      },
+      "config": {
+        "comment": "",
+        "ext": "toml",
+        "extends_syntax": "",
+        "extensions": [],
+        "extras": [],
+        "family": "",
+        "files": [
+          "tombi.toml"
+        ],
+        "init_order": 0,
+        "kind": "file",
+        "pyproject_table": "",
+        "references": [],
+        "rule_keys": [],
+        "shared": false,
+        "stage_native": true,
+        "suffixes": [
+          ".toml"
+        ],
+        "suppression_extensions": [],
+        "suppressions": [],
+        "tier_active": true,
+        "tier_base": true,
+        "tier_dir": "",
+        "tier_source": "dx"
+      },
+      "id": "tombi",
+      "severity": {
+        "categories": {},
+        "default": null,
+        "floor": null
+      },
+      "support": [
+        {
+          "capability": "lint",
+          "classes": [
+            "toml"
+          ],
+          "context": "owned",
+          "family": "toml",
+          "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "state": "supported",
+          "tool": "tombi",
+          "transport": "batched"
+        },
+        {
+          "capability": "format",
+          "classes": [
+            "toml"
+          ],
+          "context": "owned",
+          "family": "toml",
+          "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "state": "supported",
+          "tool": "tombi",
+          "transport": "batched"
+        }
+      ]
+    },
+    {
+      "adapters": {
         "lint": [
           "bicep",
           "cloudformation",

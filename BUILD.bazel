@@ -626,6 +626,7 @@ filegroup(
         "//core/quality/tiers/swift_lint:module_srcs",
         "//core/quality/tiers/taplo:module_srcs",
         "//core/quality/tiers/tflint:module_srcs",
+        "//core/quality/tiers/tombi:module_srcs",
         "//core/quality/tiers/trivy_config:module_srcs",
         "//core/quality/tiers/tsconfig:module_srcs",
         "//core/quality/tiers/ty:module_srcs",

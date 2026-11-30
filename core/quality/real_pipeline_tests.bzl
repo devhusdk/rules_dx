@@ -121,8 +121,8 @@ def real_pipeline_unit_tests(name):
                 "each core shard carries only the tool attrs of its own capability, so a run fetches no other tool",
                 [_core_tool_attrs(shard) for shard in ["real_format", "real_lint", "real_typecheck"]],
                 [
-                    ["_buildifier", "_taplo"],
-                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_zizmor"],
+                    ["_buildifier", "_taplo", "_tombi"],
+                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_tombi", "_zizmor"],
                     ["_taplo"],
                 ],
             ),

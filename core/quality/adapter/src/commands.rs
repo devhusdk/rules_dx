@@ -31,6 +31,8 @@ const TAPLO_TYPECHECK_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-con
 const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
 const TAPLO_CONFIG_FLAG: &str = "-c";
+const TOMBI_REPORT_ARGS: &[&str] = &["--offline", "--diagnostics-format", "json", "--diagnostics-file"];
+const TOMBI_FIX_ARGS: &[&str] = &["format", "--offline"];
 const VALE_FIXED: &[&str] = &["--output=JSON", "--no-color", "--no-global", "--no-wrap"];
 const LYCHEE_FIXED: &[&str] = &[
     "--offline",
@@ -598,6 +600,40 @@ pub fn taplo_format(
         head.push(path.as_os_str().to_owned());
     }
     assemble(binary, head, files, "")
+}
+
+#[must_use]
+pub fn tombi_lint(binary: &Path, files: &[&Path], report: &Path, config_dir_rel: &str) -> Invocation {
+    tombi_report(binary, &["lint"], files, report, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_format_check(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    tombi_report(binary, &["format", "--check"], files, report, config_dir_rel)
+}
+
+fn tombi_report(
+    binary: &Path,
+    command: &[&str],
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(command.iter().map(OsString::from));
+    head.extend(TOMBI_REPORT_ARGS.iter().map(OsString::from));
+    head.push(report.as_os_str().to_owned());
+    assemble(binary, head, files, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
+    fixed(binary, TOMBI_FIX_ARGS, files, config_dir_rel)
 }
 
 pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str) -> Invocation {

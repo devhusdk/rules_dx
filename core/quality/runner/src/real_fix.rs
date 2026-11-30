@@ -82,6 +82,12 @@ const FIX_SPECS: &[FixSpec] = &[
         crash_stderr: None,
     },
     FixSpec {
+        tool: "tombi",
+        config: FixConfig::Optional,
+        keep_exit_one: false,
+        crash_stderr: None,
+    },
+    FixSpec {
         tool: "google_java_format",
         config: FixConfig::None,
         keep_exit_one: false,
@@ -1142,6 +1148,11 @@ impl RealBackend {
     ) -> Result<Invocation, RunnerError> {
         match tool_id {
             "taplo" => Ok(commands::taplo_format(&tool.binary, refs, config, false)),
+            "tombi" => Ok(commands::tombi_fix(
+                &tool.binary,
+                refs,
+                &Self::cwd_rel(tool_id, tool.config_rel.as_deref()),
+            )),
             "ruff" => {
                 let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
                 Ok(if format {

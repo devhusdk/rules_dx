@@ -66,6 +66,8 @@ TIER_TOML = [
     "selene/strict.toml",
     "taplo/standard.toml",
     "taplo/strict.toml",
+    "tombi/standard.toml",
+    "tombi/strict.toml",
     "stylua/standard.toml",
     "stylua/strict.toml",
     "ty/standard.toml",

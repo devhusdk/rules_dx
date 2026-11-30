@@ -4106,10 +4106,10 @@ CORE_FAMILIES = json.decode("""{
     "defaults": {
       "audit": [],
       "format": [
-        "taplo"
+        "tombi"
       ],
       "lint": [
-        "taplo",
+        "tombi",
         "typos"
       ],
       "typecheck": []

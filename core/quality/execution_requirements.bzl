@@ -70,6 +70,8 @@ REMOTE_QUALIFIED = [
     _qualified("terraform", "format"),
     _qualified("terraform", "typecheck"),
     _qualified("tflint", "lint"),
+    _qualified("tombi", "format"),
+    _qualified("tombi", "lint"),
     _qualified("trivy_config", "lint", artifact = "trivy"),
     _qualified("trivy_image_config", "lint", artifact = "trivy"),
     _qualified("typos", "lint"),

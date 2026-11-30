@@ -14,6 +14,7 @@ load(":corpora.bzl", "TIER_JAVASCRIPT", "TIER_JSON", "TIER_TOML", "TIER_YAML", "
 # gazelle:exclude ruff
 # gazelle:exclude rustfmt
 # gazelle:exclude taplo
+# gazelle:exclude tombi
 # gazelle:exclude typos
 # gazelle:exclude vale
 _VISIBILITY = [
@@ -97,6 +98,7 @@ filegroup(
         "//core/quality/tiers/swift_lint:files",
         "//core/quality/tiers/taplo:files",
         "//core/quality/tiers/tflint:files",
+        "//core/quality/tiers/tombi:files",
         "//core/quality/tiers/trivy_config:files",
         "//core/quality/tiers/tsconfig:files",
         "//core/quality/tiers/ty:files",

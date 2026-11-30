@@ -2385,6 +2385,17 @@ Rule.
 | `name` | `name` | yes |  |
 | `src` | `label` | yes |  |
 
+#### `tombi_config`
+
+Rule.
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `allow_generated` | `boolean` | no | `False` |
+| `data` | `label_list` | no | `[]` |
+| `name` | `name` | yes |  |
+| `src` | `label` | yes |  |
+
 #### `trivy_config_config`
 
 Rule.
@@ -7508,6 +7519,7 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_tflint` | `label_flag` | `@dx_tools//:tflint` |  |
 | `@rules_dx//config:tool_thrift` | `label_flag` | `@dx_prebuilt//:thrift` |  |
 | `@rules_dx//config:tool_tinymist` | `label_flag` | `@dx_tools//:tinymist` |  |
+| `@rules_dx//config:tool_tombi` | `label_flag` | `@dx_tools//:tombi` |  |
 | `@rules_dx//config:tool_topiary` | `label_flag` | pinned |  |
 | `@rules_dx//config:tool_trivy` | `label_flag` | `@dx_tools//:trivy` |  |
 | `@rules_dx//config:tool_ty` | `label_flag` | `@dx_tools//:ty` |  |
@@ -7714,4 +7726,4 @@ Run these with `bazel run <target>`.
 | Schema | Version |
 | --- | --- |
 | `events.schema.json` | `4.2` |
-| `dx.schema.json` | `1.3` |
+| `dx.schema.json` | `1.4` |

@@ -67,6 +67,7 @@ The Version column is the version rules_dx pins, so it is the exact build you ge
 | terraform | 1.17.1 | BUSL-1.1 |
 | tflint | 0.66.0 | MPL-2.0 |
 | tinymist | 0.15.12 | Apache-2.0 |
+| tombi | 1.11.3 | MIT |
 | tree-sitter | 0.26.8 | MIT |
 | tree-sitter-pkl | 0.22.0 | Apache-2.0 |
 | trivy | 0.76.2 | Apache-2.0 |

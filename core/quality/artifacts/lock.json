@@ -8710,6 +8710,254 @@
    "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-pc-windows-msvc.zip"
   }
  },
+ "tombi": {
+  "linux_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o100755",
+      "name": "tombi-cli-1.11.3-aarch64-unknown-linux-musl/tombi",
+      "size": 19602872
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "tombi-cli-1.11.3-aarch64-unknown-linux-musl/tombi",
+   "executable_sha256": "79b5899dc84d7817eb1c3a4bb4abda9f181a1d5eeb28d92bb4af1b61c30df8e0",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "linux",
+   "runtime_files": [],
+   "sha256": "083614471a69e15f147ba68c96fe1e3ea02e8efe38d6bcdb4606b5a37ab8758a",
+   "size": 8581518,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-aarch64-unknown-linux-musl.tar.gz"
+  },
+  "linux_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o100755",
+      "name": "tombi-cli-1.11.3-x86_64-unknown-linux-musl/tombi",
+      "size": 23011336
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "tombi-cli-1.11.3-x86_64-unknown-linux-musl/tombi",
+   "executable_sha256": "bad332bde2c303fb1e55c16dc724232ea61bb4481726379dd58047a7d2f1a859",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "static-pie",
+   "needed_shared_libraries": [],
+   "os": "linux",
+   "runtime_files": [],
+   "sha256": "36672279d05f093455f01fa5a2799a8cc2162a9195cbbb23f0f8d1107d0de497",
+   "size": 9354244,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-x86_64-unknown-linux-musl.tar.gz"
+  },
+  "macos_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o100755",
+      "name": "tombi-cli-1.11.3-aarch64-apple-darwin/tombi",
+      "size": 19519664
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "tombi-cli-1.11.3-aarch64-apple-darwin/tombi",
+   "executable_sha256": "7dac5df7f24ba43ae72941dc3c059607b52b0ee8ef21cf1347f0ab94ef504685",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "4e7daae9197910fe3717d241e5ca85cafd0f7f0ead988056fdd0b2cf2a447600",
+   "size": 8347653,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-aarch64-apple-darwin.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o100755",
+      "name": "tombi-cli-1.11.3-x86_64-apple-darwin/tombi",
+      "size": 21252672
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "tombi-cli-1.11.3-x86_64-apple-darwin/tombi",
+   "executable_sha256": "901b8419d148d51bb43fa36f8151133f4f1728e5186d208d63f025f508603c93",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "642900713c3cb04adf45264117649e5f4731395b62cbafee8a9a2824fa479684",
+   "size": 8982656,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-x86_64-apple-darwin.tar.gz"
+  },
+  "windows_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "tombi.exe",
+      "size": 23495168
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "tombi.pdb",
+      "size": 6631424
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "tombi.exe",
+   "executable_sha256": "977be7b3851bb3de3d78768f30217801b5e42dc3f0368f10fb24ff9e95cec4f2",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "windows",
+   "runtime_files": [],
+   "sha256": "621bf39b23546ecf9b2b4759f4203d6c5040a40ccd2abe17fa731999de1f81f0",
+   "size": 10392885,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-aarch64-pc-windows-msvc.zip"
+  },
+  "windows_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "tombi.exe",
+      "size": 28526080
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "tombi.pdb",
+      "size": 6647808
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "tombi.exe",
+   "executable_sha256": "eeb9def760793cf1126fa38108c8cfe2df7ec224c8ec197ac94c4bd7fffd96fa",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tombi-toml/tombi/blob/v1.11.3/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "windows",
+   "runtime_files": [],
+   "sha256": "b6b2d9e6419216aaa0b8e74a5c81c48335cb193d6eb87f50a7d77468bce10073",
+   "size": 11415716,
+   "tool": "tombi",
+   "upstream_version": "1.11.3",
+   "url": "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-x86_64-pc-windows-msvc.zip"
+  }
+ },
  "trivy": {
   "linux_arm64": {
    "abi_floor": {

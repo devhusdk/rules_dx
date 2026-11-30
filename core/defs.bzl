@@ -70,6 +70,7 @@ load(
     _swift_lint_config = "swift_lint_config",
     _taplo_config = "taplo_config",
     _tflint_config = "tflint_config",
+    _tombi_config = "tombi_config",
     _trivy_config_config = "trivy_config_config",
     _ty_config = "ty_config",
     _typos_config = "typos_config",
@@ -189,6 +190,7 @@ swift_format_config = _swift_format_config
 swift_lint_config = _swift_lint_config
 taplo_config = _taplo_config
 tflint_config = _tflint_config
+tombi_config = _tombi_config
 trivy_config_config = _trivy_config_config
 ty_config = _ty_config
 typos_config = _typos_config

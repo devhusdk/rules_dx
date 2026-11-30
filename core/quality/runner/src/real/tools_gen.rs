@@ -118,6 +118,7 @@ pub const REAL_TOOLS: &[&str] = &[
     "tflint",
     "thrift",
     "tinymist",
+    "tombi",
     "topiary",
     "trivy_config",
     "trivy_image_config",

@@ -446,6 +446,36 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "tombi",
+        adapters = {
+            "format": ["toml"],
+            "lint": ["toml"],
+        },
+        config = config(
+            suffixes = [".toml"],
+            files = ["tombi.toml"],
+            ext = "toml",
+            tier_active = True,
+            stage_native = True,
+        ),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["toml"],
+                family = "toml",
+                fix = "check_only",
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+            ),
+            row(
+                capability = "format",
+                classes = ["toml"],
+                family = "toml",
+                fix = "supported",
+                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+            ),
+        ],
+    ),
+    tool(
         id = "trivy_config",
         severity = severity(floor = "warning"),
         adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},

@@ -774,6 +774,25 @@ indent_string = "  "
 reorder_keys = false
 ```
 
+### tombi
+
+Source: dx. Native file: `tombi.toml`.
+
+```toml
+[extensions."tombi-toml/cargo"]
+enabled = false
+
+[extensions."tombi-toml/pyproject"]
+enabled = false
+
+[format.rules]
+indent-width = 2
+line-width = 80
+
+[schema]
+enabled = false
+```
+
 ### tsc
 
 Source: dx. Native file: `tsconfig.json`.

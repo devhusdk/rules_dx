@@ -132,6 +132,7 @@ _TOOL_DEFAULTS = {
     "//config:tool_tflint": "@dx_tools//:tflint",
     "//config:tool_thrift": "@dx_prebuilt//:thrift",
     "//config:tool_tinymist": "@dx_tools//:tinymist",
+    "//config:tool_tombi": "@dx_tools//:tombi",
     "//config:tool_topiary": "//rust/private/quality/tools:topiary_tool",
     "//config:tool_trivy": "@dx_tools//:trivy",
     "//config:tool_ty": "@dx_tools//:ty",

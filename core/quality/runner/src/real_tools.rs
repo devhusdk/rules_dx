@@ -25,6 +25,8 @@ mod keep_sorted;
 mod python;
 #[path = "real/tests/shell.rs"]
 mod shell;
+#[path = "real/tests/tombi.rs"]
+mod tombi;
 
 use common::*;
 

@@ -103,6 +103,7 @@
 //config:tool_tflint label_flag "@dx_tools//:tflint"
 //config:tool_thrift label_flag "@dx_prebuilt//:thrift"
 //config:tool_tinymist label_flag "@dx_tools//:tinymist"
+//config:tool_tombi label_flag "@dx_tools//:tombi"
 //config:tool_topiary label_flag "//rust/private/quality/tools:topiary_tool"
 //config:tool_trivy label_flag "@dx_tools//:trivy"
 //config:tool_ty label_flag "@dx_tools//:ty"

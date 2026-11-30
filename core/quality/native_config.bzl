@@ -65,6 +65,8 @@ selene_config = _make_native_config_rule("selene")
 
 taplo_config = _make_native_config_rule("taplo")
 
+tombi_config = _make_native_config_rule("tombi")
+
 latexindent_config = _make_native_config_rule("latexindent")
 
 vale_config = _make_native_config_rule("vale")

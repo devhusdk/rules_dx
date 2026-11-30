@@ -74,22 +74,28 @@ def digest_error(name, sha256, integrity):
         return ""
     return name + ": set sha256 or integrity; an archive without a digest is not pinned"
 
-def _pinned_archive_impl(rctx):
-    error = digest_error(rctx.name, rctx.attr.sha256, rctx.attr.integrity)
+def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = ""):
+    """Downloads one archive pinned by digest from `urls`, tried in order, and extracts it into `output` unless `download_as` names the file to keep."""
+    error = digest_error(rctx.name, sha256, integrity)
     if error:
         fail(error)
-    canonical_id = " ".join(rctx.attr.urls)
-    if rctx.attr.download_as:
-        rctx.download(url = rctx.attr.urls, output = rctx.attr.download_as, sha256 = rctx.attr.sha256, integrity = rctx.attr.integrity, executable = rctx.attr.executable, canonical_id = canonical_id)
+    if download_as:
+        rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id)
     else:
-        rctx.download_and_extract(
-            url = rctx.attr.urls,
-            sha256 = rctx.attr.sha256,
-            integrity = rctx.attr.integrity,
-            canonical_id = canonical_id,
-            stripPrefix = rctx.attr.strip_prefix,
-            type = rctx.attr.type,
-        )
+        rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type)
+
+def _pinned_archive_impl(rctx):
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
+        sha256 = rctx.attr.sha256,
+        integrity = rctx.attr.integrity,
+        canonical_id = " ".join(rctx.attr.urls),
+        download_as = rctx.attr.download_as,
+        executable = rctx.attr.executable,
+        strip_prefix = rctx.attr.strip_prefix,
+        type = rctx.attr.type,
+    )
     for inner in rctx.attr.inner:
         rctx.extract(inner)
         rctx.delete(inner)
@@ -114,13 +120,7 @@ def _under(output, path):
 
 def gem_extract(rctx, url, sha256, canonical_id, output, required):
     """Unpacks the data.tar.gz of a pinned .gem into output and checks the required paths."""
-    rctx.download_and_extract(
-        url = url,
-        output = "_gem",
-        sha256 = sha256,
-        type = "tar",
-        canonical_id = canonical_id,
-    )
+    fetch_pinned(rctx, urls = url, sha256 = sha256, canonical_id = canonical_id, output = "_gem", type = "tar")
     data = "_gem/data.tar.gz"
     if not rctx.path(data).exists:
         fail("{}: '{}' holds no data.tar.gz".format(rctx.name, url))

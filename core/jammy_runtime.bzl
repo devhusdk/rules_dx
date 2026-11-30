@@ -2,19 +2,22 @@
 
 visibility(["//core/...", "//d/...", "//erlang/...", "//typescript/..."])
 
-JAMMY_RUNTIME_MIRROR = "https://launchpad.net/ubuntu/+archive/primary/+files"
-
 JAMMY_POOL_MIRRORS = {
     "amd64": "https://archive.ubuntu.com/ubuntu/pool",
     "arm64": "https://ports.ubuntu.com/ubuntu-ports/pool",
 }
 
+JAMMY_SNAPSHOT_POOL = "https://snapshot.ubuntu.com/ubuntu/20261125T000000Z/pool"
+
+JAMMY_LAUNCHPAD = "https://launchpad.net/ubuntu/+archive/primary/+files"
+
 def jammy_deb_urls(package):
-    """Returns the launchpad and Ubuntu archive pool URLs of one pinned .deb."""
+    """Returns the mirror URLs of one pinned .deb, fastest first: the Ubuntu pool, the dated snapshot, then launchpad."""
     arch = package.deb.removesuffix(".deb").rpartition("_")[2]
     return [
-        JAMMY_RUNTIME_MIRROR + "/" + package.deb,
         JAMMY_POOL_MIRRORS[arch] + "/" + package.pool + "/" + package.deb,
+        JAMMY_SNAPSHOT_POOL + "/" + package.pool + "/" + package.deb,
+        JAMMY_LAUNCHPAD + "/" + package.deb,
     ]
 
 JAMMY_RUNTIME = {

@@ -120,7 +120,7 @@ alias(
 alias(
     name = "needs_native",
     actual = select({
-        "@platforms//os:windows": "//qt/private/toolchain:windows_x86_64.bzl",
+        "@platforms//os:windows": "//qt/private/toolchain:windows.bzl",
         "//conditions:default": "@dx_qt//:needs",
     }),
     tags = ["manual"],

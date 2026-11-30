@@ -453,6 +453,7 @@ filegroup(
         "//cc/tests:module_srcs",
         "//cc/tests/fixtures/c_app:module_srcs",
         "//cc/tests/fixtures/cpp_app:module_srcs",
+        "//cc/tests/fixtures/hello_main:module_srcs",
         "//cc/tests/gcc_linux_arm64:module_srcs",
         "//cc/tests/gcc_linux_x86_64:module_srcs",
         "//cc/tests/msvc_x86_64:module_srcs",

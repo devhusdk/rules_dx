@@ -11,7 +11,7 @@ package(default_testonly = True)
 
 cc_binary(
     name = "hello_c",
-    srcs = ["hello_c.c"],
+    srcs = ["//cc/tests/fixtures/hello_main:hello_c.c"],
 )
 
 cc_toolchain_files(
@@ -55,7 +55,7 @@ consumer_archive(
 
 cc_binary(
     name = "hello_cxx",
-    srcs = ["hello_cxx.cc"],
+    srcs = ["//cc/tests/fixtures/hello_main:hello_cxx.cc"],
     linkstatic = False,
 )
 

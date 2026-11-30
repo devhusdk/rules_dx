@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"bytes"
 	"strings"
 	"sync"
 
@@ -138,9 +139,44 @@ func (n syntaxNode) containsDecl() bool {
 		return true
 	}
 	for _, c := range n.children() {
-		if c.containsDecl() {
+		if n.n.IsError() && isDeclKeyword(c.kind()) || c.containsDecl() {
 			return true
 		}
 	}
 	return false
+}
+
+func isDeclKeyword(kind string) bool {
+	return kind == "mod" || kind == "use" || kind == "extern"
+}
+
+func (n syntaxNode) unclosedItemTail() ([]syntaxNode, bool) {
+	if !n.n.IsError() || len(bytes.TrimSpace(n.t.src[n.end():])) != 0 {
+		return nil, false
+	}
+	kids := n.children()
+	start := 0
+	for i, c := range kids {
+		switch k := c.kind(); {
+		case k == "attribute_item" || k == "visibility_modifier" || k == "function_modifiers" || c.isComment():
+		case k == "fn" || k == "impl" || k == "trait" || k == "struct" || k == "union" || k == "enum":
+			for _, rest := range kids[i+1:] {
+				if rest.kind() == "{" {
+					return kids[start:], true
+				}
+			}
+			return nil, false
+		case isCompleteItem(c):
+			start = i + 1
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+func isCompleteItem(n syntaxNode) bool {
+	k := n.kind()
+	itemLike := strings.HasSuffix(k, "_item") || strings.HasSuffix(k, "_declaration") || k == "macro_invocation" || k == "expression_statement" || k == "empty_statement"
+	return itemLike && !n.n.HasErrorOrMissing()
 }

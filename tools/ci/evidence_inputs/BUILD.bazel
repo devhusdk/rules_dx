@@ -18,7 +18,10 @@ rust_library(
     deps = all_crate_deps(
         package_name = "tools/ci/ci_evidence_inputs",
         normal = True,
-    ) + ["@crates//:serde_json"],
+    ) + [
+        "//tools/ci/input_validation",
+        "@crates//:serde_json",
+    ],
 )
 
 real_source_target(

@@ -6,16 +6,24 @@ use std::collections::BTreeMap;
 use std::process::Command;
 
 use dx_testing::{read_runfiles, runfiles_root};
-use input_validation::{MATRIX_CHECKS, PLATFORMS};
+use input_validation::{MATRIX_CHECKS, hosts};
 use serde_json::Value;
 
 const FIXTURE_DIR: &str = "tools/ci/input_validation_fixtures";
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
-const RELEASE_WORKFLOW: &str = ".github/workflows/release-cells.yml";
-const CONSUMER_WORKFLOW: &str = ".github/workflows/release-consumer.yml";
+const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
+const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
+/// Workflows that fan out over the hosts through the `hosts` job.
+const HOST_WORKFLOWS: [&str; 6] = [
+    CI_WORKFLOW,
+    ".github/workflows/evidence.yml",
+    ".github/workflows/lock-refresh.yml",
+    ".github/workflows/release-cells.yml",
+    ".github/workflows/release-consumer.yml",
+    ".github/workflows/release.yml",
+];
 const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
 const DOCS: &str = "docs/github-ci.md";
-const CALLERS: [&str; 1] = [CI_WORKFLOW];
 const INPUTS: [&str; 4] = [
     "DX_PLATFORMS",
     "DX_INVOCATION_ID",
@@ -253,196 +261,143 @@ fn one_check_line_runs_the_quality_phases_in_one_dx_check() {
     assert!(check.passthrough);
 }
 
-fn table() -> Vec<(String, String)> {
-    PLATFORMS
-        .iter()
-        .map(|(name, runner)| (name.to_string(), runner.to_string()))
-        .collect()
-}
-
-fn include_of(document: &Value, job: &str) -> Vec<Value> {
-    document["jobs"][job]["strategy"]["matrix"]["include"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn preflight_pairs(document: &Value) -> Vec<(String, String)> {
-    include_of(document, "preflight")
-        .iter()
-        .filter_map(|entry| {
-            Some((
-                entry["platform"].as_str()?.to_string(),
-                entry["runner"].as_str()?.to_string(),
-            ))
-        })
-        .collect()
-}
-
-fn check_runners(document: &Value) -> Vec<(String, String)> {
-    let map: serde_json::Map<String, Value> = document["jobs"]["check"]["runs-on"]
-        .as_str()
-        .and_then(|runs_on| runs_on.strip_prefix("${{ fromJSON('"))
-        .and_then(|rest| rest.split_once("')"))
-        .and_then(|(map, _)| serde_json::from_str(map).ok())
-        .unwrap_or_default();
-    let mut runners: Vec<(String, String)> = map
-        .iter()
-        .filter_map(|(name, runner)| Some((name.clone(), runner.as_str()?.to_string())))
-        .collect();
-    runners.sort();
-    runners
-}
-
-fn dogfood_platforms(document: &Value) -> Vec<String> {
-    document["jobs"]["dogfood"]["with"]["platforms"]
-        .as_str()
-        .and_then(|json| serde_json::from_str(json).ok())
-        .unwrap_or_default()
-}
-
-fn runners_of(document: &Value) -> Vec<String> {
-    let mut runners: Vec<String> = document["jobs"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .flat_map(|(id, _)| include_of(document, id))
-        .filter_map(|entry| entry["runner"].as_str().map(str::to_string))
-        .collect();
-    runners.sort();
-    runners.dedup();
-    runners
-}
-
-fn actionlint_labels(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix("- "))
-        .map(str::to_string)
-        .collect()
-}
-
-fn platform_drift(ci: &str, release: &str, consumer: &str, actionlint: &str) -> Vec<String> {
-    let table = table();
-    let names: Vec<String> = table.iter().map(|(name, _)| name.clone()).collect();
-    let mut want: Vec<String> = table.iter().map(|(_, runner)| runner.clone()).collect();
-    want.sort();
+/// Why a workflow does not take its hosts from `hosts.txt`, one line per job that copies them.
+fn host_copies(path: &str, text: &str) -> Vec<String> {
+    let document = ci_workflow::parse(path, text).unwrap();
     let mut problems = Vec::new();
-    let ci = &ci_workflow::parse(CI_WORKFLOW, ci).unwrap();
-    let release = &ci_workflow::parse(RELEASE_WORKFLOW, release).unwrap();
-    let consumer = &ci_workflow::parse(CONSUMER_WORKFLOW, consumer).unwrap();
-    if preflight_pairs(ci) != table {
-        problems.push(format!("{CI_WORKFLOW} preflight matrix drifted"));
+    for (id, job) in document["jobs"].as_object().into_iter().flatten() {
+        let matrix = &job["strategy"]["matrix"];
+        if matrix["platform"].is_array() {
+            problems.push(format!("{path} job {id} lists its platforms"));
+        }
+        let include = matrix["include"].as_array().into_iter().flatten();
+        if include.clone().any(|entry| !entry["runner"].is_null()) {
+            problems.push(format!("{path} job {id} copies runner labels"));
+        }
+        let runs_on = job["runs-on"].as_str().unwrap_or_default();
+        if runs_on.contains("matrix.platform")
+            && !runs_on.contains(".outputs.runners)[matrix.platform]")
+        {
+            problems.push(format!("{path} job {id} maps platforms to runners itself"));
+        }
     }
-    let mut sorted = table.clone();
-    sorted.sort();
-    if check_runners(ci) != sorted {
-        problems.push(format!("{CI_WORKFLOW} check runner map drifted"));
+    problems
+}
+
+fn host_drift(workflows: &[(&str, String)], consumer: &str, actionlint: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (path, text) in workflows {
+        let document = ci_workflow::parse(path, text).unwrap();
+        if document["jobs"]["hosts"]["uses"].as_str()
+            != Some(format!("./{HOSTS_WORKFLOW}").as_str())
+        {
+            problems.push(format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"));
+        }
+        problems.extend(host_copies(path, text));
+        if *path == CI_WORKFLOW
+            && document["jobs"]["dogfood"]["with"]["platforms"].as_str()
+                != Some("${{ needs.hosts.outputs.platforms }}")
+        {
+            problems.push(format!("{path} dogfood does not request every host"));
+        }
     }
-    if dogfood_platforms(ci) != names {
-        problems.push(format!("{CI_WORKFLOW} dogfood platforms drifted"));
-    }
-    if runners_of(release) != want {
-        problems.push(format!("{RELEASE_WORKFLOW} runners drifted"));
-    }
-    if runners_of(consumer) != want {
-        problems.push(format!("{CONSUMER_WORKFLOW} runners drifted"));
-    }
-    let labels = actionlint_labels(actionlint);
-    if !want.iter().all(|runner| labels.contains(runner)) {
+    problems.extend(host_copies(CONSUMER_WORKFLOW, consumer));
+    let labels: Vec<&str> = actionlint
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- "))
+        .collect();
+    if !hosts().iter().all(|(_, runner)| labels.contains(runner)) {
         problems.push(format!("{ACTIONLINT_CONFIG} labels miss a runner"));
     }
     problems
 }
 
-fn copies() -> (String, String, String, String) {
+fn copies() -> (Vec<(&'static str, String)>, String, String) {
     (
-        read_runfiles(CI_WORKFLOW),
-        read_runfiles(RELEASE_WORKFLOW),
+        HOST_WORKFLOWS
+            .iter()
+            .map(|path| (*path, read_runfiles(path)))
+            .collect(),
         read_runfiles(CONSUMER_WORKFLOW),
         read_runfiles(ACTIONLINT_CONFIG),
     )
 }
 
 #[test]
-fn platform_copies_match_the_table() {
-    let (ci, release, consumer, actionlint) = copies();
+fn workflows_read_the_host_table() {
+    let (workflows, consumer, actionlint) = copies();
     assert_eq!(
-        platform_drift(&ci, &release, &consumer, &actionlint),
+        host_drift(&workflows, &consumer, &actionlint),
         Vec::<String>::new()
     );
-}
-
-#[test]
-fn platform_parity_catches_a_drifted_copy() {
-    let (ci, release, consumer, actionlint) = copies();
-    let dropped = ci.replace(
-        "          - platform: windows_arm64\n            runner: windows-11-arm\n",
-        "",
-    );
+    let reader = read_runfiles(HOSTS_WORKFLOW);
     assert!(
-        platform_drift(&dropped, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(CI_WORKFLOW))
-    );
-    let swapped = ci.replace("runner: macos-15", "runner: macos-14");
-    assert!(
-        platform_drift(&swapped, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains("preflight"))
-    );
-    let check = ci.replace(
-        "\"macos_arm64\":\"macos-15\"",
-        "\"macos_arm64\":\"macos-14\"",
-    );
-    assert!(
-        platform_drift(&check, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains("check runner map"))
-    );
-    let dogfood = ci.replace("\"windows_x86_64\", ", "");
-    assert!(
-        platform_drift(&dogfood, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains("dogfood"))
-    );
-    let drifted = release.replace("macos-15", "macos-14");
-    assert!(
-        platform_drift(&ci, &drifted, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(RELEASE_WORKFLOW))
-    );
-    let drifted = consumer.replace("macos-15", "macos-14");
-    assert!(
-        platform_drift(&ci, &release, &drifted, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(CONSUMER_WORKFLOW))
-    );
-    let actionlint = actionlint.replace("windows-11-arm", "x");
-    assert!(
-        platform_drift(&ci, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(ACTIONLINT_CONFIG))
+        reader.contains("tools/ci/input_validation/hosts.txt"),
+        "{HOSTS_WORKFLOW} does not read hosts.txt"
     );
 }
 
 #[test]
-fn evidence_runners_match_the_table() {
-    let evidence: Vec<(String, String)> = evidence_inputs::PLATFORMS
-        .iter()
-        .map(|(name, runner)| (name.to_string(), runner.to_string()))
-        .collect();
-    assert_eq!(
-        evidence,
-        table(),
-        "evidence_inputs/src/lib.rs PLATFORMS drifted from input_validation/src/lib.rs"
+fn host_drift_catches_a_copied_host_list() {
+    let (workflows, consumer, actionlint) = copies();
+    let catches = |workflows: &[(&str, String)], consumer: &str, actionlint: &str, what: &str| {
+        let problems = host_drift(workflows, consumer, actionlint);
+        assert!(
+            problems.iter().any(|problem| problem.contains(what)),
+            "{what}: {problems:?}"
+        );
+    };
+    let edit = |from: &str, to: &str| -> Vec<(&'static str, String)> {
+        workflows
+            .iter()
+            .map(|(path, text)| (*path, text.replacen(from, to, 1)))
+            .collect()
+    };
+    let listed = edit(
+        "platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}",
+        "platform: [linux_x86_64, macos_arm64]",
+    );
+    catches(&listed, &consumer, &actionlint, "lists its platforms");
+    let mapped = edit(
+        "runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}",
+        "runs-on: ${{ fromJSON('{\"linux_x86_64\":\"ubuntu-latest\"}')[matrix.platform] }}",
+    );
+    catches(
+        &mapped,
+        &consumer,
+        &actionlint,
+        "maps platforms to runners itself",
+    );
+    let unhosted = edit(
+        "uses: ./.github/workflows/hosts.yml",
+        "uses: ./.github/workflows/x.yml",
+    );
+    catches(&unhosted, &consumer, &actionlint, "has no hosts job");
+    let dogfood = edit(
+        "platforms: ${{ needs.hosts.outputs.platforms }}",
+        "platforms: '[\"linux_x86_64\"]'",
+    );
+    catches(&dogfood, &consumer, &actionlint, "dogfood");
+    let consumer = consumer.replacen(
+        "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
+        "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",
+        1,
+    );
+    catches(&workflows, &consumer, &actionlint, "copies runner labels");
+    let actionlint = actionlint.replace("macos-15-intel", "x");
+    catches(
+        &workflows,
+        &read_runfiles(CONSUMER_WORKFLOW),
+        &actionlint,
+        ACTIONLINT_CONFIG,
     );
 }
 
 #[test]
 fn docs_name_every_platform_and_check() {
-    assert_eq!(PLATFORMS.len(), 5);
+    assert_eq!(hosts().len(), 6);
     let page = read_runfiles(DOCS);
-    let missing: Vec<&str> = PLATFORMS
+    let missing: Vec<&str> = hosts()
         .iter()
         .map(|(name, _)| *name)
         .chain(MATRIX_CHECKS.iter().map(|check| check.id))
@@ -450,36 +405,6 @@ fn docs_name_every_platform_and_check() {
         .filter(|name| !page.contains(&format!("`{name}`")))
         .collect();
     assert!(missing.is_empty(), "{DOCS} never names {missing:?}");
-}
-
-#[test]
-fn callers_request_only_mapped_platforms() {
-    for caller in CALLERS {
-        let text = read_runfiles(caller);
-        let values: Vec<&str> = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("platforms:"))
-            .map(str::trim)
-            .collect();
-        assert_eq!(
-            values.len(),
-            1,
-            "{caller} sets platforms {} times",
-            values.len()
-        );
-        let json = values[0]
-            .strip_prefix('\'')
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap_or_else(|| panic!("{caller} platforms must be a quoted JSON array"));
-        let requested: Vec<String> = serde_json::from_str(json).expect("platforms JSON array");
-        assert!(!requested.is_empty(), "{caller} requests no platforms");
-        for label in requested {
-            assert!(
-                PLATFORMS.iter().any(|(name, _)| *name == label),
-                "{caller} platform {label} is not in the table"
-            );
-        }
-    }
 }
 
 #[test]

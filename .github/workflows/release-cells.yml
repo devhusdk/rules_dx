@@ -33,34 +33,31 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 jobs:
+  hosts:
+    name: hosts
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
   cell:
+    name: cell (${{ matrix.platform }})
+    needs: [hosts]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: dx-linux-x86_64
-            runner: ubuntu-latest
-            timeout: 90
-          - name: dx-linux-arm64
-            runner: ubuntu-24.04-arm
-            timeout: 90
-          - name: dx-macos-arm64
-            runner: macos-15
-            timeout: 90
-          - name: dx-windows-x86_64
-            runner: windows-latest
-            timeout: 180
-          - name: dx-windows-arm64
-            runner: windows-11-arm
-            timeout: 180
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+    timeout-minutes: ${{ startsWith(matrix.platform, 'windows_') && 180 || 90 }}
     defaults:
       run:
         shell: bash
     permissions:
       contents: read
     steps:
+      - name: Name the release cell
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "CELL=dx-${PLATFORM/_/-}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -69,7 +66,6 @@ jobs:
           free-disk: true
       - name: Build the archive twice and qualify it
         env:
-          CELL: ${{ matrix.name }}
           WORKFLOW_REF: ${{ job.workflow_ref }}
           WORKFLOW_SHA: ${{ job.workflow_sha }}
           RUN_ID: ${{ github.run_id }}
@@ -80,8 +76,6 @@ jobs:
           bazel build --noshow_progress //tools/ci/producers:producers_bin
           "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --release-cell "$RUNNER_TEMP/cell-out"
       - name: Qualify exact owned line coverage
-        env:
-          CELL: ${{ matrix.name }}
         run: |
           set -euo pipefail
           mkdir -p coverage-files
@@ -91,7 +85,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: release-coverage-${{ matrix.name }}
+          name: release-coverage-${{ env.CELL }}
           path: coverage-files/*
           if-no-files-found: warn
           retention-days: 7
@@ -104,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: release-cell-${{ matrix.name }}
+          name: release-cell-${{ env.CELL }}
           path: cell-files/*
           if-no-files-found: warn
           retention-days: 7

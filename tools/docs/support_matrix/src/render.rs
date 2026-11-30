@@ -366,7 +366,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     );
     writeln!(
         out,
-        "rules_dx supports these platforms: {}. `macos_x86_64` is not supported.\n",
+        "rules_dx supports these platforms: {}. CI also runs on `macos_x86_64`, which no language claims yet.\n",
         ids.join(", ")
     )
     .unwrap_or_default();

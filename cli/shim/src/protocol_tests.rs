@@ -125,14 +125,14 @@ fn bad_env_version_is_a_usage_error() {
 }
 
 #[test]
-fn platforms_map_to_the_five_assets() {
+fn platforms_map_to_the_six_assets() {
     let cases = [
         ("linux", "x86_64", Some("dx-linux-x86_64")),
         ("linux", "aarch64", Some("dx-linux-arm64")),
         ("macos", "aarch64", Some("dx-macos-arm64")),
+        ("macos", "x86_64", Some("dx-macos-x86_64")),
         ("windows", "x86_64", Some("dx-windows-x86_64")),
         ("windows", "aarch64", Some("dx-windows-arm64")),
-        ("macos", "x86_64", None),
         ("linux", "riscv64", None),
         ("freebsd", "x86_64", None),
     ];
@@ -149,7 +149,7 @@ fn platforms_map_to_the_five_assets() {
 fn unsupported_platform_text() {
     assert_eq!(
         unsupported_platform("1.2.3", "linux", "riscv64").to_string(),
-        "dx: no dx 1.2.3 binary for linux riscv64; supported: linux x86_64/arm64, macos arm64, windows x86_64/arm64; use bazel run @rules_dx//dx/launch:dx -- ..."
+        "dx: no dx 1.2.3 binary for linux riscv64; supported: linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64; use bazel run @rules_dx//dx/launch:dx -- ..."
     );
 }
 
@@ -426,13 +426,14 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
 }
 
 #[test]
-fn intel_mac_is_still_unsupported() {
+fn intel_mac_resolves_the_x86_64_asset() {
     for set in [
         &[][..],
         &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "0")][..],
     ] {
         let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
-        assert_eq!(platform("macos", arch), None);
+        let resolved = platform("macos", arch).expect("intel mac is supported");
+        assert_eq!(asset_name(resolved), "dx-macos-x86_64");
     }
 }
 

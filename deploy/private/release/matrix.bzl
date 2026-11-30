@@ -2,8 +2,8 @@
 
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
-load(":sbom.bzl", "sbom_release")
 load(":notice.bzl", "notice_bundle")
+load(":sbom.bzl", "sbom_release")
 
 RELEASE_MATRIX_SCHEMA = "release-matrix/v1"
 
@@ -44,6 +44,7 @@ RELEASE_MATRIX = [
     _cell("linux", "x86_64", "glibc-2.28"),
     _cell("linux", "arm64", "glibc-2.28"),
     _cell("macos", "arm64", "macos-14.0"),
+    _cell("macos", "x86_64", "macos-14.0"),
     _cell("windows", "x86_64", "windows-10"),
     _cell("windows", "arm64", "windows-10"),
 ]

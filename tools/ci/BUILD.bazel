@@ -35,8 +35,13 @@ rust_test(
         ":input_validation_fixtures",
         "//.github:actionlint.yaml",
         "//.github:workflows/ci.yml",
+        "//.github:workflows/evidence.yml",
+        "//.github:workflows/hosts.yml",
+        "//.github:workflows/lock-refresh.yml",
+        "//.github:workflows/release.yml",
         "//.github:workflows/release-cells.yml",
         "//.github:workflows/release-consumer.yml",
+        "//.github:workflows/reusable-consumer.yml",
         "//docs:github-ci.md",
         "//dotnet/private/quality/tools/fsharplint:fsharplint.sh",
         "//tools/ci/input_validation:input_validation_bin",
@@ -45,7 +50,6 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
-        "//tools/ci/evidence_inputs",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
@@ -92,6 +96,7 @@ rust_test(
     deps = [
         "//tools/ci/ci_workflow",
         "//tools/ci/evidence_inputs",
+        "//tools/ci/input_validation",
         "@crates//:serde_json",
     ],
 )

@@ -2,14 +2,6 @@
 
 use serde_json::{Value, json};
 
-pub const PLATFORMS: [(&str, &str); 5] = [
-    ("linux_x86_64", "ubuntu-latest"),
-    ("linux_arm64", "ubuntu-24.04-arm"),
-    ("macos_arm64", "macos-15"),
-    ("windows_x86_64", "windows-latest"),
-    ("windows_arm64", "windows-11-arm"),
-];
-
 const TASKS: [&str; 4] = ["test", "build", "coverage", "build_scripts"];
 
 const DISPLAYS: [&str; 4] = ["xcb", "wayland", "xcb,wayland", "wayland,xcb"];
@@ -94,7 +86,10 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
             }
         }
     }
-    let known: Vec<String> = PLATFORMS.iter().map(|(name, _)| name.to_string()).collect();
+    let known: Vec<String> = input_validation::hosts()
+        .into_iter()
+        .map(|(name, _)| name.to_string())
+        .collect();
     let unknown: Vec<String> = platforms
         .iter()
         .filter(|name| !known.contains(name))

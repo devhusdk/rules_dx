@@ -30,8 +30,9 @@ rust_test(
 )
 
 # Run with --bazel and --out: rules_dx as the root module with --//cli/prebuilt:guard_view analyzes the
-# IN_GRAPH_GUARD_LANGS consumer fixtures, or those of --langs, under the dx check and dx docs aspects
-# and fails when they compile a rules_dx binary that prebuilt_guard_allowlist.txt does not name.
+# host's consumer fixtures (IN_GRAPH_GUARD_LANGS, or the macOS or Windows list on those hosts), or those
+# of --langs, under the dx check and dx docs aspects and fails when they compile a rules_dx binary that
+# prebuilt_guard_allowlist.txt does not name. CI runs it on every host with no --langs.
 IN_GRAPH_GUARD_ENV = {
     "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
     "DX_IN_GRAPH_GUARD_LANGS": " ".join(IN_GRAPH_GUARD_LANGS),
@@ -48,7 +49,11 @@ rust_binary(
         "prebuilt_guard_allowlist.txt",
         "@dx_consumer_fixtures//:consumer.json",
     ],
-    env = IN_GRAPH_GUARD_ENV,
+    env = select({
+        "@platforms//os:macos": IN_GRAPH_GUARD_ENV | {"DX_IN_GRAPH_GUARD_LANGS": " ".join(MACOS_IN_GRAPH_GUARD_LANGS)},
+        "@platforms//os:windows": IN_GRAPH_GUARD_ENV | {"DX_IN_GRAPH_GUARD_LANGS": " ".join(WINDOWS_IN_GRAPH_GUARD_LANGS)},
+        "//conditions:default": IN_GRAPH_GUARD_ENV,
+    }),
     deps = [
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",

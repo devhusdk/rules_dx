@@ -29,6 +29,7 @@ fn pins_text(fake: &[u8]) -> String {
         "dx-linux-arm64",
         "dx-linux-x86_64",
         "dx-macos-arm64",
+        "dx-macos-x86_64",
         "dx-windows-arm64",
         "dx-windows-x86_64",
     ]

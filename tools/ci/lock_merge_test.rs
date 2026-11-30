@@ -9,10 +9,11 @@ use std::process::Command;
 
 const EXTENSION: &str = "@@rules_go+//go:extensions.bzl%go_sdk";
 
-const PLATFORMS: [(&str, &str); 5] = [
+const PLATFORMS: [(&str, &str); 6] = [
     ("linux_x86_64", "os:linux,arch:amd64"),
     ("linux_arm64", "os:linux,arch:aarch64"),
     ("macos_arm64", "os:osx,arch:aarch64"),
+    ("macos_x86_64", "os:osx,arch:amd64"),
     ("windows_x86_64", "os:windows,arch:amd64"),
     ("windows_arm64", "os:windows,arch:aarch64"),
 ];
@@ -107,7 +108,7 @@ fn merge(locks: &[(String, Value)]) -> Option<Value> {
 
 #[test]
 fn every_factor_takes_its_own_platform_entry_whole() {
-    let merged = merge(&fresh_locks()).expect("lock-merge merges five fresh locks");
+    let merged = merge(&fresh_locks()).expect("lock-merge merges every fresh lock");
     let entries = &merged["moduleExtensions"][EXTENSION];
     for (_, factor) in PLATFORMS {
         assert_eq!(

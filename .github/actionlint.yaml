@@ -3,6 +3,7 @@ self-hosted-runner:
     - ubuntu-latest
     - ubuntu-24.04-arm
     - macos-15
+    - macos-15-intel
     - windows-latest
     - windows-11-arm
 paths:

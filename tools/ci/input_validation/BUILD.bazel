@@ -7,7 +7,10 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 package(default_visibility = VIS_TOOLS)
 
 exports_files(
-    ["src/lib.rs"],
+    [
+        "hosts.txt",
+        "src/lib.rs",
+    ],
     visibility = VIS_TOOLS,
 )
 
@@ -18,6 +21,7 @@ rust_library(
         package_name = "tools/ci/ci_input_validation",
         normal = True,
     ),
+    compile_data = ["hosts.txt"],
     crate_name = "input_validation",
     crate_root = "src/lib.rs",
     deps = [],

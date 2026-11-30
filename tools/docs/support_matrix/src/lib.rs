@@ -73,7 +73,8 @@ impl fmt::Display for SupportMatrixError {
             Self::Workflow(source) => source.fmt(f),
             Self::UnknownPlatform { platform } => write!(
                 f,
-                "{CI_WORKFLOW} names platform {platform}, which languages.bzl does not list"
+                "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
+                workflows::HOSTS_TABLE
             ),
             Self::UnknownRow {
                 labels_path,
@@ -392,13 +393,23 @@ pub fn row_platforms(
     source: &dyn Source,
 ) -> Result<BTreeMap<String, RowPlatforms>, SupportMatrixError> {
     let ci = source.read(CI_WORKFLOW)?;
-    let dogfood = workflows::dogfood_platforms(CI_WORKFLOW, &ci)?;
-    let runners = workflows::runner_platforms(CI_WORKFLOW, &ci)?;
+    let runners = workflows::runner_platforms(
+        workflows::HOSTS_TABLE,
+        &source.read(workflows::HOSTS_TABLE)?,
+    )?;
+    let dogfood = workflows::dogfood_platforms(CI_WORKFLOW, &ci, &runners)?;
     let ids: Vec<&str> = facts.platforms.iter().map(|p| p.id.as_str()).collect();
-    for platform in dogfood.iter().chain(runners.values()) {
-        if !ids.contains(&platform.as_str()) {
+    // A host may run CI before languages.bzl claims it, so the matrix only needs
+    // every platform it lists to be a host, and the dogfood list to name hosts.
+    let hosts: Vec<&str> = runners.values().map(String::as_str).collect();
+    for platform in ids
+        .iter()
+        .copied()
+        .chain(dogfood.iter().map(String::as_str))
+    {
+        if !hosts.contains(&platform) {
             return Err(SupportMatrixError::UnknownPlatform {
-                platform: platform.clone(),
+                platform: platform.to_owned(),
             });
         }
     }

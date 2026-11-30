@@ -166,7 +166,7 @@ pub struct Platform {
     pub arch: &'static str,
 }
 
-pub const SUPPORTED: &str = "linux x86_64/arm64, macos arm64, windows x86_64/arm64";
+pub const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
 #[must_use]
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
     let os = match os {
@@ -180,9 +180,6 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
         "aarch64" => "arm64",
         _ => return None,
     };
-    if (os, arch) == ("macos", "x86_64") {
-        return None;
-    }
     Some(Platform { os, arch })
 }
 

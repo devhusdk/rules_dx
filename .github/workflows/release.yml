@@ -35,6 +35,12 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 jobs:
+  hosts:
+    name: hosts
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
   cells:
     permissions:
       contents: read
@@ -46,12 +52,13 @@ jobs:
     uses: ./.github/workflows/release-tools.yml
 
   source:
-    needs: [cells, tools]
+    needs: [hosts, cells, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     env:
+      PLATFORMS: ${{ needs.hosts.outputs.platforms }}
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -100,7 +107,10 @@ jobs:
           : > sums.tmp
           : > out/dx-gazelle-sha256sums.txt
           files="dx-sha256sums.txt dx-sha256sums.txt.sigstore.json dx-gazelle-sha256sums.txt"
-          for asset in dx-linux-x86_64 dx-linux-arm64 dx-macos-arm64 dx-windows-x86_64 dx-windows-arm64; do
+          cells=0
+          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
+            asset="dx-${platform/_/-}"
+            cells=$((cells + 1))
             case "$asset" in dx-windows-*) archive="$asset.zip" ;; *) archive="$asset.tar.gz" ;; esac
             for file in "$archive" "$archive.sha256" "$archive.spdx.json"; do
               test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
@@ -160,7 +170,7 @@ jobs:
             files="$files $tool_asset"
           done
           for tool in topiary progenitor; do
-            for host in linux-x86_64 linux-arm64 macos-arm64 windows-x86_64; do
+            for host in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64; do
               tool_asset="dx-$tool-$host"
               test -s "out/$tool_asset" || { echo "want a non-empty out/$tool_asset" >&2; exit 1; }
               printf '%s  %s\n' "$(sha256sum "out/$tool_asset" | cut -d' ' -f1)" "$tool_asset" >> sums.tmp
@@ -200,7 +210,7 @@ jobs:
           files="$files dx-haskell-sha256sums.txt"
           : > out/dx-tool-sha256sums.txt
           for tool in dx-deadnix dx-selene; do
-            for host in linux-x86_64 linux-arm64 macos-arm64 windows-x86_64; do
+            for host in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64; do
               tool_asset="$tool-$host"
               test -s "out/$tool_asset" || { echo "want a non-empty out/$tool_asset" >&2; exit 1; }
               printf '%s  %s\n' "$(sha256sum "out/$tool_asset" | cut -d' ' -f1)" "$tool_asset" >> out/dx-tool-sha256sums.txt
@@ -224,9 +234,12 @@ jobs:
           files="$files dx-tool-sha256sums.txt"
           printf '%s\n' "$files" > out/files.list
           LC_ALL=C sort -k2 sums.tmp > out/dx-sha256sums.txt
-          test "$(wc -l < out/dx-sha256sums.txt)" -eq 90 || { echo "want 90 manifest lines, got $(wc -l < out/dx-sha256sums.txt)" >&2; exit 1; }
+          # Each cell adds 12 lines, a Windows cell 3 more for msvc-link and the pdb zip; 26 are release tool assets.
+          windows="$(jq '[.[] | select(startswith("windows_"))] | length' <<<"$PLATFORMS")"
+          want=$((cells * 12 + windows * 3 + 26))
+          test "$(wc -l < out/dx-sha256sums.txt)" -eq "$want" || { echo "want $want manifest lines, got $(wc -l < out/dx-sha256sums.txt)" >&2; exit 1; }
           (cd out && sha256sum -c dx-sha256sums.txt)
-          test "$(wc -l < out/dx-gazelle-sha256sums.txt)" -eq 5 || { echo "want 5 gazelle manifest lines, got $(wc -l < out/dx-gazelle-sha256sums.txt)" >&2; exit 1; }
+          test "$(wc -l < out/dx-gazelle-sha256sums.txt)" -eq "$cells" || { echo "want $cells gazelle manifest lines, got $(wc -l < out/dx-gazelle-sha256sums.txt)" >&2; exit 1; }
           (cd out && sha256sum -c dx-gazelle-sha256sums.txt)
           test "$(wc -l < out/dx-jar-sha256sums.txt)" -eq 9 || { echo "want 9 jar manifest lines, got $(wc -l < out/dx-jar-sha256sums.txt)" >&2; exit 1; }
           (cd out && sha256sum -c dx-jar-sha256sums.txt)
@@ -243,9 +256,13 @@ jobs:
           cp cli/prebuilt/pins.bzl "$pins"
           bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --pins "$pins" --repo "$GITHUB_REPOSITORY"
           bazel run //deploy/private/release:source_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR" --pins "$pins"
+          cells=()
+          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
+            cells+=("dx-${platform/_/-}" "dx-gazelle-${platform/_/-}" "dx-launcher-${platform/_/-}")
+          done
           (
             cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt files.list dx-*.sha256 dx-linux-x86_64 dx-linux-arm64 dx-macos-arm64 dx-windows-x86_64 dx-windows-arm64 dx-gazelle-linux-x86_64 dx-gazelle-linux-arm64 dx-gazelle-macos-arm64 dx-gazelle-windows-x86_64 dx-gazelle-windows-arm64 dx-launcher-linux-x86_64 dx-launcher-linux-arm64 dx-launcher-macos-arm64 dx-launcher-windows-x86_64 dx-launcher-windows-arm64 dx-runtime-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-*; do
+            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-*; do
               case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
               cp "$file" "$SOURCE_DIR/"
             done
@@ -391,7 +408,7 @@ jobs:
         run: test -z "$(git status --porcelain)"
 
   attest:
-    needs: [cells, source]
+    needs: [hosts, cells, source]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -480,6 +497,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
+          PLATFORMS: ${{ needs.hosts.outputs.platforms }}
         run: |
           set -euo pipefail
           for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt; do
@@ -491,7 +509,14 @@ jobs:
               --source-ref "refs/tags/$RELEASE_TAG" \
               --deny-self-hosted-runners
           done
-          for archive in dx-linux-x86_64.tar.gz dx-linux-arm64.tar.gz dx-macos-arm64.tar.gz dx-windows-x86_64.zip dx-windows-arm64.zip dx-windows-x86_64-pdb.zip dx-windows-arm64-pdb.zip; do
+          archives=()
+          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
+            case "$platform" in
+              windows_*) archives+=("dx-${platform/_/-}.zip" "dx-${platform/_/-}-pdb.zip") ;;
+              *) archives+=("dx-${platform/_/-}.tar.gz") ;;
+            esac
+          done
+          for archive in "${archives[@]}"; do
             for file in "$archive" "$archive.spdx.json"; do
             gh attestation verify "out/$file" \
               --bundle out/dx-sha256sums.txt.sigstore.json \

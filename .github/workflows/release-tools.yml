@@ -21,6 +21,8 @@ jobs:
             runner: ubuntu-24.04-arm
           - host: macos-arm64
             runner: macos-15
+          - host: macos-x86_64
+            runner: macos-15-intel
           - host: windows-x86_64
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
@@ -67,7 +69,7 @@ jobs:
             cp "$root/$(bazel cquery ${flags[@]+"${flags[@]}"} --output=files "//rust/private/quality/tools:$tool")" "$out/dx-$tool-$host"
             chmod +x "$out/dx-$tool-$host"
           done
-          if test "$host" = "macos-arm64"; then
+          if [[ "$host" == macos-* ]]; then
             for tool in deadnix selene topiary progenitor; do
               file="$out/dx-$tool-$host"
               chmod u+w "$file"
@@ -202,7 +204,7 @@ jobs:
           out="$RUNNER_TEMP/go-out"
           rm -rf "$out"
           mkdir -p "$out"
-          hosts=(linux-x86_64 linux-arm64 macos-arm64 windows-x86_64 windows-arm64)
+          hosts=(linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 windows-arm64)
           tools=(go:dx_go oapi-codegen:oapi_codegen gopackagesdriver:gopackagesdriver)
           targets=()
           for tool in "${tools[@]}"; do
@@ -223,6 +225,7 @@ jobs:
                 linux-x86_64) want=("ELF 64-bit" "x86-64" "statically linked") ;;
                 linux-arm64) want=("ELF 64-bit" "aarch64" "statically linked") ;;
                 macos-arm64) want=("Mach-O 64-bit" "arm64") ;;
+                macos-x86_64) want=("Mach-O 64-bit" "x86_64") ;;
                 windows-x86_64) want=("PE32\+" "x86-64") ;;
                 windows-arm64) want=("PE32\+" "Aarch64|ARM64") ;;
               esac

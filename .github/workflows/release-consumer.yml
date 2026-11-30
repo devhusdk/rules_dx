@@ -14,28 +14,21 @@ permissions:
   contents: read
 
 jobs:
-  consumer:
+  hosts:
+    name: hosts
     if: startsWith(inputs.tag || github.event.release.tag_name, 'v')
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
+  consumer:
+    name: consumer (${{ matrix.platform }})
+    needs: [hosts]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: dx-linux-x86_64
-            key: linux_x86_64
-            runner: ubuntu-latest
-          - name: dx-linux-arm64
-            key: linux_aarch64
-            runner: ubuntu-24.04-arm
-          - name: dx-macos-arm64
-            key: macos_aarch64
-            runner: macos-15
-          - name: dx-windows-x86_64
-            key: windows_x86_64
-            runner: windows-latest
-          - name: dx-windows-arm64
-            key: windows_aarch64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     timeout-minutes: 45
     defaults:
       run:
@@ -44,10 +37,13 @@ jobs:
       MSYS2_ARG_CONV_EXCL: "//"
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      CELL: ${{ matrix.name }}
-      KEY: ${{ matrix.key }}
+      PLATFORM: ${{ matrix.platform }}
       BAZELISK_VERSION: "1.29.0"
     steps:
+      - name: Name the release cell and its dx_prebuilt key
+        run: |
+          echo "CELL=dx-${PLATFORM/_/-}" >> "$GITHUB_ENV"
+          echo "KEY=${PLATFORM/arm64/aarch64}" >> "$GITHUB_ENV"
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}

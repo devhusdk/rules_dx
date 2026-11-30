@@ -1,9 +1,10 @@
 use std::path::Path;
 
-const PLATFORMS: [(&str, &str); 5] = [
+const PLATFORMS: [(&str, &str); 6] = [
     ("linux_x86_64", "os:linux,arch:amd64"),
     ("linux_arm64", "os:linux,arch:aarch64"),
     ("macos_arm64", "os:osx,arch:aarch64"),
+    ("macos_x86_64", "os:osx,arch:amd64"),
     ("windows_x86_64", "os:windows,arch:amd64"),
     ("windows_arm64", "os:windows,arch:aarch64"),
 ];

@@ -10,13 +10,17 @@ pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
 pub const FUZZ_TIME_ENV: &str = "DX_FUZZ_TIME";
 pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
 
-pub const PLATFORMS: [(&str, &str); 5] = [
-    ("linux_x86_64", "ubuntu-latest"),
-    ("linux_arm64", "ubuntu-24.04-arm"),
-    ("macos_arm64", "macos-15"),
-    ("windows_x86_64", "windows-latest"),
-    ("windows_arm64", "windows-11-arm"),
-];
+/// One `platform runner` line per CI host. Every workflow and this crate read it, so a host is added in one place.
+pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
+
+/// Every CI host platform with its GitHub-hosted runner label, in `hosts.txt` order.
+#[must_use]
+pub fn hosts() -> Vec<(&'static str, &'static str)> {
+    HOSTS_TXT
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .collect()
+}
 
 pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
 
@@ -88,7 +92,7 @@ fn accepted(values: &[&str]) -> String {
 }
 
 fn platform_names() -> Vec<&'static str> {
-    PLATFORMS.iter().map(|(name, _)| *name).collect()
+    hosts().into_iter().map(|(name, _)| name).collect()
 }
 
 fn platform_hint() -> String {
@@ -489,8 +493,8 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
         ];
         return Err(errors.into_iter().flatten().collect());
     };
-    let runners: Vec<String> = PLATFORMS
-        .iter()
+    let runners: Vec<String> = hosts()
+        .into_iter()
         .map(|(name, runner)| format!("\"{name}\":\"{runner}\""))
         .collect();
     let platform_list: Vec<&str> = platforms.iter().map(String::as_str).collect();

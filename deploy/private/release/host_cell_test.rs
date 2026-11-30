@@ -1,4 +1,4 @@
-use dx_testing::env_file;
+use dx_testing::{env_file, env_text};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -7,7 +7,16 @@ use dx_release_tools::cell::{Cell, parse_matrix};
 fn host_cell() -> (Cell, PathBuf) {
     let matrix = std::fs::read_to_string(env_file("DX_RELEASE_MATRIX")).expect("release matrix");
     let cells = parse_matrix(&matrix).expect("release-matrix/v1");
-    assert_eq!(cells.len(), 5, "{cells:?}");
+    let hosts: BTreeSet<String> = env_text("DX_HOST_CELLS")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let released: BTreeSet<String> = cells
+        .iter()
+        .map(|cell| format!("{}_{}", cell.os, cell.arch))
+        .collect();
+    assert_eq!(released, hosts, "{cells:?}");
+    assert_eq!(cells.len(), hosts.len(), "{cells:?}");
     let archive = env_file("DX_HOST_CELL");
     let base = archive
         .file_name()

@@ -28,6 +28,7 @@ Exit codes: `0`, `1`, `2`.
 | Argument | Required | Repeats | Values | Default |
 | --- | --- | --- | --- | --- |
 | `TARGETS` | no | yes |  |  |
+| `BAZEL_OPTIONS` | no | yes |  |  |
 
 | Flag | Also | Values | Default |
 | --- | --- | --- | --- |

@@ -180,6 +180,13 @@
           "name": "TARGETS",
           "required": false,
           "values": []
+        },
+        {
+          "defaults": [],
+          "multiple": true,
+          "name": "BAZEL_OPTIONS",
+          "required": false,
+          "values": []
         }
       ]
     },

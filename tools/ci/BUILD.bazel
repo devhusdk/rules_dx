@@ -1,5 +1,6 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:toolchain.bzl", "HOST_CELLS")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -47,7 +48,10 @@ rust_test(
         "//dotnet/private/quality/tools/fsharplint:fsharplint.sh",
         "//tools/ci/input_validation:input_validation_bin",
     ],
-    env = {"DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)"},
+    env = {
+        "DX_HOST_CELLS": " ".join(HOST_CELLS),
+        "DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)",
+    },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",

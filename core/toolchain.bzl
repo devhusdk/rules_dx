@@ -6,7 +6,7 @@ load(":pins.bzl", "is_sha256")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 load(":repo.bzl", "gem_extract")
 
-visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
+visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
 _WALK_LIMIT = 1000000
 

@@ -2,10 +2,10 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
-use dx_testing::{read_runfiles, runfiles_root};
+use dx_testing::{env_text, read_runfiles, runfiles_root};
 use input_validation::{MATRIX_CHECKS, hosts};
 use serde_json::Value;
 
@@ -395,7 +395,11 @@ fn host_drift_catches_a_copied_host_list() {
 
 #[test]
 fn docs_name_every_platform_and_check() {
-    assert_eq!(hosts().len(), 6);
+    let table: BTreeSet<&str> = hosts().iter().map(|(name, _)| *name).collect();
+    let text = env_text("DX_HOST_CELLS");
+    let registry: BTreeSet<&str> = text.split_whitespace().collect();
+    assert_eq!(table, registry);
+    assert_eq!(hosts().len(), registry.len());
     let page = read_runfiles(DOCS);
     let missing: Vec<&str> = hosts()
         .iter()

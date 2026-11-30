@@ -30,7 +30,7 @@ It sets the version in:
 It also points these pins at a commit of `main`, and refreshes `tools/ci/starter_pin.sha256`:
 
 - `cli/adopt/src/scaffold.rs`: `CONSUMER_WORKFLOW_PIN`, the `reusable-consumer.yml` commit that `dx init` writes
-- `examples/docs-ci/caller.yml`: the `reusable-docs.yml` commit
+- `examples/docs-ci/caller.yml` and `docs/github-ci.md`: the `reusable-docs.yml` commit
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret` and `remote-cache-helper` action pins
 
 The commit is `origin/main` unless you pass `--workflow-ref <commit>`.

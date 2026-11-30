@@ -379,6 +379,77 @@ mod tests {
     }
 
     #[test]
+    fn core_family_aspects_skip_a_consumer_without_their_files() {
+        let java = extensions(&[".bazel", ".java", ".md", ".yml", "BUILD"]);
+        let mut labels = Vec::new();
+        for command in [Command::Format, Command::Lint, Command::Typecheck] {
+            labels.extend(aspects_for(command, consumer(&java)));
+        }
+        for family in [
+            "cue",
+            "html_template",
+            "jsonnet",
+            "latex",
+            "nix",
+            "pkl",
+            "shell",
+            "typst",
+            "xml",
+        ] {
+            let file = format!("core/quality:families/{family}.bzl%");
+            assert!(
+                labels.iter().all(|label| !label.starts_with(&file)),
+                "{family}: {labels:?}"
+            );
+        }
+        for kept in [
+            "core/quality:families/core.bzl%real_lint_aspect",
+            "core/quality:families/text.bzl%real_text_lint_aspect",
+            "core/quality:families/yaml.bzl%real_yaml_lint_aspect",
+            "core/quality:families/oci_image.bzl%real_oci_image_lint_aspect",
+        ] {
+            assert!(labels.contains(&kept), "{kept}: {labels:?}");
+        }
+    }
+
+    #[test]
+    fn core_family_aspects_run_with_their_files() {
+        let present = extensions(&[".cue", ".java", ".sh"]);
+        let format = aspects_for(Command::Format, consumer(&present));
+        let lint = aspects_for(Command::Lint, consumer(&present));
+        let typecheck = aspects_for(Command::Typecheck, consumer(&present));
+        assert!(format.contains(&"core/quality:families/cue.bzl%real_cue_format_aspect"));
+        assert!(typecheck.contains(&"core/quality:families/cue.bzl%real_cue_typecheck_aspect"));
+        assert!(format.contains(&"core/quality:families/shell.bzl%real_shell_format_aspect"));
+        assert!(lint.contains(&"core/quality:families/shell.bzl%real_shell_lint_aspect"));
+        assert!(!lint.contains(&"core/quality:families/nix.bzl%real_nix_lint_aspect"));
+        let kubernetes_json = extensions(&[".json"]);
+        let format = aspects_for(Command::Format, consumer(&kubernetes_json));
+        assert!(format.contains(&"core/quality:families/yaml.bzl%real_yaml_format_aspect"));
+        for row in dx_families::core_scoped_quality()
+            .iter()
+            .filter(|row| row.tools.is_empty())
+        {
+            for extension in &row.file_extensions {
+                let marks = extensions(&[extension]);
+                for (command, name) in [
+                    (Command::Format, "format"),
+                    (Command::Lint, "lint"),
+                    (Command::Typecheck, "typecheck"),
+                ] {
+                    let wanted = aspects_for(command, consumer(&marks));
+                    for label in row.labels(name) {
+                        assert!(
+                            wanted.contains(&label.as_str()),
+                            "{extension} selects {label}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn go_only_consumer_selects_core_and_go() {
         let extensions = extensions(&[".go", ".json", ".md"]);
         for command in [Command::Lint, Command::Typecheck, Command::Format] {

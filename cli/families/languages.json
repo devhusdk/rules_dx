@@ -104,6 +104,9 @@
         ]
       },
       {
+        "aspect_file_extensions": [
+          ".cue"
+        ],
         "aspects": {
           "format": [
             "real_cue_format_aspect"
@@ -120,6 +123,17 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".gohtml",
+          ".hbs",
+          ".htm",
+          ".html",
+          ".j2",
+          ".jinja",
+          ".jinja2",
+          ".njk",
+          ".tmpl"
+        ],
         "aspects": {
           "format": [
             "real_html_template_format_aspect"
@@ -136,6 +150,10 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".jsonnet",
+          ".libsonnet"
+        ],
         "aspects": {
           "format": [
             "real_jsonnet_format_aspect"
@@ -152,6 +170,11 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".cls",
+          ".sty",
+          ".tex"
+        ],
         "aspects": {
           "format": [
             "real_latex_format_aspect"
@@ -168,6 +191,9 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".nix"
+        ],
         "aspects": {
           "format": [
             "real_nix_format_aspect"
@@ -222,6 +248,9 @@
         "owner": "deploy"
       },
       {
+        "aspect_file_extensions": [
+          ".pkl"
+        ],
         "aspects": {
           "format": [
             "real_pkl_format_aspect"
@@ -238,6 +267,10 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".bash",
+          ".sh"
+        ],
         "aspects": {
           "format": [
             "real_shell_format_aspect"
@@ -294,6 +327,9 @@
         "owner": "other"
       },
       {
+        "aspect_file_extensions": [
+          ".typ"
+        ],
         "aspects": {
           "format": [
             "real_typst_format_aspect"
@@ -310,6 +346,13 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".wsdl",
+          ".xml",
+          ".xsd",
+          ".xsl",
+          ".xslt"
+        ],
         "aspects": {
           "lint": [
             "real_xml_lint_aspect"
@@ -323,6 +366,11 @@
         "owner": "core"
       },
       {
+        "aspect_file_extensions": [
+          ".json",
+          ".yaml",
+          ".yml"
+        ],
         "aspects": {
           "format": [
             "real_yaml_format_aspect"

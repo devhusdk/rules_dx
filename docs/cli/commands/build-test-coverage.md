@@ -263,9 +263,7 @@ coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 
 When every test passes and every coverage report is empty, for example a scope of shell tests only, `dx coverage` succeeds with an empty LCOV and prints `coverage_empty`.
 
-Zig and Fortran tests run under kcov, which runs on Linux only. On macOS and Windows, and on a Linux cell with no kcov pin in the rules_dx release, a Zig or Fortran test writes no coverage. The LCOV counts the sources of the libraries in `deps`, plus the test sources.
-
-On Windows, C and C++ sources count as unsupported files, because no C++ coverage collector runs there.
+Zig tests run under kcov on Linux and write sancov counters on macOS. Fortran tests run under kcov, which runs on Linux only. A Zig test on Windows, a Fortran test on macOS or Windows, and either on a Linux cell with no kcov pin in the rules_dx release write no coverage. The LCOV counts the sources of the libraries in `deps`, plus the test sources.
 
 ## Exclude code from coverage
 

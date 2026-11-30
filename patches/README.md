@@ -82,6 +82,7 @@ Some upstream fixes are carried as rules_dx code instead of a patch, such as ext
 | `rules_swift` | 4.3.0 | `windows_unknown_vendor.patch` | Windows target triples use the `unknown` vendor |
 | `rules_swift` | 4.3.0 | `xcode_select_absolute_path.patch` | The `system_sdk` extension runs `/usr/bin/xcode-select`, so Xcode discovery works with no host `PATH`. |
 | `aspect_rules_js` | 3.6.1 | `manifest_only_runfiles.patch` | The `js_binary` bash launcher accepts a `RUNFILES_MANIFEST_FILE` at any path and builds its runfiles tree from the manifest when there is no runfiles directory beside it |
+| `aspect_rules_js` | 3.6.1 | `hub_links_defs.patch` | The `npm_translate_lock` hub repo holds every package's links `defs.bzl`, so loading the hub's `defs.bzl` fetches no per-package `__links` repo (aspect-build/rules_js#3107) |
 | `rules_python` | 2.5.1 | `install_name_tool.patch` | The macOS `python_repository` skips the LC_ID_DYLIB fixup, which needs `install_name_tool` on PATH, when `libpython` already names itself `@rpath/` |
 | `rules_python` | 2.5.1 | `lock_extension.patch` | The `python` extension is not reproducible, so the lockfile keeps its result |
 | `rules_python` | 2.5.1 | `host_independent.patch` | The `python` extension reads no host: each `_host` repo lists every platform's runtime and picks the host's when it is fetched, so the one lockfile entry `lock_extension.patch` records serves every host (bazel-contrib/rules_python#4598) |

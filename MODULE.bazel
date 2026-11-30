@@ -2854,7 +2854,7 @@ use_repo(
 )
 
 dx_rust_toolchains = use_extension("//rust:extensions.bzl", "rust_toolchains")
-use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_toolchains")
+use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_toolchains", "dx_rustfmt_toolchains")
 
 # Before :all, whose gnu toolchains also match the musl platforms.
 register_toolchains(
@@ -2869,6 +2869,8 @@ register_toolchains(
 )
 
 register_toolchains("@dx_rust_msvc_toolchains//:all")
+
+register_toolchains("@dx_rustfmt_toolchains//:all")
 
 register_toolchains("@rust_toolchains//:all")
 

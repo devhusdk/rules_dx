@@ -15,6 +15,8 @@
 //! rules_dx repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
 //! the `java_binary` the `dx_prebuilt` hub wraps around a downloaded jar compiles nothing, and
 //! so does a rules_dx `java_binary` when neither it nor a rules_dx JVM rule under it has `srcs`.
+//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: rules_dx
+//! registers its pinned rustfmt ahead of rules_rust's own.
 //!
 //! `cquery --aspects` and `aquery --aspects` leave out the tool targets of command-line aspects,
 //! while cquery follows aspects a rule attribute carries. So the test also writes the
@@ -40,8 +42,8 @@ use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, foreign_docs_labels, guard_aspects,
     jvm_sources_query, missing_target_repos, problems, release_platform, resolver_roots,
-    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl, wrapper_build,
-    wrapper_bzl,
+    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
+    upstream_rustfmt_repos, wrapper_build, wrapper_bzl,
 };
 
 /// The consumer languages whose fixture roots the jar tools.
@@ -341,6 +343,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let mut problems = problems(&found, &list.labels_for(&langs));
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
+    problems.extend(upstream_rustfmt_repos(&run.stdout));
     if let [lang] = langs.as_slice()
         && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
     {

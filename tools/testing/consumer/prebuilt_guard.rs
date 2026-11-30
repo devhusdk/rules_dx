@@ -14,6 +14,8 @@ pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
+pub const UPSTREAM_RUSTFMT_REPO: &str = "rules_rust++rust+rustfmt_";
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Allowlist {
     pub labels: BTreeMap<String, BTreeSet<String>>,
@@ -423,8 +425,8 @@ pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     ))
 }
 
-pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
-    let repos: BTreeSet<&str> = cquery
+fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
+    cquery
         .lines()
         .filter_map(|line| {
             line.split_whitespace()
@@ -433,7 +435,21 @@ pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
                 .split_once("//")
         })
         .map(|(repo, _)| repo)
-        .collect();
+        .collect()
+}
+
+pub fn upstream_rustfmt_repos(cquery: &str) -> Vec<String> {
+    cquery_repos(cquery)
+        .into_iter()
+        .filter(|repo| repo.starts_with(UPSTREAM_RUSTFMT_REPO))
+        .map(|repo| {
+            format!("resolves rules_rust's own rustfmt instead of the rules_dx pin: @@{repo}")
+        })
+        .collect()
+}
+
+pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
+    let repos = cquery_repos(cquery);
     roots
         .iter()
         .flat_map(|root| {
@@ -494,6 +510,19 @@ mod tests {
             missing_target_repos(cquery, &roots),
             [
                 "runtime on windows_arm64 does not select @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_windows_aarch64"
+            ]
+        );
+    }
+
+    #[test]
+    fn rules_rust_rustfmt_repos_are_reported() {
+        let cquery = "rustfmt_toolchain rule @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
+                      rustfmt_toolchain rule @@rules_dx++rust_toolchains+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
+                      rust_toolchain rule @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain (abc)\n";
+        assert_eq!(
+            upstream_rustfmt_repos(cquery),
+            [
+                "resolves rules_rust's own rustfmt instead of the rules_dx pin: @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools"
             ]
         );
     }

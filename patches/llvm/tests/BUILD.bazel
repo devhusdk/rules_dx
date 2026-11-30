@@ -3,6 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
+load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_test")
 
 rust_test(
     name = "libunwind_copy_test",
@@ -58,6 +59,38 @@ platform_transition_filegroup(
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
     target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//appimage:linux_arm64",
+)
+
+platform(
+    name = "linux_arm64",
+    constraint_values = [
+        "@llvm//constraints/libc:gnu.2.39",
+        "@platforms//cpu:arm64",
+        "@platforms//os:linux",
+    ],
+)
+
+platform_transition_filegroup(
+    name = "aarch64_builtins_gnu_2_39",
+    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = ":linux_arm64",
+)
+
+runtime_roots(
+    name = "same_name_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_gnu_2_39",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+runtime_roots_test(
+    name = "runtime_roots_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":same_name_runtimes",
 )
 
 rust_test(
@@ -139,6 +172,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "fuzzer_build.bzl",
+        "runtime_roots_test.bzl",
     ],
     tags = ["corpus"],
 )

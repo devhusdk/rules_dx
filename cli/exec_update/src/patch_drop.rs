@@ -39,6 +39,13 @@ impl PatchDrops {
             edit(root, patch_fix::README, |text| {
                 Ok(patch_fix::drop_readme_row(text, patch))
             })?;
+            let module = std::fs::read_to_string(root.join(MODULE))
+                .map_err(|error| DxError::from_io(format!("cannot read {MODULE}"), &error))?;
+            let unpatched =
+                !patch_fix::overrides_with_patches(&parse(&module)?).contains_key(&patch.module);
+            edit(root, patch_fix::USERS, |text| {
+                Ok(patch_fix::drop_users_entries(text, patch, unpatched))
+            })?;
         }
         Ok(())
     }

@@ -6,6 +6,9 @@ pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 pub const README: &str = "patches/README.md";
 pub const README_TARGET: &str = "//patches:update_readme";
+pub const USERS: &str = "patches/users.bzl";
+const MODULE_LISTS: [&str; 3] = ["USER_MODULES", "OPT_IN_MODULES", "ROOT_ONLY_MODULES"];
+const PATCH_LIST: &str = "ROOT_ONLY_PATCHES";
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -102,6 +105,61 @@ pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
 }
 
 #[must_use]
+pub fn drop_users_entries(users: &str, patch: &Patch, module_unpatched: bool) -> String {
+    let path = format!("{}/{}", patch.module, patch.file());
+    let text = without_entry(users, &[PATCH_LIST], &path);
+    if module_unpatched {
+        without_entry(&text, &MODULE_LISTS, &patch.module)
+    } else {
+        text
+    }
+}
+
+fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
+    let quoted = format!("\"{key}\"");
+    let mut out = String::with_capacity(text.len());
+    let mut block: Option<(&str, &str, Vec<&str>)> = None;
+    for line in text.split_inclusive('\n') {
+        if let Some((header, close, kept)) = &mut block {
+            if line.trim_end() == *close {
+                if kept.is_empty() {
+                    let (name, _) = header.split_once(" = ").unwrap_or((header, ""));
+                    out.push_str(name);
+                    out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
+                } else {
+                    out.push_str(header);
+                    kept.iter().for_each(|entry| out.push_str(entry));
+                    out.push_str(line);
+                }
+                block = None;
+            } else {
+                let entry = line.trim_start();
+                let listed = entry
+                    .strip_prefix(quoted.as_str())
+                    .is_some_and(|rest| rest.starts_with(',') || rest.starts_with(':'));
+                if !listed {
+                    kept.push(line);
+                }
+            }
+            continue;
+        }
+        let opened = lists.iter().find_map(|name| {
+            let rest = line.trim_end().strip_prefix(name)?.strip_prefix(" = ")?;
+            match rest {
+                "[" => Some("]"),
+                "{" => Some("}"),
+                _ => None,
+            }
+        });
+        match opened {
+            Some(close) => block = Some((line, close, Vec::new())),
+            None => out.push_str(line),
+        }
+    }
+    out
+}
+
+#[must_use]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
     let mut found: BTreeMap<String, Vec<Patch>> = BTreeMap::new();
     for patch in patches(module) {
@@ -188,6 +246,26 @@ mod tests {
         assert_eq!(
             drop_readme_row(readme, patch),
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
+        );
+    }
+
+    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\nOPT_IN_MODULES = [\n    \"m\",\n]\n\nROOT_ONLY_MODULES = [\n    \"g\",\n]\n\nROOT_ONLY_PATCHES = [\n    \"m/a.patch\",\n    \"m/b.patch\",\n]\n\ndef _impl(ctx):\n    \"m\",\n";
+
+    #[test]
+    fn dropping_a_root_only_patch_takes_it_off_the_users_lists() {
+        let patch = &overrides_with_patches(&module())["m"][0];
+        assert_eq!(
+            drop_users_entries(USERS_BZL, patch, false),
+            USERS_BZL.replace("    \"m/a.patch\",\n", ""),
+        );
+    }
+
+    #[test]
+    fn dropping_the_last_patch_takes_the_module_off_every_users_list() {
+        let patch = &overrides_with_patches(&module())["m"][1];
+        assert_eq!(
+            drop_users_entries(USERS_BZL, patch, true),
+            "USER_MODULES = {\n    \"mm\": \"mm\",\n}\n\nOPT_IN_MODULES = []\n\nROOT_ONLY_MODULES = [\n    \"g\",\n]\n\nROOT_ONLY_PATCHES = [\n    \"m/a.patch\",\n]\n\ndef _impl(ctx):\n    \"m\",\n",
         );
     }
 }

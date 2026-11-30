@@ -1,12 +1,15 @@
 use crate::archive::*;
+use crate::http::query_escape;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
+    resolve_version,
 };
 use crate::stage::*;
-use std::ffi::OsString;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use serde_json::{Value, json};
+use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub struct OctopusDrop<'a> {
     pub deploy_name: &'a str,
@@ -18,50 +21,64 @@ pub struct OctopusDrop<'a> {
     pub server: &'a str,
 }
 
-pub fn octopus_push_args(package: &Path, spec: &OctopusDrop<'_>) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec![
-        "push".into(),
-        "--package".into(),
-        package.as_os_str().to_owned(),
-        "--server".into(),
-        spec.server.into(),
-    ];
-    if !spec.space.is_empty() {
-        args.push("--space".into());
-        args.push(spec.space.into());
-    }
-    args
+const API_KEY_HEADER: &str = "X-Octopus-ApiKey";
+const SPACES_ROUTE: &str = "spaces/all";
+const UPLOAD_ROUTE: &str = "packages/raw?overwriteMode=FailIfExists";
+const RELEASE_ROUTE: &str = "releases/create/v1";
+const DEPLOY_ROUTE: &str = "deployments/create/untenanted/v1";
+const SPACE_ID_PLACEHOLDER: &str = "{spaceId}";
+const REPLY_LIMIT: u64 = 1 << 20;
+
+pub fn octopus_api_url(server: &str, route: &str) -> String {
+    format!("{}/api/{route}", server.trim_end_matches('/'))
 }
 
-pub fn octopus_release_args(spec: &OctopusDrop<'_>) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec![
-        "create-release".into(),
-        "--project".into(),
-        spec.project.into(),
-        "--channel".into(),
-        spec.channel.into(),
-        "--version".into(),
-        spec.version.into(),
-    ];
-    for env in spec.deploy_to {
-        args.push("--deployTo".into());
-        args.push(env.into());
-    }
-    args.push("--server".into());
-    args.push(spec.server.into());
-    if !spec.space.is_empty() {
-        args.push("--space".into());
-        args.push(spec.space.into());
-    }
-    args
+fn octopus_space_url(server: &str, space_segment: &str, route: &str) -> String {
+    octopus_api_url(server, &format!("{space_segment}/{route}"))
 }
 
-fn octo_line(args: &[OsString]) -> String {
-    let words: Vec<String> = args
-        .iter()
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
-    format!("octo {}", words.join(" "))
+pub fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) -> Value {
+    json!({
+        "spaceId": space_id,
+        "spaceIdOrName": space_id,
+        "projectName": spec.project,
+        "channelName": spec.channel,
+        "releaseVersion": spec.version,
+    })
+}
+
+pub fn octopus_deploy_body(spec: &OctopusDrop<'_>, space_id: &str) -> Option<Value> {
+    (!spec.deploy_to.is_empty()).then(|| {
+        json!({
+            "spaceId": space_id,
+            "spaceIdOrName": space_id,
+            "projectName": spec.project,
+            "releaseVersion": spec.version,
+            "environmentNames": spec.deploy_to,
+        })
+    })
+}
+
+fn octopus_plan(spec: &OctopusDrop<'_>, package_name: &str) -> Vec<String> {
+    let url = |route| octopus_space_url(spec.server, SPACE_ID_PLACEHOLDER, route);
+    let space = if spec.space.is_empty() {
+        "(default space)"
+    } else {
+        spec.space
+    };
+    let mut lines = vec![
+        format!("space: {space}"),
+        format!("POST {} file={package_name}", url(UPLOAD_ROUTE)),
+        format!(
+            "POST {} {}",
+            url(RELEASE_ROUTE),
+            octopus_release_body(spec, SPACE_ID_PLACEHOLDER)
+        ),
+    ];
+    if let Some(body) = octopus_deploy_body(spec, SPACE_ID_PLACEHOLDER) {
+        lines.push(format!("POST {} {body}", url(DEPLOY_ROUTE)));
+    }
+    lines
 }
 
 pub struct OctopusLaunch<'a> {
@@ -126,9 +143,8 @@ pub fn octopus_build_drop(
     let dest = drop.join(&base);
     let digest = copy_verified(package_src, &dest)?;
     let manifest = format!(
-        "# would-run manifest for octopus_deploy (local default publishes nothing)\n{}\n{}\npackage-sha256: {digest}  {base}\n",
-        octo_line(&octopus_push_args(Path::new(&base), spec)),
-        octo_line(&octopus_release_args(spec)),
+        "# would-run manifest for octopus_deploy (local default publishes nothing)\n{}\npackage-sha256: {digest}  {base}\n",
+        octopus_plan(spec, &base).join("\n"),
     );
     std::fs::write(drop.join("would-run.txt"), manifest.as_bytes())?;
     Ok(drop)
@@ -141,72 +157,307 @@ pub(crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
     approved: "OCTOPUS_PUBLISH_APPROVED",
 };
 
-fn octo_run(octo: &Path, args: &[OsString], api_key: &str, step: &str) -> bool {
-    let mut cmd = scrubbed_command(
-        octo,
-        &[PUBLISH_CHILD_ENV_KEEP],
-        &[("OCTOPUS_CLI_API_KEY", api_key)],
-    );
-    cmd.args(args);
-    match run_publish(&mut cmd) {
-        Ok(out) if out.success() => {
-            print_redacted(&out, api_key);
-            true
-        }
-        Ok(out) => {
-            print_redacted(&out, api_key);
-            eprintln!(
-                "octopus_deploy: octo {step} failed with {}",
-                exit_text(&out)
-            );
-            false
-        }
-        Err(error) => {
-            eprintln!("octopus_deploy: octo {step}: {error}");
-            false
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OctopusStep {
+    Space,
+    Push,
+    Release,
+    Deploy,
+}
+
+impl fmt::Display for OctopusStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Space => "space lookup",
+            Self::Push => "package upload",
+            Self::Release => "release create",
+            Self::Deploy => "deployment create",
+        })
+    }
+}
+
+#[derive(Debug)]
+pub enum OctopusError {
+    NoFileName {
+        path: PathBuf,
+    },
+    Read(PathIoError),
+    Transport {
+        step: OctopusStep,
+        url: String,
+        message: String,
+    },
+    Rejected {
+        step: OctopusStep,
+        status: u16,
+    },
+    Status {
+        step: OctopusStep,
+        url: String,
+        status: u16,
+        detail: String,
+    },
+    BadSpaces {
+        url: String,
+        message: String,
+    },
+    NoSpace {
+        space: String,
+    },
+    NoDefaultSpace,
+}
+
+impl OctopusError {
+    pub fn step(&self) -> OctopusStep {
+        match self {
+            Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
+            Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
+                OctopusStep::Space
+            }
+            Self::Transport { step, .. }
+            | Self::Rejected { step, .. }
+            | Self::Status { step, .. } => *step,
         }
     }
 }
 
-fn push_failed_hint(name: &str, spec: &OctopusDrop<'_>) -> String {
-    format!(
-        "octopus_deploy: could not push package {name} ({} {}); if this version already exists in Octopus, publish a new version or delete it in Octopus first (FailIfExists)",
-        spec.project, spec.version
-    )
+impl fmt::Display for OctopusError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFileName { path } => {
+                write!(f, "octopus_deploy: {} has no file name", path.display())
+            }
+            Self::Read(source) => write!(f, "octopus_deploy: {source}"),
+            Self::Transport { step, url, message } => {
+                write!(f, "octopus_deploy: {step} at {url} failed: {message}")
+            }
+            Self::Rejected { step, status } => write!(
+                f,
+                "octopus_deploy: {step}: Octopus rejected OCTOPUS_API_TOKEN (HTTP {status})"
+            ),
+            Self::Status {
+                step,
+                url,
+                status,
+                detail,
+            } => write!(
+                f,
+                "octopus_deploy: {step} at {url} failed with HTTP {status}: {detail}"
+            ),
+            Self::BadSpaces { url, message } => {
+                write!(
+                    f,
+                    "octopus_deploy: cannot read the spaces from {url}: {message}"
+                )
+            }
+            Self::NoSpace { space } => write!(
+                f,
+                "octopus_deploy: no Octopus space has the name or id '{}'",
+                space.escape_debug()
+            ),
+            Self::NoDefaultSpace => {
+                f.write_str("octopus_deploy: the Octopus server has no default space")
+            }
+        }
+    }
+}
+
+impl std::error::Error for OctopusError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read(source) => Some(source),
+            Self::NoFileName { .. }
+            | Self::Transport { .. }
+            | Self::Rejected { .. }
+            | Self::Status { .. }
+            | Self::BadSpaces { .. }
+            | Self::NoSpace { .. }
+            | Self::NoDefaultSpace => None,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct OctopusSpace {
+    id: String,
+    name: String,
+    #[serde(default)]
+    is_default: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct OctopusErrorReply {
+    error_message: String,
+    #[serde(default)]
+    errors: Vec<String>,
+}
+
+fn octopus_error_detail(body: &str) -> String {
+    match serde_json::from_str::<OctopusErrorReply>(body) {
+        Ok(reply) if reply.errors.is_empty() => reply.error_message,
+        Ok(reply) => format!("{}: {}", reply.error_message, reply.errors.join("; ")),
+        Err(_) => body.trim().to_owned(),
+    }
+}
+
+struct OctopusApi<'a> {
+    client: &'a dx_http::Client,
+    server: &'a str,
+    api_key: &'a str,
+}
+
+impl OctopusApi<'_> {
+    fn call(
+        &self,
+        step: OctopusStep,
+        method: dx_http::Method,
+        url: &str,
+        content_type: Option<&str>,
+        body: dx_http::Body<'_>,
+    ) -> Result<dx_http::Response, OctopusError> {
+        let mut headers = vec![
+            (API_KEY_HEADER, self.api_key),
+            ("Accept", "application/json"),
+        ];
+        if let Some(content_type) = content_type {
+            headers.push(("Content-Type", content_type));
+        }
+        let response = self
+            .client
+            .send(method, url, &headers, body, REPLY_LIMIT)
+            .map_err(|error| OctopusError::Transport {
+                step,
+                url: url.to_owned(),
+                message: pages_redact(&error.to_string(), self.api_key),
+            })?;
+        match response.status {
+            200..=299 => Ok(response),
+            401 | 403 => Err(OctopusError::Rejected {
+                step,
+                status: response.status,
+            }),
+            status => Err(OctopusError::Status {
+                step,
+                url: url.to_owned(),
+                status,
+                detail: pages_redact(&octopus_error_detail(&response.text()), self.api_key),
+            }),
+        }
+    }
+
+    fn space_id(&self, space: &str) -> Result<String, OctopusError> {
+        let url = octopus_api_url(self.server, SPACES_ROUTE);
+        let response = self.call(
+            OctopusStep::Space,
+            dx_http::Method::Get,
+            &url,
+            None,
+            dx_http::Body::Empty,
+        )?;
+        let spaces: Vec<OctopusSpace> =
+            serde_json::from_slice(&response.body).map_err(|error| OctopusError::BadSpaces {
+                url: url.clone(),
+                message: error.to_string(),
+            })?;
+        let found = if space.is_empty() {
+            spaces.iter().find(|s| s.is_default)
+        } else {
+            spaces
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(space))
+                .or_else(|| spaces.iter().find(|s| s.id.eq_ignore_ascii_case(space)))
+        };
+        match found {
+            Some(found) => Ok(found.id.clone()),
+            None if space.is_empty() => Err(OctopusError::NoDefaultSpace),
+            None => Err(OctopusError::NoSpace {
+                space: space.to_owned(),
+            }),
+        }
+    }
+
+    fn post_json(
+        &self,
+        step: OctopusStep,
+        space_id: &str,
+        route: &str,
+        body: &Value,
+    ) -> Result<(), OctopusError> {
+        let url = octopus_space_url(self.server, &query_escape(space_id), route);
+        let bytes = body.to_string().into_bytes();
+        self.call(
+            step,
+            dx_http::Method::Post,
+            &url,
+            Some("application/json"),
+            dx_http::Body::Bytes(&bytes),
+        )
+        .map(drop)
+    }
+
+    fn upload(&self, space_id: &str, package: &Path) -> Result<(), OctopusError> {
+        let name = package
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| OctopusError::NoFileName {
+                path: package.to_path_buf(),
+            })?;
+        let bytes = path_io::read(package).map_err(OctopusError::Read)?;
+        let (content_type, body) = crate::http::multipart_single_file("file", name, &bytes);
+        let url = octopus_space_url(self.server, &query_escape(space_id), UPLOAD_ROUTE);
+        self.call(
+            OctopusStep::Push,
+            dx_http::Method::Post,
+            &url,
+            Some(&content_type),
+            dx_http::Body::Bytes(&body),
+        )
+        .map(drop)
+    }
 }
 
 pub fn octopus_live_publish(
-    octo: &Path,
+    client: &dx_http::Client,
     package: &Path,
     spec: &OctopusDrop<'_>,
     api_key: &str,
-) -> i32 {
-    let name = package
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if !octo_run(octo, &octopus_push_args(package, spec), api_key, "push") {
-        eprintln!("{}", push_failed_hint(&name, spec));
-        return 1;
+) -> Result<(), OctopusError> {
+    let api = OctopusApi {
+        client,
+        server: spec.server,
+        api_key,
+    };
+    let space_id = api.space_id(spec.space)?;
+    api.upload(&space_id, package)?;
+    api.post_json(
+        OctopusStep::Release,
+        &space_id,
+        RELEASE_ROUTE,
+        &octopus_release_body(spec, &space_id),
+    )?;
+    if let Some(body) = octopus_deploy_body(spec, &space_id) {
+        api.post_json(OctopusStep::Deploy, &space_id, DEPLOY_ROUTE, &body)?;
     }
-    if !octo_run(octo, &octopus_release_args(spec), api_key, "create-release") {
-        eprintln!(
-            "octopus_deploy: package {name} is already pushed; a rerun will fail on push (FailIfExists)"
-        );
-        return 1;
-    }
-    println!("octopus_deploy: pushed package {name}");
-    println!(
-        "octopus_deploy: created release {} {} on channel {}",
-        spec.project, spec.version, spec.channel
-    );
-    for env in spec.deploy_to {
-        println!(
-            "octopus_deploy: queued deploy of {} {} to {env}",
+    Ok(())
+}
+
+fn octopus_rerun_hint(step: OctopusStep, name: &str, spec: &OctopusDrop<'_>) -> Option<String> {
+    match step {
+        OctopusStep::Space => None,
+        OctopusStep::Push => Some(format!(
+            "octopus_deploy: could not push package {name} ({} {}); if this version already exists in Octopus, publish a new version or delete it in Octopus first (FailIfExists)",
             spec.project, spec.version
-        );
+        )),
+        OctopusStep::Release => Some(format!(
+            "octopus_deploy: package {name} is already pushed; a rerun will fail on push (FailIfExists)"
+        )),
+        OctopusStep::Deploy => Some(format!(
+            "octopus_deploy: release {} {} is already created; a rerun will fail on push (FailIfExists)",
+            spec.project, spec.version
+        )),
     }
-    0
 }
 
 fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
@@ -236,6 +487,54 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
             "octopus_deploy: live push needs an https server URL, got '{}'; refusing",
             server.escape_debug()
         )),
+    }
+}
+
+fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
+    if let Some(refusal) = octopus_live_refusal(spec.version, spec.server) {
+        eprintln!("{refusal}");
+        return 1;
+    }
+    let secrets = match OCTOPUS_GATE.authorize(env_or_empty) {
+        Ok(secrets) => secrets,
+        Err(error) => {
+            eprintln!("{error}");
+            return 1;
+        }
+    };
+    let client = match crate::http::client() {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("octopus_deploy: {error}");
+            return 1;
+        }
+    };
+    let name = package
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match octopus_live_publish(&client, package, spec, secrets.get("OCTOPUS_API_TOKEN")) {
+        Ok(()) => {
+            println!("octopus_deploy: pushed package {name}");
+            println!(
+                "octopus_deploy: created release {} {} on channel {}",
+                spec.project, spec.version, spec.channel
+            );
+            for env in spec.deploy_to {
+                println!(
+                    "octopus_deploy: queued deploy of {} {} to {env}",
+                    spec.project, spec.version
+                );
+            }
+            0
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            if let Some(hint) = octopus_rerun_hint(error.step(), &name, spec) {
+                eprintln!("{hint}");
+            }
+            1
+        }
     }
 }
 
@@ -284,27 +583,7 @@ pub fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
         server: &server,
     };
     if OwnerGate::requested(env_or_empty) {
-        if let Some(refusal) = octopus_live_refusal(&version, &server) {
-            eprintln!("{refusal}");
-            return 1;
-        }
-        let secrets = match OCTOPUS_GATE.authorize(env_or_empty) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                eprintln!("{error}");
-                return 1;
-            }
-        };
-        let Some(octo) = which_on_path("octo") else {
-            eprintln!("octopus_deploy: 'octo' CLI not found on PATH");
-            return 1;
-        };
-        return octopus_live_publish(
-            &octo,
-            &package,
-            &drop_spec,
-            secrets.get("OCTOPUS_API_TOKEN"),
-        );
+        return octopus_live_main(&package, &drop_spec);
     }
     match octopus_build_drop(&package, outdir, &drop_spec) {
         Ok(drop) => {
@@ -378,94 +657,6 @@ mod tests {
     }
 
     #[test]
-    fn octopus_drop_writes_manifest() {
-        let scratch = scratch_dir();
-        let package = scratch.path().join("release_demo.tar.gz");
-        std::fs::write(&package, b"package-bytes-v1").expect("write package");
-        let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
-        let drop = octopus_build_drop(
-            &package,
-            &outdir,
-            &OctopusDrop {
-                deploy_name: "octopus_demo",
-                project: "octopus_demo",
-                channel: "Default",
-                version: "0.0.0",
-                deploy_to: &["Production".to_owned()],
-                space: "",
-                server: "https://octopus.example.invalid",
-            },
-        )
-        .expect("drop");
-        assert!(drop.join("release_demo.tar.gz").is_file());
-        let manifest = std::fs::read_to_string(drop.join("would-run.txt")).expect("manifest");
-        let spec = OctopusDrop {
-            deploy_name: "octopus_demo",
-            project: "octopus_demo",
-            channel: "Default",
-            version: "0.0.0",
-            deploy_to: &["Production".to_owned()],
-            space: "",
-            server: "https://octopus.example.invalid",
-        };
-        let lines: Vec<&str> = manifest.lines().collect();
-        assert_eq!(
-            lines[1],
-            "octo push --package release_demo.tar.gz --server https://octopus.example.invalid"
-        );
-        assert_eq!(
-            lines[2],
-            "octo create-release --project octopus_demo --channel Default --version 0.0.0 --deployTo Production --server https://octopus.example.invalid"
-        );
-        assert_eq!(
-            lines[1],
-            octo_line(&octopus_push_args(Path::new("release_demo.tar.gz"), &spec))
-        );
-        assert_eq!(lines[2], octo_line(&octopus_release_args(&spec)));
-    }
-
-    #[test]
-    fn octopus_args_builders_cover_optional_segments() {
-        let envs = ["Production".to_owned(), "Staging".to_owned()];
-        let spec = |deploy_to: &'static [String], space: &'static str| OctopusDrop {
-            deploy_name: "demo",
-            project: "demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to,
-            space,
-            server: "https://octo.invalid",
-        };
-        let envs: &'static [String] = Box::leak(Box::new(envs));
-        let lines = |args: Vec<OsString>| octo_line(&args);
-        let pkg = Path::new("demo-1.0.0.tar.gz");
-        assert_eq!(
-            lines(octopus_push_args(pkg, &spec(&[], ""))),
-            "octo push --package demo-1.0.0.tar.gz --server https://octo.invalid"
-        );
-        assert_eq!(
-            lines(octopus_push_args(pkg, &spec(&[], "Spaces"))),
-            "octo push --package demo-1.0.0.tar.gz --server https://octo.invalid --space Spaces"
-        );
-        assert_eq!(
-            lines(octopus_release_args(&spec(&[], ""))),
-            "octo create-release --project demo --channel Default --version 1.0.0 --server https://octo.invalid"
-        );
-        let release = lines(octopus_release_args(&spec(envs, "Spaces")));
-        assert_eq!(
-            release,
-            "octo create-release --project demo --channel Default --version 1.0.0 --deployTo Production --deployTo Staging --server https://octo.invalid --space Spaces"
-        );
-        let push = lines(octopus_push_args(pkg, &spec(envs, "Spaces")));
-        for line in [&push, &release] {
-            assert!(!line.contains("--deploy-to") && !line.contains("--apiKey"));
-            assert!(!line.to_lowercase().contains("key"));
-        }
-        assert!(!release.contains("--package"));
-    }
-
-    #[test]
     fn octopus_drop_rejects_empty_spec_fields() {
         let scratch = scratch_dir();
         let outdir = scratch.path().join("out");
@@ -521,19 +712,134 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
-    fn fake_octo(dir: &Path, fail_on: &str) -> std::path::PathBuf {
-        let path = dir.join("octo");
-        let d = dir.display();
-        let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" '---' >> '{d}/args.txt'\nenv >> '{d}/env.txt'\nif [ \"$1\" = '{fail_on}' ]; then exit 1; fi\nexit 0\n"
+    #[test]
+    fn octopus_drop_writes_manifest() {
+        let scratch = scratch_dir();
+        let package = scratch.path().join("release_demo.tar.gz");
+        std::fs::write(&package, b"package-bytes-v1").expect("write package");
+        let outdir = scratch.path().join("out");
+        std::fs::create_dir_all(&outdir).expect("outdir");
+        let spec = OctopusDrop {
+            deploy_name: "octopus_demo",
+            project: "octopus_demo",
+            channel: "Default",
+            version: "0.0.0",
+            deploy_to: &["Production".to_owned()],
+            space: "",
+            server: "https://octopus.example.invalid",
+        };
+        let drop = octopus_build_drop(&package, &outdir, &spec).expect("drop");
+        assert!(drop.join("release_demo.tar.gz").is_file());
+        let manifest = std::fs::read_to_string(drop.join("would-run.txt")).expect("manifest");
+        let lines: Vec<&str> = manifest.lines().collect();
+        assert_eq!(
+            lines[1..5],
+            [
+                "space: (default space)",
+                "POST https://octopus.example.invalid/api/{spaceId}/packages/raw?overwriteMode=FailIfExists file=release_demo.tar.gz",
+                r#"POST https://octopus.example.invalid/api/{spaceId}/releases/create/v1 {"channelName":"Default","projectName":"octopus_demo","releaseVersion":"0.0.0","spaceId":"{spaceId}","spaceIdOrName":"{spaceId}"}"#,
+                r#"POST https://octopus.example.invalid/api/{spaceId}/deployments/create/untenanted/v1 {"environmentNames":["Production"],"projectName":"octopus_demo","releaseVersion":"0.0.0","spaceId":"{spaceId}","spaceIdOrName":"{spaceId}"}"#,
+            ]
         );
-        dx_testing::executable_script(&path, &script);
-        path
+        assert!(lines[5].starts_with("package-sha256: "), "{manifest}");
+        assert!(!manifest.to_lowercase().contains("key"), "{manifest}");
     }
 
-    #[cfg(unix)]
-    fn octo_spec<'a>(envs: &'a [String], space: &'a str) -> OctopusDrop<'a> {
+    #[test]
+    fn octopus_plan_skips_the_deploy_call_without_environments() {
+        let spec = OctopusDrop {
+            deploy_name: "demo",
+            project: "demo",
+            channel: "Beta",
+            version: "1.0.0",
+            deploy_to: &[],
+            space: "Team A",
+            server: "https://o.invalid/octopus/",
+        };
+        assert_eq!(
+            octopus_plan(&spec, "demo.1.0.0.tar.gz"),
+            [
+                "space: Team A",
+                "POST https://o.invalid/octopus/api/{spaceId}/packages/raw?overwriteMode=FailIfExists file=demo.1.0.0.tar.gz",
+                r#"POST https://o.invalid/octopus/api/{spaceId}/releases/create/v1 {"channelName":"Beta","projectName":"demo","releaseVersion":"1.0.0","spaceId":"{spaceId}","spaceIdOrName":"{spaceId}"}"#,
+            ]
+        );
+    }
+
+    const FAKE_KEY: &str = "API-FAKEOCTOPUSKEY";
+    const FAKE_SPACES: &str = r#"[{"Id":"Spaces-1","Name":"Default","IsDefault":true},{"Id":"Spaces-2","Name":"Team A","IsDefault":false}]"#;
+
+    struct SeenRequest {
+        line: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    }
+
+    impl SeenRequest {
+        fn header(&self, name: &str) -> Option<&str> {
+            self.headers
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        }
+    }
+
+    struct FakeOctopus {
+        origin: String,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<SeenRequest>>>,
+    }
+
+    impl FakeOctopus {
+        fn start(routes: &[(&str, u16, &str)]) -> Self {
+            use std::io::Write as _;
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let origin = format!("http://{}", listener.local_addr().expect("addr"));
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let routes: Vec<(String, u16, String)> = routes
+                .iter()
+                .map(|(route, status, body)| ((*route).to_owned(), *status, (*body).to_owned()))
+                .collect();
+            let record = seen.clone();
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(mut stream) = stream else { return };
+                    let Some((line, headers, body)) = fake_read_request(&mut stream) else {
+                        continue;
+                    };
+                    let route = line.rsplit_once(' ').map_or(line.as_str(), |(r, _)| r);
+                    let (status, reply) = routes
+                        .iter()
+                        .find(|(want, _, _)| want == route)
+                        .map_or((404, "{}".to_owned()), |(_, status, body)| {
+                            (*status, body.clone())
+                        });
+                    record.lock().expect("seen").push(SeenRequest {
+                        line,
+                        headers,
+                        body,
+                    });
+                    let head = format!(
+                        "HTTP/1.1 {status} Fake\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        reply.len()
+                    );
+                    drop(stream.write_all(head.as_bytes()));
+                    drop(stream.write_all(reply.as_bytes()));
+                }
+            });
+            Self { origin, seen }
+        }
+
+        fn lines(&self) -> Vec<String> {
+            self.seen
+                .lock()
+                .expect("seen")
+                .iter()
+                .map(|request| request.line.clone())
+                .collect()
+        }
+    }
+
+    fn fake_spec<'a>(server: &'a str, envs: &'a [String], space: &'a str) -> OctopusDrop<'a> {
         OctopusDrop {
             deploy_name: "p",
             project: "p",
@@ -541,103 +847,260 @@ mod tests {
             version: "1.0.0",
             deploy_to: envs,
             space,
-            server: "https://o.invalid",
+            server,
         }
     }
 
-    #[cfg(unix)]
-    fn octo_calls(dir: &Path) -> Vec<Vec<String>> {
-        let text = std::fs::read_to_string(dir.join("args.txt")).unwrap_or_default();
-        let mut calls = vec![];
-        let mut cur = vec![];
-        for line in text.lines() {
-            if line == "---" {
-                calls.push(std::mem::take(&mut cur));
-            } else {
-                cur.push(line.to_owned());
-            }
-        }
-        calls
+    fn fake_package(dir: &Path) -> PathBuf {
+        let package = dir.join("p.1.0.0.tar.gz");
+        std::fs::write(&package, b"octopus-package-bytes").expect("package");
+        package
     }
 
-    #[cfg(unix)]
-    fn strings(args: &[OsString]) -> Vec<String> {
-        args.iter()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect()
+    fn publish(
+        fake: &FakeOctopus,
+        package: &Path,
+        envs: &[String],
+        space: &str,
+    ) -> Result<(), OctopusError> {
+        octopus_live_publish(
+            &crate::http::test_client(),
+            package,
+            &fake_spec(&fake.origin, envs, space),
+            FAKE_KEY,
+        )
     }
 
-    #[cfg(unix)]
     #[test]
-    fn octopus_live_publish_runs_push_then_release() {
-        if env_test_in_child("octopus::tests::octopus_live_publish_runs_push_then_release") {
-            return;
-        }
+    fn live_publish_uploads_then_creates_and_deploys_the_release() {
+        let fake = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-2/packages/raw?overwriteMode=FailIfExists",
+                201,
+                "{}",
+            ),
+            (
+                "POST /api/Spaces-2/releases/create/v1",
+                200,
+                r#"{"ReleaseId":"Releases-1"}"#,
+            ),
+            (
+                "POST /api/Spaces-2/deployments/create/untenanted/v1",
+                200,
+                "{}",
+            ),
+        ]);
         let scratch = scratch_dir();
-        let octo = fake_octo(scratch.path(), "none");
-        let package = Path::new("/stage/p-1.0.0.tar.gz");
-        let envs = ["Production".to_owned()];
-        with_env(
-            &[
-                ("DX_LEAK_PROBE", Some("1")),
-                ("OCTOPUS_API_TOKEN", Some("leaky")),
-            ],
-            || {
-                assert_eq!(
-                    octopus_live_publish(&octo, package, &octo_spec(&envs, "S"), "sekret"),
-                    0
-                );
-            },
-        );
-        let calls = octo_calls(scratch.path());
-        let spec = octo_spec(&envs, "S");
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0], strings(&octopus_push_args(package, &spec)));
-        assert_eq!(calls[1], strings(&octopus_release_args(&spec)));
-        assert!(calls[0].contains(&"S".to_owned()));
-        let args = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        let env = std::fs::read_to_string(scratch.path().join("env.txt")).expect("env");
-        assert!(!args.contains("sekret") && !args.contains("--apiKey"));
-        assert!(env.contains("OCTOPUS_CLI_API_KEY=sekret"));
-        assert!(!env.contains("OCTOPUS_API_TOKEN") && !env.contains("DX_LEAK_PROBE"));
-        std::fs::remove_file(scratch.path().join("args.txt")).expect("rm");
+        let package = fake_package(scratch.path());
+        let envs = ["Production".to_owned(), "Staging".to_owned()];
+        publish(&fake, &package, &envs, "team a").expect("publish");
         assert_eq!(
-            octopus_live_publish(&octo, package, &octo_spec(&envs, ""), "sekret"),
-            0
+            fake.lines(),
+            [
+                "GET /api/spaces/all HTTP/1.1",
+                "POST /api/Spaces-2/packages/raw?overwriteMode=FailIfExists HTTP/1.1",
+                "POST /api/Spaces-2/releases/create/v1 HTTP/1.1",
+                "POST /api/Spaces-2/deployments/create/untenanted/v1 HTTP/1.1",
+            ]
         );
-        let args = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        assert!(!args.contains("--space"));
+        let seen = fake.seen.lock().expect("seen");
+        for request in seen.iter() {
+            assert_eq!(request.header("x-octopus-apikey"), Some(FAKE_KEY));
+            assert!(!request.line.contains(FAKE_KEY));
+        }
+        let upload = &seen[1];
+        assert!(
+            upload
+                .header("content-type")
+                .is_some_and(|value| value.starts_with("multipart/form-data; boundary="))
+        );
+        let upload_text = String::from_utf8_lossy(&upload.body);
+        assert!(upload_text.contains("name=\"file\"; filename=\"p.1.0.0.tar.gz\"\r\n"));
+        assert!(upload_text.contains("octopus-package-bytes"));
+        let spec = fake_spec(&fake.origin, &envs, "team a");
+        let json = |request: &SeenRequest| -> Value {
+            serde_json::from_slice(&request.body).expect("json body")
+        };
+        assert_eq!(seen[2].header("content-type"), Some("application/json"));
+        assert_eq!(json(&seen[2]), octopus_release_body(&spec, "Spaces-2"));
+        assert_eq!(Some(json(&seen[3])), octopus_deploy_body(&spec, "Spaces-2"));
+        assert_eq!(
+            json(&seen[3])["environmentNames"],
+            json!(["Production", "Staging"])
+        );
     }
 
-    #[cfg(unix)]
     #[test]
-    fn octopus_live_publish_stops_after_failed_push() {
+    fn live_publish_uses_the_default_space_and_skips_deploy_without_environments() {
+        let fake = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-1/packages/raw?overwriteMode=FailIfExists",
+                201,
+                "{}",
+            ),
+            ("POST /api/Spaces-1/releases/create/v1", 200, "{}"),
+        ]);
         let scratch = scratch_dir();
-        let octo = fake_octo(scratch.path(), "push");
+        publish(&fake, &fake_package(scratch.path()), &[], "").expect("publish");
+        assert_eq!(fake.lines().len(), 3);
+        let by_id = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-2/packages/raw?overwriteMode=FailIfExists",
+                201,
+                "{}",
+            ),
+            ("POST /api/Spaces-2/releases/create/v1", 200, "{}"),
+        ]);
+        publish(&by_id, &fake_package(scratch.path()), &[], "Spaces-2").expect("by id");
+        assert_eq!(by_id.lines().len(), 3);
+    }
+
+    #[test]
+    fn live_publish_stops_after_a_failed_push_and_names_fail_if_exists() {
+        let fake = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-1/packages/raw?overwriteMode=FailIfExists",
+                400,
+                r#"{"ErrorMessage":"Bad request","Errors":["A package with the same ID and version already exists API-FAKEOCTOPUSKEY"]}"#,
+            ),
+        ]);
+        let scratch = scratch_dir();
         let envs = ["Production".to_owned()];
-        let spec = octo_spec(&envs, "");
-        let code = octopus_live_publish(&octo, Path::new("p.tar.gz"), &spec, "sekret");
-        assert_eq!(code, 1);
-        assert_eq!(octo_calls(scratch.path()).len(), 1);
-        let hint = push_failed_hint("p.tar.gz", &spec);
-        assert!(hint.contains("p.tar.gz"), "{hint}");
-        assert!(hint.contains("p 1.0.0"), "{hint}");
+        let error = publish(&fake, &fake_package(scratch.path()), &envs, "").expect_err("push");
+        assert_eq!(fake.lines().len(), 2);
+        assert_eq!(error.step(), OctopusStep::Push);
+        let text = error.to_string();
+        assert!(
+            text.ends_with("failed with HTTP 400: Bad request: A package with the same ID and version already exists [redacted]"),
+            "{text}"
+        );
+        assert!(
+            text.starts_with("octopus_deploy: package upload at "),
+            "{text}"
+        );
+        let spec = fake_spec(&fake.origin, &envs, "");
+        let hint = octopus_rerun_hint(error.step(), "p.1.0.0.tar.gz", &spec).expect("hint");
+        assert!(hint.contains("p.1.0.0.tar.gz (p 1.0.0)"), "{hint}");
         assert!(hint.contains("publish a new version"), "{hint}");
         assert!(hint.contains("FailIfExists"), "{hint}");
     }
 
-    #[cfg(unix)]
     #[test]
-    fn octopus_live_publish_surfaces_release_failure() {
+    fn live_publish_surfaces_release_and_deploy_failures() {
         let scratch = scratch_dir();
-        let octo = fake_octo(scratch.path(), "create-release");
-        let code = octopus_live_publish(
-            &octo,
-            Path::new("p.tar.gz"),
-            &octo_spec(&["Production".to_owned()], ""),
-            "sekret",
+        let envs = ["Production".to_owned()];
+        let release = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-1/packages/raw?overwriteMode=FailIfExists",
+                201,
+                "{}",
+            ),
+            (
+                "POST /api/Spaces-1/releases/create/v1",
+                500,
+                "server exploded\n",
+            ),
+        ]);
+        let error =
+            publish(&release, &fake_package(scratch.path()), &envs, "").expect_err("release");
+        assert_eq!(release.lines().len(), 3);
+        assert_eq!(error.step(), OctopusStep::Release);
+        assert!(
+            error
+                .to_string()
+                .ends_with("failed with HTTP 500: server exploded"),
+            "{error}"
         );
-        assert_eq!(code, 1);
-        assert_eq!(octo_calls(scratch.path()).len(), 2);
+        let spec = fake_spec(&release.origin, &envs, "");
+        let hint = octopus_rerun_hint(OctopusStep::Release, "p.1.0.0.tar.gz", &spec).expect("hint");
+        assert!(hint.contains("already pushed"), "{hint}");
+        let deploy = FakeOctopus::start(&[
+            ("GET /api/spaces/all", 200, FAKE_SPACES),
+            (
+                "POST /api/Spaces-1/packages/raw?overwriteMode=FailIfExists",
+                201,
+                "{}",
+            ),
+            ("POST /api/Spaces-1/releases/create/v1", 200, "{}"),
+            (
+                "POST /api/Spaces-1/deployments/create/untenanted/v1",
+                400,
+                r#"{"ErrorMessage":"Environment not found"}"#,
+            ),
+        ]);
+        let error = publish(&deploy, &fake_package(scratch.path()), &envs, "").expect_err("deploy");
+        assert_eq!(deploy.lines().len(), 4);
+        assert_eq!(error.step(), OctopusStep::Deploy);
+        assert!(
+            error
+                .to_string()
+                .ends_with("HTTP 400: Environment not found"),
+            "{error}"
+        );
+        let hint = octopus_rerun_hint(OctopusStep::Deploy, "p.1.0.0.tar.gz", &spec).expect("hint");
+        assert!(
+            hint.contains("release p 1.0.0 is already created"),
+            "{hint}"
+        );
+    }
+
+    #[test]
+    fn live_publish_reports_space_lookup_failures() {
+        let scratch = scratch_dir();
+        let package = fake_package(scratch.path());
+        let rejected = FakeOctopus::start(&[("GET /api/spaces/all", 401, "{}")]);
+        let error = publish(&rejected, &package, &[], "").expect_err("401");
+        assert_eq!(
+            error.to_string(),
+            "octopus_deploy: space lookup: Octopus rejected OCTOPUS_API_TOKEN (HTTP 401)"
+        );
+        assert_eq!(
+            octopus_rerun_hint(error.step(), "p", &fake_spec("", &[], "")),
+            None
+        );
+        let missing = FakeOctopus::start(&[("GET /api/spaces/all", 200, FAKE_SPACES)]);
+        let error = publish(&missing, &package, &[], "Nope").expect_err("missing");
+        assert_eq!(
+            error.to_string(),
+            "octopus_deploy: no Octopus space has the name or id 'Nope'"
+        );
+        assert_eq!(missing.lines().len(), 1);
+        let no_default = FakeOctopus::start(&[(
+            "GET /api/spaces/all",
+            200,
+            r#"[{"Id":"Spaces-2","Name":"Team A","IsDefault":false}]"#,
+        )]);
+        let error = publish(&no_default, &package, &[], "").expect_err("no default");
+        assert!(matches!(error, OctopusError::NoDefaultSpace), "{error}");
+        let garbled = FakeOctopus::start(&[("GET /api/spaces/all", 200, "<html>")]);
+        let error = publish(&garbled, &package, &[], "").expect_err("garbled");
+        assert!(matches!(error, OctopusError::BadSpaces { .. }), "{error}");
+        let redirect = FakeOctopus::start(&[("GET /api/spaces/all", 302, "")]);
+        let error = publish(&redirect, &package, &[], "").expect_err("redirect");
+        assert!(
+            matches!(error, OctopusError::Status { status: 302, .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn api_urls_join_the_server_and_escape_the_space_id() {
+        assert_eq!(
+            octopus_api_url("https://o.example/octopus/", "spaces/all"),
+            "https://o.example/octopus/api/spaces/all"
+        );
+        assert_eq!(
+            octopus_space_url(
+                "https://o.example",
+                &query_escape("Spaces 1/x"),
+                RELEASE_ROUTE
+            ),
+            "https://o.example/api/Spaces%201%2Fx/releases/create/v1"
+        );
     }
 }

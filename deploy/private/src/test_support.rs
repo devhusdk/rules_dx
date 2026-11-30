@@ -275,9 +275,9 @@ impl FakeRegistry {
     }
 }
 
-type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
+pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
 
-fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawRequest> {
+pub(crate) fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawRequest> {
     use std::io::Read as _;
     let mut seen = Vec::new();
     let mut buf = [0u8; 8192];

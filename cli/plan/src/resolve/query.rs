@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::graph_cache::GraphCache;
 use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
 
 #[must_use]
@@ -45,7 +46,7 @@ pub fn run_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    run_query_file(expression, label, workspace, runner, |file| {
+    run_query_file(expression, label, workspace, runner, None, |file| {
         let mut argv = dx_process::startup_argv(startup_options);
         argv.push("query".to_owned());
         argv.push(format!("--query_file={}", file.display()));
@@ -58,8 +59,12 @@ pub(crate) fn run_query_file(
     label: &str,
     workspace: &Path,
     runner: &dyn QueryRunner,
+    cache: Option<&GraphCache>,
     argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
 ) -> Result<Vec<String>, ResolveError> {
+    if let Some(stdout) = cache.and_then(GraphCache::read) {
+        return parse_owners(&stdout, label);
+    }
     let prepare = |detail: String| ResolveError::query(label, QueryFailure::Prepare { detail });
     let mut file = tempfile::NamedTempFile::new()
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
@@ -67,7 +72,11 @@ pub(crate) fn run_query_file(
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     let argv = argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
-    parse_owners(&result.stdout, label)
+    let owners = parse_owners(&result.stdout, label)?;
+    if let Some(cache) = cache {
+        cache.write(&result.stdout);
+    }
+    Ok(owners)
 }
 
 #[cfg(test)]

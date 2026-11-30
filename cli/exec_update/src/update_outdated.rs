@@ -1195,10 +1195,10 @@ fn http_error(error: dx_http::Error) -> DxError {
 
 impl HttpFetch {
     fn new() -> HttpFetch {
-        let token = ["GH_TOKEN", "GITHUB_TOKEN"]
-            .iter()
-            .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
-        HttpFetch(dx_http::Client::new(http_settings(true)), token)
+        HttpFetch(
+            dx_http::Client::new(http_settings(true)),
+            dx_process::github_token(),
+        )
     }
 
     fn client(&self) -> Result<&dx_http::Client, DxError> {

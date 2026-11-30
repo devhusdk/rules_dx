@@ -1,0 +1,7 @@
+[package]
+name = "excluded_src"
+version = "0.0.0"
+
+[lib]
+name = "excluded_src"
+path = "src/lib.rs"

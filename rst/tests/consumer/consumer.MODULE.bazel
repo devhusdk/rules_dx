@@ -2,3 +2,4 @@
 module(name = "my_project")
 
 bazel_dep(name = "rules_dx", version = "0.0.1")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")

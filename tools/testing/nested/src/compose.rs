@@ -528,7 +528,10 @@ const LICENSE_EXTENSION: &str =
 
 const LICENSE_ACCEPT: &str = "dx_licenses.accept(";
 
-/// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested consumer writes.
+const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
+
+/// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested
+/// consumer writes, and the rules_dx patches include, whose overrides it writes from the root.
 #[must_use]
 pub fn module_body(module: &str) -> String {
     module
@@ -538,6 +541,7 @@ pub fn module_body(module: &str) -> String {
             !line.starts_with('#')
                 && !line.starts_with("module(")
                 && !line.starts_with("bazel_dep(")
+                && line.trim_end() != RULES_DX_PATCHES_INCLUDE
         })
         .map(|line| format!("{line}\n"))
         .collect()
@@ -927,7 +931,7 @@ mod tests {
 
     #[test]
     fn module_body_drops_the_lines_the_consumer_writes() {
-        let module = "# yours\nmodule(name = \"m\")\nbazel_dep(name = \"rules_dx\", version = \"0\")\ngo = use_extension(\"x\", \"go\")\n";
+        let module = "# yours\nmodule(name = \"m\")\nbazel_dep(name = \"rules_dx\", version = \"0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\ngo = use_extension(\"x\", \"go\")\n";
         assert_eq!(module_body(module), "go = use_extension(\"x\", \"go\")\n");
     }
 }

@@ -24,6 +24,7 @@ For a JavaScript project, `MODULE.bazel` then looks like this:
 module(name = "my_project")
 
 bazel_dep(name = "rules_dx", version = "<release>")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
 ```
 
 A `BUILD.bazel` file declares targets: the libraries, binaries and tests that Bazel builds. This one is a small JavaScript package from [`javascript/tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/javascript/tests/consumer/BUILD.bazel):

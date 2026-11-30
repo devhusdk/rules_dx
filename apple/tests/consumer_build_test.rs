@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use dx_nested::compose::{
-    built_tool_assets, rules_flutter_override, rules_py_override, write_root_patch_override,
-    write_root_patch_overrides, write_rules_py_patches,
+    built_tool_assets, module_body, rules_flutter_override, rules_py_override,
+    write_root_patch_override, write_root_patch_overrides, write_rules_py_patches,
 };
 
 const PREFIX: &str = "apple/tests/consumer/";
@@ -22,19 +22,6 @@ fn fixture() -> BTreeMap<String, String> {
     files
         .into_iter()
         .filter_map(|(path, text)| Some((path.strip_prefix(PREFIX)?.to_owned(), text)))
-        .collect()
-}
-
-fn module_body(module: &str) -> String {
-    module
-        .lines()
-        .filter(|line| {
-            let line = line.trim_start();
-            !line.starts_with('#')
-                && !line.starts_with("module(")
-                && !line.starts_with("bazel_dep(")
-        })
-        .map(|line| format!("{line}\n"))
         .collect()
 }
 

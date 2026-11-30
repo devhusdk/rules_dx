@@ -24,6 +24,7 @@ For a OpenAPI and AsyncAPI project, `MODULE.bazel` then looks like this:
 module(name = "my_project")
 
 bazel_dep(name = "rules_dx", version = "<release>")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
 ```
 
 A `BUILD.bazel` file declares targets: the libraries, binaries and tests that Bazel builds. This one is a small OpenAPI and AsyncAPI package from [`api_spec/tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/api_spec/tests/consumer/BUILD.bazel):

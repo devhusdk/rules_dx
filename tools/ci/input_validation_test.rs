@@ -22,11 +22,7 @@ const INPUTS: [&str; 4] = [
     "DX_FUZZ_TIME",
     "DX_BENCH_MAX_REGRESSION",
 ];
-const PLAIN_OUTPUTS: [&str; 3] = [
-    "artifact_suffix",
-    "check_lines",
-    "checks_timeout",
-];
+const PLAIN_OUTPUTS: [&str; 3] = ["artifact_suffix", "check_lines", "checks_timeout"];
 
 struct Expect {
     inputs: Vec<(String, String)>,

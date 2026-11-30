@@ -2,6 +2,7 @@
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core:repo.bzl", "fetch_pinned")
 
 _REPOSITORY_PREFIX = "dx_firefox_"
 
@@ -40,8 +41,9 @@ def hub_build(pins):
     return "\n".join(lines) + "\n"
 
 def _firefox_repo_impl(ctx):
-    ctx.download_and_extract(
-        url = ctx.attr.urls,
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.urls,
         output = "extracted",
         sha256 = ctx.attr.sha256,
         type = ctx.attr.archive_format,

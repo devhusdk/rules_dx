@@ -1,6 +1,7 @@
 """Repository rules for the Swift Linux toolchain and the stub of the Windows one."""
 
 load("//core:host.bzl", "host_cell")
+load("//core:repo.bzl", "fetch_pinned")
 
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 
@@ -156,7 +157,7 @@ _PATCHELF = "_patchelf"
 def _fetch_pinned_tool(repository_ctx, cells, cell, output):
     """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
     pin = json.decode(cells)[cell]
-    repository_ctx.download_and_extract(url = pin["urls"], sha256 = pin["sha256"], output = output, stripPrefix = pin.get("strip_prefix", ""))
+    fetch_pinned(repository_ctx, urls = pin["urls"], sha256 = pin["sha256"], canonical_id = " ".join(pin["urls"]), output = output, strip_prefix = pin.get("strip_prefix", ""))
     return repository_ctx.path(output + "/" + pin["binary"])
 
 def _linux_host(repository_ctx):
@@ -241,10 +242,11 @@ def _swift_linux_impl(repository_ctx):
         repository_ctx.file("BUILD.bazel", swift_linux_stub_build("aarch64" if repository_ctx.attr.cell == "linux_arm64" else "x86_64"))
         return repository_ctx.repo_metadata(reproducible = True)
     prefix = "swift-{}-RELEASE-ubuntu22.04{}".format(version, "-aarch64" if repository_ctx.attr.cell == "linux_arm64" else "")
-    repository_ctx.download_and_extract(
-        url = repository_ctx.attr.urls,
+    fetch_pinned(
+        repository_ctx,
+        urls = repository_ctx.attr.urls,
         sha256 = repository_ctx.attr.sha256,
-        stripPrefix = prefix,
+        strip_prefix = prefix,
         canonical_id = "swift-linux-" + version + "-" + repository_ctx.attr.cell,
     )
     if not repository_ctx.path("usr/bin/llvm-strip").exists:

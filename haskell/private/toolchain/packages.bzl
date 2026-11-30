@@ -1,7 +1,7 @@
 """Hackage packages from a cabal lock file: one repository each and a hub of aliases."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core:repo.bzl", "hub_repo")
+load("//core:repo.bzl", "fetch_pinned", "hub_repo")
 load(":pins.bzl", "CELLS", "qualified_cells")
 
 _DEFS = str(Label("//haskell/private:defs.bzl"))
@@ -223,16 +223,20 @@ def _hackage_package_impl(rctx):
     for field, value in pins.items():
         if not is_sha256(value):
             fail("package {} has {} {}, expected 64 lowercase hex characters".format(rctx.attr.package, field, repr(value)))
-    rctx.download_and_extract(
-        url = rctx.attr.urls,
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
         sha256 = rctx.attr.sha256,
-        stripPrefix = rctx.attr.strip_prefix,
+        canonical_id = " ".join(rctx.attr.urls),
+        strip_prefix = rctx.attr.strip_prefix,
     )
     if rctx.attr.cabal_url:
-        rctx.download(
-            url = [rctx.attr.cabal_url],
-            output = "{}.cabal".format(rctx.attr.package),
+        fetch_pinned(
+            rctx,
+            urls = [rctx.attr.cabal_url],
+            download_as = "{}.cabal".format(rctx.attr.package),
             sha256 = rctx.attr.cabal_sha256,
+            canonical_id = rctx.attr.cabal_url,
         )
     rctx.file("REPO.bazel", "")
     libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))

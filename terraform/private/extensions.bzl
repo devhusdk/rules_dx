@@ -2,7 +2,7 @@
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
-load("//core:repo.bzl", "hub_repo")
+load("//core:repo.bzl", "fetch_pinned", "hub_repo")
 
 TARGETS = {
     "darwin_amd64": ("@platforms//os:macos", "@platforms//cpu:x86_64"),
@@ -35,9 +35,11 @@ terraform_provider(
 """
 
 def _repo_impl(ctx):
-    ctx.download_and_extract(
-        url = ctx.attr.urls,
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.urls,
         sha256 = ctx.attr.sha256,
+        canonical_id = " ".join(ctx.attr.urls),
         output = "%s/%s/%s" % (ctx.attr.source, ctx.attr.version, ctx.attr.target),
     )
     ctx.file("BUILD.bazel", _PROVIDER_BUILD.format(source = repr(ctx.attr.source), target = repr(ctx.attr.target), version = repr(ctx.attr.version)))

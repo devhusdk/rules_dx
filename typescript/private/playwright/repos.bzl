@@ -4,6 +4,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core:repo.bzl", "fetch_pinned")
 load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
 
 visibility(["//..."])
@@ -26,10 +27,12 @@ def hub_build(platforms):
 
 def _chromium_impl(rctx):
     browser = "browsers/chromium_headless_shell-" + rctx.attr.revision
-    rctx.download_and_extract(
-        url = rctx.attr.urls,
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
         output = browser,
         sha256 = rctx.attr.sha256,
+        canonical_id = " ".join(rctx.attr.urls),
         type = "zip",
     )
     rctx.file(browser + "/INSTALLATION_COMPLETE", "")

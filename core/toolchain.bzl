@@ -4,7 +4,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":ghcr.bzl", "ghcr_headers")
 load(":pins.bzl", "is_sha256")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
-load(":repo.bzl", "gem_extract")
+load(":repo.bzl", "fetch_pinned", "gem_extract")
 
 visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
@@ -35,9 +35,10 @@ def _fetch(rctx, tool, pin, build):
     else:
         archive_type = pin.get("type", "")
         strip_prefix = pin.get("strip_prefix", "")
-        if not pin.get("ghcr_scope") or not rctx.download_and_extract(url = pin["urls"], sha256 = pin["sha256"], type = archive_type, stripPrefix = strip_prefix, allow_fail = True).success:
+        canonical_id = " ".join(pin["urls"])
+        if not pin.get("ghcr_scope") or not fetch_pinned(rctx, urls = pin["urls"], sha256 = pin["sha256"], canonical_id = canonical_id, type = archive_type, strip_prefix = strip_prefix, allow_fail = True).success:
             headers = ghcr_headers(rctx, pin["ghcr_scope"]) if pin.get("ghcr_scope") else {}
-            rctx.download_and_extract(url = pin["urls"], sha256 = pin["sha256"], type = archive_type, stripPrefix = strip_prefix, headers = headers)
+            fetch_pinned(rctx, urls = pin["urls"], sha256 = pin["sha256"], canonical_id = canonical_id, type = archive_type, strip_prefix = strip_prefix, headers = headers)
         if not rctx.path(binary).exists:
             fail("{} archive {} has no {}".format(tool, pin["urls"][0], binary))
         if pin.get("executable"):

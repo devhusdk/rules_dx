@@ -1,6 +1,7 @@
 """Repository cache sets for nested Bazel tests."""
 
 load("//core:ghcr.bzl", "ghcr_headers", "ghcr_pull_scope")
+load("//core:repo.bzl", "fetch_pinned")
 load("//core:rlocation.bzl", "rlocation_path")
 
 def _nested_repository_cache_impl(ctx):
@@ -60,9 +61,10 @@ def _nested_cache_file_impl(rctx):
     urls = rctx.attr.urls
     ghcr = [url for url in urls if url.startswith("https://ghcr.io/")]
     output = "file/blob"
-    if not ghcr or not rctx.download(url = urls, output = output, integrity = rctx.attr.integrity, allow_fail = True).success:
+    canonical_id = " ".join(urls)
+    if not ghcr or not fetch_pinned(rctx, urls = urls, download_as = output, integrity = rctx.attr.integrity, canonical_id = canonical_id, allow_fail = True).success:
         headers = ghcr_headers(rctx, ghcr_pull_scope(ghcr[0])) if ghcr else {}
-        rctx.download(url = ghcr or urls, output = output, integrity = rctx.attr.integrity, headers = headers)
+        fetch_pinned(rctx, urls = ghcr or urls, download_as = output, integrity = rctx.attr.integrity, canonical_id = canonical_id, headers = headers)
     rctx.file("REPO.bazel", "")
     rctx.file("file/BUILD.bazel", 'filegroup(name = "file", srcs = ["blob"], visibility = ["//visibility:public"])\n')
     return rctx.repo_metadata(reproducible = True)

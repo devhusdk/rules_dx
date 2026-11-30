@@ -1,6 +1,7 @@
 """The hex hub: one repository whose packages are the locked Hex releases."""
 
 load("//core:pins.bzl", "lock_problems", "lock_tag")
+load("//core:repo.bzl", "fetch_pinned")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
 _DEFS = {
@@ -32,9 +33,11 @@ def _hex_repo_impl(rctx):
         name = package["name"]
         scratch = "_hex_" + name
         for archive in package["archives"]:
-            rctx.download_and_extract(
-                url = archive["urls"],
+            fetch_pinned(
+                rctx,
+                urls = archive["urls"],
                 sha256 = archive["sha256"],
+                canonical_id = " ".join(archive["urls"]),
                 output = scratch,
                 type = "tar",
             )

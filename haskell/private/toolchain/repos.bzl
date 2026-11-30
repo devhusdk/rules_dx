@@ -2,6 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:host.bzl", "host_cell_of")
+load("//core:repo.bzl", "fetch_pinned")
 load("//core:toolchain.bzl", "cell_repo", "pins_hub", "toolchain_target")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
@@ -479,9 +480,11 @@ def host_cxx_library_dirs(conf, closure):
 def _apk_closure(rctx, cell):
     for package in cell.apks:
         scratch = "_apks/" + package.package
-        rctx.download_and_extract(
-            url = package.url,
+        fetch_pinned(
+            rctx,
+            urls = package.url,
             sha256 = package.sha256,
+            canonical_id = package.url,
             output = scratch,
             type = "tar.gz",
         )
@@ -505,10 +508,12 @@ def _musl_config(rctx, cell_name):
     return config
 
 def _cross_libdir(rctx, target):
-    rctx.download_and_extract(
-        url = target.ghc.urls,
+    fetch_pinned(
+        rctx,
+        urls = target.ghc.urls,
         sha256 = target.ghc.sha256,
-        stripPrefix = target.ghc.strip_prefix,
+        canonical_id = " ".join(target.ghc.urls),
+        strip_prefix = target.ghc.strip_prefix,
         output = TARGET_DIR,
     )
     dropped, taken = cross_libdir_moves(
@@ -538,14 +543,18 @@ def _ghc_repo_impl(rctx):
         rctx.file("REPO.bazel", "")
         rctx.file("BUILD.bazel", _UNAVAILABLE_BUILD)
         return rctx.repo_metadata(reproducible = True)
-    rctx.download_and_extract(
-        url = host.ghc.urls,
+    fetch_pinned(
+        rctx,
+        urls = host.ghc.urls,
         sha256 = host.ghc.sha256,
-        stripPrefix = host.ghc.strip_prefix,
+        canonical_id = " ".join(host.ghc.urls),
+        strip_prefix = host.ghc.strip_prefix,
     )
-    rctx.download_and_extract(
-        url = host.cabal.urls,
+    fetch_pinned(
+        rctx,
+        urls = host.cabal.urls,
         sha256 = host.cabal.sha256,
+        canonical_id = " ".join(host.cabal.urls),
         output = "cabal",
     )
     for path in GHC_DROPPED_PATHS:

@@ -2,6 +2,7 @@
 
 load("@dx_pins_data//:pins.bzl", "DATA")
 load("//core:pins.bzl", "lock_problems")
+load("//core:repo.bzl", "fetch_pinned")
 load("//core/modules:langs.bzl", "LANGS")
 
 _BUNDLER = DATA["dx_ruby"]["archives"]["bundler"]
@@ -63,13 +64,13 @@ def _ruby_gems_impl(rctx):
             fail("gem %s needs exactly one archive in the lock" % package["name"])
         archive = package["archives"][0]
         full_name = "%s-%s" % (package["name"], package["version"])
-        rctx.download(url = archive["urls"], sha256 = archive["sha256"], output = "%s/%s.gem" % (_CACHE, full_name))
+        fetch_pinned(rctx, urls = archive["urls"], sha256 = archive["sha256"], canonical_id = " ".join(archive["urls"]), download_as = "%s/%s.gem" % (_CACHE, full_name))
         executables += [executable for executable in _executables(rctx, full_name) if executable not in executables]
         gems.append(":" + full_name)
         fragments.append("rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, "%s/%s.gem" % (_CACHE, full_name)))
     rctx.delete("_unpacked")
     bundler = "bundler-" + _BUNDLER["version"]
-    rctx.download(url = _BUNDLER["urls"], sha256 = _BUNDLER["sha256"], output = "%s/%s.gem" % (_CACHE, bundler))
+    fetch_pinned(rctx, urls = _BUNDLER["urls"], sha256 = _BUNDLER["sha256"], canonical_id = " ".join(_BUNDLER["urls"]), download_as = "%s/%s.gem" % (_CACHE, bundler))
     gems.append(":" + bundler)
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, "%s/%s.gem" % (_CACHE, bundler)))
     rctx.file(_GEMFILE, _gemfile(packages))

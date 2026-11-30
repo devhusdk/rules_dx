@@ -1,5 +1,7 @@
 """The source repository dune builds OCaml tools from."""
 
+load("//core:repo.bzl", "fetch_pinned")
+
 _PRUNED = ["test", "tests", "doc", "docs", "bench", "example", "examples", "review_tests"]
 
 _BUILD = """package(default_visibility = ["//visibility:public"])
@@ -27,9 +29,11 @@ def patch_package(name):
 def _duniverse_impl(rctx):
     packages = json.decode(rctx.attr.packages)
     for package in packages:
-        rctx.download_and_extract(
-            url = package["url"],
+        fetch_pinned(
+            rctx,
+            urls = package["url"],
             sha256 = package["sha256"],
+            canonical_id = package["url"],
             output = "_unpack/" + package["dir"],
         )
         children = rctx.path("_unpack/" + package["dir"]).readdir()

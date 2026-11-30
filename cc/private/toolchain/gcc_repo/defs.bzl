@@ -22,6 +22,7 @@
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
+load("//core:repo.bzl", "fetch_pinned")
 
 _AUTO_BINARY_PREFIX = "auto"
 
@@ -59,9 +60,11 @@ def _gcc_toolchain_impl(rctx):
     versions = json.decode(rctx.attr.gcc_versions)
     url = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["url"]
     sha256 = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["sha256"]
-    rctx.download_and_extract(
-        url = url,
+    fetch_pinned(
+        rctx,
+        urls = url,
         sha256 = sha256,
+        canonical_id = url,
         auth = use_netrc(read_user_netrc(rctx), [url], {}),
     )
     _sysroot_relative_linker_scripts(rctx)

@@ -1,5 +1,6 @@
 """Vendors the crates of a pinned Rust-backed sdist into an offline cargo source."""
 
+load("//core:repo.bzl", "fetch_pinned")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
 _CARGO_LOCK = LOCK_REGISTRY["cargo"]["lock"]
@@ -113,14 +114,17 @@ def _repo_impl(rctx):
     sdist = parse_uv_lock_sdist(rctx.read(rctx.attr.lock), rctx.attr.package)
     if sdist == None:
         fail("%s has no sdist in %s." % (rctx.attr.package, rctx.attr.lock))
-    rctx.download_and_extract(url = sdist["url"], sha256 = sdist["sha256"], output = "sdist", strip_prefix = _stem(sdist["url"]))
+    fetch_pinned(rctx, urls = sdist["url"], sha256 = sdist["sha256"], canonical_id = sdist["url"], output = "sdist", strip_prefix = _stem(sdist["url"]))
     crates = parse_cargo_lock(rctx.read("sdist/" + rctx.attr.cargo_lock_path))
     if type(crates) == "string":
         fail(crates)
     for name, version, checksum in crates:
-        rctx.download_and_extract(
-            url = "https://static.crates.io/crates/%s/%s-%s.crate" % (name, name, version),
+        url = "https://static.crates.io/crates/%s/%s-%s.crate" % (name, name, version)
+        fetch_pinned(
+            rctx,
+            urls = url,
             sha256 = checksum,
+            canonical_id = url,
             output = "vendor",
             type = "tar.gz",
         )

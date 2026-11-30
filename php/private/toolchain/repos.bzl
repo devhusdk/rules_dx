@@ -1,5 +1,6 @@
 """Hermetic PHP, Composer and PHPUnit acquisition and toolchain registration."""
 
+load("//core:repo.bzl", "fetch_pinned")
 load(":cells.bzl", "PHP_CELLS")
 
 HUB_NAME = "dx_php_toolchains"
@@ -73,17 +74,15 @@ def phar_build(file):
     return 'package(default_visibility = ["//visibility:public"])\n\nexports_files([{}])\n'.format(repr(file))
 
 def _archive_impl(rctx):
-    if not rctx.attr.sha256:
-        fail(rctx.name + ": set sha256; an archive without a digest is not pinned")
-    if rctx.attr.download_as:
-        rctx.download(url = rctx.attr.urls, output = rctx.attr.download_as, sha256 = rctx.attr.sha256)
-    else:
-        rctx.download_and_extract(
-            url = rctx.attr.urls,
-            sha256 = rctx.attr.sha256,
-            stripPrefix = rctx.attr.strip_prefix,
-            type = rctx.attr.type,
-        )
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
+        sha256 = rctx.attr.sha256,
+        canonical_id = " ".join(rctx.attr.urls),
+        download_as = rctx.attr.download_as,
+        strip_prefix = rctx.attr.strip_prefix,
+        type = rctx.attr.type,
+    )
     for inner in rctx.attr.inner:
         rctx.extract(inner)
         rctx.delete(inner)

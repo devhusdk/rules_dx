@@ -3,6 +3,7 @@
 load("@dx_pins_data//:pins.bzl", "DATA")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:host.bzl", "host_cell")
+load("//core:repo.bzl", "fetch_pinned")
 
 ANDROID_NDK_REVISION = "27.0.12077973"
 
@@ -839,8 +840,9 @@ def _acquire(ctx, errors, build):
         fail(ctx.attr.license_error)
     if len(errors) > 0:
         fail("android: " + "; ".join(errors))
-    ctx.download_and_extract(
-        url = ctx.attr.url,
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.url,
         sha256 = ctx.attr.sha256,
         canonical_id = ctx.attr.canonical_id,
         output = "extracted",
@@ -950,8 +952,9 @@ def _android_app_sdk_repo_impl(ctx):
     if ctx.attr.license_error != "":
         fail(ctx.attr.license_error)
     for dest, fields in dirs.items():
-        ctx.download_and_extract(
-            url = fields[0],
+        fetch_pinned(
+            ctx,
+            urls = fields[0],
             sha256 = fields[1],
             canonical_id = fields[2],
             output = dest,

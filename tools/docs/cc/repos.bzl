@@ -2,7 +2,7 @@
 
 load("//core:toolchain.bzl", "exec_alias_hub")
 
-UNSUPPORTED_REASON = "Doxygen publishes no official Linux arm64 or Windows arm64 build, so C, C++ and CUDA API docs are not generated on those hosts"
+UNSUPPORTED_REASON = "Doxygen publishes no official build for this host"
 
 UNSUPPORTED_MARKER = "doxygen_unsupported.txt"
 

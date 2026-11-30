@@ -270,15 +270,7 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
                     .and_then(|by_tool| by_tool.get(tool))
             });
             if let Some(declared) = declared {
-                let notes: Vec<String> = facts
-                    .platforms
-                    .iter()
-                    .filter_map(|p| declared.get(&p.id).map(|reason| (p, reason)))
-                    .map(|(p, reason)| format!("`{}`: {reason}", p.id))
-                    .collect();
-                if !notes.is_empty() {
-                    write!(cell, " (not on {})", notes.join("; ")).unwrap_or_default();
-                }
+                cell.push_str(&not_on(facts, declared));
             }
             cell
         })
@@ -295,11 +287,24 @@ pub fn shows_quality(row: &Row) -> bool {
     }
 }
 
-fn doc_cell(row: &Row) -> String {
+fn not_on(facts: &Facts, declared: &BTreeMap<String, String>) -> String {
+    let notes: Vec<String> = facts
+        .platforms
+        .iter()
+        .filter_map(|p| declared.get(&p.id).map(|reason| format!("`{}`: {reason}", p.id)))
+        .collect();
+    if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" (not on {})", notes.join("; "))
+    }
+}
+
+fn doc_cell(facts: &Facts, row: &Row) -> String {
     match row.doc.as_deref() {
         None => "n/a".to_owned(),
         Some("") => "no".to_owned(),
-        Some(tool) => format!("`{tool}`"),
+        Some(tool) => format!("`{tool}`{}", not_on(facts, &row.doc_not_applicable)),
     }
 }
 
@@ -333,7 +338,7 @@ fn quality_table(facts: &Facts) -> String {
                 quality_cell(facts, row, "lint"),
                 quality_cell(facts, row, "format"),
                 quality_cell(facts, row, "typecheck"),
-                doc_cell(row),
+                doc_cell(facts, row),
                 dead_code_cell(row),
             ]
         })
@@ -473,7 +478,7 @@ mod tests {
       },
       "rows": [
         {"name": "go", "title": "Go", "section": "languages", "families": ["go"],
-         "dead_code": [],
+         "dead_code": [], "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
          "workflows": []},
         {"name": "cc_llvm", "title": "LLVM", "section": "compilers", "families": [],
          "identity": {"driver": "gnu", "coverage": ""},
@@ -523,7 +528,7 @@ mod tests {
             "{page}"
         );
         assert!(
-            page.contains("| Go | `govet` | `gofumpt` | no | n/a | no |\n"),
+            page.contains("| Go | `govet` | `gofumpt` | no | `godoc` (not on `macos_arm64`: no godoc build) | no |\n"),
             "{page}"
         );
         assert!(

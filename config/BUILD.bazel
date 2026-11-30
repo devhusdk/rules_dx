@@ -46,6 +46,11 @@ bool_flag(
     build_setting_default = False,
 )
 
+alias(
+    name = "python_version",
+    actual = "@rules_py//py/private/interpreter:python_version",
+)
+
 config_setting(
     name = "toolchains_on",
     flag_values = {":toolchains": "true"},

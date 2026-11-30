@@ -40,6 +40,19 @@ const TOOLCHAIN_FLAGS: [Flag; 2] = [
     ),
 ];
 
+// The version must equal `default_version` in python/pins.json, the interpreter rules_dx registers.
+// Exec propagation matches the flag's own label, not the `//config:python_version` alias.
+const PYTHON_FLAGS: [Flag; 2] = [
+    (
+        "common --@rules_dx//config:python_version=3.12",
+        "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
+    ),
+    (
+        "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
+        "Pick the same wheels for Python tools built in the exec configuration.",
+    ),
+];
+
 const COVERAGE_FLAGS: [Flag; 7] = [
     (
         "common --enable_platform_specific_config",
@@ -347,6 +360,7 @@ impl Layer {
             Layer::Correctness => &[
                 &UPSTREAM_FLAGS,
                 &TOOLCHAIN_FLAGS,
+                &PYTHON_FLAGS,
                 &COVERAGE_FLAGS,
                 &RUNFILES_FLAGS,
                 &WINDOWS_FLAGS,
@@ -808,6 +822,17 @@ mod tests {
     }
 
     #[test]
+    fn python_version_is_the_pinned_interpreter() {
+        let pins = include_str!("../../../python/pins.json");
+        let [(line, _), _] = PYTHON_FLAGS;
+        let version = line.rsplit('=').next().unwrap_or_default();
+        assert!(
+            pins.contains(&format!("\"default_version\": \"{version}\"")),
+            "{line} does not match python/pins.json"
+        );
+    }
+
+    #[test]
     fn pins_track_canonical_versions() {
         assert_eq!(PRESET_DX_VERSION, "0.0.0");
     }
@@ -822,6 +847,8 @@ mod tests {
                 "test --test_verbose_timeout_warnings",
                 "common --@rules_dx//config:toolchains=true",
                 "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
+                "common --@rules_dx//config:python_version=3.12",
+                "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
                 "common --enable_platform_specific_config",
                 "coverage --test_env=GENERATE_LLVM_LCOV=1",
                 "coverage --combined_report=lcov",
@@ -955,8 +982,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 64);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 64);
+        assert_eq!(total, 66);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 66);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1066,7 +1093,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 64);
+        assert_eq!(flags.len(), 66);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

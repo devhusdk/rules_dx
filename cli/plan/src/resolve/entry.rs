@@ -3,7 +3,7 @@ use std::path::Path;
 use dx_process::Scope;
 
 use super::{
-    PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
+    GraphCache, PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
     query::run_query_file, tests_for_owners,
 };
@@ -46,6 +46,22 @@ pub fn resolve_for_test_with_selection(
     exclude::apply(resolved, &excludes, scopes)
 }
 
+fn test_support_cache(
+    expression: &str,
+    workspace: &Path,
+    selection: &SelectionContext,
+) -> Option<GraphCache> {
+    let mut key = selection
+        .selection_query_file_argv("query", &[], Path::new("<query-file>"))
+        .ok()?;
+    key.push(expression.to_owned());
+    Some(GraphCache::new(
+        workspace,
+        dx_path::state::TEST_SUPPORT,
+        &key,
+    ))
+}
+
 pub fn exclude_test_support(
     mut resolved: ResolvedScope,
     workspace: &Path,
@@ -56,18 +72,26 @@ pub fn exclude_test_support(
         return Ok(resolved);
     };
     let label = "testonly support targets";
-    let support = run_query_file(&expression, label, workspace, runner, |file| {
-        selection
-            .selection_query_file_argv("query", &[], file)
-            .map_err(|error| {
-                ResolveError::query(
-                    label,
-                    QueryFailure::Prepare {
-                        detail: error.to_string(),
-                    },
-                )
-            })
-    })?;
+    let cache = test_support_cache(&expression, workspace, selection);
+    let support = run_query_file(
+        &expression,
+        label,
+        workspace,
+        runner,
+        cache.as_ref(),
+        |file| {
+            selection
+                .selection_query_file_argv("query", &[], file)
+                .map_err(|error| {
+                    ResolveError::query(
+                        label,
+                        QueryFailure::Prepare {
+                            detail: error.to_string(),
+                        },
+                    )
+                })
+        },
+    )?;
     resolved.excluded.extend(support);
     Ok(resolved)
 }

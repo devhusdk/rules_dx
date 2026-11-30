@@ -649,7 +649,7 @@ def _crate_impl(module_ctx):
     reproducible = True
     host_triple = get_host_triple(module_ctx, abi = HOST_ABI)
     generator = _get_generator(module_ctx)
-    default_triples = crate_triples(json.decode(module_ctx.read(Label("//rust:lang.json")))["platforms"])
+    default_triples = crate_triples()
 
     all_repos = []
 

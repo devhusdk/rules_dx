@@ -5,7 +5,7 @@ load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", 
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
-load("//core:toolchain.bzl", "toolchain_target")
+load("//core:toolchain.bzl", "HOST_CELLS", "toolchain_target")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 
 HUB_NAME = "dx_rust_toolchains"
@@ -16,6 +16,7 @@ PLATFORM_TRIPLES = {
     "linux_arm64": "aarch64-unknown-linux-gnu",
     "linux_x86_64": "x86_64-unknown-linux-gnu",
     "macos_arm64": "aarch64-apple-darwin",
+    "macos_x86_64": "x86_64-apple-darwin",
     "windows_arm64": "aarch64-pc-windows-msvc",
     "windows_x86_64": "x86_64-pc-windows-msvc",
 }
@@ -33,7 +34,7 @@ WASM_TRIPLES = {
 def _platform_and_mobile_triples(rust_platforms):
     unknown = [p for p in rust_platforms if p not in PLATFORM_TRIPLES]
     if unknown:
-        fail("rust/lang.json platforms have no Rust triple: {}".format(", ".join(unknown)))
+        fail("platforms have no Rust triple: {}".format(", ".join(unknown)))
     triples = {PLATFORM_TRIPLES[p]: True for p in rust_platforms}
     triples.update({t: True for t in rust_triples()})
     triples.update({t: True for t in ios_rust_triples()})
@@ -45,9 +46,9 @@ def target_triples(rust_platforms):
     triples.update({MUSL_TRIPLES[p]: True for p in rust_platforms if p in MUSL_TRIPLES})
     return sorted(triples.keys())
 
-def crate_triples(rust_platforms):
-    """Returns the sorted triples a crate hub resolves for: the Rust manifest platforms, every Android, iOS and wasm triple; a musl build selects its glibc triple's dependencies, as rules_rust has no musl platform setting."""
-    triples = _platform_and_mobile_triples(rust_platforms)
+def crate_triples():
+    """Returns the sorted triples a crate hub resolves for: every rules_dx host triple, every Android, iOS and wasm triple; a musl build selects its glibc triple's dependencies, as rules_rust has no musl platform setting."""
+    triples = _platform_and_mobile_triples(HOST_CELLS)
     triples.update({t: True for t in WASM_TRIPLES.values()})
     return sorted(triples.keys())
 

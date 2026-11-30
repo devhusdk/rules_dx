@@ -58,8 +58,8 @@ def toolchain_identity_tests(name, size = "small"):
                 ],
             ),
             expect_equal(
-                "crate hubs resolve for every Rust platform, Android, iOS and wasm triple, and leave musl to the glibc settings",
-                crate_triples(["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
+                "crate hubs resolve for every rules_dx host, Android, iOS and wasm triple, and leave musl to the glibc settings",
+                crate_triples(),
                 [
                     "aarch64-apple-darwin",
                     "aarch64-apple-ios",
@@ -69,6 +69,7 @@ def toolchain_identity_tests(name, size = "small"):
                     "aarch64-unknown-linux-gnu",
                     "wasm32-unknown-unknown",
                     "wasm32-wasip1",
+                    "x86_64-apple-darwin",
                     "x86_64-apple-ios",
                     "x86_64-linux-android",
                     "x86_64-pc-windows-msvc",

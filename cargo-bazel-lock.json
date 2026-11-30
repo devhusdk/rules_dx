@@ -1,5 +1,5 @@
 {
-  "checksum": "551130bce07c9df7f0680e2980d7760b3ddfb96e4e38b5fe05a3244443a2466c",
+  "checksum": "f8946767ff462b7366f25896c3077a53d8ebffa7ac365d193ad42c49995733cd",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -46,6 +46,7 @@
       "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(not(curve25519_dalek_backend = \"fiat\"), not(curve25519_dalek_backend = \"serial\"), target_arch = \"x86_64\"))": [
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -62,6 +63,7 @@
       "aarch64-linux-android",
       "wasm32-unknown-unknown",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android"
     ],
@@ -115,6 +117,7 @@
       "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -127,12 +130,14 @@
       "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
       "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_arch = \"x86\", target_arch = \"x86_64\"))": [
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -142,6 +147,7 @@
       "aarch64-apple-darwin",
       "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
     ],
@@ -165,15 +171,18 @@
       "x86_64-unknown-linux-gnu"
     ],
     "cfg(any(target_os = \"macos\", target_os = \"freebsd\", target_os = \"openbsd\", target_os = \"netbsd\", target_os = \"dragonfly\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
     ],
     "cfg(any(target_os = \"macos\", target_os = \"openbsd\", target_os = \"vita\", target_os = \"emscripten\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
     ],
     "cfg(any(target_vendor = \"apple\"))": [
       "aarch64-apple-darwin",
       "aarch64-apple-ios",
       "aarch64-apple-ios-sim",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios"
     ],
     "cfg(any(unix, target_os = \"hermit\", target_os = \"wasi\"))": [
@@ -183,6 +192,7 @@
       "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
@@ -194,6 +204,7 @@
       "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
@@ -208,6 +219,7 @@
       "aarch64-unknown-linux-gnu",
       "wasm32-unknown-unknown",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -221,6 +233,7 @@
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
       "wasm32-wasip1",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -233,6 +246,7 @@
       "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -251,6 +265,7 @@
       "wasm32-wasip1"
     ],
     "cfg(target_arch = \"x86_64\")": [
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
@@ -267,7 +282,8 @@
     "cfg(target_os = \"haiku\")": [],
     "cfg(target_os = \"hermit\")": [],
     "cfg(target_os = \"macos\")": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
     ],
     "cfg(target_os = \"netbsd\")": [],
     "cfg(target_os = \"redox\")": [],
@@ -284,6 +300,7 @@
       "aarch64-apple-darwin",
       "aarch64-apple-ios",
       "aarch64-apple-ios-sim",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios"
     ],
     "cfg(unix)": [
@@ -292,6 +309,7 @@
       "aarch64-apple-ios-sim",
       "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
       "x86_64-apple-ios",
       "x86_64-linux-android",
       "x86_64-unknown-linux-gnu"
@@ -308,6 +326,9 @@
     ],
     "wasm32-wasip1": [
       "wasm32-wasip1"
+    ],
+    "x86_64-apple-darwin": [
+      "x86_64-apple-darwin"
     ],
     "x86_64-apple-ios": [
       "x86_64-apple-ios"
@@ -2239,6 +2260,9 @@
             "wasm32-wasip1": [
               "std"
             ],
+            "x86_64-apple-darwin": [
+              "std"
+            ],
             "x86_64-apple-ios": [
               "std"
             ],
@@ -3174,6 +3198,12 @@
                 "target": "libc"
               }
             ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
             "x86_64-unknown-linux-gnu": [
               {
                 "id": "libc 0.2.189",
@@ -3488,6 +3518,12 @@
               {
                 "id": "wasm-bindgen 0.2.130",
                 "target": "wasm_bindgen"
+              }
+            ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "iana-time-zone 0.1.65",
+                "target": "iana_time_zone"
               }
             ],
             "x86_64-apple-ios": [
@@ -11167,6 +11203,9 @@
             "aarch64-unknown-linux-gnu": [
               "default"
             ],
+            "x86_64-apple-darwin": [
+              "default"
+            ],
             "x86_64-apple-ios": [
               "default"
             ],
@@ -12135,6 +12174,11 @@
               "std"
             ],
             "wasm32-wasip1": [
+              "alloc",
+              "default",
+              "std"
+            ],
+            "x86_64-apple-darwin": [
               "alloc",
               "default",
               "std"
@@ -13735,6 +13779,10 @@
               "std"
             ],
             "wasm32-wasip1": [
+              "default",
+              "std"
+            ],
+            "x86_64-apple-darwin": [
               "default",
               "std"
             ],
@@ -16418,6 +16466,9 @@
           "selects": {
             "aarch64-apple-darwin": [
               "extra_traits"
+            ],
+            "x86_64-apple-darwin": [
+              "extra_traits"
             ]
           }
         },
@@ -18080,6 +18131,16 @@
               {
                 "id": "windows-sys 0.61.2",
                 "target": "windows_sys"
+              }
+            ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "objc2-core-foundation 0.3.2",
+                "target": "objc2_core_foundation"
+              },
+              {
+                "id": "objc2-core-services 0.3.2",
+                "target": "objc2_core_services"
               }
             ]
           }
@@ -22307,6 +22368,12 @@
                 "target": "libc"
               }
             ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
             "x86_64-apple-ios": [
               {
                 "id": "libc 0.2.189",
@@ -23298,6 +23365,12 @@
                 "target": "tokio_util"
               }
             ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "tokio-util 0.7.20",
+                "target": "tokio_util"
+              }
+            ],
             "x86_64-apple-ios": [
               {
                 "id": "tokio-util 0.7.20",
@@ -23904,6 +23977,13 @@
               "pty",
               "termios"
             ],
+            "x86_64-apple-darwin": [
+              "event",
+              "pipe",
+              "process",
+              "pty",
+              "termios"
+            ],
             "x86_64-apple-ios": [
               "event",
               "pipe",
@@ -24014,6 +24094,17 @@
               }
             ],
             "wasm32-wasip1": [
+              {
+                "alias": "libc_errno",
+                "id": "errno 0.3.14",
+                "target": "errno"
+              },
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-apple-darwin": [
               {
                 "alias": "libc_errno",
                 "id": "errno 0.3.14",
@@ -26717,6 +26808,9 @@
             "wasm32-wasip1": [
               "const_new"
             ],
+            "x86_64-apple-darwin": [
+              "const_new"
+            ],
             "x86_64-apple-ios": [
               "const_new"
             ],
@@ -26977,6 +27071,16 @@
             "once"
           ],
           "selects": {
+            "x86_64-apple-darwin": [
+              "barrier",
+              "default",
+              "lazy",
+              "lock_api",
+              "lock_api_crate",
+              "mutex",
+              "rwlock",
+              "spin_mutex"
+            ],
             "x86_64-apple-ios": [
               "barrier",
               "default",
@@ -27022,6 +27126,13 @@
         "deps": {
           "common": [],
           "selects": {
+            "x86_64-apple-darwin": [
+              {
+                "alias": "lock_api_crate",
+                "id": "lock_api 0.4.14",
+                "target": "lock_api"
+              }
+            ],
             "x86_64-apple-ios": [
               {
                 "alias": "lock_api_crate",
@@ -27933,6 +28044,10 @@
               "visit",
               "visit-mut"
             ],
+            "x86_64-apple-darwin": [
+              "visit",
+              "visit-mut"
+            ],
             "x86_64-pc-windows-msvc": [
               "visit",
               "visit-mut"
@@ -28013,6 +28128,15 @@
               "visit-mut"
             ],
             "aarch64-unknown-linux-gnu": [
+              "default",
+              "derive",
+              "extra-traits",
+              "fold",
+              "proc-macro",
+              "visit",
+              "visit-mut"
+            ],
+            "x86_64-apple-darwin": [
               "default",
               "derive",
               "extra-traits",
@@ -28272,6 +28396,12 @@
                 "target": "libc"
               }
             ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "xattr 1.6.1",
+                "target": "xattr"
+              }
+            ],
             "x86_64-apple-ios": [
               {
                 "id": "xattr 1.6.1",
@@ -28386,6 +28516,12 @@
               }
             ],
             "wasm32-wasip1": [
+              {
+                "id": "getrandom 0.4.3",
+                "target": "getrandom"
+              }
+            ],
+            "x86_64-apple-darwin": [
               {
                 "id": "getrandom 0.4.3",
                 "target": "getrandom"
@@ -28948,6 +29084,11 @@
               "sync",
               "time"
             ],
+            "x86_64-apple-darwin": [
+              "fs",
+              "sync",
+              "time"
+            ],
             "x86_64-apple-ios": [
               "fs",
               "sync",
@@ -29051,6 +29192,16 @@
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
+              }
+            ],
+            "x86_64-apple-darwin": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              },
+              {
+                "id": "socket2 0.6.5",
+                "target": "socket2"
               }
             ],
             "x86_64-apple-ios": [
@@ -31927,6 +32078,12 @@
               }
             ],
             "aarch64-unknown-linux-gnu": [
+              {
+                "id": "libc 0.2.189",
+                "target": "libc"
+              }
+            ],
+            "x86_64-apple-darwin": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"

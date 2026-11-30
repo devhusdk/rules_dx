@@ -42,6 +42,7 @@ real_source_target(
         "pod.bzl",
         "pod_dep.bzl",
         "toolchains.BUILD.bazel",
+        "repositories.bzl",
     ],
     tags = ["corpus"],
 )

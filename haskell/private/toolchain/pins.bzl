@@ -12,11 +12,17 @@ def _archive(name):
 
 GLIBC_FLOOR = "2.28"
 
-RUNTIME_MIRROR = "https://snapshot.debian.org/archive"
+RUNTIME_ARCHIVE = "https://archive.debian.org"
+
+RUNTIME_SNAPSHOT = "https://snapshot.debian.org/archive"
 
 def runtime_urls(package):
-    """Returns the snapshot.debian.org URL of one pinned runtime .deb."""
-    return [RUNTIME_MIRROR + "/" + package.deb]
+    """Returns the archive.debian.org then snapshot.debian.org URLs of one pinned runtime .deb, a `<suite>/<timestamp>/<pool path>` snapshot path."""
+    suite, _, rest = package.deb.partition("/")
+    return [
+        RUNTIME_ARCHIVE + "/" + suite + "/" + rest.partition("/")[2],
+        RUNTIME_SNAPSHOT + "/" + package.deb,
+    ]
 
 CELLS = {
     "linux_x86_64": struct(

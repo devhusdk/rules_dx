@@ -1,6 +1,7 @@
 """Hermetic Erlang/OTP acquisition and toolchain registration."""
 
 load("//core:deb_closure.bzl", "deb_closure")
+load("//core:repo.bzl", "fetch_pinned")
 load("//core:toolchain.bzl", "cell_repo", "pins_hub")
 load(
     ":pins.bzl",
@@ -158,11 +159,7 @@ def _prune(rctx, windows):
 
 def _otp_repo_impl(rctx):
     cell = CELLS[rctx.attr.cell]
-    rctx.download_and_extract(
-        url = cell.otp_urls,
-        sha256 = cell.otp_sha256,
-        stripPrefix = cell.strip_prefix,
-    )
+    fetch_pinned(rctx, urls = cell.otp_urls, sha256 = cell.otp_sha256, canonical_id = " ".join(cell.otp_urls), strip_prefix = cell.strip_prefix)
     if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
         fail("OTP archive is not release " + OTP_VERSION)
     windows = is_windows_cell(cell)

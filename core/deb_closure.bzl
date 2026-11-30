@@ -1,14 +1,18 @@
 """Repository-rule helper that unpacks pinned .deb shared libraries into a closure directory."""
 
-visibility(["//d/...", "//erlang/...", "//haskell/...", "//typescript/..."])
+load("//core:repo.bzl", "fetch_pinned")
+
+visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//typescript/..."])
 
 def deb_closure(rctx, urls, packages, closure):
     """Extracts each pinned .deb's libraries and copyright into `closure`/{lib,licenses}; `urls` maps a package to its download URLs."""
     for package in packages:
         scratch = "_debs/" + package.package
-        rctx.download_and_extract(
-            url = urls(package),
+        fetch_pinned(
+            rctx,
+            urls = urls(package),
             sha256 = package.sha256,
+            canonical_id = "dx-deb:" + package.deb.rpartition("/")[2],
             output = scratch,
             type = "deb",
         )

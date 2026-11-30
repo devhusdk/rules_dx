@@ -7,9 +7,10 @@ visibility("private")
 _CANONICAL_PREFIX = "@@"  # buildifier: disable=canonical-repository
 
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
+field python_version=3.12
 field workspace={prefix}//.dx:policy
 aspect_field aspect_seen=True
-aspect_field field_count=1
+aspect_field field_count=2
 aspect_field has_subject=True
 aspect_field subject_label=//config:settings_under_test
 aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)
@@ -23,9 +24,10 @@ def settings_tests(name):
     )
 
 EXEC_EXPECTED_OBSERVATIONS = """subject //config:exec_settings_under_test
+field exec_python_version=3.12
 field exec_workspace={prefix}//config:default_workspace_policy
 aspect_field aspect_seen=True
-aspect_field field_count=1
+aspect_field field_count=2
 aspect_field has_subject=True
 aspect_field subject_label=//config:exec_settings_under_test
 aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)

@@ -895,6 +895,7 @@ struct SecurityInputs<'a> {
     offline: bool,
     query_runner: &'a dyn QueryRunner,
     startup: &'a [String],
+    bazel_options: &'a [String],
 }
 
 fn uncovered_message(label: &str, ecosystem: &str) -> String {
@@ -1283,6 +1284,7 @@ impl<'a> SecurityInputs<'a> {
             fail_on: self.fail_on,
             today: self.today,
             offline: self.offline,
+            bazel_options: self.bazel_options,
         })
     }
 }
@@ -1535,6 +1537,7 @@ fn run_security_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut F
         offline: invocation.offline,
         query_runner: a.query_runner,
         startup: &invocation.bazel_startup_options,
+        bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
         run.accepted = Some(accept_security(

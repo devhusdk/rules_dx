@@ -28,7 +28,7 @@ fn command_option_ownership_rejects_every_unsupported_surface() {
             words.push(option);
             assert!(parse(&strings(&words)).is_err(), "{words:?}");
         }
-        if !matches!(command, "generate" | "docs") {
+        if !matches!(command, "generate" | "docs" | "security") {
             let mut words = base.clone();
             words.extend(["--", "--keep_going"]);
             assert!(parse(&strings(&words)).is_err(), "{words:?}");

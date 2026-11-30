@@ -249,6 +249,12 @@ fn verify_flags_parse_only_together() {
         ]))
         .is_err()
     );
+    assert!(
+        parse(&strings(&[
+            "security", "--verify", "a", "--repo", "a/b", "--", "--jobs=1"
+        ]))
+        .is_err()
+    );
     assert!(parse(&strings(&["license", "--verify", "a", "--repo", "a/b"])).is_err());
     let invocation = parse(&strings(&[
         "security", "--verify", "a", "--repo", "a/b", "--bundle", "b",

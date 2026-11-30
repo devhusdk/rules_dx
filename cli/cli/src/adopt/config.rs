@@ -351,7 +351,7 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0, "{out}");
         assert!(
-            out.contains("taplo  -  tier base .dx/config/taplo/base.toml\n"),
+            out.contains("tombi  -  tier base .dx/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(

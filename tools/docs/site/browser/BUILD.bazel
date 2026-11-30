@@ -9,13 +9,11 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 filegroup(
     name = "firefox",
     srcs = ["@dx_firefox//:firefox"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 filegroup(
     name = "firefox_tree",
     srcs = ["@dx_firefox//:tree"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 exports_files(

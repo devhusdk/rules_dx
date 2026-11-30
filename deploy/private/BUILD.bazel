@@ -659,9 +659,10 @@ failure_test(
     target = ":deploy_untyped_config",
 )
 
-sh_binary(
+rust_binary(
     name = "resources_demo_processor",
-    srcs = ["resources_demo/process.sh"],
+    srcs = ["resources_demo/process.rs"],
+    crate_root = "resources_demo/process.rs",
     visibility = ["//visibility:public"],
 )
 
@@ -688,7 +689,6 @@ resources(
     },
     processor = ":resources_demo_processor",
     processor_args = ["--demo-stamp"],
-    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:public"],
 )
 
@@ -714,7 +714,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "resources",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 filegroup(
@@ -875,6 +874,8 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@crates//:flate2",
+        "@crates//:tar",
     ],
 )
 
@@ -894,7 +895,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "oci",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -916,7 +916,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "oci",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -934,7 +933,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "archive",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -952,7 +950,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "archive",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 test_suite(
@@ -1146,7 +1143,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "github",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -1166,7 +1162,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "github",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 linux_package_unit_tests(name = "linux_package_unit")
@@ -1194,7 +1189,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "linux_package",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 genrule(
@@ -1251,7 +1245,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "homebrew",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 genrule(
@@ -1726,7 +1719,6 @@ deploy_verify_test(
     harness = ":helm_demo_verify",
     mode = "cloudflare",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cloudflare_unit_tests(name = "cloudflare_unit")
@@ -1860,14 +1852,8 @@ crates_config_content_tests(name = "crates_config_content")
 rubygems_deploy(
     name = "rubygems_demo",
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
-    ruby = select({
-        "@platforms//os:linux": "@ruby//:ruby_file",
-        "//conditions:default": None,
-    }),
-    ruby_files = select({
-        "@platforms//os:linux": "@ruby//:files",
-        "//conditions:default": None,
-    }),
+    ruby = "@ruby//:ruby_file",
+    ruby_files = "@ruby//:files",
 )
 
 rubygems_unit_tests(name = "rubygems_unit")
@@ -1897,7 +1883,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_analysis_test(
@@ -2538,7 +2523,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2559,7 +2543,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2580,7 +2563,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2601,7 +2583,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2622,7 +2603,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2643,7 +2623,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2664,7 +2643,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2685,7 +2663,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2706,7 +2683,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2727,7 +2703,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2748,7 +2723,6 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 deploy_verify_test(
@@ -2769,5 +2743,4 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )

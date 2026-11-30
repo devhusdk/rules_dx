@@ -37,14 +37,12 @@ flutter_web_app(
 web_owns_main_test(
     name = "app_owns_main_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":app",
 )
 
 build_test(
     name = "web_build_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":web"],
 )
 

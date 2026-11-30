@@ -130,7 +130,6 @@ rust_test(
         "resources:cpu:2",
         "resources:memory:2048",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/docs_serve:dx_docs_serve",
         "//cli/test_scratch:dx_test_scratch",
@@ -168,7 +167,6 @@ rust_test(
         "resources:cpu:2",
         "resources:memory:2048",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/docs_serve:dx_docs_serve",
         "//cli/test_scratch:dx_test_scratch",
@@ -192,7 +190,6 @@ rust_test(
     data = [":user_site"],
     env = {"DX_USER_SITE": "$(rootpath :user_site)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/docs_serve:dx_docs_serve",
         "//tools/docs/site/check:dx_site_check",
@@ -228,7 +225,6 @@ rust_test(
         "DX_USER_SITE": "$(rootpath :user_site)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/site/check:dx_site_check",
@@ -250,7 +246,6 @@ rust_test(
     data = ["@dx_prebuilt//dx:site_check"],
     env = {"DX_SITE_CHECK": "$(rootpath @dx_prebuilt//dx:site_check)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",

@@ -1,0 +1,24 @@
+load("@crates//:crates.bzl", "aliases")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
+
+# gazelle:exclude tools
+
+rust_library(
+    name = "excluded_src",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(
+        package_name = "crates/excluded_src",
+        normal = True,
+    ),
+    crate_name = "excluded_src",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+rust_binary(
+    name = "processor",
+    srcs = ["tools/process.rs"],
+    crate_root = "tools/process.rs",
+)

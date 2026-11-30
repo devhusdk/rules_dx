@@ -26,6 +26,7 @@ PLATFORM_FALLBACKS = {
 
 EMULATED_TOOLS = {
     "windows_arm64": [
+        "cargo_deny",
         "chktex",
         "container_structure_test",
         "ffmt",

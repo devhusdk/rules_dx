@@ -319,6 +319,7 @@ exports_files([
     "MODULE.bazel.lock",
     "README.md",
     "cargo-bazel-lock.json",
+    "deny.toml",
     "package.json",
     "pnpm-lock.yaml",
     ".vale.ini",
@@ -1141,6 +1142,7 @@ real_source_target(
         "license.toml",
         "security.toml",
         "dx.toml",
+        "deny.toml",
         "typos.toml",
     ],
 )

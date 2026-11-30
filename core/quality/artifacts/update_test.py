@@ -132,6 +132,30 @@ class HelmPinTest(unittest.TestCase):
             self.assertIn("/helm-v%s-" % spec["upstream_version"], platform["url"])
 
 
+class PublishedDigestsTest(unittest.TestCase):
+    def test_sha256sum_lines_name_their_assets(self):
+        published = update._published_digests("aa  a.tar.gz\nbb *dir/b.zip\n", "a.tar.gz")
+        self.assertEqual(published, {"a.tar.gz": "aa", "b.zip": "bb"})
+
+    def test_bsd_lines_name_their_assets(self):
+        published = update._published_digests("SHA256 (a.tar.gz) = aa\n", "b.zip")
+        self.assertEqual(published, {"a.tar.gz": "aa"})
+
+    def test_a_lone_digest_belongs_to_the_asset(self):
+        self.assertEqual(update._published_digests("AA\n", "a.tar.gz"), {"a.tar.gz": "aa"})
+
+
+class CargoDenyPinTest(unittest.TestCase):
+    def test_every_platform_uses_the_per_asset_digest_file(self):
+        spec = update.TOOLS["cargo_deny"]
+        self.assertEqual(
+            sorted(spec["platforms"]),
+            ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+        )
+        for platform in spec["platforms"].values():
+            self.assertEqual(platform["checksums_url"], platform["url"] + ".sha256")
+
+
 TRIVY_CHECKSUMS = """\
 bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  trivy_0.76.2_Linux-64bit.tar.gz
 ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3  trivy_0.76.2_Linux-ARM64.tar.gz

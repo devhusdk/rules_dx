@@ -589,6 +589,20 @@ def _release_build_error(spec):
     return None
 
 
+def _published_digests(text, asset):
+    """Maps asset names to lowercase digests from a checksums file; a lone digest belongs to asset."""
+    published = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[1].startswith("(") and parts[2] == "=":
+            published[parts[1].strip("()")] = parts[3].lower()
+        elif len(parts) == 2:
+            published[os.path.basename(parts[1].lstrip("*"))] = parts[0].lower()
+        elif len(parts) == 1:
+            published[asset] = parts[0].lower()
+    return published
+
+
 def _collect(tool, platform_key, spec, workdir):
     error = _release_build_error(spec)
     if error:
@@ -607,14 +621,8 @@ def _collect(tool, platform_key, spec, workdir):
     if "checksums_url" in spec:
         checksums_path = os.path.join(workdir, "checksums.txt")
         _download(spec["checksums_url"], checksums_path)
-        published = {}
         with open(checksums_path, encoding="utf-8") as handle:
-            for line in handle.read().splitlines():
-                parts = line.split()
-                if len(parts) == 4 and parts[1].startswith("(") and parts[2] == "=":
-                    published[parts[1].strip("()")] = parts[3]
-                elif len(parts) == 2:
-                    published[os.path.basename(parts[1].lstrip("*"))] = parts[0]
+            published = _published_digests(handle.read(), spec["asset"])
         expected = published.get(spec["asset"])
         if expected != digest:
             sys.exit(

@@ -2631,6 +2631,58 @@
           "executable": "wasmtime-v{version}-x86_64-macos/wasmtime"
         }
       }
+    },
+    "cargo_deny": {
+      "version": "0.22.2",
+      "release_page": "https://github.com/EmbarkStudios/cargo-deny/releases/tag/{version}",
+      "licenses": [
+        {
+          "name": "MIT",
+          "source": "https://github.com/EmbarkStudios/cargo-deny/blob/{version}/LICENSE-MIT"
+        },
+        {
+          "name": "Apache-2.0",
+          "source": "https://github.com/EmbarkStudios/cargo-deny/blob/{version}/LICENSE-APACHE"
+        }
+      ],
+      "cells": {
+        "linux_x86_64": {
+          "os": "linux",
+          "cpu": "x86_64",
+          "asset": "cargo-deny-{version}-x86_64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-x86_64-unknown-linux-musl.tar.gz",
+          "kind": "tar.gz",
+          "executable": "cargo-deny-{version}-x86_64-unknown-linux-musl/cargo-deny",
+          "checksums_url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-x86_64-unknown-linux-musl.tar.gz.sha256"
+        },
+        "linux_arm64": {
+          "os": "linux",
+          "cpu": "arm64",
+          "asset": "cargo-deny-{version}-aarch64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-aarch64-unknown-linux-musl.tar.gz",
+          "kind": "tar.gz",
+          "executable": "cargo-deny-{version}-aarch64-unknown-linux-musl/cargo-deny",
+          "checksums_url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-aarch64-unknown-linux-musl.tar.gz.sha256"
+        },
+        "macos_arm64": {
+          "os": "macos",
+          "cpu": "arm64",
+          "asset": "cargo-deny-{version}-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-aarch64-apple-darwin.tar.gz",
+          "kind": "tar.gz",
+          "executable": "cargo-deny-{version}-aarch64-apple-darwin/cargo-deny",
+          "checksums_url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-aarch64-apple-darwin.tar.gz.sha256"
+        },
+        "windows_x86_64": {
+          "os": "windows",
+          "cpu": "x86_64",
+          "asset": "cargo-deny-{version}-x86_64-pc-windows-msvc.tar.gz",
+          "url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-x86_64-pc-windows-msvc.tar.gz",
+          "kind": "tar.gz",
+          "executable": "cargo-deny-{version}-x86_64-pc-windows-msvc/cargo-deny.exe",
+          "checksums_url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-x86_64-pc-windows-msvc.tar.gz.sha256"
+        }
+      }
     }
   },
   "sources": {

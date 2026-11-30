@@ -2,8 +2,9 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use dx_testing::runfiles_root;
 
@@ -18,6 +19,21 @@ const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
 const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
 
 const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
+
+const ACTIONS: &str = ".github/actions";
+
+const ACTION_FILE: &str = "action.yml";
+
+const ACTION_SCHEMA: &str = "vendor.github-actions";
+
+const FIXTURE_ACTIONS: [&str; 1] = ["broken"];
+
+const SHELLCHECK_EXCLUDES: &str = "SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043";
+
+const EXPECTED_ACTION_FINDINGS: [&str; 2] = [
+    "$.runs.steps[0]: {'name': 'Missing shell', 'run': 'echo \"no shell\"'} is valid under each of",
+    "$.runs.steps[1]: shellcheck reported issue in this script: SC2086:",
+];
 
 const OVERSIZED_HEADER: &str =
     "on: push\njobs:\n  oversized:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n";
@@ -190,4 +206,235 @@ fn a_run_script_larger_than_a_pipe_buffer_reaches_shellcheck() {
         "shellcheck must report only the unquoted expansion at the end of the oversized script:\n{}",
         reported.join("\n")
     );
+}
+
+fn shipped_actions() -> Vec<(String, PathBuf)> {
+    let names: Vec<String> = dx_testing::env_text("DX_ACTIONS")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let paths = dx_testing::env_files("DX_ACTIONS");
+    let actions: Vec<(String, PathBuf)> = names.into_iter().zip(paths).collect();
+    assert!(!actions.is_empty(), "DX_ACTIONS names no action");
+    for (name, path) in &actions {
+        let directory = name
+            .strip_prefix(ACTIONS)
+            .and_then(|rest| rest.strip_suffix(ACTION_FILE))
+            .and_then(|rest| rest.strip_prefix('/'))
+            .and_then(|rest| rest.strip_suffix('/'));
+        assert!(
+            directory.is_some_and(|directory| !directory.is_empty() && !directory.contains('/')),
+            "{name} is not {ACTIONS}/<name>/{ACTION_FILE}"
+        );
+        assert!(path.is_file(), "{name} resolves to {} which is absent", path.display());
+    }
+    actions
+}
+
+fn fixture_actions() -> Vec<(String, PathBuf)> {
+    FIXTURE_ACTIONS
+        .iter()
+        .map(|name| {
+            let relative = format!("{ACTIONS}/{name}/{ACTION_FILE}");
+            let path = runfiles_root().join(FIXTURE_DIR).join(&relative);
+            (relative, path)
+        })
+        .collect()
+}
+
+fn schema_path_depth(path: &serde_json::Value) -> usize {
+    path.as_str()
+        .unwrap_or_default()
+        .matches(['.', '['])
+        .count()
+}
+
+fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+    let names: std::collections::BTreeMap<String, &str> = actions
+        .iter()
+        .map(|(name, path)| (dx_testing::path_text(path), name.as_str()))
+        .collect();
+    let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
+    command.arg("--builtin-schema").arg(ACTION_SCHEMA);
+    command.arg("--output-format").arg("json");
+    command.arg("--verbose");
+    command.arg("--color").arg("never");
+    for (_, path) in actions {
+        command.arg(path);
+    }
+    let run = command.output().expect("check-jsonschema runs");
+    let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+        panic!(
+            "check-jsonschema printed no JSON report ({error}):\n{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    let name_of = |error: &serde_json::Value| {
+        let filename = error["filename"].as_str().unwrap_or_default();
+        names.get(filename).copied().unwrap_or(filename).to_owned()
+    };
+    let mut found = Vec::new();
+    for error in report["parse_errors"].as_array().into_iter().flatten() {
+        found.push(format!(
+            "{}: {}",
+            name_of(error),
+            error["message"].as_str().unwrap_or_default()
+        ));
+    }
+    for error in report["errors"].as_array().into_iter().flatten() {
+        let candidates = error["sub_errors"]
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(error), Vec::as_slice);
+        let deepest = candidates
+            .iter()
+            .map(|cause| schema_path_depth(&cause["path"]))
+            .max()
+            .unwrap_or_default();
+        let causes: Vec<String> = candidates
+            .iter()
+            .filter(|cause| schema_path_depth(&cause["path"]) == deepest)
+            .map(|cause| {
+                format!(
+                    "{}: {}",
+                    cause["path"].as_str().unwrap_or_default(),
+                    cause["message"].as_str().unwrap_or_default()
+                )
+            })
+            .collect();
+        found.push(format!("{}: {}", name_of(error), causes.join("; ")));
+    }
+    assert_eq!(
+        run.status.success(),
+        found.is_empty(),
+        "check-jsonschema exit status disagrees with its report:\n{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    found
+}
+
+fn without_expressions(script: &str) -> String {
+    let mut sanitized = String::with_capacity(script.len());
+    let mut rest = script;
+    while let Some((before, after)) = rest.split_once("${{") {
+        let Some((inside, tail)) = after.split_once("}}") else {
+            break;
+        };
+        sanitized.push_str(before);
+        sanitized.push_str(&"_".repeat("${{".len() + inside.len() + "}}".len()));
+        rest = tail;
+    }
+    sanitized.push_str(rest);
+    sanitized
+}
+
+fn shellcheck_dialect(shell: &str) -> Option<&'static str> {
+    match shell.split_once(' ').map_or(shell, |(program, _)| program) {
+        "bash" => Some("bash"),
+        "sh" => Some("sh"),
+        _ => None,
+    }
+}
+
+fn shellcheck(dialect: &str, script: &str) -> Vec<serde_json::Value> {
+    let setup = if dialect == "bash" {
+        "set -eo pipefail"
+    } else {
+        "set -e"
+    };
+    let input = format!("{setup}\n{}\n", without_expressions(script));
+    let mut child = Command::new(tool("DX_SHELLCHECK"))
+        .args(["--norc", "-f", "json", "-x", "--shell", dialect])
+        .args(["-e", SHELLCHECK_EXCLUDES, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("shellcheck starts");
+    let mut stdin = child.stdin.take().expect("shellcheck stdin");
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let run = child.wait_with_output().expect("shellcheck runs");
+    writer
+        .join()
+        .expect("stdin writer finishes")
+        .expect("script reaches shellcheck");
+    serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+        panic!(
+            "shellcheck printed no JSON report ({error}):\n{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    })
+}
+
+fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (name, path) in actions {
+        let text = std::fs::read_to_string(path).expect("action metadata reads");
+        let Ok(action) = ci_workflow::parse(name, &text) else {
+            continue;
+        };
+        if action["runs"]["using"].as_str() != Some("composite") {
+            continue;
+        }
+        let steps = action["runs"]["steps"].as_array().into_iter().flatten();
+        for (index, step) in steps.enumerate() {
+            let Some(script) = step["run"].as_str() else {
+                continue;
+            };
+            let shell = step["shell"].as_str().unwrap_or("bash");
+            let Some(dialect) = shellcheck_dialect(shell) else {
+                continue;
+            };
+            for issue in shellcheck(dialect, script) {
+                found.push(format!(
+                    "{name}: $.runs.steps[{index}]: shellcheck reported issue in this script: SC{}:{}:{}:{}: {}",
+                    issue["code"],
+                    issue["level"].as_str().unwrap_or_default(),
+                    issue["line"].as_u64().unwrap_or_default().saturating_sub(1),
+                    issue["column"],
+                    issue["message"].as_str().unwrap_or_default().trim_end_matches('.')
+                ));
+            }
+        }
+    }
+    found
+}
+
+fn action_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+    let mut found = schema_findings(actions);
+    found.extend(script_findings(actions));
+    found
+}
+
+#[test]
+fn every_shipped_action_passes_the_schema_and_shellcheck() {
+    let actions = shipped_actions();
+    let found = action_findings(&actions);
+    assert!(
+        found.is_empty(),
+        "{} of {} actions have findings:\n{}",
+        found.len(),
+        actions.len(),
+        found.join("\n")
+    );
+}
+
+#[test]
+fn the_broken_action_fixture_reports_every_failure() {
+    let found = action_findings(&fixture_actions());
+    assert_eq!(
+        found.len(),
+        EXPECTED_ACTION_FINDINGS.len(),
+        "the broken action must report exactly its own failures:\n{}",
+        found.join("\n")
+    );
+    for expected in EXPECTED_ACTION_FINDINGS {
+        assert!(
+            found.iter().any(|line| line.contains(expected)),
+            "the broken action never reported {expected:?}:\n{}",
+            found.join("\n")
+        );
+    }
 }

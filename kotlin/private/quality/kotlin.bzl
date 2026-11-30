@@ -1,6 +1,6 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
@@ -59,6 +59,8 @@ _CFG = real_config(
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],
 )
+
+MEMBER = real_member(_CFG)
 
 real_kotlin_format_aspect = real_make_aspect(_CFG, "real_kotlin_format")
 

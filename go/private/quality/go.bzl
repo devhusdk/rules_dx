@@ -2,7 +2,7 @@
 
 load("@rules_go//go:def.bzl", "GoArchive")
 load("//core/quality:family_hooks.bzl", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
 TOOLS = {
@@ -98,6 +98,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_go_format_aspect = real_make_aspect(_CFG, "real_go_format")
 

@@ -2,7 +2,7 @@
 
 load("//lua/private:providers.bzl", "LuaInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "luals": {
@@ -67,6 +67,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_lua_typecheck_aspect = real_make_aspect(_CFG, "real_lua_typecheck")
 

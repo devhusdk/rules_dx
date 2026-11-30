@@ -1,6 +1,6 @@
 """Dockerfile real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect", "real_member")
 
 TOOLS = {
     "hadolint": {
@@ -42,5 +42,7 @@ _CFG = real_config(
     hook_order = ["hadolint"],
     context_hooks = {"hadolint": _hadolint_hook},
 )
+
+MEMBER = real_member(_CFG)
 
 real_dockerfile_lint_aspect = real_make_aspect(_CFG, "real_dockerfile_lint")

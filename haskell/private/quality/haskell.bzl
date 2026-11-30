@@ -2,7 +2,7 @@
 
 load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 HIE_REL = "weeder.hie"
 
@@ -74,6 +74,8 @@ _CFG = real_config(
     hook_order = ["ghc", "weeder"],
     context_hooks = {"ghc": compile_check_hook("ghc"), "weeder": _weeder_hook},
 )
+
+MEMBER = real_member(_CFG)
 
 real_haskell_format_aspect = real_make_aspect(_CFG, "real_haskell_format")
 

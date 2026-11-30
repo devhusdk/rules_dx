@@ -4,7 +4,7 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
@@ -102,6 +102,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_julia_format_aspect = real_make_aspect(_CFG, "real_julia_format")
 

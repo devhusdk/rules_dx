@@ -1,11 +1,11 @@
 """PHP real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:php.bzl", "external_path")
 load("//php/private:providers.bzl", "PhpInfo")
 
-visibility(["//core/...", "//tools/..."])
+visibility("public")
 
 TOOLS = {
     "phpcs": {
@@ -78,6 +78,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_php_lint_aspect = real_make_aspect(_CFG, "real_php_lint")
 

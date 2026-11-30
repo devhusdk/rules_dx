@@ -738,34 +738,134 @@ def _workspace_crate(ctx):
         return None
     return crate
 
-def real_make_aspect(cfg, shard_name):
-    """Builds one shard aspect from the shard table."""
-    shard = cfg.shards[shard_name]
+def real_member(cfg, shards = None, follows_crate = False):
+    """Names the shards of one family config a bundle runs; all of them by default.
 
-    follows_crate = shard["capability"] == "format"
+    Args:
+      cfg: The family's real_config.
+      shards: Shard names to run, or None for every shard of the bundle's capability.
+      follows_crate: Whether format results also merge the output groups of a test rule's workspace crate.
+
+    Returns:
+      The member struct.
+    """
+    return struct(cfg = cfg, shards = shards, follows_crate = follows_crate)
+
+def _follow_crate(found, ctx):
+    """Merges the in-workspace crate's output groups into the format results of a test rule."""
+    crate = _workspace_crate(ctx)
+    if crate == None:
+        return found
+    merged = real_merged_output_groups(found + [crate[OutputGroupInfo]])
+    if len(merged) == 0:
+        return found
+    return [OutputGroupInfo(**merged)]
+
+def _shard_impl(cfg, shard_name, target, ctx):
+    """Runs one shard's pipeline on the target."""
+    shard = cfg.shards[shard_name]
+    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name)
+
+_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes", "_config_tier"]
+
+def _bundle_shards(capability, members):
+    """Lists the (cfg, shard name) pairs of the capability, in member order."""
+    pairs = []
+    for member in members:
+        names = member.shards if member.shards != None else [name for name in member.cfg.shards if member.cfg.shards[name]["capability"] == capability]
+        pairs += [(member.cfg, name) for name in names]
+    return pairs
+
+def real_bundle_error(capability, members):
+    """Returns why the members cannot share one bundle aspect, or an empty string."""
+    pairs = _bundle_shards(capability, members)
+    if len(pairs) == 0:
+        return "needs at least one " + capability + " shard"
+    owners = {}
+    suffixes = {}
+    for (cfg, shard_name) in pairs:
+        shard = cfg.shards[shard_name]
+        if shard["capability"] != capability:
+            return shard_name + " runs " + shard["capability"] + ", not " + capability
+        if shard["suffix"] in suffixes:
+            return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
+        suffixes[shard["suffix"]] = shard_name
+        for name in shard["attrs"]:
+            if name in owners and name not in _BUNDLE_SHARED_ATTRS:
+                return shard_name + " and " + owners[name] + " both declare attr " + name
+            owners[name] = shard_name
+    return ""
+
+def _toolchain_key(entry):
+    return str(entry.toolchain_type) if hasattr(entry, "toolchain_type") else str(entry)
+
+def real_merged_toolchains(lists):
+    """Unions toolchain type requirements in first-seen order; a type any list requires stays mandatory."""
+    order = []
+    chosen = {}
+    for entries in lists:
+        for entry in entries:
+            key = _toolchain_key(entry)
+            if key not in chosen:
+                order.append(key)
+                chosen[key] = entry
+            elif getattr(chosen[key], "mandatory", True) == False and getattr(entry, "mandatory", True):
+                chosen[key] = entry
+    return [chosen[key] for key in order]
+
+def _union_unique(lists):
+    out = []
+    for values in lists:
+        for value in values:
+            if value not in out:
+                out.append(value)
+    return out
+
+def real_make_bundle_aspect(capability, members):
+    """Builds one aspect that runs the capability shards of several family members, each with its own pipeline and shard name.
+
+    Args:
+      capability: The capability every bundled shard runs.
+      members: Non-empty list of real_member structs.
+
+    Returns:
+      The aspect.
+    """
+    error = real_bundle_error(capability, members)
+    if error != "":
+        fail("real_make_bundle_aspect: " + error)
+    pairs = _bundle_shards(capability, members)
+    shards = [cfg.shards[shard_name] for (cfg, shard_name) in pairs]
+    attrs = {}
+    for shard in shards:
+        attrs |= shard["attrs"]
+    follows_crate = capability == "format" and any([member.follows_crate for member in members])
+    names = ", ".join([shard_name for (_, shard_name) in pairs])
 
     def _impl(target, ctx):
-        found = _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name)
-        if not follows_crate:
-            return found
-        crate = _workspace_crate(ctx)
-        if crate == None:
-            return found
-        merged = real_merged_output_groups(found + [crate[OutputGroupInfo]])
-        if len(merged) == 0:
-            return found
-        return [OutputGroupInfo(**merged)]
+        found = []
+        for (cfg, shard_name) in pairs:
+            found += _shard_impl(cfg, shard_name, target, ctx)
+        if len(pairs) > 1:
+            merged = real_merged_output_groups(found)
+            found = [OutputGroupInfo(**merged)] if len(merged) > 0 else []
+        return _follow_crate(found, ctx) if follows_crate else found
 
     return aspect(
         implementation = _impl,
-        doc = shard["doc"],
+        doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
         attr_aspects = ["aspect_hints", "crate"] if follows_crate else ["aspect_hints"],
         propagation_predicate = real_in_main_repo,
-        attrs = shard["attrs"],
-        toolchains = shard.get("toolchains", []),
-        requires = [real_classify_aspect] + shard.get("requires", []),
-        required_aspect_providers = shard.get("required_aspect_providers", []),
+        attrs = attrs,
+        toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),
+        requires = _union_unique([[real_classify_aspect]] + [shard.get("requires", []) for shard in shards]),
+        required_aspect_providers = _union_unique([shard.get("required_aspect_providers", []) for shard in shards]),
     )
+
+def real_make_aspect(cfg, shard_name):
+    """Builds one shard aspect as a bundle of that shard alone."""
+    shard = cfg.shards[shard_name]
+    return real_make_bundle_aspect(shard["capability"], [real_member(cfg, [shard_name], shard["capability"] == "format")])
 
 def real_shard_result_stems(cfg):
     """Maps each shard's dx_results stem ("real-" + capability + suffix) to its shard name."""

@@ -1,7 +1,7 @@
 """Zig real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect", "real_member")
 
 TOOLS = {
     "zig": {
@@ -61,6 +61,8 @@ _CFG = real_config(
     hook_order = ["zig", "zig_ast_check"],
     context_hooks = {"zig": compile_check_hook("zig"), "zig_ast_check": _zig_ast_check_hook},
 )
+
+MEMBER = real_member(_CFG)
 
 real_zig_format_aspect = real_make_aspect(_CFG, "real_zig_format")
 

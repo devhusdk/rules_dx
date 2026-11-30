@@ -1,10 +1,10 @@
 """OCI image real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//deploy/private:image_providers.bzl", "OciImageQualityInfo")
 
-visibility(["//core/..."])
+visibility("public")
 
 TOOLS = {
     "container_structure_test": {
@@ -64,6 +64,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_oci_image_lint_aspect = real_make_aspect(_CFG, "real_oci_image_lint")
 

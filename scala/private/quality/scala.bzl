@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
@@ -91,6 +91,8 @@ _CFG = real_config(
     context_hooks = HOOKS,
     source_recognizers = [],
 )
+
+MEMBER = real_member(_CFG)
 
 real_scala_format_aspect = real_make_aspect(_CFG, "real_scala_format")
 

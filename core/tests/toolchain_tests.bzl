@@ -1,6 +1,7 @@
 """Shared toolchain target renderer and hub check tests."""
 
-load("//core:toolchain.bzl", "digest_problems", "hub_checks", "is_sha256", "pins_hub", "toolchain_target")
+load("//core:pins.bzl", "is_sha256")
+load("//core:toolchain.bzl", "digest_problems", "hub_checks", "pins_hub", "toolchain_target")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 _DIGEST = "0123456789abcdef" * 4

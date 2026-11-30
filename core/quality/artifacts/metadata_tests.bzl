@@ -2,7 +2,7 @@
 
 load("@dx_pins_data//:pins.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
-load("//core:toolchain.bzl", "is_sha256")
+load("//core:pins.bzl", "is_sha256")
 load(":hub.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
 load(":repos.bzl", "DX_TOOL_HUB", "DX_TOOL_REPOS")

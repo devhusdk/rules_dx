@@ -1,7 +1,8 @@
 """Tests for the @dx_prebuilt plan, pins and hub BUILD text."""
 
+load("//core:pins.bzl", "is_sha256")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "release_pins", "valid_sha256", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "registry_lines", "target_tools")
@@ -253,7 +254,7 @@ def _checks():
         expect_false("a pinned jar never names its source", TOOLS["javac_check"].source in pinned_jars_build),
         expect_equal("pins.bzl is schema 1", SCHEMA, 1),
         expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if t not in TOOLS or k not in TOOLS[t].platforms], []),
-        expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not valid_sha256(v)], []),
+        expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not is_sha256(v)], []),
         expect_equal("dx assets keep their release names", [asset_name("dx", k) for k in TOOLS["dx"].platforms], ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-windows-arm64", "dx-windows-x86_64"]),
         expect_contains("the registry lists gazelle for fill_pins", registry_lines(), "gazelle windows_x86_64 dx-gazelle-windows-x86_64"),
         expect_equal("a fallback takes the x86_64 download", windows_arm.repo, "dx_prebuilt_windows_x86_64"),
@@ -261,8 +262,6 @@ def _checks():
         expect_contains("a fallback platform runs the shared download", pinned_build, 'name = "dx_windows_aarch64",\n    src = "@dx_prebuilt_windows_x86_64//file:dx.exe",'),
         expect_true("the version is semver", len(DX_VERSION.split(".")) == 3),
         expect_contains("the url names the version tag", URL_TEMPLATE, "/download/v{version}/{asset}"),
-        expect_false("an uppercase hash is invalid", valid_sha256(_HASH.upper())),
-        expect_false("a short hash is invalid", valid_sha256("abc")),
         expect_equal("repo names", windows.repo, "dx_prebuilt_windows_x86_64"),
         expect_equal("unpinned assets get no repo", [a.repo for a in unpinned], [""] * 5),
         expect_equal("unpinned assets get no url", [a.url for a in unpinned], [""] * 5),

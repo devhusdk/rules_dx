@@ -1,5 +1,6 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
 load("//core:repo.bzl", "hub_repo")
 
@@ -57,13 +58,12 @@ _provider_repo = repository_rule(
 def hub_build(providers):
     """Returns the hub BUILD file aliasing each provider to its platform repository."""
     lines = ['load("@rules_dx//terraform:defs.bzl", "terraform_provider")', "", 'package(default_visibility = ["//visibility:public"])', ""]
-    for target, (os, cpu) in sorted(TARGETS.items()):
-        lines.append('config_setting(name = "%s", constraint_values = ["%s", "%s"])' % (target, os, cpu))
-    lines.append("")
+    lines += [render_config_settings({target: list(constraints) for target, constraints in sorted(TARGETS.items())}), ""]
     for name, entry in sorted(providers.items()):
-        branches = ["        \":%s\": \"@%s//:provider\"," % (t, repo) for t, repo in sorted(entry["repos"].items())]
-        compatible = ["        \":%s\": []," % t for t in sorted(entry["repos"])] + ["        \"//conditions:default\": [\"@platforms//:incompatible\"],"]
-        lines.append("alias(\n    name = \"%s\",\n    actual = select({\n%s\n    }, no_match_error = \"provider %s has no artifact for this execution platform\"),\n    target_compatible_with = select({\n%s\n    }),\n)\n" % (name, "\n".join(branches), entry["source"], "\n".join(compatible)))
+        targets = sorted(entry["repos"].items())
+        actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], no_match_error = "provider %s has no artifact for this execution platform" % entry["source"])
+        compatible = render_select([(":" + t, []) for t, _ in targets], default = ["@platforms//:incompatible"])
+        lines.append("alias(\n    name = \"%s\",\n    actual = %s,\n    target_compatible_with = %s,\n)\n" % (name, actual, compatible))
     return "\n".join(lines)
 
 def provider_repos(hub, lock):

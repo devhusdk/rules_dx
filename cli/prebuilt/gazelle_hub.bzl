@@ -1,5 +1,6 @@
 """Plans the language list and renders the BUILD file of @dx_gazelle."""
 
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load(":hub.bzl", "GUARD_STUB", "GUARD_VIEW", "KNOWN_CPU", "KNOWN_OS")
 
 visibility("private")
@@ -47,7 +48,7 @@ def render_hub_build(labels, guard = False):
     return head + "\n".join([
         "alias(",
         '    name = "gazelle",',
-        "    actual = " + _select([(GUARD_VIEW, GUARD_STUB)], ":gazelle_source") + ",",
+        "    actual = " + render_select([(GUARD_VIEW, GUARD_STUB)], ":gazelle_source") + ",",
         _VISIBILITY + ")",
         "",
         _gazelle_binary("gazelle_source", labels, ""),
@@ -62,14 +63,6 @@ def unsupported_message(assets):
         " or dx_gazelle.from_source(), which requires a Go toolchain."
     )
 
-def _select(entries, default):
-    lines = ["select({"]
-    for condition, value in entries:
-        lines.append('        "{}": "{}",'.format(condition, value))
-    lines.append('        "//conditions:default": "{}",'.format(default))
-    lines.append("    })")
-    return "\n".join(lines)
-
 def prebuilt_build(assets, labels):
     """Renders the BUILD file that selects a prebuilt gazelle by os and cpu."""
     source = [a for a in assets if not a.repo]
@@ -81,19 +74,13 @@ def prebuilt_build(assets, labels):
         "",
         "alias(",
         '    name = "gazelle",',
-        "    actual = " + _select([(":" + a.key, ":gazelle_" + a.key if a.repo else ":gazelle_source") for a in assets], ":unsupported") + ",",
+        "    actual = " + render_select([(":" + a.key, ":gazelle_" + a.key if a.repo else ":gazelle_source") for a in assets], ":unsupported") + ",",
         _VISIBILITY + ")",
     ]
     for a in assets:
         lines += [
             "",
-            "config_setting(",
-            '    name = "{}",'.format(a.key),
-            "    constraint_values = [",
-            '        "@platforms//os:{}",'.format(a.os),
-            '        "@platforms//cpu:{}",'.format(a.cpu),
-            "    ],",
-            ")",
+            render_config_settings({a.key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu]}),
         ]
         if a.repo:
             lines += [
@@ -110,9 +97,9 @@ def prebuilt_build(assets, labels):
         "",
         "dx_unavailable(",
         '    name = "unsupported",',
-        "    cpu = " + _select([("@platforms//cpu:" + c, c) for c in KNOWN_CPU], "unknown cpu") + ",",
+        "    cpu = " + render_select([("@platforms//cpu:" + c, c) for c in KNOWN_CPU], "unknown cpu") + ",",
         "    message = {},".format(json.encode(unsupported_message(assets))),
-        "    os = " + _select([("@platforms//os:" + o, o) for o in KNOWN_OS], "unknown os") + ",",
+        "    os = " + render_select([("@platforms//os:" + o, o) for o in KNOWN_OS], "unknown os") + ",",
         ")",
         "",
     ]

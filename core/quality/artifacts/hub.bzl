@@ -1,5 +1,7 @@
 """Explicit platform-keyed tool repository selection."""
 
+load("//core:hub.bzl", "render_config_settings", "render_select")
+
 visibility(["//core/...", "//deploy/..."])
 
 PLATFORM_CONSTRAINTS = {
@@ -67,8 +69,6 @@ _ARTIFACT_KEYS = [
     "tool",
     "url",
 ]
-
-_MESSAGE_COLUMNS = 68
 
 def ordered_platforms(entries):
     """Returns the platform keys one tool map holds, in platform order."""
@@ -166,50 +166,18 @@ def _platform_names():
     return ", ".join(ARTIFACT_PLATFORMS)
 
 def _config_settings(constraints):
-    lines = []
-    for platform in ARTIFACT_PLATFORMS:
-        lines.append("config_setting(")
-        lines.append('    name = "%s",' % platform)
-        lines.append("    constraint_values = [")
-        for attr in PLATFORM_CONSTRAINTS[platform]:
-            lines.append('        "%s",' % constraints[attr])
-        lines.append("    ],")
-        lines.append(")")
-    return "\n".join(lines) + "\n"
+    return render_config_settings({platform: [constraints[attr] for attr in PLATFORM_CONSTRAINTS[platform]] for platform in ARTIFACT_PLATFORMS}) + "\n"
 
 def _alias(entries, tool):
-    lines = ["alias("]
-    lines.append('    name = "%s",' % tool)
-    lines.append("    actual = select(")
-    lines.append("        {")
-    for platform in ordered_platforms(entries):
-        lines.append('            ":%s": "@%s//:tool",' % (platform, entries[platform]))
+    branches = branch_labels(entries).items()
     if tool in PARTIAL_TOOL_PLATFORMS:
-        lines.append('            "//conditions:default": ":%s",' % UNAVAILABLE_TARGET)
-        lines.append("        },")
+        actual = render_select(branches, default = ":" + UNAVAILABLE_TARGET)
     else:
-        lines.append("        },")
-        lines.append("        no_match_error = (")
-        lines.extend(_message_lines("            ", no_match_error(entries, tool)))
-        lines.append("        ),")
-    lines.append("    ),")
-    lines.append('    visibility = ["//visibility:public"],')
-    lines.append(")")
-    return "\n".join(lines) + "\n"
-
-def _message_lines(indent, message):
-    words = message.split(" ")
-    parts = []
-    chunk = words[0]
-    for word in words[1:]:
-        if len(chunk) + 1 + len(word) <= _MESSAGE_COLUMNS:
-            chunk += " " + word
-        else:
-            parts.append(chunk)
-            chunk = word
-    parts.append(chunk)
-    lines = []
-    for part in parts[:-1]:
-        lines.append(indent + '"' + part + ' " +')
-    lines.append(indent + '"' + parts[-1] + '"')
-    return lines
+        actual = render_select(branches, no_match_error = no_match_error(entries, tool))
+    return "\n".join([
+        "alias(",
+        '    name = "%s",' % tool,
+        "    actual = %s," % actual,
+        '    visibility = ["//visibility:public"],',
+        ")",
+    ]) + "\n"

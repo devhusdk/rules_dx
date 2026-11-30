@@ -6,7 +6,7 @@ load(":host.bzl", "host_cell")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 load(":repo.bzl", "gem_extract")
 
-visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//swift/..."])
+visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
 _HEX = "0123456789abcdef"
 

@@ -5,6 +5,7 @@ load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", 
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
+load("//core:toolchain.bzl", "toolchain_target")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 
 HUB_NAME = "dx_rust_toolchains"
@@ -58,30 +59,10 @@ def msvc_toolchains(constraints, version):
             ))
     return toolchains
 
-_MSVC_TOOLCHAIN = """
+_RUST_LLD_TOOLCHAIN = """
 rust_lld_toolchain(
     name = "{name}",
     toolchain = "@{name}_tools//:rust_toolchain",
-)
-
-toolchain(
-    name = "{name}_toolchain",
-    exec_compatible_with = {exec_compatible_with},
-    target_compatible_with = {target_compatible_with},
-    target_settings = {target_settings},
-    toolchain = ":{name}",
-    toolchain_type = "{toolchain_type}",
-)
-"""
-
-_MSVC_COMPANION = """
-toolchain(
-    name = "{name}__{companion}",
-    exec_compatible_with = {exec_compatible_with},
-    target_compatible_with = {target_compatible_with},
-    target_settings = {target_settings},
-    toolchain = "@{name}_tools//:{companion}",
-    toolchain_type = "{toolchain_type}",
 )
 """
 
@@ -90,14 +71,14 @@ def msvc_build(toolchains, target_settings):
     parts = ['load("{}", "rust_lld_toolchain")\n'.format(Label("//rust/private/toolchain:rust_lld.bzl"))]
     for toolchain in toolchains:
         constraints = dict(
-            name = toolchain.name,
-            exec_compatible_with = repr(toolchain.exec_compatible_with),
-            target_compatible_with = repr(toolchain.target_compatible_with),
-            target_settings = repr([str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings),
+            exec_compatible_with = toolchain.exec_compatible_with,
+            target_compatible_with = toolchain.target_compatible_with,
+            target_settings = [str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
         )
-        parts.append(_MSVC_TOOLCHAIN.format(toolchain_type = Label("@rules_rust//rust:toolchain_type"), **constraints))
+        parts.append(_RUST_LLD_TOOLCHAIN.format(name = toolchain.name))
+        parts.append("\n" + toolchain_target(name = toolchain.name + "_toolchain", toolchain = ":" + toolchain.name, toolchain_type = str(Label("@rules_rust//rust:toolchain_type")), **constraints))
         for companion, companion_type in COMPANION_TOOLCHAIN_TYPES.items():
-            parts.append(_MSVC_COMPANION.format(companion = companion, toolchain_type = Label(companion_type), **constraints))
+            parts.append("\n" + toolchain_target(name = toolchain.name + "__" + companion, toolchain = "@{}_tools//:{}".format(toolchain.name, companion), toolchain_type = str(Label(companion_type)), **constraints))
     return "".join(parts)
 
 def _dx_rust_toolchains_impl(module_ctx):

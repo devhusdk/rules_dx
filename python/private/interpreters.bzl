@@ -1,6 +1,7 @@
 """The rules_dx python extension: one interpreter toolchain hub with no version target setting."""
 
 load("//core:root_only.bzl", "warn_dropped_tags")
+load("//core:toolchain.bzl", "toolchain_target")
 
 _TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 
@@ -14,15 +15,6 @@ _PLATFORMS = {
 
 def _repo_name(version, triple):
     return "python_{}_{}".format(version.replace(".", "_"), triple.replace("-", "_"))
-
-_TOOLCHAIN = """
-toolchain(
-    name = "{name}",
-    {constraint_attr} = {constraints},
-    target_settings = {settings},
-    toolchain = "{toolchain}",
-    toolchain_type = "{toolchain_type}",
-)"""
 
 _PY_CC_TOOLCHAIN = """
 dx_py_cc_toolchain(
@@ -58,15 +50,14 @@ def _hub_impl(rctx):
             ("_py_cc", ":{}_py_cc_toolchain".format(repo), "@rules_python//python/cc:toolchain_type", True),
             ("_exec_tools", "@{}//:runtime".format(repo), "@rules_py//py/private/toolchain:exec_tools_toolchain_type", False),
         ]:
-            constraint_attr = "target_compatible_with" if target_side else "exec_compatible_with"
-            lines.append(_TOOLCHAIN.format(
+            lines.append("\n" + toolchain_target(
                 name = repo + suffix,
-                constraint_attr = constraint_attr,
-                constraints = repr(constraints),
-                settings = repr(settings if target_side else [_TOOLCHAINS_ON]),
                 toolchain = toolchain,
                 toolchain_type = toolchain_type,
-            ))
+                exec_compatible_with = None if target_side else constraints,
+                target_compatible_with = constraints if target_side else None,
+                target_settings = settings if target_side else [_TOOLCHAINS_ON],
+            ).rstrip("\n"))
     rctx.file("BUILD.bazel", "\n".join(lines) + "\n")
     return rctx.repo_metadata(reproducible = True)
 

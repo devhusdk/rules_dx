@@ -143,7 +143,7 @@ def _unit_checks():
         if tool in PARTIAL_TOOL_PLATFORMS:
             checks.append(expect_contains(tool + " renders the unavailable default branch", rendered, '"//conditions:default": ":%s",' % UNAVAILABLE_TARGET))
         else:
-            checks.append(expect_contains(tool + " keeps its no_match_error", rendered, "no_match_error = ("))
+            checks.append(expect_contains(tool + " keeps its no_match_error", rendered, "}, no_match_error = "))
         arm64_repo = "dx_%s_windows_arm64" % tool if "windows_arm64" in released[tool] else "dx_%s_windows_x86_64" % tool
         if "windows_x86_64" in released[tool] or "windows_arm64" in released[tool]:
             checks.append(expect_contains(tool + " resolves windows_arm64", rendered, '":windows_arm64": "@%s//:tool",' % arm64_repo))

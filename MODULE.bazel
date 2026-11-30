@@ -2464,6 +2464,13 @@ use_repo(
 jq_toolchains = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
 use_repo(jq_toolchains, "jq_toolchains_windows_amd64")
 
+oci_regctl_repo = use_repo_rule("@rules_oci//oci:repositories.bzl", "regctl_repositories")
+
+oci_regctl_repo(
+    name = "oci_regctl_windows_amd64",
+    platform = "windows_amd64",
+)
+
 register_toolchains("//deploy/private/oci_toolchains:all")
 
 # floor: equals tested
@@ -2544,7 +2551,6 @@ use_repo(
     "dotnet_runtime",
     "dotnet_runtime_linux_amd64",
     "dotnet_runtime_linux_arm64",
-    "oci_regctl_windows_amd64",
 )
 
 # floor: equals tested; @dx_toolchains//launcher registers the Windows aarch64 stubs until a release has hermetic-launcher#94

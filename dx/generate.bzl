@@ -1,6 +1,7 @@
 """The gazelle runners of `//dx:generate` and `//dx:generate_check`."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//dx/...", "//tools/..."])
 
@@ -8,11 +9,6 @@ GENERATE_EXCLUDES = [
     "-exclude=.dx",
     "-exclude=**/node_modules",
 ]
-
-def _rlocation_path(ctx, file):
-    if file.short_path.startswith("../"):
-        return file.short_path[3:]
-    return ctx.workspace_name + "/" + file.short_path
 
 def gazelle_launch_descriptor(gazelle, mode, gazelle_args):
     """Returns the launcher descriptor that runs gazelle."""
@@ -23,7 +19,7 @@ def gazelle_launch_descriptor(gazelle, mode, gazelle_args):
 
 def _dx_gazelle_run_impl(ctx):
     descriptor = gazelle_launch_descriptor(
-        gazelle = _rlocation_path(ctx, ctx.executable.gazelle),
+        gazelle = rlocation_path(ctx, ctx.executable.gazelle),
         mode = ctx.attr.mode,
         gazelle_args = ctx.attr.gazelle_args,
     )

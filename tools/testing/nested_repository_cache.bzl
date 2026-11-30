@@ -1,6 +1,7 @@
 """Repository cache sets for nested Bazel tests."""
 
 load("//core:ghcr.bzl", "ghcr_headers", "ghcr_pull_scope")
+load("//core:rlocation.bzl", "rlocation_path")
 
 def _nested_repository_cache_impl(ctx):
     """Writes the manifest of hex digest to runfile and URLs and carries every file it names."""
@@ -12,15 +13,10 @@ def _nested_repository_cache_impl(ctx):
             fail("%s must name exactly one file for %s" % (target.label, sha256))
         files.append(srcs[0])
         urls = ctx.attr.urls.get(sha256, [])
-        lines.append(" ".join([sha256, _rlocationpath(ctx, srcs[0])] + urls) + "\n")
+        lines.append(" ".join([sha256, rlocation_path(ctx, srcs[0])] + urls) + "\n")
     out = ctx.actions.declare_file(ctx.label.name + ".manifest")
     ctx.actions.write(out, "".join(sorted(lines)))
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out] + files))]
-
-def _rlocationpath(ctx, file):
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
 
 nested_repository_cache = rule(
     implementation = _nested_repository_cache_impl,

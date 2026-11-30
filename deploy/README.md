@@ -1424,12 +1424,12 @@ dx deploy //pkg:octopus_demo
 ```
 
 The dry run checks the package and the spec, and stages `<name>-drop/` with
-the package and a `would-run.txt`. That file holds the `octo push` and
-`octo create-release` commands. It runs no `octo` command.
+the package and a `would-run.txt`. That file lists the space and the Octopus
+API requests a live run sends, with `{spaceId}` in place of the space id. It
+sends nothing.
 
 Before you publish, you need:
 
-- `octo` on `PATH`.
 - An Octopus API key for `OCTOPUS_API_TOKEN`.
 - The server URL in `OCTOPUS_URL`, unless `registry_url` already names it.
 
@@ -1441,14 +1441,26 @@ OCTOPUS_URL=https://octopus.example.com \
 dx deploy --apply //pkg:octopus_demo
 ```
 
-This runs `octo push --package`, then `octo create-release` with a
-`--deployTo` for each `deploy_to` entry. Deployments are queued, not awaited.
-The key reaches `octo` as `OCTOPUS_CLI_API_KEY` in its environment, never the
-command line.
+`dx` calls the Octopus REST API over https and checks the server certificate.
+It sends, in order:
 
-If the version is already on the server, `octo push` fails, the run exits 1
-and the hint names `FailIfExists`. That includes a rerun after a failed
-`create-release`.
+1. `GET /api/spaces/all` to find the space id. An empty `space` picks the
+   server's default space. Otherwise the space matches by name, ignoring case,
+   then by id.
+2. `POST /api/<spaceId>/packages/raw?overwriteMode=FailIfExists` with the
+   package.
+3. `POST /api/<spaceId>/releases/create/v1` for `project`, `channel` and the
+   version.
+4. `POST /api/<spaceId>/deployments/create/untenanted/v1` with every
+   `deploy_to` entry. Skipped when `deploy_to` is empty.
+
+Deployments are queued, not awaited. The key goes only in the
+`X-Octopus-ApiKey` header. Redirects are not followed. Errors show the server's
+`ErrorMessage` with the key replaced by `[redacted]`.
+
+If the version is already on the server, the upload fails, the run exits 1 and
+the hint names `FailIfExists`. That includes a rerun after a failed release or
+deployment step.
 
 A live run refuses, with exit code 1, when:
 
@@ -1457,7 +1469,12 @@ A live run refuses, with exit code 1, when:
 - The server URL is not https, or holds a user or password.
 - `OCTOPUS_API_TOKEN` is missing.
 - `OCTOPUS_PUBLISH_APPROVED=1` is missing.
-- `octo` is not on `PATH`.
+
+A live run fails, with exit code 1, when:
+
+- The server rejects the key (HTTP 401 or 403).
+- No space matches `space`, or the server has no default space.
+- Any request fails or returns a status outside 2xx.
 
 ## pypi_deploy
 
@@ -1941,10 +1958,10 @@ Exit codes:
 - `0`: staged or published.
 - `1`: any failure or refusal.
 
-Publisher tools (`twine`, `dotnet`, `cargo`, `gh`, `octo`, `npm`, `cabal`,
+Publisher tools (`twine`, `dotnet`, `cargo`, `gh`, `npm`, `cabal`,
 `luarocks`) run with a cleared environment plus a keep-list for each tool.
 `wrangler` has its own, narrower list. Secrets reach a tool only through that
 environment, stdin or a temp file, never its command line. On Unix the temp
 file is mode 0600. On Windows it relies on the access list of your temp
-directory. In `npm`, `twine`, `dotnet` and `octo` output, the token is
+directory. In `npm`, `twine` and `dotnet` output, the token is
 replaced with `[redacted]`, and the output appears when the tool exits.

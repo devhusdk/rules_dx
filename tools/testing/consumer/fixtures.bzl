@@ -69,6 +69,9 @@ GO_GUARD_LANGS = [
     "thrift",
     "api_spec",
     "avro",
+]
+
+RUST_GUARD_LANGS = [
     "rust",
     "python",
     "cc",

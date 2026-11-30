@@ -13,7 +13,6 @@ powershell_binary(
     name = "hello",
     testonly = True,
     srcs = ["Hello.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [":solo"],
 )
 
@@ -21,7 +20,6 @@ powershell_test(
     name = "pure_test",
     size = "small",
     srcs = ["Pure.Tests.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [":solo"],
 )
 

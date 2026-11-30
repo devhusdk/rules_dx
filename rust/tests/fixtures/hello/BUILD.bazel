@@ -269,8 +269,9 @@ rust_test(
         "DX_VERIFY_MODE": "archive",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "@crates//:flate2",
+        "@crates//:tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",
     ],

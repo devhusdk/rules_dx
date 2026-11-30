@@ -20,7 +20,6 @@ powershell_test(
     size = "small",
     srcs = ["Greeter.Tests.ps1"],
     data = ["Greeter.Describe.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":greeter_lib",
         "//powershell:dx_coverage",

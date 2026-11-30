@@ -22,26 +22,17 @@ fn run_deploy(
 fn archive_case() {
     let tarball = env_file("DX_ARCHIVE_TARBALL");
     let checksum = env_file("DX_ARCHIVE_CHECKSUM");
-    let member =
-        std::env::var("DX_ARCHIVE_MEMBER").expect("DX_ARCHIVE_MEMBER must name the member");
-
-    let listing = dx_testing::run(
-        &PathBuf::from("tar"),
-        &["-tzf", tarball.to_string_lossy().as_ref()],
-        &[],
-    )
-    .expect("tar must execute");
-    assert!(
-        listing.status.success(),
-        "cannot list {}\n{}",
-        tarball.display(),
-        listing.combined()
+    let member = format!(
+        "{}{}",
+        std::env::var("DX_ARCHIVE_MEMBER").expect("DX_ARCHIVE_MEMBER must name the member"),
+        std::env::consts::EXE_SUFFIX
     );
+
+    let listing = tar_listing(&std::fs::read(&tarball).expect("read tarball"));
     assert!(
-        listing.stdout.lines().any(|line| line == member),
-        "archive member '{member}' not found in {}\ntarball contents:\n{}",
-        tarball.display(),
-        listing.stdout
+        listing.contains(&member),
+        "archive member '{member}' not found in {}\ntarball contents:\n{listing:?}",
+        tarball.display()
     );
 
     let checksum_text = std::fs::read_to_string(&checksum).expect("read checksum");
@@ -49,18 +40,7 @@ fn archive_case() {
         .split_whitespace()
         .next()
         .expect("checksum field");
-    let digest = dx_testing::run(
-        &PathBuf::from("sha256sum"),
-        &[tarball.to_string_lossy().as_ref()],
-        &[],
-    )
-    .expect("sha256sum must execute");
-    assert!(digest.status.success(), "cannot hash {}", tarball.display());
-    let actual = digest
-        .stdout
-        .split_whitespace()
-        .next()
-        .expect("digest field");
+    let actual = dx_testing::sha256_file(&tarball).expect("hash tarball");
     assert_eq!(
         expected,
         actual,
@@ -1162,27 +1142,27 @@ fn pypi_native_linked_case() {
     );
 }
 
-fn tar_listing(bytes: &[u8], name: &str) -> Vec<String> {
-    let dir = PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR must be set"));
-    let file = dir.join(name);
-    std::fs::write(&file, bytes).expect("write member");
-    let run = dx_testing::run(
-        &PathBuf::from("tar"),
-        &["-tif", file.to_string_lossy().as_ref()],
-        &[],
-    )
-    .expect("tar must execute");
-    assert!(
-        run.status.success(),
-        "cannot list {name}\n{}",
-        run.combined()
-    );
-    let mut names: Vec<String> = run
-        .stdout
-        .lines()
-        .map(|line| line.trim_start_matches("./").to_owned())
-        .filter(|line| !line.is_empty() && !line.ends_with('/') && !line.starts_with('.'))
-        .collect();
+fn tar_listing(bytes: &[u8]) -> Vec<String> {
+    let source: Box<dyn std::io::Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
+        Box::new(flate2::read::MultiGzDecoder::new(bytes))
+    } else {
+        Box::new(bytes)
+    };
+    let mut archive = tar::Archive::new(source);
+    archive.set_ignore_zeros(true);
+    let mut names = Vec::new();
+    for entry in archive.entries().expect("read tar entries") {
+        let entry = entry.expect("read tar entry");
+        let kind = entry.header().entry_type();
+        if !(kind.is_file() || kind.is_symlink() || kind.is_hard_link()) {
+            continue;
+        }
+        let path = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+        let path = path.trim_start_matches("./");
+        if !path.starts_with('.') {
+            names.push(path.to_owned());
+        }
+    }
     names.sort();
     names
 }
@@ -1199,7 +1179,7 @@ fn deb_files(deb: &[u8]) -> Vec<String> {
             .expect("ar member size");
         let body = &deb[at + 60..at + 60 + size];
         if member.starts_with("data.tar") {
-            return tar_listing(body, &member);
+            return tar_listing(body);
         }
         at += 60 + size + size % 2;
     }
@@ -1221,7 +1201,7 @@ fn linux_package_case() {
     assert_eq!(deb_files(&deb), want, "deb contents");
 
     let apk = std::fs::read(env_file("DX_PKG_APK")).expect("read apk");
-    assert_eq!(tar_listing(&apk, "demo.apk.tar"), want, "apk contents");
+    assert_eq!(tar_listing(&apk), want, "apk contents");
 
     let rpm = std::fs::read(env_file("DX_PKG_RPM")).expect("read rpm");
     assert!(rpm.starts_with(&[0xed, 0xab, 0xee, 0xdb]), "rpm lead magic");

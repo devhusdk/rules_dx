@@ -250,7 +250,6 @@ rust_test(
         "DX_UV_MANIFEST": "$(rootpath //python/tests/fixtures/hello:pyproject.toml)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     # keep
     deps = [
         "//tools/testing:dx_testing",
@@ -315,7 +314,6 @@ rust_test(
         "DX_RUST_MANIFEST": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.toml)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     # keep
     deps = [
         "//cli/test_scratch:dx_test_scratch",

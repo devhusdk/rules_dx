@@ -2,8 +2,6 @@
 
 load("//core:platform_key.bzl", "platform_constraints")
 
-_EXECUTABLE = "firefox/firefox"
-
 _REPOSITORY_PREFIX = "dx_firefox_"
 
 _CELL_KEYS = ["binary", "sha256", "type", "urls"]
@@ -26,11 +24,9 @@ def artifact_errors(pins):
         if len(missing) > 0:
             errors.append("cell '" + platform + "' is missing " + ", ".join(missing))
             continue
-        if cell["binary"] != _EXECUTABLE:
-            errors.append("cell '" + platform + "' binary is '" + cell["binary"] + "', want '" + _EXECUTABLE + "'")
-        expected = "/firefox-" + pins["version"] + ".tar.xz"
-        if not cell["urls"][0].endswith(expected):
-            errors.append("cell '" + platform + "' url is '" + cell["urls"][0] + "', want one ending in '" + expected + "'")
+        stem = cell["urls"][0].rsplit("/", 1)[-1]
+        if pins["version"] not in stem or not stem.endswith("." + cell["type"]):
+            errors.append("cell '" + platform + "' url is '" + cell["urls"][0] + "', want a Firefox " + pins["version"] + " ." + cell["type"] + " file")
     return errors
 
 def hub_build(pins):
@@ -65,17 +61,17 @@ def _firefox_repo_impl(ctx):
         type = ctx.attr.archive_format,
         canonical_id = "dx-firefox-archive:" + ctx.attr.urls[0],
     )
-    if not ctx.path("extracted/" + _EXECUTABLE).exists:
-        fail("firefox: '" + ctx.attr.urls[0] + "' holds no '" + _EXECUTABLE + "'")
-    ctx.file("BUILD.bazel", _tool_build())
+    if not ctx.path("extracted/" + ctx.attr.binary).exists:
+        fail("firefox: '" + ctx.attr.urls[0] + "' holds no '" + ctx.attr.binary + "'")
+    ctx.file("BUILD.bazel", tool_build(ctx.attr.binary))
     return ctx.repo_metadata(reproducible = True)
 
-def _tool_build():
-    """Returns the BUILD file exposing one acquired Firefox tree."""
+def tool_build(binary):
+    """Returns the BUILD file exposing one acquired Firefox tree and its `binary`."""
     return "\n".join([
         "filegroup(",
         '    name = "binary",',
-        '    srcs = ["extracted/%s"],' % _EXECUTABLE,
+        '    srcs = ["extracted/%s"],' % binary,
         '    visibility = ["//visibility:public"],',
         ")",
         "",
@@ -94,6 +90,10 @@ firefox_repo = repository_rule(
     attrs = {
         "archive_format": attr.string(
             doc = "Archive type used to extract the downloaded tool.",
+            mandatory = True,
+        ),
+        "binary": attr.string(
+            doc = "Path of the browser executable inside the archive.",
             mandatory = True,
         ),
         "sha256": attr.string(

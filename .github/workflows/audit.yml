@@ -19,9 +19,16 @@ concurrency:
 
 jobs:
   network:
-    name: network (requires-network nested consumer tests)
+    name: network (requires-network nested consumer tests on ${{ matrix.platform }})
     timeout-minutes: 75
-    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64]
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -45,13 +52,14 @@ jobs:
           test -n "$targets"
           echo "$targets" > "$RUNNER_TEMP/network-targets"
           # shellcheck disable=SC2086
-          bazel test --noshow_progress --test_output=errors --test_timeout=2400 "$@" $targets
+          bazel test --noshow_progress --test_output=errors --test_timeout=2400 --skip_incompatible_explicit_targets "$@" $targets
       - name: Write job summary
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          echo "### network (linux_x86_64) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### network (${PLATFORM}) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
           echo "Ran the tests tagged network-consumer." >> "$GITHUB_STEP_SUMMARY"
           if [ -f "$RUNNER_TEMP/network-targets" ]; then
             sed 's/^/- /' "$RUNNER_TEMP/network-targets" >> "$GITHUB_STEP_SUMMARY"
@@ -115,7 +123,7 @@ jobs:
           echo "### hermetic (linux_x86_64) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
           echo "Qualified a fresh C++ and Rust consumer on the nested Bazel harness: test offline from its cache set." >> "$GITHUB_STEP_SUMMARY"
   hermetic-macos:
-    name: hermetic-macos (macOS-compatible consumer qualifications on macos_arm64)
+    name: hermetic-macos (consumer qualifications on macos_arm64)
     timeout-minutes: 150
     runs-on: macos-15
     permissions:
@@ -131,10 +139,12 @@ jobs:
       - name: Qualify the consumer without installs or network
         run: |
           test "$(uname -s)" = Darwin
-          # The qualifications compatible with macOS; widen this list with the target (#8258).
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "$@" //tools/testing/hermetic:isolation_probe_test //tools/testing:nested_bazel_harness_test //apple/tests:consumer_build_test //tools/testing/hermetic:cpp_rust
+          targets="$(bazel query "$@" 'attr(tags, hermetic-consumer, //...) except filter("_upstream$", //...) except filter("_msvc$", //...)' --output=label)"
+          test -n "$targets"
+          # shellcheck disable=SC2086
+          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --skip_incompatible_explicit_targets "$@" //tools/testing/hermetic:isolation_probe_test //tools/testing:nested_bazel_harness_test //apple/tests:consumer_build_test $targets
       - name: Run the README quickstart and bcr_test_module cases for macos_arm64
         if: ${{ !cancelled() }}
         run: |
@@ -142,8 +152,8 @@ jobs:
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel test --noshow_progress --test_output=all --test_timeout=2400 "$@" //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:quickstart_consumer_test
   hermetic-windows:
-    name: hermetic-windows (MSVC isolation on ${{ matrix.platform }})
-    timeout-minutes: 90
+    name: hermetic-windows (MSVC isolation and consumer qualifications on ${{ matrix.platform }})
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -190,6 +200,15 @@ jobs:
             bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors "$@" //tools/testing:nested_bazel_harness_test
             bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "$@" --//cc:compiler=msvc //deploy/private:pypi_native_msvc_verify
           fi
+      - name: Qualify the consumer without installs or network
+        if: ${{ !cancelled() }}
+        run: |
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          targets="$(bazel query "$@" 'attr(tags, hermetic-consumer, //...) except filter("_upstream$", //...) except filter("_msvc$", //...)' --output=label)"
+          test -n "$targets"
+          # shellcheck disable=SC2086
+          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --skip_incompatible_explicit_targets "$@" $targets
       - name: Run the README quickstart case
         if: ${{ !cancelled() && matrix.platform == 'windows_x86_64' }}
         run: |

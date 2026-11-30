@@ -104,7 +104,7 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | Kotlin | `detekt`, `typos` | `ktfmt` | `kotlinc` | `dokka` | `detekt` |
 | Lua | `selene` (not on `windows_arm64`: the dx_quality_crates hub has no windows_arm64 cell), `typos` | `stylua` | `luals` | `ldoc` | `selene unused_variable` |
 | MDX | `eslint`, `lychee`, `typos` | `remark` | `tsc` | `mdx` | `eslint no-unused-vars` |
-| OCaml | `typos`, `zanuda` (not on `windows_x86_64`: zanuda has no Windows build; `windows_arm64`: zanuda has no Windows build) | `topiary` | `ocaml` | `odoc` | `ocamlc warnings 26, 27, 32 to 39` |
+| OCaml | `typos`, `zanuda` (not on `windows_x86_64`: zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell; `windows_arm64`: zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell) | `topiary` | `ocaml` | `odoc` | `ocamlc warnings 26, 27, 32 to 39` |
 | Perl | `perlcritic`, `typos` | `perltidy` | n/a | `pod (perl)` | `perlcritic ProhibitUnusedVariables` |
 | PHP | `phpcs` (not on `windows_arm64`: static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build), `typos` | `prettier` | `phpstan` (not on `windows_arm64`: static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build) | `phpdocumentor` | `phpcs Generic.CodeAnalysis.UnusedFunctionParameter` |
 | PowerShell | `psscriptanalyzer`, `typos` | `psscriptanalyzer` | n/a | `pwsh` | `psscriptanalyzer PSUseDeclaredVarsMoreThanAssignments` |

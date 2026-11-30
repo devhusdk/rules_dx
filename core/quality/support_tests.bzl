@@ -1,7 +1,7 @@
 """Unit tests for explicit tool support records."""
 
 load("@dx_pins_data//:pins.bzl", "DATA")
-load("//cli/prebuilt:tools.bzl", "TOOLS")
+load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
@@ -32,11 +32,15 @@ def _artifact_platforms():
 
 _RELEASED = {tool: entry.platforms for tool, entry in TOOLS.items()}
 
-def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, emulated = EMULATED_TOOLS, released = _RELEASED):
-    """Returns claimed platforms with no artifact: no native pin, no release asset and no inventoried emulated fallback."""
+_SOURCE_BUILT = [tool for tool in TOOLS if tool not in DEV_SOURCE_FALLBACK]
+
+def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, emulated = EMULATED_TOOLS, source_built = _SOURCE_BUILT):
+    """Returns claimed platforms with no artifact: no native pin, no source build and no inventoried emulated fallback."""
+    if tool in source_built:
+        return []
     missing = []
     for platform in claimed:
-        if platform in pinned or platform in released.get(tool, []):
+        if platform in pinned:
             continue
         target = fallbacks.get(platform)
         if target in pinned and tool in emulated.get(platform, []):
@@ -91,13 +95,13 @@ def _evidence_checks():
             ["windows_arm64"],
         ),
         expect_equal(
-            "release-built tool claiming linux_arm64 passes the pin check",
-            unpinned_platforms("hlint", ["linux_arm64", "linux_x86_64"], ["linux_x86_64"], {}, {}, released = {"hlint": ["linux_arm64"]}),
+            "source-built tool claiming linux_arm64 passes the pin check",
+            unpinned_platforms("hlint", ["linux_arm64", "linux_x86_64"], ["linux_x86_64"], {}, {}, source_built = ["hlint"]),
             [],
         ),
         expect_equal(
-            "tool outside the release registry fails the pin check",
-            unpinned_platforms("regal", ["linux_arm64"], ["linux_x86_64"], {}, {}, released = {"hlint": ["linux_arm64"]}),
+            "tool with no source build fails the pin check",
+            unpinned_platforms("regal", ["linux_arm64"], ["linux_x86_64"], {}, {}, source_built = ["hlint"]),
             ["linux_arm64"],
         ),
         expect_equal(

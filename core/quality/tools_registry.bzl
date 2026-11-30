@@ -8172,8 +8172,8 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "zanuda",
           "transport": "single",
           "unsupported": {
-            "windows_arm64": "zanuda has no Windows build",
-            "windows_x86_64": "zanuda has no Windows build"
+            "windows_arm64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+            "windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell"
           }
         }
       ]

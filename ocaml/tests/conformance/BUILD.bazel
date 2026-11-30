@@ -115,8 +115,8 @@ dx_conformance_suite(
         "stale": "ocaml_app.opam.stale.locked",
     },
     not_applicable = {
-        "lint_error_test:windows_x86_64": "zanuda has no Windows build",
-        "lint_test:windows_x86_64": "zanuda has no Windows build",
+        "lint_error_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+        "lint_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
     },
     passing_test = ":pass_subject_test",
     quality = {

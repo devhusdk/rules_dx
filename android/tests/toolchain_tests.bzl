@@ -344,6 +344,7 @@ def _android_checks():
     checks.append(expect_equal("build-tools repositories", build_tools_repositories(), {
         "linux_x86_64": "dx_android_build_tools_linux_x86_64",
         "macos_arm64": "dx_android_build_tools_macos_arm64",
+        "macos_x86_64": "dx_android_build_tools_macos_arm64",
         "windows_arm64": "dx_android_build_tools_windows_x86_64",
         "windows_x86_64": "dx_android_build_tools_windows_x86_64",
     }))
@@ -353,7 +354,7 @@ def _android_checks():
         "dx-android-build-tools-archive:" + DEFAULT_MIRROR + "/build-tools_r35_linux.zip",
     ))
     checks.append(expect_contains("build-tools no-match names the version", build_tools_no_match_error(), "build-tools 35.0.0"))
-    checks.append(expect_contains("build-tools no-match names the hosts", build_tools_no_match_error(), "linux_x86_64, macos_arm64, windows_arm64, windows_x86_64"))
+    checks.append(expect_contains("build-tools no-match names the hosts", build_tools_no_match_error(), "linux_x86_64, macos_arm64, macos_x86_64, windows_arm64, windows_x86_64"))
     checks.append(expect_equal(
         "ndk constraints",
         PLATFORM_CONSTRAINTS["linux_x86_64"],
@@ -456,6 +457,20 @@ def _android_checks():
         [em.anchor, em.archive, em.directory, em.sha1, em.sha256, em.size],
         ["emulator", "emulator-linux_x64-16428233.zip", "emulator", "cd7362ea55dfb86a418958138dc396e74165dd01", "b08fc43d8608d2955f607f1b287beb525041e730086bdca3af152accac3af9c1", 349654171],
     ))
+    expected_emulators = {
+        "macos_arm64": ("emulator", "emulator-darwin_aarch64-16428233.zip", "3af4fe44ce82b3d88ae5678a53735f27ad729c15", "f4c4a142bda54fcec064bdb32b51f19e25bae0a45ad019197ef968bf7a48979b", 416112708),
+        "macos_x86_64": ("emulator", "emulator-darwin_x64-16428233.zip", "0c08fc22f41f2e63976f5503d593f821ff11e30b", "9fdae8c07ac92155aeb175835669ef9b12adf19130f5557792139fb4ebd01256", 488731099),
+        "windows_x86_64": ("emulator.exe", "emulator-windows_x64-16428233.zip", "488ed747e82de7e9bb5247becd1ac043c7e5e85d", "3b524b6e0f1f5506d3d81af62ec9ce15b2a6f80f467e99574e167514ca181401", 455342868),
+    }
+    for host in sorted(expected_emulators.keys()):
+        want = expected_emulators[host]
+        got = EMULATOR_ARTIFACTS[host]
+        checks.append(expect_equal(
+            host + " emulator pin",
+            [got.anchor, got.archive, got.directory, got.sha1, got.sha256, got.size],
+            [want[0], want[1], "emulator", want[2], want[3], want[4]],
+        ))
+    checks.append(expect_false("no windows arm64 emulator", "windows_arm64" in EMULATOR_ARTIFACTS))
     checks.append(expect_contains(
         "wrong platform archive fails",
         "; ".join(artifact_errors({31: _artifact(PLATFORM_ARTIFACTS[31], archive = "platform-32_r01.zip")}, "", False)),
@@ -481,6 +496,7 @@ def _android_checks():
         {
             "linux_x86_64": "dx_android_platform_tools_linux_x86_64",
             "macos_arm64": "dx_android_platform_tools_macos_arm64",
+            "macos_x86_64": "dx_android_platform_tools_macos_arm64",
             "windows_arm64": "dx_android_platform_tools_windows_x86_64",
             "windows_x86_64": "dx_android_platform_tools_windows_x86_64",
         },
@@ -488,7 +504,12 @@ def _android_checks():
     checks.append(expect_equal(
         "emulator repositories",
         package_repositories(_request(extra_packages = ["emulator"]))["emulator"],
-        {"linux_x86_64": "dx_android_emulator_linux_x86_64"},
+        {
+            "linux_x86_64": "dx_android_emulator_linux_x86_64",
+            "macos_arm64": "dx_android_emulator_macos_arm64",
+            "macos_x86_64": "dx_android_emulator_macos_x86_64",
+            "windows_x86_64": "dx_android_emulator_windows_x86_64",
+        },
     ))
     checks.append(expect_equal(
         "disabled hub selects nothing",
@@ -629,7 +650,14 @@ def _android_checks():
         hub_build({}, {}, BUNDLETOOL_REPOSITORY, platform_tools_repos = package_repositories(_request(extra_packages = ["platform-tools"]))["platform_tools"]),
         '":windows_arm64": "@dx_android_platform_tools_windows_x86_64//:adb"',
     ))
-    checks.append(expect_contains("emulator build ships its tree", emulator_build("emulator"), 'glob(["extracted/**"])'))
+    checks.append(expect_contains("emulator build ships its tree", emulator_build("emulator", "linux_x86_64"), 'glob(["extracted/**"])'))
+    checks.append(expect_contains("windows emulator build exposes emulator.exe", emulator_build("emulator.exe", "windows_x86_64"), 'srcs = ["extracted/emulator.exe"]'))
+    checks.append(expect_contains("macos emulator build exposes emulator", emulator_build("emulator", "macos_arm64"), 'srcs = ["extracted/emulator"]'))
+    checks.append(expect_contains(
+        "emulator hub names the pinned hosts",
+        hub_build({}, {}, BUNDLETOOL_REPOSITORY, emulator_repos = package_repositories(_request(extra_packages = ["emulator"]))["emulator"]),
+        "want one of linux_x86_64, macos_arm64, macos_x86_64, windows_x86_64",
+    ))
     checks.append(expect_contains("enabled hub aliases the anchor", enabled_hub, "@dx_android_ndk_linux_x86_64//:ndk_anchor"))
     checks.append(expect_contains("enabled hub keeps the no-match guard", enabled_hub, "linux_x86_64"))
     checks.append(expect_contains("enabled hub aliases zipalign", enabled_hub, '":linux_x86_64": "@dx_android_build_tools_linux_x86_64//:zipalign"'))
@@ -685,6 +713,9 @@ def _android_checks():
     windows_arm_sdk = app_sdk_layout(_request(api_level = 0), "windows_arm64")
     checks.append(expect_equal("app sdk windows arm64 build-tools archive", windows_arm_sdk[0].artifact.archive, "build-tools_r35_windows.zip"))
     checks.append(expect_equal("app sdk windows arm64 platform-tools archive", windows_arm_sdk[2].artifact.archive, "platform-tools_r37.0.1-win.zip"))
+    macos_x64_sdk = app_sdk_layout(_request(api_level = 0), "macos_x86_64")
+    checks.append(expect_equal("app sdk macos x86_64 takes the universal build-tools", macos_x64_sdk[0].artifact, BUILD_TOOLS_ARTIFACTS["macos_arm64"]))
+    checks.append(expect_equal("app sdk macos x86_64 takes the universal platform-tools", macos_x64_sdk[2].artifact, PLATFORM_TOOLS_ARTIFACTS["macos_arm64"]))
     checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
     checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(_request(api_level = 33)), {
         "__api_levels__": '"33"',

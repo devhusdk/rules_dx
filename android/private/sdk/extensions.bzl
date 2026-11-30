@@ -97,7 +97,7 @@ def _android_impl(module_ctx):
         for host in sorted({SDK_HOSTS[cell]: True for cell in repos.get("platform_tools", {}).keys()}.keys()):
             _declare(android_platform_tools_repo, platform_tools_repository_name(host), PLATFORM_TOOLS_ARTIFACTS[host], "platform-tools", mirror, license_error, host = host)
         for host in sorted(repos.get("emulator", {}).keys()):
-            _declare(android_emulator_repo, repos["emulator"][host], EMULATOR_ARTIFACTS[host], "emulator", mirror, license_error)
+            _declare(android_emulator_repo, repos["emulator"][host], EMULATOR_ARTIFACTS[host], "emulator", mirror, license_error, host = host)
     _declare_app_sdk(request, license_error)
     platform_repos = repos.get("platform", {})
     hub_repo(

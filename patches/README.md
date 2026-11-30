@@ -134,7 +134,7 @@ Some upstream fixes are carried as rules_dx code instead of a patch, such as ext
 | `elfutils` | 0.195 | `aarch64_config.patch` | Root only. `lib/config.h` sets `HAVE_SYS_USER_REGS` on aarch64 Linux and `HAVE_USER_PACK_MASK` when the kernel headers are Linux 5.0 or later, so the aarch64 backend compiles (drop when an elfutils BCR overlay has it) |
 | `rules_go` | 0.65.0 | `lazy_nogo.patch` | Toolchain registration does not load the Go rules, so builds without Go targets never fetch `@io_bazel_rules_nogo`. |
 | `rules_go` | 0.65.0 | `lock_extension.patch` | The `go_sdk` extension is not reproducible, so the lockfile keeps its result |
-| `rules_go` | 0.65.0 | `host_independent_sdk.patch` | The `go_sdk` extension declares an SDK for every common platform and picks the host's at fetch time, so the lockfile keeps one entry for all platforms |
+| `rules_go` | 0.65.0 | `host_independent_sdk.patch` | The `go_sdk` extension declares an SDK for every common platform and picks the host's at fetch time, so the lockfile keeps one entry for all platforms. The host uses the same `_<goos>_<goarch>` SDK repository as upstream, so SDK paths and action keys match on every host |
 | `rules_go` | 0.65.0 | `root_sdk_toolchains.patch` | Other modules' Go SDKs register no toolchains for an exec platform the root SDK covers, so each configuration analyzes only the root SDK's Go toolchains |
 | `rules_oci` | 2.3.5 | `descriptor_image.patch` | On a Windows exec platform each layer descriptor action of `oci_image` gets its own `.bat` wrapper and lists `descriptor.sh` as a tool. |
 | `rules_oci` | 2.3.5 | `descriptor_util.patch` | The Windows `.bat` wrapper takes a name and calls a script outside its own directory by its execroot path. |

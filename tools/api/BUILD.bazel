@@ -222,6 +222,7 @@ _UPSTREAM_BZL = [
     "@rules_scala_config//:dx_bzl_srcs",
     "@rules_shell//shell:rules_bzl",
     "@rules_swift//mixed_language:mixed_language_library",
+    "@rules_swift//swift:extensions",
     "@rules_zig//zig:defs",
 ]
 

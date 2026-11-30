@@ -340,6 +340,13 @@ def plan_python_tools(version, pins, url_template, overrides):
 
 _BUNDLE_LOAD = 'load("@rules_dx//cli/prebuilt:bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")'
 
+_UNAVAILABLE_LOAD = 'load("@rules_dx//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")'
+
+def python_tool_select(name, assets):
+    """Returns the (condition, label) branches of python_tool_<name> and its default, the unavailable stub."""
+    branches = [(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in assets if a.repo]
+    return branches, ":python_tool_{}_unavailable".format(name)
+
 def with_python_tools(build, python_tools, guard = False):
     """Returns the hub BUILD text build plus python_tool_<name> for each Python tool, each from its own archive."""
     lines = []
@@ -347,7 +354,8 @@ def with_python_tools(build, python_tools, guard = False):
     for name, assets in sorted(python_tools.items()):
         source = PYTHON_BUNDLE_TOOLS[name].source
         pinned = [a for a in assets if a.repo]
-        actual = render_select([(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in pinned], source) if pinned else _source_actual(source, guard)
+        branches, unavailable = python_tool_select(name, assets)
+        actual = render_select(branches, unavailable) if pinned else _source_actual(source, guard)
         lines += [
             "",
             "alias(",
@@ -356,6 +364,14 @@ def with_python_tools(build, python_tools, guard = False):
             '    visibility = ["//visibility:public"],',
             ")",
         ]
+        if pinned:
+            lines += [
+                "",
+                "dx_unavailable_tool(",
+                '    name = "{}",'.format(unavailable[1:]),
+                '    tool = "{}",'.format(PYTHON_BUNDLE_TOOLS[name].launcher),
+                ")",
+            ]
         for a in pinned:
             keys[a.key] = a
             lines += [
@@ -373,7 +389,7 @@ def with_python_tools(build, python_tools, guard = False):
             ]
     if keys:
         lines += ["", _platform_settings("python_", keys)]
-    loads = [_BUNDLE_LOAD] if keys else []
+    loads = [_BUNDLE_LOAD, _UNAVAILABLE_LOAD] if keys else []
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
 
 def _platform_settings(prefix, assets):

@@ -1,11 +1,12 @@
 """Tests for the @dx_prebuilt plan, pins and hub BUILD text."""
 
+load("//core:hub.bzl", "render_select")
 load("//core:pins.bzl", "is_sha256")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "registry_lines", "target_tools")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "registry_lines", "target_tools")
 
 visibility("private")
 
@@ -181,10 +182,12 @@ def _checks():
         expect_contains("pinning one python tool leaves the others on source", yamllint_only, 'name = "python_tool_cfn_lint",\n    actual = "@rules_dx//core/quality/tools/python:cfn_lint",'),
         expect_equal("each python platform gets one config_setting", python_build.count('name = "python_linux_x86_64",'), 1),
         expect_contains("a python tool selects its bundle on the platform it runs on", python_build, '":python_linux_x86_64": ":python_tool_yamllint_linux_x86_64",'),
-        expect_contains("a python tool builds from source elsewhere", python_build, '"//conditions:default": "@rules_dx//core/quality/tools/python:yamllint",'),
+        expect_contains("a pinned python tool is unavailable elsewhere", python_build, '"//conditions:default": ":python_tool_yamllint_unavailable",'),
+        expect_contains("the unavailable stub names the tool", python_build, 'dx_unavailable_tool(\n    name = "python_tool_ansible_lint_tool_unavailable",\n    tool = "ansible_lint",\n)'),
+        expect_false("an unpinned bundle declares no unavailable stub", "dx_unavailable_tool" in python_unpinned_build),
         expect_contains("a linux launcher is a shell script", python_build, 'name = "python_tool_sqlfluff_linux_x86_64",\n    launcher = "bin/sqlfluff",'),
         expect_contains("a windows launcher is a cmd script", python_build, 'name = "python_tool_sqlfluff_windows_x86_64",\n    launcher = "bin/sqlfluff.cmd",'),
-        expect_false("a tool unreleased for a platform serves its source build", "python_tool_ansible_lint_tool_windows_aarch64" in python_build),
+        expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_windows_aarch64" in python_build),
         expect_contains("a tool released for a platform serves its archive", python_build, "python_tool_yamllint_windows_aarch64"),
         expect_equal("every python tool has a hub alias", [n for n in PYTHON_BUNDLE_TOOLS if 'name = "python_tool_{}",'.format(n) not in python_unpinned_build], []),
         expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.url) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", "https://mirror/dx")]),
@@ -388,6 +391,28 @@ def _hub(mods):
 def _repos(hub):
     return [a.repo for a in hub.downloads + hub.jars + hub.bundles]
 
+_HOSTS = sorted(["{}_{}".format(os, cpu) for os in RELEASE_OS.values() for cpu in RELEASE_CPU.values()])
+
+def _served(name, assets, host):
+    branches, default = python_tool_select(name, assets)
+    return {condition: label for condition, label in branches}.get(":python_" + host, default)
+
+def _python_checks():
+    plan = _plan([_mod("app", True), _mod("rules_dx", False)])
+    build = plan_hub(plan, "1.2.3", _EVERY_PIN, URL_TEMPLATE).files["BUILD.bazel"]
+    python_tools = plan_python_tools("1.2.3", release_pins(plan, _EVERY_PIN), URL_TEMPLATE, plan.overrides)
+    served = {(name, host): _served(name, assets, host) for name, assets in python_tools.items() for host in _HOSTS}
+    return [
+        expect_equal("a consumer serves a python tool from source on no host", [key for key, label in served.items() if label == PYTHON_BUNDLE_TOOLS[key[0]].source], []),
+        expect_equal(
+            "a consumer serves each python tool its archive or its unavailable stub on every host",
+            sorted([key for key, label in served.items() if label not in [":python_tool_{}_{}".format(key[0], key[1]), ":python_tool_{}_unavailable".format(key[0])]]),
+            [],
+        ),
+        expect_equal("a consumer hub renders the python tool selects it plans", [name for name, assets in python_tools.items() if "    actual = " + render_select(*python_tool_select(name, assets)) + "," not in build], []),
+        expect_equal("a consumer hub names no python source build", [name for name, tool in PYTHON_BUNDLE_TOOLS.items() if '"{}"'.format(tool.source) in build], []),
+    ]
+
 def _hub_checks():
     consumer = _hub([_mod("app", True), _mod("rules_dx", False)])
     rooted = _hub([_mod("rules_dx", True)])
@@ -421,5 +446,5 @@ def dx_prebuilt_hub_tests(name):
     starlark_test(
         name = name,
         mode = "load",
-        checks = _checks() + _hub_checks() + _launcher_checks(),
+        checks = _checks() + _hub_checks() + _python_checks() + _launcher_checks(),
     )

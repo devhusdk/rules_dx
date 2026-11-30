@@ -101,7 +101,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - weeder, nixfmt, hlint and ormolu on linux arm64: a static musl build with the threaded RTS segfaults on exit, so the release ships none of them and consumers build them from source (#15054).
 - hlint and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell and ships `dx-<tool>-LICENSE` from the locked source archive.
-- Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows.
+- Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.
 
 ## Source build inputs
 

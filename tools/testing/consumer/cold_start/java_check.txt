@@ -74,6 +74,7 @@ rules_dx++dx_tools+jvm_pmd_dist
 rules_dx++dx_tools+jvm_spotbugs_dist
 rules_dx++python+dx_python_toolchains
 rules_dx++rust_toolchains+dx_rust_msvc_toolchains
+rules_dx++rust_toolchains+dx_rust_musl_toolchains
 rules_dx++rust_toolchains+dx_rust_toolchains
 rules_dx++rust_toolchains+dx_rustfmt_toolchains
 rules_dx++scala_config+dx_scala_toolchains

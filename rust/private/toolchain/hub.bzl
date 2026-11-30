@@ -12,6 +12,8 @@ HUB_NAME = "dx_rust_toolchains"
 
 MSVC_HUB_NAME = "dx_rust_msvc_toolchains"
 
+MUSL_HUB_NAME = "dx_rust_musl_toolchains"
+
 RUSTFMT_HUB_NAME = "dx_rustfmt_toolchains"
 
 PLATFORM_TRIPLES = {
@@ -59,13 +61,12 @@ def target_constraints(triples):
     musl = str(Label("@llvm//constraints/libc:musl"))
     return {triple: triple_to_constraint_set(triple) + ([musl] if triple.endswith("-linux-musl") else []) for triple in triples}
 
-def msvc_toolchains(constraints, version):
-    """Returns the name, short repository name and constraints of each hub toolchain whose target triple is MSVC."""
+def _hub_toolchains(constraints, version, keep):
     channel = version.partition("/")[0] if version.startswith(("beta", "nightly")) else "stable"
     toolchains = []
     for exec_triple, prefix in DEFAULT_TOOLCHAIN_TRIPLES.items():
         for target in sorted({exec_triple: True} | constraints):
-            if not target.endswith("-pc-windows-msvc"):
+            if not keep(exec_triple, target):
                 continue
             full_name = "{}__{}__{}".format(prefix, target, channel)
             toolchains.append(struct(
@@ -76,6 +77,26 @@ def msvc_toolchains(constraints, version):
                 target_compatible_with = constraints.get(target) or triple_to_constraint_set(target),
             ))
     return toolchains
+
+def msvc_toolchains(constraints, version):
+    """Returns the name, short repository name and constraints of each hub toolchain whose target triple is MSVC."""
+    return _hub_toolchains(constraints, version, lambda _exec, target: target.endswith("-pc-windows-msvc"))
+
+def musl_toolchains(constraints, version):
+    """Returns the name and constraints of each hub toolchain whose target is the musl triple of its Linux execution platform."""
+    own = {PLATFORM_TRIPLES[cell]: triple for cell, triple in MUSL_TRIPLES.items()}
+    return _hub_toolchains(constraints, version, lambda exec_triple, target: own.get(exec_triple) == target and target in constraints)
+
+def _toolchain_with_companions(name, prefix, rust_toolchain, toolchain, target_settings):
+    constraints = dict(
+        exec_compatible_with = toolchain.exec_compatible_with,
+        target_compatible_with = toolchain.target_compatible_with,
+        target_settings = [str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
+    )
+    parts = [toolchain_target(name = name, toolchain = rust_toolchain, toolchain_type = str(Label("@rules_rust//rust:toolchain_type")), **constraints)]
+    for companion, companion_type in COMPANION_TOOLCHAIN_TYPES.items():
+        parts.append(toolchain_target(name = prefix + "__" + companion, toolchain = "@{}_tools//:{}".format(prefix, companion), toolchain_type = str(Label(companion_type)), **constraints))
+    return "\n".join(parts)
 
 _RUST_LLD_TOOLCHAIN = """
 rust_lld_toolchain(
@@ -88,16 +109,16 @@ def msvc_build(toolchains, target_settings):
     """Returns the BUILD file that registers each MSVC toolchain through `rust_lld_toolchain`, with the cargo, clippy and rustdoc toolchains of its release."""
     parts = ['load("{}", "rust_lld_toolchain")\n'.format(Label("//rust/private/toolchain:rust_lld.bzl"))]
     for toolchain in toolchains:
-        constraints = dict(
-            exec_compatible_with = toolchain.exec_compatible_with,
-            target_compatible_with = toolchain.target_compatible_with,
-            target_settings = [str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
-        )
         parts.append(_RUST_LLD_TOOLCHAIN.format(name = toolchain.name))
-        parts.append("\n" + toolchain_target(name = toolchain.name + "_toolchain", toolchain = ":" + toolchain.name, toolchain_type = str(Label("@rules_rust//rust:toolchain_type")), **constraints))
-        for companion, companion_type in COMPANION_TOOLCHAIN_TYPES.items():
-            parts.append("\n" + toolchain_target(name = toolchain.name + "__" + companion, toolchain = "@{}_tools//:{}".format(toolchain.name, companion), toolchain_type = str(Label(companion_type)), **constraints))
+        parts.append("\n" + _toolchain_with_companions(toolchain.name + "_toolchain", toolchain.name, ":" + toolchain.name, toolchain, target_settings))
     return "".join(parts)
+
+def musl_build(toolchains, target_settings):
+    """Returns the BUILD file with each musl toolchain and the companion toolchains of its release."""
+    return "\n".join([
+        _toolchain_with_companions(toolchain.full_name, toolchain.full_name, "@{}_tools//:rust_toolchain".format(toolchain.full_name), toolchain, target_settings)
+        for toolchain in toolchains
+    ])
 
 def rustfmt_repo(version, cell):
     """Returns the name of the repository with the pinned rustfmt for one host cell."""
@@ -133,6 +154,7 @@ def _dx_rust_toolchains_impl(module_ctx):
         rustfmt_toolchain_triples = {},
     )
     hub_repo(name = MSVC_HUB_NAME, files = {"BUILD.bazel": msvc_build(msvc, target_settings)})
+    hub_repo(name = MUSL_HUB_NAME, files = {"BUILD.bazel": musl_build(musl_toolchains(constraints, RUST_VERSION), target_settings)})
     for cell in HOST_CELLS:
         rustfmt_toolchain_tools_repository(name = rustfmt_repo(RUSTFMT_VERSION, cell), version = RUSTFMT_VERSION, exec_triple = PLATFORM_TRIPLES[cell])
     hub_repo(name = RUSTFMT_HUB_NAME, files = {"BUILD.bazel": rustfmt_build(RUSTFMT_VERSION)})
@@ -140,5 +162,5 @@ def _dx_rust_toolchains_impl(module_ctx):
 
 dx_rust_toolchains = module_extension(
     implementation = _dx_rust_toolchains_impl,
-    doc = "Declares the `dx_rust_toolchains` hub, the `dx_rust_msvc_toolchains` MSVC toolchains that link with `rust-lld` and the `dx_rustfmt_toolchains` pinned rustfmt, which rules_dx registers for consumers.",
+    doc = "Declares the `dx_rust_toolchains` hub, the `dx_rust_msvc_toolchains` MSVC toolchains that link with `rust-lld`, the `dx_rust_musl_toolchains` that must precede its glibc toolchains and the `dx_rustfmt_toolchains` pinned rustfmt, which rules_dx registers for consumers.",
 )

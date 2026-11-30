@@ -17,7 +17,6 @@ pub(super) const TIER_BASE_TOOLS: &[&str] = &[
     "detekt",
     "docstrfmt",
     "elvis",
-    "ffmt",
     "gersemi",
     "gplint",
     "hadolint",
@@ -45,8 +44,6 @@ fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
 
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
-
-const HELMFMT_CONFIG_REL: &str = ".helmfmt";
 
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
@@ -187,21 +184,6 @@ impl RealBackend {
                 mirror_rel: PathBuf::from(FANTOMAS_CONFIG_REL),
                 contents: MirrorContents::Bytes(FANTOMAS_EDITORCONFIG.to_vec()),
             });
-        }
-        if tool_id == "helmfmt" {
-            let bound = tool.config_rel.as_deref().and_then(|rel| {
-                tool.tool_files
-                    .iter()
-                    .find(|(file, _)| file == rel)
-                    .map(|(_, bytes)| bytes.clone())
-            });
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(HELMFMT_CONFIG_REL));
-            if let Some(bytes) = bound {
-                mirrors.push(MirrorFile {
-                    mirror_rel: PathBuf::from(HELMFMT_CONFIG_REL),
-                    contents: MirrorContents::Bytes(bytes),
-                });
-            }
         }
         if tool_id == "selene" && !user_ships_selene_std(tool, staged.iter().chain(mirrors.iter()))
         {
@@ -449,19 +431,6 @@ impl RealBackend {
                 .map_err(|err| execution(TOOL_ID, format!("scratch config: {err}")))?
         };
         Ok(dir)
-    }
-
-    pub(super) fn ffmt_config_dir(tool: &RealTool) -> Result<String, RunnerError> {
-        let Some(rel) = tool.config_rel.as_deref() else {
-            return Err(missing_tier_base("ffmt"));
-        };
-        match Path::new(rel).file_name().and_then(|name| name.to_str()) {
-            Some("ffmt.toml" | ".ffmt.toml") => Ok(parent_rel(rel)),
-            _ => Err(execution(
-                "ffmt",
-                format!("config {rel} must be named ffmt.toml or .ffmt.toml"),
-            )),
-        }
     }
 
     pub(super) fn cwd_rel(tool_id: &str, config_rel: Option<&str>) -> String {

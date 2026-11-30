@@ -44,8 +44,6 @@ TIER_JSON = [
 TIER_TOML = [
     "gitleaks/standard.toml",
     "gitleaks/strict.toml",
-    "ffmt/standard.toml",
-    "ffmt/strict.toml",
     "fortitude/standard.toml",
     "fortitude/strict.toml",
     "pydoclint/standard.toml",

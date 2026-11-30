@@ -15,14 +15,9 @@ tools/dx test //helm/...
 
 ## Quality
 
-`dx format` formats a chart with two pinned tools. Each file goes to exactly
-one of them:
-
-- prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
-  JSON files in the chart.
-- helmfmt formats Go templates: files under `templates/` next to a
-  `Chart.yaml`, and `*.tpl` files. It re-indents only the lines that start
-  with a template tag and leaves every other line as written.
+prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
+JSON files in a chart. `dx format` leaves Go templates, the files under
+`templates/` next to a `Chart.yaml` and `*.tpl` files, as written.
 
 ## Packaging
 

@@ -256,11 +256,11 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "fortran curated defaults are ffmt + fortitude",
+                "fortran curated defaults are fortitude",
                 CURATED_DEFAULTS["fortran"],
                 {
                     "audit": [],
-                    "format": ["ffmt"],
+                    "format": [],
                     "lint": ["fortitude", "typos"],
                     "typecheck": [],
                 },

@@ -29,7 +29,6 @@ EMULATED_TOOLS = {
         "cargo_deny",
         "chktex",
         "container_structure_test",
-        "ffmt",
         "hadolint",
         "hlint",
         "keep_sorted",

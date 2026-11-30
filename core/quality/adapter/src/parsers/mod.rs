@@ -32,7 +32,6 @@ pub mod erlc;
 pub mod erlfmt;
 pub mod eslint;
 pub mod fantomas;
-pub mod ffmt;
 pub mod flang;
 pub mod flatc;
 pub mod fortitude;
@@ -47,7 +46,6 @@ pub mod google_java_format;
 pub mod gplint;
 pub mod hadolint;
 pub mod helm;
-pub mod helmfmt;
 pub mod hlint;
 pub mod jet;
 pub mod jsonnet_lint;
@@ -171,7 +169,6 @@ pub use erlc::parse_erlc;
 pub use erlfmt::parse_erlfmt;
 pub use eslint::{parse_eslint, parse_graphql_eslint};
 pub use fantomas::parse_fantomas;
-pub use ffmt::parse_ffmt;
 pub use flang::parse_flang;
 pub use flatc::{FlatcReport, parse_flatc};
 pub use fortitude::parse_fortitude;
@@ -185,7 +182,6 @@ pub use google_java_format::parse_google_java_format;
 pub use gplint::parse_gplint;
 pub use hadolint::parse_hadolint;
 pub use helm::{RenderedFile, parse_helm_lint, parse_helm_template_error, split_rendered};
-pub use helmfmt::parse_helmfmt;
 pub use hlint::parse_hlint;
 pub use jet::parse_jet;
 pub use jsonnet_lint::parse_jsonnet_lint;
@@ -1926,14 +1922,6 @@ mod tests {
         super::topiary::parse_topiary(input, code, files)
     }
 
-    fn fuzz_ffmt(
-        input: &[u8],
-        code: Option<i32>,
-        files: &[&str],
-    ) -> Result<Vec<FileFinding>, ParseError> {
-        super::ffmt::parse_ffmt(input, code, files)
-    }
-
     fn fuzz_fortitude(
         input: &[u8],
         code: Option<i32>,
@@ -2689,14 +2677,6 @@ mod tests {
         super::weeder::parse_weeder(input, input, code, files)
     }
 
-    fn fuzz_helmfmt(
-        input: &[u8],
-        code: Option<i32>,
-        files: &[&str],
-    ) -> Result<Vec<FileFinding>, ParseError> {
-        super::helmfmt::parse_helmfmt(input, input, code, files)
-    }
-
     fn fuzz_hlint(
         input: &[u8],
         code: Option<i32>,
@@ -3104,7 +3084,6 @@ mod tests {
         ("eslint", fuzz_eslint),
         ("fantomas", fuzz_fantomas),
         ("flatc", fuzz_flatc),
-        ("ffmt", fuzz_ffmt),
         ("fortitude", fuzz_fortitude),
         ("fsc", fuzz_fsc),
         ("fsharplint", fuzz_fsharplint),
@@ -3116,7 +3095,6 @@ mod tests {
         ("zizmor", fuzz_zizmor),
         ("hadolint", fuzz_hadolint),
         ("helm", fuzz_helm),
-        ("helmfmt", fuzz_helmfmt),
         ("hlint", fuzz_hlint),
         ("weeder", fuzz_weeder),
         ("jet", fuzz_jet),

@@ -30,14 +30,14 @@ load("//dart/private/quality:dart.bzl", _DART_HOOKS = "HOOKS", _DART_SHARD_SPECS
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_HOOKS = "HOOKS", _DOCKERFILE_SHARD_SPECS = "SHARD_SPECS", _DOCKERFILE_TOOLS = "TOOLS", _real_dockerfile_lint_aspect = "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", _DOTNET_HOOKS = "HOOKS", _DOTNET_SHARD_SPECS = "SHARD_SPECS", _DOTNET_TOOLS = "TOOLS", _real_dotnet_format_aspect = "real_dotnet_format_aspect", _real_dotnet_lint_aspect = "real_dotnet_lint_aspect", _real_dotnet_typecheck_aspect = "real_dotnet_typecheck_aspect")
 load("//erlang/private/quality:beam.bzl", _BEAM_HOOKS = "HOOKS", _BEAM_SHARD_SPECS = "SHARD_SPECS", _BEAM_TOOLS = "TOOLS", _real_elixir_format_aspect = "real_elixir_format_aspect", _real_elixir_lint_aspect = "real_elixir_lint_aspect", _real_erlang_format_aspect = "real_erlang_format_aspect", _real_erlang_lint_aspect = "real_erlang_lint_aspect", _real_erlang_typecheck_aspect = "real_erlang_typecheck_aspect")
-load("//fortran/private/quality:fortran.bzl", _FORTRAN_HOOKS = "HOOKS", _FORTRAN_SHARD_SPECS = "SHARD_SPECS", _FORTRAN_TOOLS = "TOOLS", _real_fortran_format_aspect = "real_fortran_format_aspect", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
+load("//fortran/private/quality:fortran.bzl", _FORTRAN_HOOKS = "HOOKS", _FORTRAN_SHARD_SPECS = "SHARD_SPECS", _FORTRAN_TOOLS = "TOOLS", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
 load("//go/private/quality:go.bzl", _GO_HOOKS = "HOOKS", _GO_SHARD_SPECS = "SHARD_SPECS", _GO_TOOLS = "TOOLS", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
 load("//haskell/private/quality:haskell.bzl", _HASKELL_HOOKS = "HOOKS", _HASKELL_SHARD_SPECS = "SHARD_SPECS", _HASKELL_TOOLS = "TOOLS", _real_haskell_format_aspect = "real_haskell_format_aspect", _real_haskell_lint_aspect = "real_haskell_lint_aspect", _real_haskell_typecheck_aspect = "real_haskell_typecheck_aspect")
 load("//java/private/quality:jvm.bzl", _JVM_HOOKS = "HOOKS", _JVM_RECOGNIZER = "RECOGNIZER", _JVM_SHARD_SPECS = "SHARD_SPECS", _JVM_TOOLS = "TOOLS", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect", _real_pkl_lint_aspect = "real_pkl_lint_aspect")
 load("//javascript/private/quality:js.bzl", _JS_HOOKS = "HOOKS", _JS_SHARD_SPECS = "SHARD_SPECS", _JS_TOOLS = "TOOLS", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_gplint_lint_aspect = "real_js_gplint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
 load("//julia/private/quality:julia.bzl", _JULIA_HOOKS = "HOOKS", _JULIA_SHARD_SPECS = "SHARD_SPECS", _JULIA_TOOLS = "TOOLS", _real_julia_format_aspect = "real_julia_format_aspect", _real_julia_lint_aspect = "real_julia_lint_aspect", _real_julia_typecheck_aspect = "real_julia_typecheck_aspect")
 load("//kotlin/private/quality:kotlin.bzl", _KOTLIN_HOOKS = "HOOKS", _KOTLIN_SHARD_SPECS = "SHARD_SPECS", _KOTLIN_TOOLS = "TOOLS", _real_kotlin_format_aspect = "real_kotlin_format_aspect", _real_kotlin_lint_aspect = "real_kotlin_lint_aspect", _real_kotlin_typecheck_aspect = "real_kotlin_typecheck_aspect")
-load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_HOOKS = "HOOKS", _KUBERNETES_SHARD_SPECS = "SHARD_SPECS", _KUBERNETES_TOOLS = "TOOLS", _real_kubernetes_format_aspect = "real_kubernetes_format_aspect", _real_kubernetes_lint_aspect = "real_kubernetes_lint_aspect")
+load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_HOOKS = "HOOKS", _KUBERNETES_SHARD_SPECS = "SHARD_SPECS", _KUBERNETES_TOOLS = "TOOLS", _real_kubernetes_lint_aspect = "real_kubernetes_lint_aspect")
 load("//lua/private/quality:lua.bzl", _LUA_HOOKS = "HOOKS", _LUA_SHARD_SPECS = "SHARD_SPECS", _LUA_TOOLS = "TOOLS", _real_lua_format_aspect = "real_lua_format_aspect", _real_lua_lint_aspect = "real_lua_lint_aspect", _real_lua_typecheck_aspect = "real_lua_typecheck_aspect")
 load("//make/private/quality:make.bzl", _MAKE_HOOKS = "HOOKS", _MAKE_SHARD_SPECS = "SHARD_SPECS", _MAKE_TOOLS = "TOOLS", _real_make_format_aspect = "real_make_format_aspect", _real_make_lint_aspect = "real_make_lint_aspect")
 load("//ocaml/private/quality:ocaml.bzl", _OCAML_HOOKS = "HOOKS", _OCAML_SHARD_SPECS = "SHARD_SPECS", _OCAML_TOOLS = "TOOLS", _real_ocaml_format_aspect = "real_ocaml_format_aspect", _real_ocaml_lint_aspect = "real_ocaml_lint_aspect", _real_ocaml_typecheck_aspect = "real_ocaml_typecheck_aspect")
@@ -221,8 +221,6 @@ real_erlang_lint_aspect = _real_erlang_lint_aspect
 
 real_erlang_typecheck_aspect = _real_erlang_typecheck_aspect
 
-real_fortran_format_aspect = _real_fortran_format_aspect
-
 real_fortran_lint_aspect = _real_fortran_lint_aspect
 
 real_fortran_typecheck_aspect = _real_fortran_typecheck_aspect
@@ -276,8 +274,6 @@ real_kotlin_format_aspect = _real_kotlin_format_aspect
 real_kotlin_lint_aspect = _real_kotlin_lint_aspect
 
 real_kotlin_typecheck_aspect = _real_kotlin_typecheck_aspect
-
-real_kubernetes_format_aspect = _real_kubernetes_format_aspect
 
 real_kubernetes_lint_aspect = _real_kubernetes_lint_aspect
 
@@ -588,7 +584,6 @@ _SHARD_ASPECTS = {
     "real_flatbuffers_lint": _real_flatbuffers_lint_aspect,
     "real_flatbuffers_typecheck": _real_flatbuffers_typecheck_aspect,
     "real_format": _real_format_aspect,
-    "real_fortran_format": _real_fortran_format_aspect,
     "real_fortran_lint": _real_fortran_lint_aspect,
     "real_fortran_typecheck": _real_fortran_typecheck_aspect,
     "real_go_format": _real_go_format_aspect,
@@ -619,7 +614,6 @@ _SHARD_ASPECTS = {
     "real_kotlin_format": _real_kotlin_format_aspect,
     "real_kotlin_lint": _real_kotlin_lint_aspect,
     "real_kotlin_typecheck": _real_kotlin_typecheck_aspect,
-    "real_kubernetes_format": _real_kubernetes_format_aspect,
     "real_kubernetes_lint": _real_kubernetes_lint_aspect,
     "real_latex_format": _real_latex_format_aspect,
     "real_latex_lint": _real_latex_lint_aspect,

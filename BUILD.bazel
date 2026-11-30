@@ -579,7 +579,6 @@ filegroup(
         "//core/quality/tiers/elvis:module_srcs",
         "//core/quality/tiers/errcheck:module_srcs",
         "//core/quality/tiers/eslint:module_srcs",
-        "//core/quality/tiers/ffmt:module_srcs",
         "//core/quality/tiers/fortitude:module_srcs",
         "//core/quality/tiers/fsharplint:module_srcs",
         "//core/quality/tiers/gersemi:module_srcs",

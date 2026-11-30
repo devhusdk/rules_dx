@@ -68,9 +68,6 @@ pub const DSCANNER_FORMAT: &str =
     "dx\t{filepath}\t{line}\t{column}\t{endLine}\t{endColumn}\t{type}\t{name}\t{message}";
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
 const DSCANNER_NO_CONFIG: &str = "dscanner.ini";
-// ffmt has no `--config` flag.
-const FFMT_CHECK_ARGS: &[&str] = &["--check", "--no-cache", "--no-ignore", "--color", "never"];
-const FFMT_FIX_ARGS: &[&str] = &["--no-cache", "--no-ignore", "--color", "never"];
 /// A well-formedness check only: no output tree, no network and no catalogs, so a document type
 /// or an entity can never reach outside the staged files. `--noent`, `--loaddtd` and `--valid`
 /// stay off, which keeps external entities and DTDs unread.
@@ -183,10 +180,6 @@ const STYLUA_CHECK_ARGS: &[&str] = &["--no-editorconfig", "--check", "--output-f
 const STYLUA_FIX_ARGS: &[&str] = &["--no-editorconfig"];
 const STYLUA_CONFIG_FLAG: &str = "--config-path";
 const NIXFMT_CHECK_ARGS: &[&str] = &["--check"];
-const HELMFMT_CHECK_ARGS: &[&str] = &["--check", "--files"];
-const HELMFMT_FIX_ARGS: &[&str] = &["--files"];
-const HELM_CHART_FILE: &str = "Chart.yaml";
-const HELM_TEMPLATES_DIR: &str = "templates";
 const ORMOLU_CHECK_ARGS: &[&str] = &[
     "--mode",
     "check",
@@ -1768,18 +1761,6 @@ pub fn dscanner_check(binary: &Path, files: &[&Path]) -> Invocation {
     assemble(binary, head, files, "")
 }
 
-/// `ffmt --check` prints one unformatted path per line and exits 1; `config_dir_rel` is the
-/// directory that holds the staged `ffmt.toml`.
-#[must_use]
-pub fn ffmt_check(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
-    fixed(binary, FFMT_CHECK_ARGS, files, config_dir_rel)
-}
-
-#[must_use]
-pub fn ffmt_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
-    fixed(binary, FFMT_FIX_ARGS, files, config_dir_rel)
-}
-
 /// One batched well-formedness check. It prints nothing when every file is clean.
 #[must_use]
 pub fn xmllint_check(binary: &Path, files: &[&Path]) -> Invocation {
@@ -2164,45 +2145,6 @@ fn mix_format(binary: &Path, args: &[&str], files: &[&Path], config: Option<&Pat
         files,
         "",
     )
-}
-
-/// Whether helmfmt formats a workspace path: a `.tpl` file, or a file under a `templates`
-/// directory whose parent holds a `Chart.yaml` (`has_file` answers for a workspace path). Chart.yaml
-/// and values files stay with prettier.
-pub fn is_helm_template(path: &str, has_file: impl Fn(&str) -> bool) -> bool {
-    let path = path.replace('\\', "/");
-    if Path::new(&path).extension().is_some_and(|ext| ext == "tpl") {
-        return true;
-    }
-    let mut dir = path.as_str();
-    while let Some((parent, _)) = dir.rsplit_once('/') {
-        let (grand, name) = parent
-            .rsplit_once('/')
-            .map_or(("", parent), |(grand, name)| (grand, name));
-        if name == HELM_TEMPLATES_DIR {
-            let chart = if grand.is_empty() {
-                HELM_CHART_FILE.to_owned()
-            } else {
-                format!("{grand}/{HELM_CHART_FILE}")
-            };
-            if has_file(&chart) {
-                return true;
-            }
-        }
-        dir = parent;
-    }
-    false
-}
-
-/// Explicit chart template paths only.
-#[must_use]
-pub fn helmfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, HELMFMT_CHECK_ARGS, files, "")
-}
-
-#[must_use]
-pub fn helmfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, HELMFMT_FIX_ARGS, files, "")
 }
 
 /// Explicit owned `.nix` paths only: the default RFC style at width 100, no `--follow-symlinks`
@@ -3475,7 +3417,7 @@ pub enum ArgTransport {
 #[must_use]
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
-        "actionlint" | "helmfmt" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
+        "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
         | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xmllint"
         | "selene" => ArgTransport::Batched,
         _ => ArgTransport::Single,

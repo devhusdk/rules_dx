@@ -72,7 +72,6 @@ fn table_head() -> Vec<(&'static str, How)> {
         ("elvis", Arg(|b, f, c| elvis_check(b, &[f], c))),
         ("errcheck", Staged("no config file; flags only")),
         ("eslint", Staged("flat config passed by the launcher")),
-        ("ffmt", Staged("runs in the staged config dir")),
         (
             "fortitude",
             Arg(|b, f, c| fortitude_check(b, &[f], Some(c))),
@@ -83,10 +82,6 @@ fn table_head() -> Vec<(&'static str, How)> {
         ("gplint", Staged("config passed by the launcher")),
         ("graphql_eslint", Staged("config passed by the launcher")),
         ("hadolint", Arg(|b, f, c| hadolint_check(b, &[f], c))),
-        (
-            "helmfmt",
-            Staged("bound config staged as .helmfmt in the working directory"),
-        ),
         ("hlint", Arg(|b, f, c| hlint_check(b, &[f], c))),
         (
             "julialint",

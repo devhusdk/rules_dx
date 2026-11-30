@@ -94,7 +94,7 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | Elixir | `credo`, `typos` | `mix_format` | `dialyzer`, `elixirc` (not on `windows_x86_64`: The elixirc replay needs a POSIX shell; `windows_arm64`: The elixirc replay needs a POSIX shell) | `Code.fetch_docs` | `elixirc unused variable, unused function` |
 | Erlang | `elvis`, `typos` | `erlfmt` | `dialyzer`, `erlc` | `edoc` | `erlc warn_unused_vars, warn_unused_function` |
 | Flutter | `dart`, `typos` | `dart` | `dart` | `dart doc` | `dart unused_element` |
-| Fortran | `fortitude`, `typos` | `ffmt` | `flang` | `ford` | `fortitude C191 unreachable-statement` |
+| Fortran | `fortitude`, `typos` | no | `flang` | `ford` | `fortitude C191 unreachable-statement` |
 | F# | `fsharplint`, `typos` | `fantomas` | `fsc` | `fsharp doc driver` | `fsc FS1182 (--warnon:1182)` |
 | Go | `errcheck`, `govet`, `staticcheck`, `typos` | `gofumpt` | `gotype` | `go doc` | `staticcheck U1000` |
 | Haskell | `hlint`, `typos`, `weeder` (not on `windows_arm64`: GHC 9.10.3 ships no Windows arm64 bindist) | `ormolu` | `ghc` | `haddock` | `ghc -Wunused-local-binds, -Wunused-matches (-Wall)` |
@@ -135,7 +135,7 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | Gherkin | `gplint`, `typos` | `prettier` | n/a | n/a | n/a |
 | GitHub workflows | `actionlint`, `zizmor` | `yamlfmt` | n/a | n/a | n/a |
 | GraphQL | `graphql_eslint`, `typos` | `prettier` | `graphql_eslint` | n/a | n/a |
-| Helm | `helm`, `trivy_config`, `typos` | `helmfmt`, `prettier` | n/a | n/a | n/a |
+| Helm | `helm`, `trivy_config`, `typos` | `prettier` | n/a | n/a | n/a |
 | HTML templates | `djlint`, `typos` | `djlint` | n/a | n/a | n/a |
 | Jsonnet | `jsonnet_lint`, `typos` | `jsonnetfmt` | n/a | n/a | n/a |
 | Jupyter | `notebook_outputs`, `ruff` | `ruff` | `ty` | n/a | n/a |

@@ -3360,37 +3360,6 @@
           }
         ],
         "executable": false,
-        "name": "ffmt_config",
-        "test": false
-      },
-      {
-        "attrs": [
-          {
-            "default": "False",
-            "mandatory": false,
-            "name": "allow_generated",
-            "type": "BOOLEAN"
-          },
-          {
-            "default": "[]",
-            "mandatory": false,
-            "name": "data",
-            "type": "LABEL_LIST"
-          },
-          {
-            "default": "",
-            "mandatory": true,
-            "name": "name",
-            "type": "NAME"
-          },
-          {
-            "default": "",
-            "mandatory": true,
-            "name": "src",
-            "type": "LABEL"
-          }
-        ],
-        "executable": false,
         "name": "fortitude_config",
         "test": false
       },
@@ -3603,37 +3572,6 @@
         ],
         "executable": false,
         "name": "hadolint_config",
-        "test": false
-      },
-      {
-        "attrs": [
-          {
-            "default": "False",
-            "mandatory": false,
-            "name": "allow_generated",
-            "type": "BOOLEAN"
-          },
-          {
-            "default": "[]",
-            "mandatory": false,
-            "name": "data",
-            "type": "LABEL_LIST"
-          },
-          {
-            "default": "",
-            "mandatory": true,
-            "name": "name",
-            "type": "NAME"
-          },
-          {
-            "default": "",
-            "mandatory": true,
-            "name": "src",
-            "type": "LABEL"
-          }
-        ],
-        "executable": false,
-        "name": "helmfmt_config",
         "test": false
       },
       {

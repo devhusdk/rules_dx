@@ -1915,66 +1915,6 @@
         }
       }
     },
-    "ffmt": {
-      "version": "0.4.5",
-      "release_page": "https://pypi.org/project/ffmt/{version}/",
-      "licenses": [
-        {
-          "name": "MIT",
-          "source": "https://github.com/sbryngelson/ffmt/blob/v{version}/LICENSE"
-        }
-      ],
-      "cells": {
-        "linux_x86_64": {
-          "os": "linux",
-          "cpu": "x86_64",
-          "asset": "ffmt-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/c6/cc/a0cec0548b3f6b791b1c6be146ddf0ccdb072b58cab624f7e2380dfa28a7/ffmt-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
-          "kind": "zip",
-          "executable": "ffmt-{version}.data/scripts/ffmt",
-          "pypi": {
-            "project": "ffmt",
-            "filename": "ffmt-{version}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-          }
-        },
-        "linux_arm64": {
-          "os": "linux",
-          "cpu": "arm64",
-          "asset": "ffmt-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
-          "url": "https://files.pythonhosted.org/packages/10/51/9a1dd26978fa168e54b2f51379f869a2eeb7d3e0b6927abc260243924c27/ffmt-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
-          "kind": "zip",
-          "executable": "ffmt-{version}.data/scripts/ffmt",
-          "pypi": {
-            "project": "ffmt",
-            "filename": "ffmt-{version}-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
-          }
-        },
-        "macos_arm64": {
-          "os": "macos",
-          "cpu": "arm64",
-          "asset": "ffmt-{version}-py3-none-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl",
-          "url": "https://files.pythonhosted.org/packages/fd/cc/831467148dca74833b69b9f3d66dc23a09320435aeb43ecfa72404861189/ffmt-{version}-py3-none-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl",
-          "kind": "zip",
-          "executable": "ffmt-{version}.data/scripts/ffmt",
-          "pypi": {
-            "project": "ffmt",
-            "filename": "ffmt-{version}-py3-none-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl"
-          }
-        },
-        "windows_x86_64": {
-          "os": "windows",
-          "cpu": "x86_64",
-          "asset": "ffmt-{version}-py3-none-win_amd64.whl",
-          "url": "https://files.pythonhosted.org/packages/f7/d3/71455cfd57d2fa4b031f5be6a0b9517bf0b785fd8fd53605ab637abba7ef/ffmt-{version}-py3-none-win_amd64.whl",
-          "kind": "zip",
-          "executable": "ffmt-{version}.data/scripts/ffmt.exe",
-          "pypi": {
-            "project": "ffmt",
-            "filename": "ffmt-{version}-py3-none-win_amd64.whl"
-          }
-        }
-      }
-    },
     "yamlfmt": {
       "version": "0.21.0",
       "release_page": "https://github.com/google/yamlfmt/releases/tag/v{version}",
@@ -2029,63 +1969,6 @@
           "checksums_url": "https://github.com/google/yamlfmt/releases/download/v{version}/checksums.txt",
           "kind": "tar.gz",
           "executable": "yamlfmt.exe"
-        }
-      }
-    },
-    "helmfmt": {
-      "version": "0.7.0",
-      "release_page": "https://github.com/digitalstudium/helmfmt/releases/tag/v{version}",
-      "licenses": [
-        {
-          "name": "GPL-3.0",
-          "source": "https://github.com/digitalstudium/helmfmt/blob/v{version}/LICENSE"
-        }
-      ],
-      "cells": {
-        "linux_x86_64": {
-          "os": "linux",
-          "cpu": "x86_64",
-          "asset": "helmfmt_Linux_x86_64.tar.gz",
-          "url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_Linux_x86_64.tar.gz",
-          "checksums_url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_{version}_checksums.txt",
-          "kind": "tar.gz",
-          "executable": "helmfmt"
-        },
-        "linux_arm64": {
-          "os": "linux",
-          "cpu": "arm64",
-          "asset": "helmfmt_Linux_arm64.tar.gz",
-          "url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_Linux_arm64.tar.gz",
-          "checksums_url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_{version}_checksums.txt",
-          "kind": "tar.gz",
-          "executable": "helmfmt"
-        },
-        "macos_arm64": {
-          "os": "macos",
-          "cpu": "arm64",
-          "asset": "helmfmt_Darwin_arm64.tar.gz",
-          "url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_Darwin_arm64.tar.gz",
-          "checksums_url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_{version}_checksums.txt",
-          "kind": "tar.gz",
-          "executable": "helmfmt"
-        },
-        "windows_x86_64": {
-          "os": "windows",
-          "cpu": "x86_64",
-          "asset": "helmfmt_Windows_x86_64.tar.gz",
-          "url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_Windows_x86_64.tar.gz",
-          "checksums_url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_{version}_checksums.txt",
-          "kind": "tar.gz",
-          "executable": "helmfmt.exe"
-        },
-        "windows_arm64": {
-          "os": "windows",
-          "cpu": "arm64",
-          "asset": "helmfmt_Windows_arm64.tar.gz",
-          "url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_Windows_arm64.tar.gz",
-          "checksums_url": "https://github.com/digitalstudium/helmfmt/releases/download/v{version}/helmfmt_{version}_checksums.txt",
-          "kind": "tar.gz",
-          "executable": "helmfmt.exe"
         }
       }
     },

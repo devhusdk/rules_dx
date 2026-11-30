@@ -195,19 +195,6 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
-        name = "matrix_fortran_format_mixed",
-        capability = "format",
-        tool = "ffmt",
-        binary = "@dx_tools//:ffmt",
-        source_class = "fortran",
-        generated = {
-            "matrix/fortran_format_mixed/dirty.f90": "program dirty\nimplicit none\ninteger::x\nx=1\nprint *,x\nend program dirty\n",
-            "matrix/fortran_format_mixed/fixed.f": "C fixed form\n      PROGRAM T\n      X=1\n      END\n",
-            "matrix/fortran_format_mixed/fixed.F": "C fixed form\n      PROGRAM T\n      X=1\n      END\n",
-        },
-        platforms = ["linux_x86_64"],
-    ),
-    matrix_case(
         name = "matrix_fortran_lint_profile_standard",
         capability = "lint",
         tool = "fortitude",
@@ -1505,51 +1492,6 @@ FILE_FAMILY_CASES = [
         source_class = "helm",
         generated = {
             "matrix/helm_prettier_dirty.yaml": "apiVersion: v2\nname:   demo\nversion: 0.1.0\n",
-        },
-    ),
-    matrix_case(
-        name = "matrix_helm_format_pass",
-        capability = "format",
-        tool = "helmfmt",
-        binary = "@dx_tools//:helmfmt",
-        source_class = "helm",
-        generated = {
-            "matrix/helmfmt_clean/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 0.1.0\n",
-            "matrix/helmfmt_clean/templates/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n  labels:\n    {{- include \"demo.labels\" . | nindent 4 }}\nspec:\n  replicas:   {{ .Values.replicas }}\n  template:\n    spec:\n      containers:\n        - name: app\n          image: \"{{ .Values.image }}\"\n{{- if .Values.env }}\n          env:\n  {{- range .Values.env }}\n            - name: {{ .name }}\n              value: {{ .value | quote }}\n  {{- end }}\n{{- end }}\n",
-        },
-    ),
-    matrix_case(
-        name = "matrix_helm_format_fail",
-        capability = "format",
-        tool = "helmfmt",
-        binary = "@dx_tools//:helmfmt",
-        source_class = "helm",
-        generated = {
-            "matrix/helmfmt_dirty/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 0.1.0\n",
-            "matrix/helmfmt_dirty/templates/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n  labels:\n    {{- include \"demo.labels\" . | nindent 4 }}\nspec:\n  replicas:   {{ .Values.replicas }}\n  template:\n    spec:\n      containers:\n        - name: app\n          image: \"{{ .Values.image }}\"\n{{- if .Values.env }}\n          env:\n      {{- range .Values.env }}\n            - name: {{ .name }}\n              value: {{ .value | quote }}\n        {{- end }}\n  {{- end }}\n",
-        },
-    ),
-    matrix_case(
-        name = "matrix_helm_format_config",
-        capability = "format",
-        tool = "helmfmt",
-        binary = "@dx_tools//:helmfmt",
-        source_class = "helm",
-        generated = {
-            "matrix/helmfmt_config/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 0.1.0\n",
-            "matrix/helmfmt_config/templates/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n  labels:\n    {{- include \"demo.labels\" . | nindent 4 }}\nspec:\n  replicas:   {{ .Values.replicas }}\n  template:\n    spec:\n      containers:\n        - name: app\n          image: \"{{ .Values.image }}\"\n{{- if .Values.env }}\n          env:\n  {{- range .Values.env }}\n            - name: {{ .name }}\n              value: {{ .value | quote }}\n  {{- end }}\n{{- end }}\n",
-        },
-        config = ":helmfmt_cfg/.helmfmt",
-    ),
-    matrix_case(
-        name = "matrix_helm_format_syntax_error",
-        capability = "format",
-        tool = "helmfmt",
-        binary = "@dx_tools//:helmfmt",
-        source_class = "helm",
-        generated = {
-            "matrix/helmfmt_broken/Chart.yaml": "apiVersion: v2\nname: demo\nversion: 0.1.0\n",
-            "matrix/helmfmt_broken/templates/deployment.yaml": "apiVersion: v1\nkind: ConfigMap\n{{- if .Values.x }\ndata: {}\n",
         },
     ),
     matrix_case(

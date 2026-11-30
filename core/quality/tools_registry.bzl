@@ -5081,66 +5081,6 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
   "fortran": [
     {
       "adapters": {
-        "format": [
-          "fortran"
-        ]
-      },
-      "concerns": {
-        "format": "format"
-      },
-      "config": {
-        "comment": "",
-        "ext": "",
-        "extends_syntax": "",
-        "extensions": [],
-        "extras": [],
-        "family": "",
-        "files": [
-          "ffmt.toml"
-        ],
-        "init_order": 0,
-        "kind": "file",
-        "pyproject_table": "",
-        "references": [],
-        "rule_keys": [],
-        "shared": false,
-        "stage_native": true,
-        "suffixes": [
-          ".toml"
-        ],
-        "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
-      },
-      "id": "ffmt",
-      "severity": {
-        "categories": {},
-        "default": null,
-        "floor": null
-      },
-      "support": [
-        {
-          "capability": "format",
-          "classes": [
-            "fortran"
-          ],
-          "context": "owned",
-          "family": "fortran",
-          "fix": "supported",
-          "platforms": [
-            "linux_x86_64"
-          ],
-          "state": "supported",
-          "tool": "ffmt",
-          "transport": "batched"
-        }
-      ]
-    },
-    {
-      "adapters": {
         "typecheck": [
           "fortran"
         ]
@@ -7427,71 +7367,6 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "state": "supported",
           "tool": "helm",
           "transport": "single"
-        }
-      ]
-    },
-    {
-      "adapters": {
-        "format": [
-          "helm"
-        ]
-      },
-      "concerns": {
-        "format": "format"
-      },
-      "config": {
-        "comment": "",
-        "ext": "",
-        "extends_syntax": "",
-        "extensions": [],
-        "extras": [],
-        "family": "",
-        "files": [
-          ".helmfmt"
-        ],
-        "init_order": 0,
-        "kind": "file",
-        "pyproject_table": "",
-        "references": [],
-        "rule_keys": [],
-        "shared": false,
-        "stage_native": false,
-        "suffixes": [
-          ".helmfmt",
-          ".json"
-        ],
-        "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
-      },
-      "id": "helmfmt",
-      "severity": {
-        "categories": {},
-        "default": null,
-        "floor": null
-      },
-      "support": [
-        {
-          "capability": "format",
-          "classes": [
-            "helm"
-          ],
-          "context": "owned",
-          "family": "helm",
-          "fix": "supported",
-          "platforms": [
-            "linux_arm64",
-            "linux_x86_64",
-            "macos_arm64",
-            "windows_arm64",
-            "windows_x86_64"
-          ],
-          "state": "supported",
-          "tool": "helmfmt",
-          "transport": "batched"
         }
       ]
     },

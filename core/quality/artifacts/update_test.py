@@ -81,9 +81,6 @@ class ChecksumsFilePinTest(unittest.TestCase):
     def test_yamlfmt(self):
         self._check("yamlfmt", "/v0.21.0/checksums.txt")
 
-    def test_helmfmt(self):
-        self._check("helmfmt", "/v0.7.0/helmfmt_0.7.0_checksums.txt")
-
     def test_jsonnetfmt(self):
         self._check("jsonnetfmt", "/v0.22.0/checksums.txt")
 
@@ -272,26 +269,12 @@ class PypiDigestTest(unittest.TestCase):
         self.assertIn("not published", error)
 
 
-class FfmtPinTest(unittest.TestCase):
-    def test_every_platform_uses_pypi_and_windows_arm64_is_absent(self):
-        spec = update.TOOLS["ffmt"]
-        self.assertEqual(
-            sorted(spec["platforms"]),
-            ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-        )
-        for platform in spec["platforms"].values():
-            self.assertEqual(platform["pypi"]["project"], "ffmt")
-            self.assertEqual(platform["pypi"]["filename"], platform["asset"])
-            self.assertTrue(platform["url"].endswith(platform["asset"]))
-            self.assertEqual(platform["kind"], "zip")
-
-
 class ArgsTest(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(update._parse_args([]), (None, False))
-        self.assertEqual(update._parse_args(["--tool", "ffmt"]), ("ffmt", False))
+        self.assertEqual(update._parse_args(["--tool", "ruff"]), ("ruff", False))
         self.assertEqual(
-            update._parse_args(["--verify-only", "--tool", "ffmt"]), ("ffmt", True)
+            update._parse_args(["--verify-only", "--tool", "ruff"]), ("ruff", True)
         )
 
     def test_bad(self):

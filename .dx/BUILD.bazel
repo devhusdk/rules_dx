@@ -154,9 +154,9 @@ dx_generated_policy(
         "fortran": {
             "disabled": [
                 "audit",
+                "format",
                 "typecheck",
             ],
-            "format": ["ffmt"],
             "lint": [
                 "fortitude",
                 "typos",

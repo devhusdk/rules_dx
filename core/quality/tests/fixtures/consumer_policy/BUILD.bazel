@@ -622,9 +622,11 @@ quality_family(
 
 quality_family(
     name = "helm_family",
-    disabled = ["typecheck"],
+    disabled = [
+        "format",
+        "typecheck",
+    ],
     family_id = "helm",
-    format = ["helmfmt"],
     lint = ["helm"],
 )
 

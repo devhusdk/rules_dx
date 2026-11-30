@@ -89,8 +89,6 @@ sqlfluff_config = _make_native_config_rule("sqlfluff")
 
 csharpier_config = _make_native_config_rule("csharpier")
 
-helmfmt_config = _make_native_config_rule("helmfmt")
-
 clang_format_config = _make_native_config_rule("clang_format")
 
 clang_tidy_config = _make_native_config_rule("clang_tidy")
@@ -151,7 +149,6 @@ regal_config = _make_native_config_rule("regal")
 checkmake_config = _make_native_config_rule("checkmake")
 gersemi_config = _make_native_config_rule("gersemi")
 cmakelint_config = _make_native_config_rule("cmakelint")
-ffmt_config = _make_native_config_rule("ffmt")
 docstrfmt_config = _make_native_config_rule("docstrfmt")
 mbake_config = _make_native_config_rule("mbake")
 tflint_config = _make_native_config_rule("tflint")

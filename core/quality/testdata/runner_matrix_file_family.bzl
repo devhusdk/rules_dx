@@ -457,7 +457,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_clean/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(clean)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -469,7 +469,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_dirty/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -482,7 +482,7 @@ FILE_FAMILY_CASES = [
             "matrix/cmake_lint_multi/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(clean)\n",
             "matrix/cmake_lint_multi/cmake/dirty.cmake": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
@@ -494,7 +494,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/cmake_lint_config/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":cmakelint_cfg/.cmakelintrc",
         tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
@@ -2455,7 +2455,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/xml_clean.xml": "<?xml version=\"1.0\"?>\n<root>\n  <item id=\"1\"/>\n</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_fail",
@@ -2466,7 +2466,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/xml_dirty.xml": "<root>\n  <item>\n</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_multi",

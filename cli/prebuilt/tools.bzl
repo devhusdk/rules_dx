@@ -105,7 +105,7 @@ PYTHON_BUNDLE_TOOLS = {
 }
 
 def _python(tool):
-    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS only; macos_x86_64 builds them from source."""
+    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS only; a consumer gets an unavailable stub elsewhere."""
     return struct(
         asset = "dx-" + tool.launcher.replace("_", "-") + "-{os}-{cpu}.tar.gz",
         role = "exec",

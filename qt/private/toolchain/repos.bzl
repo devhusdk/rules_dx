@@ -12,7 +12,7 @@ load(
     "RUNTIME_REPOSITORIES",
     "license_texts",
 )
-load(":seven_zip.bzl", "host_cell_of", "seven_zip_fetch", "seven_zip_host", "seven_zip_reads_rpm")
+load(":seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_reads_rpm")
 
 VC_REDIST_VERSION = "14.50.35710"
 
@@ -201,10 +201,6 @@ def _archive_errors(cell, key, archive, release):
     if not _is_sha256(archive.sha256):
         errors.append("cell '" + cell + "' archive '" + key + "' sha256 is not 64 hex characters")
     return errors
-
-def host_key(os, arch):
-    """Returns the host cell of one host from Bazel's os name and arch."""
-    return host_cell_of(os, arch)
 
 def cell_errors(cell, entry):
     """Returns one error string per pin of one cell entry that is not ready to acquire."""

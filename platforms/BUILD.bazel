@@ -63,11 +63,6 @@ constraint_value(
     constraint_setting = ":family",
 )
 
-constraint_value(
-    name = "needs_macos_host",
-    constraint_setting = ":family",
-)
-
 toolchain_type(name = "target_toolchain_type")
 
 current_target(name = "current_target")

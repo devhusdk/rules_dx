@@ -1,8 +1,7 @@
-"""Pinned-toolchain factory: one repository per host cell, plus the checks every pin table shares."""
+"""Pinned-toolchain factory: one repository per cell, plus the checks every pin table shares."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":ghcr.bzl", "ghcr_headers")
-load(":host.bzl", "host_cell")
 load(":pins.bzl", "is_sha256")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 load(":repo.bzl", "gem_extract")
@@ -46,44 +45,6 @@ def _fetch(rctx, tool, pin, build):
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", build.replace("{binary}", binary))
     return rctx.repo_metadata(reproducible = True)
-
-_EXPORT_LINE = 'exports_files(["{binary}"])'
-
-_UNPINNED_GENRULE = """genrule(
-    name = "unpinned",
-    outs = [{binary}],
-    cmd = {cmd},
-)"""
-
-def _unpinned(rctx, tool, cell, cells, build):
-    if _EXPORT_LINE not in build:
-        fail("{}: the BUILD file has no {} line".format(tool, _EXPORT_LINE))
-    binary = cells[sorted(cells)[0]]["binary"]
-    message = "no pinned {} archive for {}".format(tool, cell)
-    rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", build.replace(_EXPORT_LINE, _UNPINNED_GENRULE.format(
-        binary = repr(binary),
-        cmd = repr("echo '{}' >&2; exit 1".format(message)),
-    )))
-    return rctx.repo_metadata(reproducible = True)
-
-def _host_archive_impl(rctx):
-    cell = rctx.attr.aliases.get(host_cell(rctx), host_cell(rctx))
-    cells = json.decode(rctx.attr.cells)
-    if cell not in cells:
-        return _unpinned(rctx, rctx.attr.tool, cell, cells, rctx.attr.build)
-    return _fetch(rctx, rctx.attr.tool, cells[cell], rctx.attr.build)
-
-host_archive_rule = repository_rule(
-    implementation = _host_archive_impl,
-    doc = "Downloads the pinned archive of the host cell and writes its BUILD file; on a host without a pin, building the binary fails.",
-    attrs = {
-        "aliases": attr.string_dict(doc = "Host cell to the pinned cell that serves it."),
-        "build": attr.string(mandatory = True, doc = "BUILD file content; {binary} is replaced by the cell's binary path."),
-        "cells": attr.string(mandatory = True, doc = "JSON object of cell to {urls, sha256, binary, strip_prefix, type, ghcr_scope}."),
-        "tool": attr.string(mandatory = True, doc = "Tool name used in failure messages."),
-    },
-)
 
 def _cell_archive_impl(rctx):
     return _fetch(rctx, rctx.attr.tool, json.decode(rctx.attr.pin), rctx.attr.build)
@@ -165,8 +126,10 @@ def _exec_constraints(cells, os_constraints, cell_constraints):
         if cell not in cell_constraints
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}
 
-def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_defaults = {}, repository = None, cell_constraints = {}):
-    """Returns an alias per exec_aliases target selecting the exec platform's cell, with the config_setting of each cell."""
+def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_defaults = {}, repository = None, cell_constraints = {}, served_by = {}):
+    """Returns an alias per exec_aliases target selecting the exec platform's cell, with the config_setting of each cell; served_by maps more platform keys to the pinned cell they use."""
+    serving = {cell: cell for cell in cells} | served_by
+    cells = serving.keys()
     constraints = _exec_constraints(cells, os_constraints, cell_constraints)
     parts = [
         'config_setting(\n    name = "{}_exec",\n    constraint_values = {},\n)\n'.format(cell, repr(constraints[cell]))
@@ -180,7 +143,7 @@ def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_default
         'alias(\n    name = "{}",\n    actual = select({}),\n{}    visibility = ["//visibility:public"],\n)\n'.format(
             alias,
             repr(
-                {":{}_exec".format(cell): "@{}{}".format(repository or cell_repo(name, cell), aliases[alias]) for cell in sorted(cells)} |
+                {":{}_exec".format(cell): "@{}{}".format(repository or cell_repo(name, serving[cell]), aliases[alias]) for cell in sorted(cells)} |
                 ({"//conditions:default": alias_defaults[alias]} if alias in alias_defaults else {}),
             ),
             "" if alias in alias_defaults else "    target_compatible_with = select({}),\n".format(incompatible),

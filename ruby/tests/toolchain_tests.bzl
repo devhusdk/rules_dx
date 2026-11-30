@@ -4,7 +4,6 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@dx_pins_data//:pins.bzl", "PINS")
 load("@rules_ruby//ruby/private:download.bzl", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
-load("//core:host.bzl", "host_cell_of")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
@@ -73,9 +72,6 @@ def ruby_gems_frozen_tests(name, size):
 
 def _checks():
     return [
-        expect_equal("linux host", host_cell_of("linux", "amd64"), "linux_x86_64"),
-        expect_equal("mac arm host", host_cell_of("mac os x", "aarch64"), "macos_arm64"),
-        expect_equal("windows host", host_cell_of("windows server 2022", "amd64"), "windows_x86_64"),
         expect_equal("sorbet pinned cells", sorted(PINS["dx_sorbet"]["cells"].keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]),
         expect_true("sorbet gems", all([c["type"] == "gem" for c in PINS["dx_sorbet"]["cells"].values() if "urls" in c])),
         expect_true("sorbet windows stub", "stub" in PINS["dx_sorbet"]["cells"]["windows_x86_64"]),

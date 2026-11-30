@@ -748,9 +748,10 @@ dx_licenses_dev.accept(ids = [
 dx_pins = use_extension("//core:extensions.bzl", "dx_pins")
 dx_pins.pin(
     name = "dx_sorbet",
-    aliases = {"windows_arm64": "windows_x86_64"},
     build = "//ruby/private:sorbet.BUILD.bazel",
+    exec_aliases = ["binary"],
     pins = "//ruby:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.pin(
     name = "dx_coreutils",
@@ -767,9 +768,13 @@ dx_pins.pin(
 )
 dx_pins.pin(
     name = "dx_luals",
-    aliases = {"windows_arm64": "windows_x86_64"},
     build = "//lua/private:luals.BUILD.bazel",
+    exec_aliases = [
+        "binary",
+        "tree",
+    ],
     pins = "//lua:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.data(
     name = "dx_patchelf",
@@ -835,8 +840,9 @@ dx_pins.data(
     pins = "//julia:pins.json",
 )
 dx_pins.pin(
-    name = "dx_swift_format_macos_arm64",
+    name = "dx_swift_format",
     build = "//swift/private:swift_format.BUILD.bazel",
+    exec_aliases = ["binary"],
     pins = "//swift:pins.json",
 )
 dx_pins.data(
@@ -1742,7 +1748,7 @@ use_repo(
     "dx_rebar3",
     "dx_selene_src",
     "dx_sorbet",
-    "dx_swift_format_macos_arm64",
+    "dx_swift_format",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
     "dx_windows_support",

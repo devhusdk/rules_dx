@@ -1,3 +1,6 @@
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["{binary}"])
+alias(
+    name = "binary",
+    actual = "{binary}",
+)

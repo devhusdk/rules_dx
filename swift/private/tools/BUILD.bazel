@@ -40,7 +40,7 @@ config_setting(
 
 native_binary(
     name = "swift_format_macos",
-    src = "@dx_swift_format_macos_arm64//:bin/swift-format",
+    src = "@dx_swift_format//:binary",
     out = "swift_format_macos_bin",
     target_compatible_with = [
         "@platforms//cpu:aarch64",

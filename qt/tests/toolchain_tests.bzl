@@ -1,5 +1,6 @@
 """Qt SDK pin, request and generated BUILD coverage."""
 
+load("//core:host.bzl", "host_cell_of")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
@@ -30,7 +31,6 @@ load(
     "consumer_cells",
     "default_request",
     "effective_cells",
-    "host_key",
     "hub_build",
     "hub_targets",
     "module_repository_name",
@@ -346,10 +346,10 @@ def _seam_checks():
             "qt_tool descriptor puts the library directory on LD_LIBRARY_PATH",
             qt_tool_descriptor("dx_qt_x/libexec/moc", "dx_qt_x/lib/libQt6Core.so.6").startswith("program=dx_qt_x/libexec/moc\nenv_dir=LD_LIBRARY_PATH\tdx_qt_x/lib/libQt6Core.so.6\nunset=DYLD_FALLBACK_FRAMEWORK_PATH\n"),
         ),
-        expect_equal("linux host", [host_key("linux", "amd64"), host_key("linux", "aarch64")], ["linux_x86_64", "linux_arm64"]),
-        expect_equal("macos host", [host_key("Mac OS X", "x86_64"), host_key("mac os x", "aarch64")], ["macos_x86_64", "macos_arm64"]),
-        expect_equal("windows host", [host_key("windows 11", "amd64"), host_key("Windows 11", "aarch64")], ["windows_x86_64", "windows_arm64"]),
-        expect_equal("windows server host", [host_key("windows server 2022", "amd64"), host_key("windows server 2022", "arm64")], ["windows_x86_64", "windows_arm64"]),
+        expect_equal("linux host", [host_cell_of("linux", "amd64"), host_cell_of("linux", "aarch64")], ["linux_x86_64", "linux_arm64"]),
+        expect_equal("macos host", [host_cell_of("Mac OS X", "x86_64"), host_cell_of("mac os x", "aarch64")], ["macos_x86_64", "macos_arm64"]),
+        expect_equal("windows host", [host_cell_of("windows 11", "amd64"), host_cell_of("Windows 11", "aarch64")], ["windows_x86_64", "windows_arm64"]),
+        expect_equal("windows server host", [host_cell_of("windows server 2022", "amd64"), host_cell_of("windows server 2022", "arm64")], ["windows_x86_64", "windows_arm64"]),
         expect_equal("non-linux cell needs no runtime closure or icu", cell_errors("macos_arm64", _cell(_layout())), []),
         expect_equal("linux cell needs a runtime closure and icu", cell_errors("linux_x", _cell(_layout(os = "linux", icu_libraries = ["libicuuc.so.73"]))), [
             "cell 'linux_x' pins no runtime closure",

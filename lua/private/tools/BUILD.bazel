@@ -15,10 +15,7 @@ filegroup(
 
 luals_tool(
     name = "luals",
-    binary = select({
-        "@platforms//os:windows": "@dx_luals//:bin/lua-language-server.exe",
-        "//conditions:default": "@dx_luals//:bin/lua-language-server",
-    }),
+    binary = "@dx_luals//:binary",
     tree = "@dx_luals//:tree",
 )
 

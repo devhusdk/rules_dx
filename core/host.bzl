@@ -1,6 +1,6 @@
-"""The host cell of a repository rule: one `<os>_<cpu>` spelling for every toolchain."""
+"""The one mapping from Bazel's host os name and arch to the `<os>_<cpu>` platform key."""
 
-visibility(["//android/...", "//appimage/...", "//core/...", "//lua/...", "//ruby/...", "//swift/...", "//tools/..."])
+visibility(["//android/...", "//appimage/...", "//core/...", "//haskell/...", "//platforms/...", "//qt/...", "//swift/..."])
 
 _OSES = {"linux": "linux", "mac os x": "macos"}
 

@@ -1,6 +1,7 @@
 """Hermetic GHC acquisition and toolchain registration."""
 
 load("//core:deb_closure.bzl", "deb_closure")
+load("//core:host.bzl", "host_cell_of")
 load("//core:toolchain.bzl", "cell_repo", "pins_hub", "toolchain_target")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
@@ -33,8 +34,7 @@ def cross_libdir_moves(host_entries, target_entries, host):
 
 def cell_matches_host(cell, os_name, arch):
     """Returns whether the cell's binaries run on the host."""
-    host = ALL_CELLS[cell].host
-    return any([os_name.lower().startswith(os) for os in host.os]) and arch in host.arch
+    return ALL_CELLS[cell].host == host_cell_of(os_name, arch)
 
 _UNAVAILABLE_BUILD = """package(default_visibility = ["//visibility:public"])
 

@@ -207,13 +207,14 @@ bazel_dep(name = "google_benchmark", version = "1.10.0")
 # floor: equals tested
 bazel_dep(name = "rules_python", version = "2.5.1")
 
-# lock_extension.patch locks the host-dependent python extension per platform; lock-refresh.yml refreshes it.
+# host_independent.patch makes the python extension read no host, so lock_extension.patch locks it in one entry.
 single_version_override(
     module_name = "rules_python",
     patch_strip = 1,
     patches = [
         "//patches/rules_python:install_name_tool.patch",
         "//patches/rules_python:lock_extension.patch",
+        "//patches/rules_python:host_independent.patch",
     ],
     version = "2.5.1",
 )

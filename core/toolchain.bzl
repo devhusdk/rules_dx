@@ -3,12 +3,11 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":ghcr.bzl", "ghcr_headers")
 load(":host.bzl", "host_cell")
+load(":pins.bzl", "is_sha256")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 load(":repo.bzl", "gem_extract")
 
 visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
-
-_HEX = "0123456789abcdef"
 
 _WALK_LIMIT = 1000000
 
@@ -107,10 +106,6 @@ def pin_checks(cells, version, archive_attr = "archive"):
         expect_true("urls name the version and archive", all([version in p.urls[0] and p.urls[0].endswith(getattr(p, archive_attr)) for p in pins])),
         expect_equal("cells are host cells", [c for c in cells if c not in _HOST_CELLS], []),
     ]
-
-def is_sha256(value):
-    """Returns whether value is a sha256 digest of 64 lowercase hex characters."""
-    return type(value) == "string" and len(value) == 64 and all([c in _HEX for c in value.elems()])
 
 def digest_problems(name, value):
     """Returns the sorted "<path>: <problem>" strings for every sha256 and urls nested in value."""

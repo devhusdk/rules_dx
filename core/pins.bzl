@@ -1,8 +1,12 @@
 """Pin helpers shared by the package-hub repository rules."""
 
-visibility(["//ansible/...", "//bicep/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
+visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
 
 _HEX = "0123456789abcdef"
+
+def is_sha256(value):
+    """Returns whether value is a sha256 digest of 64 lowercase hex characters."""
+    return type(value) == "string" and len(value) == 64 and all([c in _HEX for c in value.elems()])
 
 def hub_name(hub, directory):
     """Returns the hub repository name of the set in `directory`: `hub`, else <hub>_<directory> with `/` written as `.`."""
@@ -54,7 +58,7 @@ def _closure_problems(packages, where):
                 problems.append("%spackage %s depends on %s, which is not in the lock" % (where, name, dep))
         for archive in package.get("archives", []):
             digest = archive.get("sha256", "")
-            if type(digest) != "string" or len(digest) != 64 or digest.lstrip(_HEX):
+            if not is_sha256(digest):
                 problems.append("%spackage %s has an archive without a 64 hex character sha256" % (where, name))
             urls = archive.get("urls", [])
             if not urls or any([not url.startswith("https://") for url in urls]):

@@ -78,13 +78,15 @@ def _pinned_archive_impl(rctx):
     error = digest_error(rctx.name, rctx.attr.sha256, rctx.attr.integrity)
     if error:
         fail(error)
+    canonical_id = " ".join(rctx.attr.urls)
     if rctx.attr.download_as:
-        rctx.download(url = rctx.attr.urls, output = rctx.attr.download_as, sha256 = rctx.attr.sha256, integrity = rctx.attr.integrity, executable = rctx.attr.executable)
+        rctx.download(url = rctx.attr.urls, output = rctx.attr.download_as, sha256 = rctx.attr.sha256, integrity = rctx.attr.integrity, executable = rctx.attr.executable, canonical_id = canonical_id)
     else:
         rctx.download_and_extract(
             url = rctx.attr.urls,
             sha256 = rctx.attr.sha256,
             integrity = rctx.attr.integrity,
+            canonical_id = canonical_id,
             stripPrefix = rctx.attr.strip_prefix,
             type = rctx.attr.type,
         )
@@ -130,7 +132,7 @@ def gem_extract(rctx, url, sha256, canonical_id, output, required):
 
 pinned_archive = repository_rule(
     implementation = _pinned_archive_impl,
-    doc = "Fetches one pinned archive, prunes it, writes rendered files and applies patches.",
+    doc = "Fetches one pinned archive, cached under the canonical id of its URLs as http_archive does, prunes it, writes rendered files and applies patches.",
     attrs = {
         "bzl_srcs": attr.bool(doc = "Adds a public dx_bzl_srcs filegroup of the Starlark files to each package; the root one holds them all."),
         "crlf": attr.string_list(doc = "Paths rewritten with CRLF line endings after patching."),

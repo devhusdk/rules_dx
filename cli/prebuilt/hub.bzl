@@ -1,6 +1,7 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
+load("//core:pins.bzl", "is_sha256")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "deploy_jar", "split_key")
 
 visibility(["//cli/..."])
@@ -37,12 +38,6 @@ GO_TOOLS = {tool: _GO_PACKAGE + tool for tool in [
 GUARD_VIEW = "@rules_dx//cli/prebuilt:guard_view_set"
 GUARD_STUB = "@rules_dx//cli/prebuilt:guard_stub"
 
-_HEX = "0123456789abcdef"
-
-def valid_sha256(text):
-    """Returns whether text is 64 lowercase hex digits."""
-    return len(text) == 64 and all([c in _HEX for c in text.elems()])
-
 def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
@@ -74,7 +69,7 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
                 error = where + ": a jar tool takes os = \"any\" and cpu = \"any\""
             elif tag.name not in JAR_TOOLS and (tag.os not in KNOWN_OS or tag.cpu not in KNOWN_CPU):
                 error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
-            elif not valid_sha256(tag.sha256):
+            elif not is_sha256(tag.sha256):
                 error = where + ": sha256 must be 64 lowercase hex digits"
             elif _override_key(tag) in overrides.get(tag.name, {}):
                 error = where + ": a second asset for the same os and cpu"

@@ -42,7 +42,9 @@ the APK with the debug key. Builds never use a release key.
 
 - `platforms`: the ABIs to build, as platform labels. The default is
   `@rules_dx//android:arm64-v8a` and `@rules_dx//android:x86_64`. Any
-  other label fails. Do not set it with `select()`.
+  other label fails. rules_dx sets up the NDK and Rust toolchains for these
+  two 64-bit ABIs only, so it builds no `armeabi-v7a` or `x86` code. Do not
+  set it with `select()`.
 - `deps`: the native deps. They need `alwayslink = True` so
   `ANativeActivity_onCreate` stays exported, and `-landroid -llog` as
   link options when they use the NDK APIs.

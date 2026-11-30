@@ -226,7 +226,11 @@ fn shipped_actions() -> Vec<(String, PathBuf)> {
             directory.is_some_and(|directory| !directory.is_empty() && !directory.contains('/')),
             "{name} is not {ACTIONS}/<name>/{ACTION_FILE}"
         );
-        assert!(path.is_file(), "{name} resolves to {} which is absent", path.display());
+        assert!(
+            path.is_file(),
+            "{name} resolves to {} which is absent",
+            path.display()
+        );
     }
     actions
 }

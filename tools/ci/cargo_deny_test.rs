@@ -168,7 +168,11 @@ fn metadata(lock: &Value, root: &Path) -> Value {
             Some(path) if source.is_none() => root.join("members").join(path),
             _ => root.join("registry").join(key.replace(' ', "-")),
         };
-        let publish = if source.is_none() { json!([]) } else { Value::Null };
+        let publish = if source.is_none() {
+            json!([])
+        } else {
+            Value::Null
+        };
         let edition = krate
             .pointer("/common_attrs/edition")
             .cloned()
@@ -396,7 +400,11 @@ fn foreign_sources_and_unlisted_licenses_fail() {
     let (passed, findings) = deny(&lock, false);
     let codes: Vec<&str> = findings
         .iter()
-        .filter_map(|finding| finding.split_once('[').and_then(|(_, rest)| rest.split_once(']')))
+        .filter_map(|finding| {
+            finding
+                .split_once('[')
+                .and_then(|(_, rest)| rest.split_once(']'))
+        })
         .map(|(code, _)| code)
         .collect();
     assert!(!passed, "cargo-deny passes:\n{}", findings.join("\n"));

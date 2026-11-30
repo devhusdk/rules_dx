@@ -155,12 +155,12 @@ const MACOS_FLAGS: [Flag; 4] = [
 
 const JVM_FLAGS: [Flag; 3] = [
     (
-        "build --java_runtime_version=remotejdk_21",
-        "Run Java targets on the downloaded JDK 21, not a host JDK.",
+        "build --java_runtime_version=remotejdk_25",
+        "Run Java targets on the downloaded JDK 25, not a host JDK.",
     ),
     (
-        "build --tool_java_runtime_version=remotejdk_21",
-        "Run Java build tools on the downloaded JDK 21.",
+        "build --tool_java_runtime_version=remotejdk_25",
+        "Run Java build tools on the downloaded JDK 25.",
     ),
     (
         "build --tool_java_language_version=17",
@@ -840,8 +840,8 @@ mod tests {
                 "common:macos --host_macos_minimum_os=14.0",
                 "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
                 "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-                "build --java_runtime_version=remotejdk_21",
-                "build --tool_java_runtime_version=remotejdk_21",
+                "build --java_runtime_version=remotejdk_25",
+                "build --tool_java_runtime_version=remotejdk_25",
                 "build --tool_java_language_version=17",
                 "build:linux --worker_sandboxing",
                 "build:macos --worker_sandboxing",
@@ -1102,7 +1102,7 @@ mod tests {
     #[test]
     fn jdk_lines_are_not_a_collision() {
         let rendered = render_all(DEFAULT_REPO);
-        let root = "build --java_runtime_version=remotejdk_21\nbuild --tool_java_runtime_version=remotejdk_21\nbuild --tool_java_language_version=17\n";
+        let root = "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --tool_java_language_version=17\n";
         assert_eq!(
             owned_collisions_in_content(root, &rendered),
             [] as [String; 0]

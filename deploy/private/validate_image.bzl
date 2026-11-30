@@ -35,8 +35,8 @@ IMAGE_RUNTIMES = {
         "linux/arm64": "@dotnet_sdk." + DOTNET_VERSION + "_arm64-unknown-linux-gnu//:runtime",
     },
     "java": {
-        "linux/amd64": "@remotejdk21_linux//:jdk",
-        "linux/arm64": "@remotejdk21_linux_aarch64//:jdk",
+        "linux/amd64": "@remotejdk25_linux//:jdk",
+        "linux/arm64": "@remotejdk25_linux_aarch64//:jdk",
     },
     "node": {
         "linux/amd64": "@nodejs_linux_amd64//:node_bin",

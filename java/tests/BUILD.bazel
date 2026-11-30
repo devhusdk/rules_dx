@@ -97,7 +97,7 @@ rust_test(
         "clean.pkl",
         "unused.pkl",
         "//core/quality/lsp_check",
-        "//java/private/quality/tools:jdk25",
+        "//java/private/quality/tools:jdk",
         "@jvm_pkl_lsp//file",
     ],
     env = {
@@ -105,7 +105,7 @@ rust_test(
         "PKL_LSP_JAR": "$(rootpath @jvm_pkl_lsp//file)",
         "PKL_LSP_JAVA": "$(JAVA_ROOTPATH)",
     },
-    toolchains = ["//java/private/quality/tools:jdk25"],
+    toolchains = ["//java/private/quality/tools:jdk"],
     deps = ["//tools/testing:dx_testing"],
 )
 

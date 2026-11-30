@@ -149,5 +149,5 @@ JVM_TOOL_VERSIONS = {
     "scalafix": "0.14.9",
 }
 
-JAVA_MAJOR = "21"
+JAVA_MAJOR = "25"
 JAVA_RUNTIME_VERSION = "remotejdk_" + JAVA_MAJOR

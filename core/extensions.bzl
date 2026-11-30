@@ -25,13 +25,6 @@ java_import(
 )
 """
 
-def _versioned(name, build, pin):
-    if "{version}" not in build:
-        return build
-    if "version" not in pin:
-        fail("{}: the BUILD file names {{version}} but the pin has no version".format(name))
-    return build.replace("{version}", pin["version"])
-
 def _dx_pins_impl(mctx):
     archives = {}
     data = {}
@@ -46,9 +39,8 @@ def _dx_pins_impl(mctx):
             data[tag.name] = pins
             if tag.build == None:
                 continue
-            build = mctx.read(tag.build)
             for cell, pin in pins["cells"].items():
-                cell_archive_rule(name = cell_repo(tag.name, cell), build = build, pin = json.encode(pin), tool = tag.name)
+                cell_archive_rule(name = cell_repo(tag.name, cell), build = tag.build, pin = json.encode(pin), tool = tag.name)
             if tag.toolchain_type != None:
                 toolchains[tag.name] = {"compatible_with": tag.compatible_with, "toolchain_type": str(tag.toolchain_type)}
             if tag.exec_aliases:
@@ -57,9 +49,7 @@ def _dx_pins_impl(mctx):
             pin = json.decode(mctx.read(tag.pins))["archives"][tag.key or tag.name]
             archives[tag.name] = pin
             kind = pin.get("type", "")
-            files = {"BUILD.bazel": _versioned(tag.name, mctx.read(tag.build), pin)} if tag.build else {}
-            for path, label in tag.files.items():
-                files[path] = mctx.read(label)
+            files = {}
             download_as = ""
             archive_type = ""
             if kind == "file":
@@ -74,7 +64,9 @@ def _dx_pins_impl(mctx):
                 fail("{}: type '{}' is not file, jar or an archive type".format(tag.name, kind))
             pinned_archive(
                 name = tag.name,
+                build = tag.build,
                 bzl_srcs = tag.bzl_srcs,
+                copied = tag.files,
                 crlf = tag.crlf,
                 download_as = download_as,
                 dropped = tag.dropped,
@@ -86,6 +78,7 @@ def _dx_pins_impl(mctx):
                 strip_prefix = pin.get("strip_prefix", ""),
                 type = archive_type,
                 urls = pin["urls"],
+                version = pin.get("version", ""),
             )
     hub_repo(name = "dx_pins_data", files = {"BUILD.bazel": "exports_files([\"pins.bzl\"])\n", "pins.bzl": "PINS = " + repr(data) + "\n\nDATA = " + repr(sources) + "\n\nARCHIVES = " + repr(archives) + "\n\nTOOLCHAINS = " + repr(toolchains) + "\n"})
     return mctx.extension_metadata(reproducible = True)

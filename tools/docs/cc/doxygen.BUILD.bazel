@@ -1,0 +1,16 @@
+filegroup(
+    name = "tool",
+    srcs = glob([
+        "bin/doxygen",
+        "doxygen",
+        "doxygen.exe",
+        "libclang.dll",
+    ], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "binary",
+    actual = "{binary}",
+    visibility = ["//visibility:public"],
+)

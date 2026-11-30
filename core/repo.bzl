@@ -104,6 +104,7 @@ def _pinned_archive_impl(rctx):
     for path in rctx.attr.dropped:
         rctx.delete(path)
     _write_files(rctx)
+    _write_labeled_files(rctx)
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
     for path in rctx.attr.crlf:
@@ -113,6 +114,17 @@ def _pinned_archive_impl(rctx):
     if rctx.attr.bzl_srcs:
         _write_bzl_srcs(rctx)
     return rctx.repo_metadata(reproducible = True)
+
+def _write_labeled_files(rctx):
+    if rctx.attr.build:
+        build = rctx.read(rctx.attr.build)
+        if "{version}" in build:
+            if not rctx.attr.version:
+                fail("{}: the BUILD file names {{version}} but the pin has no version".format(rctx.original_name))
+            build = build.replace("{version}", rctx.attr.version)
+        rctx.file("BUILD.bazel", build)
+    for path, label in rctx.attr.copied.items():
+        rctx.file(path, rctx.read(label))
 
 def _under(output, path):
     return path if output == "." else output + "/" + path
@@ -133,7 +145,9 @@ pinned_archive = repository_rule(
     implementation = _pinned_archive_impl,
     doc = "Fetches one pinned archive, cached under the canonical id of its URLs as http_archive does, prunes it, writes rendered files and applies patches.",
     attrs = {
+        "build": attr.label(doc = "BUILD file written at the repository root when fetched; {version} is replaced by version."),
         "bzl_srcs": attr.bool(doc = "Adds a public dx_bzl_srcs filegroup of the Starlark files to each package; the root one holds them all."),
+        "copied": attr.string_keyed_label_dict(doc = "Repository path to a file copied in when fetched, before patching."),
         "crlf": attr.string_list(doc = "Paths rewritten with CRLF line endings after patching."),
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "dropped": attr.string_list(doc = "Paths deleted after extraction."),
@@ -147,5 +161,6 @@ pinned_archive = repository_rule(
         "strip_prefix": attr.string(doc = "Archive directory prefix to strip."),
         "type": attr.string(doc = "Archive type when the URL does not show it."),
         "urls": attr.string_list(mandatory = True, doc = "Archive URLs, tried in order."),
+        "version": attr.string(doc = "Version that replaces {version} in build."),
     },
 )

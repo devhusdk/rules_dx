@@ -48,13 +48,13 @@ def _fetch(rctx, tool, pin, build):
     return rctx.repo_metadata(reproducible = True)
 
 def _cell_archive_impl(rctx):
-    return _fetch(rctx, rctx.attr.tool, json.decode(rctx.attr.pin), rctx.attr.build)
+    return _fetch(rctx, rctx.attr.tool, json.decode(rctx.attr.pin), rctx.read(rctx.attr.build))
 
 cell_archive_rule = repository_rule(
     implementation = _cell_archive_impl,
     doc = "Downloads the pinned archive of one cell and writes its BUILD file.",
     attrs = {
-        "build": attr.string(mandatory = True, doc = "BUILD file content; {binary} is replaced by the cell's binary path."),
+        "build": attr.label(mandatory = True, doc = "BUILD file read when fetched; {binary} is replaced by the cell's binary path."),
         "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type and ghcr_scope."),
         "tool": attr.string(mandatory = True, doc = "Tool name used in failure messages."),
     },

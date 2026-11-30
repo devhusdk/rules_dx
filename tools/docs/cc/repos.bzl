@@ -14,25 +14,6 @@ _NONE = """filegroup(
 
 REPOSITORY_NAME = "dx_doxygen"
 
-CELL_BUILD = """\
-filegroup(
-    name = "tool",
-    srcs = glob([
-        "bin/doxygen",
-        "doxygen",
-        "doxygen.exe",
-        "libclang.dll",
-    ], allow_empty = True),
-    visibility = ["//visibility:public"],
-)
-
-alias(
-    name = "binary",
-    actual = "{binary}",
-    visibility = ["//visibility:public"],
-)
-"""
-
 def hub_files(cells):
     """Returns the @dx_doxygen files: aliases selecting the exec platform's cell, and elsewhere the unsupported marker and an empty tool."""
     hub = exec_alias_hub(

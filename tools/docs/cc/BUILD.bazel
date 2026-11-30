@@ -18,6 +18,7 @@ real_source_target(
         "BUILD.bazel",
         "aspect.bzl",
         "defs.bzl",
+        "doxygen.BUILD.bazel",
         "extensions.bzl",
         "repos.bzl",
         "unsupported_host_tests.bzl",
@@ -29,6 +30,7 @@ filegroup(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
+        "doxygen.BUILD.bazel",
         "pins.json",
     ] + glob(["*.bzl"]),
     visibility = ["//:__subpackages__"],

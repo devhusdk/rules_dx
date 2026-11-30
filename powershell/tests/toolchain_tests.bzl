@@ -1,7 +1,7 @@
 """PowerShell toolchain hub tests."""
 
 load("@dx_pins_data//:pins.bzl", "PINS")
-load("//core:toolchain.bzl", "cell_repo", "hub_checks", "pins_hub")
+load("//core:toolchain.bzl", "HOST_CELLS", "cell_repo", "hub_checks", "pins_hub")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 
 def _checks():
@@ -10,7 +10,7 @@ def _checks():
     hub = pins_hub("dx_powershell_toolchains", cells, toolchain_type, "target")
     upstream = ["@rules_powershell//", "@@{}//".format(Label("@rules_powershell").repo_name)]
     return hub_checks(hub, 'toolchain_type = "{}"'.format(toolchain_type), len(cells), upstream) + [
-        expect_equal("cells are the six host cells", len(cells), 6),
+        expect_equal("cells are the host cells", sorted(cells), sorted(HOST_CELLS)),
         expect_contains("hub names each platform repo", hub, "@" + cell_repo("dx_powershell_toolchains", "linux_x86_64") + "//:toolchain"),
     ]
 

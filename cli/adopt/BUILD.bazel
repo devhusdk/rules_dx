@@ -212,6 +212,11 @@ exports_files([
     "src/version.rs",
 ])
 
+exports_files(
+    ["templates/dx-update.yml"],
+    visibility = VIS_CLI + ["//tools/ci:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

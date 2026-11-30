@@ -1,9 +1,26 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
+
+rust_binary(
+    name = "quality_xml",
+    srcs = ["src/main.rs"],
+    crate_name = "quality_xml",
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = ["//core/quality/adapter:quality_adapter"],
+)
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

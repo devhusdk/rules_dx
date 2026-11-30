@@ -7503,7 +7503,7 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_typstyle` | `label_flag` | `@dx_tools//:typstyle` |  |
 | `@rules_dx//config:tool_vale` | `label_flag` | `@dx_tools//:vale` |  |
 | `@rules_dx//config:tool_weeder` | `label_flag` | pinned |  |
-| `@rules_dx//config:tool_xmllint` | `label_flag` | `@dx_tools//:xmllint` |  |
+| `@rules_dx//config:tool_xml_check` | `label_flag` | `@dx_prebuilt//:quality_xml` |  |
 | `@rules_dx//config:tool_yamlfmt` | `label_flag` | `@dx_tools//:yamlfmt` |  |
 | `@rules_dx//config:tool_yamllint` | `label_flag` | `@dx_prebuilt//:python_tool_yamllint` |  |
 | `@rules_dx//config:tool_zanuda` | `label_flag` | pinned |  |
@@ -7692,6 +7692,7 @@ Run these with `bazel run <target>`.
 | `@rules_dx//core/quality/tools/python:rst2html` | `py_binary` |
 | `@rules_dx//core/quality/tools/python:sqlfluff` | `py_binary` |
 | `@rules_dx//core/quality/tools/python:yamllint` | `py_binary` |
+| `@rules_dx//core/quality/tools/xml:quality_xml` | `rust_binary` |
 | `@rules_dx//deploy:bootstrap_offline` | `rust_binary` |
 | `@rules_dx//examples/shared-rust:shared_tasks` | `rust_binary` |
 | `@rules_dx//examples/shared-rust:tasks` | `rust_binary` |
@@ -7702,4 +7703,4 @@ Run these with `bazel run <target>`.
 | Schema | Version |
 | --- | --- |
 | `events.schema.json` | `4.2` |
-| `dx.schema.json` | `1.5` |
+| `dx.schema.json` | `1.6` |

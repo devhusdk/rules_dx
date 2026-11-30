@@ -194,6 +194,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::Runner => quality_runner::entry::run_cli(&lossy(args)),
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
         Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
+        Tool::Xml => quality_adapter::xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
         Tool::CollectNative => collect_native::run_process(lossy(args)),
         Tool::EnvShardWriter => env_shard::writer::run_process(&lossy(args)),

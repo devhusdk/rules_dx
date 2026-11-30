@@ -735,8 +735,8 @@ label_flag(
 )
 
 label_flag(
-    name = "tool_xmllint",
-    build_setting_default = "@dx_tools//:xmllint",
+    name = "tool_xml_check",
+    build_setting_default = "@dx_prebuilt//:quality_xml",
     scope = "universal",
 )
 

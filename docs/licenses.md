@@ -76,7 +76,6 @@ The Version column is the version rules_dx pins, so it is the exact build you ge
 | vale | 3.26.0 | MIT |
 | wasmtime | 50.0.1 | Apache-2.0 WITH LLVM-exception |
 | write-good (vale style) | 0.4.1 | MIT |
-| xmllint | 2.15.4 | MIT |
 | yamlfmt | 0.21.0 | Apache-2.0 |
 | zanuda | 2.1.0 | LGPL-3.0-only |
 | zizmor | 1.32.0 | MIT |

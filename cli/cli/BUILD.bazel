@@ -138,6 +138,7 @@ rust_binary(
         "//cli/release_tree",
         "//cli/tool_resolve:dx_tool_resolve",
         "//core/env/private/tools/env_shard",
+        "//core/quality/adapter:quality_adapter",
         "//core/quality/capture:capture_lib",
         "//core/quality/lsp_check:lsp_check_lib",
         "//core/quality/markdown:quality_markdown_lib",

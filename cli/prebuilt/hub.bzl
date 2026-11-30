@@ -21,6 +21,7 @@ SOURCE_TOOLS = {
     "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
     "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
     "quality_runner": "@rules_dx//core/quality/runner:quality_runner",
+    "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
 }
 
 _GO_PACKAGE = "@rules_dx//go/private/tools/analysis/dx_go:"

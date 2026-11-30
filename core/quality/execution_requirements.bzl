@@ -75,7 +75,6 @@ REMOTE_QUALIFIED = [
     _qualified("typos", "lint"),
     _qualified("typstyle", "format"),
     _qualified("vale", "lint"),
-    _qualified("xmllint", "lint"),
     _qualified("yamlfmt", "format"),
     _qualified("zizmor", "lint"),
 ]
@@ -195,6 +194,7 @@ PENDING = [
     ("tsc", "typecheck"),
     ("ty", "typecheck"),
     ("weeder", "lint"),
+    ("xml_check", "lint"),
     ("yamllint", "lint"),
     ("zanuda", "lint"),
     ("zig", "typecheck"),

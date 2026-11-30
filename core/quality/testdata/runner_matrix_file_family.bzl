@@ -2391,8 +2391,8 @@ FILE_FAMILY_CASES = [
     matrix_case(
         name = "matrix_xml_lint_pass",
         capability = "lint",
-        tool = "xmllint",
-        binary = "@dx_tools//:xmllint",
+        tool = "xml_check",
+        binary = "//core/quality/tools/xml:quality_xml",
         source_class = "xml",
         generated = {
             "matrix/xml_clean.xml": "<?xml version=\"1.0\"?>\n<root>\n  <item id=\"1\"/>\n</root>\n",
@@ -2402,8 +2402,8 @@ FILE_FAMILY_CASES = [
     matrix_case(
         name = "matrix_xml_lint_fail",
         capability = "lint",
-        tool = "xmllint",
-        binary = "@dx_tools//:xmllint",
+        tool = "xml_check",
+        binary = "//core/quality/tools/xml:quality_xml",
         source_class = "xml",
         generated = {
             "matrix/xml_dirty.xml": "<root>\n  <item>\n</root>\n",
@@ -2413,25 +2413,25 @@ FILE_FAMILY_CASES = [
     matrix_case(
         name = "matrix_xml_lint_multi",
         capability = "lint",
-        tool = "xmllint",
-        binary = "@dx_tools//:xmllint",
+        tool = "xml_check",
+        binary = "//core/quality/tools/xml:quality_xml",
         source_class = "xml",
         generated = {
             "matrix/xml_multi/clean.xml": "<root/>\n",
             "matrix/xml_multi/dirty.xml": "<a/><b/>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_xml_lint_syntax_error",
         capability = "lint",
-        tool = "xmllint",
-        binary = "@dx_tools//:xmllint",
+        tool = "xml_check",
+        binary = "//core/quality/tools/xml:quality_xml",
         source_class = "xml",
         generated = {
             "matrix/xml_broken.xml": "<root>&undefined;</root>\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_not_template",

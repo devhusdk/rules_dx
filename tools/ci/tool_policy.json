@@ -124,7 +124,6 @@
       "tools/uv",
       "tools/vale",
       "tools/wasmtime",
-      "tools/xmllint",
       "tools/yamlfmt",
       "tools/zizmor"
     ],

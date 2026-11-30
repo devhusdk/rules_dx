@@ -149,7 +149,7 @@ rust_library(
         "src/parsers/typstyle.rs",
         "src/parsers/vale.rs",
         "src/parsers/weeder.rs",
-        "src/parsers/xmllint.rs",
+        "src/parsers/xml_check.rs",
         "src/parsers/yamlfmt.rs",
         "src/parsers/yamllint.rs",
         "src/parsers/zanuda.rs",
@@ -164,6 +164,7 @@ rust_library(
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
+        "src/xml_check.rs",
         "src/zig_guard.rs",
     ],
     aliases = aliases(
@@ -172,7 +173,10 @@ rust_library(
     ),
     crate_name = "quality_adapter",
     crate_root = "src/lib.rs",
-    visibility = VIS_QUALITY + ["//api_spec/private/codegen:__pkg__"],
+    visibility = VIS_QUALITY + [
+        "//api_spec/private/codegen:__pkg__",
+        "//cli/cli:__pkg__",
+    ],
     deps = all_crate_deps(
         package_name = "core/quality/quality_adapter",
         normal = True,
@@ -331,7 +335,7 @@ rust_test(
         "src/parsers/typstyle.rs",
         "src/parsers/vale.rs",
         "src/parsers/weeder.rs",
-        "src/parsers/xmllint.rs",
+        "src/parsers/xml_check.rs",
         "src/parsers/yamlfmt.rs",
         "src/parsers/yamllint.rs",
         "src/parsers/zanuda.rs",
@@ -346,6 +350,7 @@ rust_test(
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
+        "src/xml_check.rs",
         "src/zig_guard.rs",
     ],
     aliases = aliases(

@@ -124,7 +124,7 @@ pub mod typos;
 pub mod typstyle;
 pub mod vale;
 pub mod weeder;
-pub mod xmllint;
+pub mod xml_check;
 pub mod yamlfmt;
 pub mod yamllint;
 pub mod zanuda;
@@ -257,7 +257,7 @@ pub use typos::parse_typos;
 pub use typstyle::parse_typstyle;
 pub use vale::parse_vale;
 pub use weeder::parse_weeder;
-pub use xmllint::parse_xmllint;
+pub use xml_check::parse_xml_check;
 pub use yamlfmt::parse_yamlfmt;
 pub use yamllint::parse_yamllint;
 pub use zanuda::parse_zanuda;
@@ -2965,12 +2965,12 @@ mod tests {
         super::vale::parse_vale(input, code, files)
     }
 
-    fn fuzz_xmllint(
+    fn fuzz_xml_check(
         input: &[u8],
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        super::xmllint::parse_xmllint(input, code, files)
+        super::xml_check::parse_xml_check(input, code, files)
     }
 
     fn fuzz_yamlfmt(
@@ -3185,7 +3185,7 @@ mod tests {
         ("typos", fuzz_typos),
         ("typstyle", fuzz_typstyle),
         ("vale", fuzz_vale),
-        ("xmllint", fuzz_xmllint),
+        ("xml_check", fuzz_xml_check),
         ("yamlfmt", fuzz_yamlfmt),
         ("yamllint", fuzz_yamllint),
         ("zanuda", fuzz_zanuda),

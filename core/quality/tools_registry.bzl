@@ -10519,7 +10519,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "tier_dir": "",
         "tier_source": "dx"
       },
-      "id": "xmllint",
+      "id": "xml_check",
       "severity": {
         "categories": {},
         "default": null,
@@ -10542,7 +10542,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
             "windows_x86_64"
           ],
           "state": "supported",
-          "tool": "xmllint",
+          "tool": "xml_check",
           "transport": "batched"
         }
       ]

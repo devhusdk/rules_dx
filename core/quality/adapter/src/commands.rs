@@ -68,10 +68,6 @@ pub const DSCANNER_FORMAT: &str =
     "dx\t{filepath}\t{line}\t{column}\t{endLine}\t{endColumn}\t{type}\t{name}\t{message}";
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
 const DSCANNER_NO_CONFIG: &str = "dscanner.ini";
-/// A well-formedness check only: no output tree, no network and no catalogs, so a document type
-/// or an entity can never reach outside the staged files. `--noent`, `--loaddtd` and `--valid`
-/// stay off, which keeps external entities and DTDs unread.
-const XMLLINT_CHECK_ARGS: &[&str] = &["--noout", "--nonet", "--nocatalogs"];
 // dx_topiary takes only file arguments.
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 const TY_BASE: &[&str] = &[
@@ -1763,8 +1759,8 @@ pub fn dscanner_check(binary: &Path, files: &[&Path]) -> Invocation {
 
 /// One batched well-formedness check. It prints nothing when every file is clean.
 #[must_use]
-pub fn xmllint_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, XMLLINT_CHECK_ARGS, files, "")
+pub fn xml_check(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, &[], files, "")
 }
 
 /// `dx_topiary` prints one unformatted path per line and exits 1.
@@ -3418,7 +3414,7 @@ pub enum ArgTransport {
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
         "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
-        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xmllint"
+        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check"
         | "selene" => ArgTransport::Batched,
         _ => ArgTransport::Single,
     }

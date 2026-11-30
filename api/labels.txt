@@ -109,7 +109,7 @@
 //config:tool_typstyle label_flag "@dx_tools//:typstyle"
 //config:tool_vale label_flag "@dx_tools//:vale"
 //config:tool_weeder label_flag "//haskell/private/tools/weeder/bin"
-//config:tool_xmllint label_flag "@dx_tools//:xmllint"
+//config:tool_xml_check label_flag "@dx_prebuilt//:quality_xml"
 //config:tool_yamlfmt label_flag "@dx_tools//:yamlfmt"
 //config:tool_yamllint label_flag "@dx_prebuilt//:python_tool_yamllint"
 //config:tool_zanuda label_flag "//ocaml/private/quality:zanuda_tool"
@@ -173,6 +173,7 @@
 //core/quality/tools/python:rst2html runnable py_binary
 //core/quality/tools/python:sqlfluff runnable py_binary
 //core/quality/tools/python:yamllint runnable py_binary
+//core/quality/tools/xml:quality_xml runnable rust_binary
 //cuda:cublas cuda_component_library
 //cuda:cufft cuda_component_library
 //cuda:curand cuda_component_library

@@ -1,0 +1,371 @@
+{
+  "host": [
+    "cabal",
+    "cargo",
+    "certutil",
+    "cmd",
+    "dotnet",
+    "gem",
+    "gh",
+    "git",
+    "luarocks",
+    "npm",
+    "octo",
+    "ps",
+    "ruby",
+    "sysctl"
+  ],
+  "pins": {
+    "android/pins.json": [
+      "archives/android-ndk-r27-darwin.zip",
+      "archives/android-ndk-r27-linux.zip",
+      "archives/android-ndk-r27-windows.zip",
+      "archives/build-tools_r35_linux.zip",
+      "archives/build-tools_r35_macosx.zip",
+      "archives/build-tools_r35_windows.zip",
+      "archives/emulator-darwin_aarch64-16428233.zip",
+      "archives/emulator-darwin_x64-16428233.zip",
+      "archives/emulator-linux_x64-16428233.zip",
+      "archives/emulator-windows_x64-16428233.zip",
+      "archives/platform-31_r01.zip",
+      "archives/platform-32_r01.zip",
+      "archives/platform-33-ext3_r03.zip",
+      "archives/platform-34-ext7_r03.zip",
+      "archives/platform-tools_r37.0.1-darwin.zip",
+      "archives/platform-tools_r37.0.1-linux.zip",
+      "archives/platform-tools_r37.0.1-win.zip"
+    ],
+    "appimage/pins.json": [
+      "archives/appimagetool_aarch64",
+      "archives/appimagetool_x86_64",
+      "archives/runtime_aarch64",
+      "archives/runtime_x86_64"
+    ],
+    "capnproto/pins.json": [
+      "archives/dx_capnproto",
+      "archives/dx_capnproto_java",
+      "archives/dx_capnproto_rust"
+    ],
+    "cc/pins.json": [
+      "archives/c_app_cjson",
+      "archives/cpp_app_fmt",
+      "archives/foreign_cmake_zlib",
+      "archives/gcc_linux_aarch64",
+      "archives/gcc_linux_aarch64_to_x86_64",
+      "archives/gcc_linux_x86_64",
+      "archives/gcc_linux_x86_64_to_aarch64",
+      "archives/windows_support",
+      "visual_studio_installer_manifest"
+    ],
+    "core/coreutils/pins.json": [
+      "cells"
+    ],
+    "core/licenses/pins.json": [
+      "android-sdk-license",
+      "apple-xcode-license",
+      "cuda-eula",
+      "visual-studio-build-tools",
+      "windows-sdk-buildtools"
+    ],
+    "core/patchelf/pins.json": [
+      "cells"
+    ],
+    "core/quality/artifacts/pins.json": [
+      "sources/avro_tools",
+      "sources/detekt",
+      "sources/google_java_format",
+      "sources/ktfmt",
+      "sources/pkl_lsp",
+      "sources/pmd",
+      "sources/spotbugs",
+      "sources/tree_sitter",
+      "sources/tree_sitter_pkl",
+      "tools/actionlint",
+      "tools/bicep",
+      "tools/biome",
+      "tools/buf",
+      "tools/buildifier",
+      "tools/checkmake",
+      "tools/chktex",
+      "tools/container_structure_test",
+      "tools/cue",
+      "tools/ffmt",
+      "tools/fortitude",
+      "tools/gersemi",
+      "tools/gitleaks",
+      "tools/hadolint",
+      "tools/helm",
+      "tools/helmfmt",
+      "tools/hlint",
+      "tools/jsonnet_lint",
+      "tools/jsonnetfmt",
+      "tools/keep_sorted",
+      "tools/kubeconform",
+      "tools/latexindent",
+      "tools/lychee",
+      "tools/mdbook",
+      "tools/nixfmt",
+      "tools/opa",
+      "tools/ormolu",
+      "tools/pkl",
+      "tools/regal",
+      "tools/ruff",
+      "tools/scalafmt",
+      "tools/shellcheck",
+      "tools/shfmt",
+      "tools/stylua",
+      "tools/taplo",
+      "tools/terraform",
+      "tools/tflint",
+      "tools/tinymist",
+      "tools/trivy",
+      "tools/ty",
+      "tools/typos",
+      "tools/typstyle",
+      "tools/uv",
+      "tools/vale",
+      "tools/wasmtime",
+      "tools/xmllint",
+      "tools/yamlfmt",
+      "tools/zizmor"
+    ],
+    "cuda/pins.json": [
+      "archives/redist_manifest",
+      "archives/rules_cuda",
+      "cells"
+    ],
+    "d/pins.json": [
+      "archives/dx_d_containers",
+      "archives/dx_d_dcd",
+      "archives/dx_d_dscanner",
+      "archives/dx_d_inifiled",
+      "archives/dx_d_libddoc",
+      "archives/dx_d_libdparse",
+      "archives/ldc_windows_addon",
+      "archives/rules_d",
+      "cells"
+    ],
+    "deploy/private/pins/pins.json": [
+      "archives/apicompat",
+      "archives/conan_linux_arm64",
+      "archives/conan_linux_x86_64",
+      "archives/conan_macos_arm64",
+      "archives/conan_macos_x86_64",
+      "archives/conan_windows_arm64",
+      "archives/conan_windows_x86_64",
+      "archives/japicmp",
+      "archives/nfpm_linux_arm64",
+      "archives/nfpm_linux_x86_64",
+      "archives/nfpm_macos_arm64",
+      "archives/nfpm_windows_arm64",
+      "archives/nfpm_windows_x86_64",
+      "archives/opam_linux_arm64",
+      "archives/opam_linux_x86_64",
+      "archives/opam_macos_arm64",
+      "archives/opam_macos_x86_64",
+      "archives/opam_windows_x86_64",
+      "archives/semver_checks_linux_arm64",
+      "archives/semver_checks_linux_x86_64",
+      "archives/semver_checks_macos_arm64",
+      "archives/semver_checks_windows_x86_64"
+    ],
+    "deploy/private/release/pins.json": [
+      "archives/cosign_linux_arm64",
+      "archives/cosign_linux_x86_64",
+      "archives/cosign_macos_arm64",
+      "archives/cosign_windows_x86_64"
+    ],
+    "dotnet/pins.json": [
+      "archives/dx_paket",
+      "archives/libfuzzer_dotnet",
+      "archives/rules_dotnet"
+    ],
+    "elixir/pins.json": [
+      "archives/elixir",
+      "archives/rules_elixir",
+      "hex/bunt",
+      "hex/credo",
+      "hex/file_system",
+      "hex/jason"
+    ],
+    "erlang/pins.json": [
+      "archives/dx_elvis",
+      "archives/dx_elvis_core",
+      "archives/dx_erlang_getopt",
+      "archives/dx_erlfmt",
+      "archives/dx_katana_code",
+      "archives/dx_rebar3",
+      "archives/erlang_app_thoas",
+      "archives/rules_erlang",
+      "cells",
+      "hex/dx_erlang_argparse",
+      "hex/dx_erlperf"
+    ],
+    "flatbuffers/pins.json": [
+      "archives/dx_flatbuffers",
+      "archives/dx_flatbuffers_bitflags",
+      "archives/dx_flatbuffers_java",
+      "archives/dx_flatbuffers_rust"
+    ],
+    "fortran/pins.json": [
+      "archives/flang_rt",
+      "archives/rules_fortran",
+      "cells"
+    ],
+    "haskell/pins.json": [
+      "archives/apk__gmp-dev__linux_arm64_musl",
+      "archives/apk__gmp-dev__linux_x86_64_musl",
+      "archives/apk__gmp__linux_arm64_musl",
+      "archives/apk__gmp__linux_x86_64_musl",
+      "archives/apk__libffi__linux_arm64_musl",
+      "archives/apk__libffi__linux_x86_64_musl",
+      "archives/apk__libgcc__linux_arm64_musl",
+      "archives/apk__libgcc__linux_x86_64_musl",
+      "archives/apk__libncursesw__linux_arm64_musl",
+      "archives/apk__libncursesw__linux_x86_64_musl",
+      "archives/apk__libstdc++__linux_arm64_musl",
+      "archives/apk__libstdc++__linux_x86_64_musl",
+      "archives/apk__musl__linux_arm64_musl",
+      "archives/apk__musl__linux_x86_64_musl",
+      "archives/cabal__linux_arm64",
+      "archives/cabal__linux_x86_64",
+      "archives/cabal__macos_arm64",
+      "archives/cabal__windows_x86_64",
+      "archives/ghc__linux_arm64",
+      "archives/ghc__linux_arm64_musl",
+      "archives/ghc__linux_x86_64",
+      "archives/ghc__linux_x86_64_musl",
+      "archives/ghc__macos_arm64",
+      "archives/ghc__windows_x86_64",
+      "archives/gmp_ghc_source",
+      "archives/gmp_source",
+      "archives/gmp_source_patch",
+      "archives/rules_haskell"
+    ],
+    "java/pins.json": [
+      "archives/dx_jazzer",
+      "archives/dx_jazzer_api",
+      "archives/dx_jmh_asm",
+      "archives/dx_jmh_commons_math3",
+      "archives/dx_jmh_core",
+      "archives/dx_jmh_generator_annprocess",
+      "archives/dx_jmh_generator_asm",
+      "archives/dx_jmh_generator_bytecode",
+      "archives/dx_jmh_generator_reflection",
+      "archives/dx_jmh_jopt_simple",
+      "archives/dx_thrift_commons_lang3",
+      "archives/dx_thrift_slf4j"
+    ],
+    "julia/pins.json": [
+      "archives/julia_src",
+      "archives/julia_src_libllvm",
+      "archives/julia_src_libunwind",
+      "archives/julia_src_libuv",
+      "archives/julia_src_libuv_aarch64",
+      "archives/julia_src_utf8proc",
+      "archives/julia_src_zstd",
+      "archives/rules_julia"
+    ],
+    "lua/pins.json": [
+      "archives/dx_ldoc",
+      "archives/dx_luacov",
+      "archives/dx_luacov_reporter_lcov",
+      "archives/dx_luafilesystem",
+      "archives/dx_penlight",
+      "archives/lua_app_inspect",
+      "cells"
+    ],
+    "msix/pins.json": [
+      "archives/buildtools"
+    ],
+    "ocaml/pins.json": [
+      "archives/dune",
+      "archives/ocaml__linux_arm64",
+      "archives/ocaml__linux_x86_64",
+      "archives/ocaml__macos_arm64",
+      "archives/opam_repository",
+      "archives/rules_ocaml",
+      "archives/zstd-static__macos_arm64",
+      "archives/zstd__linux_arm64",
+      "archives/zstd__linux_x86_64",
+      "archives/zstd__macos_arm64"
+    ],
+    "perl/pins.json": [
+      "archives/rules_perl"
+    ],
+    "php/pins.json": [
+      "cells",
+      "coverage",
+      "headers",
+      "pcov",
+      "pcre2",
+      "tools/composer",
+      "tools/phpbench",
+      "tools/phpcs",
+      "tools/phpdocumentor",
+      "tools/phpstan",
+      "tools/phpstan_strict_rules",
+      "tools/phpunit",
+      "tools/unused_public",
+      "tools/webmozart_assert"
+    ],
+    "powershell/pins.json": [
+      "archives/rules_powershell",
+      "cells"
+    ],
+    "qt/pins.json": [
+      "archives/icu/LICENSE",
+      "archives/qt/GPL-2.0-only.txt",
+      "archives/qt/GPL-3.0-only.txt",
+      "archives/qt/LGPL-3.0-only.txt",
+      "archives/qt/LicenseRef-Qt-Commercial.txt",
+      "archives/qt/Qt-GPL-exception-1.0.txt",
+      "seven_zip"
+    ],
+    "ruby/pins.json": [
+      "archives/benchmark-ips",
+      "archives/bundler",
+      "archives/rules_ruby",
+      "archives/simplecov",
+      "archives/simplecov-lcov",
+      "cells",
+      "portable_ruby"
+    ],
+    "rust/pins.json": [
+      "archives/dx_selene_src",
+      "archives/shared_tasks_adler2"
+    ],
+    "scala/pins.json": [
+      "archives/rules_scala"
+    ],
+    "swift/pins.json": [
+      "cells",
+      "seven_zip_windows",
+      "swift_linux",
+      "swift_windows"
+    ],
+    "thrift/pins.json": [
+      "archives/dx_thrift"
+    ],
+    "tools/coverage/kcov/pins.json": [
+      "archives/kcov"
+    ],
+    "tools/docs/cc/pins.json": [
+      "cells"
+    ],
+    "tools/docs/ruby/pins.json": [
+      "archives/yard"
+    ],
+    "tools/docs/site/browser/pins.json": [
+      "cells"
+    ],
+    "typescript/pins.json": [
+      "cells",
+      "closure"
+    ],
+    "zig/pins.json": [
+      "archives/rules_zig",
+      "archives/zig_app_xxhash"
+    ]
+  }
+}

@@ -50,5 +50,9 @@ name = "secret_flags_test"
 path = "secret_flags_test.rs"
 
 [[test]]
+name = "tool_policy_test"
+path = "tool_policy_test.rs"
+
+[[test]]
 name = "workflow_pins_test"
 path = "workflow_pins_test.rs"

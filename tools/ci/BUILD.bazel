@@ -319,6 +319,25 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+rust_test(
+    name = "tool_policy_test",
+    size = "small",
+    srcs = ["tool_policy_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "tool_policy_test",
+    crate_root = "tool_policy_test.rs",
+    data = [
+        "tool_policy.json",
+        "@dx_test_tags_sources//:files.json",
+    ],
+    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
+    deps = ["//tools/testing:dx_testing"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

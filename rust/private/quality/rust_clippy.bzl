@@ -7,7 +7,7 @@ load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream")
-load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 DxClippyInfo = provider(
     doc = "The JSON clippy diagnostics dx lint reads for a crate.",
@@ -70,7 +70,6 @@ def _dx_clippy_aspect_impl(target, ctx):
         flags = test_crate_flags(flags)
     rust_clippy_action.action(
         ctx = ctx,
-        clippy_executable = ctx.toolchains[RUST_TOOLCHAIN_TYPE].clippy_driver,
         process_wrapper = ctx.executable._process_wrapper,
         crate_info = crate_info,
         config = _package_clippy_config(crate_info, ctx.label, ctx.file._config),
@@ -102,5 +101,5 @@ dx_clippy_aspect = aspect(
         [rust_common.crate_info],
         [rust_common.test_crate_info],
     ],
-    toolchains = [RUST_TOOLCHAIN_TYPE] + use_cc_toolchain(mandatory = False),
+    toolchains = [RUST_TOOLCHAIN_TYPE, config_common.toolchain_type(CLIPPY_TOOLCHAIN_TYPE, mandatory = False)] + use_cc_toolchain(mandatory = False),
 )

@@ -3,6 +3,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust//rust/private:rustdoc.bzl", "rustdoc_compile_action")
+load("@rules_rust//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
 load("@rules_rust//rust/private:utils.bzl", "find_toolchain")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", _srcs_manifest_line = "srcs_manifest_line")
@@ -67,9 +68,11 @@ def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
     flags.add("--extern", "{}={}".format(crate_info.name, crate_info.output.path))
     flags.add_all(_RUSTDOC_FLAGS)
     flags.add_all(['--cfg=feature="{}"'.format(f) for f in features])
+    rust_toolchain = find_toolchain(ctx)
     action = rustdoc_compile_action(
         ctx = _rule_like(ctx),
-        toolchain = find_toolchain(ctx),
+        rust_toolchain = rust_toolchain,
+        rustdoc_toolchain = find_rustdoc(ctx, rust_toolchain),
         crate_info = crate_info,
         lints_info = lints_info,
         output = output_dir,

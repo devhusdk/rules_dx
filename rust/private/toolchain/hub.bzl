@@ -1,7 +1,7 @@
 """The rules_dx Rust toolchain hub: every target triple of the Rust manifest platforms, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
-load("@rules_rust//rust/private:repositories.bzl", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains")
+load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
@@ -74,17 +74,30 @@ toolchain(
 )
 """
 
+_MSVC_COMPANION = """
+toolchain(
+    name = "{name}__{companion}",
+    exec_compatible_with = {exec_compatible_with},
+    target_compatible_with = {target_compatible_with},
+    target_settings = {target_settings},
+    toolchain = "@{name}_tools//:{companion}",
+    toolchain_type = "{toolchain_type}",
+)
+"""
+
 def msvc_build(toolchains, target_settings):
-    """Returns the BUILD file that registers each MSVC toolchain through `rust_lld_toolchain`."""
+    """Returns the BUILD file that registers each MSVC toolchain through `rust_lld_toolchain`, with the cargo, clippy and rustdoc toolchains of its release."""
     parts = ['load("{}", "rust_lld_toolchain")\n'.format(Label("//rust/private/toolchain:rust_lld.bzl"))]
     for toolchain in toolchains:
-        parts.append(_MSVC_TOOLCHAIN.format(
+        constraints = dict(
             name = toolchain.name,
             exec_compatible_with = repr(toolchain.exec_compatible_with),
             target_compatible_with = repr(toolchain.target_compatible_with),
             target_settings = repr([str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings),
-            toolchain_type = Label("@rules_rust//rust:toolchain_type"),
-        ))
+        )
+        parts.append(_MSVC_TOOLCHAIN.format(toolchain_type = Label("@rules_rust//rust:toolchain_type"), **constraints))
+        for companion, companion_type in COMPANION_TOOLCHAIN_TYPES.items():
+            parts.append(_MSVC_COMPANION.format(companion = companion, toolchain_type = Label(companion_type), **constraints))
     return "".join(parts)
 
 def _dx_rust_toolchains_impl(module_ctx):

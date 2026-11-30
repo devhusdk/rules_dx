@@ -5,6 +5,7 @@ load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/rust:defs.bzl", "rust_doc_inputs_aspect", "rust_shard_action")
 
 _RUST_DOCS_TOOLCHAIN = str(Label("@rules_rust//rust:toolchain_type"))
+_RUSTDOC_DOCS_TOOLCHAIN = str(Label("@rules_rust//rust/rustdoc:toolchain_type"))
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 
 def _rust_docs_shard(target, ctx):
@@ -13,7 +14,7 @@ def _rust_docs_shard(target, ctx):
     crate = target[_rust_common.crate_info]
     if crate.type not in ("rlib", "lib") or crate.is_test:
         return None
-    if not ctx.toolchains[_RUST_DOCS_TOOLCHAIN] or not ctx.toolchains[_CC_DOCS_TOOLCHAIN]:
+    if not ctx.toolchains[_RUST_DOCS_TOOLCHAIN] or not ctx.toolchains[_RUSTDOC_DOCS_TOOLCHAIN] or not ctx.toolchains[_CC_DOCS_TOOLCHAIN]:
         return None
     return rust_shard_action(ctx, target, "", stem = "_dx_docs/" + ctx.label.name)
 
@@ -48,6 +49,7 @@ real_rust_docs_aspect = aspect(
     requires = [rust_doc_inputs_aspect],
     toolchains = [
         config_common.toolchain_type(_RUST_DOCS_TOOLCHAIN, mandatory = False),
+        config_common.toolchain_type(_RUSTDOC_DOCS_TOOLCHAIN, mandatory = False),
         config_common.toolchain_type(_CC_DOCS_TOOLCHAIN, mandatory = False),
     ],
 )

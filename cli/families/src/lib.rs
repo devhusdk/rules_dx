@@ -383,6 +383,16 @@ pub fn hubs() -> &'static [Hub] {
     })
 }
 
+#[must_use]
+pub fn language_names() -> Vec<String> {
+    let mut names: Vec<String> = shipped()
+        .into_iter()
+        .map(|manifest| manifest.name)
+        .collect();
+    names.sort();
+    names
+}
+
 /// The languages whose `lang.json` has a `quality` entry, sorted by language.
 pub fn quality_marks() -> &'static [LanguageMarks] {
     static ALL: OnceLock<Vec<LanguageMarks>> = OnceLock::new();

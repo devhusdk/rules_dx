@@ -14,6 +14,7 @@ load("//java:defs.bzl", "java_library")
 load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+load(":aspect_tools.bzl", "aspect_tools_json")
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
@@ -1759,6 +1760,11 @@ filegroup(
         "BUILD.bazel",
     ]),
     visibility = ["//:__subpackages__"],
+)
+
+aspect_tools_json(
+    name = "aspect_tools",
+    visibility = ["//tools/testing/consumer:__pkg__"],
 )
 
 write_source_files(

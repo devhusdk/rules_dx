@@ -405,6 +405,16 @@ fn table_unions(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<Str
         }
         writeln!(text, "_FAMILY_{table} = {}", parts.join(join)).map_err(|e| e.to_string())?;
     }
+    text.push_str("_FAMILY_FILES = {\n");
+    for label in files {
+        let prefix = table_prefix(label)?;
+        writeln!(
+            text,
+            "    \"{label}\": struct(shard_specs = {prefix}SHARD_SPECS, tools = {prefix}TOOLS),"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    text.push_str("}\n");
     Ok(text)
 }
 
@@ -911,6 +921,7 @@ mod tests {
             "load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\", _real_lint_aspect = \"real_lint_aspect\")",
             "_FAMILY_TOOLS = _CORE_TOOLS | _PY_TOOLS\n",
             "_FAMILY_HOOKS = _CORE_HOOKS | _PY_HOOKS\n",
+            "_FAMILY_FILES = {\n    \"core/quality:families/core.bzl\": struct(shard_specs = _CORE_SHARD_SPECS, tools = _CORE_TOOLS),\n    \"py/private/quality:py.bzl\": struct(shard_specs = _PY_SHARD_SPECS, tools = _PY_TOOLS),\n}\n",
             "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
             "real_docs_aspect = _real_docs_aspect",
             "_SHARD_ASPECTS = {\n",

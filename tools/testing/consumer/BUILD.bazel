@@ -1,3 +1,5 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -20,6 +22,36 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/plan:dx_plan",
     ],
+)
+
+rust_binary(
+    name = "check_tools",
+    testonly = True,
+    srcs = ["check_tools.rs"],
+    deps = [
+        ":prebuilt_guard",
+        "//cli/adopt:dx_adopt",
+        "//cli/families:dx_families",
+        "@crates//:serde_json",
+    ],
+)
+
+run_binary(
+    name = "check_tools_generated",
+    testonly = True,
+    srcs = ["//core/quality/testdata:aspect_tools"],
+    outs = ["generated/check_tools.txt"],
+    args = [
+        "$(execpath //core/quality/testdata:aspect_tools)",
+        "$(execpath generated/check_tools.txt)",
+    ],
+    tool = ":check_tools",
+)
+
+write_source_files(
+    name = "update_check_tools",
+    testonly = True,
+    files = {"check_tools.txt": "generated/check_tools.txt"},
 )
 
 rust_test(

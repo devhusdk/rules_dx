@@ -210,6 +210,7 @@ jobs:
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
@@ -383,6 +384,8 @@ jobs:
           bazel run "$@" @rules_dx//dx/launch:dx -- run "${inner[@]}" @rules_dx//dx/launch:dx -- --version
       - name: Run coverage with the dx.toml minimums
         if: ${{ always() && env.DX_AFFECTED != 'true' }}
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
           set +e
           # shellcheck disable=SC2086
@@ -406,6 +409,36 @@ jobs:
           name: dx-reports-coverage-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/dx-reports/coverage
           if-no-files-found: warn
+          retention-days: 3
+      - &flush-profiles
+        name: Let Bazel finish writing its profiles
+        if: ${{ cancelled() }}
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+        run: |
+          [ -d "$DX_PROFILE_DIR" ] || exit 0
+          bazel info release > /dev/null &
+          info=$!
+          while [ "$SECONDS" -lt 60 ]; do
+            kill -0 "$info" 2> /dev/null || exit 0
+            sleep 1
+          done
+          kill "$info"
+          echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
+      - &scan-profiles
+        name: Check the Bazel profiles hold no secret
+        id: scan-profiles
+        if: ${{ always() }}
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc # main
+        with:
+          path: ${{ runner.temp }}/dx-profiles
+      - name: Upload the Bazel profiles
+        if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dx-profiles-checks-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}/dx-profiles
+          if-no-files-found: ignore
           retention-days: 3
       - name: Summarize changed-line coverage
         if: ${{ always() }}
@@ -516,10 +549,59 @@ jobs:
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" @rules_dx//dx/launch:dx -- tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN -- "$@"
       - name: Audit against current advisories
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          winpid() {
+            if [ "$RUNNER_OS" = Windows ]; then cat "/proc/$1/winpid"; else echo "$1"; fi
+          }
+          processes_under() {
+            case "$RUNNER_OS" in
+              Windows)
+                # shellcheck disable=SC2016
+                ROOT="$1" SKIP="$2" powershell.exe -NoProfile -NonInteractive -Command '$all = @(Get-CimInstance Win32_Process); $keep = @{}; $keep[[int]$env:ROOT] = 1; do { $count = $keep.Count; foreach ($p in $all) { if ([int]$p.ProcessId -ne [int]$env:SKIP -and $keep.ContainsKey([int]$p.ParentProcessId)) { $keep[[int]$p.ProcessId] = 1 } } } while ($keep.Count -ne $count); $all | Where-Object { [int]$_.ProcessId -ne [int]$env:ROOT -and $keep.ContainsKey([int]$_.ProcessId) } | Format-Table ProcessId, CreationDate, UserModeTime, CommandLine | Out-String -Width 300'
+                ;;
+              *)
+                ps -A -o pid=,ppid=,etime=,time=,args= | awk -v root="$1" -v skip="$2" '
+                  { pid[NR] = $1; parent[NR] = $2; line[NR] = $0 }
+                  END {
+                    keep[root] = 1
+                    do {
+                      grew = 0
+                      for (i = 1; i <= NR; i++) if (pid[i] != skip && (parent[i] in keep) && !(pid[i] in keep)) { keep[pid[i]] = 1; grew = 1 }
+                    } while (grew)
+                    print "pid ppid elapsed cpu command"
+                    for (i = 1; i <= NR; i++) if (pid[i] != root && (pid[i] in keep)) print substr(line[i], 1, 300)
+                  }'
+                ;;
+            esac
+          }
+          root="$(winpid "$$")"
+          (
+            set +e
+            self="$BASHPID"
+            self="$(winpid "$self")"
+            SECONDS=0
+            while sleep 60; do
+              echo "heartbeat: dx security has run ${SECONDS}s; its processes:"
+              processes_under "$root" "$self"
+            done
+          ) &
+          heartbeat=$!
+          trap 'kill "$heartbeat"' EXIT
           bazel run "$@" @rules_dx//dx/launch:dx -- security //... -- "$@"
+      - *flush-profiles
+      - *scan-profiles
+      - name: Upload the Bazel profiles
+        if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dx-profiles-security-audit-${{ matrix.platform }}${{ needs.validate.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}/dx-profiles
+          if-no-files-found: ignore
+          retention-days: 3
   fuzz:
     name: fuzz
     needs: [validate]

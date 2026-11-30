@@ -92,7 +92,7 @@ The other jobs:
 | Job | What it does |
 |---|---|
 | `validate (inputs)` | Checks the inputs. Runs first. |
-| `security-audit` | Runs `dx security //...` in its own job per platform. It downloads current advisory data. |
+| `security-audit` | Runs `dx security //...` in its own job per platform. It downloads current advisory data. Every minute it logs how long it has run and the processes it is running. |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
 | `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. |
 
@@ -124,6 +124,7 @@ Report artifacts:
 - They are kept 3 days.
 - They carry test output and log tails. Treat them like logs.
 - The test and build artifacts also carry `profile-<check>.json`, the `--timings` report.
+- `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` hold a Bazel JSON profile for each Bazel call inside dx. They upload even when the job is cancelled or times out; open one in `chrome://tracing` or [Perfetto](https://ui.perfetto.dev) to see where the time went.
 
 On a pull request from the same repository, each platform posts a summary comment. It shows coverage, cache hit rate, wall time and critical path. Pull requests from forks get the job summary only.
 
@@ -241,7 +242,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@6291f73dc0e35bc25033e69c2ae0a8af29bf5cfe
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@15705b54fddaddb4d0a4b7e1fea5d662d46cc8bc
     with:
       docs_scope: "//..."
       site: "//docs:site"

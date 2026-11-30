@@ -196,9 +196,28 @@ pub const RULES_FLUTTER_PATCHES: [&str; 4] = [
 /// The root MODULE.bazel of rules_dx.
 const ROOT_MODULE: &str = include_str!("../../../../MODULE.bazel");
 
-/// The `single_version_override` of `module` in the root MODULE.bazel, or an empty string when it has none.
+/// The `<package>/<file>` patches of `ROOT_ONLY_PATCHES` in `//patches:users.bzl`, which `dx generate` gives no consumer.
+const ROOT_ONLY_PATCHES: &str = env!("DX_ROOT_ONLY_PATCHES");
+
+/// `block` without the lines that name a `ROOT_ONLY_PATCHES` patch.
+fn without_root_only_patches(block: &str) -> String {
+    let labels: Vec<String> = ROOT_ONLY_PATCHES
+        .split_whitespace()
+        .filter_map(|patch| patch.split_once('/'))
+        .map(|(package, file)| format!("\"//patches/{package}:{file}\""))
+        .collect();
+    block
+        .lines()
+        .filter(|line| !labels.iter().any(|label| line.contains(label.as_str())))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+/// The `single_version_override` of `module` in the root MODULE.bazel without its root-only patches, or an empty string when it has none.
 fn root_pin(module: &str) -> String {
-    root_patch_override(ROOT_MODULE, module).unwrap_or_default()
+    root_patch_override(ROOT_MODULE, module)
+        .map(|block| without_root_only_patches(&block))
+        .unwrap_or_default()
 }
 
 /// The patches of `//patches/<module>` that `root_pin(module)` names, without `.patch`.
@@ -471,9 +490,9 @@ fn read_root_module(rules_dx: &Path) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
 }
 
-/// Copies the patches of `module`'s override in `rules_dx`'s MODULE.bazel, except the `skip` files, into `workspace`.
+/// Copies the patches of `module`'s override in `rules_dx`'s MODULE.bazel, except the root-only and `skip` files, into `workspace`.
 ///
-/// Returns that override without the `skip` patch lines, or an empty string when the root has none.
+/// Returns that override without the root-only and `skip` patch lines, or an empty string when the root has none.
 ///
 /// # Errors
 ///
@@ -503,7 +522,7 @@ fn copy_root_patch_override(
     let Some(block) = root_patch_override(root_module, module) else {
         return Ok(String::new());
     };
-    let block = without_patches(&block, skip);
+    let block = without_patches(&without_root_only_patches(&block), skip);
     for (package, file) in patch_labels(&block) {
         let dir = workspace.join("patches").join(&package);
         std::fs::create_dir_all(&dir)
@@ -773,6 +792,40 @@ mod tests {
         }
         assert_eq!(rules_rust_override(), root_pin("rules_rust"));
         assert_eq!(llvm_override(), root_pin("llvm"));
+    }
+
+    #[test]
+    fn consumer_pins_leave_out_the_root_only_patches_of_users_bzl() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("src");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("MODULE.bazel"), ROOT_MODULE).unwrap();
+        let mut pinned = 0;
+        for patch in ROOT_ONLY_PATCHES.split_whitespace() {
+            let (module, file) = patch.split_once('/').unwrap();
+            let label = format!("\"//patches/{module}:{file}\"");
+            let Some(root) = root_patch_override(ROOT_MODULE, module) else {
+                continue;
+            };
+            if !root.contains(&label) {
+                continue;
+            }
+            pinned += 1;
+            let workspace = dir.path().join("ws").join(module);
+            for (package, file) in patch_labels(&root) {
+                let dir = source.join("patches").join(package);
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join(file), "diff").unwrap();
+            }
+            let copied = write_root_patch_override(&workspace, &source, module, &[]).unwrap();
+            for pin in [root_pin(module), copied] {
+                assert!(!pin.contains(&label), "{pin}");
+                assert!(pin.starts_with("single_version_override("), "{pin}");
+            }
+            assert!(!workspace.join("patches").join(module).join(file).exists());
+        }
+        assert!(pinned > 0, "{ROOT_ONLY_PATCHES}");
+        assert!(!llvm_override().contains("runtime_dx_settings_reset"));
     }
 
     #[test]

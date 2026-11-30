@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           [ -f .github/workflows/lock-refresh.yml ] || exit 0
           git fetch --quiet origin '+refs/heads/dx-update/*:refs/remotes/origin/dx-update/*'
-          keys='["rules_python+//python/extensions:python.bzl%python", "rules_go+//go:extensions.bzl%go_sdk"]'
+          keys='["rules_python+//python/extensions:python.bzl%python"]'
           gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("dx-update/")) | "\(.number) \(.headRefName)"' |
             while read -r number branch; do
               changed="$(

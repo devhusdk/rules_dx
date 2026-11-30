@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "host_independent_sdk.patch",
     "lazy_nogo.patch",
     "lock_extension.patch",
     "root_sdk_toolchains.patch",

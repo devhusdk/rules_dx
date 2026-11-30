@@ -113,46 +113,45 @@ pub fn run_command(
 ) -> std::io::Result<Run> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut tree = dx_process::lifecycle::ProcessTree::spawn(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+        dx_process::lifecycle::Descendants::Detachable,
+    )?;
     let out = Captured::default();
     let err = Captured::default();
     let readers = [
-        child.stdout.take().map(|pipe| drain(pipe, out.clone())),
-        child.stderr.take().map(|pipe| drain(pipe, err.clone())),
+        tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
+        tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
     ];
-    let (status, timed_out) = match dx_test_wait::exit_within(child, limit)? {
-        dx_test_wait::Exit::Exited(status) => (status, false),
-        dx_test_wait::Exit::Killed(status) => (status, true),
-    };
-    let grace = if timed_out {
-        std::time::Duration::from_secs(2)
-    } else {
-        std::time::Duration::from_secs(30)
+    let (status, grace) = match tree.wait_within(limit) {
+        Some(status) => (Some(status), std::time::Duration::from_secs(30)),
+        None => {
+            tree.kill();
+            (None, std::time::Duration::from_secs(2))
+        }
     };
     for reader in readers.into_iter().flatten() {
         wait_for(reader, grace);
     }
-    let run = Run {
-        status,
-        stdout: captured_text(&out),
-        stderr: captured_text(&err),
-    };
-    if timed_out {
+    let stdout = captured_text(&out);
+    let stderr = captured_text(&err);
+    let Some(status) = status else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::TimedOut,
             format!(
-                "{} outlived {limit:?} and was killed\nstdout:\n{}\nstderr:\n{}",
+                "{} outlived {limit:?} and was killed\nstdout:\n{stdout}\nstderr:\n{stderr}",
                 program.display(),
-                run.stdout,
-                run.stderr
             ),
         ));
-    }
-    Ok(run)
+    };
+    Ok(Run {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 #[track_caller]

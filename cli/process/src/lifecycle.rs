@@ -302,6 +302,36 @@ fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStat
     }
 }
 
+pub struct ProcessTree {
+    owned: backend::OwnedChild,
+}
+
+impl ProcessTree {
+    pub fn spawn(command: &mut Command, descendants: Descendants) -> io::Result<ProcessTree> {
+        backend::spawn_owned(command, descendants).map(|owned| ProcessTree { owned })
+    }
+
+    pub fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
+        self.owned.take_stdout()
+    }
+
+    pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+        self.owned.take_stderr()
+    }
+
+    pub fn wait_within(&mut self, limit: Duration) -> Option<ExitStatus> {
+        poll_exit(&mut self.owned, after(Instant::now(), limit))
+    }
+
+    pub fn kill(&mut self) {
+        backend::terminate_forced(&mut self.owned);
+        let _: Option<ExitStatus> = poll_exit(
+            &mut self.owned,
+            after(Instant::now(), CleanupBudget::STANDARD.forced),
+        );
+    }
+}
+
 enum Drain {
     Ready(Vec<u8>),
     Late,

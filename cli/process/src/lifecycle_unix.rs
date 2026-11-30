@@ -27,20 +27,12 @@ impl OwnedChild {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn stop_with_parent(command: &mut Command) {
-    dx_os_sys::spawn::die_with_parent(command, SIGTERM);
-}
-
-#[cfg(not(target_os = "linux"))]
-fn stop_with_parent(_command: &mut Command) {}
-
 pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
     use std::os::unix::process::CommandExt;
     if descendants != Descendants::Foreground {
         command.process_group(0);
     }
-    stop_with_parent(command);
+    dx_os_sys::host::watch_parent(command);
     Ok(OwnedChild {
         child: command.spawn()?,
         descendants,
@@ -97,7 +89,7 @@ pub fn spawn_streamed(
     match group {
         Group::Owned => {
             command.process_group(0);
-            stop_with_parent(command);
+            dx_os_sys::host::watch_parent(command);
         }
         // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
         Group::Join(pgid) => {

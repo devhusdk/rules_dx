@@ -390,20 +390,8 @@ pub(crate) fn shutdown_argv(
     Some(argv)
 }
 
-#[cfg(unix)]
 fn output_base_idle(base: &Path) -> Option<bool> {
-    use std::os::unix::fs::MetadataExt;
-    let file = std::fs::File::open(base.join("lock")).ok()?;
-    let meta = file.metadata().ok()?;
-    if !meta.is_file() || Some(meta.uid()) != current_uid() {
-        return None;
-    }
-    dx_os_sys::fs::write_locked(&file).ok().map(|busy| !busy)
-}
-
-#[cfg(not(unix))]
-fn output_base_idle(_base: &Path) -> Option<bool> {
-    None
+    dx_os_sys::host::server_idle(&base.join("lock"))
 }
 
 fn output_base_used(base: &Path) -> Option<u64> {
@@ -713,11 +701,6 @@ impl Host for SystemHost {
     fn interrupted(&self) -> Option<i32> {
         dx_process::interrupted()
     }
-}
-
-#[cfg(unix)]
-fn current_uid() -> Option<u32> {
-    Some(dx_os_sys::process::user_id())
 }
 
 #[cfg(test)]

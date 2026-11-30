@@ -17,6 +17,8 @@ pub mod exit;
 pub mod fd;
 #[cfg(any(unix, windows))]
 pub mod fs;
+#[cfg(any(unix, windows))]
+pub mod host;
 #[cfg(unix)]
 pub mod job;
 #[cfg(windows)]

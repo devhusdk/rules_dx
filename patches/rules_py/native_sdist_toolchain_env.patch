@@ -1,0 +1,82 @@
+Upstream: aspect-build/rules_py#1704
+diff --git a/uv/private/pep517_whl/cc_layer.bzl b/uv/private/pep517_whl/cc_layer.bzl
+--- a/uv/private/pep517_whl/cc_layer.bzl
++++ b/uv/private/pep517_whl/cc_layer.bzl
+@@ -99,6 +99,8 @@
+             cflags, cxxflags  — joined compile flags (absolutized),
+             ldflags           — joined executable linker flags (absolutized),
+             ldshared_flags    — joined shared-lib linker flags (absolutized),
++            action_env        — the toolchain's env for its compile and link actions,
++            execution_requirements — what those actions need of the executor,
+             ccshared          — "-fPIC" or "",
+             target_os         — "linux" | "darwin" | "windows" | None,
+             target_cpu        — "x86_64" | "aarch64" | "arm" | "x86" | None,
+@@ -170,6 +172,12 @@
+     }
+ 
+     flags = {}
++
++    # Xcode toolchains name the Xcode and SDK through env and execution
++    # requirements, from which Bazel sets DEVELOPER_DIR and SDKROOT for
++    # wrapped_clang; without them every compile fails.
++    action_env = {}
++    execution_requirements = {}
+     for key, action_name in action_map.items():
+         if not cc_common.action_is_enabled(
+             feature_configuration = feature_configuration,
+@@ -182,6 +190,16 @@
+             variables = vars_map[key],
+         )
+         flags[key] = " ".join([_absolutize_flag(f) for f in raw])
++        action_env.update(cc_common.get_environment_variables(
++            feature_configuration = feature_configuration,
++            action_name = action_name,
++            variables = vars_map[key],
++        ))
++        for requirement in cc_common.get_execution_requirements(
++            feature_configuration = feature_configuration,
++            action_name = action_name,
++        ):
++            execution_requirements[requirement] = ""
+ 
+     needs_pic = cc_common.action_is_enabled(
+         feature_configuration = feature_configuration,
+@@ -219,6 +237,8 @@
+         cxxflags = flags.get("cxx", ""),
+         ldflags = flags.get("ld", ""),
+         ldshared_flags = flags.get("ldshared", ""),
++        action_env = action_env,
++        execution_requirements = execution_requirements,
+         ccshared = "-fPIC" if needs_pic else "",
+         target_os = target_os,
+         target_cpu = target_cpu,
+diff --git a/uv/private/pep517_whl/pep517_native_whl.bzl b/uv/private/pep517_whl/pep517_native_whl.bzl
+--- a/uv/private/pep517_whl/pep517_native_whl.bzl
++++ b/uv/private/pep517_whl/pep517_native_whl.bzl
+@@ -340,6 +340,7 @@
+         env[_INFER_CXX_COMPANION] = "1"
+ 
+     cross_args = []
++    execution_requirements = {}
+ 
+     # A hermetic C++ toolchain reaches its libc headers, crt objects and
+     # runtime only through its action flags, so native builds need them too.
+@@ -383,6 +384,10 @@
+                 continue
+             package_flags = env.get(key) if key in ctx.attr.env else None
+             env[key] = toolchain_flags + " " + package_flags if package_flags else toolchain_flags
++        for key, value in cc_layer.action_env.items():
++            if key not in env:
++                env[key] = value
++        execution_requirements = cc_layer.execution_requirements
+         if cc_layer.ccshared:
+             env["CFLAGS"] = (env.get("CFLAGS", "") + " " + cc_layer.ccshared).strip()
+             env["CXXFLAGS"] = (env.get("CXXFLAGS", "") + " " + cc_layer.ccshared).strip()
+@@ -440,6 +445,7 @@
+         tools = [tool],
+         outputs = [wheel_file],
+         env = env,
++        execution_requirements = execution_requirements,
+         exec_group = TARGET_EXEC_GROUP,
+         resource_set = resource_set(ctx.attr),
+     )

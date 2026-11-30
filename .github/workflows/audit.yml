@@ -307,6 +307,23 @@ jobs:
           # shellcheck disable=SC2086
           set -- $BAZEL_CONFIG $BB_ARGS
           bazel run --noshow_progress "$@" //core/quality/artifacts:update -- --verify-only
+  advisories:
+    name: advisories (cargo-deny checks the Rust crate graphs against the live RustSec database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+      - name: Check the crate graphs for advisories
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          bazel test --noshow_progress --test_output=errors --nocache_test_results --test_env=DX_CARGO_DENY_ADVISORIES=1 "$@" //tools/ci:cargo_deny_test
   license-terms:
     name: license-terms (license terms match their pinned hash)
     runs-on: ubuntu-latest
@@ -555,6 +572,7 @@ jobs:
         determinism,
         msix-install,
         verify-pins,
+        advisories,
         license-terms,
         patch-upstream,
         upgrade-e2e,

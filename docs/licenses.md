@@ -25,6 +25,7 @@ The Version column is the version rules_dx pins, so it is the exact build you ge
 | bisect_ppx | 2.8.3 | MIT |
 | buf | 1.75.0 | Apache-2.0 |
 | buildifier | 10.2.0 | Apache-2.0 |
+| cargo_deny | 0.22.2 | Apache-2.0, MIT |
 | checkmake | 0.3.2 | MIT |
 | chktex | 2025 | GPL-2.0-or-later, LGPL-2.1-or-later |
 | container_structure_test | 1.22.1 | Apache-2.0 |

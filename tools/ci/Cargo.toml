@@ -14,6 +14,10 @@ name = "actionlint_test"
 path = "actionlint_test.rs"
 
 [[test]]
+name = "cargo_deny_test"
+path = "cargo_deny_test.rs"
+
+[[test]]
 name = "config_consistency_test"
 path = "config_consistency_test.rs"
 

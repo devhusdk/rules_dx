@@ -1,4 +1,4 @@
-//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, and a root-only extension warns about the tags a dependency sets.
+//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, and a root-only extension warns about the tags a dependency sets.
 
 use std::time::Duration;
 
@@ -357,6 +357,26 @@ fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
         "{}",
         run.combined()
     );
+}
+
+#[test]
+fn a_bare_consumer_resolves_every_registered_toolchain() {
+    let case = nested::harness_consumer("bare");
+    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    let module = module.replace(&nested::compose::rules_dx_from_source("rules_dx"), "");
+    assert!(
+        !module.contains("rules_rust") && !module.contains("use_extension"),
+        "{module}"
+    );
+    case.write("MODULE.bazel", &module);
+    case.write("probe.bzl", PROBE);
+    case.write(
+        "BUILD.bazel",
+        "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n",
+    );
+    case.use_lock("indirect");
+    let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
+    assert!(run.status.success(), "{}", run.combined());
 }
 
 #[test]

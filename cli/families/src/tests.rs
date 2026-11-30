@@ -161,15 +161,42 @@ fn scoped_core_rows_are_the_tool_shards_with_their_marks() {
             !row.file_extensions.is_empty() || !row.file_names.is_empty(),
             "{row:?}"
         );
-        assert_eq!(row.tools.len(), 1, "{row:?}");
+        assert!(row.tools.len() <= 1, "{row:?}");
         assert!(
-            core_quality().iter().any(|core| core == row),
+            core_quality()
+                .iter()
+                .any(|core| core.bzl == row.bzl && core.aspects == row.aspects),
             "{row:?} is a core row"
         );
     }
     assert!(core_quality().first().is_some_and(
         |core| core.labels("lint") == ["core/quality:families/core.bzl%real_lint_aspect"]
     ));
+}
+
+#[test]
+fn core_family_aspects_are_scoped_by_the_files_they_check() {
+    let scoped = |bzl: &str| {
+        core_scoped_quality()
+            .iter()
+            .find(|row| row.bzl == bzl)
+            .cloned()
+    };
+    let cue = scoped("core/quality:families/cue.bzl").expect("a cue row");
+    assert_eq!(cue.file_extensions, [".cue"]);
+    assert!(cue.tools.is_empty(), "{cue:?}");
+    assert_eq!(
+        cue.labels("typecheck"),
+        ["core/quality:families/cue.bzl%real_cue_typecheck_aspect"]
+    );
+    let shell = scoped("core/quality:families/shell.bzl").expect("a shell row");
+    assert_eq!(shell.file_extensions, [".bash", ".sh"]);
+    assert!(scoped("core/quality:families/text.bzl").is_none());
+    assert!(
+        core_families()
+            .iter()
+            .any(|family| family.family == "cue" && family.marks.is_empty())
+    );
 }
 
 #[test]

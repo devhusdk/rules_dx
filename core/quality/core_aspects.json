@@ -101,6 +101,9 @@
       "classes": [
         "cue"
       ],
+      "aspect_file_extensions": [
+        ".cue"
+      ],
       "aspects": {
         "format": [
           "real_cue_format_aspect"
@@ -116,6 +119,17 @@
       "owner": "core",
       "classes": [
         "html_template"
+      ],
+      "aspect_file_extensions": [
+        ".gohtml",
+        ".hbs",
+        ".htm",
+        ".html",
+        ".j2",
+        ".jinja",
+        ".jinja2",
+        ".njk",
+        ".tmpl"
       ],
       "aspects": {
         "format": [
@@ -133,6 +147,10 @@
       "classes": [
         "jsonnet"
       ],
+      "aspect_file_extensions": [
+        ".jsonnet",
+        ".libsonnet"
+      ],
       "aspects": {
         "format": [
           "real_jsonnet_format_aspect"
@@ -148,6 +166,11 @@
       "owner": "core",
       "classes": [
         "latex"
+      ],
+      "aspect_file_extensions": [
+        ".cls",
+        ".sty",
+        ".tex"
       ],
       "aspects": {
         "format": [
@@ -175,6 +198,9 @@
         "typecheck": []
       },
       "file_extensions": [
+        ".nix"
+      ],
+      "aspect_file_extensions": [
         ".nix"
       ],
       "aspects": {
@@ -219,6 +245,9 @@
       "classes": [
         "pkl"
       ],
+      "aspect_file_extensions": [
+        ".pkl"
+      ],
       "aspects": {
         "format": [
           "real_pkl_format_aspect"
@@ -247,6 +276,10 @@
         "typecheck": []
       },
       "file_extensions": [
+        ".bash",
+        ".sh"
+      ],
+      "aspect_file_extensions": [
         ".bash",
         ".sh"
       ],
@@ -291,6 +324,9 @@
       "classes": [
         "typst"
       ],
+      "aspect_file_extensions": [
+        ".typ"
+      ],
       "aspects": {
         "format": [
           "real_typst_format_aspect"
@@ -306,6 +342,13 @@
       "owner": "core",
       "classes": [
         "xml"
+      ],
+      "aspect_file_extensions": [
+        ".wsdl",
+        ".xml",
+        ".xsd",
+        ".xsl",
+        ".xslt"
       ],
       "aspects": {
         "lint": [
@@ -331,6 +374,11 @@
         "typecheck": []
       },
       "file_extensions": [
+        ".yaml",
+        ".yml"
+      ],
+      "aspect_file_extensions": [
+        ".json",
         ".yaml",
         ".yml"
       ],

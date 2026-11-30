@@ -203,6 +203,14 @@ impl From<CoreTable> for Core {
                     ]
                     .concat(),
                 });
+                if let Some(file_extensions) = row.aspect_file_extensions {
+                    scoped.push(QualityFiles {
+                        bzl: row.files.bzl.clone(),
+                        file_extensions,
+                        aspects: row.files.aspects.clone(),
+                        ..QualityFiles::default()
+                    });
+                }
             } else {
                 scoped.push(row.files.clone());
             }
@@ -278,6 +286,8 @@ struct ManifestQuality {
     /// The `dx.toml` family id when it differs from the language name, like `capnp`.
     #[serde(default)]
     family: Option<String>,
+    #[serde(default)]
+    aspect_file_extensions: Option<Vec<String>>,
     #[serde(flatten)]
     files: QualityFiles,
 }

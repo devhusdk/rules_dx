@@ -283,17 +283,6 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
 
 const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 const HEADER_SUFFIXES: &[&str] = &[".h", ".hh", ".hpp", ".hxx"];
-const UNCOLLECTED: &[(&str, &[&str])] = &[(
-    "windows_",
-    &[".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"],
-)];
-
-fn collected_in(cell: &str, path: &str) -> bool {
-    !UNCOLLECTED.iter().any(|(prefix, suffixes)| {
-        cell.starts_with(prefix) && suffixes.iter().any(|suffix| has_suffix(path, suffix))
-    })
-}
-
 fn is_declaration_stub(path: &str) -> bool {
     DECLARATION_SUFFIXES
         .iter()
@@ -414,7 +403,7 @@ pub fn account(
     for (key, (path, test)) in &owned {
         let disposition = if *test || is_declaration_stub(path) {
             Disposition::Support
-        } else if !is_covered_language(path) || !collected_in(&result.cell, path) {
+        } else if !is_covered_language(path) {
             Disposition::Unsupported
         } else if let Some(hits) = reported.get(key) {
             if hits.lines.is_empty() {

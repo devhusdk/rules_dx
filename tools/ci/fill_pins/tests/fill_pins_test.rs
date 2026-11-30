@@ -42,6 +42,18 @@ fn hash(n: usize) -> String {
         .to_owned()
 }
 
+fn gazelle_hash(n: usize) -> String {
+    hash(11 + n)
+}
+
+fn launcher_hash(n: usize) -> String {
+    hash(11 + RELEASE_ASSETS.len() + n)
+}
+
+fn platform_hash(t: usize, n: usize) -> String {
+    hash(11 + RELEASE_ASSETS.len() * (2 + t) + n)
+}
+
 fn registry() -> Vec<fill_pins::Entry> {
     fill_pins::parse_registry(fill_pins::REGISTRY).unwrap()
 }
@@ -79,7 +91,7 @@ fn manifest() -> String {
         lines.push(format!("{}  {asset}\n", hash(n + 1)));
     }
     for (n, asset) in assets("launcher").iter().enumerate() {
-        lines.push(format!("{}  {asset}\n", hash(n + 16)));
+        lines.push(format!("{}  {asset}\n", launcher_hash(n)));
     }
     for tool in NATIVE_TOOLS {
         for asset in assets(tool) {
@@ -88,7 +100,7 @@ fn manifest() -> String {
     }
     for (t, tool) in PLATFORM_TOOLS.iter().enumerate() {
         for (n, asset) in assets(tool).iter().enumerate() {
-            lines.push(format!("{}  {asset}\n", hash(21 + 5 * t + n)));
+            lines.push(format!("{}  {asset}\n", platform_hash(t, n)));
         }
     }
     for tool in LIBRARY_TOOLS {
@@ -117,7 +129,7 @@ fn gazelle_manifest() -> String {
     assets("gazelle")
         .iter()
         .enumerate()
-        .map(|(n, asset)| format!("{}  {asset}\n", hash(n + 11)))
+        .map(|(n, asset)| format!("{}  {asset}\n", gazelle_hash(n)))
         .collect::<Vec<String>>()
         .concat()
 }
@@ -127,9 +139,7 @@ fn haskell_manifest() -> String {
         .iter()
         .flat_map(|tool| assets(tool))
         .map(|asset| format!("{}  {asset}\n", hash(4)))
-        .chain(
-            ["weeder", "hlint"].map(|tool| format!("{}  dx-{tool}-LICENSE\n", hash(5))),
-        )
+        .chain(["weeder", "hlint"].map(|tool| format!("{}  dx-{tool}-LICENSE\n", hash(5))))
         .chain(
             [
                 "dx-haskell-gmp-LICENSE",
@@ -144,25 +154,32 @@ fn haskell_manifest() -> String {
 }
 
 fn tool_manifest() -> String {
-    let mut lines: Vec<String> = RELEASE_TOOLS
-        .iter()
-        .flat_map(|tool| assets(tool))
-        .map(|asset| format!("{}  {asset}\n", hash(7)))
-        .collect();
-    for companion in [
+    let companions = [
         "dx-deadnix-LICENSE",
         "dx-selene-LICENSE",
         "dx-nixfmt-LICENSE",
         "dx-kcov-LICENSE",
         "dx-deadnix-source.crate",
         "dx-kcov-source.tar.gz",
-    ] {
+    ];
+    let mut lines: Vec<String> = RELEASE_TOOLS
+        .iter()
+        .flat_map(|tool| assets(tool))
+        .map(|asset| format!("{}  {asset}\n", hash(7)))
+        .collect();
+    for companion in companions {
         lines.push(format!("{}  {companion}\n", hash(9)));
     }
     for asset in PYTHON_TOOLS.iter().flat_map(|tool| assets(tool)) {
         lines.push(format!("{}  {asset}\n", hash(8)));
     }
-    assert_eq!(lines.len(), 56);
+    let pinned = registry()
+        .iter()
+        .filter(|e| {
+            RELEASE_TOOLS.contains(&e.tool.as_str()) || PYTHON_TOOLS.contains(&e.tool.as_str())
+        })
+        .count();
+    assert_eq!(lines.len(), pinned + companions.len());
     lines.concat()
 }
 
@@ -235,16 +252,12 @@ fn writes_one_pin_per_tool_and_platform_and_keeps_the_head() {
     let out = filled();
     let head = PINS.strip_suffix("PINS = {}\n").unwrap();
     let mut by_tool = std::collections::BTreeMap::new();
-    for (n, key) in [
-        "linux_arm64",
-        "linux_x86_64",
-        "macos_arm64",
-        "windows_arm64",
-        "windows_x86_64",
-    ]
-    .iter()
-    .enumerate()
-    {
+    let dx_keys: Vec<String> = registry()
+        .into_iter()
+        .filter(|e| e.tool == "dx")
+        .map(|e| e.key)
+        .collect();
+    for (n, key) in dx_keys.iter().enumerate() {
         let asset = format!("dx-{}", key.replacen('_', "-", 1));
         let index = assets("dx").iter().position(|a| *a == asset).unwrap();
         assert_eq!(index, n);
@@ -255,16 +268,16 @@ fn writes_one_pin_per_tool_and_platform_and_keeps_the_head() {
         by_tool
             .entry("gazelle".to_owned())
             .or_insert_with(Vec::new)
-            .push((key.to_string(), hash(n + 11)));
+            .push((key.to_string(), gazelle_hash(n)));
         by_tool
             .entry("launcher".to_owned())
             .or_insert_with(Vec::new)
-            .push((key.to_string(), hash(n + 16)));
+            .push((key.to_string(), launcher_hash(n)));
         for (t, tool) in PLATFORM_TOOLS.iter().enumerate() {
             by_tool
                 .entry((*tool).to_owned())
                 .or_insert_with(Vec::new)
-                .push((key.to_string(), hash(21 + 5 * t + n)));
+                .push((key.to_string(), platform_hash(t, n)));
         }
     }
     for entry in registry().into_iter().filter(|e| e.key == "any") {
@@ -276,7 +289,17 @@ fn writes_one_pin_per_tool_and_platform_and_keeps_the_head() {
             .filter(|e| e.tool == tool)
             .map(|e| (e.key, hash(4)))
             .collect();
-        assert_eq!(keys.len(), 4);
+        assert_eq!(
+            keys,
+            [
+                "linux_arm64",
+                "linux_x86_64",
+                "macos_arm64",
+                "macos_x86_64",
+                "windows_x86_64",
+            ]
+            .map(|key| (key.to_owned(), hash(4)))
+        );
         by_tool.insert(tool.to_owned(), keys);
     }
     for tool in LIBRARY_TOOLS {

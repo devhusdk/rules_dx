@@ -4,6 +4,7 @@ load("@dx_prebuilt//:downloads.bzl", "DOWNLOADED")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 
@@ -129,11 +130,6 @@ julia_shipped_libs = rule(
     toolchains = use_cc_toolchain() + [_JULIA_TOOLCHAIN],
 )
 
-def _rlocationpath(ctx, file):
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
-
 def _julia_source_toolchain_impl(ctx):
     stock = ctx.toolchains[_JULIA_TOOLCHAIN]
     built = [f for f in ctx.files.library if f.basename == _LIBRARY] or ctx.files.library
@@ -170,7 +166,7 @@ def _julia_source_toolchain_impl(ctx):
     julia = tree[stock.julia.path[len(root):]]
     make_variable_info = platform_common.TemplateVariableInfo({
         "JULIA": julia.path,
-        "JULIA_RLOCATIONPATH": _rlocationpath(ctx, julia),
+        "JULIA_RLOCATIONPATH": rlocation_path(ctx, julia),
     })
     fields = {
         name: getattr(stock, name)

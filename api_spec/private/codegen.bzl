@@ -2,6 +2,7 @@
 
 load("@rules_py//py:defs.bzl", "PyInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers")
 load("//core/private/testing:providers.bzl", "display_label")
@@ -157,7 +158,7 @@ def _python_client_impl(ctx):
         mnemonic = "OpenapiPythonClient",
         progress_message = "openapi-python-client " + root.short_path,
     )
-    rlocation = out.short_path[3:] if out.short_path.startswith("../") else ctx.workspace_name + "/" + out.short_path
+    rlocation = rlocation_path(ctx, out)
     return [PyInfo(
         transitive_sources = depset([out]),
         transitive_pyi_files = depset(),

@@ -80,7 +80,10 @@ const PLATFORM_CONDITIONS: [(&str, &[&str]); 11] = [
 const DEP_GROUPS: [&str; 4] = ["deps", "dev_deps", "proc_macro_deps", "proc_macro_dev_deps"];
 
 fn declared_triples() -> BTreeSet<String> {
-    DECLARED_TRIPLES.iter().map(|triple| (*triple).to_owned()).collect()
+    DECLARED_TRIPLES
+        .iter()
+        .map(|triple| (*triple).to_owned())
+        .collect()
 }
 
 fn lock() -> Value {

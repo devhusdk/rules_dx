@@ -1,5 +1,6 @@
 """Pinned-toolchain factory: one repository per cell, plus the checks every pin table shares."""
 
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load(":ghcr.bzl", "ghcr_headers")
 load(":pins.bzl", "is_sha256")
@@ -9,15 +10,6 @@ load(":repo.bzl", "fetch_pinned", "gem_extract")
 visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
 _WALK_LIMIT = 1000000
-
-HOST_CELLS = [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "macos_x86_64",
-    "windows_arm64",
-    "windows_x86_64",
-]
 
 def _fetch(rctx, tool, pin, build):
     binary = pin["binary"]
@@ -66,7 +58,7 @@ def pin_checks(cells, version, archive_attr = "archive"):
     return [
         expect_true("digests are sha256", all([is_sha256(p.sha256) for p in pins])),
         expect_true("urls name the version and archive", all([version in p.urls[0] and p.urls[0].endswith(getattr(p, archive_attr)) for p in pins])),
-        expect_equal("cells are host cells", [c for c in cells if c not in HOST_CELLS], []),
+        expect_equal("cells are host cells", [c for c in cells if c not in HOST_PLATFORMS], []),
     ]
 
 def digest_problems(name, value):

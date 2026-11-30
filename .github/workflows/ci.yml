@@ -28,17 +28,13 @@ jobs:
     permissions:
       contents: read
   changes:
-    name: changes (code, or docs only)
+    name: changes (evidence statuses)
     needs: [hosts]
     if: ${{ github.event_name != 'workflow_dispatch' && github.event.action != 'closed' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
     permissions:
-      contents: read
       statuses: read
-    outputs:
-      code: ${{ steps.diff.outputs.code }}
-      check_platforms: ${{ steps.diff.outputs.check_platforms }}
     steps:
       - name: Require settled evidence statuses
         if: ${{ github.event_name == 'merge_group' }}
@@ -57,81 +53,9 @@ jobs:
             echo "$bad" >&2
             exit 1
           fi
-      - name: Find whether the change touches more than docs, and which platforms it needs
-        id: diff
-        env:
-          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
-          HOSTS: ${{ needs.hosts.outputs.platforms }}
-        run: |
-          set -euo pipefail
-          git init -q "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          if [ -n "$MERGE_GROUP_BASE" ]; then
-            git -C "$GITHUB_WORKSPACE" fetch -q --depth=1 --no-tags --filter=blob:none origin "$MERGE_GROUP_BASE" "$GITHUB_SHA"
-            base="$MERGE_GROUP_BASE"
-          else
-            git -C "$GITHUB_WORKSPACE" fetch -q --depth=2 --no-tags --filter=blob:none origin "$GITHUB_SHA"
-            base="$GITHUB_SHA^1"
-          fi
-          files="$(git -C "$GITHUB_WORKSPACE" diff --name-only --no-renames "$base" "$GITHUB_SHA")"
-          rules="$(git -C "$GITHUB_WORKSPACE" cat-file blob "$GITHUB_SHA:.github/workflows/ci-os-paths.txt")"
-          shopt -s nocasematch
-          code=false
-          declare -A need=([linux_arm64]=false [macos]=false [windows]=false)
-          while IFS= read -r path; do
-            [ -n "$path" ] || continue
-            case "$path" in
-              */tests/* | */testdata/* | */fixtures/* | */fixture/* | */demo/*) ;;
-              *.md) continue ;;
-            esac
-            [ "$code" = true ] || echo "changes: $path is not docs"
-            code=true
-            test_file=false
-            while read -r category pattern; do
-              if [ "$category" = test ] && [[ "$path" =~ $pattern ]]; then
-                test_file=true
-              fi
-            done <<<"$rules"
-            while read -r category pattern; do
-              case "$category" in
-                all) gates=(linux_arm64 macos windows) ;;
-                linux_arm64 | macos | windows) gates=("$category") ;;
-                *) continue ;;
-              esac
-              if [ "$category" = all ] && [ "$test_file" = true ]; then
-                continue
-              fi
-              [[ "$path" =~ $pattern ]] || continue
-              for gate in "${gates[@]}"; do
-                [ "${need[$gate]}" = false ] || continue
-                echo "changes: $path needs $gate"
-                need[$gate]=true
-              done
-            done <<<"$rules"
-            [[ "${need[*]}" == *false* ]] || break
-          done <<<"$files"
-          [ "$code" = true ] || echo "changes: docs only, the check jobs skip"
-          # A host runs when a gate naming it, or its OS, is needed; a host no gate names always runs.
-          selected=()
-          while IFS= read -r platform; do
-            run=true
-            for gate in "${!need[@]}"; do
-              if [ "$platform" = "$gate" ] || [[ "$platform" == "${gate}_"* ]]; then
-                run="${need[$gate]}"
-              fi
-            done
-            [ "$run" = false ] || selected+=("$platform")
-          done < <(jq -r '.[]' <<<"$HOSTS")
-          platforms="$(printf '%s\n' "${selected[@]}" | jq -Rnc '[inputs]')"
-          echo "changes: check runs on $platforms"
-          {
-            echo "code=$code"
-            echo "check_platforms=$platforms"
-          } >> "$GITHUB_OUTPUT"
   check:
     name: check (${{ matrix.platform }})
     needs: [hosts, changes]
-    if: ${{ needs.changes.outputs.code == 'true' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -139,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.changes.outputs.check_platforms) }}
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     env:
       GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
@@ -504,7 +428,6 @@ jobs:
       - name: Fail when a needed job did not succeed
         env:
           EVENT_NAME: ${{ github.event_name }}
-          CODE: ${{ needs.changes.outputs.code }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           HOSTS: ${{ needs.hosts.result }}
           CHANGES: ${{ needs.changes.result }}
@@ -519,10 +442,7 @@ jobs:
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             required=("hosts=$HOSTS" "coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
           else
-            required=("hosts=$HOSTS" "changes=$CHANGES")
-            if [ "$CODE" = true ]; then
-              required+=("check=$CHECK")
-            fi
+            required=("hosts=$HOSTS" "changes=$CHANGES" "check=$CHECK")
           fi
           bad=()
           for pair in "${required[@]}"; do
@@ -540,4 +460,4 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           echo "### ci — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "The one required check. On pull requests and in the merge queue it needs changes and, unless the change is docs only, every check job. On dispatch it needs every dispatch job." >> "$GITHUB_STEP_SUMMARY"
+          echo "The one required check. On pull requests and in the merge queue it needs changes and every check job. On dispatch it needs every dispatch job." >> "$GITHUB_STEP_SUMMARY"

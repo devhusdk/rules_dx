@@ -60,8 +60,8 @@ def versions_contract_tests(name):
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
             expect_equal("cuda redist sha is sha256", len(_CUDA_REDIST_SHA256), 64),
             expect_equal("cuda redist url names the redist version", _CUDA_REDIST_URL.endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
-            expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format_macos_arm64"]["swift_linux"]["version"], _SWIFT_VERSION),
-            expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format_macos_arm64"]["swift_windows"]["version"], _SWIFT_VERSION),
+            expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format"]["swift_linux"]["version"], _SWIFT_VERSION),
+            expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format"]["swift_windows"]["version"], _SWIFT_VERSION),
             expect_equal("ruby pins.json follows canonical", _DATA["dx_ruby"]["portable_ruby"]["version"], _RUBY_VERSION),
         ],
         file_blocks = {

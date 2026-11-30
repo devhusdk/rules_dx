@@ -3,8 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@dx_pins_data//:pins.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core:toolchain.bzl", "hub_checks")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":extensions.bzl", "swift_hub", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build")
 
@@ -87,7 +87,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
 _WINDOWS_CELLS = ["windows_arm64", "windows_x86_64"]
 
 def _windows_pin_checks():
-    pins = PINS["dx_swift_format_macos_arm64"]
+    pins = PINS["dx_swift_format"]
     checks = []
     for name in ["seven_zip_windows", "swift_windows"]:
         cells = pins[name]["cells"]

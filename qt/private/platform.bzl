@@ -2,6 +2,7 @@
 
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
@@ -12,18 +13,6 @@ _HOST_PLATFORMS = [
     str(Label("@platforms//host")),
 ]
 
-_OS = {
-    str(Label("@platforms//os:linux")): "linux",
-    str(Label("@platforms//os:macos")): "macos",
-    str(Label("@platforms//os:windows")): "windows",
-}
-
-_CPU = {
-    str(Label("@platforms//cpu:aarch64")): "arm64",
-    str(Label("@platforms//cpu:arm64")): "arm64",
-    str(Label("@platforms//cpu:x86_64")): "x86_64",
-}
-
 QT_PLATFORMS = {cell: str(Label("//qt:" + cell)) for cell in qualified_cells()}
 
 QT_MSVC_PLATFORM_FLAGS = ["--{}=msvc".format(_COMPILER)]
@@ -32,14 +21,9 @@ _PLATFORM_COMPILERS = {QT_PLATFORMS[cell]: CELLS[cell].layout.compiler for cell 
 
 def qt_host_cell(constraints):
     """Returns the qualified Qt cell of a host with constraints, or ""."""
-    os = ""
-    cpu = ""
-    for constraint in constraints:
-        key = str(Label(constraint))
-        os = _OS.get(key, os)
-        cpu = _CPU.get(key, cpu)
-    cell = os + "_" + cpu
-    return cell if os and cpu and cell in QT_PLATFORMS else ""
+    host = [str(Label(constraint)) for constraint in constraints]
+    cells = [cell for cell in sorted(QT_PLATFORMS) if all([str(Label(constraint)) in host for constraint in platform_constraints(cell)])]
+    return cells[0] if cells else ""
 
 _HOST_CELL = qt_host_cell(HOST_CONSTRAINTS)
 

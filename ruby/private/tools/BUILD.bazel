@@ -7,7 +7,7 @@ exports_files(["sorbet.bzl"])
 
 sorbet_tool(
     name = "sorbet",
-    binary = "@dx_sorbet//:libexec/sorbet",
+    binary = "@dx_sorbet//:binary",
 )
 
 real_source_target(

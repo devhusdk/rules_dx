@@ -2604,12 +2604,12 @@ Tag `dx_pins.pin`:
 
 | Attribute | Type | Required | Default |
 | --- | --- | --- | --- |
-| `aliases` | `string_dict` | no | `{}` |
 | `build` | `label` | no | `None` |
 | `compatible_with` | `string` | no | `"exec"` |
 | `exec_aliases` | `string_list` | no | `[]` |
 | `name` | `name` | yes |  |
 | `pins` | `label` | yes |  |
+| `served_by` | `string_dict` | no | `{}` |
 | `toolchain_type` | `label` | no | `None` |
 
 #### `dx_prebuilt`
@@ -5827,7 +5827,6 @@ Tag `dx_platforms.platform`:
 | Attribute | Type | Required | Default |
 | --- | --- | --- | --- |
 | `constraint_values` | `label_list` | yes |  |
-| `hosts` | `string_list` | no | `[]` |
 | `name` | `name` | yes |  |
 | `parent` | `label` | no | `None` |
 

@@ -5426,12 +5426,6 @@
           {
             "attrs": [
               {
-                "default": "{}",
-                "mandatory": false,
-                "name": "aliases",
-                "type": "STRING_DICT"
-              },
-              {
                 "default": "None",
                 "mandatory": false,
                 "name": "build",
@@ -5460,6 +5454,12 @@
                 "mandatory": true,
                 "name": "pins",
                 "type": "LABEL"
+              },
+              {
+                "default": "{}",
+                "mandatory": false,
+                "name": "served_by",
+                "type": "STRING_DICT"
               },
               {
                 "default": "None",
@@ -15879,12 +15879,6 @@
                 "mandatory": true,
                 "name": "constraint_values",
                 "type": "LABEL_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "hosts",
-                "type": "STRING_LIST"
               },
               {
                 "default": "",

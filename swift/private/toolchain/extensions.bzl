@@ -82,7 +82,7 @@ _build_file_repo = repository_rule(
 )
 
 def _swift_impl(module_ctx):
-    pins = PINS["dx_swift_format_macos_arm64"]
+    pins = PINS["dx_swift_format"]
     for cpu, cell in [("x86_64", "linux_x86_64"), ("aarch64", "linux_arm64")]:
         linux = pins["swift_linux"]
         swift_libs_linux_repo(

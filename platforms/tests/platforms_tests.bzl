@@ -16,7 +16,6 @@ _unknown_current_test = failure_test_rule(config_settings = {str(Label("//platfo
 
 _SIM_TAG = {
     "constraint_values": ["@platforms//os:ios", "@platforms//cpu:arm64", "@apple_support//constraints:simulator"],
-    "hosts": ["macos_arm64"],
     "module": "rules_dx_apple",
     "parent": "@apple_support//platforms:ios_sim_arm64",
 }
@@ -89,11 +88,10 @@ def select_unit_tests(name, size):
     )
 
 def hub_unit_tests(name, size):
-    """Checks the hub entries for core, stub, registered and wrong-host names, and tag errors."""
-    stubs = hub_entries({}, "linux_x86_64")
-    real = hub_entries({"ios_sim_arm64": _SIM_TAG}, "macos_arm64")
-    wrong_host = hub_entries({"ios_sim_arm64": _SIM_TAG}, "linux_x86_64")
-    no_parent = hub_entries({"android_arm64": _SIM_TAG | {"parent": "", "constraint_values": ["@platforms//os:android", "@platforms//cpu:arm64"], "hosts": ["linux_x86_64"]}}, "linux_x86_64")
+    """Checks the hub entries for core, stub and registered names, and tag errors."""
+    stubs = hub_entries({})
+    real = hub_entries({"ios_sim_arm64": _SIM_TAG})
+    no_parent = hub_entries({"android_arm64": _SIM_TAG | {"parent": "", "constraint_values": ["@platforms//os:android", "@platforms//cpu:arm64"]}})
     starlark_test(
         name = name,
         size = size,
@@ -103,38 +101,32 @@ def hub_unit_tests(name, size):
             expect_equal("core name has no parent", stubs["wasip1_wasm32"].parent, ""),
             expect_equal("stub apple name", stubs["ios_arm64"].platform, ["@platforms//os:ios", "@platforms//cpu:arm64", _FAMILY + "needs_rules_dx_apple"]),
             expect_equal("stub android name", stubs["android_x86_64"].platform[-1], _FAMILY + "needs_rules_dx_android"),
-            expect_equal("registered on a listed host", real["ios_sim_arm64"].platform, [_FAMILY + "family_ok"]),
+            expect_equal("registered name", real["ios_sim_arm64"].platform, [_FAMILY + "family_ok"]),
             expect_equal("registered parent", real["ios_sim_arm64"].parent, "@apple_support//platforms:ios_sim_arm64"),
             expect_equal("registered config", real["ios_sim_arm64"].config, _SIM_TAG["constraint_values"]),
-            expect_equal("registered on another host", wrong_host["ios_sim_arm64"].platform, [_FAMILY + "needs_macos_host"]),
-            expect_equal("other apple names stay stubs", wrong_host["ios_arm64"].platform[-1], _FAMILY + "needs_rules_dx_apple"),
+            expect_equal("other apple names stay stubs", real["ios_arm64"].platform[-1], _FAMILY + "needs_rules_dx_apple"),
             expect_equal(
                 "registered without parent",
                 no_parent["android_arm64"].platform,
                 ["@platforms//os:android", "@platforms//cpu:arm64", _FAMILY + "family_ok"],
             ),
-            expect_equal("one platform and config per name", render_hub({}, "linux_x86_64").count("\nplatform("), 13),
-            expect_equal("render names the parent", "parents = [\"@apple_support//platforms:ios_sim_arm64\"]" in render_hub({"ios_sim_arm64": _SIM_TAG}, "macos_arm64"), True),
-            expect_equal("tag for a family name", registration_error("ios_arm64", ["macos_arm64"], ["@platforms//os:ios"], "rules_dx_apple", {}), ""),
+            expect_equal("one platform and config per name", render_hub({}).count("\nplatform("), 13),
+            expect_equal("render names the parent", "parents = [\"@apple_support//platforms:ios_sim_arm64\"]" in render_hub({"ios_sim_arm64": _SIM_TAG}), True),
+            expect_equal("tag for a family name", registration_error("ios_arm64", ["@platforms//os:ios"], "rules_dx_apple", {}), ""),
             expect_equal(
                 "tag for a core name",
-                registration_error("linux_x86_64", [], ["@platforms//os:ios"], "m", {}),
+                registration_error("linux_x86_64", ["@platforms//os:ios"], "m", {}),
                 "dx.platform: linux_x86_64 is a core platform; only family platforms are registered",
             ),
-            expect_equal("tag for an unknown name", registration_error("ios", [], ["@platforms//os:ios"], "m", {}), "dx.platform: unknown platform ios"),
-            expect_equal(
-                "tag with a family host",
-                registration_error("ios_arm64", ["ios_sim_arm64"], ["@platforms//os:ios"], "m", {}),
-                "dx.platform: ios_arm64 lists host ios_sim_arm64, which is not a core platform name",
-            ),
+            expect_equal("tag for an unknown name", registration_error("ios", ["@platforms//os:ios"], "m", {}), "dx.platform: unknown platform ios"),
             expect_equal(
                 "tag without constraint_values",
-                registration_error("ios_arm64", [], [], "m", {}),
+                registration_error("ios_arm64", [], "m", {}),
                 "dx.platform: ios_arm64 needs constraint_values, which platform_select matches on",
             ),
             expect_equal(
                 "tag registered twice",
-                registration_error("ios_sim_arm64", [], ["@platforms//os:ios"], "other", {"ios_sim_arm64": _SIM_TAG}),
+                registration_error("ios_sim_arm64", ["@platforms//os:ios"], "other", {"ios_sim_arm64": _SIM_TAG}),
                 "dx.platform: ios_sim_arm64 is registered by both rules_dx_apple and other",
             ),
         ],

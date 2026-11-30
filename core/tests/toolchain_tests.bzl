@@ -1,7 +1,7 @@
 """Shared toolchain target renderer and hub check tests."""
 
 load("//core:pins.bzl", "is_sha256")
-load("//core:toolchain.bzl", "digest_problems", "hub_checks", "pins_hub", "toolchain_target")
+load("//core:toolchain.bzl", "digest_problems", "exec_alias_hub", "hub_checks", "pins_hub", "toolchain_target")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 _DIGEST = "0123456789abcdef" * 4
@@ -178,6 +178,23 @@ toolchain(
     target_settings = ["//t:on"],
     toolchain = "@t__linux_arm64_to_linux_x86_64//:impl",
     toolchain_type = "//t:type",
+    visibility = ["//visibility:public"],
+)
+"""),
+        expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
+    name = "windows_arm64_exec",
+    constraint_values = ["@platforms//os:windows", "@platforms//cpu:aarch64"],
+)
+
+config_setting(
+    name = "windows_x86_64_exec",
+    constraint_values = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+)
+
+alias(
+    name = "bin",
+    actual = select({":windows_arm64_exec": "@t__windows_x86_64//:bin", ":windows_x86_64_exec": "@t__windows_x86_64//:bin"}),
+    target_compatible_with = select({":windows_arm64_exec": [], ":windows_x86_64_exec": [], "//conditions:default": ["@platforms//:incompatible"]}),
     visibility = ["//visibility:public"],
 )
 """),

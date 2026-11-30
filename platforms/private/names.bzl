@@ -1,5 +1,7 @@
 """The rules_dx platform names with their OS, CPU and owner."""
 
+load("//core:host.bzl", "host_cell_of")
+
 visibility(["//platforms/..."])
 
 def _name(os, cpu, owner, constraints):
@@ -61,24 +63,10 @@ STUB_MARKS = {
     "apple": "needs_rules_dx_apple",
 }
 
-HOSTS = {
-    ("linux", "aarch64"): "linux_arm64",
-    ("linux", "amd64"): "linux_x86_64",
-    ("linux", "x86_64"): "linux_x86_64",
-    ("mac os x", "aarch64"): "macos_arm64",
-    ("mac os x", "x86_64"): "macos_x86_64",
-    ("windows", "aarch64"): "windows_arm64",
-    ("windows", "amd64"): "windows_x86_64",
-    ("windows", "arm64"): "windows_arm64",
-}
-
 def host_name(os_name, arch):
     """Returns the platform name of a host, or "" when rules_dx has no name for it."""
-    os = os_name.lower()
-    for prefix in ["mac os x", "windows", "linux"]:
-        if os.startswith(prefix):
-            return HOSTS.get((prefix, arch.lower()), "")
-    return ""
+    name = host_cell_of(os_name, arch)
+    return name if name in PLATFORMS and PLATFORMS[name].owner == "core" else ""
 
 def matches(entry, name):
     """Returns whether a platforms entry, a full or OS-only name, covers the platform name."""

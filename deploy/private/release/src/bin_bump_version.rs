@@ -70,6 +70,7 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
             "examples/docs-ci/caller.yml",
             vec![pin("reusable-docs.yml@")],
         ),
+        ("docs/github-ci.md", vec![pin("reusable-docs.yml@")]),
         (
             CONSUMER_WORKFLOW,
             vec![pin(SCAN_ACTION_PIN), pin(HELPER_ACTION_PIN)],
@@ -421,6 +422,10 @@ mod tests {
                 "examples/docs-ci/caller.yml",
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n    with:\n      docs_scope: \"//...\"\n",
             ),
+            (
+                "docs/github-ci.md",
+                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n",
+            ),
         ];
         for (file, text) in files {
             let path = root.join(file);
@@ -437,7 +442,7 @@ mod tests {
     fn rewrites_every_file() {
         let dir = tempfile::tempdir().unwrap();
         fixture(dir.path());
-        assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 9);
+        assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 10);
         assert!(read(dir.path(), "MODULE.bazel").contains("    version = \"1.2.3\","));
         assert!(read(dir.path(), "MODULE.bazel").contains("name = \"x\", version = \"9.9.9\""));
         assert_eq!(
@@ -484,6 +489,12 @@ mod tests {
         assert!(docs_ci.contains(&format!("reusable-docs.yml@{NEW}\n")));
         assert!(docs_ci.contains("docs_scope: \"//...\""));
         assert!(!docs_ci.contains(OLD));
+        assert_eq!(
+            read(dir.path(), "docs/github-ci.md"),
+            format!(
+                "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@{NEW}\n"
+            )
+        );
     }
 
     #[test]

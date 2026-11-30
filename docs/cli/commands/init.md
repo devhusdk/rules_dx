@@ -314,7 +314,7 @@ tools/dx --version
 tools/dx check //...
 ```
 
-Binaries exist for Linux x86_64 and arm64, macOS arm64, and Windows x86_64 and
+Binaries exist for Linux, macOS and Windows, each on x86_64 and
 arm64. The download launcher exits `1` and prints the `bazel run @rules_dx//dx/launch:dx -- ...`
 command to use instead when the download fails or the platform has no binary.
 A binary that does not match its pinned sha256 is deleted and never run.

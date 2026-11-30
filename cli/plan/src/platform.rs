@@ -4,6 +4,7 @@ pub fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
         ("linux", "x86_64"),
         ("linux", "aarch64"),
         ("macos", "aarch64"),
+        ("macos", "x86_64"),
         ("windows", "x86_64"),
         ("windows", "aarch64"),
     ]
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn unqualified_hosts_are_refused_with_pointer() {
-        for (os, arch) in [("linux", "riscv64"), ("macos", "x86_64")] {
+        for (os, arch) in [("linux", "riscv64"), ("macos", "powerpc")] {
             let message = refusal(os, arch).expect("unqualified host must be refused");
             assert!(message.ends_with("(unsupported_platform)"), "{message}");
             assert!(message.contains(&format!("{os}/{arch}")), "{message}");
@@ -118,6 +119,7 @@ mod tests {
                 ("linux", "x86_64"),
                 ("linux", "aarch64"),
                 ("macos", "aarch64"),
+                ("macos", "x86_64"),
                 ("windows", "x86_64"),
                 ("windows", "aarch64")
             ]
@@ -134,7 +136,7 @@ mod tests {
         let message = refusal("linux", "riscv64").expect("riscv64 must be refused");
         assert!(
             message.ends_with(
-                "dx runs on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64, and Windows arm64 (unsupported_platform)"
+                "dx runs on Linux x86_64, Linux arm64, macOS arm64, macOS x86_64, Windows x86_64, and Windows arm64 (unsupported_platform)"
             ),
             "{message}"
         );
@@ -160,10 +162,8 @@ mod tests {
     }
 
     #[test]
-    fn macos_x86_64_is_refused_not_planned() {
-        let message = refusal("macos", "x86_64").expect("macOS x86_64 must be refused");
-        assert!(message.ends_with("(unsupported_platform)"), "{message}");
-        assert!(message.contains("macos/x86_64"), "{message}");
+    fn macos_x86_64_host_is_qualified() {
+        assert_eq!(refusal("macos", "x86_64"), None);
     }
 
     #[test]
@@ -195,6 +195,7 @@ mod tests {
                 "linux_x86_64".to_owned(),
                 "linux_arm64".to_owned(),
                 "macos_arm64".to_owned(),
+                "macos_x86_64".to_owned(),
                 "windows_x86_64".to_owned(),
                 "windows_arm64".to_owned()
             ]
@@ -231,14 +232,14 @@ mod tests {
     }
 
     #[test]
-    fn intel_mac_is_still_refused() {
+    fn intel_mac_runs_as_x86_64() {
         for set in [
             &[][..],
             &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "0")][..],
         ] {
             let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
             assert_eq!(arch, "x86_64");
-            assert!(refusal("macos", arch).is_some());
+            assert_eq!(refusal("macos", arch), None);
         }
     }
 

@@ -2,7 +2,7 @@
 
 This page shows you which platforms each language, target, and C/C++ compiler works on, and which tools `dx lint`, `dx format`, and `dx typecheck` run for it.
 
-rules_dx supports these platforms: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `windows_x86_64`, `windows_arm64`. `macos_x86_64` is not supported.
+rules_dx supports these platforms: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `windows_x86_64`, `windows_arm64`. CI also runs on `macos_x86_64`, which no language claims yet.
 
 ## How to read the tables
 

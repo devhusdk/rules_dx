@@ -44,6 +44,7 @@ RELEASE_MATRIX = [
     _cell("linux", "x86_64", "glibc-2.28"),
     _cell("linux", "arm64", "glibc-2.28"),
     _cell("macos", "arm64", "macos-14.0"),
+    _cell("macos", "x86_64", "macos-14.0"),
     _cell("windows", "x86_64", "windows-10"),
     _cell("windows", "arm64", "windows-10"),
 ]

@@ -13,7 +13,7 @@ on:
         required: false
         default: ""
       nested:
-        description: Also re-record the nested cache sets in tools/testing/nested_cache on linux_x86_64, linux_arm64, macos_arm64, windows_x86_64 and windows_arm64.
+        description: Also re-record the nested cache sets in tools/testing/nested_cache on every host in tools/ci/input_validation/hosts.txt.
         type: boolean
         required: false
         default: false
@@ -36,9 +36,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' && inputs.pr != '' }}
 
 jobs:
+  hosts:
+    name: hosts
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
   platform:
     name: lock (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    needs: [hosts]
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -48,17 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos_arm64
-            runner: macos-15
-          - platform: windows_x86_64
-            runner: windows-latest
-          - platform: windows_arm64
-            runner: windows-11-arm
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -74,36 +71,24 @@ jobs:
 
   nested:
     name: nested record (${{ matrix.platform }})
+    needs: [hosts]
     if: inputs.nested || github.event_name == 'push'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     timeout-minutes: 90
     permissions:
       contents: read
     env:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      # Every host gets the same targets; a target incompatible with the host, such as the macOS-only Apple one, is skipped.
+      TARGETS: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //apple/tests:consumer_build_test //tools/testing/hermetic:cpp_rust
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
-          - platform: macos_arm64
-            runner: macos-15
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //apple/tests:consumer_build_test //tools/testing/hermetic:cpp_rust
-          - platform: windows_x86_64
-            runner: windows-latest
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
-          - platform: windows_arm64
-            runner: windows-11-arm
-            targets: //tools/testing:nested_bazel_harness_test //examples/adopt-polyglot:consumer_test //deploy/private/release/tests:bcr_consumer_test //deploy/private/release/tests:candidate_consumer_test //deploy/private/release/tests:dx_commands_test //deploy/private/release/tests:quickstart_consumer_test //tools/testing/hermetic:cpp_rust
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -111,16 +96,12 @@ jobs:
       - uses: ./.github/actions/setup-bazel
       - name: Record the nested cache sets
         continue-on-error: true
-        env:
-          TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
           read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
-          bazel test "${remote[@]}" --lockfile_mode=update --noshow_progress --test_env=DX_NESTED_BAZEL_NETWORK=1 --nocache_test_results --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --test_tag_filters= --build_tag_filters= "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "${targets[@]}"
+          bazel test "${remote[@]}" --lockfile_mode=update --noshow_progress --test_env=DX_NESTED_BAZEL_NETWORK=1 --nocache_test_results --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --test_tag_filters= --build_tag_filters= --skip_incompatible_explicit_targets "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "${targets[@]}"
       - name: Collect the records
         if: ${{ !cancelled() }}
-        env:
-          TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
           out="$RUNNER_TEMP/nested"

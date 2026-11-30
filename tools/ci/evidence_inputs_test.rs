@@ -1,4 +1,5 @@
-use evidence_inputs::{PLATFORMS, validate};
+use evidence_inputs::validate;
+use input_validation::hosts;
 
 #[path = "evidence_rules/status.rs"]
 mod status;
@@ -213,25 +214,18 @@ fn rejects_bad_relocate() {
 }
 
 #[test]
-fn the_workflow_runner_map_matches_platforms() {
+fn the_workflow_runs_on_the_host_table() {
     let document = ci_workflow::document(WORKFLOW).unwrap();
+    assert_eq!(
+        document["jobs"]["hosts"]["uses"].as_str(),
+        Some("./.github/workflows/hosts.yml")
+    );
     let runs_on =
         ci_workflow::text_at(&document["jobs"]["evidence"]["runs-on"], "evidence runs-on").unwrap();
-    let map = runs_on
-        .strip_prefix("${{ fromJSON('")
-        .and_then(|rest| rest.split_once("')"))
-        .map(|(map, _)| map)
-        .expect("evidence.yml runs-on runner map");
-    let map: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(map).expect("runner map is JSON");
-    let mut map: Vec<(&str, &str)> = map
-        .iter()
-        .map(|(name, runner)| (name.as_str(), runner.as_str().expect("runner label")))
-        .collect();
-    let mut expected = PLATFORMS.to_vec();
-    map.sort_unstable();
-    expected.sort_unstable();
-    assert_eq!(map, expected);
+    assert_eq!(
+        runs_on,
+        "${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] || 'ubuntu-latest' }}"
+    );
 }
 
 #[test]
@@ -246,7 +240,7 @@ fn the_release_cell_budget_is_180_minutes_on_windows() {
         timeout,
         "${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}"
     );
-    let platforms: Vec<&str> = PLATFORMS.iter().map(|(name, _)| *name).collect();
+    let platforms: Vec<&str> = hosts().into_iter().map(|(name, _)| name).collect();
     assert!(platforms.contains(&"windows_x86_64"), "{platforms:?}");
     assert!(platforms.contains(&"windows_arm64"), "{platforms:?}");
 }

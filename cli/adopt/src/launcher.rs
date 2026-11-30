@@ -26,10 +26,11 @@ const BAZEL_WRAPPER_SH: &str = include_str!("../templates/bazel");
 const BAZEL_WRAPPER_BAT: &str = include_str!("../templates/bazel.bat");
 
 /// Release assets the launchers can download, one sha256 pin each.
-pub const RELEASE_ASSETS: [&str; 5] = [
+pub const RELEASE_ASSETS: [&str; 6] = [
     "dx-linux-x86_64",
     "dx-linux-arm64",
     "dx-macos-arm64",
+    "dx-macos-x86_64",
     "dx-windows-x86_64",
     "dx-windows-arm64",
 ];
@@ -38,7 +39,7 @@ pub const RELEASE_ASSETS: [&str; 5] = [
 /// An empty pin means "no verified hash": the launcher refuses to download.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LauncherPins {
-    sha256: [String; 5],
+    sha256: [String; 6],
 }
 
 impl LauncherPins {
@@ -413,7 +414,7 @@ if [ "$os-$arch" = macos-x86_64 ]; then
   done
 fi
 case "$os-$arch" in
-  linux-x86_64 | linux-arm64 | macos-arm64 | windows-x86_64 | windows-arm64) ;;
+  linux-x86_64 | linux-arm64 | macos-arm64 | macos-x86_64 | windows-x86_64 | windows-arm64) ;;
   *) via_bazel "no release binary for $os-$arch" "$@" ;;
 esac
 # Says whether $1 is rooted, so it does not move with the current directory.
@@ -936,6 +937,7 @@ mod tests {
         "1111111111111111111111111111111111111111111111111111111111111111  dx-linux-x86_64
 2222222222222222222222222222222222222222222222222222222222222222  dx-linux-arm64
 3333333333333333333333333333333333333333333333333333333333333333  dx-macos-arm64
+6666666666666666666666666666666666666666666666666666666666666666  dx-macos-x86_64
 4444444444444444444444444444444444444444444444444444444444444444  dx-windows-x86_64
 5555555555555555555555555555555555555555555555555555555555555555  dx-windows-arm64
 ";
@@ -1106,7 +1108,7 @@ mod tests {
         let a = "a".repeat(64);
         for bad in [
             format!("1.2.3 {a}"),
-            format!("1.2.3 {a} dx-macos-x86_64"),
+            format!("1.2.3 {a} dx-freebsd-x86_64"),
             format!("1.2.3 {} dx-linux-x86_64", "A".repeat(64)),
             format!("1.2.3 {} dx-linux-x86_64", "a".repeat(63)),
             format!("1.2.3 {a} dx-linux-x86_64 extra"),
@@ -1130,7 +1132,7 @@ mod tests {
         let a = "a".repeat(64);
         let archives = format!(
             "{a}  dx-linux-x86_64.tar.gz\n{a}  dx-linux-arm64.tar.gz\n{a}  dx-macos-arm64.tar.gz\n\
-             {a}  dx-windows-x86_64.zip\n{a}  dx-windows-arm64.zip\n"
+             {a}  dx-macos-x86_64.tar.gz\n{a}  dx-windows-x86_64.zip\n{a}  dx-windows-arm64.zip\n"
         );
         let combined = format!("{MANIFEST}{archives}");
         assert_eq!(
@@ -1181,13 +1183,14 @@ mod tests {
     fn from_sha256sums_rejects_missing_duplicate_extra_uppercase() {
         let pins = LauncherPins::from_sha256sums(MANIFEST).expect("manifest");
         assert_eq!(pins.get("dx-macos-arm64"), Some("3".repeat(64).as_str()));
-        assert_eq!(pins.get("dx-macos-x86_64"), None);
+        assert_eq!(pins.get("dx-macos-x86_64"), Some("6".repeat(64).as_str()));
+        assert_eq!(pins.get("dx-freebsd-x86_64"), None);
         let lines: Vec<&str> = MANIFEST.lines().collect();
         let a = "a".repeat(64);
         let bad = [
-            lines[..4].join("\n"),
+            lines[..5].join("\n"),
             format!("{MANIFEST}{}\n", lines[0]),
-            format!("{MANIFEST}{a}  dx-macos-x86_64\n"),
+            format!("{MANIFEST}{a}  dx-freebsd-x86_64\n"),
             MANIFEST.replace(&"1".repeat(64), &"A".repeat(64)),
             MANIFEST.replace(&"1".repeat(64), &"1".repeat(63)),
             MANIFEST.replace(&"1".repeat(64), ""),
@@ -2371,7 +2374,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         }
 
         #[test]
-        fn intel_mac_runs_through_bazel() {
+        fn intel_mac_runs_the_x86_64_binary() {
             for (name, body) in [
                 ("dx-launcher-intel-mac-", sysctl_stub(None)),
                 (
@@ -2382,8 +2385,13 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 let fx = Fixture::new(name, true, None);
                 fx.stub("uname", UNAME_ROSETTA);
                 fx.stub("sysctl", &body);
-                fx.assert_via_bazel(&["version"]);
-                assert_eq!(fx.downloads(), 0);
+                let (code, out, err) = fx.run(&["version"]);
+                assert_eq!(
+                    (code, out.as_str()),
+                    (Some(0), "ran version\n"),
+                    "{name}: {err}"
+                );
+                assert_eq!(fx.cached(), vec!["dx-macos-x86_64"], "{name}");
             }
         }
 
@@ -2399,8 +2407,13 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 fx.stub("uname", UNAME_ROSETTA);
                 fx.stub("sysctl", &sysctl_stub(Some(on)));
                 fx.rewrite_launcher(from, to);
-                fx.assert_via_bazel(&["version"]);
-                assert_eq!(fx.downloads(), 0, "{from} -> {to}");
+                let (code, out, err) = fx.run(&["version"]);
+                assert_eq!(
+                    (code, out.as_str()),
+                    (Some(0), "ran version\n"),
+                    "{from} -> {to}: {err}"
+                );
+                assert_eq!(fx.cached(), vec!["dx-macos-x86_64"], "{from} -> {to}");
             }
         }
 

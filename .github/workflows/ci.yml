@@ -21,8 +21,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  hosts:
+    name: hosts
+    if: ${{ github.event.action != 'closed' }}
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
   changes:
     name: changes (code, or docs only)
+    needs: [hosts]
     if: ${{ github.event_name != 'workflow_dispatch' && github.event.action != 'closed' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
@@ -54,6 +61,7 @@ jobs:
         id: diff
         env:
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          HOSTS: ${{ needs.hosts.outputs.platforms }}
         run: |
           set -euo pipefail
           git init -q "$GITHUB_WORKSPACE"
@@ -103,18 +111,26 @@ jobs:
             [[ "${need[*]}" == *false* ]] || break
           done <<<"$files"
           [ "$code" = true ] || echo "changes: docs only, the check jobs skip"
-          platforms='"linux_x86_64"'
-          [ "${need[linux_arm64]}" = false ] || platforms+=',"linux_arm64"'
-          [ "${need[macos]}" = false ] || platforms+=',"macos_arm64"'
-          [ "${need[windows]}" = false ] || platforms+=',"windows_x86_64","windows_arm64"'
-          echo "changes: check runs on [$platforms]"
+          # A host runs when a gate naming it, or its OS, is needed; a host no gate names always runs.
+          selected=()
+          while IFS= read -r platform; do
+            run=true
+            for gate in "${!need[@]}"; do
+              if [ "$platform" = "$gate" ] || [[ "$platform" == "${gate}_"* ]]; then
+                run="${need[$gate]}"
+              fi
+            done
+            [ "$run" = false ] || selected+=("$platform")
+          done < <(jq -r '.[]' <<<"$HOSTS")
+          platforms="$(printf '%s\n' "${selected[@]}" | jq -Rnc '[inputs]')"
+          echo "changes: check runs on $platforms"
           {
             echo "code=$code"
-            echo "check_platforms=[$platforms]"
+            echo "check_platforms=$platforms"
           } >> "$GITHUB_OUTPUT"
   check:
     name: check (${{ matrix.platform }})
-    needs: [changes]
+    needs: [hosts, changes]
     if: ${{ needs.changes.outputs.code == 'true' }}
     timeout-minutes: 60
     defaults:
@@ -124,7 +140,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.changes.outputs.check_platforms) }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     env:
       GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
     permissions:
@@ -219,11 +235,11 @@ jobs:
   dogfood:
     name: dogfood (self-call reusable consumer workflow)
     # Dogfoods the reusable file end to end on the working tree.
-    needs: [workflow-check, preflight]
+    needs: [hosts, workflow-check, preflight]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.workflow-check.result == 'success' }}
     uses: ./.github/workflows/reusable-consumer.yml
     with:
-      platforms: '["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]'
+      platforms: ${{ needs.hosts.outputs.platforms }}
       deploy_dry_run: true
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -233,12 +249,19 @@ jobs:
       contents: write
       pull-requests: write
   coverage-cells:
-    name: coverage-cells (one exact coverage report from every native cell)
-    needs: [dogfood]
+    name: coverage-cells (one exact coverage report from every native cell) (${{ matrix.platform }})
+    needs: [hosts, dogfood]
     # Without a successful dogfood there are no cell reports to check, and dogfood is already red.
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.dogfood.result == 'success' }}
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -261,10 +284,18 @@ jobs:
           done < <(find "$RUNNER_TEMP/coverage-reports" -name coverage.ndjson | sort)
           bazel run "$@" //tools/ci/coverage_cells:coverage_cells_bin -- "$GITHUB_WORKSPACE/tools/coverage/cells.txt" "$GITHUB_SHA" "${files[@]}"
   analysis-scaling:
-    name: analysis-scaling (dx check, docs and sync aspects on depth 100 and 400 chains)
+    name: analysis-scaling (dx check, docs and sync aspects on depth 100 and 400 chains) (${{ matrix.platform }})
+    needs: [hosts]
     if: ${{ github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -279,25 +310,17 @@ jobs:
           bazel run "$@" //tools/testing:analysis_scaling_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/analysis_scaling"
   in-graph-prebuilt-guard:
     name: in-graph-prebuilt-guard (consumer fixtures compile no rules_dx tool on ${{ matrix.platform }})
+    needs: [hosts]
     if: ${{ github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-            langs: ""
-          - platform: macos_arm64
-            runner: macos-15
-            langs: apple swift
-          - platform: windows_x86_64
-            runner: windows-latest
-            langs: msix
-    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -309,14 +332,13 @@ jobs:
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
       - uses: ./.github/actions/setup-bazel
       - name: Analyze the consumer fixtures with --//cli/prebuilt:guard_view
-        env:
-          LANGS: ${{ matrix.langs }}
         run: |
           # shellcheck disable=SC2086
           set -- $BAZEL_CONFIG $BB_ARGS
-          bazel run "$@" //tools/testing/consumer:in_graph_prebuilt_guard -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/in_graph_prebuilt_guard" ${LANGS:+--langs "$LANGS"}
+          bazel run "$@" //tools/testing/consumer:in_graph_prebuilt_guard -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/in_graph_prebuilt_guard"
   preflight:
-    name: preflight (native bootstrap and tool launch) (${{ matrix.platform }}, ${{ matrix.runner }})
+    name: preflight (native bootstrap and tool launch) (${{ matrix.platform }})
+    needs: [hosts]
     if: ${{ github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 30
     defaults:
@@ -325,18 +347,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos_arm64
-            runner: macos-15
-          - platform: windows_x86_64
-            runner: windows-latest
-          - platform: windows_arm64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -413,7 +425,7 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           JOB_STATUS: ${{ job.status }}
-          RUNNER_LABEL: ${{ matrix.runner }}
+          RUNNER_LABEL: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
         run: |
           echo "### preflight ${PLATFORM} — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
           echo "Built dx plus the native hello fixture on ${RUNNER_LABEL}, and analyzed the gRPC C++ fixture targets." >> "$GITHUB_STEP_SUMMARY"
@@ -424,10 +436,18 @@ jobs:
           line="runner: os=${RUNNER_OS:-unknown} arch=${RUNNER_ARCH:-unknown} image=${ImageOS:-unknown} version=${ImageVersion:-unknown} bazel=$(bazel --version 2>&1 | head -n 1 || true)"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
   workflow-check:
-    name: workflow-check (actionlint semantics, before the matrix)
+    name: workflow-check (actionlint semantics, before the matrix) (${{ matrix.platform }})
+    needs: [hosts]
     if: ${{ github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -448,15 +468,17 @@ jobs:
       - name: Write job summary
         if: always()
         env:
+          PLATFORM: ${{ matrix.platform }}
           JOB_STATUS: ${{ job.status }}
         run: |
-          echo "### workflow-check — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### workflow-check ${PLATFORM} — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
           echo "Checked: pinned actionlint over every shipped workflow and consumer starter, plus the invalid fixture; bazel mod tidy." >> "$GITHUB_STEP_SUMMARY"
   ci:
     name: ci
     if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs:
       [
+        hosts,
         changes,
         check,
         coverage-cells,
@@ -474,6 +496,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           CODE: ${{ needs.changes.outputs.code }}
           NEEDS_JSON: ${{ toJSON(needs) }}
+          HOSTS: ${{ needs.hosts.result }}
           CHANGES: ${{ needs.changes.result }}
           CHECK: ${{ needs.check.result }}
           COVERAGE_CELLS: ${{ needs.coverage-cells.result }}
@@ -484,9 +507,9 @@ jobs:
           WORKFLOW_CHECK: ${{ needs.workflow-check.result }}
         run: |
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
-            required=("coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
+            required=("hosts=$HOSTS" "coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
           else
-            required=("changes=$CHANGES")
+            required=("hosts=$HOSTS" "changes=$CHANGES")
             if [ "$CODE" = true ]; then
               required+=("check=$CHECK")
             fi

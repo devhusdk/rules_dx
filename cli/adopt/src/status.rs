@@ -464,6 +464,7 @@ pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
         ("linux", "x86_64") => Some("linux_x86_64"),
         ("linux", "aarch64") => Some("linux_arm64"),
         ("macos", "aarch64") => Some("macos_arm64"),
+        ("macos", "x86_64") => Some("macos_x86_64"),
         ("windows", "x86_64") => Some("windows_x86_64"),
         ("windows", "aarch64") => Some("windows_arm64"),
         _ => None,
@@ -485,7 +486,7 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
             "host",
             "error",
             format!("unavailable: {os}_{arch} is not a v1 execution platform"),
-            "run dx on linux_x86_64, linux_arm64, macos_arm64, windows_x86_64 or windows_arm64",
+            "run dx on linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64",
         ),
     }
 }

@@ -41,7 +41,7 @@ gitignored `.dx/bazelrc` files that plain `bazel` reads.
 The `.bazelversion` that `dx init --apply` writes picks the Bazel version:
 
 ```text
-9.3.1
+9.3.3
 ```
 
 Behind a proxy or a company CA? See [Corporate proxy and custom CA](docs/proxy-and-ca.md).

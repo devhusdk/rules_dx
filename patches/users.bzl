@@ -41,6 +41,7 @@ ROOT_ONLY_MODULES = [
 
 ROOT_ONLY_PATCHES = [
     "apple_support/toolchains_gate.patch",
+    "llvm/runtime_dx_settings_reset.patch",
     "rules_java/toolchains_gate.patch",
     "rules_rust_wasm_bindgen/ring_clang_cl_aarch64_windows.patch",
 ]

@@ -1,6 +1,7 @@
 """Analysis tests pinning the frozen quality settings defaults."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS")
 
 visibility("private")
 
@@ -476,4 +477,23 @@ def workspace_policy_tests(name):
         mode = "analysis",
         subjects = [":workspace_policy_under_test"],
         expected_observations = EXPECTED_WORKSPACE_POLICY_OBSERVATIONS,
+    )
+
+def runtime_reset_tests(name):
+    """Declares a test that every setting the llvm runtime transitions reset has a carried value other than its default."""
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "runtime_reset_carried_settings",
+                sorted([str(setting) for setting in RUNTIME_RESET_CARRIED]),
+                sorted([str(setting) for setting in RUNTIME_RESET_SETTINGS]),
+            ),
+            expect_equal(
+                "runtime_reset_carried_defaults",
+                sorted([str(setting) for setting, value in RUNTIME_RESET_CARRIED.items() if RUNTIME_RESET_SETTINGS.get(setting) == value]),
+                [],
+            ),
+        ],
     )

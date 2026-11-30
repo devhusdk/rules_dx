@@ -4,7 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":settings_tests.bzl", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load(":settings_tests.bzl", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 
 package(default_visibility = ["//visibility:public"])
@@ -800,10 +800,13 @@ workspace_policy_tests(name = "workspace_policy")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
+runtime_reset_tests(name = "runtime_reset")
+
 test_suite(
     name = "all",
     tests = [
         ":exec_settings",
+        ":runtime_reset",
         ":settings",
         ":tool_flag_scope",
         ":workspace_policy",
@@ -814,6 +817,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",
     ],

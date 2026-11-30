@@ -891,6 +891,14 @@ fn bazelisk_pins_match_pin_env() {
         }
     }
     assert!(seen > 0, "no workflow sets BAZELISK_VERSION");
+    assert_eq!(
+        yaml_assignments(
+            &read_runfiles("cli/adopt/templates/dx-update.yml"),
+            "BAZELISK_VERSION"
+        ),
+        [version.clone()],
+        "the dx init dx-update.yml template BAZELISK_VERSION differs from pin.env"
+    );
     let gitlab = read_runfiles("ci/gitlab/dx.gitlab-ci.yml");
     assert_eq!(
         yaml_assignments(&gitlab, "BAZELISK_VERSION"),

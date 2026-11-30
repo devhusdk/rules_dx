@@ -245,6 +245,7 @@ rust_test(
         "//:pnpm-workspace.yaml",
         "//:ruff.toml",
         "//ci/gitlab:dx.gitlab-ci.yml",
+        "//cli/adopt:templates/dx-update.yml",
         "//cli/cli:BUILD.bazel",
         "//cli/cli:clippy.toml",
         "//cli/exec_audit:clippy.toml",

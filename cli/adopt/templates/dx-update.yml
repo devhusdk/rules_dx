@@ -21,6 +21,7 @@ jobs:
       contents: write
       pull-requests: write
     env:
+      BAZELISK_VERSION: "1.29.0"
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -41,6 +42,7 @@ jobs:
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
           disk-cache: false
           repository-cache: false

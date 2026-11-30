@@ -412,18 +412,23 @@ use_repo(
 
 Bazel fetches each package only when a build needs it:
 
-- the NDK (`dx_android_ndk_linux_x86_64`)
+- the NDK (`dx_android_ndk_<exec>`)
 - build-tools (`dx_android_build_tools_<host>`)
 - `platforms;android-<api_level>` for `api_level` 31 to 34, default 34
   (`dx_android_platform`; the name does not depend on the level)
 - through `extra_packages`: `platform-tools`
   (`dx_android_platform_tools_<host>`) and `emulator`
-  (`dx_android_emulator_linux_x86_64`, about 350 MB). The emulator ships
+  (`dx_android_emulator_<exec>`, 350 to 490 MB). The emulator ships
   no system image.
 
 `<host>` is `linux_x86_64`, `macos_arm64` or `windows_x86_64`. Windows
-arm64 uses the `windows_x86_64` packages. The emulator is pinned for
-Linux x86_64 only.
+arm64 uses the `windows_x86_64` packages. `<exec>` is the machine that
+runs the build: `linux_x86_64`, `macos_arm64` or `windows_x86_64`, and
+for the NDK also `windows_arm64`, which runs the x64 NDK.
+
+Google ships no SDK packages for Linux arm64, so there the targets are
+skipped. Google ships no emulator for Windows arm64, so `emulator` there
+fails with an error that names the hosts it is pinned for.
 
 Any other `extra_packages` entry, a repeated entry, or an `api_level`
 outside 31 to 34 fails with an error that names the allowed values.
@@ -447,8 +452,8 @@ Only your root `MODULE.bazel` decides the setup:
 
 rules_dx registers the NDK clang toolchains for both tuples. You add no
 `register_toolchains` line. The NDK comes from the `android` extension's
-pinned download on Linux x86_64. It is fetched only after
-`dx_licenses.accept(ids = ["android-sdk-license"])` is in the root
+pinned download for the machine that runs the build. It is fetched only
+after `dx_licenses.accept(ids = ["android-sdk-license"])` is in the root
 module. `android.configure` is the one optional tag.
 
 ### Backend
@@ -459,9 +464,10 @@ from rules_android and the pinned SDK. App Bundles come from the
 rules_android `android_application` rule.
 
 APK assembly and device install need a Linux x86_64, macOS arm64,
-Windows x86_64 or Windows arm64 host. The emulator needs Linux x86_64. It
-runs x86_64 code; the `arm64-v8a` library is packaged
-but not run there. The other tests run on every host:
+Windows x86_64 or Windows arm64 host. The emulator needs a Linux x86_64,
+macOS arm64 or Windows x86_64 host. On an x86_64 host it runs x86_64 code;
+the `arm64-v8a` library is packaged but not run there. The other tests run
+on every host:
 
 ```sh
 bazel test //android/...

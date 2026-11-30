@@ -206,6 +206,30 @@ EMULATOR_ARTIFACTS = {
         sha256 = _PINS["emulator-linux_x64-16428233.zip"]["sha256"],
         size = 349654171,
     ),
+    "macos_arm64": struct(
+        anchor = "emulator",
+        archive = "emulator-darwin_aarch64-16428233.zip",
+        directory = "emulator",
+        sha1 = "3af4fe44ce82b3d88ae5678a53735f27ad729c15",
+        sha256 = _PINS["emulator-darwin_aarch64-16428233.zip"]["sha256"],
+        size = 416112708,
+    ),
+    "macos_x86_64": struct(
+        anchor = "emulator",
+        archive = "emulator-darwin_x64-16428233.zip",
+        directory = "emulator",
+        sha1 = "0c08fc22f41f2e63976f5503d593f821ff11e30b",
+        sha256 = _PINS["emulator-darwin_x64-16428233.zip"]["sha256"],
+        size = 488731099,
+    ),
+    "windows_x86_64": struct(
+        anchor = "emulator.exe",
+        archive = "emulator-windows_x64-16428233.zip",
+        directory = "emulator",
+        sha1 = "488ed747e82de7e9bb5247becd1ac043c7e5e85d",
+        sha256 = _PINS["emulator-windows_x64-16428233.zip"]["sha256"],
+        size = 455342868,
+    ),
 }
 
 NDK_ARCHIVE_PREFIX = "android-ndk-" + ANDROID_NDK_RELEASE
@@ -219,6 +243,7 @@ PLATFORM_TOOLS_ARCHIVE_PREFIX = "platform-tools_r" + PLATFORM_TOOLS
 SDK_HOSTS = {
     "linux_x86_64": "linux_x86_64",
     "macos_arm64": "macos_arm64",
+    "macos_x86_64": "macos_arm64",
     "windows_arm64": "windows_x86_64",
     "windows_x86_64": "windows_x86_64",
 }
@@ -790,12 +815,12 @@ def platform_tools_build(anchor, host):
     lines.extend(_tool_lines("platform_tools_anchor", anchor, []))
     return "\n".join(lines)
 
-def emulator_build(anchor):
-    """Returns the BUILD file exposing one acquired emulator archive."""
+def emulator_build(anchor, host):
+    """Returns the BUILD file exposing one host's acquired emulator archive."""
     return "\n".join([
         "filegroup(",
         '    name = "emulator",',
-        '    srcs = ["extracted/emulator"],',
+        '    srcs = ["extracted/emulator%s"],' % NDK_TOOL_SUFFIX[host],
         '    data = glob(["extracted/**"]),',
         '    visibility = ["//visibility:public"],',
         ")",
@@ -844,7 +869,7 @@ def acquire_platform_tools(ctx):
 
 def acquire_emulator(ctx):
     """Downloads, verifies, and extracts one pinned emulator archive."""
-    return _acquire(ctx, artifact_errors(EMULATOR_ARTIFACTS, ""), emulator_build)
+    return _acquire(ctx, artifact_errors(EMULATOR_ARTIFACTS, ""), lambda anchor: emulator_build(anchor, ctx.attr.host))
 
 NDK_REPOSITORY_ATTRS = {
     "anchor": attr.string(
@@ -908,7 +933,13 @@ android_platform_tools_repo = repository_rule(
 
 android_emulator_repo = repository_rule(
     implementation = acquire_emulator,
-    attrs = NDK_REPOSITORY_ATTRS,
+    attrs = NDK_REPOSITORY_ATTRS | {
+        "host": attr.string(
+            doc = "Host the emulator archive is built for.",
+            mandatory = True,
+            values = sorted(EMULATOR_ARTIFACTS.keys()),
+        ),
+    },
 )
 
 def _android_app_sdk_repo_impl(ctx):

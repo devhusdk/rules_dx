@@ -2,7 +2,7 @@
 
 load("//core/modules:versions.bzl", "GO_SDK_SDKS", "GO_SDK_VERSION")
 
-visibility(["//patches/..."])
+visibility(["//patches/...", "//tools/testing/nested"])
 
 USER_MODULES = {
     "aspect_bazel_lib": "aspect_bazel_lib",

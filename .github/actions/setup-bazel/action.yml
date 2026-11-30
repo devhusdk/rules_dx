@@ -6,7 +6,7 @@ inputs:
     required: false
     default: "false"
   free-disk:
-    description: In the background, delete preinstalled SDKs rules_dx does not use. On macOS that is the Xcode versions other than the selected one and the Android SDK; on Linux the Android SDK, .NET, GHC and CodeQL. Whole-repo runs need the space; rules_dx fetches its own Android SDK. The deletes keep running after this action ends. Nothing waits for them before building, since they finish long before a run fills the free space the runner starts with; a final step reads their pid, log and status from $RUNNER_TEMP/dx-free-disk and fails the job if they failed. On Linux it also puts the Bazel output base, repository caches and nested cache root on /mnt when /mnt has more free space than $RUNNER_TEMP.
+    description: In the background, delete preinstalled SDKs rules_dx does not use. On macOS that is the Xcode versions other than the selected one and the Android SDK; on Linux the Android SDK, .NET, GHC and CodeQL. Whole-repo runs need the space; rules_dx fetches its own Android SDK. Later steps see ANDROID_HOME, ANDROID_SDK_ROOT and the ANDROID_NDK variables empty, so a consumer's rules_android makes an empty SDK repository instead of reading the deleted one. The deletes keep running after this action ends. Nothing waits for them before building, since they finish long before a run fills the free space the runner starts with; a final step reads their pid, log and status from $RUNNER_TEMP/dx-free-disk and fails the job if they failed. On Linux it also puts the Bazel output base, repository caches and nested cache root on /mnt when /mnt has more free space than $RUNNER_TEMP.
     required: false
     default: "false"
 outputs:
@@ -131,6 +131,9 @@ runs:
           echo "$?" > "$state/status"
         ) > "$state/log" 2>&1 < /dev/null &
         echo "$!" > "$state/pid"
+        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+          echo "$var=" >> "$GITHUB_ENV"
+        done
     - name: Free preinstalled Linux content rules_dx does not use
       if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
       shell: bash
@@ -148,6 +151,9 @@ runs:
           echo "$?" > "$state/status"
         ) > "$state/log" 2>&1 < /dev/null &
         echo "$!" > "$state/pid"
+        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+          echo "$var=" >> "$GITHUB_ENV"
+        done
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}

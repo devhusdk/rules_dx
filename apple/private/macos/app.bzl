@@ -17,11 +17,9 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
-load(":validate.bzl", "macos_app_errors")
+load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors")
 
 _CELL = "macos/arm64"
-
-_MACOS = [Label("@platforms//os:macos")]
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
@@ -389,6 +387,7 @@ def apple_macos_app(
         version = version,
         xcode_version = xcode_version,
         tags = ["manual"],
+        target_compatible_with = MACOS_SELECTION_COMPATIBLE_WITH,
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
@@ -402,7 +401,7 @@ def apple_macos_app(
             xcode_version = xcode_version,
             tags = ["manual"],
             testonly = testonly,
-            target_compatible_with = _MACOS,
+            target_compatible_with = MACOS_COMPATIBLE_WITH,
             visibility = ["//visibility:private"],
         )
         entry_deps.append(":" + name + "_library")
@@ -413,7 +412,7 @@ def apple_macos_app(
         deps = entry_deps + deps,
         tags = ["manual"],
         testonly = testonly,
-        target_compatible_with = _MACOS,
+        target_compatible_with = MACOS_COMPATIBLE_WITH,
         visibility = ["//visibility:private"],
     )
     apple_bundle_version(
@@ -447,7 +446,7 @@ def apple_macos_app(
         deps = [":" + name + "_entry"],
         tags = ["manual"],
         testonly = testonly,
-        target_compatible_with = _MACOS,
+        target_compatible_with = MACOS_COMPATIBLE_WITH,
         visibility = ["//visibility:private"],
     )
     _macos_app_check(
@@ -465,6 +464,6 @@ def apple_macos_app(
         xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,
-        target_compatible_with = _MACOS,
+        target_compatible_with = MACOS_COMPATIBLE_WITH,
         visibility = visibility,
     )

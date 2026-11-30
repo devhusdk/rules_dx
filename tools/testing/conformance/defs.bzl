@@ -3,7 +3,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
 load("//rust:defs.bzl", "rust_test")
@@ -123,6 +122,7 @@ _CROSS_DEPS = [
 ]
 
 _FLAG = Label("//tools/testing/conformance:subject")
+_PLATFORM_SETTINGS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
 CROSS_TARGETS = {
     "linux_arm64": "linux_x86_64",
@@ -275,7 +275,7 @@ def _skipped(lang, test, not_applicable):
         parts = key.split(":")
         if len(parts) > 2 or parts[0] not in TESTS:
             fail("%s: unknown not_applicable key %r" % (lang, key))
-        if len(parts) == 2 and parts[1] not in SUPPORTED_PLATFORMS:
+        if len(parts) == 2 and parts[1] not in _PLATFORM_SETTINGS:
             fail("%s: unknown platform in not_applicable key %r" % (lang, key))
         if parts[0] == test:
             skipped[parts[1] if len(parts) == 2 else ""] = not_applicable[key]

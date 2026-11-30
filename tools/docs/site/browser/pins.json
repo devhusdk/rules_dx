@@ -24,6 +24,14 @@
         "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/mac/en-US/Firefox%20157.0.dmg"
       ]
     },
+    "macos_x86_64": {
+      "binary": "Firefox.app/Contents/MacOS/firefox",
+      "sha256": "df6d8c79b6126bcf24cb70ebab9371916a662028e2d706e462d432e78fdf396c",
+      "type": "dmg",
+      "urls": [
+        "https://download-installer.cdn.mozilla.net/pub/firefox/releases/157.0/mac/en-US/Firefox%20157.0.dmg"
+      ]
+    },
     "windows_arm64": {
       "binary": "firefox/firefox.exe",
       "sha256": "25eb6808c9eaf93605e19b25513054264584948b23d431ffafd31417dd832647",

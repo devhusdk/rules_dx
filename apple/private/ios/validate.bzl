@@ -1,5 +1,4 @@
 load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
-load("//core/modules:platforms.bzl", "PLATFORMS")
 
 IOS_PLATFORMS = {
     "device/arm64": Label("@apple_support//platforms:ios_arm64"),
@@ -17,14 +16,14 @@ _ENVIRONMENTS = {
     "device": struct(
         arches = [_DEVICE_ARCH],
         sdk = "iphoneos",
-        triples = {"arm64": PLATFORMS["ios_arm64"]["rust"]},
+        triples = {"arm64": "aarch64-apple-ios"},
     ),
     "simulator": struct(
         arches = _SIMULATOR_ARCHES,
         sdk = "iphonesimulator",
         triples = {
-            "arm64": PLATFORMS["ios_sim_arm64"]["rust"],
-            "x86_64": PLATFORMS["ios_sim_x86_64"]["rust"],
+            "arm64": "aarch64-apple-ios-sim",
+            "x86_64": "x86_64-apple-ios",
         },
     ),
 }

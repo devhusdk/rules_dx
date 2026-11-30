@@ -1,6 +1,7 @@
 """Qt SDK pin, request and generated BUILD coverage."""
 
 load("//core:host.bzl", "host_cell_of")
+load("//core:toolchain.bzl", "HOST_CELLS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
@@ -41,6 +42,7 @@ load(
     "runtime_url_for",
     "stub_build",
     "target_module",
+    "unsupported_hosts",
     "url_for",
 )
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
@@ -431,6 +433,10 @@ def _build_checks():
     blocked_cells = dict(CELLS, windows_arm64 = struct(**dict({field: getattr(CELLS["windows_arm64"], field) for field in dir(CELLS["windows_arm64"])}, blocker = "pending (#6544)")))
     windows = cell_build("windows_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     return [
+        expect_equal("the hub routes every rules_dx host to a cell or the unsupported target", [host for host in HOST_CELLS if '        ":%s": ' % host not in hub], []),
+        expect_contains("an unqualified rules_dx host selects the unsupported target", hub, '        ":macos_x86_64": ":dx_unsupported",'),
+        expect_contains("the hub declares the unsupported target", hub, 'filegroup(\n    name = "dx_unsupported",\n    target_compatible_with = ["@platforms//:incompatible"],\n)'),
+        expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": ["@platforms//os:macos", "@platforms//cpu:x86_64"]}), [host for host in HOST_CELLS if host != "macos_x86_64"]),
         expect_equal("every qualified cell defines every hub target", [
             cell + ":" + target
             for cell in qualified_cells()

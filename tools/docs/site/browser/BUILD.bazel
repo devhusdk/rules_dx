@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -74,11 +75,14 @@ rust_test(
     ],
 )
 
+repos_tests(name = "repos_test")
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "repos.bzl",
+        "repos_tests.bzl",
         "extensions.bzl",
     ],
     tags = ["corpus"],

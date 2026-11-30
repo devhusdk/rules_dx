@@ -3,9 +3,7 @@
 load("@dx_pins_data//:pins.bzl", "DATA")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:host.bzl", "host_cell")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 
 ANDROID_NDK_REVISION = "27.0.12077973"
 
@@ -251,9 +249,17 @@ SDK_HOSTS = {
     "windows_x86_64": "windows_x86_64",
 }
 
-PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
+PLATFORM_CONSTRAINTS = {
+    "linux_x86_64": ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    "macos_arm64": ["@platforms//os:macos", "@platforms//cpu:arm64"],
+    "macos_x86_64": ["@platforms//os:macos", "@platforms//cpu:x86_64"],
+    "windows_arm64": ["@platforms//os:windows", "@platforms//cpu:arm64"],
+    "windows_x86_64": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+}
 
-SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
+SDK_UNSUPPORTED_HOSTS = {
+    "linux_arm64": ["@platforms//os:linux", "@platforms//cpu:arm64"],
+}
 
 _NO_SDK_HOST_COMPATIBLE_WITH = [str(Label("@platforms//:incompatible")), str(unsupported_constraint("android"))]
 

@@ -1,7 +1,6 @@
 """platform_select: a select() keyed by platform names, OS names and groups."""
 
-load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
-load(":names.bzl", "GROUPS", "OS_NAMES", "PLATFORMS")
+load(":names.bzl", "GROUPS", "OS_CONSTRAINTS", "OS_NAMES", "PLATFORMS")
 
 visibility(["//platforms/..."])
 

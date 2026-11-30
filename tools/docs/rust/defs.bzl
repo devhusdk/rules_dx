@@ -3,14 +3,12 @@
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust//rust/private:rustdoc.bzl", "rustdoc_compile_action")
+load("@rules_rust//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
 load("@rules_rust//rust/private:utils.bzl", "find_toolchain")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", _srcs_manifest_line = "srcs_manifest_line")
 
 _RUSTDOC_FLAGS = ["-Zunstable-options", "--output-format=json"]
-
-# Upstream: bazelbuild/rules_rust#4354
-RUSTDOC_TOOLCHAIN_TYPES = [rust_common.rustdoc_toolchain_type] if hasattr(rust_common, "rustdoc_toolchain_type") else []
 
 RustDocInputsInfo = provider(
     doc = "Inputs of one crate that rustdoc needs but an aspect context cannot read.",
@@ -71,14 +69,14 @@ def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
     flags.add_all(_RUSTDOC_FLAGS)
     flags.add_all(['--cfg=feature="{}"'.format(f) for f in features])
     rust_toolchain = find_toolchain(ctx)
-    toolchains = {"rust_toolchain": rust_toolchain, "rustdoc_toolchain": ctx.toolchains[RUSTDOC_TOOLCHAIN_TYPES[0]]} if RUSTDOC_TOOLCHAIN_TYPES else {"toolchain": rust_toolchain}
     action = rustdoc_compile_action(
         ctx = _rule_like(ctx),
+        rust_toolchain = rust_toolchain,
+        rustdoc_toolchain = find_rustdoc(ctx, rust_toolchain),
         crate_info = crate_info,
         lints_info = lints_info,
         output = output_dir,
         rustdoc_flags = flags,
-        **toolchains
     )
     ctx.actions.run(
         mnemonic = "DxDocsRustdoc",

@@ -1,9 +1,17 @@
 """Explicit platform-keyed tool repository selection."""
 
-load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core:hub.bzl", "render_config_settings", "render_select", "render_unsupported_target", "unsupported_branches")
 
 visibility(["//core/...", "//deploy/..."])
+
+PLATFORM_CONSTRAINTS = {
+    "linux_x86_64": ["os_linux", "cpu_x86_64"],
+    "linux_arm64": ["os_linux", "cpu_arm64"],
+    "macos_arm64": ["os_macos", "cpu_arm64"],
+    "windows_x86_64": ["os_windows", "cpu_x86_64"],
+    "macos_x86_64": ["os_macos", "cpu_x86_64"],
+    "windows_arm64": ["os_windows", "cpu_arm64"],
+}
 
 TOOL_PLATFORMS = [
     "linux_x86_64",
@@ -11,13 +19,6 @@ TOOL_PLATFORMS = [
     "macos_arm64",
     "windows_x86_64",
 ]
-
-ARTIFACT_PLATFORMS = TOOL_PLATFORMS + [platform for platform in HOST_PLATFORMS if platform not in TOOL_PLATFORMS]
-
-PLATFORM_CONSTRAINTS = {
-    platform: ["os_" + PLATFORMS[platform]["os"], "cpu_" + PLATFORMS[platform]["cpu"]]
-    for platform in ARTIFACT_PLATFORMS
-}
 
 PLATFORM_FALLBACKS = {
     "windows_arm64": "windows_x86_64",
@@ -54,6 +55,16 @@ PARTIAL_TOOL_PLATFORMS = {
 }
 
 UNAVAILABLE_TARGET = "dx_unavailable"
+
+UNSUPPORTED_TOOLS = {
+    "macos_x86_64": {
+        "cargo_deny": "upstream releases only aarch64-apple-darwin for macOS",
+        "latexindent": "upstream releases one arm64 latexindent-macos binary",
+        "pkl": "upstream releases only pkl-macos-aarch64 for macOS",
+    },
+}
+
+ARTIFACT_PLATFORMS = list(PLATFORM_CONSTRAINTS.keys())
 
 _ARTIFACT_KEYS = [
     "archive",
@@ -153,9 +164,15 @@ def hub_build(artifacts, constraints):
     lines = [_config_settings(constraints)]
     if [tool for tool in artifacts if tool in PARTIAL_TOOL_PLATFORMS]:
         lines.append('filegroup(\n    name = "%s",\n    srcs = [],\n)\n' % UNAVAILABLE_TARGET)
+    if [tool for tool in artifacts if unsupported_platforms(tool)]:
+        lines.append(render_unsupported_target() + "\n")
     for tool in sorted(artifacts.keys()):
         lines.append(_alias(resolved_entries(artifacts[tool]), tool))
     return "\n".join(lines)
+
+def unsupported_platforms(tool):
+    """Returns the selectable platforms one tool is marked unsupported on."""
+    return [platform for platform in ARTIFACT_PLATFORMS if tool in UNSUPPORTED_TOOLS.get(platform, {})]
 
 def _platform_names():
     """Returns the selectable platform names as one list."""
@@ -165,7 +182,7 @@ def _config_settings(constraints):
     return render_config_settings({platform: [constraints[attr] for attr in PLATFORM_CONSTRAINTS[platform]] for platform in ARTIFACT_PLATFORMS}) + "\n"
 
 def _alias(entries, tool):
-    branches = branch_labels(entries).items()
+    branches = branch_labels(entries).items() + unsupported_branches(unsupported_platforms(tool))
     if tool in PARTIAL_TOOL_PLATFORMS:
         actual = render_select(branches, default = ":" + UNAVAILABLE_TARGET)
     else:

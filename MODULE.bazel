@@ -1853,6 +1853,7 @@ single_version_override(
         "//patches/rules_swift:windows_unknown_vendor.patch",
         "//patches/rules_swift:xcode_select_absolute_path.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
+        "//patches/rules_swift:registered_toolchains_load_free.patch",
     ],
     version = "4.3.0",
 )

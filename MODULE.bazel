@@ -3451,8 +3451,8 @@ rules_java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolc
 use_repo(
     rules_java_toolchains,
     "remote_java_tools",
-    "remotejdk21_linux",
-    "remotejdk21_linux_aarch64",
+    "remotejdk25_linux",
+    "remotejdk25_linux_aarch64",
 )
 
 _fixture_repo(

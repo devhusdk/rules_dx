@@ -120,7 +120,7 @@ files:
 ```sh
 export DX_SIGN_KEYSTORE=release.jks DX_SIGN_STORE_PASS_FILE=store.pass
 export DX_SIGN_KEY_ALIAS=release DX_SIGN_KEY_PASS_FILE=key.pass DX_SIGN_OUT=app-release.apk
-bazel run //path:sign --java_runtime_version=remotejdk_21
+bazel run //path:sign --java_runtime_version=remotejdk_25
 ```
 
 Passwords are read from the named files only. `DX_SIGN_KEY_ALIAS` and
@@ -130,7 +130,7 @@ the directory you ran from.
 The launcher aligns the APK with the pinned build-tools `zipalign` and
 signs it with `apksigner`. It verifies the result and only then writes
 `DX_SIGN_OUT`. `apksigner` runs on the Java runtime that
-`--java_runtime_version` picks. Set it, for example to `remotejdk_21`;
+`--java_runtime_version` picks. Set it, for example to `remotejdk_25`;
 the default `local_jdk` is the host JDK. Neither `ANDROID_HOME` nor
 `PATH` supplies a tool. `apksigner` turns on the schemes the minimum SDK
 needs, so an API 31 package carries a v3 signature.
@@ -266,7 +266,7 @@ Pass the key through the environment of the run:
 ```sh
 export DX_SIGN_KEYSTORE=upload.jks DX_SIGN_STORE_PASS_FILE=store.pass
 export DX_SIGN_KEY_ALIAS=upload DX_SIGN_KEY_PASS_FILE=key.pass DX_SIGN_OUT=app-release.aab
-bazel run //path:sign_aab --java_runtime_version=remotejdk_21
+bazel run //path:sign_aab --java_runtime_version=remotejdk_25
 ```
 
 The variables match APK signing, except that `DX_SIGN_KEY_ALIAS` is
@@ -334,7 +334,7 @@ If `dx init --apply` did not set up your repo, add these lines to its
 `.bazelrc`:
 
 ```text
-build --tool_java_runtime_version=remotejdk_21
+build --tool_java_runtime_version=remotejdk_25
 build --tool_java_language_version=17
 ```
 

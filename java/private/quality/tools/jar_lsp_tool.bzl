@@ -6,7 +6,7 @@ PklLspToolInfo = provider(
     doc = "The java launcher and the server jar of a bundled JVM language server.",
     fields = {
         "jar": "File: the language server jar.",
-        "java": "File: the java launcher inside the pinned JDK.",
+        "java": "File: the java launcher inside the selected JDK.",
         "natives": "File: a jar of native libraries the server loads as classpath resources.",
     },
 )
@@ -48,7 +48,7 @@ def _impl(ctx):
 
 jar_lsp_tool = rule(
     implementation = _impl,
-    doc = "Runs `driver` with a pinned JDK and a language server jar in its runfiles.",
+    doc = "Runs `driver` with the selected JDK and a language server jar in its runfiles.",
     attrs = {
         "driver": attr.label(doc = "Executable that starts the language server.", mandatory = True, executable = True, cfg = "exec"),
         "jar": attr.label(doc = "Language server jar.", mandatory = True, allow_single_file = True),

@@ -1,7 +1,7 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
-load("//java/private/quality/tools:java_runtime_pin.bzl", "pinned_java_runtime")
+load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -75,14 +75,13 @@ java_binary(
     runtime_deps = [":detekt_import"],
 )
 
-pinned_java_runtime(
-    name = "jdk25",
-    version = "25",
+java_runtime_files(
+    name = "jdk",
 )
 
 filegroup(
-    name = "jdk25_java",
-    srcs = [":jdk25"],
+    name = "jdk_java",
+    srcs = [":jdk"],
     output_group = "java",
 )
 
@@ -98,7 +97,7 @@ jar_lsp_tool(
         ],
         "//conditions:default": [],
     }),
-    runtime = ":jdk25",
+    runtime = ":jdk",
 )
 
 config_setting(
@@ -132,7 +131,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "jar_lsp_tool.bzl",
-        "java_runtime_pin.bzl",
+        "java_runtime_files.bzl",
     ],
     tags = ["corpus"],
 )

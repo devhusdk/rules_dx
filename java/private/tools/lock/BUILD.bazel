@@ -53,9 +53,9 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
-    data = ["//java/private/quality/tools:jdk25"],
+    data = ["//java/private/quality/tools:jdk"],
     path_args = {
-        "--java": "//java/private/quality/tools:jdk25_java",
+        "--java": "//java/private/quality/tools:jdk_java",
         "--resolver-jar": "@dx_prebuilt//:maven_resolver_deploy.jar",
     },
     subcommand = "java_lock",
@@ -75,14 +75,14 @@ rust_test(
     crate_root = "resolve_test.rs",
     data = [
         ":resolver_deploy.jar",
-        "//java/private/quality/tools:jdk25",
-        "//java/private/quality/tools:jdk25_java",
+        "//java/private/quality/tools:jdk",
+        "//java/private/quality/tools:jdk_java",
         "//java/tests/fixtures/maven_lock:golden.json",
         "//java/tests/fixtures/maven_lock:repo",
         "//java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom",
     ],
     env = {
-        "DX_MAVEN_JAVA": "$(rlocationpath //java/private/quality/tools:jdk25_java)",
+        "DX_MAVEN_JAVA": "$(rlocationpath //java/private/quality/tools:jdk_java)",
         "DX_MAVEN_RESOLVER": "$(rlocationpath :resolver_deploy.jar)",
         "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.json)",
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom)",

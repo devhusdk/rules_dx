@@ -96,11 +96,11 @@ common:ci --experimental_remote_downloader_local_fallback
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 # The coverage command's build flags, so every command of a coverage gate shares one analysis cache.
-build:ci-cov --collect_code_coverage
-build:ci-cov --instrument_test_targets
-build:ci-cov --instrumentation_filter=^//
-build:ci-cov --enable_runfiles
-build:ci-cov --noallow_analysis_cache_discard
+common:ci-cov --collect_code_coverage
+common:ci-cov --instrument_test_targets
+common:ci-cov --instrumentation_filter=^//
+common:ci-cov --enable_runfiles
+common:ci-cov --noallow_analysis_cache_discard
 
 common:rbe --remote_executor=grpcs://remote.buildbuddy.io
 common:rbe --remote_default_exec_properties=OSFamily=Linux

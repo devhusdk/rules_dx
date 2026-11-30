@@ -264,6 +264,7 @@ rust_test(
         "//:MODULE.bazel.lock",
         "//:biome.json",
         "//:dx.toml",
+        "//.github:actions",
         "//.github:workflows",
         "//:license.toml",
         "//:pnpm-workspace.yaml",
@@ -308,7 +309,10 @@ rust_test(
         "//tools/platforms/no_winsdk:toolchains.bzl",
         "//tools/workspace:clippy.toml",
     ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
+    env = {
+        "DX_ACTIONS": "$(rootpaths //.github:actions)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+    },
     deps = all_crate_deps(
         package_name = "tools/ci_tests",
         normal = True,

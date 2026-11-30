@@ -1,9 +1,9 @@
 """Unit and analysis tests for workspace policy and applicability."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality/private:generated_policy.bzl", "generated_families_error")
 load(":applicability.bzl", "capability_selection", "effective_classes", "selected_adapters")
 load(":policy.bzl", "merge_configs", "merge_policy")
-load("//core/quality/private:generated_policy.bzl", "generated_families_error")
 
 visibility("private")
 
@@ -291,6 +291,7 @@ field config.swift_format=core/quality/tiers/swift_format/standard.json
 field config.swift_lint=core/quality/tiers/swift_lint/standard.json
 field config.taplo=core/quality/tiers/taplo/standard.toml
 field config.tflint=core/quality/tiers/tflint/standard.hcl
+field config.tombi=core/quality/tiers/tombi/standard.toml
 field config.trivy_config=core/quality/tiers/trivy_config/standard.txt
 field config.ty=core/quality/tiers/ty/standard.toml
 field config.typos=core/quality/tiers/typos/standard.toml
@@ -395,6 +396,7 @@ field config.swift_format=core/quality/tiers/swift_format/strict.json
 field config.swift_lint=core/quality/tiers/swift_lint/strict.json
 field config.taplo=core/quality/tiers/taplo/strict.toml
 field config.tflint=core/quality/tiers/tflint/strict.hcl
+field config.tombi=core/quality/tiers/tombi/strict.toml
 field config.trivy_config=core/quality/tiers/trivy_config/strict.txt
 field config.ty=core/quality/tiers/ty/strict.toml
 field config.typos=core/quality/tiers/typos/strict.toml

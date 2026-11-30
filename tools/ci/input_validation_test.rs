@@ -22,6 +22,8 @@ const HOST_WORKFLOWS: [&str; 6] = [
     ".github/workflows/release-consumer.yml",
     ".github/workflows/release.yml",
 ];
+/// Its `network` job fans out over the hosts; its other jobs target one OS each.
+const AUDIT_WORKFLOW: &str = ".github/workflows/audit.yml";
 const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
 const DOCS: &str = "docs/github-ci.md";
 const INPUTS: [&str; 4] = [
@@ -334,6 +336,24 @@ fn workflows_read_the_host_table() {
     assert!(
         reader.contains("tools/ci/input_validation/hosts.txt"),
         "{HOSTS_WORKFLOW} does not read hosts.txt"
+    );
+}
+
+#[test]
+fn audit_network_runs_on_every_host() {
+    let document = ci_workflow::parse(AUDIT_WORKFLOW, &read_runfiles(AUDIT_WORKFLOW)).unwrap();
+    assert_eq!(
+        document["jobs"]["hosts"]["uses"].as_str(),
+        Some(format!("./{HOSTS_WORKFLOW}").as_str())
+    );
+    let network = &document["jobs"]["network"];
+    assert_eq!(
+        network["strategy"]["matrix"]["platform"].as_str(),
+        Some("${{ fromJSON(needs.hosts.outputs.platforms) }}")
+    );
+    assert_eq!(
+        network["runs-on"].as_str(),
+        Some("${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}")
     );
 }
 

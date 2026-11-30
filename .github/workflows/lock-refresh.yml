@@ -68,7 +68,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Record the nested cache sets
-        continue-on-error: true
         run: |
           read -ra targets <<< "$TARGETS"
           read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"

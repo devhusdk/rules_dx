@@ -398,8 +398,16 @@ jobs:
             for gmp in "gmp_source dx-haskell-gmp-source.tar.xz" "gmp_source_patch dx-haskell-gmp-source.patch" "gmp_ghc_source dx-haskell-gmp-ghc-source.tar.xz"; do
               pin="${gmp%% *}"
               asset="${gmp#* }"
-              curl --fail --silent --show-error --location -o "$out/$asset" "$(jq -r --arg pin "$pin" '.archives[$pin].urls[0]' haskell/pins.json)"
-              test "$(sha256sum "$out/$asset" | cut -d' ' -f1)" = "$(jq -r --arg pin "$pin" '.archives[$pin].sha256' haskell/pins.json)" || { echo "$asset sha256 differs from haskell/pins.json $pin" >&2; exit 1; }
+              sha256="$(jq -r --arg pin "$pin" '.archives[$pin].sha256' haskell/pins.json)"
+              for url in $(jq -r --arg pin "$pin" '.archives[$pin].urls[]' haskell/pins.json); do
+                if curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 30 -o "$out/$asset" "$url" \
+                  && test "$(sha256sum "$out/$asset" | cut -d' ' -f1)" = "$sha256"; then
+                  break
+                fi
+                echo "::warning::$url did not serve $asset with the haskell/pins.json $pin sha256"
+                rm -f "$out/$asset"
+              done
+              test -f "$out/$asset" || { echo "no haskell/pins.json $pin url served $asset with its sha256" >&2; exit 1; }
             done
             rm -rf "$download"
           fi

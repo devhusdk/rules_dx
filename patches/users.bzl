@@ -31,6 +31,7 @@ USER_MODULES = {
 
 OPT_IN_MODULES = [
     "avro-cpp",
+    "gcc_toolchain",
 ]
 
 ROOT_ONLY_MODULES = [

@@ -27,6 +27,7 @@ single_version_override(
         "//patches/rules_rust:toolchain_linker_wrapper.patch",
         "//patches/rules_rust:toolchain_components.patch",
         "//patches/rules_rust:llvm_tools_on_demand.patch",
+        "//patches/rules_rust:std_repository.patch",
     ],
     version = "0.75.0",
 )

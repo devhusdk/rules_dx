@@ -2559,6 +2559,7 @@ single_version_override(
         "//patches/rules_py:win32_x86_32.patch",
         "//patches/rules_py:uv_extensions_bzl.patch",
         "//patches/rules_py:windows_runtime_libs.patch",
+        "//patches/rules_py:native_sdist_toolchain_env.patch",
     ],
     version = "2.0.0-alpha.11",
 )

@@ -382,7 +382,7 @@ fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
         for name in quoted_file_names(&build) {
             let rel = format!("{package}/{name}");
             if root.join(&rel).is_file()
-                && !excluded.iter().any(|pattern| glob_matches(pattern, &name))
+                && !excluded.iter().any(|pattern| glob_matches(pattern, &rel))
                 && in_runfiles(&rel).is_none()
             {
                 missing.push(format!("{rel} (referenced by {package}/BUILD.bazel)"));

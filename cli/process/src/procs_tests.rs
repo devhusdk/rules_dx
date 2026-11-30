@@ -159,3 +159,36 @@ fn an_unreaped_child_is_a_zombie() {
     assert!(!zombie(std::process::id()));
     child.wait().expect("wait");
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_child_names_this_process_as_its_parent() {
+    let _fork = dx_testing::forking();
+    let mut child = Command::new(dx_testing::process_probe())
+        .arg("--sleep-ms=60000")
+        .spawn()
+        .expect("spawn");
+    let found = parent_and_name(child.id());
+    drop(child.kill());
+    child.wait().expect("wait");
+    let (parent, name) = found.expect("the child is listed");
+    assert_eq!(parent, std::process::id());
+    assert!(!name.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pid_that_does_not_exist_has_no_parent() {
+    assert_eq!(parent_and_name(u32::MAX - 7), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_stat_line_gives_the_parent_and_a_name_with_spaces_and_parens() {
+    assert_eq!(
+        parse_stat_parent("42 (my (odd) name) S 7 42 42 0 -1"),
+        Some((7, "my (odd) name".to_owned()))
+    );
+    assert_eq!(parse_stat_parent("42 (sh) S"), None);
+    assert_eq!(parse_stat_parent("garbage"), None);
+}

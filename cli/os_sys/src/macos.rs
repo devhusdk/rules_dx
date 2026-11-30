@@ -1,6 +1,6 @@
 #![expect(
     unsafe_code,
-    reason = "sysctl and proc_listallpids have no safe std or rustix API"
+    reason = "sysctl, proc_listallpids and proc_pidinfo have no safe std or rustix API"
 )]
 
 use std::ffi::CStr;
@@ -107,4 +107,32 @@ pub fn sysctl_i32(name: &CStr) -> Option<i32> {
 #[must_use]
 pub fn memsize() -> Option<u64> {
     sysctl_named(c"hw.memsize").map(u64::from_ne_bytes)
+}
+
+#[must_use]
+pub fn parent_and_name(pid: libc::pid_t) -> Option<(u32, String)> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: `info` is writable for `size` bytes, the size of the `PROC_PIDTBSDINFO` record.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY: `proc_pidinfo` filled all `size` bytes, and every field is a plain integer or byte array.
+    let info = unsafe { info.assume_init() };
+    let name: Vec<u8> = info
+        .pbi_comm
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .map(|&byte| byte.to_ne_bytes()[0])
+        .collect();
+    Some((info.pbi_ppid, String::from_utf8_lossy(&name).into_owned()))
 }

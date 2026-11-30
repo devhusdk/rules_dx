@@ -88,22 +88,14 @@ fn ancestors() -> Vec<(u32, String)> {
     let mut chain = Vec::new();
     let mut pid = std::os::unix::process::parent_id();
     while pid >= 1 && chain.len() < 8 {
-        let ps = |field: &str| {
-            dx_process::probe("ps", ["-o", field, "-p", &pid.to_string()])
-                .map(|text| text.trim().to_owned())
-                .filter(|text| !text.is_empty())
-        };
-        let Some(name) = ps("comm=") else {
+        let Some((parent, name)) = dx_process::procs::parent_and_name(pid) else {
             break;
         };
         chain.push((pid, name));
         if pid == 1 {
             break;
         }
-        match ps("ppid=").and_then(|text| text.parse().ok()) {
-            Some(parent) => pid = parent,
-            None => break,
-        }
+        pid = parent;
     }
     chain
 }

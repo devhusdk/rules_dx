@@ -66,14 +66,29 @@ runs:
       shell: bash
       run: |
         "${RUNNER_TEMP:-/tmp}/dx-bin/producers_bin" --test-log-tails --dx "${RUNNER_TEMP:-/tmp}/gate.json"
+    - name: Let Bazel finish writing its profiles
+      if: ${{ cancelled() && steps.check.outcome != 'skipped' }}
+      env:
+        DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+      shell: bash
+      run: |
+        [ -d "$DX_PROFILE_DIR" ] || exit 0
+        bazel info release > /dev/null &
+        info=$!
+        while [ "$SECONDS" -lt 60 ]; do
+          kill -0 "$info" 2> /dev/null || exit 0
+          sleep 1
+        done
+        kill "$info"
+        echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
     - name: Check the Bazel profiles hold no secret
       id: scan-profiles
-      if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+      if: ${{ always() && steps.check.outcome != 'skipped' }}
       uses: ./.github/actions/assert-no-secret
       with:
         path: ${{ runner.temp }}/dx-profiles
     - name: Upload the Bazel profiles
-      if: ${{ !cancelled() && steps.scan-profiles.outcome == 'success' }}
+      if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: profiles-${{ inputs.name }}

@@ -576,7 +576,22 @@ fn run_refresh(
                 &lock,
                 &format!("`{refresh_command}` in {}", run.dir),
                 kept,
-            );
+            )
+            .and_then(|()| {
+                if !request.is_configured_bazel() {
+                    return Ok(());
+                }
+                dx_adopt::module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| {
+                    match error {
+                        dx_adopt::module_lock::LockCheckError::Unreadable(message) => {
+                            DxError::infra(format!("{message} ({kept})"))
+                        }
+                        dx_adopt::module_lock::LockCheckError::Invalid(message) => {
+                            DxError::failure(format!("{message} ({kept})"))
+                        }
+                    }
+                })
+            });
             let message = format!(
                 "{} and refreshed {lock} via `{refresh_command}`",
                 edit.edited

@@ -176,6 +176,15 @@ jobs:
           command: ${{ env.GATE }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           name: check-${{ matrix.platform }}
+      - name: Re-record MODULE.bazel.lock on this host
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: |
+          rm MODULE.bazel.lock
+          bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
+          if ! git diff --exit-code -- MODULE.bazel.lock; then
+            echo "::error::MODULE.bazel.lock recorded on $RUNNER_OS $RUNNER_ARCH differs from the committed one, so an extension's result depends on the host"
+            exit 1
+          fi
       - name: Stop the Bazel server
         if: ${{ always() && runner.os == 'Windows' }}
         run: bazel shutdown

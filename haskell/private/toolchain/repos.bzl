@@ -701,3 +701,13 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
         "BUILD.bazel": "",
         LIBRARIES_PACKAGE + "/BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),
     }
+
+def _haskell_hub_impl(rctx):
+    rctx.file("REPO.bazel", "")
+    for path, content in hub_files(host_os = rctx.os.name, host_arch = rctx.os.arch).items():
+        rctx.file(path, content)
+
+haskell_hub = repository_rule(
+    implementation = _haskell_hub_impl,
+    doc = "Writes the hub of the GHC library aliases, which select the cross cell when only that one runs on the host.",
+)

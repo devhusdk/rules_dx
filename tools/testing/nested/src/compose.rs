@@ -371,8 +371,51 @@ pub fn write_rules_py_patches(workspace: &Path, rules_dx: &Path) -> Result<(), S
     write_patches(workspace, rules_dx, "rules_flutter", &flutter)
 }
 
-/// The modules whose root MODULE.bazel `single_version_override` the consumer repeats.
-pub const ROOT_PATCHED_MODULES: [&str; 1] = ["rules_python"];
+pub const ROOT_PATCHES_LEFT_OUT: [&str; 17] = [
+    "apple_support",
+    "aspect_bazel_lib",
+    "aspect_rules_js",
+    "llvm",
+    "rules_android",
+    "rules_apple",
+    "rules_dart",
+    "rules_flutter",
+    "rules_go",
+    "rules_java",
+    "rules_kotlin",
+    "rules_oci",
+    "rules_py",
+    "rules_rust_wasm_bindgen",
+    "rules_swift",
+    "tar.bzl",
+    "windows_support",
+];
+
+fn dev_dependency(root_module: &str, module: &str) -> bool {
+    let dep = format!("bazel_dep(name = {},", starlark_string(module));
+    root_module
+        .lines()
+        .any(|line| line.starts_with(&dep) && line.contains("dev_dependency = True"))
+}
+
+fn patched_dependencies(root_module: &str) -> Vec<&str> {
+    root_module
+        .split("single_version_override(\n    module_name = \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|module| !dev_dependency(root_module, module))
+        .filter(|module| root_patch_override(root_module, module).is_some())
+        .collect()
+}
+
+#[must_use]
+pub fn root_patched_modules(root_module: &str) -> Vec<String> {
+    patched_dependencies(root_module)
+        .into_iter()
+        .filter(|module| !ROOT_PATCHES_LEFT_OUT.contains(module))
+        .map(str::to_owned)
+        .collect()
+}
 
 /// The `single_version_override` of `module` in `root_module` when it applies `//patches/` files.
 #[must_use]
@@ -401,7 +444,7 @@ pub fn patch_labels(block: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Copies the patches of each `ROOT_PATCHED_MODULES` override of `rules_dx`'s MODULE.bazel into `workspace`.
+/// Copies the patches of each `root_patched_modules` override of `rules_dx`'s MODULE.bazel into `workspace`.
 ///
 /// Returns those overrides.
 ///
@@ -409,16 +452,23 @@ pub fn patch_labels(block: &str) -> Vec<(String, String)> {
 ///
 /// Returns `Err` when `MODULE.bazel` cannot be read or a patch cannot be copied.
 pub fn write_root_patch_overrides(workspace: &Path, rules_dx: &Path) -> Result<String, String> {
+    let root_module = read_root_module(rules_dx)?;
     let mut overrides = String::new();
-    for module in ROOT_PATCHED_MODULES {
-        overrides.push_str(&write_root_patch_override(
+    for module in root_patched_modules(&root_module) {
+        overrides.push_str(&copy_root_patch_override(
             workspace,
             rules_dx,
-            module,
+            &root_module,
+            &module,
             &[],
         )?);
     }
     Ok(overrides)
+}
+
+fn read_root_module(rules_dx: &Path) -> Result<String, String> {
+    let path = rules_dx.join("MODULE.bazel");
+    std::fs::read_to_string(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
 }
 
 /// Copies the patches of `module`'s override in `rules_dx`'s MODULE.bazel, except the `skip` files, into `workspace`.
@@ -434,10 +484,23 @@ pub fn write_root_patch_override(
     module: &str,
     skip: &[&str],
 ) -> Result<String, String> {
-    let path = rules_dx.join("MODULE.bazel");
-    let root_module = std::fs::read_to_string(&path)
-        .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-    let Some(block) = root_patch_override(&root_module, module) else {
+    copy_root_patch_override(
+        workspace,
+        rules_dx,
+        &read_root_module(rules_dx)?,
+        module,
+        skip,
+    )
+}
+
+fn copy_root_patch_override(
+    workspace: &Path,
+    rules_dx: &Path,
+    root_module: &str,
+    module: &str,
+    skip: &[&str],
+) -> Result<String, String> {
+    let Some(block) = root_patch_override(root_module, module) else {
         return Ok(String::new());
     };
     let block = without_patches(&block, skip);
@@ -740,6 +803,31 @@ mod tests {
         );
         assert_eq!(root_patch_override(root, "grpc"), None);
         assert_eq!(root_patch_override(root, "absent"), None);
+    }
+
+    #[test]
+    fn root_patched_modules_are_the_patched_dependencies_not_left_out() {
+        let root = "bazel_dep(name = \"rules_new\", version = \"1\")\nbazel_dep(name = \"rules_tool\", version = \"1\", dev_dependency = True)\nbazel_dep(name = \"rules_go\", version = \"1\")\nsingle_version_override(\n    module_name = \"rules_new\",\n    patches = [\"//patches/rules_new:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_tool\",\n    patches = [\"//patches/rules_tool:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_go\",\n    patches = [\"//patches/rules_go:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_pinned\",\n    version = \"1\",\n)\nsingle_version_override(\n    module_name = \"rules_transitive\",\n    patches = [\"//patches/rules_transitive:a.patch\"],\n)\n";
+        assert_eq!(
+            root_patched_modules(root),
+            ["rules_new", "rules_transitive"]
+        );
+    }
+
+    #[test]
+    fn root_patched_modules_carry_the_patches_rules_dx_loads() {
+        let modules = root_patched_modules(ROOT_MODULE);
+        for module in ["rules_python", "rules_rust"] {
+            assert!(modules.iter().any(|name| name == module), "{modules:?}");
+        }
+    }
+
+    #[test]
+    fn every_left_out_module_is_a_patched_root_dependency() {
+        let patched = patched_dependencies(ROOT_MODULE);
+        for module in ROOT_PATCHES_LEFT_OUT {
+            assert!(patched.contains(&module), "{module} {patched:?}");
+        }
     }
 
     #[test]

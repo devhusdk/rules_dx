@@ -17,7 +17,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_setdefaults", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_setdefaults", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo")
@@ -206,10 +206,6 @@ def _erlang_test_coverage(ctx, upstream):
         metadata_files = metadata,
     )
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     dirs = lcov_apps_dirs([f.short_path for f in sources])
     if dirs:
         env["COVERDATA_TO_LCOV_APPS_DIRS"] = dirs
@@ -218,7 +214,7 @@ def _erlang_test_coverage(ctx, upstream):
             env[key] = native.env.environment[key]
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = None,
     )
 

@@ -1,6 +1,7 @@
 """Coverage.jl-style LCOV for Julia test forwarders."""
 
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
 DxJuliaCoverageInfo = provider(
     doc = "Instrumented first-party Julia sources under one target.",
@@ -68,14 +69,10 @@ def dx_julia_test_coverage(ctx, upstream):
         ["source\t" + p for p in paths],
     ) + "\n")
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     env["DX_JULIA_COVERAGE_CONFIG"] = rlocation_path(ctx, config)
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = [config, upstream_exe]).merge(runner.default_runfiles),
         executable = ctx.executable._dx_julia_coverage_runner,
     )

@@ -7,7 +7,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":kwargs.bzl", "d_kwargs", _D_CELLS = "D_CELLS", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
 
@@ -54,15 +54,11 @@ def _d_test_coverage(ctx, upstream):
     exe = upstream[DefaultInfo].files_to_run.executable
     launcher = ctx.attr._d_coverage_launcher[0][DefaultInfo]
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     env["DX_D_COVERAGE_UPSTREAM"] = rlocation_path(ctx, exe)
     env["DX_RUNTIME_TOOL"] = "d_coverage"
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = [exe], transitive_files = sources).merge(launcher.default_runfiles),
         executable = ctx.executable._d_coverage_launcher,
     )

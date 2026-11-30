@@ -3,6 +3,7 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 load("//haskell/private/toolchain:transition.bzl", "ghc_mingw_transition")
 
 def dx_haskell_coverage_attrs():
@@ -44,14 +45,9 @@ def dx_haskell_test_coverage(ctx, upstream):
         source_attributes = ["srcs"],
         dependency_attributes = ["upstream"],
     )
-    env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream),
         runfiles = ctx.runfiles(files = [upstream_exe, runner.files_to_run.executable] + mix).merge_all([upstream[DefaultInfo].default_runfiles, lcov.default_runfiles, runner.default_runfiles, launcher_runfiles]),
         executable = launcher,
     )

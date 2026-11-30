@@ -2,6 +2,7 @@
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 
 DxDotnetCoverageInfo = provider(
@@ -88,10 +89,6 @@ def dx_dotnet_test_coverage(ctx, upstream):
         dependency_attributes = ["upstream"],
     )
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     env["DX_COVERLET_CONFIG"] = rlocation_path(ctx, config)
     env["DX_RUNTIME_TOOL"] = "coverlet"
     runfiles = ctx.runfiles(
@@ -100,7 +97,7 @@ def dx_dotnet_test_coverage(ctx, upstream):
     ).merge_all([coverlet.default_runfiles, launcher.default_runfiles])
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = runfiles,
         executable = ctx.executable._dx_coverlet_launcher,
     )

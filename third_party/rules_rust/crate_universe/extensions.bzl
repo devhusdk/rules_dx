@@ -1,4 +1,4 @@
-"""The rules_rust 0.75.0 crate_universe `crate` extension with patches/rules_rust/crate_universe_lazy_host_tools.patch, patches/rules_rust/crate_universe_module_labels.patch and bazelbuild/rules_rust#4386 applied; Http, Git and Path crate BUILD files pass NO_COVERAGE_FEATURES to cargo_build_script, and hubs of non-root modules get no cargo_toml_env_vars targets, as the root-only //cargo/settings:cargo_toml_env_vars patch would leave them empty."""
+"""The rules_rust 0.75.0 crate_universe `crate` extension with patches/rules_rust/crate_universe_lazy_host_tools.patch, patches/rules_rust/crate_universe_module_labels.patch and bazelbuild/rules_rust#4386 applied; Http, Git and Path crate BUILD files pass NO_COVERAGE_FEATURES to cargo_build_script, hubs of non-root modules get no cargo_toml_env_vars targets, as the root-only //cargo/settings:cargo_toml_env_vars patch would leave them empty, and a hub without supported_platform_triples resolves for every rules_dx crate triple."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
@@ -13,7 +13,6 @@ load(
     "sanitize_label_injections",
 )
 load("@rules_rust//crate_universe/private:crate.bzl", _crate_universe_crate = "crate")
-load("@rules_rust//crate_universe/private:crates_repository.bzl", "SUPPORTED_PLATFORM_TRIPLES")
 load(
     "@rules_rust//crate_universe/private:crates_vendor.bzl",
     "CRATES_VENDOR_ATTRS",
@@ -39,6 +38,7 @@ load(":generator.bzl", "HOST_ABI", "generator_basename", _cargo_bazel = "cargo_b
 load(":local_crate_mirror.bzl", "local_crate_mirror")
 load("@rules_rust//rust/platform:triple.bzl", "get_host_triple")
 load("@rules_rust//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+load("//rust/private/toolchain:hub.bzl", "crate_triples")
 
 CARGO_BAZEL_DIGEST_CHECK = "CARGO_BAZEL_DIGEST_CHECK"
 
@@ -198,6 +198,7 @@ def _generate_hub_and_spokes(
         module_ctx,
         cargo_bazel_fn,
         cfg,
+        supported_platform_triples,
         annotations,
         render_config,
         splicing_config,
@@ -216,6 +217,7 @@ def _generate_hub_and_spokes(
         module_ctx (module_ctx): The module context object.
         cargo_bazel_fn (callable): A callback for invoking the `cargo-bazel` binary.
         cfg (object): The module tag from `from_cargo` or `from_specs`
+        supported_platform_triples (list): The triples the hub resolves for.
         annotations (dict): The set of annotation tag classes that apply to this closure, keyed by crate name.
         render_config (dict): The render config to use.
         splicing_config (dict): The splicing config to use.
@@ -254,7 +256,7 @@ def _generate_hub_and_spokes(
             mode = "remote",
             annotations = annotations,
             generate_build_scripts = cfg.generate_build_scripts,
-            supported_platform_triples = cfg.supported_platform_triples,
+            supported_platform_triples = supported_platform_triples,
             generate_target_compatible_with = True,
             repository_name = cfg.name,
             output_pkg = cfg.name,
@@ -461,7 +463,7 @@ def _generate_hub_and_spokes(
                 "config": render_config,
                 "crate_context": crate,
                 "platform_conditions": contents["conditions"],
-                "supported_platform_triples": cfg.supported_platform_triples,
+                "supported_platform_triples": supported_platform_triples,
             }
             kwargs = {}
             if len(CARGO_BAZEL_URLS) == 0:
@@ -647,6 +649,7 @@ def _crate_impl(module_ctx):
     reproducible = True
     host_triple = get_host_triple(module_ctx, abi = HOST_ABI)
     generator = _get_generator(module_ctx)
+    default_triples = crate_triples(json.decode(module_ctx.read(Label("//rust:lang.json")))["platforms"])
 
     all_repos = []
 
@@ -858,6 +861,7 @@ def _crate_impl(module_ctx):
                 module_ctx = module_ctx,
                 cargo_bazel_fn = cargo_bazel_fn,
                 cfg = cfg,
+                supported_platform_triples = cfg.supported_platform_triples or default_triples,
                 annotations = annotations,
                 lockfile = lockfile_path,
                 cargo_lockfile = cargo_lockfile,
@@ -928,8 +932,7 @@ _FROM_COMMON_ATTRS = {
         default = False,
     ),
     "supported_platform_triples": attr.string_list(
-        doc = "A set of all platform triples to consider when generating dependencies.",
-        default = SUPPORTED_PLATFORM_TRIPLES,
+        doc = "A set of all platform triples to consider when generating dependencies. Defaults to every rules_dx crate triple: each Rust platform, every Android, iOS and wasm triple.",
     ),
 }
 

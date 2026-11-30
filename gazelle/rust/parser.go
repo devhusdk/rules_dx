@@ -101,10 +101,13 @@ func (w *walker) checkSyntax() error {
 }
 
 func tolerateError(e syntaxNode, anc []syntaxNode) bool {
-	if keywordOf(e) != "" {
-		return false
+	region, tolerated := e.unclosedItemTail()
+	if !tolerated {
+		if keywordOf(e) != "" {
+			return false
+		}
+		region = []syntaxNode{e}
 	}
-	tolerated := false
 	for i := len(anc) - 1; i >= 0; i-- {
 		switch anc[i].kind() {
 		case "mod_item", "use_declaration", "extern_crate_declaration":
@@ -115,7 +118,15 @@ func tolerateError(e syntaxNode, anc []syntaxNode) bool {
 			tolerated = true
 		}
 	}
-	return tolerated && !e.containsDecl()
+	if !tolerated {
+		return false
+	}
+	for _, r := range region {
+		if isDeclKeyword(r.kind()) || r.containsDecl() {
+			return false
+		}
+	}
+	return true
 }
 
 func keywordOf(e syntaxNode) string {
@@ -202,7 +213,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		case "line_comment", "block_comment":
 			continue
 		case "inner_attribute_item":
-			if !inFn && parent.kind() == "source_file" && isCfgTestAttr(child.attribute()) {
+			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
 			}
 			continue

@@ -22,6 +22,7 @@ _PATCHES = [
     "//patches/rules_flutter:windows_golden_comparator.patch",
     "//patches/rules_py:patches",
     "//patches/rules_rust:patches",
+    "//patches/rules_swift:registered_toolchains_load_free.patch",
     "//patches/rules_swift:windows_absolute_sdk.patch",
     "//patches/rules_swift:windows_standalone_toolchain.patch",
     "//patches/rules_swift:windows_swift_testing.patch",

@@ -104,7 +104,7 @@ jobs:
           lcov: ${{ runner.temp }}/coverage/lcov.info
           name: check-${{ matrix.platform }}
       - name: Re-record MODULE.bazel.lock on this host
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        if: ${{ !cancelled() }}
         run: |
           rm MODULE.bazel.lock
           bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
@@ -116,7 +116,7 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         run: bazel shutdown
       - name: Check generated files across the repo
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS

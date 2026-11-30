@@ -36,6 +36,7 @@ rust_test(
     data = [
         ":input_validation_fixtures",
         "//.github:actionlint.yaml",
+        "//.github:workflows/audit.yml",
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",
         "//.github:workflows/hosts.yml",

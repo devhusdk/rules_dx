@@ -428,7 +428,11 @@ mod tests {
     fn limits_need_a_slot_the_nested_reserve_and_headroom_and_cap_servers() {
         let auto = Limits::new(BuildSlots::Auto, 32 * GIB, 6 * GIB, 3 * GIB).unwrap();
         assert_eq!(auto.free, 11 * GIB);
-        assert_eq!(auto.servers, super::super::slot_count(32 * GIB, 6 * GIB));
+        let scaled = |bytes| super::super::per_slot_scaled(bytes, 3 * GIB);
+        assert_eq!(
+            auto.servers,
+            super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
+        );
         let two = std::num::NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));

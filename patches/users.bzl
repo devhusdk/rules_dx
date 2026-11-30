@@ -29,7 +29,9 @@ USER_MODULES = {
     "windows_support": "windows_support",
 }
 
-OPT_IN_MODULES = ["avro-cpp"]
+OPT_IN_MODULES = [
+    "avro-cpp",
+]
 
 ROOT_ONLY_MODULES = [
     "elfutils",

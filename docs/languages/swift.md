@@ -161,7 +161,8 @@ dx test //app:tests
 
 On a Windows x86_64 host, the rules build with the Swift 6.4.2 Windows
 installer from swift.org, pinned by sha256. The first Swift build downloads
-the 2 GB installer and unpacks it with the pinned PowerShell and 7-Zip.
+the 2 GB installer, and rules_swift's `standalone_toolchain` unpacks it with
+its pinned PowerShell and 7-Zip.
 Nothing is installed on the host and no host program runs. The toolchain is
 the `Asserts` one from the installer. The fetch fails unless `swiftc.exe` and
 `swiftCore.dll` are PE images for the host architecture.

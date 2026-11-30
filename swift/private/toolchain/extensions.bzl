@@ -1,24 +1,19 @@
-"""The swift extension: the Swift archives, the Windows installers and the Swift toolchains."""
+"""The swift extension: the Swift archives, rules_swift's Windows toolchain and the Swift toolchains."""
 
 load("@dx_pins_data//:pins.bzl", "DATA", "PINS")
+load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
+load("//core:host.bzl", "host_cell")
 load("//core:toolchain.bzl", "toolchain_target")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_repo")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_stub_build")
 
 _TOOLCHAIN_TYPE = "@rules_swift//toolchains:toolchain_type"
 _TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
-_WINDOWS_CPUS = ["aarch64", "x86_64"]
 _TOOLCHAIN_REPO = "dx_swift_toolchain_impl"
 
 _LINUX_TOOLCHAIN = """swift_linux_toolchain(
     name = "swift_toolchain_{exec_cpu}_{target_cpu}",
     exec_cpu = "{exec_cpu}",
     target_cpu = "{target_cpu}",
-)
-"""
-
-_WINDOWS_TOOLCHAIN = """swift_windows_toolchain(
-    name = "swift_toolchain_windows_{cpu}",
-    cpu = "{cpu}",
 )
 """
 
@@ -46,19 +41,18 @@ def swift_hub():
             exec_compatible_with = _platform("windows", cpu),
             target_compatible_with = _platform("windows", cpu),
             target_settings = [_TOOLCHAINS_ON],
-            toolchain = "@%s//:swift_toolchain_windows_%s" % (_TOOLCHAIN_REPO, cpu),
+            toolchain = "@dx_swift_windows_%s//:swift_toolchain_exec" % cpu,
             toolchain_type = _TOOLCHAIN_TYPE,
             visibility = ["//visibility:public"],
         )
-        for cpu in _WINDOWS_CPUS
+        for cpu in sorted(SWIFT_WINDOWS)
     ]
     return "\n".join(sorted(linux + windows))
 
 def swift_toolchain_build():
-    """Returns the BUILD file of the repository that declares the toolchains the hub registers."""
+    """Returns the BUILD file of the repository that declares the Linux toolchains the hub registers."""
     return "\n".join([
         'load("{}", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
-        'load("{}", "swift_windows_toolchain")'.format(Label(":windows.bzl")),
         "",
         'package(default_visibility = ["//visibility:public"])',
         "",
@@ -66,9 +60,6 @@ def swift_toolchain_build():
         _LINUX_TOOLCHAIN.format(exec_cpu = exec_cpu, target_cpu = target_cpu)
         for exec_cpu in SWIFT_LINUX_CPUS
         for target_cpu in SWIFT_LINUX_CPUS
-    ] + [
-        _WINDOWS_TOOLCHAIN.format(cpu = cpu)
-        for cpu in _WINDOWS_CPUS
     ])
 
 def _build_file_repo_impl(rctx):
@@ -77,7 +68,7 @@ def _build_file_repo_impl(rctx):
 
 _build_file_repo = repository_rule(
     implementation = _build_file_repo_impl,
-    doc = "Writes the BUILD file of the repository of the toolchains the hub registers.",
+    doc = "Writes a repository that holds only the given BUILD file.",
     attrs = {"build": attr.string(mandatory = True, doc = "BUILD file content of the repository.")},
 )
 
@@ -99,23 +90,20 @@ def _swift_impl(module_ctx):
             urls = linux["cells"][cell]["urls"],
             version = linux["version"],
         )
-    for cpu, cell in [("x86_64", "windows_x86_64"), ("aarch64", "windows_arm64")]:
-        installer = pins["swift_windows"]["cells"][cell]
-        seven_zip = pins["seven_zip_windows"]["cells"][cell]
-        swift_windows_repo(
-            name = "dx_swift_windows_" + cpu,
-            cell = cell,
-            installer_sha256 = installer["sha256"],
-            installer_urls = installer["urls"],
-            pwsh = json.encode(PINS["dx_powershell_toolchains"]["cells"]),
-            seven_zip_sha256 = seven_zip["sha256"],
-            seven_zip_urls = seven_zip["urls"],
-            version = pins["swift_windows"]["version"],
-        )
+    for cpu, windows in SWIFT_WINDOWS.items():
+        if host_cell(module_ctx) == windows.cell:
+            standalone_toolchain(
+                name = "dx_swift_windows_" + cpu,
+                platform = windows.platform,
+                sha256 = pins["swift_windows"]["cells"][windows.cell]["sha256"],
+                swift_version = pins["swift_windows"]["version"],
+            )
+        else:
+            _build_file_repo(name = "dx_swift_windows_" + cpu, build = swift_windows_stub_build(cpu))
     _build_file_repo(name = _TOOLCHAIN_REPO, build = swift_toolchain_build())
     return module_ctx.extension_metadata(reproducible = True)
 
 swift = module_extension(
     implementation = _swift_impl,
-    doc = "Declares the Swift archives, the Windows installers and the Swift toolchains.",
+    doc = "Declares the Swift archives, rules_swift's Windows toolchain on the matching Windows host and the Swift toolchains.",
 )

@@ -338,7 +338,6 @@
     ],
     "swift/pins.json": [
       "cells",
-      "seven_zip_windows",
       "swift_linux",
       "swift_windows"
     ],

@@ -7,9 +7,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "extensions.bzl",
-    "extract_windows.ps1",
     "repos.bzl",
-    "windows.bzl",
 ])
 
 filegroup(
@@ -79,8 +77,8 @@ cc_library(
     srcs = select({
         "//swift/private/platforms:is_linux_aarch64": ["@dx_swift_linux_aarch64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-aarch64.a"],
         "//swift/private/platforms:is_linux_x86_64": ["@dx_swift_linux_x86_64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-x86_64.a"],
-        "//swift/private/platforms:is_windows_aarch64": ["@dx_swift_windows_aarch64//:profile_runtime"],
-        "//swift/private/platforms:is_windows_x86_64": ["@dx_swift_windows_x86_64//:profile_runtime"],
+        "//swift/private/platforms:is_windows_aarch64": ["@dx_swift_windows_aarch64//:usr/lib/clang/21/lib/aarch64-unknown-windows-msvc/clang_rt.profile.lib"],
+        "//swift/private/platforms:is_windows_x86_64": ["@dx_swift_windows_x86_64//:usr/lib/clang/21/lib/x86_64-unknown-windows-msvc/clang_rt.profile.lib"],
         "//conditions:default": [],
     }),
     alwayslink = True,
@@ -94,7 +92,6 @@ real_source_target(
         "extensions.bzl",
         "tests.bzl",
         "toolchain.bzl",
-        "windows.bzl",
     ],
     tags = ["corpus"],
 )
@@ -106,7 +103,6 @@ filegroup(
         "*.lock.json",
         "BUILD.bazel",
     ]) + [
-        "extract_windows.ps1",
         "libc_single_threaded.c",
     ],
     visibility = ["//:__subpackages__"],

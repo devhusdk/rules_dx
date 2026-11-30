@@ -801,7 +801,7 @@ fn workflow_bazel_configs(text: &str) -> Vec<String> {
     found
 }
 
-fn bazelrc_configs(rc: &str) -> Vec<String> {
+fn bazelrc_sections(rc: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for line in rc.lines() {
         let trimmed = line.trim();
@@ -813,9 +813,19 @@ fn bazelrc_configs(rc: &str) -> Vec<String> {
         }
         let name = rest.split(' ').next().unwrap_or_default();
         if !name.is_empty() {
-            found.push(name.to_owned());
+            found.push((command.to_owned(), name.to_owned()));
         }
     }
+    found.sort();
+    found.dedup();
+    found
+}
+
+fn bazelrc_configs(rc: &str) -> Vec<String> {
+    let mut found: Vec<String> = bazelrc_sections(rc)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
     found.sort();
     found.dedup();
     found
@@ -861,6 +871,163 @@ fn every_workflow_bazel_config_is_defined_and_documented() {
         }
     }
     assert!(passes > 0, "no workflow passes a Bazel config");
+}
+
+fn bazel_parent(command: &str) -> Option<&'static str> {
+    match command {
+        "test" => Some("build"),
+        "coverage" => Some("test"),
+        "aquery" | "clean" | "config" | "cquery" | "info" | "mobile-install" | "print_action"
+        | "run" => Some("build"),
+        _ => None,
+    }
+}
+
+fn config_defined_for(sections: &[(String, String)], command: &str, config: &str) -> bool {
+    let mut scopes = vec!["common".to_owned(), "always".to_owned()];
+    let mut current = Some(command);
+    while let Some(scope) = current {
+        scopes.push(scope.to_owned());
+        current = bazel_parent(scope);
+    }
+    sections
+        .iter()
+        .any(|(scope, name)| name == config && scopes.contains(scope))
+}
+
+fn bazel_config_values(value: &serde_json::Value, found: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => {
+            for line in text.lines().filter(|line| line.contains("BAZEL_CONFIG=")) {
+                found.extend(workflow_bazel_configs(line));
+            }
+        }
+        serde_json::Value::Array(items) => {
+            items
+                .iter()
+                .for_each(|item| bazel_config_values(item, found));
+        }
+        serde_json::Value::Object(map) => {
+            for (key, item) in map {
+                if let (true, Some(text)) = (key == "BAZEL_CONFIG", item.as_str()) {
+                    found.extend(workflow_bazel_configs(text));
+                }
+                bazel_config_values(item, found);
+            }
+        }
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
+    }
+}
+
+fn bazel_config_carriers(script: &str) -> Vec<String> {
+    let mut carriers = Vec::new();
+    for line in script.lines().map(str::trim) {
+        if !line.contains("BAZEL_CONFIG") {
+            continue;
+        }
+        if line.starts_with("set -- ") {
+            carriers.push("$@".to_owned());
+        } else if let Some(rest) = line.strip_prefix("read -ra ") {
+            carriers.extend(
+                rest.split_whitespace()
+                    .next()
+                    .map(|name| format!("{name}[@]")),
+            );
+        } else if let Some((name, _)) = line.split_once("=(") {
+            carriers.push(format!("{}[@]", name.trim_end_matches('+')));
+        }
+    }
+    carriers
+}
+
+fn bazel_invocations(script: &str) -> Vec<(String, String)> {
+    let joined = script.replace("\\\n", " ");
+    let mut found = Vec::new();
+    for line in joined.lines() {
+        let mut tokens = line
+            .split_whitespace()
+            .map(|token| token.trim_start_matches(['$', '(', '"']));
+        while tokens.any(|token| token == "bazel") {
+            let command = tokens.find(|token| !token.starts_with('-'));
+            if let Some(command) = command.filter(|command| {
+                command
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || matches!(ch, '_' | '-'))
+            }) {
+                found.push((command.to_owned(), line.to_owned()));
+            }
+        }
+    }
+    found
+}
+
+fn ci_documents() -> Vec<(String, serde_json::Value)> {
+    let mut names = dx_testing::workflow_files();
+    names.extend(
+        dx_testing::env_text("DX_ACTIONS")
+            .split_whitespace()
+            .map(str::to_owned),
+    );
+    names
+        .into_iter()
+        .map(|name| {
+            let document = ci_workflow::document(&name).unwrap();
+            (name, document)
+        })
+        .collect()
+}
+
+#[test]
+fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
+    let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
+    let sections = bazelrc_sections(&rc);
+    let documents = ci_documents();
+    let mut shared = Vec::new();
+    for (_, document) in &documents {
+        bazel_config_values(document, &mut shared);
+    }
+    shared.sort();
+    shared.dedup();
+    assert!(
+        shared.iter().any(|config| config == "ci-cov"),
+        "no workflow adds --config=ci-cov to BAZEL_CONFIG, got {shared:?}"
+    );
+    let mut checked = 0;
+    let mut undefined = Vec::new();
+    for (name, _) in &documents {
+        for script in ci_workflow::strings(name).unwrap() {
+            let carriers = bazel_config_carriers(&script);
+            for (command, line) in bazel_invocations(&script) {
+                let carries = line.contains("BAZEL_CONFIG")
+                    || carriers
+                        .iter()
+                        .any(|carrier| line.contains(carrier.as_str()));
+                let mut configs = workflow_bazel_configs(&line);
+                if carries {
+                    configs.extend(shared.iter().cloned());
+                }
+                for config in configs {
+                    if STARTER_CONFIGS.contains(&config.as_str()) {
+                        continue;
+                    }
+                    checked += 1;
+                    if !config_defined_for(&sections, &command, &config) {
+                        undefined.push(format!(
+                            "{name}: `bazel {command}` gets --config={config}: {}",
+                            line.trim()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(checked > 0, "no CI Bazel command receives a --config");
+    assert!(
+        undefined.is_empty(),
+        "no common:, always: or command section of .bazelrc or the .dx/bazelrc preset defines \
+         these configs for the command they reach:\n{}",
+        undefined.join("\n")
+    );
 }
 
 fn pin_value(key: &str) -> String {

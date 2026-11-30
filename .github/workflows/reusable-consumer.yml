@@ -120,11 +120,11 @@ jobs:
           set -- --lockfile_mode=error $BB_ARGS
           if [ -s .dx/pins ] && [ -f tools/dx ]; then
             export DX_LAUNCHER_BAZEL_FLAGS="$* $BAZEL_CONFIG"
+            launcher=(tools/dx)
             if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd completion bash > /dev/null
-            else
-              tools/dx completion bash > /dev/null
+              launcher=(env MSYS2_ARG_CONV_EXCL='*' cmd.exe /c 'tools\dx.cmd')
             fi
+            "${launcher[@]}" completion bash > /dev/null
           else
             bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
           fi
@@ -648,7 +648,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel run "$@" @rules_dx//dx/launch:dx -- fuzz --time "${FUZZ_TIME:-300s}" //...
+          bazel run "$@" @rules_dx//dx/launch:dx -- fuzz --budget "${FUZZ_TIME:-300s}" //...
       - name: Check the upload holds no secret
         id: scan-corpus
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
@@ -692,6 +692,8 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && inputs.affected_on_pr && 2 || 0 }}
           persist-credentials: false
       - *setup-bazel
+      - *remote-cache-helper
+      - *preset-layers
       - name: Dry run the release deployments
         shell: bash
         env:
@@ -705,7 +707,9 @@ jobs:
           else
             args=(--affected --since "$(git rev-list --max-parents=0 HEAD | tail -n 1)")
           fi
-          bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy "${args[@]}" < /dev/null
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BAZEL_CONFIG ${BB_ARGS:-}
+          bazel run "$@" @rules_dx//dx/launch:dx -- deploy "${args[@]}" < /dev/null
   bench:
     name: bench
     needs: [validate]

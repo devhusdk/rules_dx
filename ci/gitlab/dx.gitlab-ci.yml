@@ -126,7 +126,7 @@ fuzz:
     DX_REPORT: reports/fuzz.log
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- fuzz --time "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
+    - bazel run @rules_dx//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
     - cat reports/fuzz.log || status=$?
     - '[ "$status" -eq 0 ] || [ ! -d .dx/local/fuzz ] || cp -R .dx/local/fuzz reports/ || status=$?'
     - !reference [.dx_finish, script]

@@ -379,7 +379,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of updat
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; or another operational failure. |
+| `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, or an unknown set. |
 | `3` | A read or write failure, or a `git` or `gh` that cannot start or times out. |
 
@@ -571,6 +571,7 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 Refresh:
 
 - `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen and exits `1`.
+- A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen and exits `1`.
 - `bazel`, `containers`, `github-actions` and `pins` refresh nothing. Review the diff and run `bazel build //...`.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
 

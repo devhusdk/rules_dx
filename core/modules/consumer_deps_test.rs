@@ -629,48 +629,43 @@ fn nested_extension_drift(root_json: &str, lock_name: &str, lock_json: &str) -> 
         .strip_suffix(".MODULE.bazel.lock")
         .unwrap_or(lock_name);
     let mut problems = Vec::new();
-    for (id, factors) in extensions {
+    for (id, extension) in extensions {
         let ours = id.starts_with(RULES_DX_REPO);
         let root_id = if ours {
             id.replacen(RULES_DX_REPO, "//", 1)
         } else {
             id.clone()
         };
-        let (Some(root_factors), Some(factors)) = (
-            root["moduleExtensions"][&root_id].as_object(),
-            factors.as_object(),
+        let (Some(root_entry), Some(entry)) = (
+            root["moduleExtensions"][&root_id].get("general"),
+            extension.get("general"),
         ) else {
             continue;
         };
-        for (factor, entry) in factors {
-            let Some(root_entry) = root_factors.get(factor) else {
-                continue;
-            };
-            let root_inputs = file_and_env_inputs(root_entry);
-            if !ours
-                && !root_inputs
-                    .iter()
-                    .any(|input| input.starts_with("FILE:@@//"))
-            {
-                continue;
-            }
-            let mut stale: Vec<String> = file_and_env_inputs(entry)
-                .into_iter()
-                .filter(|input| !root_inputs.contains(input))
-                .map(|input| format!("input {input}"))
-                .collect();
-            let root_repos = generated_repos(root_entry);
-            stale.extend(
-                generated_repos(entry)
-                    .difference(&root_repos)
-                    .map(|repo| format!("repo {repo}")),
-            );
-            if !stale.is_empty() {
-                problems.push(format!(
-                    "nested cache set {set}: {id} [{factor}] is stale against MODULE.bazel.lock ({}); re-record it with `gh workflow run lock-refresh.yml --ref <branch> -f nested=true -f pr=<n>` or `bazel run //tools/testing:nested_cache_update -- <test label>`",
-                    stale.join(", ")
-                ));
-            }
+        let root_inputs = file_and_env_inputs(root_entry);
+        if !ours
+            && !root_inputs
+                .iter()
+                .any(|input| input.starts_with("FILE:@@//"))
+        {
+            continue;
+        }
+        let mut stale: Vec<String> = file_and_env_inputs(entry)
+            .into_iter()
+            .filter(|input| !root_inputs.contains(input))
+            .map(|input| format!("input {input}"))
+            .collect();
+        let root_repos = generated_repos(root_entry);
+        stale.extend(
+            generated_repos(entry)
+                .difference(&root_repos)
+                .map(|repo| format!("repo {repo}")),
+        );
+        if !stale.is_empty() {
+            problems.push(format!(
+                "nested cache set {set}: {id} is stale against MODULE.bazel.lock ({}); re-record it with `gh workflow run lock-refresh.yml --ref <branch> -f nested=true -f pr=<n>` or `bazel run //tools/testing:nested_cache_update -- <test label>`",
+                stale.join(", ")
+            ));
         }
     }
     problems
@@ -746,7 +741,7 @@ fn nested_extension_drift_finds_a_stale_sdk() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
         problems[0].starts_with(
-            "nested cache set x: @@rules_zig+//zig:extensions.bzl%zig [general] is stale against MODULE.bazel.lock (input FILE:@@//zig/private/sdk_versions.json old, repo zig_0.17.0_x86_64-linux)"
+            "nested cache set x: @@rules_zig+//zig:extensions.bzl%zig is stale against MODULE.bazel.lock (input FILE:@@//zig/private/sdk_versions.json old, repo zig_0.17.0_x86_64-linux)"
         ),
         "{problems:?}"
     );

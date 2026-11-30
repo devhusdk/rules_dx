@@ -42,7 +42,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 ## What `--apply` writes
 
 1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be one line, `bazel_dep(name = "rules_dx", version = "...")`. A dep in an `include()`d file or spread over several lines is refused and nothing is written.
-2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent.
+2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
 4. `.dx/pins`, on every run.
 5. Existing launchers `tools/dx` and `tools/dx.cmd`.
@@ -113,6 +113,6 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 | Code | Meaning |
 | --- | --- |
 | `0` | Moved, or already current. |
-| `1` | The pin can move (check), or the move was refused. |
+| `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`. |
 | `2` | Usage error, including no `--to` when the registry cannot be reached. |
 | `3` | A file could not be read or written, or the `--to` binary could not start. |

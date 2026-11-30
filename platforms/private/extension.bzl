@@ -1,7 +1,7 @@
 """The dx_platforms module extension: families register the platform names they build for."""
 
 load(":hub.bzl", "platforms_hub")
-load(":names.bzl", "PLATFORMS", "host_name")
+load(":names.bzl", "PLATFORMS")
 
 visibility(["//platforms/..."])
 
@@ -35,7 +35,6 @@ def _dx_platforms_impl(mctx):
             }
     platforms_hub(
         name = "dx_platforms",
-        host = host_name(mctx.os.name, mctx.os.arch),
         registered = json.encode(registered),
     )
     return mctx.extension_metadata(reproducible = True)

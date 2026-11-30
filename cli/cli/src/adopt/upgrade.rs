@@ -112,7 +112,18 @@ fn write_module(
     let mut argv = head.argv("mod");
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
-        Ok(status) if status.code == Some(0) => return Ok(()),
+        Ok(status) if status.code == Some(0) && lock_before.is_none() => return Ok(()),
+        Ok(status) if status.code == Some(0) => {
+            match dx_adopt::module_lock::check_general_only(&lock) {
+                Ok(()) => return Ok(()),
+                Err(dx_adopt::module_lock::LockCheckError::Unreadable(message)) => {
+                    (ErrorKind::Infra, message)
+                }
+                Err(dx_adopt::module_lock::LockCheckError::Invalid(message)) => {
+                    (ErrorKind::Failure, message)
+                }
+            }
+        }
         Ok(status) => (
             ErrorKind::Failure,
             match status.code {
@@ -1325,6 +1336,26 @@ mod tests {
         );
         assert_eq!(snapshot(&root), before);
         assert_eq!(runner.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_host_dependent_lock_puts_every_file_back() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-host-lock-", OLD);
+        std::fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        std::fs::write(
+            root.join("MODULE.bazel.lock"),
+            r#"{"moduleExtensions": {"@@rules_go+//go:extensions.bzl%go_sdk": {"os:linux,arch:amd64": {}}}}"#,
+        )
+        .expect("lock");
+        let before = snapshot(&root);
+        let runner = Recorder::default();
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 1, "{err}");
+        assert!(
+            err.contains("@@rules_go+//go:extensions.bzl%go_sdk (os:linux,arch:amd64)"),
+            "{err}"
+        );
+        assert_eq!(snapshot(&root), before);
     }
 
     #[test]

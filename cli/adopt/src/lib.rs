@@ -27,6 +27,7 @@ pub mod load_graph;
 pub mod loaded_deps;
 pub mod lock_hubs;
 pub mod module_deps;
+pub mod module_lock;
 pub mod module_pin;
 pub mod ownership;
 pub mod preflight;

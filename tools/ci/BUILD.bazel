@@ -57,25 +57,6 @@ rust_test(
 )
 
 rust_test(
-    name = "lock_merge_test",
-    srcs = ["lock_merge_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "lock_merge_test",
-    crate_root = "lock_merge_test.rs",
-    data = ["//tools/ci/producers:producers_bin"],
-    env = {"DX_PRODUCERS_BIN": "$(rootpath //tools/ci/producers:producers_bin)"},
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
     name = "evidence_inputs_test",
     size = "small",
     srcs = [

@@ -1,10 +1,9 @@
 """The haskell module extension."""
 
-load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain.bzl", "cell_repo")
 load(":packages.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS")
-load(":repos.bzl", "HUB_NAME", "ghc_repo", "hub_files")
+load(":repos.bzl", "HUB_NAME", "ghc_repo", "haskell_hub")
 
 def _haskell_impl(mctx):
     for cell in sorted(ALL_CELLS):
@@ -22,7 +21,7 @@ def _haskell_impl(mctx):
             llvm_backend = cross.llvm_backend,
             python = Label(ALL_CELLS[cross.host].python),
         )
-    hub_repo(name = HUB_NAME, files = hub_files(host_os = mctx.os.name, host_arch = mctx.os.arch))
+    haskell_hub(name = HUB_NAME)
     return mctx.extension_metadata(reproducible = True)
 
 haskell = module_extension(

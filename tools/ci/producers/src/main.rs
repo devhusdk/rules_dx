@@ -7,7 +7,6 @@
 mod blocker_refs;
 mod evidence;
 mod evidence_inputs;
-mod lock_merge;
 mod release_cell;
 mod table;
 mod test_log_tails;
@@ -22,7 +21,6 @@ fn main() -> Result<(), String> {
         Some(("--evidence", rest)) => return evidence::append(rest),
         Some(("--evidence-inputs", rest)) => return evidence_inputs::check(rest),
         Some(("--table", rest)) => return table::print(rest),
-        Some(("--lock-merge", rest)) => return lock_merge::merge(rest),
         Some(("--test-log-tails", rest)) => return test_log_tails::print(rest),
         _ => {}
     }

@@ -16,7 +16,7 @@ _WINDOWS_X64 = [
 
 cc_binary(
     name = "hello_cxx",
-    srcs = ["hello_cxx.cc"],
+    srcs = ["//cc/tests/fixtures/hello_main:hello_cxx.cc"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
 )

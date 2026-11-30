@@ -1,5 +1,6 @@
 """Opt-in hermetic Qt SDK acquisition."""
 
+load("//core:repo.bzl", "fetch_pinned")
 load(
     ":pins.bzl",
     "CELLS",
@@ -773,7 +774,7 @@ def _acquire_rpm(ctx, extractor, package, cells):
     root = _EXTRACT + "/rpm/" + package.name
     rpm = root + "/" + package.file
     url = runtime_url_for(ctx.attr.cell, package, ctx.attr.runtime_mirror, cells)
-    ctx.download(url = url, output = rpm, sha256 = package.sha256, canonical_id = canonical_id_for(url))
+    fetch_pinned(ctx, urls = url, download_as = rpm, sha256 = package.sha256, canonical_id = canonical_id_for(url))
     _extract(ctx, extractor, rpm, root)
     _extract(ctx, extractor, root + "/" + package.file.removesuffix(".rpm") + ".cpio", root + "/root", links = True)
     return root + "/root"
@@ -795,7 +796,7 @@ def _acquire_runtime(ctx, extractor, cells):
             ctx.rename(roots[package.name] + "/" + package.license_dir, "licenses/" + package.name)
     for key in sorted(runtime.license_texts.keys()):
         text = runtime.license_texts[key]
-        ctx.download(url = text.url, output = "licenses/" + key, sha256 = text.sha256)
+        fetch_pinned(ctx, urls = text.url, download_as = "licenses/" + key, sha256 = text.sha256, canonical_id = canonical_id_for(text.url))
     for package in runtime.packages:
         if package.license_from != "" and package.license_from != package.name:
             for text in ctx.path("licenses/" + package.license_from).readdir():
@@ -859,8 +860,9 @@ def _cell_table(ctx):
     return effective_cells({ctx.attr.cell: entry})
 
 def _place_font(ctx):
-    ctx.download_and_extract(
-        url = _WINDOWS_FONT.url,
+    fetch_pinned(
+        ctx,
+        urls = _WINDOWS_FONT.url,
         output = _EXTRACT + "/dejavu",
         sha256 = _WINDOWS_FONT.sha256,
         canonical_id = canonical_id_for(_WINDOWS_FONT.url),
@@ -893,7 +895,7 @@ def _qt_cell_repo_impl(ctx):
     for key in (_archive_keys(entry) if base else []) + [module]:
         url = url_for(ctx.attr.cell, key, ctx.attr.mirror, cells)
         archive = _EXTRACT + "/" + entry.archives[key].archive
-        ctx.download(url = url, output = archive, sha256 = entry.archives[key].sha256, canonical_id = canonical_id_for(url))
+        fetch_pinned(ctx, urls = url, download_as = archive, sha256 = entry.archives[key].sha256, canonical_id = canonical_id_for(url))
         kept = [layout.tool(path) if path.startswith("bin/") else path for path in MODULES[key].files] if key in MODULES else []
         _extract(ctx, extractor, archive, _EXTRACT + "/" + key if key == "icu" or len(kept) > 0 else ".", links = True)
         for path in kept:
@@ -904,7 +906,7 @@ def _qt_cell_repo_impl(ctx):
         for key in sorted(texts.keys()):
             if key.startswith("icu/") and len(layout.icu_libraries) == 0:
                 continue
-            ctx.download(url = texts[key].url, output = "licenses/" + key, sha256 = texts[key].sha256)
+            fetch_pinned(ctx, urls = texts[key].url, download_as = "licenses/" + key, sha256 = texts[key].sha256, canonical_id = canonical_id_for(texts[key].url))
         if entry.runtime != None:
             _acquire_runtime(ctx, extractor, cells)
         if layout.os == "windows":

@@ -1,5 +1,7 @@
 """The Windows coverage PHP: a dynamic PHP with PCOV and the MSVC runtime it links."""
 
+load("//core:repo.bzl", "fetch_pinned")
+
 VC_REDIST_VERSION = "14.50.35710"
 
 COVERAGE_PREFIX = "dx_php_coverage_"
@@ -19,9 +21,7 @@ filegroup(
 def _coverage_runtime_impl(rctx):
     for pin in [rctx.attr.php, rctx.attr.pcov]:
         sha256, urls = pin[0], pin[1:]
-        if not sha256:
-            fail(rctx.name + ": set sha256; an archive without a digest is not pinned")
-        rctx.download_and_extract(url = urls, sha256 = sha256, type = "zip")
+        fetch_pinned(rctx, urls = urls, sha256 = sha256, canonical_id = " ".join(urls), type = "zip")
     redist = rctx.path(rctx.attr._msvc_runtime.same_package_label("BUILD.bazel")).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/x64".format(VC_REDIST_VERSION))
     if redist.exists:
         for directory in redist.readdir():

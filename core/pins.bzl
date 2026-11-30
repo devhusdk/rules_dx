@@ -1,5 +1,7 @@
 """Pin helpers shared by the package-hub repository rules."""
 
+load(":repo.bzl", "fetch_pinned")
+
 visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
 
 _HEX = "0123456789abcdef"
@@ -72,9 +74,11 @@ def _lock_repo_impl(rctx):
     for package in lock["packages"]:
         name = package["name"]
         for archive in package.get("archives", []):
-            rctx.download_and_extract(
-                url = archive["urls"],
+            fetch_pinned(
+                rctx,
+                urls = archive["urls"],
                 sha256 = archive["sha256"],
+                canonical_id = " ".join(archive["urls"]),
                 output = name,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", ""),

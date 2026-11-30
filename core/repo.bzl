@@ -1,6 +1,6 @@
 """Shared repository rules that write rendered files and fetch pinned archives."""
 
-visibility(["//android/...", "//apple/...", "//cc/...", "//cli/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//gazelle/...", "//haskell/...", "//julia/...", "//msix/...", "//ocaml/...", "//ruby/...", "//rust/...", "//terraform/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//ansible/...", "//appimage/...", "//apple/...", "//bicep/...", "//cc/...", "//cli/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//gazelle/...", "//haskell/...", "//julia/...", "//msix/...", "//ocaml/...", "//php/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//swift/...", "//terraform/...", "//tools/...", "//typescript/..."])
 
 ARCHIVE_TYPES = ["zip", "war", "aar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.zst", "tzst", "tar.bz2", "tbz", "ar", "deb", "7z"]
 
@@ -74,15 +74,14 @@ def digest_error(name, sha256, integrity):
         return ""
     return name + ": set sha256 or integrity; an archive without a digest is not pinned"
 
-def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = ""):
-    """Downloads one archive pinned by digest from `urls`, tried in order, and extracts it into `output` unless `download_as` names the file to keep."""
+def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
+    """Downloads one archive pinned by digest from `urls`, tried in order, extracts it into `output` unless `download_as` names the file to keep, and returns the download result."""
     error = digest_error(rctx.name, sha256, integrity)
     if error:
         fail(error)
     if download_as:
-        rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id)
-    else:
-        rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type)
+        return rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id, headers = headers, auth = auth, allow_fail = allow_fail)
+    return rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type, headers = headers, auth = auth, allow_fail = allow_fail)
 
 def _pinned_archive_impl(rctx):
     fetch_pinned(

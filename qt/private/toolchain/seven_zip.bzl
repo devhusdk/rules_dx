@@ -1,6 +1,7 @@
 """Pinned 7-Zip extractors that unpack the Qt SDK .7z archives."""
 
 load("//core:host.bzl", "host_cell")
+load("//core:repo.bzl", "fetch_pinned")
 
 def seven_zip_extractors(pins):
     """Returns the pinned 7-Zip extractor of every host cell in a decoded qt/pins.json."""
@@ -14,16 +15,18 @@ def seven_zip_fetch(rctx, output):
     extractor = seven_zip_host(rctx)
     canonical_id = "dx-7zip:" + extractor.url
     if extractor.archive == None:
-        rctx.download(
-            url = extractor.url,
-            output = output + "/" + extractor.binary,
+        fetch_pinned(
+            rctx,
+            urls = extractor.url,
+            download_as = output + "/" + extractor.binary,
             sha256 = extractor.sha256,
             executable = True,
             canonical_id = canonical_id,
         )
     else:
-        rctx.download_and_extract(
-            url = extractor.url,
+        fetch_pinned(
+            rctx,
+            urls = extractor.url,
             output = output,
             sha256 = extractor.sha256,
             canonical_id = canonical_id,

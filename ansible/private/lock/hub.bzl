@@ -1,6 +1,7 @@
 """The ansible hub: one repository whose collections are the locked Galaxy archives."""
 
 load("//core:pins.bzl", "lock_problems", "lock_tag")
+load("//core:repo.bzl", "fetch_pinned")
 
 _NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
@@ -87,9 +88,11 @@ def _collections_repo_impl(rctx):
             _fail("%r is not namespace.collection in lowercase letters, digits and underscores" % name)
         base = "ansible_collections/%s/%s" % parts
         for archive in package.get("archives", []):
-            rctx.download_and_extract(
-                url = archive["urls"],
+            fetch_pinned(
+                rctx,
+                urls = archive["urls"],
                 sha256 = archive["sha256"],
+                canonical_id = " ".join(archive["urls"]),
                 output = base,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", "tar.gz"),

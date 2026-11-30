@@ -1,5 +1,6 @@
 """Hermetic OCaml acquisition and toolchain registration."""
 
+load("//core:repo.bzl", "fetch_pinned")
 load("//core:toolchain.bzl", "cell_repo", "exec_alias_hub", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
@@ -110,7 +111,7 @@ def conda_stem(url):
 
 def _install_package(rctx, package):
     stem = conda_stem(package.archive.urls[0])
-    rctx.download(url = package.archive.urls, output = "_conda/" + stem + ".conda", sha256 = package.archive.sha256)
+    fetch_pinned(rctx, urls = package.archive.urls, download_as = "_conda/" + stem + ".conda", sha256 = package.archive.sha256, canonical_id = " ".join(package.archive.urls))
     rctx.extract("_conda/" + stem + ".conda", output = "_conda/" + stem, type = "zip")
     rctx.extract("_conda/" + stem + "/pkg-" + stem + ".tar.zst", output = ".")
     rctx.extract("_conda/" + stem + "/info-" + stem + ".tar.zst", output = "_conda/" + stem + "/info")

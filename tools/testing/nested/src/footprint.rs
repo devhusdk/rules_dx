@@ -96,15 +96,17 @@ impl Warm {
     }
 }
 
+const REGISTERED_TOOLCHAINS_KEY: &str = "REGISTERED_TOOLCHAINS:";
+
 pub fn measure_warm(
     toolchain_dump: &str,
     config_json: &str,
     heap_text: &str,
 ) -> Result<Warm, String> {
     let toolchains = registered_toolchains(toolchain_dump);
-    if toolchains.is_empty() {
+    if toolchains.is_empty() && toolchain_dump.contains(REGISTERED_TOOLCHAINS_KEY) {
         return Err(format!(
-            "the skyframe dump names no registered toolchain:\n{toolchain_dump}"
+            "the skyframe dump has a registered toolchains value with no toolchain in it:\n{toolchain_dump}"
         ));
     }
     let mut toolchains_by_source = BTreeMap::new();
@@ -466,8 +468,16 @@ RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabe
     }
 
     #[test]
-    fn a_dump_without_toolchains_or_odd_outputs_are_errors() {
-        assert!(measure_warm("", CONFIG, "1MB").is_err());
+    fn a_server_that_resolved_no_toolchain_registers_none() {
+        let measured = measure_warm("", CONFIG, "1MB").expect("warm");
+        assert_eq!(measured.registered_toolchains, 0);
+        assert!(measured.toolchains_by_source.is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_dump_or_odd_outputs_are_errors() {
+        let unreadable = "REGISTERED_TOOLCHAINS:RegisteredToolchainsValue.Key{configurationKey: a, debug: false}\nRegisteredToolchainsValue[registeredToolchains=[], rejectedToolchains=null]\n";
+        assert!(measure_warm(unreadable, CONFIG, "1MB").is_err());
         assert!(measure_warm(DUMP, "{}", "1MB").is_err());
         assert!(measure_warm(DUMP, CONFIG, "lots").is_err());
     }

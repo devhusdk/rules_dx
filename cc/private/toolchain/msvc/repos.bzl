@@ -1,6 +1,7 @@
 """MSVC toolchains over the windows_support repositories behind a license acceptance."""
 
 load("//cc/private/toolchain:pins.bzl", "MSVC_TOOLSET_VERSION", "VC_REDIST_VERSION", "WINDOWS_SDK_INCLUDE_VERSION")
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:license.bzl", "accepted", "unaccepted")
 load(":layout.bzl", "SUPPORTED_CELLS")
 
@@ -55,9 +56,13 @@ def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET
     for arch in ["x64", "arm64"]:
         files = ["@@{}//:vc_runtime_dlls_{}".format(vc_repo, arch)] if accepted else []
         text += 'filegroup(\n    name = "vcruntime_{}",\n    srcs = {},\n)\n\n'.format(arch, json.encode(files))
-    text += 'config_setting(\n    name = "windows_arm64",\n    constraint_values = [\n        "@platforms//os:windows",\n        "@platforms//cpu:arm64",\n    ],\n)\n\n'
+    text += render_config_settings({"windows_arm64": ["@platforms//os:windows", "@platforms//cpu:arm64"]}) + "\n\n"
     if accepted:
-        text += 'native_runtime(\n    name = "msvc_vcruntime",\n    srcs = select({{\n        ":windows_arm64": [":vcruntime_arm64"],\n        "//conditions:default": [":vcruntime_x64"],\n    }}),\n    notice = "{}",\n    redistribution = "app_local",\n    source = "Visual C++ Redistributable",\n    version = "{}",\n)\n\n'.format(str(Label("//cc/private/toolchain:msvc_vcruntime_notice")), redist_version)
+        text += 'native_runtime(\n    name = "msvc_vcruntime",\n    srcs = {},\n    notice = "{}",\n    redistribution = "app_local",\n    source = "Visual C++ Redistributable",\n    version = "{}",\n)\n\n'.format(
+            render_select([(":windows_arm64", [":vcruntime_arm64"])], default = [":vcruntime_x64"]),
+            str(Label("//cc/private/toolchain:msvc_vcruntime_notice")),
+            redist_version,
+        )
     else:
         text += 'cc_toolchain_unavailable(\n    name = "msvc_vcruntime",\n    error = {},\n)\n\n'.format(json.encode(UNACCEPTED))
     return text.rstrip("\n") + "\n"

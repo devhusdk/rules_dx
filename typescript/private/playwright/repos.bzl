@@ -1,6 +1,7 @@
 """Chromium headless shell for typescript_playwright_test, pinned in typescript/pins.json."""
 
 load("//core:deb_closure.bzl", "deb_closure")
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls")
 load("//core:platform_key.bzl", "platform_constraints")
 load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
@@ -17,22 +18,11 @@ def hub_build(platforms):
     no_match = ("typescript_playwright_test has no pinned Chromium for this platform; " +
                 "supported: " + ", ".join(platforms) +
                 ". Windows is not supported.")
-    lines = []
-    for platform in platforms:
-        lines += [
-            "config_setting(",
-            '    name = "%s",' % platform,
-            "    constraint_values = %s," % repr(platform_constraints(platform)),
-            '    visibility = ["//visibility:public"],',
-            ")",
-            "",
-        ]
+    lines = [render_config_settings({platform: platform_constraints(platform) for platform in platforms}, visibility = ["//visibility:public"])]
     for target, source in (("browsers", "browsers"), ("closure", "closure"), ("marker", "marker")):
-        lines += ["alias(", '    name = "%s",' % target, "    actual = select({"]
-        for platform in platforms:
-            lines.append('        ":%s": "@%s//:%s",' % (platform, repository_name(platform), source))
-        lines += ["    }, no_match_error = %s)," % repr(no_match), '    visibility = ["//visibility:public"],', ")", ""]
-    return "\n".join(lines)
+        actual = render_select([(":" + platform, "@%s//:%s" % (repository_name(platform), source)) for platform in platforms], no_match_error = no_match)
+        lines += ["", "alias(", '    name = "%s",' % target, "    actual = %s," % actual, '    visibility = ["//visibility:public"],', ")"]
+    return "\n".join(lines) + "\n"
 
 def _chromium_impl(rctx):
     browser = "browsers/chromium_headless_shell-" + rctx.attr.revision

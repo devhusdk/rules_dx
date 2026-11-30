@@ -17,6 +17,7 @@ load(":fuzz_tests.bzl", "fuzz_binary_tests")
 load(":ghcr_tests.bzl", "ghcr_unit_tests")
 load(":harness_link_tests.bzl", "harness_link_tests")
 load(":hermetic_launcher_tests.bzl", "hermetic_launcher_tests")
+load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
@@ -95,6 +96,8 @@ config_group(
 arithmetic_unit_tests(name = "arithmetic_unit")
 
 repo_unit_tests(name = "repo_unit")
+
+hub_tests(name = "hub")
 
 ghcr_unit_tests(
     name = "ghcr_unit",
@@ -338,6 +341,7 @@ real_source_target(
         "wrapper_tests.bzl",
         "harness_link_tests.bzl",
         "hermetic_launcher_tests.bzl",
+        "hub_tests.bzl",
         "platform_subject.bzl",
         "platform_tests.bzl",
     ],

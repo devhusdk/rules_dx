@@ -1,5 +1,8 @@
 """The `scala_config` extension: writes `@rules_scala_config` and the Scala toolchain hub for the root module's Scala versions."""
 
+load("//core:hub.bzl", "render_select")
+load("//core:toolchain.bzl", "toolchain_target")
+
 SCALA_VERSION = "2.13.18"
 SCALA_VERSIONS = [SCALA_VERSION, "3.3.9"]
 
@@ -74,20 +77,6 @@ _config_repository = repository_rule(
     },
 )
 
-_TOOLCHAIN = """toolchain(
-    name = "{name}",
-    target_settings = {settings},
-    toolchain = "{toolchain}",
-    toolchain_type = "{toolchain_type}",
-)
-"""
-
-_ALIAS = """alias(
-    name = "{name}",
-    actual = select({actual}),
-)
-"""
-
 def hub_build(versions):
     """Returns the load-free hub BUILD with one semanticdb, one upstream and one testing toolchain that select the Scala version."""
     toolchains_on = str(Label("//config:toolchains_on"))
@@ -108,13 +97,8 @@ def hub_build(versions):
         ("upstream", [], toolchain_type),
         ("testing", [], testing_toolchain_type),
     ]:
-        out.append(_ALIAS.format(name = name + "_impl", actual = repr(impls[name])))
-        out.append(_TOOLCHAIN.format(
-            name = name,
-            settings = repr(settings),
-            toolchain = ":" + name + "_impl",
-            toolchain_type = kind,
-        ))
+        out.append('alias(\n    name = "{}_impl",\n    actual = {},\n)\n'.format(name, render_select(impls[name].items())))
+        out.append(toolchain_target(name = name, toolchain = ":" + name + "_impl", toolchain_type = kind, target_settings = settings))
     return "\n".join(out)
 
 def _hub_impl(rctx):

@@ -1,5 +1,7 @@
 """The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, gated by toolchains_on."""
 
+load("//core:toolchain.bzl", "toolchain_target")
+
 _PLATFORMS = [
     ("linux_aarch64", "linux", "aarch64", "linux_aarch_64"),
     ("linux_ppc64le", "linux", "ppc64le", "linux_ppcle_64"),
@@ -13,25 +15,15 @@ _PLATFORMS = [
     ("windows_arm64", "windows", "arm64", "win64"),
 ]
 
-_TOOLCHAIN = """
-toolchain(
-    name = "{name}",
-    exec_compatible_with = ["@platforms//os:{os}", "@platforms//cpu:{cpu}"],
-    target_settings = ["{toolchains_on}"],
-    toolchain = "{toolchain}",
-    toolchain_type = "{toolchain_type}",
-)"""
-
 def protoc_toolchains():
     """Returns the protoc package of the dx_toolchains hub."""
     lines = ['package(default_visibility = ["//visibility:public"])']
     for name, os, cpu, repo in _PLATFORMS:
-        lines.append(_TOOLCHAIN.format(
+        lines.append("\n" + toolchain_target(
             name = name,
-            os = os,
-            cpu = cpu,
-            toolchains_on = str(Label("//config:toolchains_on")),
             toolchain = str(Label("@prebuilt_protoc.{}//:prebuilt_protoc_toolchain".format(repo))),
             toolchain_type = str(Label("@protobuf//bazel/private:proto_toolchain_type")),
-        ))
+            exec_compatible_with = ["@platforms//os:" + os, "@platforms//cpu:" + cpu],
+            target_settings = [str(Label("//config:toolchains_on"))],
+        ).rstrip("\n"))
     return "\n".join(lines) + "\n"

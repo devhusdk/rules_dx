@@ -1,5 +1,6 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "deploy_jar", "split_key")
 
 visibility(["//cli/..."])
@@ -191,7 +192,7 @@ def plan_jars(version, pins, url_template, overrides = {}):
     return planned
 
 def _source_actual(source, guard):
-    return _select([(GUARD_VIEW, GUARD_STUB)], source) if guard else '"{}"'.format(source)
+    return render_select([(GUARD_VIEW, GUARD_STUB)], source) if guard else '"{}"'.format(source)
 
 def with_jars(build, jars, guard = False):
     """Returns the hub BUILD text build plus `<tool>_jvm`, `<tool>` and `<tool>_deploy.jar` per jar tool."""
@@ -263,9 +264,9 @@ def with_native_tools(build, native_tools, consumer = False, guard = False):
         if not pinned:
             actual = _source_actual(source, guard)
         elif library:
-            actual = _select([(":native_" + a.key, "@{}//file:{}".format(a.repo, a.exe)) for a in pinned], source)
+            actual = render_select([(":native_" + a.key, "@{}//file:{}".format(a.repo, a.exe)) for a in pinned], source)
         else:
-            actual = _select([(":native_" + a.key, ":{}_{}".format(tool, a.key)) for a in pinned], source)
+            actual = render_select([(":native_" + a.key, ":{}_{}".format(tool, a.key)) for a in pinned], source)
         lines += [
             "",
             "alias(",
@@ -287,17 +288,8 @@ def with_native_tools(build, native_tools, consumer = False, guard = False):
                 '    out = "{}/{}",'.format(a.key, a.exe),
                 ")",
             ]
-    for key, a in sorted(keys.items()):
-        lines += [
-            "",
-            "config_setting(",
-            '    name = "native_{}",'.format(key),
-            "    constraint_values = [",
-            '        "@platforms//os:{}",'.format(a.os),
-            '        "@platforms//cpu:{}",'.format(a.cpu),
-            "    ],",
-            ")",
-        ]
+    if keys:
+        lines += ["", _platform_settings("native_", keys)]
     loads = [_NATIVE_BINARY_LOAD] if binaries and _NATIVE_BINARY_LOAD not in build else []
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
 
@@ -359,7 +351,7 @@ def with_python_tools(build, python_tools, guard = False):
     for name, assets in sorted(python_tools.items()):
         source = PYTHON_BUNDLE_TOOLS[name].source
         pinned = [a for a in assets if a.repo]
-        actual = _select([(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in pinned], source) if pinned else _source_actual(source, guard)
+        actual = render_select([(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in pinned], source) if pinned else _source_actual(source, guard)
         lines += [
             "",
             "alias(",
@@ -383,19 +375,13 @@ def with_python_tools(build, python_tools, guard = False):
                 '    tree = ":python_tools_{}_{}",'.format(name, a.key),
                 ")",
             ]
-    for key, a in sorted(keys.items()):
-        lines += [
-            "",
-            "config_setting(",
-            '    name = "python_{}",'.format(key),
-            "    constraint_values = [",
-            '        "@platforms//os:{}",'.format(a.os),
-            '        "@platforms//cpu:{}",'.format(a.cpu),
-            "    ],",
-            ")",
-        ]
+    if keys:
+        lines += ["", _platform_settings("python_", keys)]
     loads = [_BUNDLE_LOAD] if keys else []
     return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
+
+def _platform_settings(prefix, assets):
+    return render_config_settings({prefix + key: ["@platforms//os:" + a.os, "@platforms//cpu:" + a.cpu] for key, a in sorted(assets.items())})
 
 def unsupported_message(assets):
     """Returns the failure text for a platform with no dx asset."""
@@ -404,14 +390,6 @@ def unsupported_message(assets):
         ". In your root MODULE.bazel, add dx_prebuilt.asset(name, url, sha256, os, cpu) for a dx you built," +
         " or dx_prebuilt.from_source(), which requires Rust and C toolchains."
     )
-
-def _select(entries, default):
-    lines = ["select({"]
-    for condition, value in entries:
-        lines.append('        "{}": "{}",'.format(condition, value))
-    lines.append('        "//conditions:default": "{}",'.format(default))
-    lines.append("    })")
-    return "\n".join(lines)
 
 def consumer_build(assets, go_assets = []):
     """Returns the hub BUILD text that selects a prebuilt dx and Go lint tools by os and cpu."""
@@ -426,7 +404,7 @@ def consumer_build(assets, go_assets = []):
         "",
         "alias(",
         '    name = "dx",',
-        "    actual = " + (_select([(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
+        "    actual = " + (render_select([(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
         ")",
     ]
     for tool, label in sorted(SOURCE_TOOLS.items()):
@@ -434,7 +412,7 @@ def consumer_build(assets, go_assets = []):
             "",
             "alias(",
             '    name = "{}",'.format(tool),
-            "    actual = " + (_select([(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
+            "    actual = " + (render_select([(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
             ")",
         ]
     for tool, label in sorted(GO_TOOLS.items()):
@@ -442,22 +420,13 @@ def consumer_build(assets, go_assets = []):
             "",
             "alias(",
             '    name = "{}",'.format(tool),
-            "    actual = " + _select([(":" + a.key, ":{}_{}".format(tool, a.key)) for a in go_assets if a.repo], label) + ",",
+            "    actual = " + render_select([(":" + a.key, ":{}_{}".format(tool, a.key)) for a in go_assets if a.repo], label) + ",",
             ")",
         ]
     platforms = {a.key: a for a in go_assets}
     platforms.update({a.key: a for a in assets})
-    for key, a in sorted(platforms.items()):
-        lines += [
-            "",
-            "config_setting(",
-            '    name = "{}",'.format(key),
-            "    constraint_values = [",
-            '        "@platforms//os:{}",'.format(a.os),
-            '        "@platforms//cpu:{}",'.format(a.cpu),
-            "    ],",
-            ")",
-        ]
+    if platforms:
+        lines += ["", _platform_settings("", platforms)]
     for a in go_assets:
         if a.repo:
             for tool in sorted(GO_TOOLS.keys()):
@@ -492,9 +461,9 @@ def consumer_build(assets, go_assets = []):
         "",
         "dx_unavailable(",
         '    name = "unsupported",',
-        "    cpu = " + _select([("@platforms//cpu:" + c, c) for c in KNOWN_CPU], "unknown cpu") + ",",
+        "    cpu = " + render_select([("@platforms//cpu:" + c, c) for c in KNOWN_CPU], "unknown cpu") + ",",
         "    message = {},".format(json.encode(unsupported_message(assets))),
-        "    os = " + _select([("@platforms//os:" + o, o) for o in KNOWN_OS], "unknown os") + ",",
+        "    os = " + render_select([("@platforms//os:" + o, o) for o in KNOWN_OS], "unknown os") + ",",
         ")",
         "",
     ]

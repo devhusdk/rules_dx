@@ -1,5 +1,6 @@
 """Firefox acquisition for the documentation browser harness, pinned in tools/docs/site/browser/pins.json."""
 
+load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:platform_key.bzl", "platform_constraints")
 
 _EXECUTABLE = "firefox/firefox"
@@ -36,25 +37,10 @@ def artifact_errors(pins):
 def hub_build(pins):
     """Returns the hub BUILD file selecting one pinned artifact per platform."""
     platforms = sorted(pins["cells"].keys())
-    lines = []
-    for platform in platforms:
-        lines.append("config_setting(")
-        lines.append('    name = "%s",' % platform)
-        lines.append("    constraint_values = [")
-        for constraint in platform_constraints(platform):
-            lines.append('        "%s",' % constraint)
-        lines.append("    ],")
-        lines.append(")")
+    lines = [render_config_settings({platform: platform_constraints(platform) for platform in platforms})]
     for target, source in (("firefox", "binary"), ("tree", "tool")):
-        lines.append("")
-        lines.append("alias(")
-        lines.append('    name = "%s",' % target)
-        lines.append("    actual = select({")
-        for platform in platforms:
-            lines.append('        ":%s": "@%s//:%s",' % (platform, repository_name(platform), source))
-        lines.append("    }, no_match_error = \"%s\")," % no_match_error(pins))
-        lines.append('    visibility = ["//visibility:public"],')
-        lines.append(")")
+        actual = render_select([(":" + platform, "@%s//:%s" % (repository_name(platform), source)) for platform in platforms], no_match_error = no_match_error(pins))
+        lines += ["", "alias(", '    name = "%s",' % target, "    actual = %s," % actual, '    visibility = ["//visibility:public"],', ")"]
     return "\n".join(lines) + "\n"
 
 def _firefox_repo_impl(ctx):

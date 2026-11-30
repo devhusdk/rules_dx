@@ -173,6 +173,8 @@ pub struct Row {
     #[serde(default)]
     pub doc: Option<String>,
     #[serde(default)]
+    pub doc_not_applicable: BTreeMap<String, String>,
+    #[serde(default)]
     pub dead_code: Option<Vec<String>>,
     #[serde(default)]
     pub identity: Identity,

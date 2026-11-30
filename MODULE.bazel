@@ -833,6 +833,10 @@ dx_pins.data(
     pins = "//fortran:pins.json",
 )
 dx_pins.data(
+    name = "dx_doxygen",
+    pins = "//tools/docs/cc:pins.json",
+)
+dx_pins.data(
     name = "dx_playwright",
     pins = "//typescript:pins.json",
 )

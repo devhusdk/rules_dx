@@ -25,6 +25,10 @@ def _doc_shard(name):
     entry = DOC_TOOLS[name]
     return entry["shard"] if entry else ""
 
+def _doc_not_applicable(name):
+    entry = DOC_TOOLS.get(name)
+    return entry["not_applicable"] if entry else {}
+
 def _dead_code(row):
     if row["name"] in DEAD_CODE:
         return DEAD_CODE[row["name"]]
@@ -143,6 +147,7 @@ def support_matrix_facts_dict():
     for family, by_capability in tool_na.items():
         for capability, by_tool in by_capability.items():
             declared_tables += [(family + "/" + capability + "/" + tool, reasons) for tool, reasons in by_tool.items()]
+    declared_tables += [(name + "/doc", entry["not_applicable"]) for name, entry in DOC_TOOLS.items() if entry]
     for name, declared in declared_tables:
         for platform, reason in declared.items():
             if platform not in platform_ids or not reason:
@@ -192,6 +197,7 @@ def support_matrix_facts_dict():
             {
                 "dead_code": _dead_code(row),
                 "doc": _doc(row["name"]),
+                "doc_not_applicable": _doc_not_applicable(row["name"]),
                 "doc_shard": _doc_shard(row["name"]),
                 "families": row.get("families", [row["name"]]),
                 "identity": _identity(row),

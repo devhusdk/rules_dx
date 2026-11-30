@@ -1,8 +1,10 @@
 """The language list behind docs/support-matrix.md."""
 
+load("@dx_pins_data//:pins.bzl", "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
+load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
 PLATFORMS = [
@@ -198,6 +200,12 @@ ROWS = [
 
 NO_DOC = struct(tool = "", shard = "")
 
+_DOXYGEN_NOT_APPLICABLE = {
+    platform["id"]: DOXYGEN_UNSUPPORTED_REASON
+    for platform in PLATFORMS
+    if platform["id"] not in DATA["dx_doxygen"]["cells"]
+}
+
 def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_code = None, unsupported = None, not_applicable = None):
     return struct(
         name = name,
@@ -243,7 +251,7 @@ LANGUAGES = [
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
         deps = "none for `vcpkg.json`: there is no vcpkg set",
-        doc = struct(tool = "doxygen", shard = "cc_doc_shard"),
+        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
     ),
     _language(
@@ -273,7 +281,7 @@ LANGUAGES = [
     _language(
         "cuda",
         deps = "none: the CUDA toolkit is a pinned download",
-        doc = struct(tool = "doxygen", shard = "cuda_doc_shard"),
+        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
         dead_code = ["none"],
     ),
     _language(
@@ -523,7 +531,7 @@ DEAD_CODE = _view("dead_code")
 UNSUPPORTED_CONSTRAINTS = _view("unsupported")
 PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {name: LANGS[name]["unsupported"] for name in LANGS if "unsupported" in LANGS[name]}
 DOC_TOOLS = {
-    lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard})
+    lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})
     for lang in LANGUAGES
     if lang.doc != None
 }

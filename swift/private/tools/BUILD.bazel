@@ -51,8 +51,8 @@ native_binary(
 [
     swift_format_windows(
         name = "swift_format_windows_" + cpu,
-        data = ["@dx_swift_windows_%s//:toolchain_bin" % cpu],
-        program = "@dx_swift_windows_%s//:toolchain/usr/bin/swift-format.exe" % cpu,
+        data = ["@dx_swift_windows_%s//:files" % cpu],
+        program = "@dx_swift_windows_%s//:usr/bin/swift-format.exe" % cpu,
         target_compatible_with = [
             "@platforms//cpu:" + cpu,
             "@platforms//os:windows",
@@ -91,8 +91,8 @@ alias(
         actual = select({
             "//swift/private/platforms:is_linux_aarch64": "@dx_swift_linux_aarch64//:usr/bin/llvm-" + tool.replace("_", ""),
             "//swift/private/platforms:is_linux_x86_64": "@dx_swift_linux_x86_64//:usr/bin/llvm-" + tool.replace("_", ""),
-            "//swift/private/platforms:is_windows_aarch64": "@dx_swift_windows_aarch64//:toolchain/usr/bin/llvm-%s.exe" % tool.replace("_", ""),
-            "//swift/private/platforms:is_windows_x86_64": "@dx_swift_windows_x86_64//:toolchain/usr/bin/llvm-%s.exe" % tool.replace("_", ""),
+            "//swift/private/platforms:is_windows_aarch64": "@dx_swift_windows_aarch64//:usr/bin/llvm-%s.exe" % tool.replace("_", ""),
+            "//swift/private/platforms:is_windows_x86_64": "@dx_swift_windows_x86_64//:usr/bin/llvm-%s.exe" % tool.replace("_", ""),
             "@platforms//os:macos": ":llvm_%s_macos" % tool,
             "//conditions:default": "@llvm//tools:llvm-" + tool.replace("_", ""),
         }),

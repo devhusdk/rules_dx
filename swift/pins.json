@@ -11,23 +11,6 @@
       ]
     }
   },
-  "seven_zip_windows": {
-    "cells": {
-      "windows_arm64": {
-        "sha256": "036a00d478ef81f4b4b85fb37b0f934d558341f3f51aa7d36d2a26454740e625",
-        "urls": [
-          "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-arm64.exe"
-        ]
-      },
-      "windows_x86_64": {
-        "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec",
-        "urls": [
-          "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe"
-        ]
-      }
-    },
-    "version": "26.06"
-  },
   "swift_linux": {
     "cells": {
       "linux_arm64": {

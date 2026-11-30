@@ -3,10 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@dx_pins_data//:pins.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
+load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":extensions.bzl", "swift_hub", "swift_toolchain_build")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_windows_stub_build")
 
 def _link_flags(cc_info):
     return [
@@ -84,50 +85,36 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
         **kwargs
     )
 
-_WINDOWS_CELLS = ["windows_arm64", "windows_x86_64"]
+def _windows_stub_targets(cpu):
+    return ["files", "runtime_dlls"] + ["usr/bin/{}.exe".format(tool) for tool in ["llvm-cov", "llvm-profdata", "swift-format", "swiftc"]] + [
+        "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
+    ]
 
-def _windows_pin_checks():
-    pins = PINS["dx_swift_format"]
-    checks = []
-    for name in ["seven_zip_windows", "swift_windows"]:
-        cells = pins[name]["cells"]
+def _windows_checks():
+    pins = PINS["dx_swift_format"]["swift_windows"]
+    checks = [
+        expect_equal("windows cells", sorted(pins["cells"].keys()), sorted([windows.cell for windows in SWIFT_WINDOWS.values()])),
+        expect_equal("windows distinct digests", len({cell["sha256"]: True for cell in pins["cells"].values()}), len(pins["cells"])),
+    ]
+    for cpu, windows in sorted(SWIFT_WINDOWS.items()):
+        stub = swift_windows_stub_build(cpu)
         checks.extend([
-            expect_equal(name + " cells", sorted(cells.keys()), _WINDOWS_CELLS),
-            expect_true(name + " one url per cell", all([len(cell["urls"]) == 1 for cell in cells.values()])),
-            expect_equal(name + " distinct digests", len({cell["sha256"]: True for cell in cells.values()}), len(cells)),
+            expect_equal(
+                cpu + " pin is the installer rules_swift downloads",
+                pins["cells"][windows.cell]["urls"],
+                [get_download_url(pins["version"], windows.platform)],
+            ),
+            expect_equal(cpu + " stub missing targets", [target for target in _windows_stub_targets(cpu) if repr(target) not in stub], []),
         ])
-    checks.append(expect_true("installers carry the pinned version", all([
-        "swift-{}-RELEASE".format(pins["swift_windows"]["version"]) in url
-        for cell in pins["swift_windows"]["cells"].values()
-        for url in cell["urls"]
-    ])))
     return checks
 
-def swift_windows_extract_test(name, size):
-    """Asserts the Windows installer and extractor are pinned."""
+def swift_windows_repo_test(name, size):
+    """Asserts rules_swift fetches the pinned Windows installer and the stub declares every target rules_dx consumes."""
     starlark_test(
         name = name,
         size = size,
         mode = "load",
-        checks = _windows_pin_checks(),
-        file_checks = {
-            "//swift/private/toolchain:extract_windows.ps1": "\n".join([
-                "& $SevenZip x -y -bd",
-                "Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $assemblyDir \"$assembly.dll\")",
-                "Fail \"conflicting file $destination from $($msi.Name)\"",
-                "\"windows_arm64\" = 0xAA64",
-                "\"windows_x86_64\" = 0x8664",
-            ]),
-            "//swift/private/toolchain:repos.bzl": "\n".join([
-                "repository_ctx.path(_SEVEN_ZIP + \"/full/7z.exe\")",
-                "\"-Cell\",",
-                "environment = _NO_HOST_TOOLS,",
-                "\"PATH\": None,",
-                "\"Path\": None,",
-                "\"SystemRoot\": None,",
-            ]),
-            "//swift/private/toolchain:windows.bzl": "env = {\"PATH\": runtime, \"Path\": runtime},",
-        },
+        checks = _windows_checks(),
     )
 
 _STUB_FILEGROUPS = ["files", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
@@ -202,11 +189,20 @@ def _hub_checks():
     declared = [line.split("\"")[1] for line in toolchains.splitlines() if line.startswith("    name = ")]
     return hub_checks(hub, "@rules_swift//toolchains:toolchain_type", len(_HUB_ORDER)) + [
         expect_equal("hub toolchain order", names, _HUB_ORDER),
-        expect_true("hub names the generated swift toolchains", all([
+        expect_true("hub names the generated linux toolchains", all([
             "@dx_swift_toolchain_impl//:swift_" + name + "\"" in hub
             for name in _HUB_ORDER
+            if not name.startswith("toolchain_windows_")
         ])),
-        expect_equal("toolchain repository declares every hub toolchain", sorted(declared), sorted(["swift_" + name for name in _HUB_ORDER])),
+        expect_true("hub names rules_swift's windows toolchains", all([
+            "@dx_swift_windows_" + cpu + "//:swift_toolchain_exec\"" in hub
+            for cpu in SWIFT_WINDOWS
+        ])),
+        expect_equal(
+            "toolchain repository declares every linux hub toolchain",
+            sorted(declared),
+            sorted(["swift_" + name for name in _HUB_ORDER if not name.startswith("toolchain_windows_")]),
+        ),
     ]
 
 def swift_toolchain_hub_test(name, size):

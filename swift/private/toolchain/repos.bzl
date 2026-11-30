@@ -1,7 +1,6 @@
-"""Repository rules for the Swift Linux and Windows toolchains."""
+"""Repository rules for the Swift Linux toolchain and the stub of the Windows one."""
 
 load("//core:host.bzl", "host_cell")
-load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
 
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 
@@ -154,8 +153,6 @@ def swift_libs_build(sysroot):
 
 _PATCHELF = "_patchelf"
 
-_PWSH = "_pwsh"
-
 def _fetch_pinned_tool(repository_ctx, cells, cell, output):
     """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
     pin = json.decode(cells)[cell]
@@ -274,184 +271,37 @@ swift_linux_repo = repository_rule(
     doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot, stubbed on non-Linux hosts.",
 )
 
-_SWIFT_WINDOWS_BUILD = """load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
+SWIFT_WINDOWS = {
+    "aarch64": struct(cell = "windows_arm64", platform = "windows10-arm64", triple = "aarch64-unknown-windows-msvc"),
+    "x86_64": struct(cell = "windows_x86_64", platform = "windows10", triple = "x86_64-unknown-windows-msvc"),
+}
 
-package(default_visibility = ["//visibility:public"])
+_SWIFT_WINDOWS_STUB_TOOLS = [
+    "llvm-cov",
+    "llvm-profdata",
+    "swift-format",
+    "swiftc",
+]
 
-exports_files([
-    ".swift-version",
-    "toolchain/usr/bin/llvm-cov.exe",
-    "toolchain/usr/bin/llvm-profdata.exe",
-    "toolchain/usr/bin/swift-format.exe",
-    "toolchain/usr/bin/swiftc.exe",
-])
+_SWIFT_WINDOWS_STUB_BUILD = """package(default_visibility = ["//visibility:public"])
 
-filegroup(
-    name = "toolchain_bin",
-    srcs = glob(
-        ["toolchain/usr/bin/**"],
-        exclude = ["**/*.pdb"],
-        allow_empty = True,
-    ),
-)
+exports_files({files})
 
-alias(
-    name = "swiftc",
-    actual = "toolchain/usr/bin/swiftc.exe",
-)
-
-filegroup(
-    name = "toolchain_files",
-    srcs = glob(
-        [
-            "toolchain/**",
-            "runtime/**",
-            "platform/**",
-        ],
-        exclude = ["**/*.pdb"],
-        allow_empty = True,
-    ),
-)
-
-filegroup(
-    name = "link_inputs",
-    srcs = glob(
-        [
-            "platform/Developer/SDKs/Windows.sdk/usr/lib/swift/windows/**",
-            "platform/Developer/Library/XCTest-*/usr/lib/swift/windows/**",
-            "platform/Developer/Library/Testing-*/usr/lib/swift/windows/**",
-        ],
-        exclude = ["**/*.pdb"],
-        allow_empty = True,
-    ),
-)
-
-filegroup(
-    name = "profile_runtime",
-    srcs = ["toolchain/usr/lib/clang/21/lib/%TRIPLE%/clang_rt.profile.lib"],
-)
-
-filegroup(
-    name = "runtime_dlls",
-    srcs = glob(
-        [
-            "runtime/usr/bin/*.dll",
-            "platform/Developer/Library/XCTest-*/usr/%BIN%/*.dll",
-            "platform/Developer/Library/Testing-*/usr/%BIN%/*.dll",
-        ],
-        allow_empty = True,
-    ),
-)
-
-swift_tools(
-    name = "tools",
-    additional_inputs = glob(
-        [
-            "toolchain/**",
-            "runtime/**",
-            "platform/**",
-        ],
-        exclude = ["**/*.pdb"],
-        allow_empty = True,
-    ),
-    swift_autolink_extract = "toolchain/usr/bin/swiftc.exe",
-    swift_driver = "toolchain/usr/bin/swiftc.exe",
-    swift_symbolgraph_extract = "toolchain/usr/bin/swift-symbolgraph-extract.exe",
-)
+[
+    filegroup(
+        name = name,
+        srcs = {files},
+    )
+    for name in [
+        "files",
+        "runtime_dlls",
+    ]
+]
 """
 
-_WINDOWS_ARCH = {
-    "windows_arm64": struct(bin = "bin64a", triple = "aarch64-unknown-windows-msvc"),
-    "windows_x86_64": struct(bin = "bin64", triple = "x86_64-unknown-windows-msvc"),
-}
-
-_SEVEN_ZIP = "_7zip"
-
-_NO_HOST_TOOLS = {
-    "PATH": None,
-    "Path": None,
-    "PSModulePath": None,
-    "SystemRoot": None,
-    "SYSTEMROOT": None,
-    "windir": None,
-    "WINDIR": None,
-    "POWERSHELL_TELEMETRY_OPTOUT": "1",
-    "POWERSHELL_UPDATECHECK": "Off",
-}
-
-def _swift_windows_impl(repository_ctx):
-    cell = repository_ctx.attr.cell
-    version = repository_ctx.attr.version
-    arch = _WINDOWS_ARCH[cell]
-    repository_ctx.file("BUILD.bazel", _SWIFT_WINDOWS_BUILD.replace("%TRIPLE%", arch.triple).replace("%BIN%", arch.bin))
-    repository_ctx.file(".swift-version", version + "\n")
-    if host_cell(repository_ctx) != cell:
-        for path in ["toolchain/usr/bin/swift-format.exe", "toolchain/usr/bin/swiftc.exe", "toolchain/usr/bin/swift-symbolgraph-extract.exe"]:
-            repository_ctx.file(path, "")
-        return repository_ctx.repo_metadata(reproducible = True)
-    repository_ctx.download(
-        url = repository_ctx.attr.installer_urls,
-        output = "swift.exe",
-        sha256 = repository_ctx.attr.installer_sha256,
-        canonical_id = "swift-windows-" + version + "-" + cell,
-    )
-    repository_ctx.download(
-        url = repository_ctx.attr.seven_zip_urls,
-        output = _SEVEN_ZIP + "/installer.exe",
-        sha256 = repository_ctx.attr.seven_zip_sha256,
-        canonical_id = "swift-windows-7zip-" + cell,
-    )
-    seven_zip_extract(
-        repository_ctx,
-        seven_zip_fetch(repository_ctx, _SEVEN_ZIP + "/reduced"),
-        repository_ctx.path(_SEVEN_ZIP + "/installer.exe"),
-        _SEVEN_ZIP + "/full",
-        args = ["-t7z", "-i!7z.exe", "-i!7z.dll"],
-    )
-    pwsh = _fetch_pinned_tool(repository_ctx, repository_ctx.attr.pwsh, cell, _PWSH)
-    script = repository_ctx.path(Label(":extract_windows.ps1"))
-    result = repository_ctx.execute(
-        [
-            pwsh,
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            script,
-            "-Exe",
-            repository_ctx.path("swift.exe"),
-            "-Out",
-            repository_ctx.path("."),
-            "-Work",
-            repository_ctx.path("_work"),
-            "-XCTestVersion",
-            version,
-            "-SevenZip",
-            repository_ctx.path(_SEVEN_ZIP + "/full/7z.exe"),
-            "-Cell",
-            cell,
-        ],
-        environment = _NO_HOST_TOOLS,
-        timeout = 3600,
-    )
-    if result.return_code != 0:
-        fail("extracting the Swift Windows installer failed ({}):\n{}\n{}".format(result.return_code, result.stdout, result.stderr))
-    repository_ctx.delete("swift.exe")
-    repository_ctx.delete(_SEVEN_ZIP)
-    repository_ctx.delete(_PWSH)
-    return repository_ctx.repo_metadata(reproducible = True)
-
-swift_windows_repo = repository_rule(
-    implementation = _swift_windows_impl,
-    attrs = {
-        "cell": attr.string(mandatory = True, values = ["windows_arm64", "windows_x86_64"]),
-        "installer_sha256": attr.string(mandatory = True),
-        "installer_urls": attr.string_list(mandatory = True),
-        "pwsh": attr.string(mandatory = True, doc = "JSON of the PowerShell pins by cell; the repository downloads its own pwsh."),
-        "seven_zip_sha256": attr.string(mandatory = True),
-        "seven_zip_urls": attr.string_list(mandatory = True),
-        "version": attr.string(mandatory = True),
-    },
-    doc = "The sha256-pinned swift.org Windows toolchain, unpacked on a Windows host with the pinned 7-Zip and stubbed elsewhere.",
-)
+def swift_windows_stub_build(cpu):
+    """Returns the BUILD file that stands in for rules_swift's Windows toolchain repository on any other host."""
+    files = ["usr/bin/{}.exe".format(tool) for tool in _SWIFT_WINDOWS_STUB_TOOLS] + [
+        "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
+    ]
+    return _SWIFT_WINDOWS_STUB_BUILD.format(files = repr(files))

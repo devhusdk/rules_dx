@@ -5,7 +5,7 @@ load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//swift/private:defs.bzl", "swift_kwargs")
-load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_toolchain_hub_test", "swift_windows_extract_test")
+load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_toolchain_hub_test", "swift_windows_repo_test")
 load(":host_swift_tests.bzl", "swift_host_descriptor_test")
 load(":hub_tests.bzl", "swift_hub_tests")
 load(":platform_config_tests.bzl", "swift_platform_config_test")
@@ -86,8 +86,8 @@ swift_linux_repo_test(
     size = "small",
 )
 
-swift_windows_extract_test(
-    name = "windows_extract_test",
+swift_windows_repo_test(
+    name = "windows_repo_test",
     size = "small",
 )
 
@@ -97,10 +97,10 @@ swift_windows_extract_test(
         size = "small",
         srcs = ["toolchain_dlls_test.ps1"],
         data = [
-            "@dx_swift_windows_%s//:swiftc" % cpu,
-            "@dx_swift_windows_%s//:toolchain_files" % cpu,
+            "@dx_swift_windows_%s//:files" % cpu,
+            "@dx_swift_windows_%s//:usr/bin/swiftc.exe" % cpu,
         ],
-        env = {"DX_SWIFTC": "$(rlocationpath @dx_swift_windows_%s//:swiftc)" % cpu},
+        env = {"DX_SWIFTC": "$(rlocationpath @dx_swift_windows_%s//:usr/bin/swiftc.exe)" % cpu},
         target_compatible_with = [
             "@platforms//os:windows",
             "@platforms//cpu:" + cpu,

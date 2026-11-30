@@ -610,38 +610,27 @@ fn the_scalafmt_tiers_pin_the_version_the_toolchain_downloads() {
 }
 
 #[test]
-fn host_dependent_extensions_are_locked_for_every_ci_platform() {
+fn extensions_are_locked_once_for_all_platforms() {
     let lock: serde_json::Value = serde_json::from_str(&read_runfiles("MODULE.bazel.lock"))
         .expect("MODULE.bazel.lock is JSON");
-    let platforms = [
-        "os:linux,arch:amd64",
-        "os:linux,arch:aarch64",
-        "os:osx,arch:aarch64",
-        "os:windows,arch:amd64",
-        "os:windows,arch:aarch64",
-    ];
-    for extension in ["@@rules_go+//go:extensions.bzl%go_sdk"] {
-        let entries = &lock["moduleExtensions"][extension];
-        let missing: Vec<&str> = platforms
-            .into_iter()
-            .filter(|platform| entries.get(platform).is_none())
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "MODULE.bazel.lock has no {extension} entry for {missing:?}; comment /lock-refresh on the pull request"
-        );
-        for digest in ["usagesDigest", "bzlTransitiveDigest"] {
-            let current = &entries[platforms[0]][digest];
-            let stale: Vec<&str> = platforms
+    let per_platform: Vec<String> = lock["moduleExtensions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(extension, entries)| {
+            entries
+                .as_object()
                 .into_iter()
-                .filter(|platform| &entries[platform][digest] != current)
-                .collect();
-            assert!(
-                stale.is_empty(),
-                "MODULE.bazel.lock has a stale {extension} entry for {stale:?} ({digest}); comment /lock-refresh on the pull request"
-            );
-        }
-    }
+                .flatten()
+                .map(|(factors, _)| factors)
+                .filter(|factors| factors.as_str() != "general")
+                .map(move |factors| format!("{extension} ({factors})"))
+        })
+        .collect();
+    assert!(
+        per_platform.is_empty(),
+        "MODULE.bazel.lock should lock every extension once for all platforms, but has per-platform entries for {per_platform:?}"
+    );
 }
 
 #[test]

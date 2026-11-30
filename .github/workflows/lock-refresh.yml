@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Lock this platform's extensions
-        run: bazel fetch --noshow_progress --lockfile_mode=update --repo=@@rules_python++python+pythons_hub --repo=@@rules_go++go_sdk+go_toolchains
+        run: bazel fetch --noshow_progress --lockfile_mode=update --repo=@@rules_python++python+pythons_hub
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lock-${{ matrix.platform }}

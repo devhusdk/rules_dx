@@ -243,7 +243,7 @@ bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.65.0")
 
-# lock_extension.patch locks go_sdk per platform; lazy_nogo.patch avoids fetching @io_bazel_rules_nogo.
+# lock_extension.patch locks go_sdk, which host_independent_sdk.patch keeps host-independent; lazy_nogo.patch avoids fetching @io_bazel_rules_nogo.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
@@ -251,6 +251,7 @@ single_version_override(
         "//patches/rules_go:lazy_nogo.patch",
         "//patches/rules_go:lock_extension.patch",
         "//patches/rules_go:root_sdk_toolchains.patch",
+        "//patches/rules_go:host_independent_sdk.patch",
     ],
     version = "0.65.0",
 )

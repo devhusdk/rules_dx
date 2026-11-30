@@ -592,6 +592,7 @@ fn nested_lock_gaps_skip_dev_and_non_registry_deps() {
 }
 
 const RULES_DX_REPO: &str = "@@rules_dx+//";
+const RULES_DX_EXTENSION_REPO: &str = "@@rules_dx++";
 
 fn file_and_env_inputs(entry: &serde_json::Value) -> Vec<String> {
     entry["recordedInputs"]
@@ -600,7 +601,11 @@ fn file_and_env_inputs(entry: &serde_json::Value) -> Vec<String> {
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .filter(|input| input.starts_with("FILE:") || input.starts_with("ENV:"))
-        .map(|input| input.replacen(RULES_DX_REPO, "@@//", 1))
+        .map(|input| {
+            input
+                .replacen(RULES_DX_REPO, "@@//", 1)
+                .replacen(RULES_DX_EXTENSION_REPO, "@@+", 1)
+        })
         .collect()
 }
 
@@ -692,6 +697,7 @@ fn nested_extension_drift_finds_a_stale_sdk() {
         r#"{{"moduleExtensions": {{
             "@@rules_zig+//zig:extensions.bzl%zig": {},
             "//dart:extensions.bzl%pub": {},
+            "//zig/private:rules_zig.bzl%zig_sdk": {},
             "@@rules_python+//python:python.bzl%python": {}
         }}}}"#,
         entry(
@@ -702,6 +708,10 @@ fn nested_extension_drift_finds_a_stale_sdk() {
             "dart_pub__io",
             r#""FILE:@@//dart/pubspec.lock same", "FILE:@@//dev/pubspec.lock dev""#
         ),
+        entry(
+            "zig_toolchains",
+            r#""FILE:@@+dx_pins+rules_zig//zig/private/versions.json same""#
+        ),
         entry("python_3_12", ""),
     );
     let lock = |zig: &str, sdk_input: &str| {
@@ -709,12 +719,17 @@ fn nested_extension_drift_finds_a_stale_sdk() {
             r#"{{"moduleExtensions": {{
                 "@@rules_zig+//zig:extensions.bzl%zig": {},
                 "@@rules_dx+//dart:extensions.bzl%pub": {},
+                "@@rules_dx+//zig/private:rules_zig.bzl%zig_sdk": {},
                 "@@rules_python+//python:python.bzl%python": {}
             }}}}"#,
             entry(zig, sdk_input),
             entry(
                 "dart_pub__io",
                 r#""FILE:@@rules_dx+//dart/pubspec.lock same""#
+            ),
+            entry(
+                "zig_toolchains",
+                r#""FILE:@@rules_dx++dx_pins+rules_zig//zig/private/versions.json same""#
             ),
             entry("python_3_11", ""),
         )

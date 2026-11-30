@@ -155,6 +155,46 @@ fn taplo_lint_and_format_encode_schema_policy() {
 }
 
 #[test]
+fn tombi_runs_offline_from_the_config_dir_and_reports_json() {
+    let file = Path::new(FILE);
+    let report = Path::new("/s/dx-tombi/report.json");
+    let lint = tombi_lint(Path::new(BIN), &[file], report, "cfg");
+    assert_eq!(lint.cwd_rel, "cfg");
+    assert_eq!(
+        argv_strings(&lint),
+        vec![
+            BIN,
+            "lint",
+            "--offline",
+            "--diagnostics-format",
+            "json",
+            "--diagnostics-file",
+            "/s/dx-tombi/report.json",
+            FILE
+        ]
+    );
+    let check = tombi_format_check(Path::new(BIN), &[file], report, "cfg");
+    assert_eq!(check.cwd_rel, "cfg");
+    assert_eq!(
+        argv_strings(&check),
+        vec![
+            BIN,
+            "format",
+            "--check",
+            "--offline",
+            "--diagnostics-format",
+            "json",
+            "--diagnostics-file",
+            "/s/dx-tombi/report.json",
+            FILE
+        ]
+    );
+    let fix = tombi_fix(Path::new(BIN), &[file], "cfg");
+    assert_eq!(fix.cwd_rel, "cfg");
+    assert_eq!(argv_strings(&fix), vec![BIN, "format", "--offline", FILE]);
+}
+
+#[test]
 fn markdown_check_maps_workspace_to_absolute() {
     let invocation = markdown_check(
         Path::new(BIN),

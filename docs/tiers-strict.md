@@ -1577,6 +1577,26 @@ Source: dx. Native file: `.taplo.toml`.
 
 Same as the standard tier.
 
+### tombi
+
+Source: dx. Native file: `tombi.toml`.
+
+```diff
+--- a/core/quality/tiers/tombi/strict.toml
++++ b/core/quality/tiers/tombi/strict.toml
+@@ -8,5 +8,10 @@
+ indent-width = 2
+ line-width = 80
+ 
++[lint.rules]
++dotted-keys-out-of-order = "error"
++key-empty = "error"
++tables-out-of-order = "error"
++
+ [schema]
+ enabled = false
+```
+
 ### tsc
 
 Source: dx. Native file: `tsconfig.json`.

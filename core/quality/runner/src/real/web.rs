@@ -3,7 +3,9 @@ use quality_adapter::parsers::FileFinding;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
-use super::{Path, PathBuf, RealBackend, execution, missing_tier_base, parsed, reanchor};
+use super::{
+    Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_tier_base, parsed, reanchor,
+};
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../tiers/markdown_check/standard.txt");
@@ -112,6 +114,51 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     parsers::parse_taplo_lint(&out.stderr, out.code, &strs),
                 )
             }
+        },
+    },
+    ToolDef {
+        id: "tombi",
+        run: |backend, call| {
+            let tool_id = call.tool_id;
+            let tool = call.tool;
+            let scratch = &call.staged.scratch;
+            let refs: Vec<&Path> = call
+                .staged
+                .pairs
+                .iter()
+                .map(|(_, absolute)| absolute.as_path())
+                .collect();
+            let names: Vec<String> = refs
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let report = scratch.root().join(TOMBI_REPORT_REL);
+            if let Some(dir) = report.parent() {
+                std::fs::create_dir_all(dir)
+                    .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
+            }
+            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
+            let invocation = if call.capability == "format" {
+                commands::tombi_format_check(&tool.binary, &refs, &report, &cwd_rel)
+            } else {
+                commands::tombi_lint(&tool.binary, &refs, &report, &cwd_rel)
+            };
+            let out = backend.run(tool_id, tool, &invocation, scratch)?;
+            let body = std::fs::read(&report).map_err(|err| {
+                execution(
+                    tool_id,
+                    format!(
+                        "no diagnostics file (exit {:?}): {err}: {}",
+                        out.code,
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    ),
+                )
+            })?;
+            parsed(
+                tool_id,
+                parsers::parse_tombi(&body, &out.stderr, out.code, &strs),
+            )
         },
     },
     ToolDef {

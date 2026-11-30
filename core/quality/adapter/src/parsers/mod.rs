@@ -116,6 +116,7 @@ pub mod terraform_validate;
 pub mod tflint;
 pub mod thrift;
 pub mod tinymist;
+pub mod tombi;
 pub mod topiary;
 pub mod trivy_config;
 pub mod trivy_image_config;
@@ -250,6 +251,7 @@ pub use terraform_validate::{parse_terraform_init, parse_terraform_validate};
 pub use tflint::parse_tflint;
 pub use thrift::{ThriftReport, parse_thrift};
 pub use tinymist::parse_tinymist;
+pub use tombi::parse_tombi;
 pub use topiary::parse_topiary;
 pub use trivy_config::parse_trivy_config;
 pub use trivy_image_config::parse_trivy_image_config;
@@ -2951,6 +2953,14 @@ mod tests {
         super::tinymist::parse_tinymist(input, input, code, files)
     }
 
+    fn fuzz_tombi(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        super::tombi::parse_tombi(input, input, code, files)
+    }
+
     fn fuzz_typos(
         input: &[u8],
         code: Option<i32>,
@@ -3191,6 +3201,7 @@ mod tests {
         ("terraform_init", fuzz_terraform_init),
         ("terraform_validate", fuzz_terraform_validate),
         ("tinymist", fuzz_tinymist),
+        ("tombi", fuzz_tombi),
         ("tsc", fuzz_tsc),
         ("ty", fuzz_ty),
         ("typos", fuzz_typos),

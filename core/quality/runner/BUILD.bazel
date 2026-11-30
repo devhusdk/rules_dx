@@ -162,6 +162,7 @@ rust_test(
         "src/real/tests/keep_sorted.rs",
         "src/real/tests/python.rs",
         "src/real/tests/shell.rs",
+        "src/real/tests/tombi.rs",
         "src/real/tools_gen.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",

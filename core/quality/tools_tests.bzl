@@ -123,6 +123,7 @@ EXPECTED_IDS = [
     "tflint",
     "thrift",
     "tinymist",
+    "tombi",
     "topiary",
     "trivy_config",
     "trivy_image_config",

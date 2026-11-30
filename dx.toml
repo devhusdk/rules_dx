@@ -25,3 +25,7 @@ tier = "standard"
 # Strict staticcheck wants a package comment in every Go package.
 [families.go]
 tier = "standard"
+
+[families.toml]
+format = ["taplo"]
+lint = ["taplo", "typos"]

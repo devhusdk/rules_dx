@@ -130,7 +130,7 @@ schema_version = 1
 tier = "standard"
 
 [families.toml]
-lint = ["taplo"]
+lint = ["taplo", "typos"]
 format = ["taplo"]
 typecheck = []
 
@@ -149,6 +149,10 @@ exclude` lists Bazel label patterns dx leaves out. Without `dx.toml`, every
 family found in the tree runs the default tools at the strict tier. Set
 `tier = "standard"` to opt down. See the
 [config reference](config.md#dxtoml) for every key.
+
+TOML files are formatted and linted by `tombi`. To use `taplo` instead, set
+`format = ["taplo"]` and `lint = ["taplo", "typos"]` under `[families.toml]`,
+as in the example above.
 
 To change a rule, edit the tool's root config file. See
 [Tool config files](#tool-config-files).
@@ -182,7 +186,7 @@ To change a rule, edit the tool's root config file. See
 | `starlark` | `buildifier` | `buildifier`, `typos` | disabled |
 | `svelte` | `prettier` | `typos` | disabled |
 | `text` | disabled | `keep_sorted`, `typos` | disabled |
-| `toml` | `taplo` | `taplo`, `typos` | disabled |
+| `toml` | `tombi` | `tombi`, `typos` | disabled |
 | `typescript` | `biome` | `biome`, `typos` | `tsc` |
 | `vue` | `prettier` | `typos` | disabled |
 | `yaml` | `yamlfmt` | `yamllint` | disabled |
@@ -372,6 +376,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
+| `tombi` | Format and lint TOML | |
 | `taplo` | Format, lint and typecheck TOML (schema validation from `#:schema` or `.taplo.toml` rules) | |
 | `yamlfmt`, `yamllint` | Format and lint YAML | |
 | `xmllint` | Lint XML | |
@@ -564,8 +569,9 @@ See [standard tiers](../../tiers-standard.md) and [strict tiers](../../tiers-str
 | `stylua` | catalog | `*.toml` | none | dx |  |
 | `swift_format` | catalog | `*.swift-format`, `*.json` | none | dx |  |
 | `swift_lint` | catalog | `*.swift-format`, `*.json` | none | dx |  |
-| `taplo` | curated | `.taplo.toml` | override copy | dx |  |
+| `taplo` | catalog | `.taplo.toml` | override copy | dx |  |
 | `tflint` | catalog | `*.hcl` | none | dx |  |
+| `tombi` | curated | `tombi.toml` | override copy | dx |  |
 | `trivy_config` | curated | `*.txt` | none | dx |  |
 | `tsc` | curated | `tsconfig.json` | extends | dx |  |
 | `ty` | curated | `*.toml` | none | dx |  |

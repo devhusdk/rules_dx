@@ -58,6 +58,12 @@ TOOLS = {
         "resources": "light",
         "shard": "core",
     },
+    "tombi": {
+        "attr": attr.label(default = "//config:tool_tombi", allow_single_file = True, cfg = "exec"),
+        "kind": "file",
+        "resources": "light",
+        "shard": "core",
+    },
     "vale": {
         "attr": attr.label(default = "//config:tool_vale", allow_single_file = True, cfg = "exec"),
         "kind": "file",

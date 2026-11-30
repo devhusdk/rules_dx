@@ -264,8 +264,8 @@ pub const FAMILIES: &[CuratedFamily] = &[
     },
     CuratedFamily {
         id: "toml",
-        lint: &["taplo", "typos"],
-        format: &["taplo"],
+        lint: &["tombi", "typos"],
+        format: &["tombi"],
         typecheck: &[],
         audit: &[],
     },
@@ -464,6 +464,7 @@ pub const TOOLS: &[&str] = &[
     "tflint",
     "thrift",
     "tinymist",
+    "tombi",
     "topiary",
     "trivy_config",
     "trivy_image_config",
@@ -501,6 +502,18 @@ pub const OVERLAPS: &[Overlap] = &[
         class: "jsx",
         concern: "lint",
         tools: [("biome", "lint"), ("eslint", "lint")],
+    },
+    Overlap {
+        family: "toml",
+        class: "toml",
+        concern: "format",
+        tools: [("taplo", "format"), ("tombi", "format")],
+    },
+    Overlap {
+        family: "toml",
+        class: "toml",
+        concern: "lint",
+        tools: [("taplo", "lint"), ("tombi", "lint")],
     },
     Overlap {
         family: "typescript",

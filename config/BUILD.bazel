@@ -211,6 +211,12 @@ label_flag(
 )
 
 label_flag(
+    name = "tool_tombi",
+    build_setting_default = "@dx_tools//:tombi",
+    scope = "universal",
+)
+
+label_flag(
     name = "tool_zizmor",
     build_setting_default = "@dx_tools//:zizmor",
     scope = "universal",

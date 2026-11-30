@@ -2,6 +2,7 @@
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
 def dx_kcov_attrs():
     """Returns the attributes kcov coverage needs."""
@@ -41,17 +42,12 @@ def dx_kcov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upst
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     exe = upstream[DefaultInfo].files_to_run.executable
     to_lcov = ctx.attr._dx_to_lcov[0][DefaultInfo]
-    env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
-    env.update({
+    env = {
         "DX_KCOV": rlocation_path(ctx, kcov),
         "DX_KCOV_SOURCES": rlocation_path(ctx, manifest),
         "DX_KCOV_UPSTREAM": rlocation_path(ctx, exe),
         "DX_TO_LCOV": rlocation_path(ctx, to_lcov.files_to_run.executable),
-    })
+    }
     runfiles = ctx.runfiles(files = [manifest, exe, kcov] + sources).merge_all([
         upstream[DefaultInfo].default_runfiles,
         ctx.attr._dx_kcov[DefaultInfo].default_runfiles,
@@ -60,7 +56,7 @@ def dx_kcov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upst
     ])
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = runfiles,
         executable = ctx.executable._dx_kcov_launcher,
     )

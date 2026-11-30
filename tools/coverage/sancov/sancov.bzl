@@ -2,6 +2,7 @@
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
 def dx_sancov_attrs():
     """Returns the attributes sancov coverage needs."""
@@ -43,25 +44,20 @@ def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["up
     symbolizer = ctx.file._dx_sancov_symbolizer
     dsymutil = ctx.file._dx_sancov_dsymutil
     launcher = ctx.attr._dx_sancov_launcher[0][DefaultInfo]
-    env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
-    env.update({
+    env = {
         "DX_DSYMUTIL": rlocation_path(ctx, dsymutil),
         "DX_LLVM_SYMBOLIZER": rlocation_path(ctx, symbolizer),
         "DX_SANCOV_SOURCES": rlocation_path(ctx, manifest),
         "DX_RUNTIME_TOOL": "sancov",
         "DX_SANCOV_UPSTREAM": rlocation_path(ctx, exe),
-    })
+    }
     runfiles = ctx.runfiles(files = [manifest, exe, symbolizer, dsymutil] + sources).merge_all([
         upstream[DefaultInfo].default_runfiles,
         launcher.default_runfiles,
     ])
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = runfiles,
         executable = launcher.files_to_run.executable,
     )

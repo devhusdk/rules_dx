@@ -2,7 +2,7 @@
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 _DX_POWERSHELL_LIBRARY_PROVIDES = [
@@ -58,14 +58,10 @@ def _pwsh_test_coverage(ctx, upstream):
             lines.append(rlocation_path(ctx, file) + "\t" + _workspace_path(file))
     ctx.actions.write(sources, "\n".join(lines) + "\n")
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     env["DX_POWERSHELL_COVERAGE_SOURCES"] = rlocation_path(ctx, sources)
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = [sources]),
     )
 

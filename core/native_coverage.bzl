@@ -1,6 +1,6 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
-load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr")
+load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
 
 visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
 
@@ -83,10 +83,6 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         metadata_files = depset(metadata, transitive = transitive).to_list(),
     )
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     env["CC_CODE_COVERAGE_SCRIPT"] = collector.path
     if gcov:
         env["GCOV"] = gcov_tool.path
@@ -100,6 +96,6 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
             env["DX_CC_LLVM_PROFDATA"] = cc_profdata.path
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = tool_runfiles,
     )

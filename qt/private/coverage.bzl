@@ -1,6 +1,6 @@
 """LLVM coverage for qt_cc_test."""
 
-load("//core:wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr")
+load("//core:wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
 
 _CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 _LLVM_COMPILERS = ["clang", "clang-cl"]
@@ -92,10 +92,6 @@ def qt_test_coverage(ctx, upstream):
     if fallback:
         env["DX_CC_LLVM_COV"] = fallback[0].path
         env["DX_CC_LLVM_PROFDATA"] = fallback[1].path
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env = dict(upstream[RunEnvironmentInfo].environment, **env)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     if DxDataCoverageInfo not in upstream:
         env["DX_COVERAGE_CLANG_OBJECTS"] = "test_binary"
-    return struct(instrumented = instrumented, env = RunEnvironmentInfo(environment = env, inherited_environment = inherited))
+    return struct(instrumented = instrumented, env = dx_forwarded_run_environment(upstream, env))

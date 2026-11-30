@@ -6,7 +6,7 @@ load("@rules_erlang//:erlang_app_info.bzl", "flat_deps", _ErlangAppInfo = "Erlan
 load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
@@ -86,10 +86,6 @@ def _ex_unit_test_coverage(ctx, upstream):
     script = ctx.file._cover_script
     names, paths = cover_sources(ctx.attr.apps)
     env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
     if paths:
         env["DX_ELIXIR_COVER_APPS"] = ",".join(names)
         env["DX_ELIXIR_COVER_SOURCES"] = ",".join(paths)
@@ -100,7 +96,7 @@ def _ex_unit_test_coverage(ctx, upstream):
             source_attributes = ["srcs"],
             dependency_attributes = ["upstream", "apps"],
         ),
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = [script]),
     )
 

@@ -4,7 +4,7 @@ load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo", _perl_binary = "perl_
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
 load("//perl/private:pod_dep.bzl", "perl_pod_dep")
@@ -53,20 +53,18 @@ def _perl_test_coverage(ctx, upstream):
         dependency_attributes = ["upstream", "deps"],
     )
     collector = ctx.files._perl_coverage
-    env = {}
-    inherited = []
-    if RunEnvironmentInfo in upstream:
-        env.update(upstream[RunEnvironmentInfo].environment)
-        inherited = upstream[RunEnvironmentInfo].inherited_environment
+    upstream_env = dx_forwarded_run_environment(upstream).environment
     sep = ";" if ctx.target_platform_has_constraint(ctx.attr._perl_windows[platform_common.ConstraintValueInfo]) else ":"
     dirs = [collector[0].short_path.rpartition("/")[0]]
-    if env.get("PERL5LIB"):
-        dirs.append(env["PERL5LIB"])
-    env["PERL5LIB"] = sep.join(dirs)
-    env["PERL5OPT"] = " ".join(["-MDxLcov"] + ([env["PERL5OPT"]] if env.get("PERL5OPT") else []))
+    if upstream_env.get("PERL5LIB"):
+        dirs.append(upstream_env["PERL5LIB"])
+    env = {
+        "PERL5LIB": sep.join(dirs),
+        "PERL5OPT": " ".join(["-MDxLcov"] + ([upstream_env["PERL5OPT"]] if upstream_env.get("PERL5OPT") else [])),
+    }
     return struct(
         instrumented = instrumented,
-        env = RunEnvironmentInfo(environment = env, inherited_environment = inherited),
+        env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = collector),
     )
 

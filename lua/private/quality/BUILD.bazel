@@ -56,7 +56,6 @@ real_source_target(
         "//lua/private/lock:hub.bzl",
         "//lua/private/runtime:BUILD.bazel",
         "//lua/private/toolchain:BUILD.bazel",
-        "//lua/private/toolchain:extensions.bzl",
         "//lua/private/toolchain:toolchain.bzl",
     ],
     tags = ["corpus"],

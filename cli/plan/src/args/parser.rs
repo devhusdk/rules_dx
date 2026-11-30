@@ -640,6 +640,9 @@ fn parse_inner<S: AsRef<OsStr>>(
                     "--verify with scopes, --here, --affected or --report",
                 ));
             }
+            if !bazel_options.is_empty() {
+                return Err(unsupported(command, "--verify with -- bazel-options"));
+            }
         }
     }
     if command == Command::Generate

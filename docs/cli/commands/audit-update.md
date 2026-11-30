@@ -27,7 +27,7 @@ tools/dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ```
 
 ```text
-dx security [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx security [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
 dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
@@ -156,6 +156,7 @@ When the scope holds `oci_deploy` targets, `dx security` builds each image and s
 - Critical and high findings are errors, medium findings are warnings and low findings are info. `--fail-on` decides which fail the run.
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
+- Options after `--` go to that image build, such as `tools/dx security -- --config=ci`. They do not combine with `--verify`.
 - Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `advisory_refresh_failed`.
 
 ### `security.toml`

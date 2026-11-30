@@ -1543,6 +1543,30 @@ source = { registry = "https://pypi.org/simple" }
     }
 
     #[test]
+    fn consumer_security_passes_bazel_options_to_the_image_build() {
+        let (code, out, runner, _) = audit_image(
+            "image-options",
+            MEDIUM_REPORT,
+            None,
+            &["--fail-on=error", "--", "--config=ci", "--jobs=3"],
+        );
+        assert_eq!(code, 0, "{out}");
+        let calls = runner.calls.borrow();
+        let build = calls
+            .iter()
+            .find(|argv| argv.iter().any(|arg| arg == "build"))
+            .expect("build");
+        let position = |word: &str| build.iter().position(|arg| arg == word);
+        let label = position("//app:image_config").expect("label");
+        for option in ["--config=ci", "--jobs=3"] {
+            assert!(
+                position(option).is_some_and(|at| at < label),
+                "{option}: {build:?}"
+            );
+        }
+    }
+
+    #[test]
     fn consumer_image_findings_below_fail_on_pass() {
         let (code, out, _, _) = audit_image("image-medium", MEDIUM_REPORT, None, &[]);
         assert_eq!(code, 1, "{out}");

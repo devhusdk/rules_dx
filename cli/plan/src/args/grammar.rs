@@ -1016,7 +1016,7 @@ macro_rules! command_args {
 }
 
 command_args! {
-    Security => 0, NoPassthroughTail, {
+    Security => 0, BazelTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         frozen: FrozenFlag,

@@ -31,6 +31,7 @@ pub(super) struct ImagesInputs<'a> {
     pub(super) fail_on: Threshold,
     pub(super) today: &'a str,
     pub(super) offline: bool,
+    pub(super) bazel_options: &'a [String],
 }
 
 #[derive(Default)]
@@ -119,11 +120,15 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
     if inputs.offline {
         required.push("--repository_disable_download".to_owned());
     }
-    let argv =
-        dx_plan::plan::bazel_argv("build", &[], &required, &[], configs, inputs.bazel.startup)
-            .map_err(|error| {
-                DxError::failure(format!("failed to plan the image build: {error}"))
-            })?;
+    let argv = dx_plan::plan::bazel_argv(
+        "build",
+        inputs.bazel_options,
+        &required,
+        &[],
+        configs,
+        inputs.bazel.startup,
+    )
+    .map_err(|error| DxError::failure(format!("failed to plan the image build: {error}")))?;
     let status = inputs
         .runner
         .run(&argv, inputs.workspace, &[])

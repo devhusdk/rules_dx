@@ -1,7 +1,7 @@
 """The rules_dx Rust toolchain hub: every target triple of the Rust manifest platforms, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
-load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains")
+load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
@@ -11,6 +11,8 @@ load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VER
 HUB_NAME = "dx_rust_toolchains"
 
 MSVC_HUB_NAME = "dx_rust_msvc_toolchains"
+
+RUSTFMT_HUB_NAME = "dx_rustfmt_toolchains"
 
 PLATFORM_TRIPLES = {
     "linux_arm64": "aarch64-unknown-linux-gnu",
@@ -97,6 +99,22 @@ def msvc_build(toolchains, target_settings):
             parts.append("\n" + toolchain_target(name = toolchain.name + "__" + companion, toolchain = "@{}_tools//:{}".format(toolchain.name, companion), toolchain_type = str(Label(companion_type)), **constraints))
     return "".join(parts)
 
+def rustfmt_repo(version, cell):
+    """Returns the name of the repository with the pinned rustfmt for one host cell."""
+    return "rustfmt_{}__{}_tools".format(version.replace("/", "-"), PLATFORM_TRIPLES[cell])
+
+def rustfmt_build(version):
+    """Returns the BUILD file with one pinned rustfmt toolchain per host cell."""
+    return "\n".join([
+        toolchain_target(
+            name = "rustfmt_" + cell,
+            toolchain = "@{}//:rustfmt_toolchain".format(rustfmt_repo(version, cell)),
+            toolchain_type = str(Label("@rules_rust//rust/rustfmt:toolchain_type")),
+            exec_compatible_with = triple_to_constraint_set(PLATFORM_TRIPLES[cell]),
+        )
+        for cell in HOST_CELLS
+    ])
+
 def _dx_rust_toolchains_impl(module_ctx):
     manifest = json.decode(module_ctx.read(Label("//rust:lang.json")))
     constraints = target_constraints(target_triples(manifest["platforms"]))
@@ -112,11 +130,15 @@ def _dx_rust_toolchains_impl(module_ctx):
         compact_windows_names = True,
         aliases = {toolchain.full_name: toolchain.name for toolchain in msvc},
         toolchain_triples = DEFAULT_TOOLCHAIN_TRIPLES,
+        rustfmt_toolchain_triples = {},
     )
     hub_repo(name = MSVC_HUB_NAME, files = {"BUILD.bazel": msvc_build(msvc, target_settings)})
+    for cell in HOST_CELLS:
+        rustfmt_toolchain_tools_repository(name = rustfmt_repo(RUSTFMT_VERSION, cell), version = RUSTFMT_VERSION, exec_triple = PLATFORM_TRIPLES[cell])
+    hub_repo(name = RUSTFMT_HUB_NAME, files = {"BUILD.bazel": rustfmt_build(RUSTFMT_VERSION)})
     return module_ctx.extension_metadata(reproducible = True)
 
 dx_rust_toolchains = module_extension(
     implementation = _dx_rust_toolchains_impl,
-    doc = "Declares the `dx_rust_toolchains` hub and the `dx_rust_msvc_toolchains` MSVC toolchains that link with `rust-lld`, which rules_dx registers for consumers.",
+    doc = "Declares the `dx_rust_toolchains` hub, the `dx_rust_msvc_toolchains` MSVC toolchains that link with `rust-lld` and the `dx_rustfmt_toolchains` pinned rustfmt, which rules_dx registers for consumers.",
 )

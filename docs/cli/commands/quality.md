@@ -228,7 +228,6 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `zig_ast_check` | Lint Zig | |
 | `zig` | Typecheck Zig | |
 | `ldc` | Typecheck D | |
-| `ffmt` | Format Fortran | |
 | `fortitude` | Lint Fortran | |
 | `flang` | Typecheck Fortran (opt-in) | |
 | `swift_format` | Format Swift | |
@@ -392,7 +391,6 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ansible_lint` | Lint Ansible | `windows_x86_64`, `windows_arm64` |
 | `kubeconform` | Validate Kubernetes manifests | |
 | `helm` | Lint Helm charts and validate rendered manifests | |
-| `helmfmt` | Format Helm chart templates | |
 | `terraform` | Format and typecheck Terraform | |
 | `tflint` | Lint Terraform | |
 | `bicep` | Format and lint Bicep | |
@@ -522,7 +520,6 @@ See [standard tiers](../../tiers-standard.md) and [strict tiers](../../tiers-str
 | `elvis` | catalog | `elvis.config`, `*.config` | none | dx |  |
 | `errcheck` | curated | `*.txt` | none | dx |  |
 | `eslint` | catalog | `eslint.config.mjs`, `eslint.config.js`, `eslint.config.cjs`, `eslint.config.ts`, `.eslintrc*` | extends | dx |  |
-| `ffmt` | curated | `ffmt.toml` | none | dx |  |
 | `fortitude` | curated | `*.toml` | none | dx |  |
 | `fsharplint` | catalog | `*.json` | none | dx |  |
 | `gersemi` | catalog | `.gersemirc` | override copy | dx |  |
@@ -530,7 +527,6 @@ See [standard tiers](../../tiers-standard.md) and [strict tiers](../../tiers-str
 | `gplint` | catalog | `*.gplintrc`, `*.json` | none | dx |  |
 | `graphql_eslint` | catalog | `*.json` | none | dx |  |
 | `hadolint` | curated | `*.yaml`, `*.yml` | none | dx |  |
-| `helmfmt` | catalog | `.helmfmt` | none | dx |  |
 | `hlint` | catalog | `.hlint.yaml` | override copy | dx |  |
 | `julialint` | curated | `*.toml` | none | dx |  |
 | `kubeconform` | curated | `kubernetes.kubeconform.json` | none | dx |  |

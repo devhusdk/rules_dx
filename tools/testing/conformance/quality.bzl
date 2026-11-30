@@ -14,14 +14,14 @@ load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_li
 load("//dockerfile/private/quality:dockerfile.bzl", "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", "real_dotnet_format_aspect", "real_dotnet_lint_aspect")
 load("//erlang/private/quality:beam.bzl", "real_elixir_format_aspect", "real_elixir_lint_aspect", "real_erlang_format_aspect", "real_erlang_lint_aspect")
-load("//fortran/private/quality:fortran.bzl", "real_fortran_format_aspect", "real_fortran_lint_aspect")
+load("//fortran/private/quality:fortran.bzl", "real_fortran_lint_aspect")
 load("//go/private/quality:go.bzl", "real_go_format_aspect", "real_go_lint_aspect")
 load("//haskell/private/quality:haskell.bzl", "real_haskell_format_aspect", "real_haskell_lint_aspect")
 load("//java/private/quality:jvm.bzl", "real_jvm_format_aspect", "real_jvm_lint_aspect", "real_pkl_lint_aspect")
 load("//javascript/private/quality:js.bzl", "real_js_eslint_lint_aspect", "real_js_gplint_lint_aspect", "real_js_graphql_eslint_lint_aspect", "real_js_prettier_format_aspect", "real_js_redocly_lint_aspect", "real_js_remark_format_aspect", "real_js_stylelint_lint_aspect")
 load("//julia/private/quality:julia.bzl", "real_julia_format_aspect", "real_julia_lint_aspect")
 load("//kotlin/private/quality:kotlin.bzl", "real_kotlin_format_aspect", "real_kotlin_lint_aspect")
-load("//kubernetes/private/quality:kubernetes.bzl", "real_kubernetes_format_aspect", "real_kubernetes_lint_aspect")
+load("//kubernetes/private/quality:kubernetes.bzl", "real_kubernetes_lint_aspect")
 load("//lua/private/quality:lua.bzl", "real_lua_format_aspect", "real_lua_lint_aspect")
 load("//make/private/quality:make.bzl", "real_make_format_aspect", "real_make_lint_aspect")
 load("//ocaml/private/quality:ocaml.bzl", "real_ocaml_format_aspect", "real_ocaml_lint_aspect")
@@ -87,8 +87,6 @@ erlang_lint_subject = config_subject_rule([real_erlang_lint_aspect])
 
 flatbuffers_lint_subject = config_subject_rule([real_flatbuffers_lint_aspect])
 
-fortran_format_subject = config_subject_rule([real_fortran_format_aspect])
-
 fortran_lint_subject = config_subject_rule([real_fortran_lint_aspect])
 
 go_format_subject = config_subject_rule([real_go_format_aspect])
@@ -114,8 +112,6 @@ julia_lint_subject = config_subject_rule([real_julia_lint_aspect])
 kotlin_format_subject = config_subject_rule([real_kotlin_format_aspect])
 
 kotlin_lint_subject = config_subject_rule([real_kotlin_lint_aspect])
-
-kubernetes_format_subject = config_subject_rule([real_kubernetes_format_aspect])
 
 kubernetes_lint_subject = config_subject_rule([real_kubernetes_lint_aspect])
 
@@ -236,7 +232,6 @@ QUALITY_SUBJECTS = {
         "lint": flatbuffers_lint_subject,
     },
     "fortran": {
-        "format": fortran_format_subject,
         "lint": fortran_lint_subject,
     },
     "go": {
@@ -264,7 +259,6 @@ QUALITY_SUBJECTS = {
         "lint": kotlin_lint_subject,
     },
     "kubernetes": {
-        "format": kubernetes_format_subject,
         "lint": kubernetes_lint_subject,
     },
     "lua": {

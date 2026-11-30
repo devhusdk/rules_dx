@@ -135,7 +135,6 @@ common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_gersemi=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool

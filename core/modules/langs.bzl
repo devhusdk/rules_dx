@@ -1424,9 +1424,6 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "aspects": {
-        "format": [
-          "real_fortran_format_aspect"
-        ],
         "lint": [
           "real_fortran_lint_aspect"
         ],
@@ -1440,9 +1437,7 @@ LANGS = json.decode("""{
       ],
       "defaults": {
         "audit": [],
-        "format": [
-          "ffmt"
-        ],
+        "format": [],
         "lint": [
           "fortitude",
           "typos"
@@ -1476,7 +1471,6 @@ LANGS = json.decode("""{
     },
     "title": "Fortran",
     "tools": [
-      "ffmt",
       "fortitude"
     ],
     "unsupported": {
@@ -2192,9 +2186,6 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "aspects": {
-        "format": [
-          "real_kubernetes_format_aspect"
-        ],
         "lint": [
           "real_kubernetes_lint_aspect"
         ]

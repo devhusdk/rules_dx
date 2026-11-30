@@ -6,7 +6,7 @@ use quality_adapter::launch::ResolvedTool;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, ffmt_accepts, fresh_scratch, hint_dir, missing_tier_base,
+    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_tier_base,
     write_all,
 };
 
@@ -214,12 +214,6 @@ const FIX_SPECS: &[FixSpec] = &[
         crash_stderr: None,
     },
     FixSpec {
-        tool: "helmfmt",
-        config: FixConfig::None,
-        keep_exit_one: false,
-        crash_stderr: None,
-    },
-    FixSpec {
         tool: "nixfmt",
         config: FixConfig::None,
         keep_exit_one: false,
@@ -263,12 +257,6 @@ const FIX_SPECS: &[FixSpec] = &[
     },
     FixSpec {
         tool: "gersemi",
-        config: FixConfig::Optional,
-        keep_exit_one: false,
-        crash_stderr: None,
-    },
-    FixSpec {
-        tool: "ffmt",
         config: FixConfig::Optional,
         keep_exit_one: false,
         crash_stderr: None,
@@ -696,30 +684,6 @@ impl<'a> FixSession<'a> {
         let backend = self.backend;
         let tool = backend.tool(tool_id)?;
         let route = fix_route(tool_id, tool, self.capability)?;
-        if tool_id == "ffmt" && targets.iter().any(|path| !ffmt_accepts(Path::new(path))) {
-            let accepted: Vec<String> = targets
-                .iter()
-                .filter(|path| ffmt_accepts(Path::new(path)))
-                .cloned()
-                .collect();
-            return self.fix_accepted(index, stage, current, targets, &accepted);
-        }
-        if tool_id == "helmfmt" {
-            let known_file = |path: &str| {
-                self.known.contains(path) || stage.source_paths.iter().any(|source| source == path)
-            };
-            if targets
-                .iter()
-                .any(|path| !commands::is_helm_template(path, known_file))
-            {
-                let accepted: Vec<String> = targets
-                    .iter()
-                    .filter(|path| commands::is_helm_template(path, known_file))
-                    .cloned()
-                    .collect();
-                return self.fix_accepted(index, stage, current, targets, &accepted);
-            }
-        }
         if matches!(route, Route::Keep) || targets.is_empty() {
             return targets
                 .iter()
@@ -770,23 +734,6 @@ impl<'a> FixSession<'a> {
             tool,
         };
         run_batches(&call, session, current, targets, batches, &names)
-    }
-
-    fn fix_accepted(
-        &mut self,
-        index: usize,
-        stage: &StageSpec,
-        current: &BTreeMap<String, String>,
-        targets: &[String],
-        accepted: &[String],
-    ) -> Result<BTreeMap<String, String>, RunnerError> {
-        let mut fixed = self.fix(index, stage, current, accepted)?;
-        for path in targets {
-            if !fixed.contains_key(path) {
-                fixed.insert(path.clone(), text_of(current, path)?);
-            }
-        }
-        Ok(fixed)
     }
 
     fn open(
@@ -1179,11 +1126,6 @@ impl RealBackend {
                 Some(config) => Ok(commands::gersemi_fix(&tool.binary, refs, config)),
                 None => Err(execution(tool_id, "gersemi needs a config path".to_owned())),
             },
-            "ffmt" => Ok(commands::ffmt_fix(
-                &tool.binary,
-                refs,
-                &Self::ffmt_config_dir(tool)?,
-            )),
             _ => self.optional_fix_more(tool_id, tool, refs, config, format),
         }
     }
@@ -1271,7 +1213,6 @@ impl RealBackend {
             )),
             "cue" => Ok(commands::cue_fix(&tool.binary, refs)),
             "jsonnetfmt" => Ok(commands::jsonnetfmt_fix(&tool.binary, refs)),
-            "helmfmt" => Ok(commands::helmfmt_fix(&tool.binary, refs)),
             "nixfmt" => Ok(commands::nixfmt_fix(&tool.binary, refs)),
             "ormolu" => Ok(commands::ormolu_fix(&tool.binary, refs)),
             "topiary" => Ok(commands::topiary_fix(&tool.binary, refs)),

@@ -10,7 +10,6 @@ load(":tools.bzl", "TOOLS")
 visibility("private")
 
 EXPECTED_ALTERNATIVES = {
-    "format/helm": ["helmfmt", "prettier"],
     "lint/javascript": ["biome", "eslint"],
     "lint/jsx": ["biome", "eslint"],
     "lint/tsx": ["biome", "eslint"],

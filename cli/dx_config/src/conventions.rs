@@ -3,7 +3,7 @@ use dx_path::label::Label;
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
-pub const SCHEMA_MINOR: u32 = 4;
+pub const SCHEMA_MINOR: u32 = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ConventionProblem {

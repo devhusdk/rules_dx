@@ -103,12 +103,9 @@ The default policy selects these tools for the `fortran` family:
 
 | Command | Tool | Files |
 | --- | --- | --- |
-| `dx format` | `ffmt` | `.f90`, `.f95`, `.f03`, `.F90`, `.F95`, `.fpp` |
 | `dx lint` | `fortitude`, `typos` | free-form sources: `.f90` and newer |
 | `dx typecheck` | `flang` | only when the family sets `typecheck = ["flang"]` |
 
-- ffmt leaves fixed-form `.f` and `.F` files and `.f08` and `.F08` files
-  alone, because it would corrupt or reject them.
 - fortitude reads free-form source only, so it does not lint `.f` and `.F`
   files.
 
@@ -185,7 +182,7 @@ dx runs these tools and reads these package files for Fortran:
 
 | | |
 | --- | --- |
-| Tools | `ffmt`, `fortitude` |
+| Tools | `fortitude` |
 | Ecosystems | fpm |
 | Manifests | `fpm.toml` |
 | Lockfiles | `fpm.lock.json` |

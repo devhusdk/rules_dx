@@ -176,7 +176,6 @@ fn renders_standard() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -188,7 +187,6 @@ fn renders_standard() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -351,7 +349,6 @@ fn renders_strict() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -363,7 +360,6 @@ fn renders_strict() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -538,7 +534,6 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -550,7 +545,6 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -766,7 +760,6 @@ fn renders_existing_exports() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -778,7 +771,6 @@ fn renders_existing_exports() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -940,7 +932,6 @@ fn renders_no_root_build() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -952,7 +943,6 @@ fn renders_no_root_build() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -1118,7 +1108,6 @@ fn renders_mixed_tiers() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -1130,7 +1119,6 @@ fn renders_mixed_tiers() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
@@ -1290,7 +1278,6 @@ fn renders_rust() {
     common --@rules_dx//config:tool_errcheck=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_ffmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fortitude=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
@@ -1302,7 +1289,6 @@ fn renders_rust() {
     common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hadolint=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_helmfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool

@@ -31,7 +31,6 @@
     ]
   },
   "tools": [
-    "ffmt",
     "fortitude"
   ],
   "platforms": [
@@ -58,9 +57,7 @@
     ],
     "defaults": {
       "audit": [],
-      "format": [
-        "ffmt"
-      ],
+      "format": [],
       "lint": [
         "fortitude",
         "typos"
@@ -75,9 +72,6 @@
       ".f95"
     ],
     "aspects": {
-      "format": [
-        "real_fortran_format_aspect"
-      ],
       "lint": [
         "real_fortran_lint_aspect"
       ],

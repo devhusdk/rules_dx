@@ -4,12 +4,6 @@ load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
 
 TOOLS = {
-    "ffmt": {
-        "attr": attr.label(default = "//config:tool_ffmt", allow_single_file = True, cfg = "exec"),
-        "kind": "file",
-        "resources": "light",
-        "shard": "fortran",
-    },
     "flang": {
         "kind": "upstream",
         "resources": "heavy",
@@ -24,11 +18,6 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_fortran_format": {
-        "capability": "format",
-        "doc": "Additive Fortran format family aspect (ffmt).",
-        "shard": "fortran",
-    },
     "real_fortran_lint": {
         "capability": "lint",
         "doc": "Additive Fortran lint family aspect (fortitude).",
@@ -52,8 +41,6 @@ _CFG = real_config(
     hook_order = ["flang"],
     context_hooks = {"flang": compile_check_hook("flang")},
 )
-
-real_fortran_format_aspect = real_make_aspect(_CFG, "real_fortran_format")
 
 real_fortran_lint_aspect = real_make_aspect(_CFG, "real_fortran_lint")
 

@@ -1495,9 +1495,6 @@
       ],
       "quality": {
         "aspects": {
-          "format": [
-            "real_fortran_format_aspect"
-          ],
           "lint": [
             "real_fortran_lint_aspect"
           ],
@@ -1511,9 +1508,7 @@
         ],
         "defaults": {
           "audit": [],
-          "format": [
-            "ffmt"
-          ],
+          "format": [],
           "lint": [
             "fortitude",
             "typos"
@@ -2025,9 +2020,6 @@
       ],
       "quality": {
         "aspects": {
-          "format": [
-            "real_kubernetes_format_aspect"
-          ],
           "lint": [
             "real_kubernetes_lint_aspect"
           ]

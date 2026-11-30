@@ -20,12 +20,6 @@ fortran_library(
     warnings_as_errors = False,
 )
 
-fortran_library(
-    name = "format_dirty",
-    srcs = ["format_dirty.f90"],
-    tags = ["manual"],
-)
-
 fortran_binary(
     name = "hello",
     srcs = ["hello.f90"],
@@ -79,11 +73,13 @@ dx_conformance_suite(
         "package": "test-drive",
         "stale": "fpm.stale.lock.json",
     },
+    not_applicable = {
+        "format_error_test": "fortran has no formatter",
+        "format_test": "fortran has no formatter",
+    },
     passing_test = ":pass_subject_test",
     quality = {
         "clean": ":greet",
-        "format_dirty": ":format_dirty",
-        "format_source": "format_dirty.f90",
         "lint_dirty": ":lint_dirty",
         "lint_line": 1,
         "lint_rule": "C001",

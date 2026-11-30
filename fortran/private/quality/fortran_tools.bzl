@@ -4,20 +4,6 @@ load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
     tool(
-        id = "ffmt",
-        adapters = {"format": ["fortran"]},
-        config = config(suffixes = [".toml"], files = ["ffmt.toml"], tier_active = True, stage_native = True),
-        support = [
-            row(
-                capability = "format",
-                classes = ["fortran"],
-                family = "fortran",
-                fix = "supported",
-                platforms = ["linux_x86_64"],
-            ),
-        ],
-    ),
-    tool(
         id = "flang",
         adapters = {"typecheck": ["fortran"]},
     ),

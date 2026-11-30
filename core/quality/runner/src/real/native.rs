@@ -3,7 +3,7 @@ use quality_adapter::zig_guard;
 
 use super::check::{CheckCall, ToolDef, in_file};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution, ffmt_accepts,
+    Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution,
     fortran_free_form, hint_dir, parsed,
 };
 
@@ -325,28 +325,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "qmllint",
         run: qmllint,
-    },
-    ToolDef {
-        id: "ffmt",
-        run: |backend, call| {
-            let (refs, _) = paths(call);
-            let accepted: Vec<&Path> = refs
-                .iter()
-                .copied()
-                .filter(|path| ffmt_accepts(path))
-                .collect();
-            if accepted.is_empty() {
-                return Ok(Vec::new());
-            }
-            let dir = RealBackend::ffmt_config_dir(call.tool)?;
-            let invocation = commands::ffmt_check(&call.tool.binary, &accepted, &dir);
-            let out = run(backend, call, &invocation)?;
-            let accepted_strs: Vec<&str> = accepted.iter().filter_map(|p| p.to_str()).collect();
-            parsed(
-                call.tool_id,
-                parsers::parse_ffmt(&out.stdout, out.code, &accepted_strs),
-            )
-        },
     },
     ToolDef {
         id: "fortitude",

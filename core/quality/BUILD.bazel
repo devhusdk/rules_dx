@@ -278,7 +278,6 @@ consumer_policy_tests(
         {
             "case": "default_fortran",
             "expected_dx_results": [
-                "calc-real-format-fortran.pb",
                 "calc-real-lint-fortran.pb",
                 "calc-real-lint-text.pb",
             ],
@@ -542,7 +541,6 @@ consumer_policy_tests(
         {
             "case": "helm_linted",
             "expected_dx_results": [
-                "clean_helm-real-format-kubernetes.pb",
                 "clean_helm-real-lint-kubernetes.pb",
             ],
             "config": "shared",

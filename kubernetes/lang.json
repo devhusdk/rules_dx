@@ -44,9 +44,6 @@
       ".yml"
     ],
     "aspects": {
-      "format": [
-        "real_kubernetes_format_aspect"
-      ],
       "lint": [
         "real_kubernetes_lint_aspect"
       ]

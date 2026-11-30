@@ -247,12 +247,6 @@ label_flag(
 )
 
 label_flag(
-    name = "tool_helmfmt",
-    build_setting_default = "@dx_tools//:helmfmt",
-    scope = "universal",
-)
-
-label_flag(
     name = "tool_kubeconform",
     build_setting_default = "@dx_tools//:kubeconform",
     scope = "universal",
@@ -551,12 +545,6 @@ label_flag(
 label_flag(
     name = "tool_fantomas",
     build_setting_default = "//dotnet/private/quality/tools:fantomas",
-    scope = "universal",
-)
-
-label_flag(
-    name = "tool_ffmt",
-    build_setting_default = "@dx_tools//:ffmt",
     scope = "universal",
 )
 

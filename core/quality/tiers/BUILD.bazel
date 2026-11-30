@@ -52,7 +52,6 @@ filegroup(
         "//core/quality/tiers/elvis:files",
         "//core/quality/tiers/errcheck:files",
         "//core/quality/tiers/eslint:files",
-        "//core/quality/tiers/ffmt:files",
         "//core/quality/tiers/fortitude:files",
         "//core/quality/tiers/fsharplint:files",
         "//core/quality/tiers/gersemi:files",

@@ -206,18 +206,17 @@ def execution_requirements_unit_tests(name):
                 [{}, {}, {}],
             ),
             expect_equal(
-                "the cue, ffmt, fortitude, jsonnet_lint, opa and xmllint stages run remotely",
+                "the cue, fortitude, jsonnet_lint, opa and xmllint stages run remotely",
                 [
                     dx_stage_execution_requirements(["cue"], "format"),
                     dx_stage_execution_requirements(["cue"], "typecheck"),
-                    dx_stage_execution_requirements(["ffmt"], "format"),
                     dx_stage_execution_requirements(["fortitude"], "lint"),
                     dx_stage_execution_requirements(["jsonnet_lint"], "lint"),
                     dx_stage_execution_requirements(["opa"], "format"),
                     dx_stage_execution_requirements(["opa"], "typecheck"),
                     dx_stage_execution_requirements(["xmllint"], "lint"),
                 ],
-                [{}, {}, {}, {}, {}, {}, {}, {}],
+                [{}, {}, {}, {}, {}, {}, {}],
             ),
             expect_equal(
                 "the pkl and scalafmt format stages run remotely; pkl typecheck stays local",
@@ -234,14 +233,13 @@ def execution_requirements_unit_tests(name):
                 {},
             ),
             expect_equal(
-                "the kubeconform, tflint, helmfmt and trivy_image_config stages run remotely",
+                "the kubeconform, tflint and trivy_image_config stages run remotely",
                 [
                     dx_stage_execution_requirements(["kubeconform"], "lint"),
                     dx_stage_execution_requirements(["tflint"], "lint"),
-                    dx_stage_execution_requirements(["helmfmt"], "format"),
                     dx_stage_execution_requirements(["trivy_image_config"], "lint"),
                 ],
-                [{}, {}, {}, {}],
+                [{}, {}, {}],
             ),
             expect_equal(
                 "the buf format, lint and typecheck stages run remotely",

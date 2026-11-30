@@ -31,14 +31,12 @@ The Version column is the version rules_dx pins, so it is the exact build you ge
 | container_structure_test | 1.22.1 | Apache-2.0 |
 | cue | 0.17.1 | Apache-2.0 |
 | detekt | 1.23.8 | Apache-2.0 |
-| ffmt | 0.4.5 | MIT |
 | fortitude | 0.10.1 | MIT |
 | gersemi | 0.29.2 | MPL-2.0 |
 | gitleaks | 8.30.1 | MIT |
 | google_java_format | 1.35.0 | Apache-2.0 |
 | hadolint | 2.15.1 | GPL-3.0 |
 | helm | 4.3.1 | Apache-2.0 |
-| helmfmt | 0.7.0 | GPL-3.0 |
 | hlint | 3.10 | BSD-3-Clause |
 | jsonnet_lint | 0.22.0 | Apache-2.0 |
 | jsonnetfmt | 0.22.0 | Apache-2.0 |

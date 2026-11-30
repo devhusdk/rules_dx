@@ -69,7 +69,7 @@ pub const FAMILIES: &[CuratedFamily] = &[
     CuratedFamily {
         id: "fortran",
         lint: &["fortitude", "typos"],
-        format: &["ffmt"],
+        format: &[],
         typecheck: &[],
         audit: &[],
     },
@@ -382,7 +382,6 @@ pub const TOOLS: &[&str] = &[
     "errcheck",
     "eslint",
     "fantomas",
-    "ffmt",
     "flang",
     "flatc",
     "fortitude",
@@ -398,7 +397,6 @@ pub const TOOLS: &[&str] = &[
     "graphql_eslint",
     "hadolint",
     "helm",
-    "helmfmt",
     "hlint",
     "javac",
     "jet",
@@ -485,12 +483,6 @@ pub const TOOLS: &[&str] = &[
 ];
 
 pub const OVERLAPS: &[Overlap] = &[
-    Overlap {
-        family: "helm",
-        class: "helm",
-        concern: "format",
-        tools: [("helmfmt", "format"), ("prettier", "format")],
-    },
     Overlap {
         family: "javascript",
         class: "javascript",

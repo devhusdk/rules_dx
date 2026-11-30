@@ -1787,17 +1787,6 @@ Rule.
 | `name` | `name` | yes |  |
 | `src` | `label` | yes |  |
 
-#### `ffmt_config`
-
-Rule.
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `allow_generated` | `boolean` | no | `False` |
-| `data` | `label_list` | no | `[]` |
-| `name` | `name` | yes |  |
-| `src` | `label` | yes |  |
-
 #### `fortitude_config`
 
 Rule.
@@ -1875,17 +1864,6 @@ Rule.
 | `src` | `label` | yes |  |
 
 #### `hadolint_config`
-
-Rule.
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `allow_generated` | `boolean` | no | `False` |
-| `data` | `label_list` | no | `[]` |
-| `name` | `name` | yes |  |
-| `src` | `label` | yes |  |
-
-#### `helmfmt_config`
 
 Rule.
 
@@ -7450,7 +7428,6 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_errcheck` | `label_flag` | `@dx_prebuilt//:dx_errcheck` |  |
 | `@rules_dx//config:tool_eslint` | `label_flag` | pinned |  |
 | `@rules_dx//config:tool_fantomas` | `label_flag` | pinned |  |
-| `@rules_dx//config:tool_ffmt` | `label_flag` | `@dx_tools//:ffmt` |  |
 | `@rules_dx//config:tool_flatc` | `label_flag` | `@dx_prebuilt//:flatc` |  |
 | `@rules_dx//config:tool_fortitude` | `label_flag` | `@dx_tools//:fortitude` |  |
 | `@rules_dx//config:tool_fsharplint` | `label_flag` | pinned |  |
@@ -7463,7 +7440,6 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_graphql_eslint` | `label_flag` | pinned |  |
 | `@rules_dx//config:tool_hadolint` | `label_flag` | `@dx_tools//:hadolint` |  |
 | `@rules_dx//config:tool_helm` | `label_flag` | `@dx_tools//:helm` |  |
-| `@rules_dx//config:tool_helmfmt` | `label_flag` | `@dx_tools//:helmfmt` |  |
 | `@rules_dx//config:tool_hlint` | `label_flag` | pinned |  |
 | `@rules_dx//config:tool_jet` | `label_flag` | pinned |  |
 | `@rules_dx//config:tool_jsonnet_lint` | `label_flag` | `@dx_tools//:jsonnet_lint` |  |
@@ -7726,4 +7702,4 @@ Run these with `bazel run <target>`.
 | Schema | Version |
 | --- | --- |
 | `events.schema.json` | `4.2` |
-| `dx.schema.json` | `1.4` |
+| `dx.schema.json` | `1.5` |

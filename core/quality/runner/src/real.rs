@@ -15,7 +15,6 @@ pub use tools_gen::REAL_TOOLS;
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
-const HELMFMT_HOME_REL: &str = "dx-helmfmt/home";
 const BUF_CACHE_REL: &str = "dx-buf/cache";
 const TOMBI_CACHE_REL: &str = "dx-tombi/cache";
 const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
@@ -375,13 +374,6 @@ fn fortran_free_form(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("f"))
 }
 
-fn ffmt_accepts(path: &Path) -> bool {
-    fortran_free_form(path)
-        && !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("f08"))
-}
-
 fn parent_rel(rel: &str) -> String {
     Path::new(rel)
         .parent()
@@ -609,15 +601,6 @@ fn tool_specific_env(
             ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
         ] {
             env.push((OsString::from(key), OsString::from(value)));
-        }
-    }
-    if tool_id == "helmfmt" {
-        let home = scratch.root().join(HELMFMT_HOME_REL);
-        std::fs::create_dir_all(&home)
-            .map_err(|err| execution(tool_id, format!("helmfmt home: {err}")))?;
-        for name in ["HOME", "USERPROFILE"] {
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
-            env.push((OsString::from(name), home.clone().into_os_string()));
         }
     }
     if tool_id == "buf" {

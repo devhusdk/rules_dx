@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "CONSUMER_FIXTURES", "GO_GUARD_LANGS", "GUARD_PENDING", "IN_GRAPH_GUARD_LANGS", "JAVA_GUARD_LANGS", "MACOS_IN_GRAPH_GUARD_LANGS", "WINDOWS_IN_GRAPH_GUARD_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "CONSUMER_FIXTURES", "GO_GUARD_LANGS", "GUARD_PENDING", "IN_GRAPH_GUARD_LANGS", "JAVA_GUARD_LANGS", "MACOS_IN_GRAPH_GUARD_LANGS", "RUST_GUARD_LANGS", "WINDOWS_IN_GRAPH_GUARD_LANGS", "consumer_fixture_tests")
 
 consumer_fixture_tests(
     name = "fixture_tests",
@@ -76,6 +76,7 @@ rust_test(
         "DX_GUARD_PENDING": " ".join(GUARD_PENDING),
         "DX_JAVA_GUARD_LANGS": " ".join(JAVA_GUARD_LANGS),
         "DX_MACOS_IN_GRAPH_GUARD_LANGS": " ".join(MACOS_IN_GRAPH_GUARD_LANGS),
+        "DX_RUST_GUARD_LANGS": " ".join(RUST_GUARD_LANGS),
         "DX_WINDOWS_IN_GRAPH_GUARD_LANGS": " ".join(WINDOWS_IN_GRAPH_GUARD_LANGS),
     },
 )
@@ -138,7 +139,7 @@ PREBUILT_GUARD_ENV = {
     "DX_PREBUILT_TARGET_TOOLS": "$(rlocationpath //cli/prebuilt:target_tools)",
 }
 
-# A consumer of the GO_GUARD_LANGS or JAVA_GUARD_LANGS fixtures pins every registry tool of the host,
+# A consumer of the GO_GUARD_LANGS, RUST_GUARD_LANGS or JAVA_GUARD_LANGS fixtures pins every registry tool of the host,
 # and every registry key of each DX_PREBUILT_TARGET_TOOLS tool, with a stub. It fails when it still
 # compiles a rules_dx binary that prebuilt_guard_allowlist.txt does not name, or when a target tool
 # does not select its download on each of its release platforms. //:module_srcs leaves out
@@ -151,6 +152,18 @@ nested_bazel_test(
     crate_root = "go_prebuilt_guard_test.rs",
     data = PREBUILT_GUARD_DATA,
     env = PREBUILT_GUARD_ENV | {"DX_GO_GUARD_LANGS": " ".join(GO_GUARD_LANGS)},
+    network = True,
+    deps = [":consumer_network"],
+)
+
+nested_bazel_test(
+    name = "rust_prebuilt_guard_test",
+    size = "small",
+    srcs = ["rust_prebuilt_guard_test.rs"],
+    crate_name = "rust_prebuilt_guard_test",
+    crate_root = "rust_prebuilt_guard_test.rs",
+    data = PREBUILT_GUARD_DATA,
+    env = PREBUILT_GUARD_ENV | {"DX_RUST_GUARD_LANGS": " ".join(RUST_GUARD_LANGS)},
     network = True,
     deps = [":consumer_network"],
 )

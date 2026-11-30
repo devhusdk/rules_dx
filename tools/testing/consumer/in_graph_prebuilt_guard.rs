@@ -271,6 +271,7 @@ mod tests {
         let mut twice = Vec::new();
         for var in [
             "DX_GO_GUARD_LANGS",
+            "DX_RUST_GUARD_LANGS",
             "DX_JAVA_GUARD_LANGS",
             "DX_IN_GRAPH_GUARD_LANGS",
             "DX_MACOS_IN_GRAPH_GUARD_LANGS",

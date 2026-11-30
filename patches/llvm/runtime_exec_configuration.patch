@@ -96,7 +96,7 @@ new file mode 100644
 diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
 --- a/toolchain/runtimes/BUILD.bazel
 +++ b/toolchain/runtimes/BUILD.bazel
-@@ -1,8 +1,16 @@
+@@ -1,8 +1,23 @@
  load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 +load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
  load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
@@ -110,10 +110,17 @@ diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
 +    visibility = ["//visibility:private"],
 +)
 +
++string_flag(
++    name = "consumer_platforms",
++    build_setting_default = "",
++    scope = "target",
++    visibility = ["//visibility:private"],
++)
++
  cc_args_list(
      name = "linker",
      # Intermediate runtime links use LLD even for component targets. Component
-@@ -290,6 +298,7 @@
+@@ -290,6 +305,7 @@
      srcs = ["cc_runtime_library.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -121,7 +128,7 @@ diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
          "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
          "@rules_cc//cc:core_rules",
          "@with_cfg.bzl//:with_cfg",
-@@ -312,6 +321,7 @@
+@@ -312,6 +328,7 @@
      srcs = ["cc_runtime_shared_library.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -129,7 +136,7 @@ diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
          "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
          "@rules_cc//cc:core_rules",
          "@rules_cc//cc/common",
-@@ -324,6 +334,7 @@
+@@ -324,6 +341,7 @@
      srcs = ["cc_runtime_static_library.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -137,7 +144,7 @@ diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
          "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
          "@rules_cc//cc:core_rules",
          "@with_cfg.bzl//:with_cfg",
-@@ -335,6 +346,7 @@
+@@ -335,6 +353,7 @@
      srcs = ["cc_stage0_object.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -145,7 +152,7 @@ diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
          "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
          "@rules_cc//cc:action_names_bzl",
          "@rules_cc//cc:find_cc_toolchain_bzl",
-@@ -369,3 +381,14 @@
+@@ -369,3 +388,14 @@
      srcs = ["with_cfg_runtimes_common.bzl"],
      visibility = ["//visibility:public"],
  )
@@ -276,7 +283,7 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
 new file mode 100644
 --- /dev/null
 +++ b/toolchain/runtimes/runtime_configuration.bzl
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +"""Builds each runtime once for the target and the exec consumers of a platform."""
 +
 +load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -284,6 +291,7 @@ new file mode 100644
 +load("//config:defs.bzl", "SANITIZERS")
 +
 +_CONSUMER = "//toolchain/runtimes:consumer"
++_CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
 +
 +_HOST_PLATFORM = "//command_line_option:host_platform"
 +_IS_EXEC = "//command_line_option:is exec configuration"
@@ -327,23 +335,25 @@ new file mode 100644
 +)
 +
 +def _restore_consumer_impl(settings, _attr):
-+    if not settings[_CONSUMER]:
-+        return {
-+            _CONSUMER: "",
-+            _MACOS_MINIMUM_OS: settings[_MACOS_MINIMUM_OS],
-+            _PLATFORMS: settings[_PLATFORMS],
-+        }
-+    consumer = json.decode(settings[_CONSUMER])
++    if settings[_CONSUMER]:
++        consumer = json.decode(settings[_CONSUMER])
++        macos_minimum_os = consumer["macos_minimum_os"]
++        platforms = consumer["platforms"]
++    else:
++        macos_minimum_os = settings[_MACOS_MINIMUM_OS]
++        platforms = settings[_PLATFORMS]
++
 +    return {
 +        _CONSUMER: "",
-+        _MACOS_MINIMUM_OS: consumer["macos_minimum_os"],
-+        _PLATFORMS: consumer["platforms"],
++        _CONSUMER_PLATFORMS: ",".join([str(platform) for platform in platforms]),
++        _MACOS_MINIMUM_OS: macos_minimum_os,
++        _PLATFORMS: platforms,
 +    }
 +
 +_restore_consumer = transition(
 +    implementation = _restore_consumer_impl,
 +    inputs = [_CONSUMER, _MACOS_MINIMUM_OS, _PLATFORMS],
-+    outputs = [_CONSUMER, _MACOS_MINIMUM_OS, _PLATFORMS],
++    outputs = [_CONSUMER, _CONSUMER_PLATFORMS, _MACOS_MINIMUM_OS, _PLATFORMS],
 +)
 +
 +_FORWARDED_PROVIDERS = [CcInfo, CcSharedLibraryInfo, OutputGroupInfo]

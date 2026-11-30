@@ -29,7 +29,8 @@ impl FakeQuery {
     }
 
     pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
-        self.registry.insert(url.to_owned(), body.as_bytes().to_vec());
+        self.registry
+            .insert(url.to_owned(), body.as_bytes().to_vec());
         self
     }
 

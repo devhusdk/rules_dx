@@ -176,7 +176,9 @@ fn leaves_an_override_at_another_version_and_warns() {
     assert!(plan.edits.is_empty(), "{plan:?}");
     assert_eq!(
         plan.notes,
-        ["warning: MODULE.bazel pins foo to another version than 2.0.0, so the rules_dx patches for foo do not apply"]
+        [
+            "warning: MODULE.bazel pins foo to another version than 2.0.0, so the rules_dx patches for foo do not apply"
+        ]
     );
 }
 
@@ -212,9 +214,11 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
 fn gives_a_go_consumer_a_root_sdk_that_shadows_the_others() {
     let (_dir, plan) = plan_for(CONSUMER, &[GO]);
     let text = edited(&plan, INCLUDE);
-    assert!(text.contains(
-        "bazel_dep(name = \"rules_go\", version = \"0.65.0\", dev_dependency = True)\n"
-    ));
+    assert!(
+        text.contains(
+            "bazel_dep(name = \"rules_go\", version = \"0.65.0\", dev_dependency = True)\n"
+        )
+    );
     assert!(text.contains(
         "dx_go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\", dev_dependency = True)\n"
     ));

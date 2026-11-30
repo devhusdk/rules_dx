@@ -16,8 +16,8 @@ mod tests {
 
     use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
     use super::super::test_support::Harness;
-    use std::path::Path;
     use super::super::test_support::{event_kinds, json_events};
+    use std::path::Path;
 
     fn uv_module() -> String {
         let v0 = manifest_of(Ecosystem::Uv);
@@ -215,10 +215,7 @@ source = { registry = "https://pypi.org/simple" }
         let (code, out, err) = audited("patched", &lock_with(&packages), Some(&combined), &[]);
         assert_eq!(code, 0, "{out}{err}");
         assert!(out.contains("audit_security_clean"), "{out}");
-        assert!(
-            !out.contains("vuln/"),
-            "{out}"
-        );
+        assert!(!out.contains("vuln/"), "{out}");
     }
 
     #[test]

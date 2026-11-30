@@ -1116,7 +1116,6 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
     };
-    #[expect(clippy::struct_field_names, reason = "the fields are the clap argument ids")]
     Coverage => 8, BazelTail, {
         output: OutputFlag,
         fail_on: FailOnFlag,

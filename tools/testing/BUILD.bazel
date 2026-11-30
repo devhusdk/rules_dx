@@ -60,6 +60,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
+        "//cli/process:dx_process",
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "@crates//:serde_json",

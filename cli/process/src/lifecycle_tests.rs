@@ -273,6 +273,58 @@ fn timeout_reaps_a_descendant_holding_the_pipes() {
     assert_cut_short(&lock, &marker);
 }
 
+fn probe_command(flags: &[String]) -> Command {
+    let mut command = Command::new(dx_testing::process_probe());
+    command
+        .args(flags)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
+#[test]
+fn a_process_tree_kill_ends_the_descendants() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-lifecycle-tree").unwrap();
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
+    let mut tree = ProcessTree::spawn(
+        &mut probe_command(&[
+            "--spawn-descendant".to_owned(),
+            "--descendant-sleep-ms=30000".to_owned(),
+            format!("--descendant-alive-lock={}", lock.display()),
+            format!("--descendant-marker={}", marker.display()),
+        ]),
+        Descendants::Detachable,
+    )
+    .expect("spawn");
+    wait_armed(&lock);
+    assert_eq!(tree.wait_within(Duration::ZERO), None);
+    tree.kill();
+    assert_cut_short(&lock, &marker);
+}
+
+#[test]
+fn a_process_tree_reports_how_its_child_ended() {
+    use std::io::Read as _;
+    let _fork = dx_testing::forking();
+    let mut tree = ProcessTree::spawn(
+        &mut probe_command(&["--stdout-text=hi".to_owned(), "--exit-code=3".to_owned()]),
+        Descendants::Detachable,
+    )
+    .expect("spawn");
+    let mut stdout = String::new();
+    tree.take_stdout()
+        .expect("piped stdout")
+        .read_to_string(&mut stdout)
+        .expect("read stdout");
+    assert!(tree.take_stderr().is_some());
+    let status = tree
+        .wait_within(Duration::from_secs(60))
+        .expect("the probe exits");
+    assert_eq!((status.code(), stdout.as_str()), (Some(3), "hi"));
+}
+
 const INTERACTIVE: CleanupBudget = CleanupBudget {
     graceful: Duration::from_millis(100),
     forced: Duration::from_millis(100),

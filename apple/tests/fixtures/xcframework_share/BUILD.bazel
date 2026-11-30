@@ -27,6 +27,7 @@ apple_ios_xcframework(
     platforms = [
         "@apple_support//platforms:ios_arm64",
         "@apple_support//platforms:ios_sim_arm64",
+        "@apple_support//platforms:ios_x86_64",
     ],
     resources = ["rates.txt"],
     tags = ["manual"],

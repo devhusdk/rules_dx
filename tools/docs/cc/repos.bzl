@@ -6,6 +6,12 @@ UNSUPPORTED_REASON = "Doxygen publishes no official build for this host"
 
 UNSUPPORTED_MARKER = "doxygen_unsupported.txt"
 
+_NONE = """filegroup(
+    name = "none",
+    visibility = ["//visibility:public"],
+)
+"""
+
 REPOSITORY_NAME = "dx_doxygen"
 
 CELL_BUILD = """\
@@ -28,14 +34,14 @@ alias(
 """
 
 def hub_files(cells):
-    """Returns the @dx_doxygen files: aliases selecting the exec platform's cell, and the unsupported marker elsewhere."""
+    """Returns the @dx_doxygen files: aliases selecting the exec platform's cell, and elsewhere the unsupported marker and an empty tool."""
     hub = exec_alias_hub(
         REPOSITORY_NAME,
         cells,
         {"binary": "//:binary", "binary_or_marker": "//:binary", "tool": "//:tool"},
-        alias_defaults = {"binary_or_marker": ":" + UNSUPPORTED_MARKER, "tool": ":" + UNSUPPORTED_MARKER},
+        alias_defaults = {"binary_or_marker": ":" + UNSUPPORTED_MARKER, "tool": ":none"},
     )
     return {
-        "BUILD.bazel": 'exports_files(["{}"])\n\n'.format(UNSUPPORTED_MARKER) + hub,
+        "BUILD.bazel": 'exports_files(["{}"])\n\n'.format(UNSUPPORTED_MARKER) + _NONE + "\n" + hub,
         UNSUPPORTED_MARKER: UNSUPPORTED_REASON + "\n",
     }

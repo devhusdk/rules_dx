@@ -378,7 +378,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `tombi` | Format and lint TOML | |
 | `taplo` | Format, lint and typecheck TOML (schema validation from `#:schema` or `.taplo.toml` rules) | |
 | `yamlfmt`, `yamllint` | Format and lint YAML | |
-| `xmllint` | Lint XML | |
+| `xml_check` | Check XML is well-formed | |
 | `prettier` | Format XML, Ansible, Kubernetes, Dockerfile, Gherkin, PHP, API specs | |
 | `sqlfluff` | Format and lint SQL | |
 | `buildifier` | Format and lint Starlark | |

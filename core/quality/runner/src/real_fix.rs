@@ -429,7 +429,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "zig"
             | "zig_ast_check"
             | "swift_lint"
-            | "xmllint"
+            | "xml_check"
             | "selene"
             | "zanuda"
             | "thrift"

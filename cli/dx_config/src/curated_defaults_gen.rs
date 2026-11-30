@@ -472,7 +472,7 @@ pub const TOOLS: &[&str] = &[
     "typstyle",
     "vale",
     "weeder",
-    "xmllint",
+    "xml_check",
     "yamlfmt",
     "yamllint",
     "zanuda",

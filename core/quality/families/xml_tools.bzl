@@ -6,7 +6,7 @@ visibility(["//tools/..."])
 
 TOOLS = [
     tool(
-        id = "xmllint",
+        id = "xml_check",
         adapters = {"lint": ["xml"]},
         config = config(kind = "none", tier_active = True),
         support = [

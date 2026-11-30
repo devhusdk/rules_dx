@@ -370,7 +370,6 @@ def _native_bounds(tool, spec):
         "shfmt",
         "terraform",
         "typos",
-        "xmllint",
     ):
         linkage = "static"
     else:

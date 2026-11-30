@@ -5,8 +5,8 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
 visibility(["//core/..."])
 
 TOOLS = {
-    "xmllint": {
-        "attr": attr.label(default = "//config:tool_xmllint", allow_single_file = True, cfg = "exec"),
+    "xml_check": {
+        "attr": attr.label(default = "//config:tool_xml_check", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "xml",
@@ -16,7 +16,7 @@ TOOLS = {
 SHARD_SPECS = {
     "real_xml_lint": {
         "capability": "lint",
-        "doc": "Additive XML lint family aspect (xmllint).",
+        "doc": "Additive XML lint family aspect (xml_check).",
         "shard": "xml",
     },
 }

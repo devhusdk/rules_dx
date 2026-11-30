@@ -138,7 +138,7 @@ _TOOL_DEFAULTS = {
     "//config:tool_typstyle": "@dx_tools//:typstyle",
     "//config:tool_vale": "@dx_tools//:vale",
     "//config:tool_weeder": "//haskell/private/tools/weeder/bin",
-    "//config:tool_xmllint": "@dx_tools//:xmllint",
+    "//config:tool_xml_check": "@dx_prebuilt//:quality_xml",
     "//config:tool_yamlfmt": "@dx_tools//:yamlfmt",
     "//config:tool_yamllint": "@dx_prebuilt//:python_tool_yamllint",
     "//config:tool_zanuda": "//ocaml/private/quality:zanuda_tool",

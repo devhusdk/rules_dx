@@ -2471,50 +2471,6 @@
         }
       }
     },
-    "xmllint": {
-      "version": "2.15.4",
-      "release_page": "https://github.com/unpins/xmllint/releases/tag/v{version}-1",
-      "licenses": [
-        {
-          "name": "MIT",
-          "source": "https://gitlab.gnome.org/GNOME/libxml2/-/blob/v{version}/Copyright"
-        }
-      ],
-      "cells": {
-        "linux_x86_64": {
-          "os": "linux",
-          "cpu": "x86_64",
-          "asset": "xmllint-{version}-1-x86_64-linux.zst",
-          "url": "https://github.com/unpins/xmllint/releases/download/v{version}-1/xmllint-{version}-1-x86_64-linux.zst",
-          "kind": "zstd",
-          "executable": "xmllint"
-        },
-        "linux_arm64": {
-          "os": "linux",
-          "cpu": "arm64",
-          "asset": "xmllint-{version}-1-aarch64-linux.zst",
-          "url": "https://github.com/unpins/xmllint/releases/download/v{version}-1/xmllint-{version}-1-aarch64-linux.zst",
-          "kind": "zstd",
-          "executable": "xmllint"
-        },
-        "macos_arm64": {
-          "os": "macos",
-          "cpu": "arm64",
-          "asset": "xmllint-{version}-1-aarch64-darwin.zst",
-          "url": "https://github.com/unpins/xmllint/releases/download/v{version}-1/xmllint-{version}-1-aarch64-darwin.zst",
-          "kind": "zstd",
-          "executable": "xmllint"
-        },
-        "windows_x86_64": {
-          "os": "windows",
-          "cpu": "x86_64",
-          "asset": "xmllint-{version}-1-x86_64-windows.exe.zst",
-          "url": "https://github.com/unpins/xmllint/releases/download/v{version}-1/xmllint-{version}-1-x86_64-windows.exe.zst",
-          "kind": "zstd",
-          "executable": "xmllint.exe"
-        }
-      }
-    },
     "wasmtime": {
       "version": "50.0.1",
       "release_page": "https://github.com/bytecodealliance/wasmtime/releases/tag/v{version}",

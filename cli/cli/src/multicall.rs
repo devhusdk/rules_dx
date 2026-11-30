@@ -6,6 +6,7 @@ pub enum Tool {
     Runner,
     Markdown,
     Notebook,
+    Xml,
     LspCheck,
     CollectNative,
     EnvShardWriter,
@@ -94,6 +95,7 @@ pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
         "quality_runner" => Some(Tool::Runner),
         "quality_markdown" => Some(Tool::Markdown),
         "quality_notebook" => Some(Tool::Notebook),
+        "quality_xml" => Some(Tool::Xml),
         "lsp_check" => Some(Tool::LspCheck),
         "collect_native" => Some(Tool::CollectNative),
         "env_shard_writer" => Some(Tool::EnvShardWriter),
@@ -204,6 +206,7 @@ mod tests {
             tool_for(OsStr::new("quality_notebook")),
             Some(Tool::Notebook)
         );
+        assert_eq!(tool_for(OsStr::new("quality_xml.exe")), Some(Tool::Xml));
     }
 
     #[test]

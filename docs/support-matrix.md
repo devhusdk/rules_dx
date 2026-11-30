@@ -154,7 +154,7 @@ Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that
 | Thrift | `thrift`, `typos` | n/a | `thrift` | n/a | n/a |
 | TOML | `taplo`, `tombi`, `typos` | `taplo`, `tombi` | `taplo` | n/a | n/a |
 | Typst | `tinymist`, `typos` | `typstyle` | n/a | n/a | n/a |
-| XML | `typos`, `xmllint` | `prettier` | n/a | n/a | n/a |
+| XML | `typos`, `xml_check` | `prettier` | n/a | n/a | n/a |
 | YAML | `typos`, `yamllint` | `yamlfmt` | n/a | n/a | n/a |
 
 ### Not applicable

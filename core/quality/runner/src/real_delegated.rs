@@ -1012,50 +1012,55 @@ pub(super) fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run
     assert_eq!(kept, "both\n");
 }
 
-fn xmllint_behavior(
+fn xml_check_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    for flag in ["--noout", "--nonet", "--nocatalogs"] {
-        assert!(argv.iter().any(|arg| arg == flag), "{flag} is passed");
-    }
-    for flag in ["--noent", "--loaddtd", "--valid"] {
-        assert!(!argv.iter().any(|arg| arg == flag), "{flag} stays off");
-    }
-    let file = last_file(argv);
-    let text = std::fs::read_to_string(&file).expect("read staged file");
-    let (code, stderr) = if text.contains("crash") {
-        (2, "boom\n".to_owned())
-    } else if text.contains("broken") {
-        (
-            4,
-            format!(
-                "{file}:1: parser error : Extra content at the end of the document\n<a/><b/>\n    ^\n"
-            ),
-        )
-    } else {
-        (0, String::new())
-    };
+    let args: Vec<String> = argv
+        .iter()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    let code = quality_adapter::xml_check::run_cli(
+        &args,
+        &|path| {
+            let bytes = std::fs::read(path)?;
+            if bytes.starts_with(b"crash") {
+                return Err(io::Error::other("boom"));
+            }
+            Ok(bytes)
+        },
+        &mut |line| {
+            stdout.push_str(line);
+            stdout.push('\n');
+        },
+        &mut |line| {
+            stderr.push_str(line);
+            stderr.push('\n');
+        },
+    );
     Ok(ChildOutput {
         code: Some(code),
-        stdout: Vec::new(),
+        stdout: stdout.into_bytes(),
         stderr: stderr.into_bytes(),
     })
 }
 
 #[test]
-pub(super) fn xmllint_reports_parse_errors_and_never_trusts_a_failed_run() {
-    let backend = backend_for("xmllint", plain_tool(), xmllint_behavior);
-    let lint = |text: &str| backend.diagnose("xmllint", "lint", &single("a.xml", text));
+pub(super) fn xml_check_reports_parse_errors_and_never_trusts_a_failed_run() {
+    let backend = backend_for("xml_check", plain_tool(), xml_check_behavior);
+    let lint = |text: &str| backend.diagnose("xml_check", "lint", &single("a.xml", text));
     assert_eq!(
         lint("<a/>\n").expect("check"),
         [] as [quality_result::proto::Diagnostic; 0]
     );
-    let broken = lint("broken\n").expect("check");
+    let broken = lint("<a/><b/>\n").expect("check");
     assert_eq!(broken.len(), 1);
-    assert_eq!(broken[0].rule_id, "parser");
+    assert_eq!(broken[0].rule_id, "syntax");
     assert!(lint("crash\n").is_err());
 }
 

@@ -245,7 +245,7 @@ fn renders_standard() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamlfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
@@ -418,7 +418,7 @@ fn renders_strict() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamlfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
@@ -602,7 +602,7 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zig_ast_check=@rules_dx//config:off_tool
@@ -828,7 +828,7 @@ fn renders_existing_exports() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zig_ast_check=@rules_dx//config:off_tool
@@ -1001,7 +1001,7 @@ fn renders_no_root_build() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamlfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
@@ -1177,7 +1177,7 @@ fn renders_mixed_tiers() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamlfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
@@ -1349,7 +1349,7 @@ fn renders_rust() {
     common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-    common --@rules_dx//config:tool_xmllint=@rules_dx//config:off_tool
+    common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamlfmt=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_yamllint=@rules_dx//config:off_tool
     common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool

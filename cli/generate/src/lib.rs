@@ -177,7 +177,7 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("typstyle", &[]),
     ("vale", &[]),
     ("weeder", &[]),
-    ("xmllint", &[]),
+    ("xml_check", &[]),
     ("yamlfmt", &[]),
     ("yamllint", &[]),
     ("zanuda", &[]),

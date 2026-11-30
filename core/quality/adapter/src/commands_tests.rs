@@ -1538,18 +1538,11 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part5() {
 #[test]
 fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
     assert_eq!(
-        argv_strings(&xmllint_check(
+        argv_strings(&xml_check(
             Path::new(BIN),
             &[Path::new("/scratch/a.xml"), Path::new("/scratch/b.xml")]
         )),
-        vec![
-            BIN,
-            "--noout",
-            "--nonet",
-            "--nocatalogs",
-            "/scratch/a.xml",
-            "/scratch/b.xml"
-        ]
+        vec![BIN, "/scratch/a.xml", "/scratch/b.xml"]
     );
     assert_eq!(
         argv_strings(&tinymist_lint(
@@ -2952,7 +2945,7 @@ fn file_independent_tools_batch() {
         "pydoclint",
         "buildifier",
         "deadnix",
-        "xmllint",
+        "xml_check",
         "selene",
     ] {
         assert_eq!(transport_for(tool), ArgTransport::Batched, "{tool}");

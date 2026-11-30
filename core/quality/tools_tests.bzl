@@ -131,7 +131,7 @@ EXPECTED_IDS = [
     "typstyle",
     "vale",
     "weeder",
-    "xmllint",
+    "xml_check",
     "yamlfmt",
     "yamllint",
     "zanuda",

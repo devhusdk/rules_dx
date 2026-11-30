@@ -52,18 +52,18 @@ pub(super) const TOOLS: &[ToolDef] = &[
         },
     },
     ToolDef {
-        id: "xmllint",
+        id: "xml_check",
         run: |backend, call| {
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let out = run(
                 backend,
                 call,
-                &commands::xmllint_check(&call.tool.binary, &refs),
+                &commands::xml_check(&call.tool.binary, &refs),
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_xmllint(&out.stderr, out.code, &strs),
+                parsers::parse_xml_check(&out.stdout, out.code, &strs),
             )
         },
     },

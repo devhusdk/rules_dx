@@ -1187,24 +1187,24 @@ pub(super) fn clang_tidy_without_upstream_context_fails_closed() {
 }
 
 #[test]
-pub(super) fn xmllint_without_a_declared_binary_fails_closed() {
+pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
     let scratch = tempfile::Builder::new()
-        .prefix("dx-xmllint-missing-")
+        .prefix("dx-xml-check-missing-")
         .tempdir_in(std::env::temp_dir())
         .expect("scratch");
     let tool = RealTool {
-        binary: scratch.path().join("xmllint"),
+        binary: scratch.path().join("quality_xml"),
         ..plain_tool()
     };
-    let backend = backend_for("xmllint", tool, real_spawn);
+    let backend = backend_for("xml_check", tool, real_spawn);
     let error = backend
-        .diagnose("xmllint", "lint", &single("a.xml", "<a/>\n"))
-        .expect_err("xmllint without a binary is rejected");
+        .diagnose("xml_check", "lint", &single("a.xml", "<a/>\n"))
+        .expect_err("xml_check without a binary is rejected");
     assert!(
         matches!(error, RunnerError::ToolExecution { .. }),
         "{error}"
     );
-    assert!(error.to_string().contains("xmllint"), "{error}");
+    assert!(error.to_string().contains("xml_check"), "{error}");
 }
 
 #[test]

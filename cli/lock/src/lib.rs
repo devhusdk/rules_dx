@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use globset::{Glob, GlobSetBuilder};
 
 pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
-pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
+pub use model::{Archive, Lock, PLATFORMS, Package, Resolution, SCHEMA, is_sha256};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 
 #[derive(Clone, Debug, Eq, PartialEq)]

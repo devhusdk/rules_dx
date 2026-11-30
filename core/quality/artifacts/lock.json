@@ -297,6 +297,105 @@
    "upstream_version": "1.7.12",
    "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE.txt",
+      "size": 1067
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 8243
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/README.md",
+      "size": 768
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/api.md",
+      "size": 4290
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/checks.md",
+      "size": 129765
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/config.md",
+      "size": 3525
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/install.md",
+      "size": 6950
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/reference.md",
+      "size": 1634
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "docs/usage.md",
+      "size": 19841
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "man/actionlint.1",
+      "size": 7278
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "actionlint",
+      "size": 6120448
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "actionlint",
+   "executable_sha256": "d1f7cee75ae2873609bd9567b4600bebc5315a5e733e73202987a44fafdd53b2",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/rhysd/actionlint/blob/v1.7.12/LICENSE.txt"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644",
+   "size": 2355828,
+   "tool": "actionlint",
+   "upstream_version": "1.7.12",
+   "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_amd64.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -608,6 +707,37 @@
    "upstream_version": "0.49.2",
    "url": "https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-osx-arm64"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "bicep-osx-x64",
+   "executable_sha256": "1403cd4b17178c40ee87a40222ce318a31a2b95db7bbcd964c03780cad89dc5e",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/Azure/bicep/blob/v0.49.2/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "1403cd4b17178c40ee87a40222ce318a31a2b95db7bbcd964c03780cad89dc5e",
+   "size": 124315472,
+   "tool": "bicep",
+   "upstream_version": "0.49.2",
+   "url": "https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-osx-x64"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -789,6 +919,41 @@
    "upstream_version": "2.6.6",
    "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-darwin-arm64"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "biome-darwin-x64",
+   "executable_sha256": "b92f74faad4521cff6bc45b54fc3806562d9aa136f8655222f1266e9819526e1",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/biomejs/biome/blob/main/LICENSE-MIT"
+    },
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/biomejs/biome/blob/main/LICENSE-APACHE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "b92f74faad4521cff6bc45b54fc3806562d9aa136f8655222f1266e9819526e1",
+   "size": 88500984,
+   "tool": "biome",
+   "upstream_version": "2.6.6",
+   "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-darwin-x64"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -954,6 +1119,37 @@
    "upstream_version": "1.75.0",
    "url": "https://github.com/bufbuild/buf/releases/download/v1.75.0/buf-Darwin-arm64"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "buf-Darwin-x86_64",
+   "executable_sha256": "ff6d0979143c661d59178a032c57be883b2ac03dc9bf7d00ffca222b0354bd46",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/bufbuild/buf/blob/v1.75.0/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "ff6d0979143c661d59178a032c57be883b2ac03dc9bf7d00ffca222b0354bd46",
+   "size": 48048320,
+   "tool": "buf",
+   "upstream_version": "1.75.0",
+   "url": "https://github.com/bufbuild/buf/releases/download/v1.75.0/buf-Darwin-x86_64"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -1110,6 +1306,37 @@
    "tool": "buildifier",
    "upstream_version": "10.2.0",
    "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "buildifier-darwin-amd64",
+   "executable_sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
+   "size": 10212352,
+   "tool": "buildifier",
+   "upstream_version": "10.2.0",
+   "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -1541,6 +1768,37 @@
    "upstream_version": "0.3.2",
    "url": "https://github.com/checkmake/checkmake/releases/download/v0.3.2/checkmake-v0.3.2.darwin.arm64"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "checkmake-v0.3.2.darwin.amd64",
+   "executable_sha256": "82942043a4766b9fb3ffe6c77584df7d6c832bfa00571f234d257799f492fdd7",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/checkmake/checkmake/blob/v0.3.2/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "82942043a4766b9fb3ffe6c77584df7d6c832bfa00571f234d257799f492fdd7",
+   "size": 7919088,
+   "tool": "checkmake",
+   "upstream_version": "0.3.2",
+   "url": "https://github.com/checkmake/checkmake/releases/download/v0.3.2/checkmake-v0.3.2.darwin.amd64"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -1798,6 +2056,69 @@
    "upstream_version": "2025",
    "url": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/chktex.universal-darwin.tar.xz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.xz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "bin/universal-darwin/chktex",
+      "size": 357840
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "tlpkg/tlpobj/chktex.universal-darwin.tlpobj",
+      "size": 228
+     }
+    ]
+   },
+   "checksum_source": "texlive.tlpdb containerchecksum (sha512)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "bin/universal-darwin/chktex",
+   "executable_sha256": "41be8051aa63321a043604e8f5a83b4d3a94605f48c635ea83740e9b8266171f",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "GPL-2.0-or-later",
+     "source": "https://www.nongnu.org/chktex/"
+    },
+    {
+     "name": "LGPL-2.1-or-later",
+     "source": "https://tug.org/texlive/LICENSE.TL"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [
+    {
+     "format": "tar.xz",
+     "member": "texmf-dist/chktex/chktexrc",
+     "member_sha256": "9209ba7a5f816111ec0f74b7e7d7769a14b947783b504732235a49fc6280fdd4",
+     "path": "texmf-dist/chktex/chktexrc",
+     "sha256": "9a6fe0dd196c193c1ec091e3f2659433c93862c5937841ea5f002db847a7fadc",
+     "url": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/chktex.tar.xz"
+    },
+    {
+     "content": "TEXMFMAIN = $SELFAUTOPARENT/texmf-dist\n",
+     "path": "texmf-dist/web2c/texmf.cnf",
+     "sha256": "19e870390e16542e9ee91ebfb0ae3ed3ca86554b6d5bcbd4a0cf725ab1e63fd1"
+    }
+   ],
+   "sha256": "7e4befdae00ee4ed685b256e545afbacc868df214fe960a38bc112e808cfc067",
+   "size": 109180,
+   "tool": "chktex",
+   "upstream_version": "2025",
+   "url": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/chktex.universal-darwin.tar.xz"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -1977,6 +2298,37 @@
    "tool": "container_structure_test",
    "upstream_version": "1.22.1",
    "url": "https://github.com/GoogleContainerTools/container-structure-test/releases/download/v1.22.1/container-structure-test-darwin-arm64"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "container-structure-test-darwin-amd64",
+   "executable_sha256": "1ca7265ed9061785a39cda83d5a8104c769bbf432dab40a269596ea6f1a13c45",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/GoogleContainerTools/container-structure-test/blob/v1.22.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "1ca7265ed9061785a39cda83d5a8104c769bbf432dab40a269596ea6f1a13c45",
+   "size": 17300160,
+   "tool": "container_structure_test",
+   "upstream_version": "1.22.1",
+   "url": "https://github.com/GoogleContainerTools/container-structure-test/releases/download/v1.22.1/container-structure-test-darwin-amd64"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -2217,6 +2569,75 @@
    "tool": "cue",
    "upstream_version": "0.17.1",
    "url": "https://github.com/cue-lang/cue/releases/download/v0.17.1/cue_v0.17.1_darwin_arm64.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 11358
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 4234
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "doc/ref/spec.md",
+      "size": 101116
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "doc/tutorial/basics/README.md",
+      "size": 176
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "doc/tutorial/kubernetes/README.md",
+      "size": 138
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "cue",
+      "size": 25089392
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "cue",
+   "executable_sha256": "e01933de678814a84579c9a417b7d50e0792f43e33b5b05547a04eff726c3518",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/cue-lang/cue/blob/v0.17.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "80aa026c3f47400c7bfc228b3422fd56b7c6c5ea4d70686f8d8f01ced716d3de",
+   "size": 9863967,
+   "tool": "cue",
+   "upstream_version": "0.17.1",
+   "url": "https://github.com/cue-lang/cue/releases/download/v0.17.1/cue_v0.17.1_darwin_amd64.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -2601,6 +3022,87 @@
    "upstream_version": "0.10.1",
    "url": "https://files.pythonhosted.org/packages/e1/a7/f1c29f0f6bfb8889c54d1037926616d4ede731c5def3ebce57f0a49efdd9/fortitude_lint-0.10.1-py3-none-macosx_11_0_arm64.whl"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__init__.py",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude/__main__.py",
+      "size": 3069
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "fortitude_lint-0.10.1.data/scripts/fortitude",
+      "size": 17461664
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/METADATA",
+      "size": 11832
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/WHEEL",
+      "size": 104
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/licenses/LICENSE",
+      "size": 5633
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/sboms/fortitude.cyclonedx.json",
+      "size": 274312
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "fortitude_lint-0.10.1.dist-info/RECORD",
+      "size": 716
+     }
+    ]
+   },
+   "checksum_source": "PyPI JSON API sha256 digest",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "fortitude_lint-0.10.1.data/scripts/fortitude",
+   "executable_sha256": "0cea6baefedfba6ca1d909fce22b11aae32050f2d96bac8e8345335351e1ee77",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/PlasmaFAIR/fortitude/blob/v0.10.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "25066fb0d23b9b5122ff41e511baf65e8a2f3a09e48e50cfb23646b4b882198c",
+   "size": 4972225,
+   "tool": "fortitude",
+   "upstream_version": "0.10.1",
+   "url": "https://files.pythonhosted.org/packages/92/61/927c0fe812db8fa294d676938a51c106b6d468bcbe65889c35152ccbeedf/fortitude_lint-0.10.1-py3-none-macosx_10_12_x86_64.whl"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -2869,6 +3371,37 @@
    "upstream_version": "0.29.2",
    "url": "https://github.com/BlankSpruce/gersemi/releases/download/0.29.2/gersemi-macos-arm"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "gersemi-macos",
+   "executable_sha256": "b65ecafcfadd3bdebd1cb7284d497a88ca564487415471b59ef54d801a5c9e7c",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MPL-2.0",
+     "source": "https://github.com/BlankSpruce/gersemi/blob/0.29.2/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "b65ecafcfadd3bdebd1cb7284d497a88ca564487415471b59ef54d801a5c9e7c",
+   "size": 10848720,
+   "tool": "gersemi",
+   "upstream_version": "0.29.2",
+   "url": "https://github.com/BlankSpruce/gersemi/releases/download/0.29.2/gersemi-macos"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -3086,6 +3619,57 @@
    "upstream_version": "8.30.1",
    "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1069
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 29998
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "gitleaks",
+      "size": 22398576
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "gitleaks",
+   "executable_sha256": "cee01fea7173f1b779dff188e1c26ecbcb4027d394acc573b23aaf0be260e291",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/gitleaks/gitleaks/blob/v8.30.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709",
+   "size": 8359235,
+   "tool": "gitleaks",
+   "upstream_version": "8.30.1",
+   "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_x64.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -3282,6 +3866,37 @@
    "tool": "hadolint",
    "upstream_version": "2.15.1",
    "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-arm64"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "hadolint-macos-x86_64",
+   "executable_sha256": "ffe9bb18b23d5ed1eae50237aecdbb523d016e96da0bd4e7aa432040acfc3fde",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "GPL-3.0",
+     "source": "https://github.com/hadolint/hadolint/blob/v2.15.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "ffe9bb18b23d5ed1eae50237aecdbb523d016e96da0bd4e7aa432040acfc3fde",
+   "size": 23407592,
+   "tool": "hadolint",
+   "upstream_version": "2.15.1",
+   "url": "https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-x86_64"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -3486,6 +4101,63 @@
    "tool": "helm",
    "upstream_version": "4.3.1",
    "url": "https://get.helm.sh/helm-v4.3.1-darwin-arm64.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "darwin-amd64",
+      "size": 0
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "darwin-amd64/helm",
+      "size": 67747280
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "darwin-amd64/LICENSE",
+      "size": 11373
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "darwin-amd64/README.md",
+      "size": 4410
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "darwin-amd64/helm",
+   "executable_sha256": "b9de99056315096662fea6f1967b2da1294ec05add31c9d0f1ea979bdaa43592",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/helm/helm/blob/v4.3.1/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "34bec4eba761ba5c16d1965ee6b8f5b0abe5993974a802274e2a4f0418893d89",
+   "size": 20779996,
+   "tool": "helm",
+   "upstream_version": "4.3.1",
+   "url": "https://get.helm.sh/helm-v4.3.1-darwin-amd64.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -4054,6 +4726,75 @@
    "upstream_version": "0.22.0",
    "url": "https://github.com/google/go-jsonnet/releases/download/v0.22.0/go-jsonnet_0.22.0_darwin_arm64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 11358
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 7699
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet",
+      "size": 6604608
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnetfmt",
+      "size": 4112352
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet-lint",
+      "size": 4261680
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet-deps",
+      "size": 3840736
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "jsonnet-lint",
+   "executable_sha256": "efccf06c464a6fb87920ddd4dcb5be3ea5ad704b5bfa75a0421e6afb9804c50e",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/google/go-jsonnet/blob/v0.22.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "2ada40ece13e8b4e1f37c06315783110c84b496963b0b8b90809daf69df7dfc9",
+   "size": 6931916,
+   "tool": "jsonnet_lint",
+   "upstream_version": "0.22.0",
+   "url": "https://github.com/google/go-jsonnet/releases/download/v0.22.0/go-jsonnet_0.22.0_darwin_amd64.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -4401,6 +5142,75 @@
    "upstream_version": "0.22.0",
    "url": "https://github.com/google/go-jsonnet/releases/download/v0.22.0/go-jsonnet_0.22.0_darwin_arm64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 11358
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 7699
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet",
+      "size": 6604608
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnetfmt",
+      "size": 4112352
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet-lint",
+      "size": 4261680
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "jsonnet-deps",
+      "size": 3840736
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "jsonnetfmt",
+   "executable_sha256": "7ffc4adef584352a43fd1b7b96cfa9eedcb120b4ed67fb92f2fb4780f3343831",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/google/go-jsonnet/blob/v0.22.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "2ada40ece13e8b4e1f37c06315783110c84b496963b0b8b90809daf69df7dfc9",
+   "size": 6931916,
+   "tool": "jsonnetfmt",
+   "upstream_version": "0.22.0",
+   "url": "https://github.com/google/go-jsonnet/releases/download/v0.22.0/go-jsonnet_0.22.0_darwin_amd64.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -4634,6 +5444,37 @@
    "upstream_version": "0.10.0",
    "url": "https://github.com/google/keep-sorted/releases/download/v0.10.0/keep-sorted_darwin_arm64"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "keep-sorted_darwin_amd64",
+   "executable_sha256": "1525efdae5bf90781367da4143c2f41a9b0add3b8ebc84de42ff7f9d574c7680",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/google/keep-sorted/blob/v0.10.0/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "1525efdae5bf90781367da4143c2f41a9b0add3b8ebc84de42ff7f9d574c7680",
+   "size": 4816592,
+   "tool": "keep_sorted",
+   "upstream_version": "0.10.0",
+   "url": "https://github.com/google/keep-sorted/releases/download/v0.10.0/keep-sorted_darwin_amd64"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -4801,6 +5642,51 @@
    "tool": "kubeconform",
    "upstream_version": "0.8.0",
    "url": "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-darwin-arm64.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 11346
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "kubeconform",
+      "size": 14225136
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "kubeconform",
+   "executable_sha256": "2138fc51a0b15efe827f49c1ded8eb63da049d59864ae74a9384715f9ab6f94d",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/yannh/kubeconform/blob/v0.8.0/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "71dbc87ac9f24099a62b93570e65aa06312ba6ac8aea63b7f86e9d999edf5a92",
+   "size": 7762426,
+   "tool": "kubeconform",
+   "upstream_version": "0.8.0",
+   "url": "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-darwin-amd64.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -5370,6 +6256,121 @@
    "upstream_version": "0.24.2",
    "url": "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-aarch64-apple-darwin.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "lychee-x86_64-apple-darwin",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "lychee-x86_64-apple-darwin/complete",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "lychee-x86_64-apple-darwin/docs",
+      "size": 0
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "lychee-x86_64-apple-darwin/lychee",
+      "size": 17933056
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/README.md",
+      "size": 38684
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/docs/TROUBLESHOOTING.md",
+      "size": 3151
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/docs/PRE_COMMIT.md",
+      "size": 1913
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/docs/lychee.1",
+      "size": 20322
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/complete/_lychee.ps1",
+      "size": 16373
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/complete/lychee.bash",
+      "size": 13253
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/complete/lychee.elv",
+      "size": 9414
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/complete/_lychee",
+      "size": 10658
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "lychee-x86_64-apple-darwin/complete/lychee.fish",
+      "size": 8555
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "lychee-x86_64-apple-darwin/lychee",
+   "executable_sha256": "db236f940ad0dbe02b8c3e12ac0f7b7dcae15be02bb5fb1868def5026b5e01e7",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/lycheeverse/lychee/blob/lychee-v0.24.2/LICENSE-APACHE"
+    },
+    {
+     "name": "MIT",
+     "source": "https://github.com/lycheeverse/lychee/blob/lychee-v0.24.2/LICENSE-MIT"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "887503a9cff667d322b8d0892b40bf49976eb9507af8483220a3706cdad55978",
+   "size": 7338545,
+   "tool": "lychee",
+   "upstream_version": "0.24.2",
+   "url": "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-apple-darwin.tar.gz"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -5608,6 +6609,45 @@
    "upstream_version": "0.5.4",
    "url": "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-aarch64-apple-darwin.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "mdbook",
+      "size": 11361768
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "mdbook",
+   "executable_sha256": "6cc7ce68fa024898a93bbf038785759f1f0eb11d1cf48b00985d9c9fdc273103",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MPL-2.0",
+     "source": "https://github.com/rust-lang/mdBook/blob/v0.5.4/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "a47d7bf0d5d670cff9ee6cce95537cbeb62dc10704d9e7131ffbd13e2b59a5de",
+   "size": 4609728,
+   "tool": "mdbook",
+   "upstream_version": "0.5.4",
+   "url": "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-apple-darwin.tar.gz"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -5774,6 +6814,37 @@
    "tool": "opa",
    "upstream_version": "1.22.2",
    "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_darwin_arm64_static"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "opa_darwin_amd64",
+   "executable_sha256": "d0b8203cd6c4540c0e0664fee80b13ca4e89b37f1646d73efd6f6417ff635957",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "d0b8203cd6c4540c0e0664fee80b13ca4e89b37f1646d73efd6f6417ff635957",
+   "size": 64427840,
+   "tool": "opa",
+   "upstream_version": "1.22.2",
+   "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_darwin_amd64"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -5966,6 +7037,114 @@
    "tool": "ormolu",
    "upstream_version": "0.9.0.0",
    "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-aarch64-darwin.zip"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o555",
+      "name": "libcharset.1.dylib",
+      "size": 19296
+     },
+     {
+      "is_executable": true,
+      "mode": "0o555",
+      "name": "libffi.7.dylib",
+      "size": 43952
+     },
+     {
+      "is_executable": true,
+      "mode": "0o555",
+      "name": "libgmp.10.dylib",
+      "size": 629168
+     },
+     {
+      "is_executable": true,
+      "mode": "0o555",
+      "name": "libiconv.2.dylib",
+      "size": 56560
+     },
+     {
+      "is_executable": true,
+      "mode": "0o555",
+      "name": "ormolu",
+      "size": 38255392
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "ormolu",
+   "executable_sha256": "55d8ae5023190b9e223ee31a47060be2553cbe942eb52590da5e8f2aa763fad1",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "BSD-3-Clause",
+     "source": "https://github.com/tweag/ormolu/blob/0.9.0.0/LICENSE.md"
+    },
+    {
+     "name": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+     "source": "https://gmplib.org/"
+    },
+    {
+     "name": "MIT",
+     "source": "https://github.com/libffi/libffi/blob/master/LICENSE"
+    },
+    {
+     "name": "LGPL-2.1-or-later",
+     "source": "https://www.gnu.org/software/libiconv/"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [
+    {
+     "format": "zip",
+     "member": "libcharset.1.dylib",
+     "member_sha256": "17f723f8e253ce5c0745224ab1bf1880668cfaadddc4fa51bc75826f468470d5",
+     "path": "libcharset.1.dylib",
+     "sha256": "6d098117122b10d26c0a2976beeb729b322a23825789b7f1817541dc6041ab19",
+     "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-darwin.zip"
+    },
+    {
+     "format": "zip",
+     "member": "libffi.7.dylib",
+     "member_sha256": "8c3aaa84e12be7d59eefb46350033fdcbf7a9a7e0cf6942f6f3e18d3e2edb17d",
+     "path": "libffi.7.dylib",
+     "sha256": "6d098117122b10d26c0a2976beeb729b322a23825789b7f1817541dc6041ab19",
+     "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-darwin.zip"
+    },
+    {
+     "format": "zip",
+     "member": "libgmp.10.dylib",
+     "member_sha256": "ea0cba74904d4b315e09e448948e119a63978f9d79a4aecda367f4177db18cbb",
+     "path": "libgmp.10.dylib",
+     "sha256": "6d098117122b10d26c0a2976beeb729b322a23825789b7f1817541dc6041ab19",
+     "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-darwin.zip"
+    },
+    {
+     "format": "zip",
+     "member": "libiconv.2.dylib",
+     "member_sha256": "ea49ffbcabac19e83172340646d5ef876c27f3a774032c0f96738e73f21ea7ff",
+     "path": "libiconv.2.dylib",
+     "sha256": "6d098117122b10d26c0a2976beeb729b322a23825789b7f1817541dc6041ab19",
+     "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-darwin.zip"
+    }
+   ],
+   "sha256": "6d098117122b10d26c0a2976beeb729b322a23825789b7f1817541dc6041ab19",
+   "size": 7823089,
+   "tool": "ormolu",
+   "upstream_version": "0.9.0.0",
+   "url": "https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-darwin.zip"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -6245,6 +7424,37 @@
    "tool": "regal",
    "upstream_version": "0.43.0",
    "url": "https://github.com/StyraInc/regal/releases/download/v0.43.0/regal_Darwin_arm64"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "regal_Darwin_x86_64",
+   "executable_sha256": "f33fc0ac70b6a5783b92c324123c314f7ff127bb970cf1e3dde807925cd821b7",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/StyraInc/regal/blob/v0.43.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "f33fc0ac70b6a5783b92c324123c314f7ff127bb970cf1e3dde807925cd821b7",
+   "size": 40975344,
+   "tool": "regal",
+   "upstream_version": "0.43.0",
+   "url": "https://github.com/StyraInc/regal/releases/download/v0.43.0/regal_Darwin_x86_64"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -6553,6 +7763,93 @@
    "upstream_version": "0.17.4",
    "url": "https://files.pythonhosted.org/packages/28/32/89a94a8eb11fd505a381ae6f04e190d038d9958695209dc1786ce5cfcda3/ruff-0.17.4-py3-none-macosx_11_0_arm64.whl"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__init__.py",
+      "size": 103
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/__main__.py",
+      "size": 547
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff/_find_ruff.py",
+      "size": 3250
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "ruff-0.17.4.data/scripts/ruff",
+      "size": 23639200
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/METADATA",
+      "size": 20805
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/WHEEL",
+      "size": 104
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/licenses/LICENSE",
+      "size": 20731
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/sboms/ruff.cyclonedx.json",
+      "size": 412499
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ruff-0.17.4.dist-info/RECORD",
+      "size": 713
+     }
+    ]
+   },
+   "checksum_source": "PyPI JSON API sha256 digest",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "ruff-0.17.4.data/scripts/ruff",
+   "executable_sha256": "2e44b8e1d16e920d13e2a93a9172c0ef2776fef4af8cd8380ebd96606af178ef",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/astral-sh/ruff/blob/0.17.4/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "13e781c3c5f663e7fba737eaaeb70dd943dd55171daf316afb25cd5268cfe0c7",
+   "size": 10266044,
+   "tool": "ruff",
+   "upstream_version": "0.17.4",
+   "url": "https://files.pythonhosted.org/packages/0a/12/dd158708378866e8b53e145a465dbc51a7cccb9fa197a74d67eaedde7234/ruff-0.17.4-py3-none-macosx_10_12_x86_64.whl"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -6852,6 +8149,45 @@
    "upstream_version": "3.11.5",
    "url": "https://github.com/scalameta/scalafmt/releases/download/v3.11.5/scalafmt-aarch64-apple-darwin.zip"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o744",
+      "name": "scalafmt",
+      "size": 87311136
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "scalafmt",
+   "executable_sha256": "1c73d1785f2009575e3c109baab622db366abc5d2be826743dcb3a35eb163708",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/scalameta/scalafmt/blob/v3.11.5/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "33d012e18f322ac9855496bb0f6c6528f5d880d8ba225e5031ec24fff6963394",
+   "size": 17658507,
+   "tool": "scalafmt",
+   "upstream_version": "3.11.5",
+   "url": "https://github.com/scalameta/scalafmt/releases/download/v3.11.5/scalafmt-x86_64-apple-darwin.zip"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -7046,6 +8382,57 @@
    "upstream_version": "0.11.0",
    "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "shellcheck-v0.11.0/LICENSE.txt",
+      "size": 35149
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "shellcheck-v0.11.0/README.txt",
+      "size": 2374
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "shellcheck-v0.11.0/shellcheck",
+      "size": 35176792
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "shellcheck-v0.11.0/shellcheck",
+   "executable_sha256": "2589be755bb115f4421b8271eb7c08df1e03729f00350c1e4cf53b4a0bf9c2df",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "GPL-3.0",
+     "source": "https://github.com/koalaman/shellcheck/blob/v0.11.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51",
+   "size": 6700263,
+   "tool": "shellcheck",
+   "upstream_version": "0.11.0",
+   "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.x86_64.tar.gz"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -7191,6 +8578,37 @@
    "tool": "shfmt",
    "upstream_version": "3.14.1",
    "url": "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_darwin_arm64"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "shfmt_v3.14.1_darwin_amd64",
+   "executable_sha256": "d33eee0da0f92835b3562e9767a05cee7e4eaeef47daa03bfd09da17b4b590a6",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "BSD-3-Clause",
+     "source": "https://github.com/mvdan/sh/blob/v3.14.1/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "d33eee0da0f92835b3562e9767a05cee7e4eaeef47daa03bfd09da17b4b590a6",
+   "size": 3578256,
+   "tool": "shfmt",
+   "upstream_version": "3.14.1",
+   "url": "https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_darwin_amd64"
   },
   "windows_x86_64": {
    "abi_floor": {
@@ -7342,6 +8760,45 @@
    "upstream_version": "2.6.0",
    "url": "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-macos-aarch64.zip"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "stylua",
+      "size": 9053440
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "stylua",
+   "executable_sha256": "5eb095103ac2371b881f6288a8ed5f89ceaa64e802991db364702968e3cc7009",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MPL-2.0",
+     "source": "https://github.com/JohnnyMorganz/StyLua/blob/v2.6.0/LICENSE.md"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "90779aa873837b2dff8eb3361bd27950303914c24265a59cae0a0d0629d71585",
+   "size": 3139236,
+   "tool": "stylua",
+   "upstream_version": "2.6.0",
+   "url": "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-macos-x86_64.zip"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -7484,6 +8941,40 @@
    "tool": "taplo",
    "upstream_version": "0.10.0",
    "url": "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-darwin-aarch64.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "gzip",
+    "member": "taplo",
+    "member_sha256": "9fd7a2872ea154df61a2c7e9ca69fc19ac08e29f2e2dc2f866e299bdc789c1a1",
+    "member_size": 11367780
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "taplo",
+   "executable_sha256": "9fd7a2872ea154df61a2c7e9ca69fc19ac08e29f2e2dc2f866e299bdc789c1a1",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/tamasfe/taplo/blob/0.10.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "898122cde3a0b1cd1cbc2d52d3624f23338218c91b5ddb71518236a4c2c10ef2",
+   "size": 4921954,
+   "tool": "taplo",
+   "upstream_version": "0.10.0",
+   "url": "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-darwin-x86_64.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -7700,6 +9191,51 @@
    "upstream_version": "1.17.1",
    "url": "https://releases.hashicorp.com/terraform/1.17.1/terraform_1.17.1_darwin_arm64.zip"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o664",
+      "name": "LICENSE.txt",
+      "size": 4950
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "terraform",
+      "size": 133619952
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "terraform",
+   "executable_sha256": "5cae3471d4fd76c104c2ceeeb31bcfedc886b1310684aca180697ff8be114a75",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "BUSL-1.1",
+     "source": "https://github.com/hashicorp/terraform/blob/v1.17.1/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "fde92387cf9c0de74255003c85291f8fbede54585c10d0635ca7a43633d4d171",
+   "size": 39585344,
+   "tool": "terraform",
+   "upstream_version": "1.17.1",
+   "url": "https://releases.hashicorp.com/terraform/1.17.1/terraform_1.17.1_darwin_amd64.zip"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -7909,6 +9445,45 @@
    "upstream_version": "0.66.0",
    "url": "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_darwin_arm64.zip"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "tflint",
+      "size": 58264928
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "tflint",
+   "executable_sha256": "f835a0236a0af77bcd92e9839c6fe572f4308fca6be40806a107a942dc34bbcb",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MPL-2.0",
+     "source": "https://github.com/terraform-linters/tflint/blob/v0.66.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "e2d98b60adb2602a252ee9efb036e237edf13c8fda91f4d513d3357e1a01a889",
+   "size": 18395825,
+   "tool": "tflint",
+   "upstream_version": "0.66.0",
+   "url": "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_darwin_amd64.zip"
+  },
   "windows_x86_64": {
    "abi_floor": {
     "kernel": null,
@@ -8084,6 +9659,51 @@
    "tool": "tinymist",
    "upstream_version": "0.15.12",
    "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-apple-darwin.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o40755",
+      "name": "tinymist-x86_64-apple-darwin",
+      "size": 0
+     },
+     {
+      "is_executable": true,
+      "mode": "0o100755",
+      "name": "tinymist-x86_64-apple-darwin/tinymist",
+      "size": 71074648
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "tinymist-x86_64-apple-darwin/tinymist",
+   "executable_sha256": "1682fa2afbae1a77d8ddad1f4d67a5254d92bbd68004a7c1925693185c0ff928",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/Myriad-Dreamin/tinymist/blob/v0.15.12/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "557a9febd4320b190970ca37b8536e3789c853dcf4b435828c355b3fdb967e9d",
+   "size": 32358757,
+   "tool": "tinymist",
+   "upstream_version": "0.15.12",
+   "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-apple-darwin.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -9112,6 +10732,99 @@
    "upstream_version": "0.0.100",
    "url": "https://files.pythonhosted.org/packages/57/3f/7a6790546398fdf4d2dcd2c496a9f229c018f9a72f8e95120432ee85609c/ty-0.0.100-py3-none-macosx_11_0_arm64.whl"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__init__.py",
+      "size": 97
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/__main__.py",
+      "size": 520
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/_find_ty.py",
+      "size": 3192
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty/py.typed",
+      "size": 1
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "ty-0.0.100.data/scripts/ty",
+      "size": 31065872
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/METADATA",
+      "size": 7379
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/WHEEL",
+      "size": 104
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/licenses/LICENSE",
+      "size": 1077
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/sboms/ty.cyclonedx.json",
+      "size": 379735
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "ty-0.0.100.dist-info/RECORD",
+      "size": 757
+     }
+    ]
+   },
+   "checksum_source": "PyPI JSON API sha256 digest",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "ty-0.0.100.data/scripts/ty",
+   "executable_sha256": "20ea2cc0281e31ccbe1af21f5bab43c3286a2bea8ee2ad3486a57e76739861ef",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/astral-sh/ty/blob/0.0.100/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "de874a1cef7bc54b2f162a82e3f8a066c6356204df0f44e31c4f84e0a0f46fdc",
+   "size": 14482351,
+   "tool": "ty",
+   "upstream_version": "0.0.100",
+   "url": "https://files.pythonhosted.org/packages/c5/a1/9bb8d1c79d46257289299d42c5e1719527eb99624bd1ce07ebb775f78e6a/ty-0.0.100-py3-none-macosx_10_12_x86_64.whl"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -9645,6 +11358,121 @@
    "upstream_version": "1.52.1",
    "url": "https://github.com/crate-ci/typos/releases/download/v1.52.1/typos-v1.52.1-aarch64-apple-darwin.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": ".",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./LICENSE-APACHE",
+      "size": 11349
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "./typos",
+      "size": 12091536
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./README.md",
+      "size": 6636
+     },
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "./doc",
+      "size": 0
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./LICENSE-MIT",
+      "size": 1062
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/reference.md",
+      "size": 5662
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/comparison.md",
+      "size": 3283
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/CHANGELOG.md",
+      "size": 53742
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/screenshot.png",
+      "size": 49335
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/github-action.md",
+      "size": 2695
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/pre-commit.md",
+      "size": 839
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "./doc/design.md",
+      "size": 2687
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "typos",
+   "executable_sha256": "09cbebd32044108ac5c3b439a87a052bc0b2918d3388913a9723fa99c397a68b",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/crate-ci/typos/blob/v1.52.1/LICENSE-APACHE"
+    },
+    {
+     "name": "MIT",
+     "source": "https://github.com/crate-ci/typos/blob/v1.52.1/LICENSE-MIT"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "dbca3612fc20dd711829d3e45f948a9faf8902a681a1d056184a7e81b756ca98",
+   "size": 3473564,
+   "tool": "typos",
+   "upstream_version": "1.52.1",
+   "url": "https://github.com/crate-ci/typos/releases/download/v1.52.1/typos-v1.52.1-x86_64-apple-darwin.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -9965,6 +11793,37 @@
    "upstream_version": "0.15.2",
    "url": "https://github.com/typstyle-rs/typstyle/releases/download/v0.15.2/typstyle-aarch64-apple-darwin"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "none"
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "typstyle-x86_64-apple-darwin",
+   "executable_sha256": "8a02e72953d2ff183fed7753b8a19e2c372fbbcff49266d2b8fd703577ed5f89",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/typstyle-rs/typstyle/blob/v0.15.2/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "8a02e72953d2ff183fed7753b8a19e2c372fbbcff49266d2b8fd703577ed5f89",
+   "size": 2607408,
+   "tool": "typstyle",
+   "upstream_version": "0.15.2",
+   "url": "https://github.com/typstyle-rs/typstyle/releases/download/v0.15.2/typstyle-x86_64-apple-darwin"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -10206,6 +12065,61 @@
    "tool": "uv",
    "upstream_version": "0.13.7",
    "url": "https://github.com/astral-sh/uv/releases/download/0.13.7/uv-aarch64-apple-darwin.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o755",
+      "name": "uv-x86_64-apple-darwin",
+      "size": 0
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "uv-x86_64-apple-darwin/uvx",
+      "size": 344160
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "uv-x86_64-apple-darwin/uv",
+      "size": 38143840
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "uv-x86_64-apple-darwin/uv",
+   "executable_sha256": "b345904c70c5bb715cda5a58cb74b6c53158346e806258e270a774fdaa3d7739",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/astral-sh/uv/blob/0.13.7/LICENSE-MIT"
+    },
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/astral-sh/uv/blob/0.13.7/LICENSE-APACHE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "20c47e4c1f630b8abaff8c291fa9b9aa300fef92c4fbff95adf198b55287cda7",
+   "size": 17026382,
+   "tool": "uv",
+   "upstream_version": "0.13.7",
+   "url": "https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-apple-darwin.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -10483,6 +12397,57 @@
    "tool": "vale",
    "upstream_version": "3.26.0",
    "url": "https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_macOS_arm64.tar.gz"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1068
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 9665
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "vale",
+      "size": 56105968
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "vale",
+   "executable_sha256": "1b3e123a0aad3474a40a9186d4cd143cae218cf6e84570c66f882dd8c1a4e8f0",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/vale-cli/vale/blob/v3.26.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "df42b317be6ece6a6a70d06b952deec581d047046eb93ea4632f58da56a86ff9",
+   "size": 13078860,
+   "tool": "vale",
+   "upstream_version": "3.26.0",
+   "url": "https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_macOS_64-bit.tar.gz"
   },
   "windows_arm64": {
    "abi_floor": {
@@ -11135,6 +13100,57 @@
    "upstream_version": "0.21.0",
    "url": "https://github.com/google/yamlfmt/releases/download/v0.21.0/yamlfmt_0.21.0_Darwin_arm64.tar.gz"
   },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "tar.gz",
+    "members": [
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 11357
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "README.md",
+      "size": 4824
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "yamlfmt",
+      "size": 4843744
+     }
+    ]
+   },
+   "checksum_source": "upstream published checksums file",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "yamlfmt",
+   "executable_sha256": "ffdb072de397a91306eb1989471ae9dbd7c5d3160e988e1cabd6fb4eb4120c26",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "Apache-2.0",
+     "source": "https://github.com/google/yamlfmt/blob/v0.21.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "060e943bcb8583c456810eb1ff4721b4f46c4a0c1a4432449d5dc3bbfe29a22b",
+   "size": 1981244,
+   "tool": "yamlfmt",
+   "upstream_version": "0.21.0",
+   "url": "https://github.com/google/yamlfmt/releases/download/v0.21.0/yamlfmt_0.21.0_Darwin_x86_64.tar.gz"
+  },
   "windows_arm64": {
    "abi_floor": {
     "kernel": null,
@@ -11457,6 +13473,75 @@
    "tool": "zizmor",
    "upstream_version": "1.32.0",
    "url": "https://files.pythonhosted.org/packages/cd/68/a258299c0fdb3c266c2df0d422da6380df5602c6b0373af3fbe461231290/zizmor-1.32.0-py3-none-macosx_11_0_arm64.whl"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "zizmor-1.32.0.data/scripts/zizmor",
+      "size": 25768776
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/METADATA",
+      "size": 5305
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/WHEEL",
+      "size": 104
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/licenses/LICENSE",
+      "size": 1109
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/sboms/zizmor.cyclonedx.json",
+      "size": 408115
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "zizmor-1.32.0.dist-info/RECORD",
+      "size": 508
+     }
+    ]
+   },
+   "checksum_source": "PyPI JSON API sha256 digest",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "zizmor-1.32.0.data/scripts/zizmor",
+   "executable_sha256": "87ed2f5e9c09687246e32bc0ddb5b9bf3a3548de099f198b161020742e03da4f",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/zizmorcore/zizmor/blob/v1.32.0/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "aa4b4e216321dd5cf202cd79fc83296468f0eed79d850cd65ac8187a6bbc5496",
+   "size": 9416965,
+   "tool": "zizmor",
+   "upstream_version": "1.32.0",
+   "url": "https://files.pythonhosted.org/packages/98/19/e5eeae31466ee7fe7919050bca7993ecade4878801cd2174d05b1c2da166/zizmor-1.32.0-py3-none-macosx_10_12_x86_64.whl"
   },
   "windows_arm64": {
    "abi_floor": {

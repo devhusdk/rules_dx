@@ -52,7 +52,6 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/process:dx_process",
-        "//core/modules:dx_platforms",
         "@crates//:serde",
         "@crates//:serde_json",
     ],

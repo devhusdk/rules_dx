@@ -1,6 +1,8 @@
 """Renders the select and config_setting text of generated hub BUILD files."""
 
-visibility(["//cc/...", "//cli/...", "//core/...", "//scala/...", "//terraform/...", "//tools/...", "//typescript/..."])
+visibility(["//cc/...", "//cli/...", "//core/...", "//qt/...", "//scala/...", "//terraform/...", "//tools/...", "//typescript/..."])
+
+UNSUPPORTED_TARGET = "dx_unsupported"
 
 def render_select(branches, default = None, no_match_error = None):
     """Returns the select text for an attribute value from (condition, value) pairs, an optional default and an optional no_match_error."""
@@ -27,3 +29,16 @@ def render_config_settings(settings, visibility = None):
         lines.append(")")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+def unsupported_branches(platforms):
+    """Returns the (condition, value) pairs routing each named config_setting to the unsupported target."""
+    return [(":" + platform, ":" + UNSUPPORTED_TARGET) for platform in platforms]
+
+def render_unsupported_target():
+    """Returns the target unsupported branches select; it is incompatible everywhere, so its dependents are skipped there."""
+    return "\n".join([
+        "filegroup(",
+        "    name = {},".format(repr(UNSUPPORTED_TARGET)),
+        "    target_compatible_with = [{}],".format(repr("@platforms//:incompatible")),
+        ")",
+    ])

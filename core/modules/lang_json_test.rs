@@ -466,90 +466,13 @@ fn pins_list_every_pins_json_under_the_language_dir() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-fn platform_table() -> serde_json::Map<String, Value> {
-    let table: Value =
-        serde_json::from_str(&dx_testing::read_runfiles("platforms/platforms.json"))
-            .expect("platforms.json");
-    table["platforms"]
-        .as_object()
-        .expect("platforms object")
-        .clone()
-}
-
-fn table_platforms(flag: &str) -> Vec<String> {
-    platform_table()
-        .into_iter()
-        .filter(|(_, row)| row[flag].as_bool() == Some(true))
-        .map(|(name, _)| name)
-        .collect()
-}
-
-fn platform_names(value: &Value) -> Vec<String> {
-    match value {
-        Value::Array(items) => items
-            .iter()
-            .map(|item| item.as_str().expect("platform").to_owned())
-            .collect(),
-        Value::Object(items) => items.keys().cloned().collect(),
-        _ => Vec::new(),
-    }
-}
-
-#[test]
-fn lang_json_platforms_exist_in_the_platform_table() {
-    let root = dx_testing::rules_dx_source().unwrap();
-    let table = platform_table();
-    let mut problems = Vec::new();
-    for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
-        let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
-        let mut listed = Vec::new();
-        for field in ["platforms", "unsupported"] {
-            for name in platform_names(&manifest[field]) {
-                listed.push((field, name, "supported"));
-            }
-        }
-        for license in manifest["setup"]["licenses"].as_array().into_iter().flatten() {
-            for name in platform_names(&license["platforms"]) {
-                listed.push(("setup.licenses", name, "host"));
-            }
-        }
-        for (field, name, flag) in listed {
-            match table.get(&name) {
-                None => problems.push(format!(
-                    "{}: {field} {name} is not in platforms/platforms.json",
-                    dir.display()
-                )),
-                Some(row) if row[flag].as_bool() != Some(true) => problems.push(format!(
-                    "{}: {field} {name} is not {flag} in platforms/platforms.json",
-                    dir.display()
-                )),
-                Some(_) => {}
-            }
-        }
-    }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-}
-
-#[test]
-fn derived_platform_lists_match_the_platform_table() {
-    assert_eq!(table_platforms("host"), dx_platforms::HOST_PLATFORMS);
-    assert_eq!(table_platforms("supported"), dx_platforms::SUPPORTED_PLATFORMS);
-    let schema: Value =
-        serde_json::from_str(&dx_testing::read_runfiles("core/modules/lang.schema.json"))
-            .expect("lang.schema.json");
-    let properties = &schema["properties"];
-    assert_eq!(
-        platform_names(&properties["platforms"]["items"]["enum"]),
-        dx_platforms::SUPPORTED_PLATFORMS,
-        "lang.schema.json platforms enum"
-    );
-    assert_eq!(
-        platform_names(&properties["unsupported"]["properties"]),
-        dx_platforms::SUPPORTED_PLATFORMS,
-        "lang.schema.json unsupported keys"
-    );
-}
+const PLATFORMS: [&str; 5] = [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64",
+];
 
 fn unsupported_platforms(cell: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -557,7 +480,7 @@ fn unsupported_platforms(cell: &str) -> BTreeSet<String> {
         let name = part.split(": ").next().unwrap_or("");
         for id in name.split(", ") {
             let id = id.trim_matches('`');
-            if dx_platforms::SUPPORTED_PLATFORMS.contains(&id) {
+            if PLATFORMS.contains(&id) {
                 out.insert(id.to_owned());
             }
         }
@@ -590,7 +513,7 @@ fn lang_json_platforms_equal_the_support_matrix() {
         let Some(unsupported) = rows.get(&title) else {
             continue;
         };
-        let want: BTreeSet<String> = dx_platforms::SUPPORTED_PLATFORMS
+        let want: BTreeSet<String> = PLATFORMS
             .iter()
             .filter(|p| !unsupported.contains(**p))
             .map(|p| (*p).to_owned())

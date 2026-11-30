@@ -4,7 +4,6 @@ load("@dx_pins_data//:pins.bzl", "PINS")
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "unknown_cells", "unsupported_constraint")
 load("//core:platform_key.bzl", "platform_constraints", "platform_key")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
-load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")
@@ -34,12 +33,16 @@ _ALL_CELLS = {
     "ruby": PINS["dx_sorbet"]["cells"],
 }
 
+_OSES = ["linux", "macos", "windows"]
+
+_CPUS = ["x86_64", "arm64"]
+
 def _noncanonical(cells):
     return sorted([
         "{}:{}".format(language, key)
         for language, pinned in cells.items()
         for key in pinned
-        if key not in HOST_PLATFORMS
+        if key.partition("_")[0] not in _OSES or key.partition("_")[2] not in _CPUS
     ])
 
 def _checks():
@@ -59,8 +62,6 @@ def _checks():
         expect_equal("compat cases accept the given settings", {key: [str(label) for label in value] for key, value in compat_cases(["//a:s"], "ocaml").items()}, {"//a:s": [], _DEFAULT: [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:ocaml_unsupported"))]}),
         expect_equal("a platform key splits at the first underscore", platform_key("windows_x86_64"), ("windows", "x86_64")),
         expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
-        expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),
-        expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),
     ]
 
 def cells_tests(name):

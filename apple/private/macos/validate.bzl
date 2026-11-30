@@ -6,6 +6,13 @@ load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
 
 MACOS_ARCHES = ["arm64"]
 
+MACOS_COMPATIBLE_WITH = [Label("@platforms//os:macos"), Label("@platforms//cpu:arm64")]
+
+MACOS_SELECTION_COMPATIBLE_WITH = select({
+    Label("//core/env:macos_x86_64"): [Label("@platforms//:incompatible")],
+    "//conditions:default": [],
+})
+
 def macos_default_app():
     """Returns the default macOS application composition."""
     return struct(

@@ -1,16 +1,48 @@
 """The rules_dx platform names with their OS, CPU and owner."""
 
 load("//core:host.bzl", "host_cell_of")
-load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 
 visibility(["//platforms/..."])
 
+def _name(os, cpu, owner, constraints):
+    return struct(os = os, cpu = cpu, owner = owner, constraints = constraints)
+
+_LINUX = "@platforms//os:linux"
+_MACOS = "@platforms//os:macos"
+_WINDOWS = "@platforms//os:windows"
+_IOS = "@platforms//os:ios"
+_ANDROID = "@platforms//os:android"
+_X86_64 = "@platforms//cpu:x86_64"
+_ARM64 = "@platforms//cpu:arm64"
+_WASM32 = "@platforms//cpu:wasm32"
+
 PLATFORMS = {
-    name: struct(os = row["os"], cpu = row["cpu"], owner = row["owner"], constraints = row["constraints"])
-    for name, row in TABLE.items()
+    "android_arm64": _name("android", "arm64", "android", [_ANDROID, _ARM64]),
+    "android_x86_64": _name("android", "x86_64", "android", [_ANDROID, _X86_64]),
+    "ios_arm64": _name("ios", "arm64", "apple", [_IOS, _ARM64]),
+    "ios_sim_arm64": _name("ios", "arm64", "apple", [_IOS, _ARM64]),
+    "ios_sim_x86_64": _name("ios", "x86_64", "apple", [_IOS, _X86_64]),
+    "linux_arm64": _name("linux", "arm64", "core", [_LINUX, _ARM64]),
+    "linux_x86_64": _name("linux", "x86_64", "core", [_LINUX, _X86_64]),
+    "macos_arm64": _name("macos", "arm64", "core", [_MACOS, _ARM64]),
+    "macos_x86_64": _name("macos", "x86_64", "core", [_MACOS, _X86_64]),
+    "wasip1_wasm32": _name("wasip1", "wasm32", "core", ["@platforms//os:wasi", _WASM32]),
+    "web_wasm32": _name("web", "wasm32", "core", ["@platforms//os:none", _WASM32]),
+    "windows_arm64": _name("windows", "arm64", "core", [_WINDOWS, _ARM64]),
+    "windows_x86_64": _name("windows", "x86_64", "core", [_WINDOWS, _X86_64]),
 }
 
 OS_NAMES = ["android", "ios", "linux", "macos", "web", "windows"]
+
+OS_CONSTRAINTS = {
+    "android": [_ANDROID],
+    "ios": [_IOS],
+    "linux": [_LINUX],
+    "macos": [_MACOS],
+    "wasip1": ["@platforms//os:wasi"],
+    "web": ["@platforms//os:none", _WASM32],
+    "windows": [_WINDOWS],
+}
 
 OS_DEFAULTS = {
     "android": "android_arm64",

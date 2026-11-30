@@ -1,12 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use dx_platforms::HOST_PLATFORMS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Error;
 
 pub const SCHEMA: u32 = 1;
+
+pub const PLATFORMS: [&str; 6] = [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "macos_x86_64",
+    "windows_arm64",
+    "windows_x86_64",
+];
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -136,7 +144,7 @@ fn closure_problems(packages: &[Package]) -> Vec<String> {
         let mut platforms = BTreeSet::new();
         for archive in &package.archives {
             let platform = archive.platform.as_str();
-            if !platform.is_empty() && !HOST_PLATFORMS.contains(&platform) {
+            if !platform.is_empty() && !PLATFORMS.contains(&platform) {
                 problems.push(format!(
                     "package {name} has the unknown platform {platform}"
                 ));

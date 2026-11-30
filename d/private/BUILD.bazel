@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":kwargs.bzl", "D_COMPATIBLE_WITH")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -24,6 +25,7 @@ exports_files([
 alias(
     name = "dscanner",
     actual = "@dx_d_dscanner//:dscanner",
+    target_compatible_with = D_COMPATIBLE_WITH,
 )
 
 real_source_target(

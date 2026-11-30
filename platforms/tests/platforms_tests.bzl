@@ -1,7 +1,6 @@
 """Unit and analysis tests for platform names, platform_select, the hub and platform_transition."""
 
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
 load("//platforms/private:extension.bzl", "registration_error")
@@ -28,7 +27,6 @@ def names_unit_tests(name, size):
         size = size,
         mode = "unit",
         checks = [
-            expect_equal("platform names are the platform table", PLATFORM_NAMES, sorted(TABLE.keys())),
             expect_equal("linux amd64 host", host_name("Linux", "amd64"), "linux_x86_64"),
             expect_equal("linux aarch64 host", host_name("linux", "aarch64"), "linux_arm64"),
             expect_equal("macos arm host", host_name("Mac OS X", "aarch64"), "macos_arm64"),
@@ -99,9 +97,9 @@ def hub_unit_tests(name, size):
         size = size,
         mode = "unit",
         checks = [
-            expect_equal("core name", stubs["linux_arm64"].platform, ["@platforms//os:linux", "@platforms//cpu:aarch64"]),
+            expect_equal("core name", stubs["linux_arm64"].platform, ["@platforms//os:linux", "@platforms//cpu:arm64"]),
             expect_equal("core name has no parent", stubs["wasip1_wasm32"].parent, ""),
-            expect_equal("stub apple name", stubs["ios_arm64"].platform, ["@platforms//os:ios", "@platforms//cpu:aarch64", _FAMILY + "needs_rules_dx_apple"]),
+            expect_equal("stub apple name", stubs["ios_arm64"].platform, ["@platforms//os:ios", "@platforms//cpu:arm64", _FAMILY + "needs_rules_dx_apple"]),
             expect_equal("stub android name", stubs["android_x86_64"].platform[-1], _FAMILY + "needs_rules_dx_android"),
             expect_equal("registered name", real["ios_sim_arm64"].platform, [_FAMILY + "family_ok"]),
             expect_equal("registered parent", real["ios_sim_arm64"].parent, "@apple_support//platforms:ios_sim_arm64"),

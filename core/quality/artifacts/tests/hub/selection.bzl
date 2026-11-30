@@ -1,9 +1,10 @@
 """Selection tests for standalone tool artifact repositories."""
 
 load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core:toolchain.bzl", "HOST_CELLS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
-load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries")
+load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
 
 _TOOL_ARTIFACTS = [a for t in DATA["dx_quality_tools"].values() for a in t.values()]
 
@@ -37,19 +38,6 @@ _COMPLETE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS)}
 
 _NATIVE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS, windows_arm64 = _FIXTURE_REPOS["linux_arm64"])}
 
-_NATIVE_WINDOWS_ARM64 = sorted([
-    a["tool"]
-    for a in _TOOL_ARTIFACTS
-    if a["os"] == "windows" and a["cpu"] == "arm64"
-])
-
-_UNQUALIFIED_ALLOWLIST = dict(
-    {tool: ["windows_arm64"] for tool in _NATIVE_WINDOWS_ARM64},
-    tombi = ["macos_x86_64", "windows_arm64"],
-    trivy = ["macos_x86_64"],
-    wasmtime = ["macos_x86_64", "windows_arm64"],
-)
-
 def _artifact_repo(artifact):
     """Returns the tool repository name one artifact is fetched into."""
     return "dx_%s_%s_%s" % (artifact["tool"], artifact["os"], artifact["cpu"])
@@ -66,10 +54,6 @@ def _platform_branches(tool, platforms):
         ":" + platform: "@dx_%s_%s//:tool" % (tool, platform)
         for platform in platforms
     }
-
-def _unqualified_platforms(entries):
-    """Returns the platforms one tool map holds outside the qualified set."""
-    return [platform for platform in ordered_platforms(entries) if platform not in TOOL_PLATFORMS]
 
 def _unit_checks():
     released = _released_map()
@@ -127,6 +111,18 @@ def _unit_checks():
         checks.append(expect_equal(tool + " partial platforms equal its released qualified platforms", [p for p in ordered_platforms(released[tool]) if p in TOOL_PLATFORMS], PARTIAL_TOOL_PLATFORMS[tool]))
     for platform in ARTIFACT_PLATFORMS:
         checks.append(expect_contains("the rendered hub declares the " + platform + " config_setting", rendered, '    name = "%s",' % platform))
+    checks.append(expect_equal("every rules_dx host is a selectable platform", [p for p in HOST_CELLS if p not in ARTIFACT_PLATFORMS], []))
+    checks.append(expect_contains("the rendered hub declares the unsupported target", rendered, 'filegroup(\n    name = "dx_unsupported",\n    target_compatible_with = ["@platforms//:incompatible"],\n)'))
+    checks.append(expect_false("a hub without unsupported tools renders no unsupported target", 'name = "dx_unsupported",' in sparse_rendered))
+    for platform in sorted(UNSUPPORTED_TOOLS.keys()):
+        unsupported = UNSUPPORTED_TOOLS[platform]
+        checks.append(expect_equal("the " + platform + " unsupported inventory is sorted", unsupported.keys(), sorted(unsupported.keys())))
+        for tool in unsupported:
+            checks.append(expect_true(tool + " names why it is unsupported on " + platform, bool(unsupported[tool].strip())))
+            checks.append(expect_true(tool + " is released, so marking it unsupported on " + platform + " is meaningful", tool in released))
+            checks.append(expect_false(tool + " is unsupported on " + platform + " so it resolves no artifact there", tool in released and platform in resolved_entries(released[tool])))
+            checks.append(expect_false(tool + " is unsupported on " + platform + " so it is not partial", tool in PARTIAL_TOOL_PLATFORMS))
+            checks.append(expect_contains(tool + " routes " + platform + " to the unsupported target", hub_build({tool: released.get(tool, {})}, _CONSTRAINT_LABELS), '        ":%s": ":dx_unsupported",' % platform))
     emulated = EMULATED_TOOLS["windows_arm64"]
     checks.append(expect_equal("the emulated windows_arm64 inventory is sorted", emulated, sorted(emulated)))
     for tool in sorted(released.keys()):
@@ -139,7 +135,8 @@ def _unit_checks():
     for tool in sorted(released.keys()):
         platforms = ordered_platforms(released[tool])
         checks.append(expect_equal(tool + " keeps one branch per supported platform", [platform for platform in platforms if platform in TOOL_PLATFORMS], PARTIAL_TOOL_PLATFORMS.get(tool, TOOL_PLATFORMS)))
-        checks.append(expect_equal(tool + " ships outside the qualified set only where allowlisted", _unqualified_platforms(released[tool]), _UNQUALIFIED_ALLOWLIST.get(tool, [])))
+        if tool not in PARTIAL_TOOL_PLATFORMS:
+            checks.append(expect_equal(tool + " resolves on every selectable platform it is not marked unsupported on", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(released[tool]) and p not in unsupported_platforms(tool)], []))
         checks.append(expect_equal(tool + " keeps the repository of every platform", branch_labels(released[tool]), _platform_branches(tool, platforms)))
         if tool in PARTIAL_TOOL_PLATFORMS:
             checks.append(expect_contains(tool + " renders the unavailable default branch", rendered, '"//conditions:default": ":%s",' % UNAVAILABLE_TARGET))

@@ -1,6 +1,6 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core:toolchain.bzl", "HOST_CELLS")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -50,7 +50,7 @@ rust_test(
         "//tools/ci/input_validation:input_validation_bin",
     ],
     env = {
-        "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
+        "DX_HOST_CELLS": " ".join(HOST_CELLS),
         "DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)",
     },
     deps = [
@@ -381,10 +381,7 @@ rust_test(
         "@dx_test_tags_sources//:files.json",
     ],
     env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
-    deps = [
-        "//core/modules:dx_platforms",
-        "//tools/testing:dx_testing",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

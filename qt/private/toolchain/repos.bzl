@@ -1,6 +1,9 @@
 """Opt-in hermetic Qt SDK acquisition."""
 
+load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:repo.bzl", "fetch_pinned")
+load("//core:toolchain.bzl", "HOST_CELLS")
 load(
     ":pins.bzl",
     "CELLS",
@@ -519,6 +522,19 @@ def no_match_error(cells = CELLS):
     return ("rules_dx: no qualified Qt " + QT_VERSION + " cell for this platform; qualified: " +
             ", ".join(qualified_cells(cells)) + "; not qualified: " + "; ".join(blocked))
 
+def unsupported_hosts(constraints):
+    """Returns the rules_dx hosts no cell serves, which the hub routes to the unsupported target."""
+    served = [canonical_constraints(values) for values in constraints.values()]
+    return [
+        host
+        for host in HOST_CELLS
+        if host not in constraints and not [
+            cell
+            for cell in served
+            if not [value for value in cell if value not in canonical_constraints(platform_constraints(host))]
+        ]
+    ]
+
 def hub_build(cells, rules, constraints = None, no_match = None):
     """Returns the hub BUILD file routing every Qt target to its platform cell."""
     lines = [
@@ -544,12 +560,20 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         lines.append("    ],")
         lines.append(")")
         lines.append("")
+    unsupported = unsupported_hosts(constraints)
+    if unsupported:
+        lines.append(render_config_settings({host: platform_constraints(host) for host in unsupported}))
+        lines.append("")
+        lines.append(render_unsupported_target())
+        lines.append("")
     for target in hub_targets():
         lines.append("alias(")
         lines.append('    name = "%s",' % target)
         lines.append("    actual = select({")
         for cell in sorted(cells.keys()):
             lines.append('        ":%s": "@%s_%s//:%s",' % (cell, cells[cell], target_module(target), target))
+        for host in unsupported:
+            lines.append('        ":%s": ":%s",' % (host, UNSUPPORTED_TARGET))
         lines.append("    }, no_match_error = \"%s\")," % no_match)
         lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")

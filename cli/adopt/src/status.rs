@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use dx_module_bazel::ModuleFile;
-use dx_platforms::HOST_PLATFORMS;
 
 use crate::AdoptError;
 
@@ -461,13 +460,15 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
 }
 
 pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
-    let cpu = match arch {
-        "aarch64" => "arm64",
-        "x86_64" => "x86_64",
-        _ => return None,
-    };
-    let key = format!("{os}_{cpu}");
-    HOST_PLATFORMS.into_iter().find(|name| *name == key)
+    match (os, arch) {
+        ("linux", "x86_64") => Some("linux_x86_64"),
+        ("linux", "aarch64") => Some("linux_arm64"),
+        ("macos", "aarch64") => Some("macos_arm64"),
+        ("macos", "x86_64") => Some("macos_x86_64"),
+        ("windows", "x86_64") => Some("windows_x86_64"),
+        ("windows", "aarch64") => Some("windows_arm64"),
+        _ => None,
+    }
 }
 
 #[must_use]

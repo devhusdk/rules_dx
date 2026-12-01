@@ -7,6 +7,7 @@ load("//d/private:defs.bzl", "D_CELLS", "D_COVERAGE_COLLECTOR", "d_quality_srcs"
 load("//d/private:kwargs.bzl", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load(":hub_tests.bzl", "dub_hub_tests")
+load(":resolution_tests.bzl", "d_resolution_tests")
 load(":toolchain_tests.bzl", "d_metadata_tests")
 
 dx_wrapper_contract_tests(
@@ -124,6 +125,11 @@ dub_hub_tests(
     size = "small",
 )
 
+d_resolution_tests(
+    name = "resolution_tests",
+    size = "small",
+)
+
 d_metadata_tests(
     name = "metadata",
     size = "small",
@@ -134,6 +140,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "hub_tests.bzl",
+        "resolution_tests.bzl",
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],

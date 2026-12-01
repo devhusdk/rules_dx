@@ -1144,6 +1144,7 @@ fn kind_rows(
             let mut exec_shaped = None;
             let mut derived = false;
             let mut extra_constraints = Vec::new();
+            let mut exec_extra = Vec::new();
             if let Some(cell) = cell {
                 let exec_row = platform(cell.exec)?;
                 let target_row = platform(cell.target)?;
@@ -1167,16 +1168,23 @@ fn kind_rows(
                     .then(|| string_list(&exec_row["constraints"], "platform constraints"))
                     .transpose()?;
                 target = has_target.then_some(target_list);
-                let sided = if has_target {
-                    (cell.target, target_row)
-                } else {
-                    (cell.exec, exec_row)
-                };
-                if let Some(labels) = kind.os_constraints.get(str_at(&sided.1["os"], "os")?) {
-                    push_unique(&mut extra_constraints, labels);
-                }
-                if let Some(labels) = kind.platform_constraints.get(sided.0) {
-                    push_unique(&mut extra_constraints, labels);
+                for (wanted, (name, row), sink) in [
+                    (has_exec, (cell.exec, exec_row), &mut exec_extra),
+                    (
+                        has_target,
+                        (cell.target, target_row),
+                        &mut extra_constraints,
+                    ),
+                ] {
+                    if !wanted {
+                        continue;
+                    }
+                    if let Some(labels) = kind.os_constraints.get(str_at(&row["os"], "os")?) {
+                        push_unique(sink, labels);
+                    }
+                    if let Some(labels) = kind.platform_constraints.get(name) {
+                        push_unique(sink, labels);
+                    }
                 }
                 shaped = Some(if has_target { target_row } else { exec_row });
                 exec_shaped = Some(exec_row);
@@ -1187,9 +1195,15 @@ fn kind_rows(
                 push_unique(&mut extra_constraints, &value.constraints);
                 push_unique(&mut settings, &value.settings);
             }
-            if !extra_constraints.is_empty() {
-                let sink = if has_target { &mut target } else { &mut exec };
-                push_unique(sink.get_or_insert_with(Vec::new), &extra_constraints);
+            if has_target {
+                if !extra_constraints.is_empty() {
+                    push_unique(target.get_or_insert_with(Vec::new), &extra_constraints);
+                }
+            } else {
+                push_unique(&mut exec_extra, &extra_constraints);
+            }
+            if !exec_extra.is_empty() {
+                push_unique(exec.get_or_insert_with(Vec::new), &exec_extra);
             }
             let name = if cell.is_none() {
                 std::iter::once(kind.bare.clone())
@@ -2095,6 +2109,35 @@ mod tests {
                 .unwrap_err()
                 .contains("{exec_nope}")
         );
+    }
+
+    #[test]
+    fn constraints_apply_to_the_side_of_the_platform_they_name() {
+        let table = two_platforms();
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "t", "target": "@h_{platform}//:t", "side": "both",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "cross": [["linux_arm64", "linux_x86_64"]],
+            "constraints": {"platform": {"linux_arm64": ["@l//:abi"]}}
+        }});
+        let text = toolchains_build("x", &manifest, &table).unwrap();
+        let cross = text
+            .split("toolchain(")
+            .find(|block| block.contains("@h_linux_arm64_to_linux_x86_64//:t"))
+            .unwrap();
+        assert_eq!(cross.matches("@l//:abi").count(), 1);
+        assert!(
+            cross
+                .split("target_compatible_with")
+                .next()
+                .unwrap()
+                .contains("@l//:abi")
+        );
+        let same = text
+            .split("toolchain(")
+            .find(|block| block.contains("@h_linux_arm64//:t"))
+            .unwrap();
+        assert_eq!(same.matches("@l//:abi").count(), 2);
     }
 
     #[test]

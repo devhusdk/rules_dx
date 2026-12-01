@@ -926,6 +926,47 @@ LANGS = json.decode("""{
       ]
     },
     "title": "D",
+    "toolchains": {
+      "constraints": {
+        "os": {
+          "windows": [
+            "@llvm//constraints/windows/abi:msvc"
+          ]
+        }
+      },
+      "cross": [
+        [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        [
+          "linux_x86_64",
+          "linux_arm64"
+        ],
+        [
+          "macos_arm64",
+          "linux_arm64"
+        ],
+        [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        [
+          "windows_x86_64",
+          "windows_arm64"
+        ]
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "both",
+      "target": "@dx_d_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//d:toolchain_type"
+    },
     "tools": [
       "ldc"
     ]

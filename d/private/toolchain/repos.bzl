@@ -3,9 +3,9 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "cell_repo", "pins_hub")
+load("//core:toolchain.bzl", "cell_repo")
 load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
-load(":pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS", "LDC_VERSION", "MSVC_ABI")
+load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 
 HUB_NAME = "dx_d_toolchains"
 
@@ -199,22 +199,4 @@ def cross_build(cross):
         compiler_flags = repr(target_flags + ["-mtriple=" + cross.triple]),
         host = ldc_repository_name(cross.host),
         target = ldc_repository_name(cross.target),
-    )
-
-def hub_build():
-    """Returns the hub BUILD file: one D toolchain per qualified cell and per cross cell."""
-    cross_constraints = {
-        name: struct(
-            exec_compatible_with = LDC_CELLS[cross.host].exec_compatible_with,
-            target_compatible_with = LDC_CELLS[cross.target].exec_compatible_with,
-        )
-        for name, cross in LDC_CROSS_CELLS.items()
-    }
-    return pins_hub(
-        HUB_NAME,
-        list(LDC_CELLS.keys()) + list(LDC_CROSS_CELLS.keys()),
-        str(Label("//d:toolchain_type")),
-        "both",
-        os_constraints = {"windows": [MSVC_ABI]},
-        cell_constraints = cross_constraints,
     )

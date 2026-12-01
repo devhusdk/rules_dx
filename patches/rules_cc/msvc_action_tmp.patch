@@ -1,0 +1,20 @@
+Upstream: none (rules_dx only: an empty msvc_env_tmp leaves TMP and TEMP to Bazel's per-action directory)
+
+diff --git a/cc/private/toolchain/windows_cc_toolchain_config.bzl b/cc/private/toolchain/windows_cc_toolchain_config.bzl
+index 521a342..b3ac22d 100644
+--- a/cc/private/toolchain/windows_cc_toolchain_config.bzl
++++ b/cc/private/toolchain/windows_cc_toolchain_config.bzl
+@@ -1366,11 +1366,10 @@ def _impl(ctx):
+                         ACTION_NAMES.cpp_link_nodeps_dynamic_library,
+                         ACTION_NAMES.cpp_link_static_library,
+                     ],
+-                    env_entries = [
+-                        env_entry(key = "PATH", value = ctx.attr.msvc_env_path),
++                    env_entries = [env_entry(key = "PATH", value = ctx.attr.msvc_env_path)] + ([
+                         env_entry(key = "TMP", value = ctx.attr.msvc_env_tmp),
+                         env_entry(key = "TEMP", value = ctx.attr.msvc_env_tmp),
+-                    ],
++                    ] if ctx.attr.msvc_env_tmp else []),
+                 ),
+             ],
+             implies = ["msvc_compile_env", "msvc_link_env"],

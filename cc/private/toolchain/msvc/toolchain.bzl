@@ -8,7 +8,7 @@ MSVC_CXX_CONFORMANCE_FLAGS = ["/Zc:__cplusplus", "/permissive-"]
 
 _SYSTEM_NAMES = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}
 
-def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = "", files = None, tmp = "C:\\Temp", exec_cpu = "x64", target_cpu = "x64", **kwargs):
+def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = "", files = None, exec_cpu = "x64", target_cpu = "x64", **kwargs):
     """Declare a cc_toolchain that runs cl.exe from the msvc_runtime and windows_sdk layouts."""
     if (exec_cpu, target_cpu) not in SUPPORTED_CELLS:
         fail("msvc_cc_toolchain does not support exec_cpu = %r, target_cpu = %r" % (exec_cpu, target_cpu))
@@ -41,7 +41,7 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
         abi_version = "local",
         abi_libc_version = "local",
         toolchain_identifier = identifier,
-        msvc_env_tmp = tmp,
+        msvc_env_tmp = "",
         msvc_env_path = exec_paths(exec_layout.bin_dirs),
         msvc_env_include = exec_paths(exec_layout.include_dirs),
         msvc_env_lib = exec_paths(exec_layout.lib_dirs),

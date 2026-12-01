@@ -27,7 +27,7 @@ def _expected(label, cpu, target_system, machine, tool_dir, bin_dirs, lib_arch):
         "field env.INCLUDE=" + ";".join([_ROOT + _VC + "include", sdk_include + "ucrt", sdk_include + "shared", sdk_include + "um", sdk_include + "winrt"]),
         "field env.LIB=" + ";".join([_ROOT + _VC + "lib\\" + lib_arch, sdk_lib + "ucrt\\" + lib_arch, sdk_lib + "um\\" + lib_arch]),
         "field env.PATH=" + ";".join([_ROOT + d for d in bin_dirs]),
-        "field env.TMP=C:\\Temp",
+        "field env.TMP=",
         "field flags.c_conformance=none",
         "field flags.cpp_conformance=/Zc:__cplusplus /permissive-",
         "field flags.dbg=/MDd",

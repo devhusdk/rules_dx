@@ -8,6 +8,23 @@ import sys
 _OVERRIDE = "single_version_override"
 _DEP = "bazel_dep"
 _LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
+_RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
+_RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
+
+
+def rules_dx_dependencies(patch_text):
+    """Returns the added text of each patched file that needs the patched module to depend on rules_dx."""
+    files = []
+    for line in patch_text.splitlines():
+        if line.startswith("+++"):
+            files.append([])
+        elif line.startswith("+") and files:
+            files[-1].append(line[1:])
+    found = []
+    for added in files:
+        found += [line for line in added if _RULES_DX_LABEL.search(line)]
+        found += [match.group(0) for match in _RULES_DX_DEP.finditer("\n".join(added))]
+    return found
 
 
 def _bodies(module_text, call):

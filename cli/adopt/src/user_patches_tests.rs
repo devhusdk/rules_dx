@@ -114,13 +114,22 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
         opt_in: false,
         patches: &[Patch {
             file: "rooted.patch",
-            text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n",
+            text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n+    actual = \"@@//rust/toolchain:cargo\",\n",
         }],
     };
     let (_dir, plan) = plan_for(CONSUMER, &[ROOTED]);
     assert_eq!(
         edited(&plan, "third_party/rules_dx/foo.rooted.patch"),
-        "+ [\"@@rules_dx+//config:toolchains_gate\", Label(\"@@rules_dx+//patches/ring:a.patch\"), \"@@//\"]\n"
+        "+ [\"@@rules_dx+//config:toolchains_gate\", Label(\"@@rules_dx+//patches/ring:a.patch\"), \"@@//\"]\n+    actual = \"@@rules_dx+//rust/toolchain:cargo\",\n"
+    );
+}
+
+#[test]
+fn rewrites_only_the_lines_a_patch_adds() {
+    let text = "--- a/@@//x.bzl\n+++ b/@@//x.bzl\n@@ -1,2 +1,2 @@\n load(\"@@//a:b.bzl\", \"c\")\n-    actual = \"@@//old:x\",\n+    actual = \"@@//new:x\",\n";
+    assert_eq!(
+        consumer_text(text),
+        "--- a/@@//x.bzl\n+++ b/@@//x.bzl\n@@ -1,2 +1,2 @@\n load(\"@@//a:b.bzl\", \"c\")\n-    actual = \"@@//old:x\",\n+    actual = \"@@rules_dx+//new:x\",\n"
     );
 }
 

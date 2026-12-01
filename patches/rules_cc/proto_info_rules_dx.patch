@@ -1,17 +1,5 @@
 Upstream: none (rules_dx only: ProtoInfo comes from @rules_dx//core/proto, the same provider the patched protobuf exports)
 
-diff --git a/MODULE.bazel b/MODULE.bazel
-index 645d03f..52d4894 100644
---- a/MODULE.bazel
-+++ b/MODULE.bazel
-@@ -9,6 +9,7 @@ bazel_dep(name = "bazel_features", version = "1.50.0")
- bazel_dep(name = "bazel_skylib", version = "1.8.0")
- bazel_dep(name = "platforms", version = "0.0.10")
- bazel_dep(name = "protobuf", version = "27.0", repo_name = "com_google_protobuf")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- 
- cc_configure = use_extension("//cc:extensions.bzl", "cc_configure_extension")
- use_repo(cc_configure, "local_config_cc", "local_config_cc_toolchains")
 diff --git a/cc/private/rules_impl/cc_shared_library.bzl b/cc/private/rules_impl/cc_shared_library.bzl
 index 8566333..a9c5ca9 100644
 --- a/cc/private/rules_impl/cc_shared_library.bzl
@@ -21,7 +9,7 @@ index 8566333..a9c5ca9 100644
  """Implementation of cc_shared_library"""
  
 -load("@com_google_protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-+load("@rules_dx//core/proto:proto_info.bzl", "ProtoInfo")
++load("@@//core/proto:proto_info.bzl", "ProtoInfo")
  load("//cc:use_cc_toolchain.bzl", "use_cc_toolchain")
  load("//cc/common:cc_info.bzl", "CcInfo")
  load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")

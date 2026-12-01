@@ -14,7 +14,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 -    # The SDK decides every Dart compile, a build tool's in the exec
 -    # configuration included.
 -    scope = "universal",
-+    actual = "@rules_dx//dart/private/toolchain:sdk",
++    actual = "@@//dart/private/toolchain:sdk",
      visibility = ["//visibility:public"],
  )
  
@@ -25,7 +25,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//dart/private/toolchain:toolchain_type",
++    actual = "@@//dart/private/toolchain:toolchain_type",
      visibility = ["//visibility:public"],
  )
  
@@ -36,7 +36,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "exec_tools_toolchain_type",
-+    actual = "@rules_dx//dart/private/toolchain:exec_tools_toolchain_type",
++    actual = "@@//dart/private/toolchain:exec_tools_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
@@ -46,7 +46,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "outline_toolchain_type",
-+    actual = "@rules_dx//dart/private/toolchain:outline_toolchain_type",
++    actual = "@@//dart/private/toolchain:outline_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
@@ -56,22 +56,14 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "analyzer_toolchain_type",
-+    actual = "@rules_dx//dart/private/toolchain:analyzer_toolchain_type",
++    actual = "@@//dart/private/toolchain:analyzer_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -20,6 +20,7 @@
- bazel_dep(name = "bazel_skylib", version = "1.9.2")
- bazel_dep(name = "package_metadata", version = "0.0.15")
- bazel_dep(name = "platforms", version = "1.1.0")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- bazel_dep(name = "yaml.bzl", version = "0.1.2")
- 
- # Native code-asset support under //dart/ext/<package> (e.g. //dart/ext/sqlite3)
-@@ -211,12 +212,18 @@
+@@ -211,12 +211,18 @@
  kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
  use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
  

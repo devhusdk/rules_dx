@@ -90,6 +90,31 @@ class UsersTest(unittest.TestCase):
         self.assertEqual(sorted(directories - used), [], "patches/ directories no MODULE.bazel label applies")
         self.assertEqual(sorted(used - directories), [], "labels into patches/ directories the root BUILD.bazel does not list")
 
+    def test_consumer_patches_do_not_depend_on_rules_dx(self):
+        paths = os.environ["USER_PATCHES"].split()
+        self.assertGreater(len(paths), 20)
+        found = []
+        for path in paths:
+            with open(path, encoding="utf-8") as handle:
+                found += ["%s: %s" % (path, text) for text in users.rules_dx_dependencies(handle.read())]
+        self.assertEqual(found, [], "a consumer's registry has no rules_dx at the version rules_dx calls itself; write rules_dx labels as @@//")
+
+    def test_rules_dx_dependencies(self):
+        def found(*added):
+            return users.rules_dx_dependencies("--- a/MODULE.bazel\n+++ b/MODULE.bazel\n" + "".join("+%s\n" % line for line in added))
+
+        self.assertEqual(found('bazel_dep(name = "rules_dx", version = "0.0.1")'), ['bazel_dep(name = "rules_dx"'])
+        self.assertEqual(found("bazel_dep(name = 'rules_dx')"), ["bazel_dep(name = 'rules_dx'"])
+        self.assertEqual(found("bazel_dep(", '    name = "rules_dx",', '    version = "0.0.1",', ")"), ['bazel_dep(\n    name = "rules_dx"'])
+        self.assertEqual(found('bazel_dep(name = "rules_cc")', 'name = "rules_dx"'), [])
+        self.assertEqual(found('    actual = "@rules_dx//rust/toolchain:cargo",'), ['    actual = "@rules_dx//rust/toolchain:cargo",'])
+        self.assertEqual(found('    actual = "@@rules_dx//rust/toolchain:cargo",'), ['    actual = "@@rules_dx//rust/toolchain:cargo",'])
+        self.assertEqual(found("    actual = '@@rules_dx+//rust/toolchain:cargo',"), ["    actual = '@@rules_dx+//rust/toolchain:cargo',"])
+        self.assertEqual(found('    actual = "@@//rust/toolchain:cargo",'), [])
+        self.assertEqual(found('    """The targets that `@rules_dx//dart/private/toolchain` names."""'), [])
+        self.assertEqual(found('        if module.name == "rules_dx":'), [])
+        self.assertEqual(users.rules_dx_dependencies('--- a/x\n+++ b/x\n-bazel_dep(name = "rules_dx")\n "@rules_dx//x"\n'), [])
+
     def test_rust(self):
         text = users.rust(
             [("foo", "2.0", 1, False, [("foo", "a.patch")])],

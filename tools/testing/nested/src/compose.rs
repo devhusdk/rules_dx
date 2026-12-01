@@ -321,11 +321,20 @@ fn write_patches(
         .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
     for patch in patches {
         let name = format!("{patch}.patch");
-        let from = rules_dx.join("patches").join(module).join(&name);
-        std::fs::copy(&from, dir.join(&name))
-            .map_err(|err| format!("cannot copy {}: {err}", from.display()))?;
+        copy_patch(
+            &rules_dx.join("patches").join(module).join(&name),
+            &dir.join(&name),
+        )?;
     }
     Ok(())
+}
+
+/// Copies a rules_dx patch as `dx generate` gives it to a consumer.
+fn copy_patch(from: &Path, to: &Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(from)
+        .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
+    std::fs::write(to, dx_adopt::user_patches::consumer_text(&text))
+        .map_err(|err| format!("cannot write {}: {err}", to.display()))
 }
 
 /// Writes the files `rules_rust_override` names into the consumer.
@@ -511,14 +520,10 @@ fn copy_root_patch_override(
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
         std::fs::write(dir.join("BUILD.bazel"), "")
             .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
-        let from = rules_dx.join("patches").join(&package).join(&file);
-        let text = std::fs::read_to_string(&from)
-            .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
-        let text = text
-            .replace("@@//config:", "@@rules_dx+//config:")
-            .replace("@@//patches/", "@@rules_dx+//patches/");
-        std::fs::write(dir.join(&file), text)
-            .map_err(|err| format!("cannot write {}: {err}", dir.join(&file).display()))?;
+        copy_patch(
+            &rules_dx.join("patches").join(&package).join(&file),
+            &dir.join(&file),
+        )?;
     }
     Ok(block)
 }
@@ -789,7 +794,7 @@ mod tests {
         std::fs::create_dir_all(source.join("patches/m")).unwrap();
         std::fs::write(
             source.join("patches/m/a.patch"),
-            "+ \"@@//config:toolchains_gate\"\n",
+            "+ \"@@//config:toolchains_gate\"\n+ \"@@//rust/toolchain:cargo\", \"@@//\"\n",
         )
         .unwrap();
         std::fs::write(
@@ -800,7 +805,7 @@ mod tests {
         write_root_patch_override(&workspace, &source, "m", &[]).unwrap();
         assert_eq!(
             std::fs::read_to_string(workspace.join("patches/m/a.patch")).unwrap(),
-            "+ \"@@rules_dx+//config:toolchains_gate\"\n"
+            "+ \"@@rules_dx+//config:toolchains_gate\"\n+ \"@@rules_dx+//rust/toolchain:cargo\", \"@@//\"\n"
         );
     }
 

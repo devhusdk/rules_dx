@@ -23,10 +23,8 @@ const OTHER_OVERRIDES: [&str; 4] = [
     "local_path_override",
     "multiple_version_override",
 ];
-const ROOT_LABELS: [(&str, &str); 2] = [
-    ("@@//config:", "@@rules_dx+//config:"),
-    ("@@//patches/", "@@rules_dx+//patches/"),
-];
+const ROOT_REPO: &str = "@@//";
+const CONSUMER_REPO: &str = "@@rules_dx+//";
 const GO_MODULE: &str = "rules_go";
 const GO_SHADOW_PATCH: &str = "root_sdk_toolchains.patch";
 const GO_BINDING: &str = "dx_go_sdk";
@@ -251,12 +249,32 @@ pub fn plan_with<'a>(
     Ok(plan)
 }
 
-fn consumer_text(text: &str) -> String {
-    ROOT_LABELS
-        .iter()
-        .fold(text.to_owned(), |text, (root, consumer)| {
-            text.replace(root, consumer)
+pub fn consumer_text(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if line.starts_with('+') && !line.starts_with("+++") {
+                rooted_labels(line)
+            } else {
+                line.to_owned()
+            }
         })
+        .collect()
+}
+
+fn rooted_labels(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once(ROOT_REPO) {
+        out.push_str(before);
+        rest = after;
+        out.push_str(if rest.starts_with('"') {
+            ROOT_REPO
+        } else {
+            CONSUMER_REPO
+        });
+    }
+    out.push_str(rest);
+    out
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {

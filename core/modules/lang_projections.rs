@@ -813,7 +813,7 @@ fn toolchain_target(
     name: &str,
     platform: &Value,
 ) -> Result<String, String> {
-    let mut target = template.to_owned();
+    let mut target = template.replace("{platform}", name);
     for axis in ["os", "cpu"] {
         let value = str_at(&platform[axis], axis)?;
         let renamed = spec["by_platform"][name][axis]
@@ -831,8 +831,15 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
     let table = platform_table(table)?;
+    let side = spec["side"].as_str().unwrap_or("exec");
+    let sides: &[&str] = match side {
+        "exec" => &["exec"],
+        "target" => &["target"],
+        "both" => &["exec", "target"],
+        other => return Err(format!("{lang}: toolchains side {other} is not exec, target or both")),
+    };
     let mut kinds = vec![(
-        "exec".to_owned(),
+        side.to_owned(),
         str_at(&spec["type"], "toolchains type")?,
         str_at(&spec["target"], "toolchains target")?,
     )];
@@ -872,13 +879,19 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
     for (name, constraints, target, toolchain_type) in rows {
-        let constraints: String = constraints
+        let constraints: String = sides
             .iter()
-            .map(|constraint| format!("        \"{constraint}\",\n"))
+            .map(|side| {
+                let items: String = constraints
+                    .iter()
+                    .map(|constraint| format!("        \"{constraint}\",\n"))
+                    .collect();
+                format!("    {side}_compatible_with = [\n{items}    ],\n")
+            })
             .collect();
         write!(
             text,
-            "\ntoolchain(\n    name = \"{name}\",\n    exec_compatible_with = [\n{constraints}    ],\n    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
+            "\ntoolchain(\n    name = \"{name}\",\n{constraints}    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
         )
         .map_err(|e| e.to_string())?;
     }
@@ -1394,6 +1407,16 @@ mod tests {
         assert!(text.contains("name = \"exec_boot_linux_arm64\""));
         assert!(text.contains("toolchain = \"@b//:aarch64-mac\""));
         assert!(text.contains("toolchain_type = \"@l//:b\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "side": "both"
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
+        assert!(text.contains("    exec_compatible_with = ["));
+        assert!(text.contains("    target_compatible_with = ["));
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
         assert!(toolchains_build("x", &missing, &table).is_err());

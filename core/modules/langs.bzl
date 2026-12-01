@@ -1499,6 +1499,16 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Fortran",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
+      "side": "both",
+      "target": "@dx_fortran_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//fortran:toolchain_type"
+    },
     "tools": [
       "fortitude"
     ],
@@ -2824,6 +2834,19 @@ LANGS = json.decode("""{
       ]
     },
     "title": "PowerShell",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_powershell_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//powershell:toolchain_type"
+    },
     "tools": [
       "psscriptanalyzer"
     ]

@@ -1,9 +1,17 @@
 name: gate
-description: Run dx check with --affected against the pinned base.
+description: Run dx check, with --affected against the pinned base or on the whole repository.
 inputs:
   command:
     description: The dx command and its flags, check or check --coverage.
     required: true
+  affected:
+    description: true runs the command with --affected against the pinned base, false runs it on the whole repository.
+    required: false
+    default: "true"
+  smoke:
+    description: With affected, the test target dx test runs instead of the command when the change selects every target, after analyzing every target. Empty always runs the command.
+    required: false
+    default: ""
   lcov:
     description: Where dx check --coverage writes its lcov report.
     required: false
@@ -29,15 +37,34 @@ runs:
           cp -L "$root/$built" "$bin/${built##*/}"
         done
     - name: Pin the affected base
+      if: ${{ inputs.affected == 'true' }}
       env:
         EVENT_NAME: ${{ github.event_name }}
         MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
       shell: bash
       run: |
         "${RUNNER_TEMP:-/tmp}/dx-bin/gate_base_bin"
-    - name: dx ${{ inputs.command }} --affected
-      id: check
+    - name: Keep no incremental Bazel state
+      shell: bash
+      run: printf '%s\n' 'build --notrack_incremental_state' 'build --nokeep_state_after_build' >> user.bazelrc
+    - name: Analyze the affected targets
+      id: plan
+      if: ${{ inputs.affected == 'true' && inputs.smoke != '' }}
       env:
+        DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+      shell: bash
+      run: |
+        # shellcheck disable=SC2086
+        set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+        plan="${RUNNER_TEMP:-/tmp}/plan.json"
+        "${RUNNER_TEMP:-/tmp}/dx-bin/dx" build --affected --output=json -- "$@" --nobuild --keep_going < /dev/null | tee "$plan"
+        whole="$(jq -Rr 'fromjson? | objects | .affected? | objects | .whole_repo // false' "$plan" | head -n 1)"
+        echo "whole_repo=${whole:-false}" >> "$GITHUB_OUTPUT"
+    - name: dx ${{ inputs.command }}${{ inputs.affected == 'true' && ' --affected' || '' }}
+      id: check
+      if: ${{ steps.plan.outputs.whole_repo != 'true' }}
+      env:
+        AFFECTED: ${{ inputs.affected }}
         COMMAND_LINE: ${{ inputs.command }}
         LCOV: ${{ inputs.lcov }}
         DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
@@ -45,23 +72,39 @@ runs:
       run: |
         # shellcheck disable=SC2086
         set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-        printf '%s\n' 'build --notrack_incremental_state' 'build --nokeep_state_after_build' >> user.bazelrc
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         read -ra COMMAND <<<"$COMMAND_LINE"
-        report=(--max-findings 0 --lint-scope closure)
+        report=(--max-findings 0)
+        if [ "$AFFECTED" = true ]; then
+          report+=(--affected --lint-scope closure)
+        fi
         if [[ " $COMMAND_LINE " == *" --coverage "* && -n "$LCOV" ]]; then
           mkdir -p "$(dirname "$LCOV")"
           report+=(--report "lcov=$LCOV")
         fi
-        "$dx" "${COMMAND[@]}" --affected --output=json "${report[@]}" -- "$@" --keep_going < /dev/null | tee "$out"
+        "$dx" "${COMMAND[@]}" --output=json "${report[@]}" -- "$@" --keep_going < /dev/null | tee "$out"
+    - name: dx test ${{ inputs.smoke }}
+      id: smoke
+      if: ${{ steps.plan.outputs.whole_repo == 'true' }}
+      env:
+        SMOKE: ${{ inputs.smoke }}
+        DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+      shell: bash
+      run: |
+        # shellcheck disable=SC2086
+        set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+        out="${RUNNER_TEMP:-/tmp}/gate.json"
+        cp "${RUNNER_TEMP:-/tmp}/plan.json" "$out"
+        echo "The change selects every target: the gate analyzed every target and ran $SMOKE" >> "$GITHUB_STEP_SUMMARY"
+        "${RUNNER_TEMP:-/tmp}/dx-bin/dx" test --output=json "$SMOKE" -- "$@" --keep_going < /dev/null | tee -a "$out"
     - name: Print the failing test log tails
-      if: ${{ failure() && steps.check.outcome == 'failure' }}
+      if: ${{ failure() && (steps.check.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
       shell: bash
       run: |
         "${RUNNER_TEMP:-/tmp}/dx-bin/producers_bin" --test-log-tails --dx "${RUNNER_TEMP:-/tmp}/gate.json"
     - name: Let Bazel finish writing its profiles
-      if: ${{ cancelled() && steps.check.outcome != 'skipped' }}
+      if: ${{ cancelled() && (steps.plan.outcome != 'skipped' || steps.check.outcome != 'skipped') }}
       env:
         DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
       shell: bash
@@ -77,7 +120,7 @@ runs:
         echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
     - name: Check the Bazel profiles hold no secret
       id: scan-profiles
-      if: ${{ always() && steps.check.outcome != 'skipped' }}
+      if: ${{ always() && (steps.plan.outcome != 'skipped' || steps.check.outcome != 'skipped') }}
       uses: ./.github/actions/assert-no-secret
       with:
         path: ${{ runner.temp }}/dx-profiles
@@ -91,7 +134,7 @@ runs:
         if-no-files-found: ignore
         overwrite: true
     - name: Verify the base dx compared against
-      if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+      if: ${{ !cancelled() && inputs.affected == 'true' && (steps.check.outcome != 'skipped' || steps.smoke.outcome != 'skipped') }}
       shell: bash
       run: |
         seen="$(jq -Rr 'fromjson? | objects | .affected? | objects | .base? // empty | strings' "${RUNNER_TEMP:-/tmp}/gate.json")"

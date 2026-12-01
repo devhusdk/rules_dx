@@ -539,21 +539,20 @@ jobs:
             fi
           done
   dispatch:
-    name: dispatch (ci and dx-update daily)
+    name: dispatch (dx-update daily)
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - name: Dispatch the ci and update workflows
+      - name: Dispatch the update workflow
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh workflow run ci.yml --ref "$REF"
           gh workflow run dx-update.yml --ref "$REF"
   report:
     name: report

@@ -24,6 +24,8 @@ pub(crate) struct AffectedPlan {
     pub(crate) format: Vec<String>,
     pub(crate) lint: Vec<String>,
     pub(crate) widened: Vec<WidenedScope>,
+    /// The changes select every target, so check runs every test.
+    pub(crate) whole_repo: bool,
     pub(crate) unscoped: bool,
     pub(crate) graph: Option<RuleGraph>,
 }
@@ -52,6 +54,7 @@ impl AffectedPlan {
             "changed_files": self.changed_files,
             "targets": self.targets,
             "widened": widened,
+            "whole_repo": self.whole_repo,
         });
         if command == Command::Check {
             set_field(&mut value, "tests", json!(self.tests));
@@ -249,6 +252,7 @@ pub(crate) fn plan(
         format: Vec::new(),
         lint: Vec::new(),
         widened: Vec::new(),
+        whole_repo: false,
         unscoped: false,
         graph: None,
     };
@@ -299,6 +303,7 @@ pub(crate) fn plan(
             plan.lint = vec!["//...".to_owned()];
         }
         plan.targets = vec!["//...".to_owned()];
+        plan.whole_repo = true;
         plan.graph = selection.graph.take();
         return Ok(plan);
     }
@@ -589,6 +594,7 @@ fn split_tests(
 
 fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
     plan.targets = exclude::within(&plan.targets, scope);
+    plan.whole_repo &= plan.targets == ["//..."];
     plan.tests = exclude::within(&plan.tests, scope);
     plan.format = exclude::within(&plan.format, scope);
     plan.lint = exclude::within(&plan.lint, scope);
@@ -769,6 +775,7 @@ mod tests {
                     repos: Vec::new(),
                 })
                 .collect(),
+            whole_repo: false,
             unscoped: false,
             graph: None,
         }
@@ -1721,6 +1728,7 @@ mod tests {
         assert_eq!(plan.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
         let plan = run(Command::Check);
         assert_eq!(plan.tests, ["//a:tool_test"]);
+        assert!(!plan.whole_repo);
         assert_eq!(plan.lint, ["//..."]);
         assert_eq!(plan.format, ["//..."]);
         assert_eq!(plan.targets, ["//..."]);
@@ -1748,6 +1756,23 @@ mod tests {
     }
 
     #[test]
+    fn json_reports_whole_repo_only_when_every_target_is_selected() {
+        let dir = repo();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        for command in [Command::Check, Command::Build] {
+            let (plan, _) = run(dir.path(), command, &[]);
+            assert_eq!(plan.json(command)["whole_repo"], json!(true), "{command:?}");
+        }
+        let (mut plan, _) = run(dir.path(), Command::Check, &[]);
+        narrow_to_scope(&mut plan, &["//a/...".to_owned()]);
+        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
+        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+    }
+
+    #[test]
     fn check_json_reports_the_selected_tests() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
@@ -1771,6 +1796,7 @@ mod tests {
             format: Vec::new(),
             lint: Vec::new(),
             widened: Vec::new(),
+            whole_repo: false,
             unscoped: false,
             graph: None,
         };
@@ -1937,6 +1963,7 @@ mod tests {
             format: labels(&["//svc/api:lib", "//web:app"]),
             lint: labels(&["//svc/api:lib", "//svc/api:test", "//web:app"]),
             widened: Vec::new(),
+            whole_repo: false,
             unscoped: false,
             graph: None,
         };

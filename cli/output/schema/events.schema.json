@@ -84,7 +84,7 @@
           "const": 4
         },
         "minor": {
-          "const": 2
+          "const": 3
         }
       },
       "required": [
@@ -770,6 +770,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "whole_repo": {
+              "type": "boolean"
             }
           },
           "required": [

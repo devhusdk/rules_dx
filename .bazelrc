@@ -97,7 +97,8 @@ common:ci --experimental_remote_downloader_local_fallback
 common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
-# The coverage command's build flags, so every command of a coverage gate shares one analysis cache.
+# The coverage command's build flags, applied to bazel coverage only so no other CI command instruments.
+coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//

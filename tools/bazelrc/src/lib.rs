@@ -314,10 +314,16 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 1] = [(
-    "common:ci --local_resources=cpu=HOST_CPUS",
-    "Under --config=ci, schedule local actions on every CPU.",
-)];
+const CI_RESOURCE_FLAGS: [Flag; 2] = [
+    (
+        "common:ci --local_resources=cpu=HOST_CPUS",
+        "Under --config=ci, schedule local actions on every CPU.",
+    ),
+    (
+        "common:ci --disk_cache=",
+        "Under --config=ci, keep no local disk cache, since the remote cache covers it.",
+    ),
+];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Layer {
@@ -918,6 +924,7 @@ mod tests {
                 "build --experimental_shrink_worker_pool",
                 "build --experimental_total_worker_memory_limit_mb=4096",
                 "common:ci --local_resources=cpu=HOST_CPUS",
+                "common:ci --disk_cache=",
             ]
         );
     }
@@ -982,8 +989,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 66);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 66);
+        assert_eq!(total, 67);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 67);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1093,7 +1100,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 66);
+        assert_eq!(flags.len(), 67);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

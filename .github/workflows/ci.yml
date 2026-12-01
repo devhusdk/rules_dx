@@ -78,15 +78,6 @@ jobs:
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=2 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - name: Build every Bazel command in the coverage configuration
-        if: ${{ contains(env.GATE, '--coverage') }}
-        run: |
-          # Instrumented tools write their .profraw here, not into the workspace.
-          mkdir -p "$RUNNER_TEMP/dx-profraw"
-          {
-            echo "BAZEL_CONFIG=$BAZEL_CONFIG --config=ci-cov"
-            echo "LLVM_PROFILE_FILE=$RUNNER_TEMP/dx-profraw/%m.profraw"
-          } >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
@@ -94,12 +85,17 @@ jobs:
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
+      - name: Log free disk before the gate
+        run: df -h
       - uses: ./.github/actions/gate
         with:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           name: check-${{ matrix.platform }}
+      - name: Log free disk after the gate
+        if: ${{ always() }}
+        run: df -h
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() }}
         uses: ./.github/actions/lock-host
@@ -114,7 +110,7 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         run: bazel shutdown
       - name: Check generated files across the repo
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS

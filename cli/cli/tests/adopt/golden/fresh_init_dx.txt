@@ -378,6 +378,9 @@ build --experimental_total_worker_memory_limit_mb=4096
 
 # Under --config=ci, schedule local actions on every CPU.
 common:ci --local_resources=cpu=HOST_CPUS
+
+# Under --config=ci, keep no local disk cache, since the remote cache covers it.
+common:ci --disk_cache=
 === .dx/config/buildifier/base.json
 {
 	"warnings": "all"

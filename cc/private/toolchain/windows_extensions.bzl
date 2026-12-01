@@ -38,7 +38,7 @@ def _cc_windows_impl(mctx):
     if not windows_sdk.reproducible:
         fail("cc_windows.windows_sdk needs pins or windows_sdk_integrity")
     return mctx.extension_metadata(
-        facts = msvc_runtime.facts,
+        facts = {},
         reproducible = True,
     )
 

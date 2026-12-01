@@ -22,7 +22,10 @@ filegroup(
     name = "all_locks",
     testonly = True,
     srcs = glob(["*.MODULE.bazel.lock"]),
-    visibility = ["//core/modules:__pkg__"],
+    visibility = [
+        "//core/modules:__pkg__",
+        "//tools/testing:__pkg__",
+    ],
 )
 
 filegroup(

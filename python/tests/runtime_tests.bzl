@@ -49,9 +49,9 @@ def python_runtime_unit_tests(name):
                 _PY,
             ),
             expect_equal(
-                "wheel hub stays dx_pypi",
+                "wheel hub stays dx_quality_pypi",
                 _MOD_PY_HUB,
-                "dx_pypi",
+                "dx_quality_pypi",
             ),
             expect_equal(
                 "wheel projects stay the quality tools",

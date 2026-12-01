@@ -2818,39 +2818,46 @@ register_toolchains(
     "@python_interpreters//:all",
 )
 
-uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
-uv.declare_hub(hub_name = "dx_pypi")
-uv.project(
-    hub_name = "dx_pypi",
+dx_quality_uv = use_extension("//python:extensions.bzl", "quality_uv")
+dx_quality_uv.declare_hub(hub_name = "dx_quality_pypi")
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python:uv.lock",
     pyproject = "//core/quality/tools/python:pyproject.toml",
 )
-uv.project(
-    hub_name = "dx_pypi",
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/sqlfluff:uv.lock",
     pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
 )
-uv.project(
-    hub_name = "dx_pypi",
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/docstrfmt:uv.lock",
     pyproject = "//core/quality/tools/python/docstrfmt:pyproject.toml",
 )
-uv.project(
-    hub_name = "dx_pypi",
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/pypi_attestations:uv.lock",
     pyproject = "//core/quality/tools/python/pypi_attestations:pyproject.toml",
 )
-uv.project(
-    hub_name = "dx_pypi",
+use_repo(dx_quality_uv, "dx_quality_pypi")
+
+dx_grpc_uv = use_extension("//python:extensions.bzl", "grpc_uv")
+dx_grpc_uv.declare_hub(hub_name = "dx_grpc_pypi")
+dx_grpc_uv.project(
+    hub_name = "dx_grpc_pypi",
+    lock = "//python/private/grpc_tools:uv.lock",
+    pyproject = "//python/private/grpc_tools:pyproject.toml",
+)
+use_repo(dx_grpc_uv, "dx_grpc_pypi")
+
+uv_fixtures = use_extension("@rules_py//uv:extensions.bzl", "uv", dev_dependency = True)
+uv_fixtures.declare_hub(hub_name = "dx_pypi_tests")
+uv_fixtures.project(
+    hub_name = "dx_pypi_tests",
     lock = "//gazelle/protobuf/tests/grpc:uv.lock",
     pyproject = "//gazelle/protobuf/tests/grpc:pyproject.toml",
 )
-use_repo(
-    uv,
-    pypi = "dx_pypi",
-)
-
-uv_fixtures = use_extension("@rules_py//uv:extensions.bzl", "uv", dev_dependency = True)
 uv_fixtures.declare_hub(hub_name = "dx_pypi_fixtures")
 uv_fixtures.project(
     hub_name = "dx_pypi_fixtures",
@@ -2908,6 +2915,7 @@ use_repo(
     "dx_pypi_sdist_nodeps",
     "sdist_build__sdist_native__python_geohash__0_8_5",
     "sdist_build__sdist_native_nodeps__python_geohash__0_8_5",
+    pypi = "dx_pypi_tests",
     rust_sdist_pypi = "dx_pypi_rust_sdist",
 )
 

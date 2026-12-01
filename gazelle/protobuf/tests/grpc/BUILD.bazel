@@ -35,7 +35,6 @@ py_proto_library(
 
 python_grpc_library(
     name = "greeter_py_grpc",
-    dep_group = "grpc-tests",
     proto = ":greeter_proto",
     py_proto = ":greeter_py_proto",
     testonly = True,
@@ -82,7 +81,6 @@ py_proto_library(
 
 python_grpc_library(
     name = "echo_py_grpc",
-    dep_group = "grpc-tests",
     proto = ":echo_proto",
     py_proto = ":echo_py_proto",
     testonly = True,
@@ -101,7 +99,6 @@ py_proto_library(
 
 python_grpc_library(
     name = "ping_py_grpc",
-    dep_group = "grpc-tests",
     proto = ":ping_proto",
     py_proto = ":ping_py_proto",
     testonly = True,

@@ -6027,7 +6027,7 @@ Macro or function.
 | `name` | yes |  |
 | `proto` | yes |  |
 | `py_proto` | yes |  |
-| `grpc_tools` | no | `"@pypi//grpcio_tools"` |
+| `grpc_tools` | no | `None` |
 | `grpc` | no | `"@pypi//grpcio"` |
 | `dep_group` | no | `None` |
 | `kwargs` | no |  |

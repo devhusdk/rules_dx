@@ -64,8 +64,13 @@ _py_grpc_srcs = rule(
     },
 )
 
-def python_grpc_library(name, proto, py_proto, grpc_tools = "@pypi//grpcio_tools", grpc = "@pypi//grpcio", dep_group = None, **kwargs):
+_GRPC_TOOLS = Label("@dx_grpc_pypi//grpcio_tools")
+
+def python_grpc_library(name, proto, py_proto, grpc_tools = None, grpc = "@pypi//grpcio", dep_group = None, **kwargs):
     """Compiles the services of proto into <name>_pb2_grpc.py."""
+    if grpc_tools == None:
+        grpc_tools = _GRPC_TOOLS
+        dep_group = None
     python_binary(
         name = name + "_protoc",
         srcs = ["@rules_dx//python/private:grpc_protoc.py"],

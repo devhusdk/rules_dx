@@ -18,6 +18,7 @@ const EXPECTED_NAMES: &[&str] = &[
     "dx_flutter_app_deps",
     "dx_flutter_deps",
     "dx_flutter_padded_archive",
+    "dx_grpc_pypi-grpc_tools",
     "dx_js_node_app",
     "dx_julia_coverage",
     "dx_julia_docs",
@@ -27,17 +28,17 @@ const EXPECTED_NAMES: &[&str] = &[
     "dx_npm",
     "dx_npm_tools",
     "dx_perl_cpan",
-    "dx_pypi-docstrfmt",
-    "dx_pypi-grpc",
-    "dx_pypi-pypi_attestations",
-    "dx_pypi-python",
-    "dx_pypi-sqlfluff",
     "dx_pypi_fixtures-hello",
     "dx_pypi_fixtures-python_service",
     "dx_pypi_rust_sdist-rust_sdist",
     "dx_pypi_sdist-sdist_native",
     "dx_pypi_sdist_nodeps-nodeps",
+    "dx_pypi_tests-grpc",
     "dx_quality_crates",
+    "dx_quality_pypi-docstrfmt",
+    "dx_quality_pypi-pypi_attestations",
+    "dx_quality_pypi-python",
+    "dx_quality_pypi-sqlfluff",
     "dx_rust_fixture_crates",
     "dx_scala3_test",
     "dx_scalafix",
@@ -124,7 +125,7 @@ fn go_maven_and_uv_have_their_declared_shape() {
     assert_eq!(maven.repository.as_deref(), Some("maven"));
     assert_eq!(maven.manifests, ["third_party/jvm/libs.versions.toml"]);
     assert_eq!(maven.locks, ["third_party/jvm/maven_install.json"]);
-    let tools = set("dx_pypi-python");
+    let tools = set("dx_quality_pypi-python");
     assert_eq!(
         tools.manifests,
         ["core/quality/tools/python/pyproject.toml"]

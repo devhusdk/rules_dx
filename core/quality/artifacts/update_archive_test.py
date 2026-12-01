@@ -1,7 +1,6 @@
 """The updater rejects hostile archive members and extracts nothing else."""
 
 import hashlib
-import importlib.util
 import io
 import pathlib
 import stat
@@ -9,26 +8,11 @@ import tarfile
 import zipfile
 
 import pytest
+import update
 
 pytestmark = pytest.mark.filterwarnings("error")
 
 PAYLOAD = b"#!/bin/sh\necho hi\n"
-
-
-def workspace_root():
-    return pathlib.Path(__file__).resolve().parents[4]
-
-
-def load_update():
-    path = workspace_root() / "core/quality/artifacts/update.py"
-    spec = importlib.util.spec_from_file_location("dx_update", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-update = load_update()
 
 
 @pytest.fixture

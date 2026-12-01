@@ -1,7 +1,7 @@
 load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//cc/private/toolchain:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -847,6 +847,7 @@ real_source_target(
         "failure_tests.bzl",
         "header_language_tests.bzl",
         "hub_tests.bzl",
+        "identity_subject.bzl",
         "msvc_repos_tests.bzl",
         "msvc_toolchain_tests.bzl",
         "nvcc_syntax_tests.bzl",

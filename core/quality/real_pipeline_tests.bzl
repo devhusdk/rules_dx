@@ -1245,14 +1245,14 @@ _swift_format_marked_test = _marked_tool_test("//core/quality:unsupported_tool_p
 
 _zanuda_policy_test = analysistest.make(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//qt:windows_x86_64"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform"))},
 )
 
 _zanuda_policy_coverage_test = analysistest.make(
     _unsupported_platform_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:extra_execution_platforms": str(Label("//qt:windows_x86_64")),
+        "//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform")),
     },
 )
 

@@ -1,0 +1,12 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:dx_quality_tests.bzl", "dx_quality_analysis_tests", "dx_quality_unit_tests")
+
+dx_quality_unit_tests(name = "unit")
+
+dx_quality_analysis_tests(name = "bundles")
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

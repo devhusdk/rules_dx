@@ -15,7 +15,7 @@ const NON_LANGUAGE: [&str; 1] = ["appimage"];
 const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
 /// The `<kind>=<path>` arguments; `all_languages_src` and `core_aspects` are the inputs.
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 10] = [
     "all_languages.bzl",
     "all_languages_src",
     "conformance_quality.bzl",
@@ -25,6 +25,7 @@ const KINDS: [&str; 9] = [
     "langs.bzl",
     "lock_registry.bzl",
     "lock_registry.json",
+    "quality_members.bzl",
 ];
 
 const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
@@ -618,6 +619,107 @@ fn conformance_quality_bzl(manifests: &BTreeMap<String, Value>) -> Result<String
     Ok(text)
 }
 
+/// The `@rules_dx` label of a `<package>:<file>` bzl a quality table names.
+fn rules_dx_label(bzl: &str) -> String {
+    format!("@rules_dx//{bzl}")
+}
+
+/// Every (family id, bzl) a lang.json or core_aspects row puts under quality, with the
+/// capabilities of its shard aspects. Several rows of one bzl add up to that bzl's capabilities.
+fn quality_rows(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<Vec<(String, String, BTreeSet<String>)>, String> {
+    let mut rows = Vec::new();
+    for manifest in manifests.values() {
+        let quality = &manifest["quality"];
+        if quality.is_null() {
+            continue;
+        }
+        let name = str_at(&manifest["name"], "name")?;
+        let mut ids = vec![name];
+        if !quality["family"].is_null() {
+            ids.push(str_at(&quality["family"], "quality family")?);
+        }
+        for id in ids {
+            rows.push((id.to_owned(), quality));
+        }
+    }
+    for row in core["quality"]
+        .as_array()
+        .ok_or("core_aspects quality is not a list")?
+    {
+        if !row["family"].is_null() {
+            rows.push((str_at(&row["family"], "core_aspects family")?.to_owned(), row));
+        }
+    }
+    let mut capabilities: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for manifest in manifests.values() {
+        add_capabilities(&mut capabilities, &manifest["quality"])?;
+    }
+    for row in core["quality"].as_array().into_iter().flatten() {
+        add_capabilities(&mut capabilities, row)?;
+    }
+    rows.into_iter()
+        .map(|(id, row)| {
+            let bzl = rules_dx_label(str_at(&row["bzl"], "bzl")?);
+            let caps = capabilities.get(&bzl).cloned().unwrap_or_default();
+            Ok((id, bzl, caps))
+        })
+        .collect()
+}
+
+/// Adds the capabilities of the row's shard aspects to its bzl's entry.
+fn add_capabilities(
+    capabilities: &mut BTreeMap<String, BTreeSet<String>>,
+    row: &Value,
+) -> Result<(), String> {
+    if row.is_null() {
+        return Ok(());
+    }
+    let entry = capabilities
+        .entry(rules_dx_label(str_at(&row["bzl"], "bzl")?))
+        .or_default();
+    if let Value::Object(groups) = &row["aspects"] {
+        for (capability, names) in groups {
+            if aspect_names(names)?.iter().any(|name| is_shard(name)) {
+                entry.insert(capability.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `QUALITY_MEMBERS`: family id to the bzl whose `MEMBER` runs it and the capabilities it has.
+fn quality_members_bzl(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<String, String> {
+    let mut members: BTreeMap<String, (String, BTreeSet<String>)> = BTreeMap::new();
+    for (id, bzl, caps) in quality_rows(manifests, core)? {
+        if let Some((other, _)) = members.get(&id) {
+            if *other != bzl {
+                return Err(format!("quality family {id} names both {other} and {bzl}"));
+            }
+        }
+        members.insert(id, (bzl, caps));
+    }
+    let mut text = format!(
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\"])\n\nQUALITY_MEMBERS = {{\n"
+    );
+    for (id, (bzl, caps)) in &members {
+        let caps: Vec<String> = caps.iter().map(|cap| format!("\"{cap}\"")).collect();
+        writeln!(
+            text,
+            "    \"{id}\": {{\"bzl\": \"{bzl}\", \"capabilities\": [{}]}},",
+            caps.join(", ")
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    text.push_str("}\n");
+    Ok(text)
+}
+
 /// Splits `<kind>=<path>... -- <lang.json>...` into named paths and inputs.
 fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
     let mut named = BTreeMap::new();
@@ -666,6 +768,7 @@ fn render(
         "langs.bzl" => langs_bzl(manifests, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
+        "quality_members.bzl" => quality_members_bzl(manifests, core),
         _ => Err(format!("{kind}: not an output")),
     }
 }
@@ -801,6 +904,71 @@ mod tests {
         assert_eq!(
             core_families(&core(vec![unmarked])).unwrap_err(),
             "core_aspects row \"core/quality:families/core.bzl\" names no family or file marks"
+        );
+    }
+
+    #[test]
+    fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/core.bzl", "family": "core",
+             "aspects": {"format": ["real_format_aspect"], "lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl", "family": "toml"},
+            {"bzl": "core/quality:families/core.bzl",
+             "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
+        ], "docs": []});
+        let text = quality_members_bzl(&sample(), &core).unwrap();
+        assert!(text.contains("QUALITY_MEMBERS = {\n"), "{text}");
+        assert!(
+            text.contains("    \"core\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    \"toml\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    \"py\": {\"bzl\": \"@rules_dx//py/private/quality:py.bzl\", \"capabilities\": [\"format\", \"lint\"]},\n"),
+            "{text}"
+        );
+        assert!(!text.contains("\"bzl\": \"//"), "{text}");
+        assert!(!text.contains("bare"), "{text}");
+    }
+
+    #[test]
+    fn quality_members_list_a_family_override_beside_the_language_name() {
+        let mut manifests = BTreeMap::new();
+        manifests.insert(
+            "qt".to_owned(),
+            serde_json::json!({"name": "qt", "quality": {
+                "bzl": "cc/private/quality:cc.bzl", "family": "qml",
+                "aspects": {"lint": ["real_cc_lint_aspect"]}}}),
+        );
+        let text = quality_members_bzl(&manifests, &no_core()).unwrap();
+        assert!(text.contains("    \"qml\": {"), "{text}");
+        assert!(text.contains("    \"qt\": {"), "{text}");
+    }
+
+    #[test]
+    fn quality_members_count_only_shard_aspects_as_capabilities() {
+        let mut manifests = BTreeMap::new();
+        manifests.insert(
+            "sdk".to_owned(),
+            serde_json::json!({"name": "sdk", "quality": {
+                "bzl": "sdk/private/quality:sdk.bzl",
+                "aspects": {"lint": ["sdk_aspect", "real_sdk_lint_aspect"], "typecheck": ["sdk_aspect"]}}}),
+        );
+        let text = quality_members_bzl(&manifests, &no_core()).unwrap();
+        assert!(text.contains("\"capabilities\": [\"lint\"]"), "{text}");
+    }
+
+    #[test]
+    fn quality_members_reject_a_family_in_two_bzl_files() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/a.bzl", "family": "py"},
+        ], "docs": []});
+        assert_eq!(
+            quality_members_bzl(&sample(), &core).unwrap_err(),
+            "quality family py names both @rules_dx//py/private/quality:py.bzl and @rules_dx//core/quality:families/a.bzl"
         );
     }
 

@@ -154,6 +154,12 @@ TOML files are formatted and linted by `tombi`. To use `taplo` instead, set
 `format = ["taplo"]` and `lint = ["taplo", "typos"]` under `[families.toml]`,
 as in the example above.
 
+To add or drop a tool without losing the defaults, start each entry with `+`
+or `-`: `lint = ["+yamllint", "-typos"]`. `format = []` turns formatting off for
+the family. `skip_tools = ["typos"]` drops a tool from every family. A disabled
+family is left out of `dx lint`, `dx typecheck`, `dx format` and `dx check`.
+Changes apply on the next run.
+
 To change a rule, edit the tool's root config file. See
 [Tool config files](#tool-config-files).
 

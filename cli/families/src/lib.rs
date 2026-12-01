@@ -67,6 +67,12 @@ pub fn license_mark(id: &str) -> String {
     format!("license:{id}")
 }
 
+/// The mark of a family that `dx.toml` turns off, like `disabled:go`.
+#[must_use]
+pub fn disabled_mark(id: &str) -> String {
+    format!("disabled:{id}")
+}
+
 #[must_use]
 pub fn tool_mark(id: &str) -> String {
     format!("tool:{id}")

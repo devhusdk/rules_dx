@@ -1,21 +1,17 @@
-"""LuaLS pin and Lua toolchain hub tests."""
+"""LuaLS pin tests."""
 
 load("@dx_pins_data//:pins.bzl", "PINS")
-load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//lua/private/toolchain:toolchain.bzl", "lua_hub")
 
 def _checks():
     pins = PINS["dx_luals"]
-    hub = lua_hub()
-    return hub_checks(hub, "//lua:toolchain_type", 1) + [
-        expect_true("hub names the lua toolchain", "//lua/private/toolchain:lua\"" in hub),
+    return [
         expect_true("urls name the version", all([pins["version"] in c["urls"][0] for c in pins["cells"].values()])),
         expect_equal("pinned cells", sorted(pins["cells"].keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]),
     ]
 
 def lua_metadata_tests(name, size):
-    """Declares the LuaLS pin and Lua toolchain hub test."""
+    """Declares the LuaLS pin test."""
     starlark_test(
         name = name,
         mode = "load",

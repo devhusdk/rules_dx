@@ -3,7 +3,7 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:host.bzl", "host_cell_of")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "cell_repo", "pins_hub", "toolchain_target")
+load("//core:toolchain.bzl", "cell_repo")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
 HUB_NAME = "dx_haskell_toolchains"
@@ -76,10 +76,6 @@ filegroup(
 """
 
 GMP_PACKAGE = "ghc-bignum"
-
-_TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
-
-_TOOLCHAIN_TYPE = str(Label("//haskell:toolchain_type"))
 
 COMMON_LIBRARIES = [
     "array",
@@ -659,31 +655,6 @@ def alias_repository(cell, host_os = None, host_arch = None):
         if cross.target == cell and cell_matches_host(cross.host, host_os, host_arch):
             return cell_repo(HUB_NAME, name)
     return cell_repo(HUB_NAME, cell)
-
-def toolchains_build(cells = CELLS, musl_cells = MUSL_CELLS):
-    """Returns the haskell package of the dx_toolchains hub: the GHC toolchains and the gated MinGW cc toolchains."""
-    hub = dict(compatible_with = "both", target = "toolchain-impl", target_settings = [_TOOLCHAINS_ON])
-    toolchains = [
-        pins_hub(HUB_NAME, qualified_cells(musl_cells), _TOOLCHAIN_TYPE, cell_constraints = musl_cells, **hub),
-        pins_hub(HUB_NAME, qualified_cells(cells), _TOOLCHAIN_TYPE, **hub),
-        pins_hub(HUB_NAME, CROSS_CELLS.keys(), _TOOLCHAIN_TYPE, cell_constraints = {
-            name: struct(exec_compatible_with = cells[cross.host].exec_compatible_with, target_compatible_with = cells[cross.target].exec_compatible_with)
-            for name, cross in CROSS_CELLS.items()
-        }, **hub),
-    ]
-    cc_toolchains = [
-        toolchain_target(
-            name = "cc_" + cell,
-            exec_compatible_with = cells[cell].exec_compatible_with,
-            target_compatible_with = cells[cell].exec_compatible_with,
-            target_settings = [_TOOLCHAINS_ON, str(Label("//haskell/private/toolchain:ghc_mingw_enabled"))],
-            toolchain = "@{}//:cc-compiler-mingw64".format(cell_repo(HUB_NAME, cell)),
-            toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-        )
-        for cell in sorted(qualified_cells(cells))
-        if getattr(cells[cell], "mingw_cc", False)
-    ]
-    return "package(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(cc_toolchains + toolchains)
 
 def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch = None):
     """Returns the hub files: an empty root package and the runtime closure aliases under lib."""

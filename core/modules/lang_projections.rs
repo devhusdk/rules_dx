@@ -834,18 +834,47 @@ fn toolchain_side(lang: &str, side: &Value) -> Result<&'static str, String> {
     }
 }
 
-/// One load-free `toolchain()` per listed platform and toolchain type, most constrained first.
+struct ToolchainRow {
+    name: String,
+    exec: Option<Vec<String>>,
+    target: Option<Vec<String>>,
+    settings: Vec<String>,
+    toolchain: String,
+    toolchain_type: String,
+}
+
+fn string_list(value: &Value, what: &str) -> Result<Vec<String>, String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| str_at(item, what).map(str::to_owned))
+        .collect()
+}
+
+fn optional_list(value: &Value, what: &str) -> Result<Option<Vec<String>>, String> {
+    if value.is_null() {
+        Ok(None)
+    } else {
+        string_list(value, what).map(Some)
+    }
+}
+
+/// One load-free `toolchain()` per listed platform and toolchain type, then the explicit rows, most constrained first.
 fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
     let spec = manifest
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
     let table = platform_table(table)?;
     let main_side = toolchain_side(lang, &spec["side"])?;
+    let main_settings = string_list(&spec["target_settings"], "toolchains target_settings")?;
     let mut kinds = vec![(
         main_side.to_owned(),
         main_side,
         str_at(&spec["type"], "toolchains type")?,
         str_at(&spec["target"], "toolchains target")?,
+        main_settings.clone(),
+        optional_list(&spec["platforms"], "toolchains platform")?,
     )];
     for extra in spec["extra"].as_array().into_iter().flatten() {
         let side = toolchain_side(lang, &extra["side"])?;
@@ -854,60 +883,92 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
             side,
             str_at(&extra["type"], "toolchains extra type")?,
             str_at(&extra["target"], "toolchains extra target")?,
+            optional_list(&extra["target_settings"], "toolchains extra target_settings")?
+                .unwrap_or_else(|| main_settings.clone()),
+            optional_list(&extra["platforms"], "toolchains extra platform")?
+                .or_else(|| kinds[0].5.clone()),
         ));
     }
     let mut rows = Vec::new();
-    for name in spec["platforms"]
-        .as_array()
-        .ok_or("toolchains platforms is not a list")?
-    {
-        let name = str_at(name, "toolchains platform")?;
-        let platform = table.platforms.get(name).ok_or_else(|| {
-            format!("{lang}: toolchains platform {name} is not in platforms.json")
-        })?;
-        let constraints: Vec<&str> = platform["constraints"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
-        for (prefix, side, toolchain_type, template) in &kinds {
-            rows.push((
-                format!("{prefix}_{name}"),
-                constraints.clone(),
-                toolchain_target(spec, template, name, platform)?,
-                *toolchain_type,
-                *side,
-            ));
+    for (prefix, side, toolchain_type, template, settings, platforms) in &kinds {
+        let Some(platforms) = platforms else {
+            rows.push(ToolchainRow {
+                name: if *prefix == main_side { lang.to_owned() } else { prefix.clone() },
+                exec: None,
+                target: None,
+                settings: settings.clone(),
+                toolchain: (*template).to_owned(),
+                toolchain_type: (*toolchain_type).to_owned(),
+            });
+            continue;
+        };
+        for name in platforms {
+            let platform = table.platforms.get(name.as_str()).ok_or_else(|| {
+                format!("{lang}: toolchains platform {name} is not in platforms.json")
+            })?;
+            let constraints = string_list(&platform["constraints"], "platform constraints")?;
+            rows.push(ToolchainRow {
+                name: format!("{prefix}_{name}"),
+                exec: matches!(*side, "exec" | "both").then(|| constraints.clone()),
+                target: matches!(*side, "target" | "both").then_some(constraints),
+                settings: settings.clone(),
+                toolchain: toolchain_target(spec, template, name, platform)?,
+                toolchain_type: (*toolchain_type).to_owned(),
+            });
         }
     }
-    rows.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
+    for row in spec["rows"].as_array().into_iter().flatten() {
+        rows.push(ToolchainRow {
+            name: str_at(&row["name"], "toolchains row name")?.to_owned(),
+            exec: optional_list(&row["exec"], "toolchains row exec")?,
+            target: optional_list(&row["target"], "toolchains row target")?,
+            settings: main_settings.clone(),
+            toolchain: str_at(&row["toolchain"], "toolchains row toolchain")?.to_owned(),
+            toolchain_type: str_at(&spec["type"], "toolchains type")?.to_owned(),
+        });
+    }
+    let depth = |row: &ToolchainRow| {
+        row.exec
+            .iter()
+            .chain(&row.target)
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+    };
+    rows.sort_by(|a, b| depth(b).cmp(&depth(a)).then(a.name.cmp(&b.name)));
     let mut text = format!(
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
-    for (name, constraints, target, toolchain_type, side) in rows {
-        let sides: &[&str] = if side == "both" {
-            &["exec", "target"]
-        } else {
-            &[side]
-        };
-        let constraints: String = sides
-            .iter()
-            .map(|side| {
-                let items: String = constraints
-                    .iter()
-                    .map(|constraint| format!("        \"{constraint}\",\n"))
-                    .collect();
-                format!("    {side}_compatible_with = [\n{items}    ],\n")
-            })
-            .collect();
+    for row in rows {
+        write!(text, "\ntoolchain(\n    name = \"{}\",\n", row.name).map_err(|e| e.to_string())?;
+        for (attr, list) in [
+            ("exec_compatible_with", &row.exec),
+            ("target_compatible_with", &row.target),
+        ] {
+            if let Some(list) = list {
+                label_list(&mut text, attr, list)?;
+            }
+        }
+        if !row.settings.is_empty() {
+            label_list(&mut text, "target_settings", &row.settings)?;
+        }
         write!(
             text,
-            "\ntoolchain(\n    name = \"{name}\",\n{constraints}    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
+            "    toolchain = \"{}\",\n    toolchain_type = \"{}\",\n)\n",
+            row.toolchain, row.toolchain_type
         )
         .map_err(|e| e.to_string())?;
     }
     Ok(text)
+}
+
+fn label_list(text: &mut String, attr: &str, labels: &[String]) -> Result<(), String> {
+    write!(text, "    {attr} = [\n").map_err(|e| e.to_string())?;
+    for label in labels {
+        writeln!(text, "        \"{label}\",").map_err(|e| e.to_string())?;
+    }
+    text.push_str("    ],\n");
+    Ok(())
 }
 
 fn platforms_bzl(table: &Value) -> Result<String, String> {
@@ -1440,6 +1501,38 @@ mod tests {
         assert!(text.contains("name = \"target_linux_arm64\""));
         assert!(text.contains("name = \"exec_run_linux_arm64\""));
         assert!(!text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "target": "@l//:one",
+            "target_settings": ["@l//:on"]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("name = \"x\""));
+        assert!(!text.contains("_compatible_with"));
+        assert!(text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:t",
+            "side": "both",
+            "target_settings": ["@l//:on"],
+            "rows": [{
+                "name": "musl",
+                "exec": ["@platforms//os:linux"],
+                "target": ["@platforms//os:linux", "@platforms//cpu:aarch64", "@l//:musl"],
+                "toolchain": "@h_musl//:t"
+            }],
+            "extra": [
+                {"name": "cc", "type": "@l//:c", "target": "@h_{platform}//:cc", "platforms": ["linux_arm64"], "target_settings": ["@l//:on", "@l//:cc"]},
+                {"name": "plain", "type": "@l//:p", "target": "@h_{platform}//:p"}
+            ]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.find("name = \"musl\"") < text.find("name = \"both_linux_arm64\""));
+        assert!(text.contains("toolchain = \"@h_musl//:t\""));
+        assert!(text.contains("name = \"exec_cc_linux_arm64\",\n    exec_compatible_with"));
+        assert!(text.contains("        \"@l//:cc\",\n"));
+        assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
         assert!(toolchains_build("x", &missing, &table).is_err());

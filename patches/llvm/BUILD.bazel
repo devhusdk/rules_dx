@@ -18,6 +18,7 @@ exports_files([
     "runtime_exec_configuration.patch",
     "runtime_dx_settings_reset.patch",
     "prebuilt_runtimes.patch",
+    "prebuilt_runtimes_toolchain.patch",
 ])
 
 real_source_target(

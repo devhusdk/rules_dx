@@ -1178,7 +1178,7 @@ real_source_target(
     toml_srcs = [".gitleaks.toml"],
 )
 
-# Fast pull request tests when a change selects every target.
+# The tests dx.toml [affected] whole_repo_tests runs when a change selects every target.
 test_suite(
     name = "ci_smoke",
     tests = [

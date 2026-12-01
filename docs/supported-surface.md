@@ -7795,4 +7795,4 @@ Run these with `bazel run <target>`.
 | Schema | Version |
 | --- | --- |
 | `events.schema.json` | `4.3` |
-| `dx.schema.json` | `1.6` |
+| `dx.schema.json` | `1.7` |

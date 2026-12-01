@@ -399,6 +399,11 @@ impl Invocation {
         options
     }
 
+    /// Makes a build stop after analysis.
+    pub fn analysis_only(&mut self) {
+        self.bazel_options.push("--nobuild".to_owned());
+    }
+
     #[must_use]
     pub fn raw_bazel_options(&self) -> &[String] {
         &self.bazel_options
@@ -1375,6 +1380,13 @@ mod tests {
         assert_eq!(inv.quiet_bazel_options(), quiet_flags());
         inv.verbose = true;
         assert_eq!(inv.quiet_bazel_options(), [] as [String; 0]);
+    }
+
+    #[test]
+    fn analysis_only_stops_the_build_after_analysis() {
+        let mut build = parsed(&["build", "--", "--jobs=4"]);
+        build.analysis_only();
+        assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
     }
 
     #[test]

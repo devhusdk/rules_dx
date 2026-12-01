@@ -55,8 +55,17 @@ fn require_work_tree(runner: &dyn QueryRunner, workspace: &Path) -> Result<(), P
 }
 
 fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
+    Ok(affected_config(workspace)?.base)
+}
+
+/// The test target `dx.toml [affected] whole_repo_tests` names, if any.
+pub fn whole_repo_tests(workspace: &Path) -> Result<Option<String>, PlanError> {
+    Ok(affected_config(workspace)?.whole_repo_tests)
+}
+
+fn affected_config(workspace: &Path) -> Result<dx_config::AffectedConfig, PlanError> {
     match dx_config::load(workspace) {
-        Ok(config) => Ok(config.and_then(|config| config.affected.base)),
+        Ok(config) => Ok(config.map(|config| config.affected).unwrap_or_default()),
         Err(problem) => Err(PlanError::Resolve(ResolveError::Config {
             message: problem.to_string(),
         })),

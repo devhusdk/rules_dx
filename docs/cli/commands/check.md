@@ -72,7 +72,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
-- `--affected` adds a `test` phase that runs the affected tests. `--apply` skips it.
+- `--affected` adds a `test` phase that runs the affected tests. `--apply` skips it. When the changes select `//...`, `dx.toml [affected] whole_repo_tests` replaces those tests and skips the `coverage` phase. See [Scope defaults](scope-defaults.md#--affected).
 - With `--coverage`, a `coverage` phase runs each affected test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the same base as `--affected`. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.

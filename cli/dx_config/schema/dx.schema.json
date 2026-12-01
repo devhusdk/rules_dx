@@ -13,6 +13,14 @@
             "string",
             "null"
           ]
+        },
+        "whole_repo_tests": {
+          "default": null,
+          "description": "The test target, such as `//:smoke`, that `--affected` runs instead of every test when the\nchanges select every target. `dx build --affected` then only analyzes every target.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"

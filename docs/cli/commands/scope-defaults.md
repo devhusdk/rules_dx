@@ -46,6 +46,7 @@ Each changed file maps to its owning targets, then to their reverse dependencies
 - `test` and `coverage` keep only test targets.
 - `security` and `license` keep only targets a dependency set owns. `security` still runs the secrets scan when any file changed.
 - `check --affected` runs the checks, then the affected tests. `check --apply --affected` skips the tests.
+- When the changes select `//...` and `whole_repo_tests` under `[affected]` in [dx.toml](config.md) names a test target, `test`, `coverage` and the test phase of `check` run only that target, the coverage phase of `check` is skipped, and `build` only analyzes `//...` (`--nobuild`). The other phases of `check` keep `//...`.
 - With no changes or no affected targets, dx prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty.
 
 ### What widens the scope

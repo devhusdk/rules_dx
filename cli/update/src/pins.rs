@@ -6,6 +6,10 @@ use std::path::Path;
 
 pub const SET: &str = "pins";
 
+pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
+
+pub const DATA_FILE: &str = "core/private/pins_data.bzl";
+
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(workspace) else {

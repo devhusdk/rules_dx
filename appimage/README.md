@@ -150,7 +150,7 @@ app that is built, relocated and run without FUSE in its tests.
 | type 2 runtime (x86_64, aarch64) | MIT |
 | mksquashfs | GPL-2.0-or-later |
 
-Versions are in `pins.json`. After editing it, run `tools/dx run //core/modules:update_pins_data`.
+Versions are in `pins.json`. `dx update` regenerates the pin data. After editing it by hand, run `tools/dx run //core/modules:update_pins_data`.
 
 ## Platforms
 

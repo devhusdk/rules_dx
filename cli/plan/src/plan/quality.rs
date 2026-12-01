@@ -77,7 +77,10 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
             .filter(|(_, name)| name.starts_with("real_"))
             .map(|(file, _)| file)
             .collect();
-        let families = dx_families::installed(files);
+        let mut families = dx_families::installed(files);
+        if let Some(consumer) = consumer {
+            families.retain(|id| !consumer.extensions.contains(&dx_families::disabled_mark(id)));
+        }
         if families.is_empty() {
             continue;
         }
@@ -917,6 +920,17 @@ mod tests {
             env,
             format!("--repo_env=DX_QUALITY_SET={}", found.families.join(","))
         );
+    }
+
+    #[test]
+    fn a_disabled_family_leaves_the_bundles() {
+        let marks = extensions(&[".rs", ".go", "disabled:go"]);
+        let found = bundles(
+            &[Command::Format, Command::Lint],
+            Some(Consumer { extensions: &marks }),
+        );
+        assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
+        assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
     }
 
     #[test]

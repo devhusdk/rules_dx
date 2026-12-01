@@ -4,7 +4,7 @@
 )]
 
 use dx_plan::args::Command;
-use dx_plan::plan::{managed_aspects, rules_dx_label, spec};
+use dx_plan::plan::{bundles, managed_aspects, rules_dx_label, spec};
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
@@ -13,22 +13,26 @@ const MAX_RATIO: f64 = 8.0;
 const MIN_RATIO: f64 = 2.0;
 const ANALYSIS_MARKER: &str = "Load and analyze dependencies";
 
-fn aspects() -> String {
+fn aspects() -> (String, Option<String>) {
+    let quality = bundles(&[Command::Lint, Command::Typecheck, Command::Format], None);
     let mut labels: Vec<String> = Vec::new();
-    let check_and_docs = [
-        Command::Lint,
-        Command::Typecheck,
-        Command::Format,
-        Command::Docs,
-    ]
-    .into_iter()
-    .flat_map(|command| spec(command).aspects.iter().copied().map(rules_dx_label));
-    for label in check_and_docs.chain(managed_aspects()) {
+    let docs = spec(Command::Docs)
+        .aspects
+        .iter()
+        .copied()
+        .map(rules_dx_label);
+    let bundled = quality
+        .providers
+        .iter()
+        .chain(&quality.aspects)
+        .copied()
+        .map(rules_dx_label);
+    for label in bundled.chain(docs).chain(managed_aspects()) {
         if !labels.contains(&label) {
             labels.push(label);
         }
     }
-    labels.join(",")
+    (labels.join(","), quality.repo_env())
 }
 
 fn startup(bazel: &str, out: &Path, depth: u32) -> Vec<String> {
@@ -42,7 +46,7 @@ fn analyze_argv(
     bazel: &str,
     out: &Path,
     depth: u32,
-    aspects: &str,
+    aspects: &(String, Option<String>),
     run: &str,
     profile: Option<&Path>,
 ) -> Vec<String> {
@@ -54,9 +58,10 @@ fn analyze_argv(
         "--noshow_progress".to_owned(),
         "--//tools/testing/deep_graph:deep_graph".to_owned(),
         format!("--define=dx_analysis_scaling={run}"),
-        format!("--aspects={aspects}"),
+        format!("--aspects={}", aspects.0),
         "--output_groups=dx_results".to_owned(),
     ]);
+    argv.extend(aspects.1.clone());
     if let Some(profile) = profile {
         argv.push(format!("--profile={}", profile.display()));
     }
@@ -119,7 +124,7 @@ fn measure(
     bazel: &str,
     out: &Path,
     depth: u32,
-    aspects: &str,
+    aspects: &(String, Option<String>),
     workspace: &Path,
 ) -> Result<f64, String> {
     run(
@@ -235,12 +240,13 @@ mod tests {
             "/b",
             Path::new("/o"),
             400,
-            "A,B",
+            &("A,B".to_owned(), Some("--repo_env=DX_QUALITY_SET=go".to_owned())),
             "measure",
             Some(Path::new("/o/p.json")),
         );
         assert_eq!(argv[1], "--output_base=/o/d400/base");
         assert!(argv.contains(&"--aspects=A,B".to_owned()));
+        assert!(argv.contains(&"--repo_env=DX_QUALITY_SET=go".to_owned()));
         assert!(argv.contains(&"--//tools/testing/deep_graph:deep_graph".to_owned()));
         assert!(argv.contains(&"--profile=/o/p.json".to_owned()));
         assert_eq!(argv.last().unwrap(), "//tools/testing/deep_graph/d400:all");
@@ -248,10 +254,15 @@ mod tests {
 
     #[test]
     fn the_aspects_cover_check_docs_and_sync() {
-        let aspects = aspects();
-        assert!(aspects.contains("real_lint_aspect"), "{aspects}");
-        assert!(aspects.contains("real_typecheck_aspect"), "{aspects}");
-        assert!(aspects.contains("real_format_aspect"), "{aspects}");
+        let (aspects, repo_env) = aspects();
+        assert!(aspects.contains("core/quality:bundles.bzl%lint"), "{aspects}");
+        assert!(aspects.contains("core/quality:bundles.bzl%typecheck"), "{aspects}");
+        assert!(aspects.contains("core/quality:bundles.bzl%format"), "{aspects}");
+        assert!(!aspects.contains("real_lint_aspect"), "{aspects}");
+        assert!(
+            repo_env.is_some_and(|env| env.starts_with("--repo_env=DX_QUALITY_SET=")),
+            "{aspects}"
+        );
         assert!(aspects.contains("real_docs_aspect"), "{aspects}");
         assert!(aspects.contains("real_go_docs_aspect"), "{aspects}");
         assert!(aspects.contains("real_julia_docs_aspect"), "{aspects}");

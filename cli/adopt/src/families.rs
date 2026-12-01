@@ -155,19 +155,25 @@ pub fn project_quality_marks(
 ) -> Result<BTreeSet<String>, AdoptError> {
     let mut marks = extensions_of(paths);
     marks.extend(license_marks(module));
+    let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
+        detail: error.to_string(),
+    })?;
     marks.extend(
-        selected_tools(config)?
+        selected_tools(&selection)
             .iter()
             .map(|id| dx_families::tool_mark(id)),
+    );
+    marks.extend(
+        selection
+            .disabled
+            .iter()
+            .map(|id| dx_families::disabled_mark(id)),
     );
     Ok(marks)
 }
 
-fn selected_tools(config: Option<&dx_config::DxConfig>) -> Result<BTreeSet<String>, AdoptError> {
-    let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
-    })?;
-    Ok(selection
+fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
+    selection
         .families
         .values()
         .flat_map(|family| {
@@ -179,7 +185,7 @@ fn selected_tools(config: Option<&dx_config::DxConfig>) -> Result<BTreeSet<Strin
                 .chain(&family.audit)
         })
         .cloned()
-        .collect())
+        .collect()
 }
 
 fn target_dir(target: &str) -> &str {
@@ -318,6 +324,18 @@ mod tests {
     use super::*;
     use dx_test_scratch::{scratch, write};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn a_disabled_family_adds_its_mark() {
+        let config = dx_config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
+            .expect("config");
+        let paths = vec!["a/main.go".to_owned(), "b/lib.rs".to_owned()];
+        let marks = project_quality_marks(&paths, "", Some(&config)).expect("marks");
+        assert!(marks.contains(&dx_families::disabled_mark("go")), "{marks:?}");
+        assert!(!marks.contains(&dx_families::disabled_mark("rust")), "{marks:?}");
+        let marks = project_quality_marks(&paths, "", None).expect("marks");
+        assert!(!marks.contains(&dx_families::disabled_mark("go")), "{marks:?}");
+    }
 
     const MODULE_FILE: &str = "MODULE.bazel";
     const MODULE: &str =

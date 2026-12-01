@@ -601,10 +601,9 @@ rubygems_deploy(
 - `package`: the gem name. Defaults to `name`.
 - `version`: empty by default, which publishes `spec.version` from the
   gemspec. When you set it, it must equal `spec.version`.
-- `ruby`: optional. A pinned `ruby` executable, such as
-  `@ruby//:ruby_file`. The `gem` next to it is used instead of the one on
-  `PATH`.
-- `ruby_files`: the files that `ruby` needs, such as `@ruby//:files`.
+- `ruby`: optional. The `ruby` executable whose `gem` builds and pushes.
+  Defaults to the Ruby that rules_dx pins, `@ruby//:ruby_file`.
+- `ruby_files`: the files that `ruby` needs. Defaults to `@ruby//:files`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and pushes nothing:
@@ -613,14 +612,14 @@ Check it first. This needs no credentials and pushes nothing:
 dx deploy //pkg:rubygems_demo
 ```
 
-The dry run needs `gem` on `PATH` unless `ruby` is set. It stages the
-sources and runs `gem build`. It checks that the gemspec name and version
+The dry run never looks for `gem` on `PATH`, and the pinned Ruby is only
+fetched for builds that use a RubyGems target. It stages the sources and runs
+`gem build`. It checks that the gemspec name and version
 match the target, and that the gem packs exactly the sources, not counting
 the gemspec. It writes `<name>-<version>.gem` to the output directory.
 
 Before you publish, you need:
 
-- `gem` on `PATH`, or `ruby` set.
 - A rubygems.org API key for `RUBYGEMS_API_TOKEN`.
 
 Publish:

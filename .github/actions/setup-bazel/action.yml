@@ -40,7 +40,8 @@ runs:
       if: ${{ runner.os == 'Linux' }}
       shell: bash
       run: |
-        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+        knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+        if [ -e "$knob" ] && sudo -n test -w "$knob"; then
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
     - name: Configure the remote cache credential helper

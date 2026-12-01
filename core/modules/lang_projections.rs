@@ -935,7 +935,10 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
             .max()
             .unwrap_or(0)
     };
-    rows.sort_by(|a, b| depth(b).cmp(&depth(a)).then(a.name.cmp(&b.name)));
+    for row in &mut rows {
+        row.name = format!("r{:02}_{}", 99 - depth(row).min(99), row.name);
+    }
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
     let mut text = format!(
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
@@ -1450,6 +1453,10 @@ mod tests {
         );
     }
 
+    fn row_at(text: &str, name: &str) -> Option<usize> {
+        text.find(&format!("_{name}\",\n"))
+    }
+
     #[test]
     fn toolchains_build_is_load_free_and_most_constrained_first() {
         let manifest = serde_json::json!({"toolchains": {
@@ -1462,7 +1469,7 @@ mod tests {
         table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
         let text = toolchains_build("x", &manifest, &table).unwrap();
         assert!(!text.contains("load("));
-        assert!(text.find("exec_web_wasm32") < text.find("exec_linux_arm64"));
+        assert!(row_at(&text, "exec_web_wasm32") < row_at(&text, "exec_linux_arm64"));
         assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
         assert!(text.contains("\"@platforms//cpu:aarch64\""));
         let manifest = serde_json::json!({"toolchains": {
@@ -1477,7 +1484,7 @@ mod tests {
         let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
         assert!(text.contains("toolchain = \"@h//:aarch64-mac\""));
         assert!(text.contains("toolchain = \"@h//:arm64-gnu\""));
-        assert!(text.contains("name = \"exec_boot_linux_arm64\""));
+        assert!(row_at(&text, "exec_boot_linux_arm64").is_some());
         assert!(text.contains("toolchain = \"@b//:aarch64-mac\""));
         assert!(text.contains("toolchain_type = \"@l//:b\""));
         let manifest = serde_json::json!({"toolchains": {
@@ -1498,8 +1505,8 @@ mod tests {
             "extra": [{"name": "run", "type": "@l//:b", "target": "@h_{platform}//:toolchain", "side": "exec"}]
         }});
         let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(text.contains("name = \"target_linux_arm64\""));
-        assert!(text.contains("name = \"exec_run_linux_arm64\""));
+        assert!(row_at(&text, "target_linux_arm64").is_some());
+        assert!(row_at(&text, "exec_run_linux_arm64").is_some());
         assert!(!text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
         let manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
@@ -1507,7 +1514,7 @@ mod tests {
             "target_settings": ["@l//:on"]
         }});
         let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(text.contains("name = \"x\""));
+        assert!(row_at(&text, "x").is_some());
         assert!(!text.contains("_compatible_with"));
         assert!(text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
         let manifest = serde_json::json!({"toolchains": {
@@ -1528,9 +1535,9 @@ mod tests {
             ]
         }});
         let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(text.find("name = \"musl\"") < text.find("name = \"both_linux_arm64\""));
+        assert!(row_at(&text, "musl") < row_at(&text, "both_linux_arm64"));
         assert!(text.contains("toolchain = \"@h_musl//:t\""));
-        assert!(text.contains("name = \"exec_cc_linux_arm64\",\n    exec_compatible_with"));
+        assert!(text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
         assert!(text.contains("        \"@l//:cc\",\n"));
         assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
         let missing =

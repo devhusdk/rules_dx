@@ -9,7 +9,7 @@ filegroup(
 )
 
 toolchain(
-    name = "both_linux_arm64",
+    name = "r97_both_linux_arm64",
     exec_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
@@ -23,7 +23,7 @@ toolchain(
 )
 
 toolchain(
-    name = "both_linux_x86_64",
+    name = "r97_both_linux_x86_64",
     exec_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -37,7 +37,7 @@ toolchain(
 )
 
 toolchain(
-    name = "both_macos_arm64",
+    name = "r97_both_macos_arm64",
     exec_compatible_with = [
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",

@@ -6,6 +6,7 @@ load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs"
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":profile_tests.bzl", "profile_ghcopts_tests")
+load(":resolution_tests.bzl", "haskell_resolution_tests")
 load(":toolchain_tests.bzl", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
 haskell_metadata_tests(
@@ -152,6 +153,33 @@ dx_wrapper_contract_tests(
 )
 
 profile_ghcopts_tests(name = "ghcopts_profile_test")
+
+platform(
+    name = "linux_x86_64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+platform(
+    name = "linux_x86_64_musl_target",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+        "@llvm//constraints/libc:musl",
+    ],
+)
+
+platform(
+    name = "linux_x86_64_glibc_target",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+haskell_resolution_tests(name = "toolchain_resolution_test")
 
 test_suite(
     name = "fixture_tests",

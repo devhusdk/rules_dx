@@ -9,7 +9,7 @@ filegroup(
 )
 
 toolchain(
-    name = "lua",
+    name = "r99_lua",
     toolchain = "@rules_dx//lua/private/toolchain:lua",
     toolchain_type = "@rules_dx//lua:toolchain_type",
 )

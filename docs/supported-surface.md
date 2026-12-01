@@ -5955,6 +5955,57 @@ Macro or function.
 
 ### `@rules_dx//python:extensions.bzl`
 
+#### `grpc_uv`
+
+Module extension.
+
+Tag `grpc_uv.annotate_packages`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `lock` | `label` | yes |  |
+| `src` | `label` | yes |  |
+
+Tag `grpc_uv.declare_hub`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `hub_name` | `string` | yes |  |
+
+Tag `grpc_uv.override_package`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `config_settings` | `string_list_dict` | no | `{}` |
+| `console_scripts` | `string_dict` | no | `{"": ""}` |
+| `env` | `string_dict` | no | `{}` |
+| `exclude_glob` | `string_list` | no | `[]` |
+| `extra_data` | `label_list` | no | `[]` |
+| `extra_deps` | `label_list` | no | `[]` |
+| `lock` | `label` | no | `None` |
+| `monitor_memory` | `boolean` | no | `False` |
+| `name` | `name` | yes |  |
+| `post_install_patch_strip` | `int` | no | `1` |
+| `post_install_patches` | `label_list` | no | `[]` |
+| `pre_build_patch_strip` | `int` | no | `1` |
+| `pre_build_patches` | `label_list` | no | `[]` |
+| `resource_set` | `string` | no | `"default"` |
+| `target` | `label` | no | `None` |
+| `testonly` | `boolean` | no | `False` |
+| `toolchains` | `label_list` | no | `[]` |
+| `version` | `string` | no | `""` |
+
+Tag `grpc_uv.project`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `default_build_dependencies` | `string_list` | no | `["build"]` |
+| `hub_name` | `string` | yes |  |
+| `lock` | `label` | yes |  |
+| `name` | `name` | no | `""` |
+| `pyproject` | `label` | yes |  |
+| `version` | `string` | no | `""` |
+
 #### `python`
 
 Module extension.
@@ -5964,6 +6015,57 @@ Tag `python.toolchain`:
 | Attribute | Type | Required | Default |
 | --- | --- | --- | --- |
 | `python_version` | `string` | yes |  |
+
+#### `quality_uv`
+
+Module extension.
+
+Tag `quality_uv.annotate_packages`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `lock` | `label` | yes |  |
+| `src` | `label` | yes |  |
+
+Tag `quality_uv.declare_hub`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `hub_name` | `string` | yes |  |
+
+Tag `quality_uv.override_package`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `config_settings` | `string_list_dict` | no | `{}` |
+| `console_scripts` | `string_dict` | no | `{"": ""}` |
+| `env` | `string_dict` | no | `{}` |
+| `exclude_glob` | `string_list` | no | `[]` |
+| `extra_data` | `label_list` | no | `[]` |
+| `extra_deps` | `label_list` | no | `[]` |
+| `lock` | `label` | no | `None` |
+| `monitor_memory` | `boolean` | no | `False` |
+| `name` | `name` | yes |  |
+| `post_install_patch_strip` | `int` | no | `1` |
+| `post_install_patches` | `label_list` | no | `[]` |
+| `pre_build_patch_strip` | `int` | no | `1` |
+| `pre_build_patches` | `label_list` | no | `[]` |
+| `resource_set` | `string` | no | `"default"` |
+| `target` | `label` | no | `None` |
+| `testonly` | `boolean` | no | `False` |
+| `toolchains` | `label_list` | no | `[]` |
+| `version` | `string` | no | `""` |
+
+Tag `quality_uv.project`:
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `default_build_dependencies` | `string_list` | no | `["build"]` |
+| `hub_name` | `string` | yes |  |
+| `lock` | `label` | yes |  |
+| `name` | `name` | no | `""` |
+| `pyproject` | `label` | yes |  |
+| `version` | `string` | no | `""` |
 
 #### `uv`
 
@@ -7659,6 +7761,7 @@ Run these with `bazel run <target>`.
 | `@rules_dx//cli/coverage_summary:coverage_summary` | `rust_binary` |
 | `@rules_dx//cli/env:env` | `rust_binary` |
 | `@rules_dx//cli/launcher:exec_launcher` | `rust_binary` |
+| `@rules_dx//cli/launcher:fail_stub` | `sh_binary` |
 | `@rules_dx//cli/ocaml_cc_driver:ocaml_dune` | `rust_binary` |
 | `@rules_dx//cli/prebuilt:guard_stub` | `cc_binary` |
 | `@rules_dx//cli/release_tree:release_tree_subcommand` | `rust_binary` |

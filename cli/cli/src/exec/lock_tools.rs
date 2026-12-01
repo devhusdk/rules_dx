@@ -58,6 +58,19 @@ pub(crate) fn ready<'a>(
     states
 }
 
+pub(crate) fn incompatible(
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    head: &BazelHead,
+    resolver: &str,
+) -> bool {
+    let probes = probe(query, workspace, head, &[resolver]);
+    matches!(
+        label_key(resolver).and_then(|key| probes.get(&key)),
+        Some(Probe::Incompatible)
+    )
+}
+
 pub(crate) fn run_argv(
     head: &BazelHead,
     resolver: &str,

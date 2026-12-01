@@ -1,10 +1,10 @@
 """The language list behind docs/support-matrix.md."""
 
-load("//core/private:pins_data.bzl", "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
+load("//core/private:pins_data.bzl", "DATA")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 

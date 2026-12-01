@@ -137,6 +137,7 @@
       "resources",
       "srcs",
       "tags",
+      "target_compatible_with",
       "version",
       "visibility",
       "xcode_version"

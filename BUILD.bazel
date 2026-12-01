@@ -1038,6 +1038,8 @@ filegroup(
         "//tools/testing/process_probe:module_srcs",
         "//tools/testing/wasi:module_srcs",
         "//toolchains/dotnet:module_srcs",
+        "//toolchains/fortran:module_srcs",
+        "//toolchains/powershell:module_srcs",
         "//toolchains/ruby:module_srcs",
         "//tools/visibility:module_srcs",
         "//typescript:module_srcs",

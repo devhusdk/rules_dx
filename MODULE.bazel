@@ -719,7 +719,7 @@ use_repo(
 
 register_toolchains("@dx_toolchains//protoc:all")
 
-register_toolchains("@dx_toolchains//dx_powershell_toolchains:all")
+register_toolchains("//toolchains/powershell:all")
 
 register_toolchains("@dx_toolchains//dx_coreutils:all")
 
@@ -768,9 +768,7 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_powershell_toolchains",
     build = "//powershell/private:pwsh.BUILD.bazel",
-    compatible_with = "target",
     pins = "//powershell:pins.json",
-    toolchain_type = "//powershell:toolchain_type",
 )
 dx_pins.pin(
     name = "dx_luals",
@@ -789,13 +787,11 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_fortran_toolchains",
     build = "//fortran/private:flang.BUILD.bazel",
-    compatible_with = "both",
     exec_aliases = [
         "compiler_files",
         "flang",
     ],
     pins = "//fortran:pins.json",
-    toolchain_type = "//fortran:toolchain_type",
 )
 dx_pins.pin(
     name = "dx_php",
@@ -2275,7 +2271,7 @@ fpm.lock(
 )
 use_repo(fpm, "fpm_fortran.tests.fixtures.fpm_deps")
 
-register_toolchains("@dx_toolchains//dx_fortran_toolchains:all")
+register_toolchains("//toolchains/fortran:all")
 
 zig_sdk = use_extension("//zig/private:rules_zig.bzl", "zig_sdk")
 zig_sdk.index(file = "@rules_zig//zig/private:versions.json")

@@ -41,6 +41,16 @@
   "unsupported": {
     "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
   },
+  "toolchains": {
+    "type": "@rules_dx//fortran:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64"
+    ],
+    "target": "@dx_fortran_toolchains__{platform}//:toolchain",
+    "side": "both"
+  },
   "pins": [
     "pins.json"
   ],

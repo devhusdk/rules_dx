@@ -31,6 +31,7 @@ fn toolchains(build: &str) -> Vec<Toolchain> {
             let exec = block
                 .split("exec_compatible_with = [")
                 .nth(1)
+                .or_else(|| block.split("target_compatible_with = [").nth(1))
                 .and_then(|rest| rest.split(']').next())
                 .unwrap_or("");
             Toolchain {
@@ -97,7 +98,8 @@ fn platform_labels(table: &Value, name: &str) -> BTreeSet<String> {
 }
 
 fn hub_of(target: &str) -> String {
-    target.split("//").next().expect("hub").to_owned()
+    let hub = target.split("//").next().expect("hub");
+    hub.split("{platform}").next().expect("hub").to_owned()
 }
 
 fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
@@ -116,13 +118,16 @@ fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
 
 #[test]
 fn every_host_platform_has_a_toolchain() {
-    each_package(|lang, table, _, build| {
+    each_package(|lang, table, manifest, build| {
         let have: BTreeSet<BTreeSet<String>> = toolchains(build)
             .into_iter()
             .map(|toolchain| toolchain.constraints)
             .collect();
         for (name, row) in table["platforms"].as_object().expect("platforms") {
-            if row["host"] == true {
+            let offered = manifest["platforms"]
+                .as_array()
+                .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
+            if row["host"] == true && offered {
                 assert!(
                     have.contains(&platform_labels(table, name)),
                     "toolchains/{lang} has no toolchain for {name}"

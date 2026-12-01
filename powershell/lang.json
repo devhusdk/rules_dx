@@ -39,6 +39,19 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//powershell:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_powershell_toolchains__{platform}//:toolchain",
+    "side": "target"
+  },
   "pins": [
     "pins.json"
   ],

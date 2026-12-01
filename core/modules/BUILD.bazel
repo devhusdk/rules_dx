@@ -110,6 +110,8 @@ rust_test(
         "//:lang_json",
         "//platforms:platforms.json",
         "//toolchains/dotnet:BUILD.bazel",
+        "//toolchains/fortran:BUILD.bazel",
+        "//toolchains/powershell:BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel",
     ],
     deps = all_crate_deps(
@@ -156,6 +158,8 @@ run_binary(
         "generated/platforms.rs",
         "generated/quality_members.bzl",
         "generated/toolchains_dotnet.BUILD.bazel",
+        "generated/toolchains_fortran.BUILD.bazel",
+        "generated/toolchains_powershell.BUILD.bazel",
         "generated/toolchains_ruby.BUILD.bazel",
     ],
     args = [
@@ -172,6 +176,8 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "toolchains/dotnet=$(execpath generated/toolchains_dotnet.BUILD.bazel)",
+        "toolchains/fortran=$(execpath generated/toolchains_fortran.BUILD.bazel)",
+        "toolchains/powershell=$(execpath generated/toolchains_powershell.BUILD.bazel)",
         "toolchains/ruby=$(execpath generated/toolchains_ruby.BUILD.bazel)",
         "platforms_json=$(execpath //platforms:platforms.json)",
         "--",
@@ -204,6 +210,8 @@ write_source_files(
     check_that_out_file_exists = False,
     files = {
         "//toolchains/dotnet:BUILD.bazel": "generated/toolchains_dotnet.BUILD.bazel",
+        "//toolchains/fortran:BUILD.bazel": "generated/toolchains_fortran.BUILD.bazel",
+        "//toolchains/powershell:BUILD.bazel": "generated/toolchains_powershell.BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel": "generated/toolchains_ruby.BUILD.bazel",
     },
     visibility = ["//visibility:private"],

@@ -1,4 +1,4 @@
-//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, and a root-only extension warns about the tags a dependency sets.
+//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use.
 
 use std::time::Duration;
 
@@ -377,6 +377,192 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
     case.use_lock("indirect");
     let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
     assert!(run.status.success(), "{}", run.combined());
+}
+
+/// A language whose toolchains are generated into `toolchains/<lang>` and resolved lazily.
+struct Migrated {
+    lang: String,
+    hub: String,
+    platforms: Vec<String>,
+}
+
+impl Migrated {
+    /// Whether the repository named by `canonical` belongs to this language.
+    fn owns(&self, canonical: &str) -> bool {
+        let name = canonical
+            .rsplit('+')
+            .find(|part| !part.is_empty())
+            .unwrap_or(canonical);
+        name == self.hub
+            || name == format!("rules_{}", self.lang)
+            || name == self.lang
+            || name.starts_with(&format!("{}_", self.lang))
+    }
+}
+
+fn rules_dx_root() -> std::path::PathBuf {
+    let module =
+        std::path::absolute(resolve_runfiles("MODULE.bazel")).expect("absolute MODULE.bazel");
+    module.parent().expect("rules_dx root").to_path_buf()
+}
+
+/// Every `toolchains/<lang>` package, with the repositories its `lang.json` `toolchains` block names.
+fn migrated() -> Vec<Migrated> {
+    let root = rules_dx_root();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(root.join("toolchains")).expect("read toolchains") {
+        let entry = entry.expect("toolchains entry");
+        if !entry.file_type().expect("file type").is_dir() {
+            continue;
+        }
+        let lang = entry.file_name().to_string_lossy().into_owned();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&dx_testing::read_text(&root.join(&lang).join("lang.json")))
+                .unwrap_or_else(|error| panic!("{lang}/lang.json: {error}"));
+        let block = &manifest["toolchains"];
+        let target = block["target"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{lang}/lang.json has no toolchains.target"));
+        let hub = target
+            .strip_prefix('@')
+            .and_then(|rest| rest.split("//").next())
+            .unwrap_or_else(|| panic!("{lang}: toolchains.target {target} names no repository"));
+        let platforms = block["platforms"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{lang}/lang.json has no toolchains.platforms"))
+            .iter()
+            .map(|platform| platform.as_str().expect("platform name").to_owned())
+            .collect();
+        found.push(Migrated {
+            lang,
+            hub: hub.to_owned(),
+            platforms,
+        });
+    }
+    assert!(!found.is_empty(), "no toolchains/<lang> package");
+    found.sort_by(|a, b| a.lang.cmp(&b.lang));
+    found
+}
+
+/// The canonical names of the repositories `bazel args` fetches in `case`.
+fn fetched(case: &Case, args: &[&str]) -> Vec<String> {
+    let mut fetches = nested::record::Fetches::default();
+    let run = case.bazel_logged(case.root(), args, &mut fetches);
+    assert!(run.status.success(), "{}", run.combined());
+    fetches.ran.into_iter().collect()
+}
+
+const FETCH_GUARD_BUILD: [&str; 5] = ["build", "--nobuild", "--color=no", "--curses=no", "//..."];
+
+/// Starts a rules_dx consumer with no toolchain tags and the BUILD file `build`.
+fn guard_consumer(name: &str, stem: &str, build: &str) -> Case {
+    let case = nested::harness_consumer(name);
+    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    case.write(
+        "MODULE.bazel",
+        &module.replace(&nested::compose::rules_dx_from_source("rules_dx"), ""),
+    );
+    case.write("BUILD.bazel", build);
+    case.write("lib.cc", "");
+    case.write("lib.rb", "");
+    case.use_lock(stem);
+    case
+}
+
+#[test]
+fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
+    let case = guard_consumer(
+        "fetch_guard_bare",
+        "bare_cc",
+        "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
+    );
+    let ran = fetched(&case, &FETCH_GUARD_BUILD);
+    if nested::recording() {
+        return;
+    }
+    assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
+    for language in migrated() {
+        let owned: Vec<&String> = ran.iter().filter(|repo| language.owns(repo)).collect();
+        assert!(
+            owned.is_empty(),
+            "a consumer that uses no {} fetched its repositories: {owned:?}",
+            language.lang
+        );
+    }
+}
+
+#[test]
+fn a_consumer_of_one_migrated_language_fetches_only_its_toolchain_repositories() {
+    let case = guard_consumer(
+        "fetch_guard_ruby",
+        "ruby_only",
+        "load(\"@rules_dx//ruby:defs.bzl\", \"ruby_binary\")\n\nruby_binary(\n    name = \"bin\",\n    srcs = [\"lib.rb\"],\n    main = \"lib.rb\",\n)\n",
+    );
+    let ran = fetched(&case, &FETCH_GUARD_BUILD);
+    if nested::recording() {
+        return;
+    }
+    let languages = migrated();
+    let used = languages
+        .iter()
+        .find(|language| language.lang == "ruby")
+        .expect("toolchains/ruby");
+    assert!(
+        ran.iter()
+            .any(|repo| repo.ends_with(&format!("+{}", used.hub))),
+        "the ruby consumer did not fetch {}: {ran:?}",
+        used.hub
+    );
+    for other in languages
+        .iter()
+        .filter(|language| language.lang != used.lang)
+    {
+        let owned: Vec<&String> = ran.iter().filter(|repo| other.owns(repo)).collect();
+        assert!(
+            owned.is_empty(),
+            "a {} consumer fetched {} repositories: {owned:?}",
+            used.lang,
+            other.lang
+        );
+    }
+    let host = host_platform();
+    for platform in used.platforms.iter().filter(|platform| **platform != host) {
+        let tags = platform_tags(platform);
+        let foreign: Vec<&String> = ran
+            .iter()
+            .filter(|repo| used.owns(repo) && tags.iter().any(|tag| repo.contains(tag.as_str())))
+            .collect();
+        assert!(
+            foreign.is_empty(),
+            "a {} consumer on {host} fetched repositories for {platform}: {foreign:?}",
+            used.lang
+        );
+    }
+}
+
+/// The `<os>_<cpu>` name `platforms.json` gives the host.
+fn host_platform() -> String {
+    let os = std::env::consts::OS;
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{os}_{cpu}")
+}
+
+/// The repository-name spellings of a platform: `<os>_<cpu>` and `<cpu>_<os>`, with `darwin` for macOS.
+fn platform_tags(platform: &str) -> Vec<String> {
+    let (os, cpu) = platform.split_once('_').expect("platform is <os>_<cpu>");
+    let mut tags = Vec::new();
+    for os in [os, if os == "macos" { "darwin" } else { os }] {
+        for cpu in [cpu, if cpu == "arm64" { "aarch64" } else { cpu }] {
+            tags.push(format!("{os}_{cpu}"));
+            tags.push(format!("{cpu}_{os}"));
+        }
+    }
+    tags.sort();
+    tags.dedup();
+    tags
 }
 
 #[test]

@@ -470,6 +470,7 @@ https://bcr.bazel.build/modules/zlib/1.3.1.bcr.5/source.json 22bc55c47af97246cfc
 https://bcr.bazel.build/modules/zlib/1.3.1/MODULE.bazel 751c9940dcfe869f5f7274e1295422a34623555916eb98c174c1e945594bf198
 https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/MODULE.bazel c5977176dd8555be7a9d598512ae0cae11831259c06f00a5e5e0037d5db4e3f5
 https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/source.json aa95e0b5aac9d80195b9047d223beaf26b1948be55d49f0e803e180e9ccc6e75
+https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-linux_x64.tar.gz e476f5c98952cb365ca77a814dbe3c74341e71ae76d1a87d1c0a69c7d2b1b2d0
 https://github.com/aran/rules_dart/releases/download/v0.10.0/rules_dart-v0.10.0.tar.gz 77a96405ce66f14a4c1db7cf06773d4503c194c8adc47356a27dc531a74fd1e0
 https://github.com/aran/rules_flutter/releases/download/v0.2.0/rules_flutter-v0.2.0.tar.gz efc43cf2a969898c325c42afc105c400860c0d51f1bfbb953a300ef6f1253c67
 https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz 4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd
@@ -486,11 +487,13 @@ https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary-windows_arm64.exe 6590213b3a2fa5e83fc98beb2b3b661543cf75fb3120a75a7a3703fb26f4147a
 https://github.com/bazel-contrib/bazel_features/releases/download/v1.56.0/bazel_features-v1.56.0.tar.gz 0788cf12ae161091e328a9b2920b96d20b0116749ceb7e2ba2dd983be7a6c90a
 https://github.com/bazel-contrib/jq.bzl/releases/download/v0.4.0/jq.bzl-v0.4.0.tar.gz 21617eb71fb775a748ef5639131ab943ef39946bd2a4ce96ea60b03f985db0c5
+https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.x86_64_linux.tar.gz 885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234
 https://github.com/bazel-contrib/rules_go/releases/download/v0.65.0/rules_go-v0.65.0.zip d4a6e93dc63944172bc3b915a11bfa8d7391c9f1fdc11d7e43724f497617f0e5
 https://github.com/bazel-contrib/rules_kotlin/releases/download/v2.4.21/rules_kotlin-v2.4.21.tar.gz aa3255452dbe9b52da2ba7787f0865f107805885109f39c3d5bafc21a521bcb6
 https://github.com/bazel-contrib/rules_nodejs/releases/download/v6.7.7/rules_nodejs-v6.7.7.tar.gz f87453e0d6a97b4d2e6d22070a447b6d304727bf61ff8e31ce25ded0319005dd
 https://github.com/bazel-contrib/rules_oci/releases/download/v2.3.5/rules_oci-v2.3.5.tar.gz 100b4fa90d9a7d341c3bf02c2354106c2a87ddaaaa8b91fef65c391877797a38
 https://github.com/bazel-contrib/rules_python/releases/download/2.5.1/rules_python-2.5.1.tar.gz 693759df31e7cd2efa44378207a7d487c40145d32a54878005af47dee27bef72
+https://github.com/bazel-contrib/rules_ruby/archive/81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955.tar.gz fe8b5388b6057e5a289bf4d04c8633460c0d063ca96a108f7ed05520edf0e9be
 https://github.com/bazel-contrib/rules_shell/releases/download/v0.10.0/rules_shell-v0.10.0.tar.gz 12edf8c13d46c4408a860da4fd109b58e56f68cd1eb757746291f89e9ea6c17c
 https://github.com/bazel-contrib/supply-chain/releases/download/package_metadata-0.0.15/package_metadata-0.0.15.tar.gz 20122816cf2d09988e26f1a0c32d8cc9497df4e56e2fac6b2e3ab271f190c2f7
 https://github.com/bazel-contrib/tar.bzl/releases/download/v0.10.9/tar.bzl-v0.10.9.tar.gz 8a3b78120510962fc74b577aaaf52412537cfbc25c88a596a375bd409e66b98a

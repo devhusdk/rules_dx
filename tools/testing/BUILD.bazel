@@ -263,6 +263,7 @@ rust_test(
 )
 
 _HARNESS_CONSUMER_DATA = [
+    "//:lang_json",
     "//:module_srcs",
     "//patches/rules_py:patches",
 ]

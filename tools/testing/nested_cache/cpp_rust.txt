@@ -601,6 +601,7 @@ https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary-linux_arm64 07d92818291a2a0db754ea72978703fecf3d453b1aa18affb047e65b0afdcbd3
 https://github.com/bazel-contrib/bazel_features/releases/download/v1.56.0/bazel_features-v1.56.0.tar.gz 0788cf12ae161091e328a9b2920b96d20b0116749ceb7e2ba2dd983be7a6c90a
 https://github.com/bazel-contrib/jq.bzl/releases/download/v0.4.0/jq.bzl-v0.4.0.tar.gz 21617eb71fb775a748ef5639131ab943ef39946bd2a4ce96ea60b03f985db0c5
+https://github.com/bazel-contrib/rules_cuda/archive/1b8809eba124d1d2ab5c7bda2683cf1d51ad619d.tar.gz 8221706104fd49eb52d5b572fada7eb802a1007ce49eaee36a2daeb51bd90352
 https://github.com/bazel-contrib/rules_go/releases/download/v0.65.0/rules_go-v0.65.0.zip d4a6e93dc63944172bc3b915a11bfa8d7391c9f1fdc11d7e43724f497617f0e5
 https://github.com/bazel-contrib/rules_kotlin/releases/download/v2.4.21/rules_kotlin-v2.4.21.tar.gz aa3255452dbe9b52da2ba7787f0865f107805885109f39c3d5bafc21a521bcb6
 https://github.com/bazel-contrib/rules_nodejs/releases/download/v6.7.7/rules_nodejs-v6.7.7.tar.gz f87453e0d6a97b4d2e6d22070a447b6d304727bf61ff8e31ce25ded0319005dd
@@ -649,9 +650,11 @@ https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extra
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20261030/toolchain-extra-prebuilts-20261030-linux-arm64-musl.tar.zst be93b5abbef9e7380024ebdbb547a5e48b034ae205e26ccf000a8a99a945d37e
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/v0.8.27/hermetic-llvm-v0.8.27.tar.gz 54f3c47b5a8aef7bf8922fc2333d6d221fb6101102a447c95035da0f549f1460
 https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.2-r1/llvm-project-23.1.2.src.tar.zst 271da53a2feb0cb221a9276a14268a3b76ad802c7fc8fb1098291a43b06e4c56
+https://github.com/hermeticbuild/rules_zig/releases/download/v0.17.0/rules_zig-0.17.0.tar.gz 3c1314f4cb90f55372068fb19aa2a5f8724d94240da45504db35f48d7a88c2a9
 https://github.com/hermeticbuild/windows_support/releases/download/v0.4.1/windows_support-v0.4.1.tar.gz 98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890
 https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.tar.gz b5bfdd5c5488ad37d60db188d2d17bc093f719b88b20886ce9fb092bff6b0e67
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
+https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c
 https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz 7caea447564405b3eb50cce2a89d314df07d1b7a67090dc4cc7c82eba7014052

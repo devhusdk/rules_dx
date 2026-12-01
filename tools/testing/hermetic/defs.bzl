@@ -200,6 +200,7 @@ def hermetic_qualification(
             "//tools/testing:dx_testing",
             "//tools/testing/hermetic",
             "//tools/testing/nested:dx_nested",
+            "//tools/testing/nested:dx_nested_fixtures",
         ],
         **kwargs
     )

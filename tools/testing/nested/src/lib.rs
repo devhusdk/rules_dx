@@ -1527,6 +1527,17 @@ pub fn release() {
 
 static RECORDED: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 
+/// The recorded stems whose locks `consumer_locks` writes: record mode lists only their downloads.
+static UNWRITTEN: Mutex<std::collections::BTreeSet<String>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+fn unwritten() -> std::collections::BTreeSet<String> {
+    UNWRITTEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 /// True when the test runs online with a cache set: the run records the set and the locks.
 #[must_use]
 pub fn recording() -> bool {
@@ -1557,6 +1568,7 @@ fn finish_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &unwritten(),
         false,
     )
 }
@@ -1595,16 +1607,18 @@ fn flush_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &unwritten(),
         true,
     )
 }
 
-/// Writes `<set>.txt` and a lock per stem of `roots` into the record directory.
+/// Writes `<set>.txt` and a lock per stem of `roots` but `unwritten` into the record directory.
 fn write_record(
     record: &Record,
     roots: &[(String, PathBuf)],
     repository_cache: &Path,
     logs: &Path,
+    unwritten: &std::collections::BTreeSet<String>,
     skip_missing: bool,
 ) -> Result<(), String> {
     if roots.is_empty() {
@@ -1658,7 +1672,7 @@ fn write_record(
         })
         .collect();
     entries.extend(ids);
-    for (stem, lock) in &locks {
+    for (stem, lock) in locks.iter().filter(|(stem, _)| !unwritten.contains(*stem)) {
         write(&record.dir.join(format!("{stem}.MODULE.bazel.lock")), lock)?;
     }
     let mut list = String::new();
@@ -1949,6 +1963,28 @@ impl Case {
     /// Panics when the operation fails.
     #[track_caller]
     pub fn use_lock(&self, stem: &str) {
+        self.install_lock(stem);
+    }
+
+    /// Like `use_lock`, for a lock that `consumer_locks` records: record mode lists the downloads of
+    /// this workspace in the cache set and leaves the lock out of the record.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the operation fails.
+    #[track_caller]
+    pub fn use_fixture_lock(&self, stem: &str) {
+        if recording() {
+            UNWRITTEN
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(stem.to_owned());
+        }
+        self.install_lock(stem);
+    }
+
+    #[track_caller]
+    fn install_lock(&self, stem: &str) {
         if recording() {
             dx_atomic_fs::discard_file(self.root.join("MODULE.bazel.lock"));
             let mut roots = RECORDED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2339,7 +2375,10 @@ impl Case {
     }
 }
 
-fn consumer_module(rules: &Path, version: &str, extra: &str) -> String {
+/// The `MODULE.bazel` of a consumer of the `rules_dx` checkout at `rules`, every prebuilt built
+/// from source, with `extra` appended.
+#[must_use]
+pub fn consumer_module(rules: &Path, version: &str, extra: &str) -> String {
     format!(
         "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n{}{extra}",
         compose::rules_dx_override(rules)
@@ -2630,9 +2669,11 @@ mod tests {
         let roots = [("unit".to_owned(), dir.path().join("ws"))];
         let cache = dir.path().join("cache");
         let logs = dir.path().join("logs");
-        write_record(&record, &roots, &cache, &logs, true).expect("skipped");
+        let none = std::collections::BTreeSet::new();
+        write_record(&record, &roots, &cache, &logs, &none, true).expect("skipped");
         assert!(record.dir.join("unit.txt").is_file());
-        let error = write_record(&record, &roots, &cache, &logs, false).expect_err("missing lock");
+        let error =
+            write_record(&record, &roots, &cache, &logs, &none, false).expect_err("missing lock");
         assert!(error.contains("cannot read"), "{error}");
     }
 

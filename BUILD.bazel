@@ -1042,6 +1042,8 @@ filegroup(
         "//toolchains/elixir:module_srcs",
         "//toolchains/erlang:module_srcs",
         "//toolchains/fortran:module_srcs",
+        "//toolchains/haskell:module_srcs",
+        "//toolchains/lua:module_srcs",
         "//toolchains/msix:module_srcs",
         "//toolchains/php:module_srcs",
         "//toolchains/powershell:module_srcs",

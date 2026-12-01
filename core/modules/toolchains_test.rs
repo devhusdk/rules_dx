@@ -45,6 +45,16 @@ fn toolchains(build: &str) -> Vec<Toolchain> {
         .collect()
 }
 
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
 fn packages(root: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(root.join("toolchains"))
         .expect("read toolchains")
@@ -127,9 +137,10 @@ fn every_host_platform_has_a_toolchain() {
             let offered = manifest["platforms"]
                 .as_array()
                 .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
+            let anywhere = have.contains(&BTreeSet::new());
             if row["host"] == true && offered {
                 assert!(
-                    have.contains(&platform_labels(table, name)),
+                    anywhere || have.contains(&platform_labels(table, name)),
                     "toolchains/{lang} has no toolchain for {name}"
                 );
             }
@@ -151,20 +162,29 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
         let spec = &manifest["toolchains"];
         let mut owns = vec![spec["type"].as_str().expect("type").to_owned()];
         let mut hubs = vec![hub_of(spec["target"].as_str().expect("target"))];
+        owns.extend(strings(&spec["target_settings"]));
+        let mut own_constraints = BTreeSet::new();
         for extra in spec["extra"].as_array().into_iter().flatten() {
             owns.push(extra["type"].as_str().expect("extra type").to_owned());
+            owns.extend(strings(&extra["target_settings"]));
             hubs.push(hub_of(extra["target"].as_str().expect("extra target")));
+        }
+        for row in spec["rows"].as_array().into_iter().flatten() {
+            hubs.push(hub_of(row["toolchain"].as_str().expect("row toolchain")));
+            own_constraints.extend(strings(&row["exec"]));
+            own_constraints.extend(strings(&row["target"]));
         }
         for toolchain in toolchains(build) {
             for constraint in &toolchain.constraints {
                 assert!(
-                    allowed.contains(constraint),
+                    allowed.contains(constraint) || own_constraints.contains(constraint),
                     "toolchains/{lang}: {constraint}"
                 );
             }
             for label in &toolchain.labels {
                 let ok = allowed.contains(label)
                     || owns.contains(label)
+                    || own_constraints.contains(label)
                     || hubs.iter().any(|hub| label.starts_with(hub.as_str()))
                     || label.starts_with("@platforms//");
                 assert!(

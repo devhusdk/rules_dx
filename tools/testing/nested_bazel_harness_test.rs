@@ -429,10 +429,12 @@ fn migrated() -> Vec<Migrated> {
             .strip_prefix('@')
             .and_then(|rest| rest.split("//").next())
             .unwrap_or_else(|| panic!("{lang}: toolchains.target {target} names no repository"));
+        // A target inside rules_dx names no repository of its own.
+        let hub = if hub == "rules_dx" { "" } else { hub };
         let platforms = block["platforms"]
             .as_array()
-            .unwrap_or_else(|| panic!("{lang}/lang.json has no toolchains.platforms"))
-            .iter()
+            .into_iter()
+            .flatten()
             .map(|platform| platform.as_str().expect("platform name").to_owned())
             .collect();
         found.push(Migrated {

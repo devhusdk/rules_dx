@@ -1784,6 +1784,99 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Haskell",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "cc",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "both",
+          "target": "@dx_haskell_toolchains__{platform}//:cc-compiler-mingw64",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//haskell/private/toolchain:ghc_mingw_enabled"
+          ],
+          "type": "@bazel_tools//tools/cpp:toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "rows": [
+        {
+          "exec": [
+            "@platforms//os:linux",
+            "@platforms//cpu:aarch64"
+          ],
+          "name": "linux_arm64_musl",
+          "target": [
+            "@platforms//os:linux",
+            "@platforms//cpu:aarch64",
+            "@llvm//constraints/libc:musl"
+          ],
+          "toolchain": "@dx_haskell_toolchains__linux_arm64_musl//:toolchain-impl"
+        },
+        {
+          "exec": [
+            "@platforms//os:linux",
+            "@platforms//cpu:x86_64"
+          ],
+          "name": "linux_x86_64_musl",
+          "target": [
+            "@platforms//os:linux",
+            "@platforms//cpu:x86_64",
+            "@llvm//constraints/libc:musl"
+          ],
+          "toolchain": "@dx_haskell_toolchains__linux_x86_64_musl//:toolchain-impl"
+        },
+        {
+          "exec": [
+            "@platforms//os:linux",
+            "@platforms//cpu:aarch64"
+          ],
+          "name": "linux_arm64_to_linux_x86_64",
+          "target": [
+            "@platforms//os:linux",
+            "@platforms//cpu:x86_64"
+          ],
+          "toolchain": "@dx_haskell_toolchains__linux_arm64_to_linux_x86_64//:toolchain-impl"
+        },
+        {
+          "exec": [
+            "@platforms//os:linux",
+            "@platforms//cpu:x86_64"
+          ],
+          "name": "linux_x86_64_to_linux_arm64",
+          "target": [
+            "@platforms//os:linux",
+            "@platforms//cpu:aarch64"
+          ],
+          "toolchain": "@dx_haskell_toolchains__linux_x86_64_to_linux_arm64//:toolchain-impl"
+        },
+        {
+          "exec": [
+            "@platforms//os:macos",
+            "@platforms//cpu:aarch64"
+          ],
+          "name": "macos_arm64_to_linux_arm64",
+          "target": [
+            "@platforms//os:linux",
+            "@platforms//cpu:aarch64"
+          ],
+          "toolchain": "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:toolchain-impl"
+        }
+      ],
+      "side": "both",
+      "target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_dx//haskell:toolchain_type"
+    },
     "tools": [
       "hlint",
       "ormolu",
@@ -2361,6 +2454,10 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Lua",
+    "toolchains": {
+      "target": "@rules_dx//lua/private/toolchain:lua",
+      "type": "@rules_dx//lua:toolchain_type"
+    },
     "tools": [
       "selene",
       "stylua"

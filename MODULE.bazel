@@ -661,12 +661,8 @@ osx.frameworks(names = [
 osx.libraries(names = ["libffi"])
 use_repo(osx, "macos_sdk")
 
-# Gated on the Haskell-only flag, so it must come before the general C toolchains.
-register_toolchains("@dx_toolchains//haskell:dx_haskell_toolchains__linux_arm64_musl")
-
-register_toolchains("@dx_toolchains//haskell:dx_haskell_toolchains__linux_x86_64_musl")
-
-register_toolchains("@dx_toolchains//haskell:all")
+# Gated on the Haskell-only flag, so it must come before the general C toolchains; the generated package lists the musl rows first.
+register_toolchains("//toolchains/haskell:all")
 
 apple_cc_configure = use_extension("@apple_support//crosstool:setup.bzl", "apple_cc_configure_extension")
 use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
@@ -2330,7 +2326,7 @@ use_repo(zig_hub, "zig_zig.tests.fixtures.zig_deps")
 # floor: equals tested
 bazel_dep(name = "lua", version = "5.5.0")
 
-register_toolchains("@dx_toolchains//lua:all")
+register_toolchains("//toolchains/lua:all")
 
 luarocks = use_extension("//lua:extensions.bzl", "luarocks", dev_dependency = True)
 luarocks.lock(

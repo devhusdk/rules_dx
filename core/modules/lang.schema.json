@@ -104,12 +104,27 @@
     "toolchains": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "platforms", "target"],
+      "required": ["type", "target"],
       "properties": {
         "type": {"type": "string", "minLength": 1},
         "platforms": {"$ref": "#/$defs/strings"},
         "target": {"type": "string", "minLength": 1},
         "side": {"enum": ["exec", "target", "both"]},
+        "target_settings": {"$ref": "#/$defs/strings"},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "toolchain"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "toolchain": {"type": "string", "minLength": 1},
+              "exec": {"$ref": "#/$defs/strings"},
+              "target": {"$ref": "#/$defs/strings"}
+            }
+          }
+        },
         "os": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
         "cpu": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
         "by_platform": {
@@ -133,7 +148,9 @@
               "name": {"type": "string", "minLength": 1},
               "type": {"type": "string", "minLength": 1},
               "target": {"type": "string", "minLength": 1},
-              "side": {"enum": ["exec", "target", "both"]}
+              "side": {"enum": ["exec", "target", "both"]},
+              "platforms": {"$ref": "#/$defs/strings"},
+              "target_settings": {"$ref": "#/$defs/strings"}
             }
           }
         }

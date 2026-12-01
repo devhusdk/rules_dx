@@ -39,6 +39,10 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//lua:toolchain_type",
+    "target": "@rules_dx//lua/private/toolchain:lua"
+  },
   "pins": [
     "pins.json"
   ],

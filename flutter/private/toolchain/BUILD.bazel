@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 # The toolchains of the default Flutter SDK, as the rules_flutter 0.2.0 hub @flutter_toolchains declares them, under rules_dx toolchain types and gated on the SDK flag, which this package owns so that naming it loads no rules_flutter code.
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag")
@@ -63,8 +65,8 @@ alias(
 
 sdk_not_registered(
     name = "other_sdk_needs_register_toolchains",
-    tags = ["manual"],
     message = "--@rules_flutter//flutter:sdk selects a Flutter SDK other than the default, and no registered toolchain serves it. rules_dx registers the toolchains of the default SDK only. Add register_toolchains(\"@flutter_toolchains//:all\") to your MODULE.bazel.",
+    tags = ["manual"],
 )
 
 toolchain(
@@ -667,4 +669,10 @@ filegroup(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
 )

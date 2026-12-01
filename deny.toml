@@ -46,7 +46,9 @@ ignore = true
 
 [bans]
 multiple-versions = "allow"
-deny = [{ crate = "openssl-sys", reason = "links the host OpenSSL; use rustls" }]
+deny = [
+  { crate = "openssl-sys", reason = "links the host OpenSSL; use rustls" },
+]
 
 [sources]
 unknown-git = "deny"

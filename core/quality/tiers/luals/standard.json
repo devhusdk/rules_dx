@@ -1,8 +1,8 @@
 {
-  "diagnostics.disable": [
-    "unused-function",
-    "unused-label",
-    "unused-local",
-    "unused-vararg"
-  ]
+	"diagnostics.disable": [
+		"unused-function",
+		"unused-label",
+		"unused-local",
+		"unused-vararg"
+	]
 }

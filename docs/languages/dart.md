@@ -185,8 +185,8 @@ register_toolchains(
 Choose the SDK with `dart.use_sdk` or with
 `--@rules_dart//dart:sdk=<name>`. If the flag names an SDK and you did not
 register those toolchains, the build fails and names `register_toolchains`.
-Without the registration, `dart.use_sdk` has no effect: the build keeps using
-the default SDK.
+The same holds when `dart.use_sdk` chooses another SDK and you do not register
+the toolchains: the build fails instead of using the default SDK.
 
 ### Examples
 

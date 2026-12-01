@@ -44,6 +44,7 @@ filegroup(
     testonly = True,
     srcs = [
         "bare_cc.MODULE.bazel.lock",
+        "dart_default_sdk.MODULE.bazel.lock",
         "harness.MODULE.bazel.lock",
         "indirect.MODULE.bazel.lock",
         "ruby_only.MODULE.bazel.lock",

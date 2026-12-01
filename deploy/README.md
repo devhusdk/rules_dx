@@ -214,11 +214,12 @@ dx deploy //pkg:npm_demo
 ```
 
 The dry run stages the tarball and a local feed. It does not run `npm` or
-contact the registry.
+contact the registry. The publish runs the Node.js and npm that rules_dx pins,
+never `npm` from `PATH`, and they are only fetched for builds that use an npm
+target.
 
 Before you publish, you need:
 
-- `npm` on `PATH`.
 - An `NPM_API_TOKEN` from the registry.
 - For `provenance = "required"`, a CI OIDC identity
   (`ACTIONS_ID_TOKEN_REQUEST_URL` or `SIGSTORE_ID_TOKEN`).
@@ -496,12 +497,12 @@ dx deploy //pkg:crates_demo
 
 The dry run checks the staged `Cargo.toml` and stages
 `<name>-vendor/vendor/<name>/` and `<name>-vendor/registry/<name>/<version>/`.
-It runs `cargo package --list` when `cargo` is on `PATH`, and prints a skip
-line when it is not.
+It runs `cargo package --list` with the Rust toolchain that rules_dx pins. The
+dry run and the publish never look for `cargo` on `PATH`, and the toolchain is
+only fetched for builds that use a crates target.
 
 Before you publish, you need:
 
-- `cargo` on `PATH`.
 - A crates.io API token for `CRATES_API_TOKEN`.
 
 Publish:
@@ -957,11 +958,11 @@ dx deploy //pkg:nuget_demo
 
 The dry run checks the nuspec id and version against `package` and
 `version`, and stages `<name>-feed/` with the nupkg. It does not run
-`dotnet`.
+`dotnet`. The push uses the .NET SDK that rules_dx pins, never `dotnet` from
+`PATH`, and the SDK is only fetched for builds that use a NuGet target.
 
 Before you publish, you need:
 
-- `dotnet` on `PATH`, with NuGet 7.6 or later (.NET SDK 10.0.300 or later).
 - A NuGet API key for `NUGET_API_TOKEN`.
 
 Publish:
@@ -981,7 +982,6 @@ A live run refuses, with exit code 1, when:
 - The nuspec version is `0.0.0`.
 - `NUGET_API_TOKEN` is missing.
 - `NUGET_PUBLISH_APPROVED=1` is missing.
-- `dotnet` is not on `PATH`.
 - NuGet is older than 7.6.
 
 ## cpan_deploy

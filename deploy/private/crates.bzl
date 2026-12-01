@@ -42,11 +42,19 @@ def _crates_config_impl(ctx):
             "crate_name": ctx.attr.crate_name,
             "api_baseline": ctx.attr.api_baseline,
             "api_compat": ctx.attr.api_compat,
+            "cargo_rloc": rlocation_path(ctx, ctx.file._cargo),
             "crate_rlocs": rlocs,
+            "rustc_rloc": rlocation_path(ctx, ctx.file._rustc),
+            "rustdoc_rloc": rlocation_path(ctx, ctx.file._rustdoc),
             "semver_checks_rloc": semver_rloc,
             "version": ctx.attr.version,
         },
-        ctx.runfiles(files = crate_files + semver_files).merge(ctx.attr.crate[DefaultInfo].default_runfiles),
+        ctx.runfiles(files = crate_files + semver_files + ctx.files._cargo + ctx.files._rustc + ctx.files._rustdoc + ctx.files._rust_stdlib).merge_all([
+            ctx.attr.crate[DefaultInfo].default_runfiles,
+            ctx.attr._cargo[DefaultInfo].default_runfiles,
+            ctx.attr._rustc[DefaultInfo].default_runfiles,
+            ctx.attr._rustdoc[DefaultInfo].default_runfiles,
+        ]),
     ) + [DxRegistryArtifactsInfo(
         registry = "crates",
         files = crate_files,
@@ -62,6 +70,26 @@ _crates_config = rule(
             doc = "Crate target whose files are published by the deployment.",
             allow_files = True,
             mandatory = True,
+        ),
+        "_cargo": attr.label(
+            default = Label("@rules_rust//cargo:current_cargo_toolchain"),
+            allow_single_file = True,
+            cfg = "exec",
+        ),
+        "_rust_stdlib": attr.label(
+            default = Label("@rules_rust//rust/toolchain:current_rust_stdlib_files"),
+            allow_files = True,
+            cfg = "exec",
+        ),
+        "_rustc": attr.label(
+            default = Label("@rules_rust//rust/toolchain:current_rustc_files"),
+            allow_single_file = True,
+            cfg = "exec",
+        ),
+        "_rustdoc": attr.label(
+            default = Label("@rules_rust//rust/toolchain:current_rustdoc_files"),
+            allow_single_file = True,
+            cfg = "exec",
         ),
         "_semver_checks": attr.label(
             default = Label("//deploy/private/pins:cargo_semver_checks"),

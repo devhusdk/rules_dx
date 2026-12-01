@@ -445,7 +445,13 @@ const NPM_CHILD_ENV_EXTRA: &[&str] = &[
     "GITLAB_",
 ];
 
-pub fn npm_run_publish(npm: &Path, host: &str, token: &str, args: &[std::ffi::OsString]) -> i32 {
+pub fn npm_run_publish(
+    node: &Path,
+    npm_cli: &Path,
+    host: &str,
+    token: &str,
+    args: &[std::ffi::OsString],
+) -> i32 {
     if let Some(refusal) = plain_token_refusal("npm_deploy", token, &[]) {
         eprintln!("{refusal}");
         return 1;
@@ -458,7 +464,8 @@ pub fn npm_run_publish(npm: &Path, host: &str, token: &str, args: &[std::ffi::Os
         }
     };
     let output = run_publish(
-        scrubbed_command(npm, &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA], &[])
+        scrubbed_command(node, &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA], &[])
+            .arg(npm_cli)
             .args(args)
             .arg("--userconfig")
             .arg(&npmrc),
@@ -676,6 +683,8 @@ pub fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> 
         api_compat: "off",
         api_baseline: "registry",
         api_extractor_rloc: "",
+        node_rloc: "",
+        npm_cli_rloc: "",
     };
     npm_deploy_main_checked(argv, feed_rloc, tarball_rloc, &off)
 }
@@ -684,6 +693,8 @@ pub struct NpmApiSettings<'a> {
     pub api_compat: &'a str,
     pub api_baseline: &'a str,
     pub api_extractor_rloc: &'a str,
+    pub node_rloc: &'a str,
+    pub npm_cli_rloc: &'a str,
 }
 
 pub fn npm_deploy_main_checked(
@@ -696,6 +707,8 @@ pub fn npm_deploy_main_checked(
         api_compat,
         api_baseline,
         api_extractor_rloc,
+        node_rloc,
+        npm_cli_rloc,
     } = *api;
     let mode = ApiCheckMode::parse(api_compat);
     let (Some(mode), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
@@ -808,8 +821,12 @@ pub fn npm_deploy_main_checked(
             eprintln!("npm_deploy: {error}");
             return 1;
         }
-        let Some(npm) = which_on_path("npm") else {
-            eprintln!("npm_deploy: 'npm' CLI not found on PATH");
+        if node_rloc.is_empty() || npm_cli_rloc.is_empty() {
+            eprintln!("npm_deploy: no pinned node and npm to publish with");
+            return 1;
+        }
+        let (Some(node), Some(npm_cli)) = (run.resolve(node_rloc), run.resolve(npm_cli_rloc))
+        else {
             return 1;
         };
         let host = npm_registry_host(&registry);
@@ -818,7 +835,8 @@ pub fn npm_deploy_main_checked(
             return 1;
         }
         return npm_run_publish(
-            &npm,
+            &node,
+            &npm_cli,
             host,
             secrets.get("NPM_API_TOKEN"),
             &npm_publish_args(&staged_tgz, &tag, &access, &registry, &provenance),
@@ -1845,7 +1863,7 @@ mod tests {
                     Some("https://ci.example/token"),
                 ),
             ],
-            || npm_run_publish(&npm, "registry.npmjs.org", "sekret", &args),
+            || npm_run_publish(&npm, Path::new("npm-cli.js"), "registry.npmjs.org", "sekret", &args),
         );
         assert_eq!(code, 0);
         let seen = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
@@ -1871,7 +1889,7 @@ mod tests {
         let scratch = scratch_dir();
         let npm = fake_npm(scratch.path(), 0);
         for token in ["tok\nregistry=https://evil.invalid/", "tok en", "tok\r"] {
-            assert_eq!(npm_run_publish(&npm, "registry.npmjs.org", token, &[]), 1);
+            assert_eq!(npm_run_publish(&npm, Path::new("npm-cli.js"), "registry.npmjs.org", token, &[]), 1);
             assert!(
                 !scratch.path().join("args.txt").exists(),
                 "{token:?} ran npm"
@@ -1891,11 +1909,11 @@ mod tests {
             "required",
         );
         let refused = fake_npm(scratch.path(), 1);
-        assert_eq!(npm_run_publish(&refused, "r", "tok", &args), 1);
+        assert_eq!(npm_run_publish(&refused, Path::new("npm-cli.js"), "r", "tok", &args), 1);
         let failed = fake_npm(scratch.path(), 7);
-        assert_eq!(npm_run_publish(&failed, "r", "tok", &args), 7);
+        assert_eq!(npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args), 7);
         assert_eq!(
-            npm_run_publish(&scratch.path().join("absent"), "r", "tok", &args),
+            npm_run_publish(&scratch.path().join("absent"), Path::new("npm-cli.js"), "r", "tok", &args),
             1
         );
     }
@@ -1909,15 +1927,16 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "none");
-        let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
-        fake_npm(&bin, 0);
-        let args_file = bin.join("args.txt");
-        let path = format!(
-            "{}:{}",
-            bin.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
+        fake_npm(&runfiles, 0);
+        std::fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
+        let args_file = runfiles.join("args.txt");
+        let pinned = NpmApiSettings {
+            api_compat: "off",
+            api_baseline: "registry",
+            api_extractor_rloc: "",
+            node_rloc: "npm",
+            npm_cli_rloc: "npm-cli.js",
+        };
         for (approved, want) in [(None, 1), (Some("0"), 1), (Some("true"), 1), (Some("1"), 0)] {
             let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
             let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
@@ -1926,7 +1945,6 @@ mod tests {
                     ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                     ("RUNFILES_MANIFEST_FILE", None),
                     ("BUILD_WORKSPACE_DIRECTORY", None),
-                    ("PATH", Some(path.as_str())),
                     ("DX_DEPLOY_LIVE", Some("1")),
                     ("NPM_PUBLISH_DRY_RUN", None),
                     ("NPM_API_TOKEN", Some("sekret")),
@@ -1934,7 +1952,12 @@ mod tests {
                 ],
                 || {
                     assert_eq!(
-                        npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
+                        npm_deploy_main_checked(
+                            &argv,
+                            "npm_demo.feed.json",
+                            "npm_demo.tgz",
+                            &pinned,
+                        ),
                         want,
                         "approval {approved:?}"
                     );
@@ -2016,6 +2039,8 @@ mod tests {
             api_compat: "fail",
             api_baseline: "registry",
             api_extractor_rloc: "api-extractor",
+            node_rloc: "",
+            npm_cli_rloc: "",
         };
         let code = with_env(
             &[

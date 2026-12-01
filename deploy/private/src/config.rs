@@ -111,6 +111,10 @@ pub struct NpmConfig {
     pub api_baseline: String,
     #[serde(default)]
     pub api_extractor_rloc: String,
+    #[serde(default)]
+    pub node_rloc: String,
+    #[serde(default)]
+    pub npm_cli_rloc: String,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -221,6 +225,12 @@ pub struct CratesConfig {
     pub semver_checks_rloc: String,
     #[serde(default)]
     pub crate_dir: String,
+    #[serde(default)]
+    pub cargo_rloc: String,
+    #[serde(default)]
+    pub rustc_rloc: String,
+    #[serde(default)]
+    pub rustdoc_rloc: String,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -483,6 +493,8 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 api_compat: &npm.api_compat,
                 api_baseline: &npm.api_baseline,
                 api_extractor_rloc: &npm.api_extractor_rloc,
+                node_rloc: &npm.node_rloc,
+                npm_cli_rloc: &npm.npm_cli_rloc,
             },
         ),
         DeployConfig::Nuget(nuget) => crate::nuget_main_checked(
@@ -556,6 +568,9 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 api_baseline: &crates.api_baseline,
                 semver_checks_rloc: &crates.semver_checks_rloc,
                 crate_dir: &crates.crate_dir,
+                cargo_rloc: &crates.cargo_rloc,
+                rustc_rloc: &crates.rustc_rloc,
+                rustdoc_rloc: &crates.rustdoc_rloc,
             },
             argv,
         ),
@@ -829,7 +844,7 @@ mod tests {
         );
         assert_eq!(
             parse(
-                r#"{"kind":"npm","config":{"feed_rloc":"f","tarball_rloc":"t","api_compat":"fail","api_baseline":"git","api_extractor_rloc":"x"}}"#
+                r#"{"kind":"npm","config":{"feed_rloc":"f","tarball_rloc":"t","api_compat":"fail","api_baseline":"git","api_extractor_rloc":"x","node_rloc":"n","npm_cli_rloc":"c"}}"#
             ),
             Ok(DeployConfig::Npm(NpmConfig {
                 feed_rloc: "f".to_owned(),
@@ -837,6 +852,8 @@ mod tests {
                 api_compat: "fail".to_owned(),
                 api_baseline: "git".to_owned(),
                 api_extractor_rloc: "x".to_owned(),
+                node_rloc: "n".to_owned(),
+                npm_cli_rloc: "c".to_owned(),
             }))
         );
         assert_eq!(
@@ -873,7 +890,7 @@ mod tests {
         );
         assert_eq!(
             parse(
-                r#"{"kind":"crates","config":{"crate_rlocs":["a;b","c,d"],"crate_name":"c","version":"1.0.0","api_compat":"fail","api_baseline":"registry"}}"#
+                r#"{"kind":"crates","config":{"crate_rlocs":["a;b","c,d"],"crate_name":"c","version":"1.0.0","api_compat":"fail","api_baseline":"registry","cargo_rloc":"c","rustc_rloc":"r","rustdoc_rloc":"d"}}"#
             ),
             Ok(DeployConfig::Crates(CratesConfig {
                 crate_rlocs: vec!["a;b".to_owned(), "c,d".to_owned()],
@@ -883,6 +900,9 @@ mod tests {
                 api_baseline: "registry".to_owned(),
                 crate_dir: String::new(),
                 semver_checks_rloc: String::new(),
+                cargo_rloc: "c".to_owned(),
+                rustc_rloc: "r".to_owned(),
+                rustdoc_rloc: "d".to_owned(),
             }))
         );
         assert_eq!(
@@ -1160,6 +1180,8 @@ mod tests {
                 api_compat: "off".to_owned(),
                 api_baseline: "registry".to_owned(),
                 api_extractor_rloc: String::new(),
+                node_rloc: String::new(),
+                npm_cli_rloc: String::new(),
             }),
             DeployConfig::Nuget(NugetConfig {
                 nupkg_rloc: "a".to_owned(),
@@ -1220,6 +1242,9 @@ mod tests {
                 api_baseline: "registry".to_owned(),
                 crate_dir: String::new(),
                 semver_checks_rloc: String::new(),
+                cargo_rloc: String::new(),
+                rustc_rloc: String::new(),
+                rustdoc_rloc: String::new(),
             }),
             DeployConfig::Rubygems(RubygemsConfig {
                 gem_rlocs: vec!["a".to_owned()],

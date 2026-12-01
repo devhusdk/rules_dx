@@ -746,8 +746,11 @@ pub fn nuget_main_checked(
                 return 1;
             }
         };
-        let Some(dotnet) = which_on_path("dotnet") else {
-            eprintln!("nuget_deploy: 'dotnet' CLI not found on PATH");
+        if api.dotnet_rloc.is_empty() {
+            eprintln!("nuget_deploy: no pinned dotnet to push with");
+            return 1;
+        }
+        let Some(dotnet) = run.resolve(api.dotnet_rloc) else {
             return 1;
         };
         return nuget_live_push(

@@ -19,8 +19,14 @@ def npm_filenames(name):
     """Returns the deterministic (tarball, feed) output names."""
     return (name + ".tgz", name + ".feed.json")
 
+_NODE_TOOLCHAIN = "@rules_nodejs//nodejs:toolchain_type"
+
 def _npm_config_impl(ctx):
     """Writes the deploy config for one npm deployment."""
+    nodeinfo = ctx.toolchains[_NODE_TOOLCHAIN].nodeinfo
+    npm_cli = [f for f in nodeinfo.npm_sources.to_list() if f.path.endswith("node_modules/npm/bin/npm-cli.js")]
+    if len(npm_cli) != 1:
+        fail("npm_deploy " + str(ctx.label) + ": the node toolchain provides " + str(len(npm_cli)) + " npm-cli.js files, want exactly one")
     return deploy_config(
         ctx,
         "npm",
@@ -29,14 +35,17 @@ def _npm_config_impl(ctx):
             "api_compat": ctx.attr.api_compat,
             "api_extractor_rloc": rlocation_path(ctx, ctx.executable._api_extractor),
             "feed_rloc": rlocation_path(ctx, ctx.file.feed),
+            "node_rloc": rlocation_path(ctx, nodeinfo.node),
+            "npm_cli_rloc": rlocation_path(ctx, npm_cli[0]),
             "tarball_rloc": rlocation_path(ctx, ctx.file.tarball),
         },
-        ctx.runfiles(files = [ctx.file.feed, ctx.file.tarball]).merge(ctx.attr._api_extractor[DefaultInfo].default_runfiles),
+        ctx.runfiles(files = [ctx.file.feed, ctx.file.tarball, nodeinfo.node], transitive_files = nodeinfo.npm_sources).merge(ctx.attr._api_extractor[DefaultInfo].default_runfiles),
     )
 
 _npm_config = rule(
     implementation = _npm_config_impl,
     doc = "Writes the deploy config for one npm deployment.",
+    toolchains = [_NODE_TOOLCHAIN],
     attrs = API_COMPAT_ATTRS | {
         "_api_extractor": attr.label(
             default = Label("//javascript/private/quality/bin:api_extractor"),

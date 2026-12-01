@@ -26,21 +26,18 @@ def _nuget_config_impl(ctx):
         "registry_url": ctx.attr.registry_url,
         "version": ctx.attr.version,
     }
-    runfiles = ctx.runfiles(files = [nupkg_file])
+    runtime = ctx.toolchains[_DOTNET_TOOLCHAIN].runtime
+    values["dotnet_rloc"] = rlocation_path(ctx, runtime.files_to_run.executable)
+    runfiles = ctx.runfiles(
+        files = [nupkg_file, runtime.files_to_run.executable],
+        transitive_files = runtime.default_runfiles.files,
+    )
     if ctx.attr.api_compat != "off":
         values["api_compat"] = ctx.attr.api_compat
         values["api_baseline"] = ctx.attr.api_baseline
         dll = [f for f in ctx.files._apicompat if f.basename == "Microsoft.DotNet.ApiCompat.Tool.dll"]
         values["apicompat_rloc"] = rlocation_path(ctx, dll[0]) if dll else ""
-        toolchain = ctx.toolchains[_DOTNET_TOOLCHAIN]
-        values["dotnet_rloc"] = ""
-        if toolchain:
-            runtime = toolchain.runtime
-            values["dotnet_rloc"] = rlocation_path(ctx, runtime.files_to_run.executable)
-            runfiles = runfiles.merge(ctx.runfiles(
-                files = ctx.files._apicompat + [runtime.files_to_run.executable],
-                transitive_files = runtime.default_runfiles.files,
-            ))
+        runfiles = runfiles.merge(ctx.runfiles(files = ctx.files._apicompat))
     return deploy_config(ctx, "nuget", values, runfiles)
 
 _DOTNET_TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
@@ -48,7 +45,7 @@ _DOTNET_TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
 _nuget_config = rule(
     implementation = _nuget_config_impl,
     doc = "Writes the deploy config for one NuGet deployment.",
-    toolchains = [config_common.toolchain_type(_DOTNET_TOOLCHAIN, mandatory = False)],
+    toolchains = [config_common.toolchain_type(_DOTNET_TOOLCHAIN)],
     attrs = API_COMPAT_ATTRS | {
         "_apicompat": attr.label(default = Label("//deploy/private/pins:apicompat")),
         "deploy_name": attr.string(doc = "Deploy target name.", mandatory = True),

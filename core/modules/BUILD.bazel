@@ -175,6 +175,24 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "users_pending_test",
+    size = "small",
+    srcs = ["users_pending_test.rs"],
+    crate_name = "users_pending_test",
+    crate_root = "users_pending_test.rs",
+    data = [
+        "//:MODULE.bazel",
+        "//patches:users.bzl",
+        "//patches:users_pending.json",
+    ],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
+)
+
 rust_binary(
     name = "lang_projections",
     srcs = ["lang_projections.rs"],
@@ -383,6 +401,7 @@ test_suite(
         ":lang_projections_test",
         ":toolchains_pending_test",
         ":toolchains_test",
+        ":users_pending_test",
         ":versions_contract",
     ],
 )

@@ -2878,3 +2878,18 @@ fn every_ecosystem_row_has_a_backend() {
         );
     }
 }
+
+#[test]
+fn resolver_build_skips_targets_incompatible_with_the_host() {
+    let argv = resolver_build_argv(&no_head(), &["//a:lock", "//b:lock"]);
+    let flag = argv
+        .iter()
+        .position(|arg| arg == "--skip_incompatible_explicit_targets")
+        .expect("skip flag");
+    let first = argv
+        .iter()
+        .position(|arg| arg == "//a:lock")
+        .expect("target");
+    assert!(flag < first);
+    assert_eq!(argv.last().map(String::as_str), Some("//b:lock"));
+}

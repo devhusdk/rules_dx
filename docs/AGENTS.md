@@ -6,4 +6,5 @@
 - User docs stay complete: every command page documents its flags, scopes, output, reports, exit codes, and examples. Match `dx <command> --help`.
 - Delete rationale, history, alternatives, status notes, qualification notes, and issue numbers. If a user does not type it or decide it, delete it. The exception is the "What rules_dx replaces" section in `README.md`.
 - Never add `See:`/`Contract:` chains or links to deleted pages. Fix old links by deleting the sentence, not by repointing it.
-- `docs/design/` is the exception: it holds design records that fix decisions for maintainers. Write rules, not history, one section per decision, and keep each page under 1300 words. These pages stay out of the user book.
+- Never hand-copy counts or lists that code or a generated page already holds. Generate them or leave them out.
+- `docs/design/` is the exception: it holds design records that fix decisions for maintainers. Write rules, not history, one section per decision, and keep each page under 1300 words. Don't restate a rule a schema or check already enforces. These pages stay out of the user book.

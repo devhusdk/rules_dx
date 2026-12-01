@@ -1,6 +1,4 @@
 //! Re-records the cache sets and locks of nested tests: `bazel run //tools/testing:nested_cache_update -- <test label>...`.
-//! `-- --from <dir>...` merges the records of several hosts instead; their locks may differ only by
-//! the module extensions one host evaluated and another did not.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -82,12 +80,10 @@ fn first_difference(ours: &Json, theirs: &Json) -> Option<String> {
     })
 }
 
-/// The lock sections keyed by module extension; a host records only the extensions its run evaluated.
 const PER_EXTENSION: [&str; 3] = ["moduleExtensions", "facts", "factsVersions"];
 
 type Raw = Box<serde_json::value::RawValue>;
 
-/// The top-level entries of a lock in file order, each with its text as Bazel wrote it.
 struct Entries(Vec<(String, Raw)>);
 
 impl<'de> serde::Deserialize<'de> for Entries {
@@ -121,7 +117,6 @@ fn quoted(key: &str) -> String {
     serde_json::Value::String(key.to_owned()).to_string()
 }
 
-/// Renders a per-extension section the way Bazel writes it: sorted keys at the second indent.
 fn render_section(section: &BTreeMap<String, Raw>) -> String {
     if section.is_empty() {
         return "{}".to_owned();
@@ -133,11 +128,6 @@ fn render_section(section: &BTreeMap<String, Raw>) -> String {
     format!("{{\n{}\n  }}", entries.join(",\n"))
 }
 
-/// Returns the lock of every host's lock, with LF line endings.
-///
-/// A module extension is evaluated only by the runs that need it, like `msvc_runtime` on Windows
-/// or every extension a run reached before it failed, so the per-extension sections are the union
-/// of the hosts'. An extension two hosts recorded, and every other section, must be equal.
 fn merge_locks(locks: &[(String, String)]) -> Result<String, String> {
     let locks: Vec<(String, String)> = locks
         .iter()
@@ -214,7 +204,6 @@ fn merge_locks(locks: &[(String, String)]) -> Result<String, String> {
     Ok(format!("{{\n{}\n}}\n", rendered.join(",\n")))
 }
 
-/// Fails naming the first difference when two hosts recorded `path` differently.
 fn check_equal(
     path: &str,
     (seen, ours): (&str, &Raw),

@@ -302,12 +302,7 @@ struct ManifestQuality {
     files: QualityFiles,
 }
 
-/// The `QUALITY_MEMBERS` family ids that run the shard aspects `labels`, like
-/// `go/private/quality:go.bzl%real_go_lint_aspect`, sorted.
 ///
-/// A family id is a language name, its `quality.family`, or the `family` of a core quality row;
-/// those run every shard of their aspect file. A core row with one tool and no family, like
-/// biome, is a member of its own, named by the tool, and runs only when one of its aspects does.
 pub fn installed<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let labels: BTreeSet<(&str, &str)> = labels
         .into_iter()

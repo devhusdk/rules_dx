@@ -699,7 +699,6 @@ fn quality_rows(
     Ok(members)
 }
 
-/// One `QUALITY_MEMBERS` entry: the family id, and the bzl and symbol of the member that runs it.
 #[derive(Debug, PartialEq)]
 struct QualityMember {
     id: String,
@@ -708,7 +707,6 @@ struct QualityMember {
     capabilities: BTreeSet<String>,
 }
 
-/// The tool of a core row that runs only with its files, which makes it a member of its own.
 fn row_tool(row: &Value) -> Result<Option<String>, String> {
     match row["tools"].as_array().map(Vec::as_slice) {
         None | Some([]) => Ok(None),
@@ -747,7 +745,6 @@ fn add_capabilities(
     Ok(())
 }
 
-/// `QUALITY_MEMBERS`: family id to the bzl and symbol of the member that runs it, and its capabilities.
 fn quality_members_bzl(
     manifests: &BTreeMap<String, Value>,
     core: &Value,

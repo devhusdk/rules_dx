@@ -402,10 +402,13 @@ fn flag_row(package: &str, name: &str, call: &dx_module_bazel::Call) -> String {
     let default = call
         .arg("build_setting_default")
         .or_else(|| call.arg("actual"))
-        .map_or_else(String::new, |value| match value {
+        .map_or_else(String::new, |value| {
             // Quoted so the page reader takes the whole note as the default.
-            Arg::Computed { .. } => format!("{:?}", literal(value)),
-            _ => literal(value),
+            if matches!(value, Arg::Computed { .. }) {
+                format!("{:?}", literal(value))
+            } else {
+                literal(value)
+            }
         });
     let mut row = format!("//{package}:{name} {} {default}", call.name);
     if let Some(values @ Arg::List(_)) = call.arg("values") {

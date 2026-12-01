@@ -128,3 +128,9 @@ rust_test(
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
 )
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel", "results.bzl"],
+    visibility = ["//:__subpackages__"],
+)

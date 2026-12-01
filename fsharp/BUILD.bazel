@@ -36,5 +36,8 @@ exports_files([
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = ["//tools/api:__pkg__"],
+    visibility = [
+        "//:__subpackages__",
+        "//tools/api:__pkg__",
+    ],
 )

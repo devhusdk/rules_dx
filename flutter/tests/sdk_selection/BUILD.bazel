@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/private/testing:sdk_selection.bzl", "other_sdk_toolchain")
 load(":defs.bzl", "probe", "resolves_test", "unregistered_test")
 
@@ -36,4 +37,14 @@ unregistered_test(
     size = "small",
     expected_failure_substring = "register_toolchains(",
     target_under_test = "//flutter/private/toolchain:other_sdk_needs_register_toolchains",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
 )

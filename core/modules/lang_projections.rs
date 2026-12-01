@@ -1279,7 +1279,7 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         return Err(format!("{lang}: two toolchains are named {}", pair[0].name));
     }
     let mut text = format!(
-        "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
+        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
     for row in rows {
         write!(text, "\ntoolchain(\n    name = \"{}\",\n", row.name).map_err(|e| e.to_string())?;

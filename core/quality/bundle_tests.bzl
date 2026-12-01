@@ -5,8 +5,8 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER", "real_rust_format_aspect", "real_rust_lint_aspect")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER", "real_text_lint_aspect")
-load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER")
-load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
+load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
+load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
 load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_toolchains")
 
 visibility(["//core/quality/..."])
@@ -28,6 +28,19 @@ _MEMBER_D = real_member(_fake_cfg("d", "-a", {}))
 _YAML_MEMBER = real_member(_YAML_ALL.cfg, ["real_yaml_format"])
 _ANSIBLE_MEMBER = real_member(_ANSIBLE_ALL.cfg, ["real_ansible_format"])
 
+def _file(path):
+    return struct(short_path = path)
+
+def _yamlfmt_runs(hooks, resolved, shared):
+    """Lists the (path) sources one yamlfmt hook leaves to its shard."""
+    kept = hooks["yamlfmt"](None, None, resolved, "format", "t", shared).resolved
+    return [path for stage in kept if stage["tool"] == "yamlfmt" for path in stage["sources"]]
+
+# One yamlfmt stage spans every class the policy authorizes; the yaml and ansible shards both see all of it.
+_MIXED_STAGES = [{"classes": ["ansible", "yaml"], "sources": ["play.yml", "plain.yaml"], "tool": "yamlfmt"}]
+_MIXED_SHARED = struct(direct_files = {"ansible": [_file("play.yml")], "yaml": [_file("plain.yaml")]})
+_YAML_ONLY_SHARED = struct(direct_files = {"yaml": [_file("plain.yaml")]})
+
 def bundle_unit_tests(name):
     """Instantiates the bundle validation checks."""
     starlark_test(
@@ -41,6 +54,10 @@ def bundle_unit_tests(name):
             expect_equal("a member of another capability is rejected", "real_format runs format, not lint", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
             expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),
             expect_equal("a toolchain any member requires stays mandatory", ["//t:a", "//t:b"], [str(t) for t in real_merged_toolchains([["//t:a"], ["//t:b", "//t:a"]])]),
+            expect_equal("the yaml shard formats only the non-ansible files", ["plain.yaml"], _yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
+            expect_equal("the ansible shard formats only the ansible files", ["play.yml"], _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
+            expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
+            expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
         ],
     )

@@ -11,11 +11,10 @@ fn the_reserve_is_empty_for_no_servers() {
 
 #[test]
 fn the_reserve_range_matches_the_hand_computed_bounds() {
-    assert_eq!(reserve_range(8 * GIB, 3), 1..1);
-    assert_eq!(reserve_range(89 * GIB, 3), 3..4);
-    assert_eq!(reserve_range(64 * GIB, 3), 2..3);
-    assert_eq!(reserve_range(64 * GIB, 8), 2..3);
-    assert_eq!(reserve_range(400 * GIB, 3), 16..16);
+    assert_eq!(reserve_range(8 * GIB, 3), 1..2);
+    assert_eq!(reserve_range(16 * GIB, 3), 3..5);
+    assert_eq!(reserve_range(64 * GIB, 3), 16..16);
+    assert_eq!(reserve_range(64 * GIB, 8), 16..16);
 }
 
 #[test]
@@ -67,9 +66,7 @@ fn a_read_only_slot_file_still_takes_a_shared_lock() {
 #[test]
 fn slot_counts_follow_memory() {
     assert_eq!(slot_count(0, 0), 1);
-    assert_eq!(slot_count(16 * GIB, 6 * GIB), 1);
-    assert_eq!(slot_count(48 * GIB, 6 * GIB), 2);
-    assert_eq!(slot_count(63 * GIB, 0), 3);
+    assert_eq!(slot_count(16 * GIB, 6 * GIB), 3);
     assert_eq!(slot_count(u64::MAX, 0), MAX_SLOTS);
 }
 
@@ -217,11 +214,9 @@ fn a_read_only_slot_file_locks_exclusive_and_reports_contention() {
 }
 
 #[test]
-fn a_slot_is_its_heap_plus_its_action_memory() {
-    assert_eq!(BYTES_PER_SLOT, SLOT_HEAP_BYTES + ACTION_BYTES_PER_SLOT);
-    assert_eq!(SLOT_HEAP_BYTES, SLOT_HEAP_GIB * GIB);
-    assert_eq!(slot_count(BYTES_PER_SLOT - 1, 0), 1);
-    assert_eq!(slot_count(2 * BYTES_PER_SLOT, 0), 2);
+fn a_slot_is_planned_below_the_heap_ceiling() {
+    const { assert!(BYTES_PER_SLOT < SLOT_HEAP_GIB * GIB) };
+    assert_eq!(slot_count(30 * GIB, 6 * GIB), 8);
 }
 
 #[test]

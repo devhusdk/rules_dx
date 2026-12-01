@@ -14,9 +14,8 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::args::Command;
 use dx_adopt::defaults::BuildSlots;
 pub use dx_process::slot_pool::{
-    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, SLOT_HEAP_BYTES, available_memory,
-    cgroup_limit_in, lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path,
-    slots_dir,
+    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, available_memory, cgroup_limit_in,
+    lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path, slots_dir,
 };
 use dx_worktree::host::{self, Host, Server, SystemHost};
 
@@ -376,15 +375,12 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
 }
 
 /// One slot's share of `cpus` and of `memory` bytes less `reserved`, split over `held` slots.
-/// The server heap comes out of the memory share: it is not available to actions.
 #[must_use]
 pub fn local_share(cpus: u64, memory: u64, reserved: u64, held: usize) -> dx_process::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
     dx_process::LocalShare {
         cpus: (cpus / held).max(2),
-        memory_mb: ((memory.saturating_sub(reserved) / held).saturating_sub(SLOT_HEAP_BYTES)
-            / (1 << 20))
-            .max(1),
+        memory_mb: (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
     }
 }
 
@@ -464,8 +460,11 @@ fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
     1 + others
 }
 
+/// Names the holders of the slots in `indices`, skipping holder files a killed run left on a free slot.
 fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> String {
     let names: Vec<String> = indices
+        .filter(|&index| slot_path(dir, index).exists())
+        .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
         .filter_map(|index| std::fs::read_to_string(holder_path(dir, index)).ok())
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())

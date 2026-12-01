@@ -91,14 +91,14 @@ fn spawn_holder(dir: &Path) -> Child {
 fn count_follows_memory_with_bounds() {
     assert_eq!(slot_count(0, 0), 1);
     assert_eq!(slot_count(4 << 30, 0), 1);
-    assert_eq!(slot_count(42 << 30, 0), 2);
-    assert_eq!(slot_count(105 << 30, 0), 5);
-    assert_eq!(slot_count(105 << 30, 6 << 30), 4);
-    assert_eq!(slot_count(168 << 30, 0), 8);
+    assert_eq!(slot_count(8 << 30, 0), 2);
+    assert_eq!(slot_count(16 << 30, 0), 5);
+    assert_eq!(slot_count(16 << 30, 6 << 30), 3);
+    assert_eq!(slot_count(24 << 30, 0), 8);
     assert_eq!(slot_count(u64::MAX, 0), MAX_SLOTS);
-    assert_eq!(slot_count(48 << 30, 6 << 30), 2);
-    assert_eq!(slot_count(90 << 30, 6 << 30), 4);
-    assert_eq!(slot_count(132 << 30, 6 << 30), 6);
+    assert_eq!(slot_count(12 << 30, 6 << 30), 2);
+    assert_eq!(slot_count(20 << 30, 6 << 30), 4);
+    assert_eq!(slot_count(24 << 30, 6 << 30), 6);
 }
 
 #[test]
@@ -110,8 +110,8 @@ fn remote_count_follows_memory_with_bounds() {
     let extras = |memory, reserved| {
         remote_slot_count(memory, reserved).saturating_sub(slot_count(memory, reserved))
     };
-    assert_eq!(extras(19 << 30, 0), 11);
-    assert_eq!(extras(19 << 30, 6 << 30), 7);
+    assert_eq!(extras(19 << 30, 0), 6);
+    assert_eq!(extras(19 << 30, 6 << 30), 4);
     assert_eq!(extras(2 << 30, 0), 0);
 }
 
@@ -451,14 +451,14 @@ fn a_held_extra_counts_toward_the_share() {
     alone("a_held_extra_counts_toward_the_share", || {
         let scratch = dx_test_scratch::scratch("dx-slots-remote-share-").unwrap();
         let dir = scratch.path().join("slots");
-        let gate = remote_gate(&dir, true, Some(false)).sharing(12, 48 << 30, 0);
+        let gate = remote_gate(&dir, true, Some(false)).sharing(12, 12 << 30, 0);
         let (base, _, _) = take_gate(&gate);
         let (extra, _, _) = take_gate(&gate);
         assert_eq!(extra.index, 1);
         let share = extra.share().expect("share");
         assert_eq!((share.cpus, share.memory_mb), (6, 6 << 10));
         drop(base);
-        let local = remote_gate(&dir, false, None).sharing(12, 48 << 30, 0);
+        let local = remote_gate(&dir, false, None).sharing(12, 12 << 30, 0);
         let (again, _, _) = take_gate(&local);
         assert_eq!(again.index, 0);
         assert_eq!(again.share().expect("share").memory_mb, 6 << 10);
@@ -471,15 +471,14 @@ fn share_splits_the_host_over_held_slots() {
         let share = local_share(cpus, memory, reserved, held);
         (share.cpus, share.memory_mb)
     };
-    assert_eq!(share(12, 55 << 30, 0, 1), (12, 37 << 10));
-    assert_eq!(share(12, 55 << 30, 0, 2), (6, 9728));
-    assert_eq!(share(12, 91 << 30, 0, 4), (3, 4864));
-    assert_eq!(share(4, 8 << 30, 0, 4), (2, 1));
-    assert_eq!(share(1, 26 << 30, 0, 1), (2, 8192));
-    assert_eq!(share(12, 55 << 30, 6 << 30, 2), (6, 6656));
+    assert_eq!(share(12, 19 << 30, 0, 1), (12, 19 << 10));
+    assert_eq!(share(12, 19 << 30, 0, 2), (6, 9728));
+    assert_eq!(share(12, 19 << 30, 0, 4), (3, 4864));
+    assert_eq!(share(4, 8 << 30, 0, 4), (2, 2048));
+    assert_eq!(share(1, 8 << 30, 0, 1), (2, 8192));
+    assert_eq!(share(12, 19 << 30, 6 << 30, 2), (6, 6656));
     assert_eq!(share(12, 4 << 30, 6 << 30, 2), (6, 1));
-    assert_eq!(share(12, 55 << 30, 0, 0), (12, 37 << 10));
-    assert_eq!(share(12, 18 << 30, 0, 1), (12, 1));
+    assert_eq!(share(12, 19 << 30, 0, 0), (12, 19 << 10));
 }
 
 #[expect(unsafe_code, reason = "pre_exec has no safe form")]
@@ -550,7 +549,7 @@ fn a_taken_slot_sets_the_share_until_it_drops() {
 fn take_sets_the_share() {
     let scratch = dx_test_scratch::scratch("dx-slots-take-share-").unwrap();
     let dir = scratch.path().join("slots");
-    let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 45 << 30, 1 << 30);
+    let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 9 << 30, 1 << 30);
     let other = try_take(&dir, 2, "other").expect("try").expect("other");
     let (slot, _, _) = take_gate(&gate);
     let want = dx_process::LocalShare {
@@ -573,7 +572,7 @@ fn share_shrinks_when_another_slot_is_taken() {
     alone("share_shrinks_when_another_slot_is_taken", || {
         let scratch = dx_test_scratch::scratch("dx-slots-live-share-").unwrap();
         let dir = scratch.path().join("slots");
-        let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 48 << 30, 0);
+        let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
         let cpus = || dx_process::share().map(|share| share.cpus);
         assert_eq!(cpus(), Some(12));
@@ -592,7 +591,7 @@ fn slot_runner_exports_the_current_share() {
     alone("slot_runner_exports_the_current_share", || {
         let scratch = dx_test_scratch::scratch("dx-slots-live-env-").unwrap();
         let dir = scratch.path().join("slots");
-        let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 48 << 30, 0);
+        let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
         let inner = EnvRecorder::default();
         let held = slot.runner(&inner);
@@ -610,7 +609,7 @@ fn slot_runner_exports_the_current_share() {
             .filter(|(name, _)| name == SHARE_ENV_VAR)
             .map(|(_, value)| value.clone())
             .collect();
-        assert_eq!(shares, vec!["cpu=12,memory=30720", "cpu=6,memory=6144"]);
+        assert_eq!(shares, vec!["cpu=12,memory=12288", "cpu=6,memory=6144"]);
     });
 }
 
@@ -782,12 +781,13 @@ fn a_worktree_slot_server_idles_for_an_hour() {
 }
 
 #[test]
-fn the_server_heap_is_not_counted_as_action_memory() {
-    let heap = SLOT_HEAP_BYTES;
-    let mb = |memory: u64, held| local_share(8, memory, 0, held).memory_mb;
-    assert_eq!(mb(heap + (4 << 30), 1), 4 << 10);
-    assert_eq!(mb(2 * (heap + (4 << 30)), 2), 4 << 10);
-    assert_eq!(mb(heap, 1), 1);
+fn a_16_cpu_30_gib_rules_dx_host_runs_several_slots() {
+    let memory = 30u64 << 30;
+    let reserved = DEFAULT_NESTED_BAZEL_SLOTS * BYTES_PER_NESTED_BAZEL;
+    let size = sizing(BuildSlots::Auto, memory, reserved).expect("auto");
+    assert_eq!(size.count, 8);
+    let next = local_share(16, memory, reserved, 2);
+    assert_eq!((next.cpus, next.memory_mb), (8, 12 << 10));
 }
 
 #[test]
@@ -825,7 +825,7 @@ fn extras_follow_the_cgroup_limit() {
     let extras = remote_slot_count(memory, 0).saturating_sub(slot_count(memory, 0));
     let host_extras = remote_slot_count(host, 0).saturating_sub(slot_count(host, 0));
     assert!(extras < host_extras);
-    assert_eq!(extras, 3);
+    assert_eq!(extras, 2);
 }
 
 #[test]
@@ -1014,7 +1014,7 @@ fn slot_runner_passes_the_share_to_children() {
         own: 0,
         resources: Resources {
             cpus: 7,
-            memory: SLOT_HEAP_BYTES + (777 << 20),
+            memory: 777 << 20,
             reserved: 0,
         },
     }));
@@ -1503,6 +1503,19 @@ fn a_broken_queue_still_gates() {
 }
 
 #[test]
+fn a_stale_holder_file_on_a_free_slot_is_not_named() {
+    let scratch = dx_test_scratch::scratch("dx-slots-stale-holder-").unwrap();
+    let dir = scratch.path().join("slots");
+    let live = try_take(&dir, 3, "live").expect("try").expect("live");
+    std::fs::write(slot_path(&dir, 1), "").expect("lock file");
+    std::fs::write(holder_path(&dir, 1), "killed").expect("stale holder");
+    std::fs::write(holder_path(&dir, 2), "no lock file").expect("orphan holder");
+    assert_eq!(holder(&dir, 0..3, 0), "live");
+    assert!(!slot_path(&dir, 2).exists());
+    drop(live);
+}
+
+#[test]
 fn a_freed_slot_clears_its_holder() {
     let scratch = dx_test_scratch::scratch("dx-slots-holder-").unwrap();
     let dir = scratch.path().join("slots");
@@ -1653,7 +1666,7 @@ fn auto_sizing_matches_memory_sizing() {
 
 #[test]
 fn count_sizing_keeps_the_reserve_width_above_n() {
-    let memory = 63u64 << 30;
+    let memory = 30u64 << 30;
     assert_eq!(
         sizing(count(2), memory, 0),
         Some(Sizing {
@@ -1663,7 +1676,7 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
         })
     );
     let width = slot_count(memory, 0) - slot_count(memory, 6 << 30);
-    assert_eq!(width, 1);
+    assert_eq!(width, 2);
     assert_eq!(
         sizing(count(2), memory, 6 << 30),
         Some(Sizing {

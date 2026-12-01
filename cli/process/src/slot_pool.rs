@@ -6,12 +6,10 @@ use std::path::{Path, PathBuf};
 /// Whole GiB of heap each slot's Bazel server runs with: its measured peak plus a quarter, rounded up.
 pub const SLOT_HEAP_GIB: u64 = 18;
 
-pub const SLOT_HEAP_BYTES: u64 = SLOT_HEAP_GIB << 30;
-
-/// Memory one slot's local actions are planned to use, besides the server's heap.
-pub const ACTION_BYTES_PER_SLOT: u64 = 3 << 30;
-
-pub const BYTES_PER_SLOT: u64 = SLOT_HEAP_BYTES + ACTION_BYTES_PER_SLOT;
+/// Memory one slot is planned to use: a server's usual working set plus its actions.
+/// The heap flag is a ceiling the JVM grows into on large builds, not a reservation;
+/// host memory pressure, not the slot count, holds back runs when servers do grow.
+pub const BYTES_PER_SLOT: u64 = 3 << 30;
 
 /// The one startup flag that fixes a slot server's heap; never varied, so the server is not restarted.
 #[must_use]

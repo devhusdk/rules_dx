@@ -56,6 +56,7 @@ pub struct HomebrewTapConfig {
     pub binary: String,
     pub desc: String,
     pub homepage: String,
+    pub ruby_rloc: String,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -432,6 +433,7 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 binary: &tap.binary,
                 desc: &tap.desc,
                 homepage: &tap.homepage,
+                ruby_rloc: &tap.ruby_rloc,
             },
             argv,
         ),
@@ -1121,6 +1123,7 @@ mod tests {
                 binary: "demo".to_owned(),
                 desc: "demo".to_owned(),
                 homepage: "https://example.invalid".to_owned(),
+                ruby_rloc: "ruby".to_owned(),
             }),
             DeployConfig::CloudflarePages(CloudflarePagesConfig {
                 deploy_name: "demo".to_owned(),

@@ -772,8 +772,10 @@ dx deploy //pkg:tool_tap
 ```
 
 The dry run writes `<name>-tap/Formula/<formula>.rb` and `would-run.txt`
-into the output tree. It runs `ruby -c` on the formula when `ruby` is on
-`PATH`, and prints `syntax: skipped, ruby not on PATH` when it is not.
+into the output tree. It then runs `ruby -c` on the formula with the Ruby
+that rules_dx pins, and exits 1 when the formula does not parse. The dry run
+never looks for `ruby` on `PATH`, and the pinned Ruby is only fetched for
+builds that use a tap target.
 
 Before you publish, you need:
 

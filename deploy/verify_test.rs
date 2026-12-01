@@ -66,6 +66,7 @@ fn homebrew_case() {
         out.contains("homebrew_tap_deploy: staged formula, pushing nothing:"),
         "{out}"
     );
+    assert!(out.contains("syntax: ruby -c ok"), "{out}");
     let formula = std::fs::read_to_string(
         outdir
             .join("homebrew_demo-tap")

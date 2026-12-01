@@ -6,4 +6,4 @@ rules:
   path-parameters-defined: error
   no-identical-paths: error
   operation-parameters-unique: error
-telemetry: off
+telemetry: "off"

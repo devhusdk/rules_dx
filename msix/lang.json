@@ -33,10 +33,7 @@
       "windows_arm64",
       "windows_x86_64"
     ],
-    "target": "@dx_msix_tools//:{cpu}",
-    "cpu": {
-      "x86_64": "x64"
-    }
+    "target": "@dx_msix_tools//:{msix}"
   },
   "pins": [
     "pins.json"

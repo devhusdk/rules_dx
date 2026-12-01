@@ -2,7 +2,7 @@
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "is_sha256")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "deploy_jar", "split_key")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
 
 visibility(["//cli/..."])
 
@@ -136,20 +136,18 @@ def plan_assets(tool, version, pins, url_template, overrides, exe = "dx", repo_p
     tool_pins = pins.get(tool, {})
     planned = {}
     for release_key in entry.platforms:
-        os, cpu = split_key(release_key)
-        os, cpu = RELEASE_OS[os], RELEASE_CPU[cpu]
+        os, cpu = release_parts(release_key)
         asset = asset_name(tool, release_key)
         sha256 = tool_pins.get(release_key, "")
         planned["{}_{}".format(os, cpu)] = _planned(os, cpu, exe, repo_prefix, asset, sha256, url_template.format(version = version, asset = asset), library)
     for key, override in overrides.items():
         planned[key] = _planned(override.os, override.cpu, exe, repo_prefix, "", override.sha256, override.url, library)
     for release_key, fallback_key in entry.fallbacks.items():
-        os, cpu = split_key(release_key)
-        os, cpu = RELEASE_OS[os], RELEASE_CPU[cpu]
+        os, cpu = release_parts(release_key)
         key = "{}_{}".format(os, cpu)
         own = planned.get(key) or _planned(os, cpu, exe, repo_prefix, "", "", "", library)
-        fallback_os, fallback_cpu = split_key(fallback_key)
-        fallback = planned["{}_{}".format(RELEASE_OS[fallback_os], RELEASE_CPU[fallback_cpu])]
+        fallback_os, fallback_cpu = release_parts(fallback_key)
+        fallback = planned["{}_{}".format(fallback_os, fallback_cpu)]
         if not own.repo and fallback.repo:
             own = struct(
                 asset = fallback.asset,

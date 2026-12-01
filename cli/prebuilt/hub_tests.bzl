@@ -6,7 +6,7 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expe
 load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_CPU", "RELEASE_OS", "TOOLS", "asset_name", "registry_lines", "target_tools")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "registry_lines", "target_tools")
 
 visibility("private")
 
@@ -391,7 +391,7 @@ def _hub(mods):
 def _repos(hub):
     return [a.repo for a in hub.downloads + hub.jars + hub.bundles]
 
-_HOSTS = sorted(["{}_{}".format(os, cpu) for os in RELEASE_OS.values() for cpu in RELEASE_CPU.values()])
+_HOSTS = RELEASE_HOSTS
 
 def _served(name, assets, host):
     branches, default = python_tool_select(name, assets)

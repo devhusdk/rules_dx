@@ -25,6 +25,7 @@
       "owner": "core",
       "host": true,
       "supported": true,
+      "names": {"release": "linux_aarch64", "protoc": "linux_aarch_64", "llvm": "linux_aarch64_gnu.2.28", "dotnet": "arm64-unknown-linux-gnu", "ruby": "arm64_linux", "msix": "arm64"},
       "rust": "aarch64-unknown-linux-gnu",
       "c": "aarch64-unknown-linux-gnu",
       "libc": {"musl": {"rust": "aarch64-unknown-linux-musl", "c": "aarch64-unknown-linux-musl", "constraints": ["@llvm//constraints/libc:musl"]}}
@@ -35,15 +36,16 @@
       "owner": "core",
       "host": true,
       "supported": true,
+      "names": {"release": "linux_x86_64", "protoc": "linux_x86_64", "llvm": "linux_x86_64_gnu.2.28", "dotnet": "x86_64-unknown-linux-gnu", "ruby": "x86_64_linux", "msix": "x64"},
       "rust": "x86_64-unknown-linux-gnu",
       "c": "x86_64-unknown-linux-gnu",
       "libc": {"musl": {"rust": "x86_64-unknown-linux-musl", "c": "x86_64-unknown-linux-musl", "constraints": ["@llvm//constraints/libc:musl"]}}
     },
-    "macos_arm64": {"os": "macos", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-apple-darwin", "c": "aarch64-apple-darwin"},
-    "macos_x86_64": {"os": "macos", "cpu": "x86_64", "owner": "core", "host": true, "supported": false, "rust": "x86_64-apple-darwin", "c": "x86_64-apple-darwin"},
+    "macos_arm64": {"os": "macos", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-apple-darwin", "c": "aarch64-apple-darwin", "names": {"release": "macos_aarch64", "protoc": "osx_aarch_64", "llvm": "macos_aarch64", "dotnet": "aarch64-apple-darwin", "ruby": "arm64_darwin", "msix": "arm64"}},
+    "macos_x86_64": {"os": "macos", "cpu": "x86_64", "owner": "core", "host": true, "supported": false, "rust": "x86_64-apple-darwin", "c": "x86_64-apple-darwin", "names": {"release": "macos_x86_64", "protoc": "osx_x86_64", "dotnet": "x86_64-apple-darwin", "ruby": "x86_64_darwin", "msix": "x64"}},
     "wasip1_wasm32": {"os": "wasip1", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-wasip1", "c": "wasm32-wasip1"},
     "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown"},
-    "windows_arm64": {"os": "windows", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-pc-windows-msvc", "c": "aarch64-pc-windows-msvc"},
-    "windows_x86_64": {"os": "windows", "cpu": "x86_64", "owner": "core", "host": true, "supported": true, "rust": "x86_64-pc-windows-msvc", "c": "x86_64-pc-windows-msvc"}
+    "windows_arm64": {"os": "windows", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-pc-windows-msvc", "c": "aarch64-pc-windows-msvc", "names": {"release": "windows_aarch64", "protoc": "win64", "dotnet": "arm64-pc-windows-msvc", "ruby": "arm64_windows", "msix": "arm64"}, "emulated_by": "windows_x86_64"},
+    "windows_x86_64": {"os": "windows", "cpu": "x86_64", "owner": "core", "host": true, "supported": true, "rust": "x86_64-pc-windows-msvc", "c": "x86_64-pc-windows-msvc", "names": {"release": "windows_x86_64", "protoc": "win64", "dotnet": "x86_64-pc-windows-msvc", "ruby": "x86_64_windows", "msix": "x64"}}
   }
 }

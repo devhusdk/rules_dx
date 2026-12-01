@@ -31,6 +31,7 @@ def _real_beam_docs_aspect_impl(target, ctx):
 real_beam_docs_aspect = aspect(
     implementation = _real_beam_docs_aspect_impl,
     doc = "Puts the Elixir or Erlang docs shard of an app in dx_results and dx_docs_shards.",
+    required_providers = [ErlangAppInfo],
     attrs = {
         "_beam_extract": attr.label(
             cfg = "exec",

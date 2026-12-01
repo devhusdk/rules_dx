@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/docs/beam:path_tests.bzl", "beam_shard_path_test")
+load("//tools/docs/beam:scope_tests.bzl", "beam_docs_shards_test")
 load("//tools/docs/erlang:defs.bzl", "erlang_doc_shard")
 
 erlang_app(
@@ -30,6 +31,14 @@ beam_shard_path_test(
     language = "erlang",
     target = ":geometry_docs",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+beam_docs_shards_test(
+    name = "aspect_shard_test",
+    size = "small",
+    shards = 1,
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    target_under_test = ":geometry",
 )
 
 real_source_target(

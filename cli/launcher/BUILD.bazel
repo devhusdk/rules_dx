@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs.bzl", "dx_subcommand")
-load(":defs_tests.bzl", "dx_subcommand_test")
+load(":defs_tests.bzl", "dx_subcommand_test", "off_tool_stub_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -103,6 +103,13 @@ dx_subcommand_test(
     program = "lua_lock",
     subcommand = "lua_lock",
     target_under_test = "//lua/private/tools/lock",
+)
+
+off_tool_stub_test(
+    name = "off_tool_stub_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "//config:off_tool",
 )
 
 real_source_target(

@@ -530,6 +530,9 @@ mod tests {
                 ),
             );
         }
+        for tool in ["cargo", "rustc", "rustdoc"] {
+            dx_testing::executable_script(&runfiles.join(tool), "#!/bin/sh\nexit 0\n");
+        }
         let outdir = tempfile_stage_dir("dx-deploy-api-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let repo_dir = repo.display().to_string();
@@ -568,6 +571,9 @@ mod tests {
                     api_baseline: "git",
                     semver_checks_rloc: "semver",
                     crate_dir: "",
+                    cargo_rloc: "cargo",
+                    rustc_rloc: "rustc",
+                    rustdoc_rloc: "rustdoc",
                 };
                 assert_eq!(
                     crates_main_checked(

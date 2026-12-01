@@ -104,6 +104,7 @@ def _config_content_test_impl(ctx):
     asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
     asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
     asserts.true(env, "Microsoft.DotNet.ApiCompat.Tool.dll" in content, "config must carry the ApiCompat dll: " + content)
+    asserts.true(env, "\"dotnet_rloc\":\"" in content and "\"dotnet_rloc\":\"\"" not in content, "config must carry the pinned dotnet: " + content)
     return analysistest.end(env)
 
 _config_content_test = analysistest.make(_config_content_test_impl)

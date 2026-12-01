@@ -185,7 +185,7 @@ jobs:
           for platform in $PLATFORMS; do
             built="$root/$(bazel cquery --output=files "@llvm//prebuilt/runtimes:$platform")"
             cp "$built" "$out/dx-llvm-runtimes-$platform.tar.zst"
-            tar -tf "$out/dx-llvm-runtimes-$platform.tar.zst" | grep -Eq '^(\./)?lib/libclang_rt\.builtins\.a$' || { echo "dx-llvm-runtimes-$platform.tar.zst has no lib/libclang_rt.builtins.a" >&2; exit 1; }
+            tar -tf "$out/dx-llvm-runtimes-$platform.tar.zst" | grep -E '^(\./)?lib/libclang_rt\.builtins\.a$' > /dev/null || { echo "dx-llvm-runtimes-$platform.tar.zst has no lib/libclang_rt.builtins.a" >&2; exit 1; }
           done
           bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
           ls -l "$out"

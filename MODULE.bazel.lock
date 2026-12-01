@@ -14757,7 +14757,7 @@
     }
   },
   "facts": {
-    "//cc:extensions.bzl%cc": {
+    "//cc:windows_extensions.bzl%cc_windows": {
       "visual_studio_installer_manifest_v1": {
         "integrity": "sha256-qOhU+p8/uurCfXME4pfxZg1xN0ATid61fPeYPzPBb+8=",
         "request": {

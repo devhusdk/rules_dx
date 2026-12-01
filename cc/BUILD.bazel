@@ -27,6 +27,7 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
+    "windows_extensions.bzl",
 ])
 
 filegroup(
@@ -36,6 +37,7 @@ filegroup(
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
+        "windows_extensions.bzl",
     ],
     visibility = ["//:__subpackages__"],
 )
@@ -52,6 +54,7 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "windows_extensions.bzl",
     ],
     tags = ["corpus"],
 )

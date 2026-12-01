@@ -97,7 +97,7 @@ aspect_field transitive_count=0""")
 
 EXPECTED_MSVC_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test_msvc
 field cc.abi=msvc
-field cc.builtin_includes=external/+cc+dx_msvc_runtime/sysroot/Contents/VC/Tools/MSVC/14.50.35717/include | external/+cc+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/shared | external/+cc+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/ucrt | external/+cc+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/um | external/+cc+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/winrt
+field cc.builtin_includes=external/+cc_windows+dx_msvc_runtime/sysroot/Contents/VC/Tools/MSVC/14.50.35717/include | external/+cc_windows+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/shared | external/+cc_windows+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/ucrt | external/+cc_windows+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/um | external/+cc_windows+dx_windows_sdk/sysroot/base/c/Include/10.0.26100.0/winrt
 field cc.compiler=msvc-cl
 field cc.coverage=
 field cc.driver=msvc

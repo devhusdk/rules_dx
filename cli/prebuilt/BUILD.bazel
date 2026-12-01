@@ -1,4 +1,5 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -11,7 +12,7 @@ load(":gazelle_hub_tests.bzl", "dx_gazelle_hub_tests")
 load(":guard_view_tests.bzl", "guard_view_tests")
 load(":hub.bzl", "GO_TOOLS", "unsupported_message")
 load(":hub_tests.bzl", "dx_prebuilt_hub_tests")
-load(":tools.bzl", "DX_SUBCOMMANDS", "python_hub_lines", "registry_lines", "target_tools")
+load(":tools.bzl", "DX_SUBCOMMANDS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
 
 exports_files(
     [
@@ -39,6 +40,7 @@ filegroup(
         "guard_view_tests.bzl",
         "hub.bzl",
         "hub_tests.bzl",
+        "inputs.json",
         "launcher.bzl",
         "pins.bzl",
         "tools.bzl",
@@ -95,6 +97,49 @@ write_file(
         "//tools/ci/fill_pins:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
+)
+
+write_file(
+    name = "archives",
+    out = "archives.txt",
+    content = archive_lines() + [""],
+    visibility = ["//tools/ci/fill_pins:__pkg__"],
+)
+
+_INPUTS = [
+    "//config:runtime_reset.bzl",
+    "//patches/llvm:patches",
+]
+
+run_binary(
+    name = "inputs_generated",
+    srcs = [
+        "//:MODULE.bazel",
+        "//cc/llvm:layout_platforms",
+        "//cc/llvm:runtimes_prebuilt.json",
+    ] + _INPUTS,
+    outs = [
+        "generated/inputs.json",
+        "generated/runtimes_prebuilt.json",
+    ],
+    args = [
+        "llvm_runtimes",
+        "llvm",
+        "$(execpath generated/inputs.json)",
+        "$(execpath generated/runtimes_prebuilt.json)",
+        "$(execpath //cc/llvm:runtimes_prebuilt.json)",
+        "$(execpath //cc/llvm:layout_platforms)",
+        "$(execpath //:MODULE.bazel)",
+        "--",
+    ] + ["$(execpaths %s)" % label for label in _INPUTS],
+    tool = "//tools/ci/fill_pins:prebuilt_inputs",
+    visibility = ["//cc/llvm:__pkg__"],
+)
+
+write_source_files(
+    name = "update_inputs",
+    additional_update_targets = ["//cc/llvm:update_index"],
+    files = {"inputs.json": "generated/inputs.json"},
 )
 
 # The hub targets the dx-go multicall serves, one name per line.

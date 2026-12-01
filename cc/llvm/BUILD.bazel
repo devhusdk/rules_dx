@@ -1,6 +1,22 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files(["runtimes_prebuilt.json"])
+
+write_file(
+    name = "layout_platforms",
+    out = "layout_platforms.txt",
+    content = PREBUILT_RUNTIMES_PLATFORMS + [""],
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
+
+write_source_files(
+    name = "update_index",
+    files = {"runtimes_prebuilt.json": "//cli/prebuilt:generated/runtimes_prebuilt.json"},
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
 
 real_source_target(
     name = "corpus_starlark",

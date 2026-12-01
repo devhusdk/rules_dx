@@ -8,7 +8,7 @@ use dx_process::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--repo OWNER/NAME] [--manifest FILE]...";
+const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--inputs PATH] [--repo OWNER/NAME] [--manifest FILE]...";
 
 fn main() -> ExitCode {
     match run() {
@@ -35,6 +35,8 @@ fn run() -> Result<String, String> {
     let mut filled = false;
     let mut dir = None;
     let mut pins = PathBuf::from("cli/prebuilt/pins.bzl");
+    let mut runtimes = PathBuf::from("cc/llvm/runtimes_prebuilt.json");
+    let mut inputs = PathBuf::from("cli/prebuilt/inputs.json");
     let mut check = false;
     while let Some(flag) = args.next() {
         if flag == "--check" {
@@ -49,6 +51,8 @@ fn run() -> Result<String, String> {
         match flag.as_str() {
             "--dir" => dir = Some(PathBuf::from(value)),
             "--pins" => pins = PathBuf::from(value),
+            "--runtimes" => runtimes = PathBuf::from(value),
+            "--inputs" => inputs = PathBuf::from(value),
             "--repo" => repo = value,
             "--manifest" => manifests.push(PathBuf::from(value)),
             _ => return Err(format!("unknown flag {flag}")),
@@ -60,16 +64,25 @@ fn run() -> Result<String, String> {
     if !manifests.is_empty() && (check || dir.is_some()) {
         return Err("--manifest cannot be combined with --check or --dir".to_owned());
     }
-    let text =
-        std::fs::read_to_string(&pins).map_err(|e| format!("read {}: {e}", pins.display()))?;
+    let text = fill_pins::read(&pins)?;
+    let inputs = fill_pins::read(&inputs)?;
+    let write = |pinned: fill_pins::Pinned| {
+        write_file(&pins, &pinned.pins_bzl)?;
+        write_file(&runtimes, &pinned.runtimes)?;
+        Ok(format!(
+            "wrote {} and {}",
+            pins.display(),
+            runtimes.display()
+        ))
+    };
     if !manifests.is_empty() {
         let texts = manifests
             .iter()
             .map(|path| Ok((path.display().to_string(), fill_pins::read(path)?)))
             .collect::<Result<Vec<_>, String>>()?;
-        let out = fill_pins::fill_from_manifests(&tag, &texts, &text, &repo)?;
-        std::fs::write(&pins, out).map_err(|e| format!("write {}: {e}", pins.display()))?;
-        return Ok(format!("wrote {}", pins.display()));
+        return write(fill_pins::fill_from_manifests(
+            &tag, &texts, &text, &inputs, &repo,
+        )?);
     }
     let scratch = tempfile::Builder::new()
         .prefix("dx-fill-pins-")
@@ -85,15 +98,29 @@ fn run() -> Result<String, String> {
     };
     let verify = |manifest: &Path, bundle: &Path| verify(&tag, &repo, manifest, bundle);
     if check {
-        fill_pins::check(&tag, &dir, &text, &repo, filled, || fetch(&dir), verify)
-            .map(|()| format!("{} matches {tag}", pins.display()))
+        let current = fill_pins::Pinned {
+            pins_bzl: text,
+            runtimes: fill_pins::read(&runtimes)?,
+        };
+        fill_pins::check(
+            &tag,
+            &dir,
+            &current,
+            &inputs,
+            &repo,
+            filled,
+            || fetch(&dir),
+            verify,
+        )
+        .map(|()| format!("{} and {} match {tag}", pins.display(), runtimes.display()))
     } else {
         fetch(&dir)?;
-        fill_pins::fill(&tag, &dir, &text, &repo, verify).and_then(|out| {
-            std::fs::write(&pins, out).map_err(|e| format!("write {}: {e}", pins.display()))?;
-            Ok(format!("wrote {}", pins.display()))
-        })
+        write(fill_pins::fill(&tag, &dir, &text, &inputs, &repo, verify)?)
     }
+}
+
+fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 fn download(tag: &str, repo: &str, dir: &Path) -> Result<(), String> {

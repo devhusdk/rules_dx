@@ -828,6 +828,11 @@ test_suite(
     ],
 )
 
+exports_files(
+    ["runtime_reset.bzl"],
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

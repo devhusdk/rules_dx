@@ -152,10 +152,10 @@ jobs:
         include:
           - host: linux-x86_64
             runner: ubuntu-latest
-            platforms: linux_x86_64_gnu.2.28 linux_aarch64_gnu.2.28
+            platforms: linux_x86_64_gnu.2.28 linux_aarch64_gnu.2.28 linux_x86_64_musl linux_aarch64_musl
           - host: macos-arm64
             runner: macos-15
-            platforms: macos_aarch64
+            platforms: macos_aarch64 macos_x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:

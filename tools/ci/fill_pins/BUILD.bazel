@@ -13,14 +13,34 @@ rust_library(
         package_name = "tools/ci/ci_fill_pins",
         normal = True,
     ),
-    compile_data = ["//cli/prebuilt:registry"],
+    compile_data = [
+        "//cli/prebuilt:archives",
+        "//cli/prebuilt:registry",
+    ],
     crate_name = "fill_pins",
     crate_root = "src/lib.rs",
-    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)"},
+    rustc_env = {
+        "DX_PREBUILT_ARCHIVES": "$(execpath //cli/prebuilt:archives)",
+        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
+    },
     deps = all_crate_deps(
         package_name = "tools/ci/ci_fill_pins",
         normal = True,
-    ),
+    ) + [
+        "//cli/digest:dx_digest",
+        "//cli/module_bazel:dx_module_bazel",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "prebuilt_inputs",
+    srcs = ["src/inputs.rs"],
+    crate_name = "prebuilt_inputs",
+    crate_root = "src/inputs.rs",
+    visibility = ["//cli/prebuilt:__pkg__"],
+    deps = [":fill_pins"],
 )
 
 rust_binary(
@@ -60,6 +80,7 @@ rust_test(
         ":fill_pins",
         "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
+        "@crates//:serde_json",
         "@crates//:tempfile",
     ],
 )

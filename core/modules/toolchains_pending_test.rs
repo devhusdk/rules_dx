@@ -15,6 +15,7 @@ const LAZY_PATCHES: &[&str] = &[
 
 /// Label prefixes mapped to the language that owns them; the `@dx_toolchains//<name>` hub packages name their own language.
 const OWNERS: &[(&str, &str)] = &[
+    ("//core/proto:", "protoc"),
     ("//deploy/private/oci_toolchains:", "oci"),
     ("//java/private/toolchain:", "java"),
     ("@android_ndk_toolchain//", "android"),

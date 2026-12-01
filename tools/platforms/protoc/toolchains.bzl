@@ -1,4 +1,4 @@
-"""The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, gated by toolchains_on."""
+"""The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, ungated as protobuf registered it."""
 
 load("//core:toolchain.bzl", "toolchain_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
@@ -18,8 +18,7 @@ def protoc_toolchains():
         lines.append("\n" + toolchain_target(
             name = name,
             toolchain = str(Label("@prebuilt_protoc.{}//:prebuilt_protoc_toolchain".format(repo))),
-            toolchain_type = str(Label("@protobuf//bazel/private:proto_toolchain_type")),
+            toolchain_type = str(Label("//core/proto:proto_toolchain_type")),
             exec_compatible_with = constraints,
-            target_settings = [str(Label("//config:toolchains_on"))],
         ).rstrip("\n"))
     return "\n".join(lines) + "\n"

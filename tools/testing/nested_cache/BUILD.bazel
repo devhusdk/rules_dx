@@ -47,6 +47,7 @@ filegroup(
         "harness.MODULE.bazel.lock",
         "indirect.MODULE.bazel.lock",
         "ruby_only.MODULE.bazel.lock",
+        "stock_rules_rust.MODULE.bazel.lock",
     ],
     visibility = ["//visibility:public"],
 )

@@ -47,6 +47,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "rules_cc", version = "0.2.28")
+single_version_override(
+    module_name = "rules_cc",
+    patch_strip = 1,
+    patches = ["//patches/rules_cc:proto_info_rules_dx.patch"],
+    version = "0.2.28",
+)
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension
 bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)
@@ -419,6 +425,12 @@ bazel_dep(name = "rules_proto", version = "7.1.0")
 
 # floor: equals tested
 bazel_dep(name = "protobuf", version = "37.0-rc3")
+single_version_override(
+    module_name = "protobuf",
+    patch_strip = 1,
+    patches = ["//patches/protobuf:registered_toolchains_lazy.patch"],
+    version = "37.0-rc3",
+)
 
 # floor: equals tested
 bazel_dep(name = "grpc", version = "1.85.4", dev_dependency = True)
@@ -458,7 +470,10 @@ bazel_dep(name = "rules_java", version = "9.9.0")
 single_version_override(
     module_name = "rules_java",
     patch_strip = 1,
-    patches = ["//patches/rules_java:toolchains_gate.patch"],
+    patches = [
+        "//patches/rules_java:defs_without_proto_aliases.patch",
+        "//patches/rules_java:toolchains_gate.patch",
+    ],
     version = "9.9.0",
 )
 
@@ -728,6 +743,8 @@ use_repo(
 )
 
 register_toolchains("@dx_toolchains//protoc:all")
+
+register_toolchains("//core/proto:all")
 
 register_toolchains("//toolchains/powershell:all")
 

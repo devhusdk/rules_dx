@@ -1,0 +1,19 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+
+package(default_visibility = ["//:__subpackages__"])
+
+bool_flag(
+    name = "subject",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "subject_on",
+    flag_values = {":subject": "True"},
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)

@@ -196,28 +196,9 @@ pub const RULES_FLUTTER_PATCHES: [&str; 4] = [
 /// The root MODULE.bazel of rules_dx.
 const ROOT_MODULE: &str = include_str!("../../../../MODULE.bazel");
 
-/// The `<package>/<file>` patches of `ROOT_ONLY_PATCHES` in `//patches:users.bzl`, which `dx generate` gives no consumer.
-const ROOT_ONLY_PATCHES: &str = env!("DX_ROOT_ONLY_PATCHES");
-
-/// `block` without the lines that name a `ROOT_ONLY_PATCHES` patch.
-fn without_root_only_patches(block: &str) -> String {
-    let labels: Vec<String> = ROOT_ONLY_PATCHES
-        .split_whitespace()
-        .filter_map(|patch| patch.split_once('/'))
-        .map(|(package, file)| format!("\"//patches/{package}:{file}\""))
-        .collect();
-    block
-        .lines()
-        .filter(|line| !labels.iter().any(|label| line.contains(label.as_str())))
-        .map(|line| format!("{line}\n"))
-        .collect()
-}
-
-/// The `single_version_override` of `module` in the root MODULE.bazel without its root-only patches, or an empty string when it has none.
+/// The `single_version_override` of `module` in the root MODULE.bazel or an empty string when it has none.
 fn root_pin(module: &str) -> String {
-    root_patch_override(ROOT_MODULE, module)
-        .map(|block| without_root_only_patches(&block))
-        .unwrap_or_default()
+    root_patch_override(ROOT_MODULE, module).unwrap_or_default()
 }
 
 /// The patches of `//patches/<module>` that `root_pin(module)` names, without `.patch`.
@@ -522,7 +503,7 @@ fn copy_root_patch_override(
     let Some(block) = root_patch_override(root_module, module) else {
         return Ok(String::new());
     };
-    let block = without_patches(&without_root_only_patches(&block), skip);
+    let block = without_patches(&block, skip);
     for (package, file) in patch_labels(&block) {
         let dir = workspace.join("patches").join(&package);
         std::fs::create_dir_all(&dir)
@@ -530,8 +511,13 @@ fn copy_root_patch_override(
         std::fs::write(dir.join("BUILD.bazel"), "")
             .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
         let from = rules_dx.join("patches").join(&package).join(&file);
-        std::fs::copy(&from, dir.join(&file))
-            .map_err(|err| format!("cannot copy {}: {err}", from.display()))?;
+        let text = std::fs::read_to_string(&from)
+            .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
+        let text = text
+            .replace("@@//config:", "@@rules_dx+//config:")
+            .replace("@@//patches/", "@@rules_dx+//patches/");
+        std::fs::write(dir.join(&file), text)
+            .map_err(|err| format!("cannot write {}: {err}", dir.join(&file).display()))?;
     }
     Ok(block)
 }
@@ -795,37 +781,26 @@ mod tests {
     }
 
     #[test]
-    fn consumer_pins_leave_out_the_root_only_patches_of_users_bzl() {
+    fn copied_patches_point_root_labels_at_rules_dx() {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("src");
-        std::fs::create_dir_all(&source).unwrap();
-        std::fs::write(source.join("MODULE.bazel"), ROOT_MODULE).unwrap();
-        let mut pinned = 0;
-        for patch in ROOT_ONLY_PATCHES.split_whitespace() {
-            let (module, file) = patch.split_once('/').unwrap();
-            let label = format!("\"//patches/{module}:{file}\"");
-            let Some(root) = root_patch_override(ROOT_MODULE, module) else {
-                continue;
-            };
-            if !root.contains(&label) {
-                continue;
-            }
-            pinned += 1;
-            let workspace = dir.path().join("ws").join(module);
-            for (package, file) in patch_labels(&root) {
-                let dir = source.join("patches").join(package);
-                std::fs::create_dir_all(&dir).unwrap();
-                std::fs::write(dir.join(file), "diff").unwrap();
-            }
-            let copied = write_root_patch_override(&workspace, &source, module, &[]).unwrap();
-            for pin in [root_pin(module), copied] {
-                assert!(!pin.contains(&label), "{pin}");
-                assert!(pin.starts_with("single_version_override("), "{pin}");
-            }
-            assert!(!workspace.join("patches").join(module).join(file).exists());
-        }
-        assert!(pinned > 0, "{ROOT_ONLY_PATCHES}");
-        assert!(!llvm_override().contains("runtime_dx_settings_reset"));
+        let workspace = dir.path().join("ws");
+        std::fs::create_dir_all(source.join("patches/m")).unwrap();
+        std::fs::write(
+            source.join("patches/m/a.patch"),
+            "+ \"@@//config:toolchains_gate\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            source.join("MODULE.bazel"),
+            "single_version_override(\n    module_name = \"m\",\n    patches = [\"//patches/m:a.patch\"],\n)\n",
+        )
+        .unwrap();
+        write_root_patch_override(&workspace, &source, "m", &[]).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(workspace.join("patches/m/a.patch")).unwrap(),
+            "+ \"@@rules_dx+//config:toolchains_gate\"\n"
+        );
     }
 
     #[test]

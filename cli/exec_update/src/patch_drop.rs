@@ -43,9 +43,11 @@ impl PatchDrops {
                 .map_err(|error| DxError::from_io(format!("cannot read {MODULE}"), &error))?;
             let unpatched =
                 !patch_fix::overrides_with_patches(&parse(&module)?).contains_key(&patch.module);
-            edit(root, patch_fix::USERS, |text| {
-                Ok(patch_fix::drop_users_entries(text, patch, unpatched))
-            })?;
+            if unpatched {
+                edit(root, patch_fix::USERS, |text| {
+                    Ok(patch_fix::drop_users_module(text, &patch.module))
+                })?;
+            }
         }
         Ok(())
     }

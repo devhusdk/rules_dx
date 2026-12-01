@@ -9,7 +9,9 @@ USER_MODULES = {
     "aspect_rules_js": "rules_js",
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
+    "elfutils": "elfutils",
     "gcc_toolchain": "gcc_toolchain",
+    "grpc": "grpc",
     "llvm": "llvm",
     "rules_android": "rules_android",
     "rules_apple": "rules_apple",
@@ -29,23 +31,6 @@ USER_MODULES = {
     "windows_support": "windows_support",
 }
 
-OPT_IN_MODULES = [
-    "avro-cpp",
-    "gcc_toolchain",
-]
-
-ROOT_ONLY_MODULES = [
-    "elfutils",
-    "grpc",
-]
-
-ROOT_ONLY_PATCHES = [
-    "apple_support/toolchains_gate.patch",
-    "llvm/runtime_dx_settings_reset.patch",
-    "rules_java/toolchains_gate.patch",
-    "rules_rust_wasm_bindgen/ring_clang_cl_aarch64_windows.patch",
-]
-
 def _user_patches_rs_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".rs")
     copies = []
@@ -60,9 +45,6 @@ def _user_patches_rs_impl(ctx):
     args.add("--out", out)
     args.add("--copies", ctx.label.name)
     args.add_all(USER_MODULES.keys(), before_each = "--user")
-    args.add_all(OPT_IN_MODULES, before_each = "--opt-in")
-    args.add_all(ROOT_ONLY_MODULES, before_each = "--root-only-module")
-    args.add_all(ROOT_ONLY_PATCHES, before_each = "--root-only-patch")
     args.add("--go-version", GO_SDK_VERSION)
     args.add_all(
         ["{},{},{}".format(platform, archive, sha) for platform, (archive, sha) in sorted(GO_SDK_SDKS.items())],

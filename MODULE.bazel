@@ -419,9 +419,9 @@ bazel_dep(name = "protobuf", version = "37.0-rc3")
 bazel_dep(name = "grpc", version = "1.85.4", dev_dependency = True)
 single_version_override(
     module_name = "grpc",
-    patch_cmds = ["rm -rf src/core/ext/upb-gen/google/protobuf src/core/ext/upbdefs-gen/google/protobuf"],
     patch_strip = 1,
     patches = [
+        "//patches/grpc:drop_checked_in_protobuf_upb.patch",
         "//patches/grpc:upb_reflection_cc.patch",
         "//patches/grpc:register_toolchains_dev.patch",
     ],

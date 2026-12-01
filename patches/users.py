@@ -5,77 +5,85 @@ import json
 import re
 import sys
 
-_OVERRIDE = re.compile(r"\nsingle_version_override\((.*?)\n\)", re.S)
-_DEP = re.compile(r'bazel_dep\(name = "([^"]+)", version = "([^"]+)"')
-_LABEL = re.compile(r'"//patches/([^:"]+):([^"]+\.patch)"')
+_OVERRIDE = "single_version_override"
+_DEP = "bazel_dep"
+_LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
+
+
+def _bodies(module_text, call):
+    """Returns the text between the parentheses of each top-level `call` in MODULE.bazel."""
+    for start in re.finditer(r"^%s\(" % call, module_text, re.M):
+        depth = 1
+        quote = None
+        index = start.end()
+        while depth:
+            char = module_text[index]
+            if quote:
+                if char == "\\":
+                    index += 1
+                elif char == quote:
+                    quote = None
+            elif char in "\"'":
+                quote = char
+            elif char == "#":
+                index = module_text.index("\n", index)
+            elif char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            index += 1
+        yield module_text[start.end() : index - 1]
 
 
 def patched_modules(module_text):
-    """Returns [(module, version, patch_strip, [(package, file)], has_patch_cmds)] in MODULE.bazel order."""
-    deps = dict(_DEP.findall(module_text))
+    """Returns [(module, version, patch_strip, [(package, file)], has_patch_cmds, dev_only)] in MODULE.bazel order."""
+    deps = {}
+    for body in _bodies(module_text, _DEP):
+        name = re.search(r'(?<!\w)name = "([^"]+)"', body).group(1)
+        version = re.search(r'(?<!\w)version = "([^"]+)"', body)
+        deps[name] = (version.group(1) if version else "", "dev_dependency = True" in body)
     found = []
-    for body in _OVERRIDE.findall(module_text):
+    for body in _bodies(module_text, _OVERRIDE):
         name = re.search(r'module_name = "([^"]+)"', body).group(1)
         labels = _LABEL.findall(body)
         if not labels:
             continue
-        version = re.search(r'\n    version = "([^"]+)"', body)
+        version = re.search(r'(?<!\w)version = "([^"]+)"', body)
         strip = re.search(r"patch_strip = (\d+)", body)
         found.append(
             (
                 name,
-                version.group(1) if version else deps[name],
+                version.group(1) if version else deps.get(name, ("", False))[0],
                 int(strip.group(1)) if strip else 0,
                 labels,
                 "patch_cmds" in body,
+                deps.get(name, ("", False))[1],
             )
         )
     return found
 
 
-def plan(module_text, users, opt_in, root_only_modules, root_only_patches):
-    """Returns [(module, version, patch_strip, opt_in, [(package, file)])] for consumers, or exits on a gap or a stale entry."""
+def plan(module_text, users):
+    """Returns [(module, version, patch_strip, dev_only, [(package, file)])] for consumers, or exits on a gap or a stale entry."""
     modules = patched_modules(module_text)
-    patched = {name for name, _, _, _, _ in modules}
-    for listed, names in (
-        ("USER_MODULES", users),
-        ("OPT_IN_MODULES", opt_in),
-        ("ROOT_ONLY_MODULES", root_only_modules),
-    ):
-        for name in sorted(set(names) - patched):
-            raise SystemExit(
-                "patches/users.bzl: %s lists %s, which MODULE.bazel does not patch"
-                % (listed, name)
-            )
-    applied = {
-        "%s/%s" % (name, file) for name, _, _, labels, _ in modules for _, file in labels
-    }
-    for patch in sorted(set(root_only_patches) - applied):
+    patched = {module[0] for module in modules}
+    for name in sorted(set(users) - patched):
         raise SystemExit(
-            "patches/users.bzl: ROOT_ONLY_PATCHES lists %s, which MODULE.bazel does not apply"
-            % patch
+            "patches/users.bzl: USER_MODULES lists %s, which MODULE.bazel does not patch"
+            % name
         )
     out = []
-    for name, version, strip, labels, cmds in modules:
-        if name in root_only_modules:
-            continue
+    for name, version, strip, labels, cmds, dev_only in modules:
         if name not in users:
             raise SystemExit(
-                "patches/users.bzl: MODULE.bazel patches %s; list it in USER_MODULES or ROOT_ONLY_MODULES"
-                % name
+                "patches/users.bzl: MODULE.bazel patches %s; list it in USER_MODULES" % name
             )
         if cmds:
             raise SystemExit(
                 "patches/users.bzl: the %s override has patch_cmds, which consumers cannot get"
                 % name
             )
-        kept = [
-            (package, file)
-            for package, file in labels
-            if "%s/%s" % (name, file) not in root_only_patches
-        ]
-        if kept:
-            out.append((name, version, strip, name in opt_in, kept))
+        out.append((name, version, strip, dev_only, labels))
     return out
 
 
@@ -127,21 +135,12 @@ def main(argv):
     parser.add_argument("--out", required=True)
     parser.add_argument("--copies", required=True)
     parser.add_argument("--user", action="append", default=[])
-    parser.add_argument("--opt-in", action="append", default=[])
-    parser.add_argument("--root-only-module", action="append", default=[])
-    parser.add_argument("--root-only-patch", action="append", default=[])
     parser.add_argument("--go-version", required=True)
     parser.add_argument("--go-sdk", action="append", default=[])
     args = parser.parse_args(argv[1:])
     with open(args.module, encoding="utf-8") as handle:
         module_text = handle.read()
-    modules = plan(
-        module_text,
-        set(args.user),
-        set(args.opt_in),
-        set(args.root_only_module),
-        set(args.root_only_patch),
-    )
+    modules = plan(module_text, set(args.user))
     with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(rust(modules, args.copies, args.go_version, args.go_sdk))
 

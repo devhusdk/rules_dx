@@ -54,9 +54,8 @@ cargo.annotation(
 ## Patched dependencies
 
 - A consumer resolves from the Bazel Central Registry only. No version is named `<upstream version>.dx.<n>`.
-- Each patch is root-only, upstream and then in the Bazel Central Registry, or rules_dx code or an extension.
-- A root-only patch is a `single_version_override` in the root `MODULE.bazel`. Bazel ignores it in a non-root module.
-- A consumer never applies a patch.
+- Each patch is upstream and then in the Bazel Central Registry, or rules_dx code or an extension.
+- A patch is a `single_version_override` in the root `MODULE.bazel`. Bazel ignores an override in a non-root module, so `dx generate` copies each patch and override into the consumer's root module.
 - `rules_py` is pinned in the test harness until its release is in the Bazel Central Registry.
 
 ## Root module

@@ -7,8 +7,7 @@ pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 pub const README: &str = "patches/README.md";
 pub const README_TARGET: &str = "//patches:update_readme";
 pub const USERS: &str = "patches/users.bzl";
-const MODULE_LISTS: [&str; 3] = ["USER_MODULES", "OPT_IN_MODULES", "ROOT_ONLY_MODULES"];
-const PATCH_LIST: &str = "ROOT_ONLY_PATCHES";
+const MODULE_LIST: &str = "USER_MODULES";
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -105,14 +104,8 @@ pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
 }
 
 #[must_use]
-pub fn drop_users_entries(users: &str, patch: &Patch, module_unpatched: bool) -> String {
-    let path = format!("{}/{}", patch.module, patch.file());
-    let text = without_entry(users, &[PATCH_LIST], &path);
-    if module_unpatched {
-        without_entry(&text, &MODULE_LISTS, &patch.module)
-    } else {
-        text
-    }
+pub fn drop_users_module(users: &str, module: &str) -> String {
+    without_entry(users, &[MODULE_LIST], module)
 }
 
 fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
@@ -249,23 +242,17 @@ mod tests {
         );
     }
 
-    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\nOPT_IN_MODULES = [\n    \"m\",\n]\n\nROOT_ONLY_MODULES = [\n    \"g\",\n]\n\nROOT_ONLY_PATCHES = [\n    \"m/a.patch\",\n    \"m/b.patch\",\n]\n\ndef _impl(ctx):\n    \"m\",\n";
+    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     #[test]
-    fn dropping_a_root_only_patch_takes_it_off_the_users_lists() {
-        let patch = &overrides_with_patches(&module())["m"][0];
+    fn dropping_a_module_takes_it_off_the_users_list() {
         assert_eq!(
-            drop_users_entries(USERS_BZL, patch, false),
-            USERS_BZL.replace("    \"m/a.patch\",\n", ""),
+            drop_users_module(USERS_BZL, "m"),
+            "USER_MODULES = {\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n",
         );
-    }
-
-    #[test]
-    fn dropping_the_last_patch_takes_the_module_off_every_users_list() {
-        let patch = &overrides_with_patches(&module())["m"][1];
         assert_eq!(
-            drop_users_entries(USERS_BZL, patch, true),
-            "USER_MODULES = {\n    \"mm\": \"mm\",\n}\n\nOPT_IN_MODULES = []\n\nROOT_ONLY_MODULES = [\n    \"g\",\n]\n\nROOT_ONLY_PATCHES = [\n    \"m/a.patch\",\n]\n\ndef _impl(ctx):\n    \"m\",\n",
+            drop_users_module("USER_MODULES = {\n    \"m\": \"m\",\n}\n", "m"),
+            "USER_MODULES = {}\n",
         );
     }
 }

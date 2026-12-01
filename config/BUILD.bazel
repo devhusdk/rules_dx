@@ -56,6 +56,21 @@ config_setting(
     flag_values = {":toolchains": "true"},
 )
 
+bool_flag(
+    name = "toolchains_gate_open",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "toolchains_gate_open_on",
+    flag_values = {":toolchains_gate_open": "true"},
+)
+
+alias(
+    name = "toolchains_gate",
+    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
+)
+
 config_setting(
     name = "config_tier_strict",
     flag_values = {":config_tier": "strict"},

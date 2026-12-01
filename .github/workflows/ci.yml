@@ -85,17 +85,12 @@ jobs:
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
-      - name: Log free disk before the gate
-        run: df -h
       - uses: ./.github/actions/gate
         with:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           name: check-${{ matrix.platform }}
-      - name: Log free disk after the gate
-        if: ${{ always() }}
-        run: df -h
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() }}
         uses: ./.github/actions/lock-host

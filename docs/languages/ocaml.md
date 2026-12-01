@@ -216,8 +216,7 @@ bazel build //app/... --@rules_dx//ocaml:emitter=sys
 
 `ocamlopt` assembles and links with the rules_dx LLVM C toolchain (clang,
 LLD, `llvm-ar`), the same one `cc_library` uses. No host `as`, `cc` or `ld`
-runs. Only `bash` and the tools in `/usr/bin` and `/bin` that the conda
-wrapper scripts need come from the host.
+runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
 ### C stubs
 

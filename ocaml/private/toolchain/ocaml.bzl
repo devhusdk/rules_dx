@@ -42,9 +42,11 @@ def toolchain_fields(info, extra):
 
 NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, stdlib = None):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
+    if stdlib:
+        env["OCAMLLIB"] = stdlib
     env.update({
         "CONDA_OCAML_AR": archiver,
         "CONDA_OCAML_AS": assembler + " -c",
@@ -73,6 +75,12 @@ def cc_drivers(ctx):
         links.append(link)
     return links
 
+def _compiler_lib(ctx):
+    return ctx.file.compiler.dirname.rpartition("/")[0] + "/lib"
+
+def _compiler_stdlib(ctx):
+    return _compiler_lib(ctx) + "/ocaml"
+
 def _native_fields(ctx):
     cc = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
@@ -92,7 +100,8 @@ def _native_fields(ctx):
             archiver = tool(ACTION_NAMES.cpp_link_static_library),
             path = drivers[0].dirname,
             macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
-            lib = ctx.file.compiler.dirname.rpartition("/")[0] + "/lib",
+            lib = _compiler_lib(ctx),
+            stdlib = _compiler_stdlib(ctx),
             link_env = cc_common.get_environment_variables(
                 feature_configuration = features,
                 action_name = ACTION_NAMES.cpp_link_executable,
@@ -106,7 +115,7 @@ def _dx_ocaml_toolchain_impl(ctx):
     upstream = ctx.attr.adapter[platform_common.ToolchainInfo]
     extra = {
         "cc_files": depset(ctx.files.stdlib + ctx.files.runtime_libs),
-        "cc_link_env_vars": {},
+        "cc_link_env_vars": {"OCAMLLIB": _compiler_stdlib(ctx)},
         "dllibs": ctx.files.dllibs,
         "dllibs_path": ctx.files.dllibs[0].dirname,
         "vmruntime": ctx.executable.vmruntime,

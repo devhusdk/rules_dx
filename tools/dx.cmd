@@ -83,6 +83,7 @@ if not "%DX_EC%"=="0" goto dxbuild
 set "BIN=%DX_STATE%\dx.exe"
 goto run
 :dxbuild
+call :dxbazelisk
 if not exist "%DX_STATE%" mkdir "%DX_STATE%"
 if not exist "%DX_STATE%\CACHEDIR.TAG" (echo Signature: 8a477f597d28d172789f06886806bc55& echo # Rebuildable copy of dx kept by tools/dx.cmd; see https://bford.info/cachedir/) > "%DX_STATE%\CACHEDIR.TAG" 2>nul
 set "DX_TAG="
@@ -219,3 +220,46 @@ if errorlevel 1 (
 )
 call powershell -NoProfile -NonInteractive -Command "$t=$env:DX_PBT; try { $f=[IO.File]::OpenRead($t); try { $h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($f)).Replace('-', '').ToLowerInvariant() } finally { $f.Dispose() }; if ($h -ne $env:DX_PBS) { [IO.File]::Delete($t); [Console]::Error.WriteLine('dx: the released dx download does not match its sha256 in cli/prebuilt/pins.bzl'); exit 1 }; try { [IO.File]::Move($t, $env:DX_PBB) } catch { [IO.File]::Delete($t); if (-not [IO.File]::Exists($env:DX_PBB)) { exit 1 } }; exit 0 } catch { try { [IO.File]::Delete($t) } catch { }; exit 1 }"
 exit /b %errorlevel%
+
+rem Puts the Bazelisk pinned in tools\bazelisk\pin.env on PATH as bazel when there is no bazel, fetching it into the
+rem user cache the first time. Keep in sync with tools/dx.
+:dxbazelisk
+where bazel >nul 2>&1 && exit /b 0
+if not exist "%DX_ROOT%\tools\bazelisk\pin.env" exit /b 0
+for /f "usebackq tokens=1,* delims==" %%A in ("%DX_ROOT%\tools\bazelisk\pin.env") do set "%%A=%%B"
+set "BZ_CACHE=%LOCALAPPDATA%"
+if defined HOME set "BZ_CACHE=%HOME%\.cache"
+if not defined XDG_CACHE_HOME goto dxbzc
+if "%XDG_CACHE_HOME:~1,1%"==":" set "BZ_CACHE=%XDG_CACHE_HOME%"
+:dxbzc
+if not defined BZ_CACHE exit /b 0
+set "BZ_ARCH=amd64"
+set "BZ_SUM=%BAZELISK_SHA256_WINDOWS_AMD64%"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "BZ_ARCH=arm64"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "BZ_SUM=%BAZELISK_SHA256_WINDOWS_ARM64%"
+set "BZ_DIR=%BZ_CACHE%\dx\bazelisk\%BAZELISK_VERSION%"
+if exist "%BZ_DIR%\bazel.exe" goto dxbzpath
+echo dx: bazel is not on PATH; fetching Bazelisk %BAZELISK_VERSION% to %BZ_DIR% 1>&2
+if not exist "%BZ_DIR%" mkdir "%BZ_DIR%" 2>nul
+set "BZ_PART=%BZ_DIR%\bazel.exe.%RANDOM%%RANDOM%"
+call curl -fsSL --proto =https --tlsv1.2 --retry 3 -o "%BZ_PART%" "https://github.com/bazelbuild/bazelisk/releases/download/v%BAZELISK_VERSION%/bazelisk-windows-%BZ_ARCH%.exe"
+if errorlevel 1 (
+  del /q "%BZ_PART%" 2>nul
+  echo dx: cannot download Bazelisk from github.com; allow it in the network settings or put bazel on PATH 1>&2
+  exit /b 1
+)
+set "BZ_GOT="
+for /f "skip=1 tokens=*" %%H in ('certutil -hashfile "%BZ_PART%" SHA256') do if not defined BZ_GOT set "BZ_GOT=%%H"
+set "BZ_GOT=%BZ_GOT: =%"
+if /i not "%BZ_GOT%"=="%BZ_SUM%" (
+  del /q "%BZ_PART%" 2>nul
+  echo dx: the Bazelisk download does not match its sha256 in tools/bazelisk/pin.env 1>&2
+  exit /b 1
+)
+move /y "%BZ_PART%" "%BZ_DIR%\bazel.exe" >nul 2>&1
+del /q "%BZ_PART%" 2>nul
+if not exist "%BZ_DIR%\bazel.exe" exit /b 1
+:dxbzpath
+set "PATH=%BZ_DIR%;%PATH%"
+if not defined BAZELISK_BASE_URL set "BAZELISK_BASE_URL=https://github.com/bazelbuild/bazel/releases/download"
+exit /b 0

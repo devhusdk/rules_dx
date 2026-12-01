@@ -141,10 +141,10 @@ fn bazel_check(root: &Path, path: Option<std::ffi::OsString>) -> StatusCheck {
             "bazel",
             "warn",
             format!(
-                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH",
+                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk",
                 text.trim()
             ),
-            "install bazelisk or run through bazel",
+            "run tools/dx, which fetches a pinned Bazelisk",
         ),
         (Err(_), Some(launcher)) => check(
             "bazel",
@@ -155,8 +155,8 @@ fn bazel_check(root: &Path, path: Option<std::ffi::OsString>) -> StatusCheck {
         (Err(_), None) => check(
             "bazel",
             "warn",
-            "unknown: no .bazelversion and no bazel or bazelisk on PATH".to_owned(),
-            "install bazelisk and write .bazelversion",
+            "unknown: no .bazelversion and no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk".to_owned(),
+            "write .bazelversion and run tools/dx, which fetches a pinned Bazelisk",
         ),
     }
 }

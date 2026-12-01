@@ -127,18 +127,23 @@ root_p=$(cd -P -- "$root" && pwd -P) || root_p=
 if [ "$here" != / ] && [ "$here" != "$root_p" ] && [ -x "$here/tools/dx" ]; then
   exec "$here/tools/dx" "$@"
 fi
-# Without bazel on PATH, Linux uses the Bazelisk pinned in tools/bazelisk/pin.env, kept under the user cache, as
+# Without bazel on PATH, the Bazelisk pinned in tools/bazelisk/pin.env is kept under the user cache and used as
 # bazel. dx runs bazel from PATH, so its directory goes on PATH for dx too. Sets bz_dir; fails when there is no pin.
 bazelisk_pin() {
   case $os/$(uname -m) in
   linux/x86_64) bz_arch=linux-amd64 bz_key=BAZELISK_SHA256_LINUX_AMD64 ;;
   linux/aarch64 | linux/arm64) bz_arch=linux-arm64 bz_key=BAZELISK_SHA256_LINUX_ARM64 ;;
+  macos/x86_64) bz_arch=darwin-amd64 bz_key=BAZELISK_SHA256_DARWIN_AMD64 ;;
+  macos/arm64) bz_arch=darwin-arm64 bz_key=BAZELISK_SHA256_DARWIN_ARM64 ;;
+  windows/x86_64 | windows/AMD64) bz_arch=windows-amd64.exe bz_key=BAZELISK_SHA256_WINDOWS_AMD64 ;;
+  windows/aarch64 | windows/arm64 | windows/ARM64) bz_arch=windows-arm64.exe bz_key=BAZELISK_SHA256_WINDOWS_ARM64 ;;
   *) return 1 ;;
   esac
   bz_v=
   bz_sum=
   [ -r "$root/tools/bazelisk/pin.env" ] || return 1
   while IFS='=' read -r bz_k bz_val || [ -n "$bz_k" ]; do
+    bz_val=${bz_val%"$(printf '\r')"}
     case $bz_k in
     BAZELISK_VERSION) bz_v=$bz_val ;;
     "$bz_key") bz_sum=$bz_val ;;
@@ -146,8 +151,20 @@ bazelisk_pin() {
     esac
   done <"$root/tools/bazelisk/pin.env"
   bz_cache=$(user_cache)
+  bz_cache=${bz_cache:-${LOCALAPPDATA:-}}
   [ -n "$bz_v" ] && [ -n "$bz_sum" ] && [ -n "$bz_cache" ] || return 1
   bz_dir=$bz_cache/dx/bazelisk/$bz_v
+  bz_name=bazel$exe
+}
+# Prints the sha256 line of the file $1.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1"
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1"
+  else
+    return 1
+  fi
 }
 # Downloads $1 to the file $3 through a temp file and keeps it, executable, only when its sha256 is $2. $4 names it
 # and $5 holds its pin in messages. Returns 2 when curl or wget cannot fetch it.
@@ -168,7 +185,7 @@ fetch_pinned() {
     echo "dx: neither curl nor wget is on PATH" >&2
     return 1
   fi
-  fp_got=$(sha256sum "$fp_tmp") || fp_got=
+  fp_got=$(sha256_of "$fp_tmp") || fp_got=
   if [ "${fp_got%% *}" != "$2" ]; then
     rm -f "$fp_tmp"
     echo "dx: the $4 download does not match its sha256 in $5" >&2
@@ -182,16 +199,16 @@ fetch_pinned() {
 download_bazelisk() {
   bz_url=https://github.com/bazelbuild/bazelisk/releases/download/v$bz_v/bazelisk-$bz_arch
   echo "dx: bazel is not on PATH; fetching Bazelisk $bz_v to $bz_dir" >&2
-  fetch_pinned "$bz_url" "$bz_sum" "$bz_dir/bazel" Bazelisk tools/bazelisk/pin.env || {
+  fetch_pinned "$bz_url" "$bz_sum" "$bz_dir/$bz_name" Bazelisk tools/bazelisk/pin.env || {
     [ $? -ne 2 ] || die "cannot download Bazelisk from github.com; allow it in the network settings or put bazel on PATH"
     return 1
   }
 }
 if ! command -v bazel >/dev/null 2>&1 && bazelisk_pin; then
-  if [ -x "$bz_dir/bazel" ] || download_bazelisk; then
+  if [ -x "$bz_dir/$bz_name" ] || download_bazelisk; then
     PATH=$bz_dir:$PATH
-    case $bz_arch in linux-amd64) bz_bazel_arch=linux-x86_64 ;; *) bz_bazel_arch=$bz_arch ;; esac
-    # Some container proxies block releases.bazel.build; GitHub serves the same Bazel releases.
+    bz_bazel_arch=$bz_arch
+    case $bz_arch in *amd64*) bz_bazel_arch=${bz_arch%amd64*}x86_64${bz_arch#*amd64} ;; *) ;; esac
     BAZELISK_BASE_URL=${BAZELISK_BASE_URL:-https://github.com/bazelbuild/bazel/releases/download}
     export PATH BAZELISK_BASE_URL
   fi
@@ -531,7 +548,7 @@ guard_temps() {
   trap 'on_signal HUP' HUP
 }
 if stale; then
-  command -v bazel >/dev/null 2>&1 || die "bazel is not on PATH"
+  command -v bazel >/dev/null 2>&1 || die "bazel is not on PATH and tools/bazelisk/pin.env has no Bazelisk for this host"
   mkdir -p "$state" || exit
   tag_state
   guard_temps
@@ -587,7 +604,7 @@ if stale; then
     bazel_reachable ||
       die "cannot download Bazel from $bz_base_host for Bazelisk; allow it in the network settings or set BAZELISK_BASE_URL"
     reachable https://bcr.bazel.build/bazel_registry.json ||
-      die "cannot reach bcr.bazel.build, the Bazel module registry; allow it in the network settings"
+      die "cannot reach bcr.bazel.build, the Bazel module registry; allow it in the network settings or put bazel on PATH"
     die "bazel build //cli/cli:dx failed"
   fi
   sync_copy || true

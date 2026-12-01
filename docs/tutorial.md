@@ -6,8 +6,9 @@ through Bazel.
 
 ## Install
 
-Install Bazelisk as `bazel`. Bazelisk downloads the Bazel version a project
-asks for. Then install `dx` from the latest release.
+Bazelisk downloads the Bazel version a project asks for. `tools/dx` fetches a
+pinned Bazelisk when `bazel` is not on your `PATH`, so installing it is
+optional. Install `dx` from the latest release.
 
 ```sh
 curl -fsSL -o bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64

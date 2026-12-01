@@ -7,8 +7,9 @@ toolchain for you, so you install nothing per language.
 
 ## Quickstart
 
-You need Bazelisk, the launcher that downloads the right Bazel version, on
-your `PATH` as `bazel`. Download `dx-<os>-<cpu>` for your platform
+You do not need Bazel. When `bazel` is not on your `PATH`, `tools/dx` fetches a
+pinned, checksummed Bazelisk, the launcher that downloads the right Bazel
+version, into `~/.cache/dx/bazelisk`. Download `dx-<os>-<cpu>` for your platform
 (`.exe` on Windows) from the
 [latest release](https://github.com/devhusdk/rules_dx/releases/latest) and
 put it on your `PATH` as `dx`.

@@ -1,5 +1,5 @@
-load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":corpus_tests.bzl", "corpus_coverage_test")
 load(":metadata_tests.bzl", "metadata_tests")
@@ -16,8 +16,8 @@ python_library(
 python_binary(
     name = "update",
     srcs = ["update.py"],
-    main = "update.py",
     data = ["pins.json"],
+    main = "update.py",
 )
 
 python_test(
@@ -36,7 +36,10 @@ python_test(
 )
 
 exports_files(
-    ["lock.json", "pins.json"] + glob(
+    [
+        "lock.json",
+        "pins.json",
+    ] + glob(
         ["*.bzl"],
         exclude = [
             "extension.bzl",
@@ -108,9 +111,8 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
         "lock.json",
         "pins.json",
-    ]),
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

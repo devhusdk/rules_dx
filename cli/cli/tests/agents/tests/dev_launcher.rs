@@ -2142,7 +2142,7 @@ mod sh {
     #[test]
     fn a_failed_first_build_names_a_blocked_bazel_download_host() {
         let repo = bazelisk_host("dx-launcher-blocked-bazel-", true);
-        std::fs::write(repo.root().join(".bazelversion"), "9.3.1\n").expect("bazelversion");
+        std::fs::write(repo.root().join(".bazelversion"), "9.3.3\n").expect("bazelversion");
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
         std::fs::create_dir_all(&dir).expect("bazelisk dir");
         repo.break_build_at(&dir.join("bazel"));
@@ -2162,7 +2162,7 @@ mod sh {
         );
         assert_eq!(
             std::fs::read_to_string(&probes).expect("probe log"),
-            "https://github.com/bazelbuild/bazel/releases/download/9.3.1/bazel-9.3.1-linux-x86_64.sha256\n"
+            "https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-x86_64.sha256\n"
         );
         let out = spawn(
             repo.command_in(&repo.root(), &["status"])

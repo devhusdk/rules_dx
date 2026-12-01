@@ -254,10 +254,9 @@ pub fn plan_with<'a>(
 fn consumer_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find(ROOT_REPO) {
-        let (before, label) = rest.split_at(at);
+    while let Some((before, after)) = rest.split_once(ROOT_REPO) {
         out.push_str(before);
-        rest = &label[ROOT_REPO.len()..];
+        rest = after;
         out.push_str(if rest.starts_with('"') {
             ROOT_REPO
         } else {

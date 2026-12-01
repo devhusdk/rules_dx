@@ -233,8 +233,7 @@ mod tests {
     #[test]
     fn lock_merge_fails_when_locks_differ() {
         assert!(merge(&[list("{}"), list("{\"a\":1}")]).is_err());
-        let error =
-            merge(&[list(&lock("general", "a")), list(&lock("general", "b"))]).unwrap_err();
+        let error = merge(&[list(&lock("general", "a")), list(&lock("general", "b"))]).unwrap_err();
         assert!(
             error.contains("moduleExtensions @@py//:x.bzl%python general d"),
             "{error}"

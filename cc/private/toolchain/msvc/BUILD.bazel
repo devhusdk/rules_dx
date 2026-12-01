@@ -8,6 +8,7 @@ cc_toolchain_unavailable(
     name = "unsupported",
     error = UNSUPPORTED,
     tags = ["manual"],
+    target_compatible_with = ["@platforms//:incompatible"],
     visibility = [
         "//cc/private/toolchain:__pkg__",
         "@dx_cc_toolchains//:__pkg__",

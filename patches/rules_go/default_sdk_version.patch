@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: rules_go's default SDK names its version, so go_sdk reads no rules_go file)
+Upstream: bazel-contrib/rules_go#4814
 diff --git a/BUILD.bazel b/BUILD.bazel
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

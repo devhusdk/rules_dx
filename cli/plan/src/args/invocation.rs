@@ -12,6 +12,8 @@ pub struct AffectedHandoff {
     pub format: Vec<String>,
     pub lint: Vec<String>,
     pub writable: Option<Vec<String>>,
+    /// The tests are `dx.toml [affected] whole_repo_tests`, so the coverage minimums do not apply.
+    pub whole_repo_tests: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,6 +399,11 @@ impl Invocation {
         let mut options = self.agent_quiet_flags();
         options.extend(self.bazel_options.iter().cloned());
         options
+    }
+
+    /// Makes a build stop after analysis.
+    pub fn analysis_only(&mut self) {
+        self.bazel_options.push("--nobuild".to_owned());
     }
 
     #[must_use]
@@ -1375,6 +1382,13 @@ mod tests {
         assert_eq!(inv.quiet_bazel_options(), quiet_flags());
         inv.verbose = true;
         assert_eq!(inv.quiet_bazel_options(), [] as [String; 0]);
+    }
+
+    #[test]
+    fn analysis_only_stops_the_build_after_analysis() {
+        let mut build = parsed(&["build", "--", "--jobs=4"]);
+        build.analysis_only();
+        assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
     }
 
     #[test]

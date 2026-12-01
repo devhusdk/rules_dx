@@ -91,6 +91,10 @@ pub struct AffectedConfig {
     /// compares against. Left out, dx tries origin/HEAD, then main and master.
     #[serde(default)]
     pub base: Option<String>,
+    /// The test target, such as `//:smoke`, that `--affected` runs instead of every test when the
+    /// changes select every target. `dx build --affected` then only analyzes every target.
+    #[serde(default)]
+    pub whole_repo_tests: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, JsonSchema)]

@@ -56,11 +56,19 @@ fn run_workflow(
 }
 
 /// `dx coverage` and the coverage phase of `dx check` both take their minimums from
-/// `dx.toml [coverage]`, so the two gates cannot drift apart.
+/// `dx.toml [coverage]`, so the two gates cannot drift apart. A `whole_repo_tests` run
+/// checks none: its suite does not cover every source the minimums count.
 fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &std::path::Path,
 ) -> Result<Invocation, ResolveError> {
+    if invocation
+        .affected_handoff
+        .as_ref()
+        .is_some_and(|handoff| handoff.whole_repo_tests)
+    {
+        return Ok(invocation.clone());
+    }
     let coverage = dx_config::load(workspace)
         .map_err(|problem| ResolveError::Config {
             message: problem.to_string(),
@@ -734,6 +742,29 @@ fn emit_build_completion(
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+
+    #[test]
+    fn whole_repo_tests_coverage_checks_no_minimum() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        dx_test_scratch::write(
+            dir.path(),
+            "dx.toml",
+            "schema_version = 1\n\n[coverage]\nmin = 100\n",
+        )
+        .unwrap();
+        let mut coverage = invocation(&["coverage", "//:smoke"]);
+        let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
+        assert_eq!(configured.coverage_minimums.min, Some(100));
+        coverage.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+            whole_repo_tests: true,
+            ..dx_plan::args::AffectedHandoff::default()
+        });
+        let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
+        assert_eq!(
+            configured.coverage_minimums,
+            dx_config::CoverageConfig::default()
+        );
+    }
 
     #[test]
     fn workflow_phase_reports_test_completeness() {

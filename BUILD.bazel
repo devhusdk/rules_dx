@@ -1178,6 +1178,25 @@ real_source_target(
     toml_srcs = [".gitleaks.toml"],
 )
 
+# The tests dx.toml [affected] whole_repo_tests runs when a change selects every target.
+test_suite(
+    name = "ci_smoke",
+    tests = [
+        "//cc/tests/fixtures/hello:hello_test",
+        "//cli/cli:dx_cli_test",
+        "//cli/depcheck:repo_locks_test",
+        "//cli/generate:dx_generate_test",
+        "//cli/plan:dx_plan_test",
+        "//gazelle/rust:generation_test",
+        "//go/tests/fixtures/hello:hello_test",
+        "//java/tests/fixtures/hello:hello_test",
+        "//python/tests/fixtures/hello:hello_test",
+        "//rust/tests/fixtures/hello:hello_test",
+        "//tools/ci:actionlint_test",
+        "//typescript/tests/fixtures/hello:plain_test",
+    ],
+)
+
 # dx:begin exports
 exports_files(
     ["typos.toml"],

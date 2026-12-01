@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, closed]
   merge_group:
     types: [checks_requested]
+  schedule:
+    - cron: "41 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,7 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -30,7 +32,7 @@ jobs:
   changes:
     name: changes (evidence statuses)
     needs: [hosts]
-    if: ${{ github.event_name != 'workflow_dispatch' && github.event.action != 'closed' }}
+    if: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.action != 'closed' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
     permissions:
@@ -56,14 +58,15 @@ jobs:
   check:
     name: check (${{ matrix.platform }})
     needs: [hosts, changes]
-    timeout-minutes: 60
+    if: ${{ !cancelled() && needs.hosts.result == 'success' && (needs.changes.result == 'success' || needs.changes.result == 'skipped') }}
+    timeout-minutes: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 60 }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.hosts.outputs.pull_request_check || needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     env:
       GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
@@ -102,6 +105,7 @@ jobs:
       - uses: ./.github/actions/gate
         with:
           command: ${{ env.GATE }}
+          affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           name: check-${{ matrix.platform }}
       - name: Re-record MODULE.bazel.lock on this host
@@ -173,7 +177,7 @@ jobs:
     name: dogfood (self-call reusable consumer workflow)
     # Dogfoods the reusable file end to end on the working tree.
     needs: [hosts, workflow-check, preflight]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.workflow-check.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.workflow-check.result == 'success' }}
     uses: ./.github/workflows/reusable-consumer.yml
     with:
       platforms: ${{ needs.hosts.outputs.platforms }}
@@ -189,7 +193,7 @@ jobs:
     name: coverage-cells (one exact coverage report from every native cell) (${{ matrix.platform }})
     needs: [hosts, dogfood]
     # Without a successful dogfood there are no cell reports to check, and dogfood is already red.
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.dogfood.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.dogfood.result == 'success' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -223,7 +227,7 @@ jobs:
   analysis-scaling:
     name: analysis-scaling (dx check, docs and sync aspects on depth 100 and 400 chains) (${{ matrix.platform }})
     needs: [hosts]
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 60
     defaults:
       run:
@@ -248,7 +252,7 @@ jobs:
   in-graph-prebuilt-guard:
     name: in-graph-prebuilt-guard (consumer fixtures compile no rules_dx tool on ${{ matrix.platform }})
     needs: [hosts]
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 60
     defaults:
       run:
@@ -276,15 +280,14 @@ jobs:
   preflight:
     name: preflight (native bootstrap and tool launch) (${{ matrix.platform }})
     needs: [hosts]
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 30 }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.hosts.outputs.pull_request_preflight || needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read
@@ -313,6 +316,15 @@ jobs:
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
+      - name: Re-record MODULE.bazel.lock on this host
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        run: |
+          rm MODULE.bazel.lock
+          bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
+          if ! git diff --exit-code -- MODULE.bazel.lock; then
+            echo "::error::MODULE.bazel.lock recorded on $RUNNER_OS $RUNNER_ARCH differs from the committed one, so an extension's result depends on the host"
+            exit 1
+          fi
       - name: Record the Windows rmeta diagnostics (#4850)
         if: ${{ failure() && steps.bootstrap-build.outcome == 'failure' && runner.os == 'Windows' }}
         env:
@@ -373,7 +385,7 @@ jobs:
   workflow-check:
     name: workflow-check (actionlint semantics, before the matrix) (${{ matrix.platform }})
     needs: [hosts]
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -440,10 +452,10 @@ jobs:
           PREFLIGHT: ${{ needs.preflight.result }}
           WORKFLOW_CHECK: ${{ needs.workflow-check.result }}
         run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ]; then
-            required=("hosts=$HOSTS" "coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
+          if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$EVENT_NAME" = schedule ]; then
+            required=("hosts=$HOSTS" "check=$CHECK" "coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
           else
-            required=("hosts=$HOSTS" "changes=$CHANGES" "check=$CHECK")
+            required=("hosts=$HOSTS" "changes=$CHANGES" "check=$CHECK" "preflight=$PREFLIGHT")
           fi
           bad=()
           for pair in "${required[@]}"; do
@@ -461,4 +473,46 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           echo "### ci — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "The one required check. On pull requests and in the merge queue it needs changes and every check job. On dispatch it needs every dispatch job." >> "$GITHUB_STEP_SUMMARY"
+          echo "The one required check. On pull requests and in the merge queue it needs changes, check (linux_x86_64) and the preflight jobs. Nightly and on dispatch it needs every job." >> "$GITHUB_STEP_SUMMARY"
+  report:
+    name: report (nightly result issue)
+    needs: [ci]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open, update or close the nightly-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.ci.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          number=$(gh issue list --state open --label nightly-red --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "The nightly ci run passed on $HEAD_SHA: $RUN_URL"
+            fi
+            exit 0
+          fi
+          jobs=$(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- \(.name)"')
+          {
+            echo "The nightly ci run failed on $HEAD_SHA: $RUN_URL"
+            if [ -n "$jobs" ]; then
+              echo
+              echo "Failed jobs:"
+              printf '%s\n' "$jobs"
+            fi
+          } > nightly-red.md
+          gh label create nightly-red --force --color B60205 --description "The last nightly ci run on main failed"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file nightly-red.md
+          else
+            gh issue create --title "ci: nightly run on main failed" --label nightly-red --body-file nightly-red.md
+          fi

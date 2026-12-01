@@ -172,6 +172,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` `--affected` diffs from. Left out, dx uses `origin/HEAD`, else `main` or `master`. A base given on the command line overrides it, see [Scope defaults](scope-defaults.md#--affected). |
+| `whole_repo_tests` | string | off | A test target, such as `"//:smoke"`, that `--affected` runs instead of every test when the changes select `//...`. `dx test` and `dx coverage` run only it, and `dx coverage` checks no `[coverage]` minimum. The test phase of `dx check` runs only it and the coverage phase is skipped. `dx build` only analyzes `//...`. See [Scope defaults](scope-defaults.md#--affected). |
 
 ### dx.toml `[coverage]`
 

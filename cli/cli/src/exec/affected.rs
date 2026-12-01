@@ -5,7 +5,7 @@ use dx_exec_core::common::{
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
 use dx_plan::args::{Command, Invocation, TagFilter};
-use dx_plan::resolve::base::{PlanError, affected_base, since_base};
+use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
 use dx_plan::resolve::{
     AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
     exclude, local_override_changes, resolve, resolve_affected,
@@ -24,6 +24,10 @@ pub(crate) struct AffectedPlan {
     pub(crate) format: Vec<String>,
     pub(crate) lint: Vec<String>,
     pub(crate) widened: Vec<WidenedScope>,
+    /// The changes select every target, so check runs every test.
+    pub(crate) whole_repo: bool,
+    /// The `[affected] whole_repo_tests` target that replaces every test of a whole-repo plan.
+    pub(crate) fallback: Option<String>,
     pub(crate) unscoped: bool,
     pub(crate) graph: Option<RuleGraph>,
 }
@@ -52,6 +56,7 @@ impl AffectedPlan {
             "changed_files": self.changed_files,
             "targets": self.targets,
             "widened": widened,
+            "whole_repo": self.whole_repo,
         });
         if command == Command::Check {
             set_field(&mut value, "tests", json!(self.tests));
@@ -249,6 +254,8 @@ pub(crate) fn plan(
         format: Vec::new(),
         lint: Vec::new(),
         widened: Vec::new(),
+        whole_repo: false,
+        fallback: None,
         unscoped: false,
         graph: None,
     };
@@ -299,6 +306,7 @@ pub(crate) fn plan(
             plan.lint = vec!["//...".to_owned()];
         }
         plan.targets = vec!["//...".to_owned()];
+        plan.whole_repo = true;
         plan.graph = selection.graph.take();
         return Ok(plan);
     }
@@ -530,7 +538,11 @@ fn resolve_plan(
         )?;
         narrow_to_scope(&mut plan, &scope.targets);
     }
-    if invocation.command == Command::Check && !plan.empty() {
+    if plan.whole_repo
+        && let Some(suite) = whole_repo_tests(workspace)?
+    {
+        use_fallback(&mut plan, invocation.command, suite);
+    } else if invocation.command == Command::Check && !plan.empty() {
         split_tests(
             &mut plan,
             invocation,
@@ -587,8 +599,21 @@ fn split_tests(
     Ok(())
 }
 
+/// Replaces every test of a whole-repo plan with the configured suite. Check skips the coverage
+/// phase, because the coverage minimums measure every source and one suite cannot meet them.
+fn use_fallback(plan: &mut AffectedPlan, command: Command, suite: String) {
+    if command == Command::Check {
+        plan.tests = vec![suite.clone()];
+        plan.coverage_tests = None;
+    } else if tests_only(command) {
+        plan.targets = vec![suite.clone()];
+    }
+    plan.fallback = Some(suite);
+}
+
 fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
     plan.targets = exclude::within(&plan.targets, scope);
+    plan.whole_repo &= plan.targets == ["//..."];
     plan.tests = exclude::within(&plan.tests, scope);
     plan.format = exclude::within(&plan.format, scope);
     plan.lint = exclude::within(&plan.lint, scope);
@@ -605,6 +630,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
         format: plan.format.clone(),
         lint: plan.lint.clone(),
         writable: Some(writable_paths(workspace, &plan.changed_files)),
+        whole_repo_tests: plan.fallback.is_some(),
     });
 }
 
@@ -690,6 +716,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         return code;
     }
     scope_handoff(&mut next, &plan, workspace);
+    if invocation.command == Command::Build && plan.fallback.is_some() {
+        next.analysis_only();
+    }
     if invocation.output != OutputMode::Json {
         return execute(
             &next,
@@ -769,6 +798,8 @@ mod tests {
                     repos: Vec::new(),
                 })
                 .collect(),
+            whole_repo: false,
+            fallback: None,
             unscoped: false,
             graph: None,
         }
@@ -1721,6 +1752,7 @@ mod tests {
         assert_eq!(plan.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
         let plan = run(Command::Check);
         assert_eq!(plan.tests, ["//a:tool_test"]);
+        assert!(!plan.whole_repo);
         assert_eq!(plan.lint, ["//..."]);
         assert_eq!(plan.format, ["//..."]);
         assert_eq!(plan.targets, ["//..."]);
@@ -1748,6 +1780,91 @@ mod tests {
     }
 
     #[test]
+    fn json_reports_whole_repo_only_when_every_target_is_selected() {
+        let dir = repo();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        for command in [Command::Check, Command::Build] {
+            let (plan, _) = run(dir.path(), command, &[]);
+            assert_eq!(plan.json(command)["whole_repo"], json!(true), "{command:?}");
+        }
+        let (mut plan, _) = run(dir.path(), Command::Check, &[]);
+        narrow_to_scope(&mut plan, &["//a/...".to_owned()]);
+        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
+        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+    }
+
+    fn resolved(root: &Path, words: &[&str], answers: &[&str]) -> AffectedPlan {
+        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+        let runner = GitRunner::new(answers);
+        let plan = resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("plan");
+        assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
+        plan
+    }
+
+    fn repo_with_whole_repo_tests() -> tempfile::TempDir {
+        let dir = repo();
+        let root = dir.path();
+        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        write(
+            root,
+            "dx.toml",
+            "schema_version = 1\n\n[affected]\nwhole_repo_tests = \"//:smoke\"\n",
+        )
+        .unwrap();
+        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
+        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "config"]).unwrap();
+        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        dir
+    }
+
+    #[test]
+    fn whole_repo_tests_replace_every_test_when_every_target_is_selected() {
+        let dir = repo_with_whole_repo_tests();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        for words in [
+            &["check", "--affected"][..],
+            &["check", "--affected", "--coverage"][..],
+        ] {
+            let plan = resolved(dir.path(), words, &[]);
+            assert_eq!(plan.targets, ["//..."], "{words:?}");
+            assert_eq!(plan.lint, ["//..."], "{words:?}");
+            assert_eq!(plan.tests, ["//:smoke"], "{words:?}");
+            assert_eq!(plan.coverage_tests, None, "{words:?}");
+            assert_eq!(plan.fallback.as_deref(), Some("//:smoke"), "{words:?}");
+        }
+        for command in ["test", "coverage"] {
+            let plan = resolved(dir.path(), &[command, "--affected"], &[]);
+            assert_eq!(plan.targets, ["//:smoke"], "{command}");
+        }
+        let plan = resolved(dir.path(), &["build", "--affected"], &[]);
+        assert_eq!(plan.targets, ["//..."]);
+        assert_eq!(plan.fallback.as_deref(), Some("//:smoke"));
+        let mut next =
+            dx_plan::args::parse(&dx_testing::cli::strings(&["coverage"])).expect("parses");
+        scope_handoff(
+            &mut next,
+            &resolved(dir.path(), &["coverage", "--affected"], &[]),
+            dir.path(),
+        );
+        assert!(next.affected_handoff.expect("handoff").whole_repo_tests);
+    }
+
+    #[test]
+    fn whole_repo_tests_leave_a_narrow_plan_alone() {
+        let dir = repo_with_whole_repo_tests();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let plan = resolved(dir.path(), &["check", "--affected"], &[&graph()]);
+        assert_eq!(plan.tests, ["//a:t"]);
+        assert_eq!(plan.fallback, None);
+        let plan = resolved(dir.path(), &["test", "--affected"], &[&graph()]);
+        assert_eq!(plan.targets, ["//a:t"]);
+        assert_eq!(plan.fallback, None);
+    }
+
+    #[test]
     fn check_json_reports_the_selected_tests() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
@@ -1771,6 +1888,8 @@ mod tests {
             format: Vec::new(),
             lint: Vec::new(),
             widened: Vec::new(),
+            whole_repo: false,
+            fallback: None,
             unscoped: false,
             graph: None,
         };
@@ -1937,6 +2056,8 @@ mod tests {
             format: labels(&["//svc/api:lib", "//web:app"]),
             lint: labels(&["//svc/api:lib", "//svc/api:test", "//web:app"]),
             widened: Vec::new(),
+            whole_repo: false,
+            fallback: None,
             unscoped: false,
             graph: None,
         };

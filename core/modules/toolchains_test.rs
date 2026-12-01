@@ -6,7 +6,9 @@ use std::path::Path;
 use serde_json::Value;
 
 struct Toolchain {
+    name: String,
     constraints: BTreeSet<String>,
+    sided: BTreeSet<String>,
     labels: Vec<String>,
 }
 
@@ -34,7 +36,26 @@ fn toolchains(build: &str) -> Vec<Toolchain> {
                 .or_else(|| block.split("target_compatible_with = [").nth(1))
                 .and_then(|rest| rest.split(']').next())
                 .unwrap_or("");
+            let list = |attr: &str| {
+                block
+                    .split(&format!("{attr} = ["))
+                    .nth(1)
+                    .and_then(|rest| rest.split(']').next())
+                    .map(quoted)
+                    .unwrap_or_default()
+            };
+            let sided = ["exec_compatible_with", "target_compatible_with"]
+                .iter()
+                .flat_map(|attr| list(attr).into_iter().map(move |label| format!("{attr}:{label}")))
+                .collect();
             Toolchain {
+                sided,
+                name: block
+                    .split("name = \"")
+                    .nth(1)
+                    .and_then(|rest| rest.split('"').next())
+                    .expect("toolchain name")
+                    .to_owned(),
                 constraints: quoted(exec).into_iter().collect(),
                 labels: quoted(block)
                     .into_iter()
@@ -199,15 +220,16 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
 #[test]
 fn specific_toolchains_sort_before_general_ones() {
     each_package(|lang, _, _, build| {
-        let found = toolchains(build);
+        let mut found = toolchains(build);
+        found.sort_by(|a, b| a.name.cmp(&b.name));
         for (later, general) in found.iter().enumerate() {
             for specific in &found[later + 1..] {
                 assert!(
-                    !(general.constraints.is_subset(&specific.constraints)
-                        && general.constraints != specific.constraints),
-                    "toolchains/{lang}: {:?} comes before the more specific {:?}",
-                    general.constraints,
-                    specific.constraints
+                    !(general.sided.is_subset(&specific.sided)
+                        && general.sided != specific.sided),
+                    "toolchains/{lang}: {} sorts before the more specific {}",
+                    general.name,
+                    specific.name
                 );
             }
         }

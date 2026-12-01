@@ -9,7 +9,7 @@ filegroup(
 )
 
 toolchain(
-    name = "exec_windows_arm64",
+    name = "r97_exec_windows_arm64",
     exec_compatible_with = [
         "@platforms//os:windows",
         "@platforms//cpu:aarch64",
@@ -19,7 +19,7 @@ toolchain(
 )
 
 toolchain(
-    name = "exec_windows_x86_64",
+    name = "r97_exec_windows_x86_64",
     exec_compatible_with = [
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",

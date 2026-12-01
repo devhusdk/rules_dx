@@ -1,0 +1,20 @@
+diff --git a/ext/extensions.bzl b/ext/extensions.bzl
+--- a/ext/extensions.bzl
++++ b/ext/extensions.bzl
+@@ -10,6 +10,12 @@ def _existing(module_ctx):
+     existing = 1
+     return existing
+ 
++def _probe_host(module_ctx):
++    return module_ctx.getenv("HOME")
++
++def _plain(ctx):
++    return ctx.getenv("HOME")
++
+ def _tail():
+     return None
+@@ -30,3 +36,4 @@ def _long(module_ctx):
+-    old = module_ctx.getenv("OLD")
+     value = 1
++    value = module_ctx.which("tar")
+     return value

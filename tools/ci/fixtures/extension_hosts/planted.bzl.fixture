@@ -1,0 +1,31 @@
+def _probe(ctx):
+    return ctx.which("tar")
+
+def _helper(host, name):
+    return host.os.name + name
+
+def _impl(module_ctx):
+    path = module_ctx.which("gcc")
+    module_ctx.execute(["uname"])
+    home = module_ctx.getenv("HOME")
+    system = module_ctx.os.arch
+    _helper(module_ctx, home)
+    return module_ctx.extension_metadata(os_dependent = True, arch_dependent = True)
+
+def _other(mctx):
+    alias = mctx
+    return alias.os.name
+
+def _repo_impl(rctx):
+    return rctx.os.name + rctx.getenv("PATH")
+
+_repo = repository_rule(implementation = _repo_impl)
+
+planted = module_extension(
+    implementation = _impl,
+)
+
+other = module_extension(
+    implementation = _other,
+    os_dependent = True,
+)

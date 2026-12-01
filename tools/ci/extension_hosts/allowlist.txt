@@ -1,0 +1,4 @@
+cc/private/toolchain/extensions.bzl _cc_impl
+patches/rules_rust/crate_universe_lazy_host_tools.patch _trust_lockfile
+third_party/rules_rust/crate_universe/extensions.bzl _get_generator
+third_party/rules_rust/crate_universe/extensions.bzl _trust_lockfile

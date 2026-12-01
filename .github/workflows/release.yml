@@ -232,6 +232,14 @@ jobs:
             done
           done
           files="$files dx-tool-sha256sums.txt"
+          : > out/dx-runtimes-sha256sums.txt
+          for platform in linux_x86_64_gnu.2.28 linux_aarch64_gnu.2.28 macos_aarch64; do
+            runtimes="dx-llvm-runtimes-$platform.tar.zst"
+            test -s "out/$runtimes" || { echo "want a non-empty out/$runtimes" >&2; exit 1; }
+            printf '%s  %s\n' "$(sha256sum "out/$runtimes" | cut -d' ' -f1)" "$runtimes" >> out/dx-runtimes-sha256sums.txt
+            files="$files $runtimes"
+          done
+          files="$files dx-runtimes-sha256sums.txt"
           printf '%s\n' "$files" > out/files.list
           LC_ALL=C sort -k2 sums.tmp > out/dx-sha256sums.txt
           # Each cell adds 12 lines, a Windows cell 3 more for msvc-link and the pdb zip; 26 are release tool assets.
@@ -246,7 +254,9 @@ jobs:
           test "$(wc -l < out/dx-haskell-sha256sums.txt)" -eq 14 || { echo "want 14 haskell manifest lines, got $(wc -l < out/dx-haskell-sha256sums.txt)" >&2; exit 1; }
           (cd out && sha256sum -c dx-haskell-sha256sums.txt)
           test "$(wc -l < out/dx-tool-sha256sums.txt)" -eq 56 || { echo "want 56 tool manifest lines, got $(wc -l < out/dx-tool-sha256sums.txt)" >&2; exit 1; }
-          (cd out && sha256sum -c dx-tool-sha256sums.txt)
+          (cd out && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
+          test "$(wc -l < out/dx-runtimes-sha256sums.txt)" -eq 3 || { echo "want 3 runtimes manifest lines, got $(wc -l < out/dx-runtimes-sha256sums.txt)" >&2; exit 1; }
+          (cd out && sha256sum -c dx-runtimes-sha256sums.txt)
       - name: Build and verify the source archive
         env:
           SOURCE_DIR: ${{ runner.temp }}/source
@@ -262,7 +272,7 @@ jobs:
           done
           (
             cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-*; do
+            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
               case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
               cp "$file" "$SOURCE_DIR/"
             done
@@ -431,7 +441,7 @@ jobs:
       - name: Check the release inputs
         run: |
           set -euo pipefail
-          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
+          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
           test -s "out/$src"
           test -s "out/$src.sha256"
@@ -469,7 +479,7 @@ jobs:
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
         run: |
           set -euo pipefail
-          { cat out/dx-sha256sums.txt out/dx-gazelle-sha256sums.txt out/dx-jar-sha256sums.txt out/dx-haskell-sha256sums.txt out/dx-tool-sha256sums.txt; (cd out && sha256sum dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt); } > "$RUNNER_TEMP/subjects.txt"
+          { cat out/dx-sha256sums.txt out/dx-gazelle-sha256sums.txt out/dx-jar-sha256sums.txt out/dx-haskell-sha256sums.txt out/dx-tool-sha256sums.txt out/dx-runtimes-sha256sums.txt; (cd out && sha256sum dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt); } > "$RUNNER_TEMP/subjects.txt"
       - name: Attest the checksum manifest
         id: attest
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
@@ -500,7 +510,7 @@ jobs:
           PLATFORMS: ${{ needs.hosts.outputs.platforms }}
         run: |
           set -euo pipefail
-          for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt; do
+          for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt; do
             gh attestation verify "out/$manifest" \
               --bundle out/dx-sha256sums.txt.sigstore.json \
               --repo "$GITHUB_REPOSITORY" \
@@ -596,7 +606,7 @@ jobs:
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
           mkdir -p verify
           gh release download "$RELEASE_TAG" --pattern "$src" --pattern "$src.sha256" --pattern "$src.intoto.jsonl" --pattern 'dx-*' --dir verify
-          (cd verify && sha256sum -c "$src.sha256" && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
+          (cd verify && sha256sum -c "$src.sha256" && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt && sha256sum -c dx-runtimes-sha256sums.txt)
           tar -xzf verify/dx-linux-x86_64.tar.gz -C verify dx
           verify/dx --version
       - name: Verify the published assets with dx security --verify

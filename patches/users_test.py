@@ -66,6 +66,16 @@ class UsersTest(unittest.TestCase):
             ["foo", "bar"],
         )
 
+    def test_plan_leaves_out_root_only_patches(self):
+        self.assertEqual(
+            users.plan(MODULE, {"foo", "bar"}, {("foo", "b.patch")})[0],
+            ("foo", "2.0", 1, False, [("foo", "a.patch")]),
+        )
+
+    def test_stale_root_only_patch(self):
+        with self.assertRaises(SystemExit):
+            users.plan(MODULE, {"foo", "bar"}, {("foo", "gone.patch")})
+
     def test_unlisted_module(self):
         with self.assertRaises(SystemExit):
             users.plan(MODULE, {"foo"})

@@ -449,6 +449,7 @@ filegroup(
         "//capnproto/private/tools/capnpc_rust_dx:module_srcs",
         "//capnproto/tests:module_srcs",
         "//cc:module_srcs",
+        "//cc/llvm:module_srcs",
         "//cc/private:module_srcs",
         "//cc/private/quality:module_srcs",
         "//cc/private/toolchain:module_srcs",

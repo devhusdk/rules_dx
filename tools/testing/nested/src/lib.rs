@@ -1705,7 +1705,7 @@ pub const HARNESS_QUERY: &[&str] = &[
 ];
 
 /// Starts the consumer of the harness self-test: `rules_dx` from the `module_srcs` runfiles, with
-/// the `rules_py` override and its patches.
+/// the rules_dx patches `dx generate` gives.
 ///
 /// # Panics
 ///
@@ -1720,12 +1720,8 @@ pub fn harness_consumer(name: &str) -> Case {
     let rules = module
         .parent()
         .unwrap_or_else(|| panic!("no directory above {}", module.display()));
-    let case = Case::consumer_at(name, rules, &compose::rules_py_override());
-    case.write("patches/rules_py/BUILD.bazel", "");
-    for patch in compose::rules_py_patches() {
-        let rel = format!("patches/rules_py/{patch}.patch");
-        case.write(&rel, &dx_testing::read_text(&rules.join(&rel)));
-    }
+    let case = Case::consumer_at(name, rules, "");
+    compose::write_user_patches(case.root(), &[]).unwrap_or_else(|error| panic!("{error}"));
     case
 }
 
@@ -2278,7 +2274,7 @@ impl Case {
 
     /// Starts a case from the `<lang>/tests/consumer` fixture in the `DX_CONSUMER_JSON` snapshot.
     ///
-    /// The module gets the fixture's extension lines, the root's patch overrides and
+    /// The module gets the fixture's extension lines, the rules_dx patches `dx generate` gives and
     /// `extra_module`; every other fixture file is written as is.
     ///
     /// # Errors
@@ -2291,7 +2287,7 @@ impl Case {
     /// Starts a case from the `<lang>/tests/consumer` fixtures of `langs` in the
     /// `DX_CONSUMER_JSON` snapshot: the first at the workspace root, each later one under `<lang>/`.
     ///
-    /// The module gets the first fixture's extension lines, the root's patch overrides and
+    /// The module gets the first fixture's extension lines, the rules_dx patches `dx generate` gives and
     /// `extra_module`; every other fixture file is written as is. When no language in `langs`
     /// needs a C or C++ toolchain, the correctness layer turns them off the way `dx generate` does.
     ///
@@ -2315,17 +2311,9 @@ impl Case {
         let case = Case::consumer_at(
             name,
             &source,
-            &format!(
-                "{}{}{}{extra_module}",
-                compose::module_body(module),
-                compose::rules_py_override(),
-                compose::rules_flutter_override(),
-            ),
+            &format!("{}{extra_module}", compose::module_body(module)),
         );
-        compose::write_rules_py_patches(case.root(), &source)?;
-        let overrides = compose::write_root_patch_overrides(case.root(), &source)?;
-        let composed = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-        case.write("MODULE.bazel", &format!("{composed}{overrides}"));
+        compose::write_user_patches(case.root(), &[])?;
         for (rel, text) in &files {
             if rel != "consumer.MODULE.bazel" {
                 case.write(rel, text);

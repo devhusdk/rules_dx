@@ -10,23 +10,9 @@ package(
 )
 
 _PATCHES = [
-    "//patches/apple_support:gcov_gcno_file.patch",
-    "//patches/apple_support:xcode_absolute_tools.patch",
     "//patches/gomod-parser:glued_comment.patch",
-    "//patches/llvm:patches",
     "//patches/ring:clang_cl_aarch64_windows.patch",
     "//patches/ring:msvc_fiat_include_path.patch",
-    "//patches/rules_flutter:host_independent_extension.patch",
-    "//patches/rules_flutter:registered_toolchains_lazy.patch",
-    "//patches/rules_flutter:sdk_source_once.patch",
-    "//patches/rules_flutter:windows_golden_comparator.patch",
-    "//patches/rules_py:patches",
-    "//patches/rules_rust:patches",
-    "//patches/rules_swift:windows_absolute_sdk.patch",
-    "//patches/rules_swift:windows_standalone_toolchain.patch",
-    "//patches/rules_swift:windows_swift_testing.patch",
-    "//patches/rules_swift:windows_unknown_vendor.patch",
-    "//patches/rules_swift:xcode_select_absolute_path.patch",
 ]
 
 _CONSUMER_FILES = [

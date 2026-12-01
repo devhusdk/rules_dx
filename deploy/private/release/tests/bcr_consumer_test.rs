@@ -1,14 +1,11 @@
 //! Runs `bcr_test_module`'s presubmit targets for this host as written, against this checkout.
 
 use dx_nested as nested;
-use dx_nested::compose::{
-    llvm_override, rules_dx_override, rules_flutter_override, rules_py_override,
-    rules_rust_override, windows_support_override,
-};
+use dx_nested::compose::{rules_dx_override, write_user_patches};
 use dx_release_tools::presubmit;
 use dx_testing::{read_text, rules_dx_source, write_text};
 use release_consumer::{
-    apple_overrides, built_dx_asset, copy_rules_py_patches, run_in, write_source_dx_rc,
+    RELEASE_PATCH_SKIP, built_dx_asset, copy_crate_patches, run_in, write_source_dx_rc,
 };
 
 #[test]
@@ -33,19 +30,14 @@ fn bcr_test_module_runs_its_presubmit_targets() {
         &case.root().join(".bazelversion"),
         &read_text(&source.join(".bazelversion")),
     );
-    copy_rules_py_patches(&source, &case);
+    copy_crate_patches(&source, &case);
     write_source_dx_rc(&case);
     let module_path = case.root().join("MODULE.bazel");
     let mut module = read_text(&module_path);
     module.push_str(&rules_dx_override(&source));
-    module.push_str(&rules_py_override());
-    module.push_str(&rules_flutter_override());
-    module.push_str(&rules_rust_override());
-    module.push_str(&llvm_override());
-    module.push_str(&windows_support_override());
-    module.push_str(&apple_overrides(&source, case.root()));
     module.push_str(&built_dx_asset("quickstart_bcr"));
     write_text(&module_path, &module);
+    write_user_patches(case.root(), &RELEASE_PATCH_SKIP).unwrap_or_else(|error| panic!("{error}"));
     case.use_lock("release_bcr");
 
     let host = presubmit::host_platforms();

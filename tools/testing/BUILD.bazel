@@ -291,7 +291,6 @@ rust_test(
 _HARNESS_CONSUMER_DATA = [
     "//:lang_json",
     "//:module_srcs",
-    "//patches/rules_py:patches",
 ]
 
 # size: large, nested Bazel consumer build
@@ -384,7 +383,6 @@ rust_test(
 
 _CONSUMER_LOCKS_DATA = [
     ":own_cc_tool",
-    "//patches/llvm:patches",
     "//tools/testing/hermetic:cpp_rust_manifest",
     "//tools/testing/nested_cache:all_locks",
     "@dx_consumer_fixtures//:apple.json",

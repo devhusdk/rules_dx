@@ -637,39 +637,23 @@ fn the_consumer_materializes_from_dx_init() {
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join(&manifest.workspace_dir);
     let source = dir.path().join("rules dx source");
-    let patches = source.join("patches/rules_py");
-    std::fs::create_dir_all(&patches).unwrap();
-    for patch in dx_nested::compose::rules_py_patches() {
-        std::fs::write(patches.join(format!("{patch}.patch")), "").unwrap();
-    }
-    let flutter = source.join("patches/rules_flutter");
-    std::fs::create_dir_all(&flutter).unwrap();
-    for patch in dx_nested::compose::RULES_FLUTTER_PATCHES {
-        std::fs::write(flutter.join(format!("{patch}.patch")), "").unwrap();
-    }
-    let overrides = [
-        ("rules_python", "fix.patch"),
-        ("rules_swift", "xcode_select_absolute_path.patch"),
-        ("llvm", "msvc_coverage.patch"),
-    ]
-    .map(|(module, patch)| {
-        let dir = source.join("patches").join(module);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(patch), "").unwrap();
-        (
-            format!(
-                "single_version_override(\n    module_name = \"{module}\",\n    patches = [\"//patches/{module}:{patch}\"],\n)\n"
-            ),
-            format!("patches/{module}/{patch}"),
-        )
-    });
-    let root_module: String = overrides.iter().map(|(block, _)| block.as_str()).collect();
-    std::fs::write(source.join("MODULE.bazel"), root_module).unwrap();
     materialize(&manifest, &workspace, &source, "cc").unwrap();
     let module = std::fs::read_to_string(workspace.join("MODULE.bazel")).unwrap();
-    for (block, patch) in &overrides {
-        assert!(module.contains(block.as_str()), "{module}");
-        assert!(workspace.join(patch).is_file(), "{patch}");
+    assert!(
+        module.contains("include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")"),
+        "{module}"
+    );
+    let patches = workspace.join("third_party/rules_dx");
+    let include = std::fs::read_to_string(patches.join("rules_dx.MODULE.bazel")).unwrap();
+    for module in ["rules_python", "rules_swift", "llvm", "apple_support"] {
+        assert!(
+            include.contains(&format!("module_name = \"{module}\"")),
+            "{include}"
+        );
+    }
+    assert!(patches.join("apple_support.gcov_gcno_file.patch").is_file());
+    for (module, file) in APPLE_SUPPORT_SKIP {
+        assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
     }
     for needle in [
         "module(name = \"hermetic_consumer\")",

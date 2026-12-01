@@ -4,7 +4,7 @@ use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
-pub use dx_user_patches::{MODULES, Module};
+pub use dx_user_patches::{MODULES, Module, Patch};
 
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;

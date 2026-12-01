@@ -9,9 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-use dx_nested::compose::{
-    compose_module, write_root_patch_override, write_root_patch_overrides, write_rules_py_patches,
-};
+use dx_nested::compose::{compose_module, write_user_patches};
 use serde_json::{Value, json};
 
 use dx_digest::sha256_hex;
@@ -2373,6 +2371,11 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const APPLE_SUPPORT_SKIP: [(&str, &str); 2] = [
+    ("apple_support", "toolchains_gate.patch"),
+    ("apple_support", "xcode_absolute_tools.patch"),
+];
+
 fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Result<(), String> {
     run_init(manifest, workspace)?;
     let snippet = std::fs::read_to_string(workspace.join("MODULE.bazel"))
@@ -2383,27 +2386,13 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         None => String::new(),
     };
     let fragment = without_license_tags(&fragment);
-    let mut module = compose_module(
+    let module = compose_module(
         &snippet,
         &manifest.module,
         &manifest.repo_name,
         &fragment,
         source,
     )?;
-    module.push_str(&write_root_patch_overrides(workspace, source)?);
-    module.push_str(&write_root_patch_override(
-        workspace,
-        source,
-        "apple_support",
-        &["toolchains_gate.patch", "xcode_absolute_tools.patch"],
-    )?);
-    module.push_str(&write_root_patch_override(
-        workspace,
-        source,
-        "rules_swift",
-        &[],
-    )?);
-    module.push_str(&write_root_patch_override(workspace, source, "llvm", &[])?);
     // A floor search resolves candidate versions: DX_CONSUMER_OVERRIDES=module=version,...
     let module = match std::env::var(dx_floor::OVERRIDES_ENV) {
         Ok(spec) if !spec.trim().is_empty() => {
@@ -2411,8 +2400,8 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         }
         _ => module,
     };
-    write_rules_py_patches(workspace, source)?;
     write(&workspace.join("MODULE.bazel"), &module)?;
+    write_user_patches(workspace, &APPLE_SUPPORT_SKIP)?;
     copy(&manifest.bazelversion, &workspace.join(".bazelversion"))
 }
 

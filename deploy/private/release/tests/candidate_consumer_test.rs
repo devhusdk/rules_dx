@@ -3,11 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dx_nested::compose::{
-    llvm_override, rules_dx_from_source, rules_flutter_override, rules_py_override,
-    rules_rust_override, windows_support_override, write_llvm_patches, write_root_patch_override,
-    write_rules_py_patches, write_rules_rust_patches, write_windows_support_patches,
-};
+use dx_nested::compose::{rules_dx_from_source, write_user_patches};
 use dx_nested::{self as nested, Case};
 use dx_release_tools::candidate::{
     Candidate, build_source_archive, file_url, source_archive_error, stage_local_registry,
@@ -163,34 +159,15 @@ fn consumer(candidate: &Candidate, archive: &Path, registry: &Path) -> Case {
     );
     rc.extend_from_slice(release_consumer::WINDOWS_SYMLINKS.as_bytes());
     write(&root.join(".bazelrc"), &rc);
-    let source = rules_dx_source().unwrap_or_else(|error| panic!("{error}"));
-    // The nested server has no PATH, so the macOS python toolchain repo needs the root's
-    // install_name_tool patch, as the hermetic and Apple consumers repeat it.
-    let rules_python = write_root_patch_override(
-        &root,
-        &source,
-        "rules_python",
-        &release_consumer::RULES_PYTHON_SKIP,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
     let module = format!(
-        "module(name = \"candidate_consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\", repo_name = \"my_dx\")\n\ndx_licenses = use_extension(\"@my_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"visual-studio-build-tools\"])\n{}{}{}{}{}{}{}{}",
+        "module(name = \"candidate_consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\", repo_name = \"my_dx\")\n\ndx_licenses = use_extension(\"@my_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"visual-studio-build-tools\"])\n{}",
         candidate.version(),
         rules_dx_from_source("my_dx"),
-        rules_py_override(),
-        rules_flutter_override(),
-        rules_rust_override(),
-        llvm_override(),
-        windows_support_override(),
-        rules_python,
-        release_consumer::apple_overrides(&source, &root),
     );
     assert!(!module.contains("module_name = \"rules_dx\""), "{module}");
-    write_rules_py_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
-    write_rules_rust_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
-    write_llvm_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
-    write_windows_support_patches(&root, &source).unwrap_or_else(|error| panic!("{error}"));
     write(&root.join("MODULE.bazel"), module.as_bytes());
+    write_user_patches(&root, &release_consumer::RELEASE_PATCH_SKIP)
+        .unwrap_or_else(|error| panic!("{error}"));
     case.use_lock("release_candidate");
     write(&root.join("BUILD.bazel"), BUILD.as_bytes());
     write(&root.join("main.rs"), b"fn main() {}\n");

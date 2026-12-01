@@ -1,4 +1,4 @@
-//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use.
+//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use, and a root that changes the default Dart SDK without registering the SDK hub fails naming `register_toolchains`.
 
 use std::time::Duration;
 
@@ -522,6 +522,52 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
             "a consumer that uses no {} fetched its repositories: {owned:?}",
             language.lang
         );
+    }
+}
+
+/// A rule that needs the Dart toolchain rules_dx registers.
+const DART_PROBE: &str = r#"def _impl(_ctx):
+    return []
+
+probe = rule(
+    implementation = _impl,
+    toolchains = ["@rules_dx//dart/private/toolchain:toolchain_type"],
+)
+"#;
+
+#[test]
+fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
+    let case = guard_consumer(
+        "default_dart_sdk",
+        "dart_default_sdk",
+        "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n",
+    );
+    case.write("probe.bzl", DART_PROBE);
+    let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    module.push_str(
+        &nested::compose::write_root_patch_override(
+            case.root(),
+            &rules_dx_root(),
+            "rules_dart",
+            &[],
+        )
+        .unwrap_or_else(|error| panic!("{error}")),
+    );
+    module.push_str(
+        "bazel_dep(name = \"rules_dart\", version = \"0.10.0\")\ndart = use_extension(\"@rules_dart//dart:extensions.bzl\", \"dart\")\ndart.toolchain(name = \"alt\", dart_version = \"3.14.1\")\ndart.use_sdk(name = \"alt\")\n",
+    );
+    case.write("MODULE.bazel", &module);
+    let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
+    if nested::recording() {
+        return;
+    }
+    assert!(!run.status.success(), "{}", run.combined());
+    let output = run.combined();
+    for fragment in [
+        "chooses the Dart SDK \"alt\"",
+        "register_toolchains(\"@dart_toolchains//:all\"",
+    ] {
+        assert!(output.contains(fragment), "missing {fragment}: {output}");
     }
 }
 

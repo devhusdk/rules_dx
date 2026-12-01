@@ -108,7 +108,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -123,7 +123,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -138,7 +138,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -153,7 +153,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -168,7 +168,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -183,7 +183,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -194,7 +194,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -205,7 +205,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -216,7 +216,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-x64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -227,7 +227,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-arm64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -238,7 +238,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -249,7 +249,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -264,7 +264,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_cross_linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -279,7 +279,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_cross_linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -294,7 +294,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -309,7 +309,7 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-arm64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -324,7 +324,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_cross_linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -339,7 +339,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_cross_linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -354,7 +354,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -369,7 +369,7 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-macos-x64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -384,7 +384,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-x64_cross_linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -399,7 +399,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-x64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -414,7 +414,7 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-x64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -429,7 +429,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-arm64_cross_linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -444,7 +444,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-arm64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -459,7 +459,7 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-linux-arm64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -474,7 +474,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_cross_linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -489,7 +489,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_cross_linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -504,7 +504,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -519,7 +519,7 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-x64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -534,7 +534,7 @@ toolchain(
         "@platforms//cpu:x86_64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-x64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_cross_linux-x64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -549,7 +549,7 @@ toolchain(
         "@platforms//cpu:aarch64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-arm64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_cross_linux-arm64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -564,7 +564,7 @@ toolchain(
         "@platforms//cpu:riscv64",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-riscv64_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_cross_linux-riscv64_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -579,21 +579,21 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-arm_sdk",
+    toolchain = "@dart_toolchains//:default.dart-windows-arm64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
 toolchain(
     name = "dart-outline_toolchain",
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-outline",
+    toolchain = "@dart_toolchains//:default.dart-outline",
     toolchain_type = ":outline_toolchain_type",
 )
 
 toolchain(
     name = "dart-analyzer_toolchain",
     target_settings = [":default_sdk"],
-    toolchain = "@dart_toolchains//:dart-analyzer",
+    toolchain = "@dart_toolchains//:default.dart-analyzer",
     toolchain_type = ":analyzer_toolchain_type",
 )
 

@@ -79,8 +79,9 @@ register_toolchains("@flutter_toolchains//:all")
 Choose the SDK with `flutter.use_sdk` or with
 `--@rules_flutter//flutter:sdk=<name>`. If the flag names an SDK and you did
 not register those toolchains, the build fails and names
-`register_toolchains`. Without the registration, `flutter.use_sdk` has no
-effect: the build keeps using the default SDK.
+`register_toolchains`. The same holds when `flutter.use_sdk` chooses another
+SDK and you do not register the toolchains: the build fails instead of using
+the default SDK.
 
 When your code imports pub packages, add a `pubspec.lock` and declare a hub
 with the `pub` extension. A hub is a Bazel repository that holds one target

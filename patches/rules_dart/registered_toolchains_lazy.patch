@@ -92,3 +92,52 @@ diff -ruN a/MODULE.bazel b/MODULE.bazel
  
  # The reader's results on hand-written pubspecs, for its test.
  pubspec_reader_cases = use_extension(
+diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
+--- a/dart/private/toolchains_repo.bzl
++++ b/dart/private/toolchains_repo.bzl
+@@ -475,6 +475,33 @@
+             content += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
+     return content
+ 
++def _default_sdk_targets(sdk_content, default_sdk):
++    """The `default.`-prefixed targets that `@rules_dx//dart/private/toolchain` names: the release's, or an error when the root module chose another default SDK."""
++    prefix = _sdk_target_prefix(DEFAULT_SDK_NAME)
++    declaration = '    name = "' + prefix
++    names = [
++        line[len('    name = "'):-2]
++        for line in sdk_content.splitlines()
++        if line.startswith(declaration) and line.endswith('",') and not line.endswith('_toolchain",') and not line.endswith("unavailable\",")
++    ]
++    content = ""
++    actual = None
++    if default_sdk != DEFAULT_SDK_NAME:
++        actual = ":default.sdk_changed"
++        content += sdk_error_target(
++            "default.sdk_changed",
++            "The root module chooses the Dart SDK \"{}\" with dart.use_sdk, and no registered toolchain serves it. rules_dx registers the toolchains of the default SDK only. Add to your MODULE.bazel: use_repo(dart, \"dart_host_toolchains\", \"dart_toolchains\") and register_toolchains(\"@dart_toolchains//:all\", \"@dart_host_toolchains//:all\").".format(default_sdk),
++        )
++    for name in names:
++        content += """
++alias(
++    name = "default.{name}",
++    actual = "{actual}",
++    visibility = ["//visibility:public"],
++)
++""".format(name = name, actual = actual or ":" + name)
++    return content
++
+ def toolchains_build_content(sdks, default_sdk, unavailable):
+     """The `BUILD.bazel` holding the toolchains of every declared SDK.
+ 
+@@ -558,7 +585,10 @@
+     content += _toolchain("undeclared_sdk_exec_tools_toolchain", "exec_tools_toolchain_type", ":undeclared_sdk", ":uses_undeclared_sdk")
+ 
+     for sdk in names:
+-        content += _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
++        sdk_content = _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
++        content += sdk_content
++        if sdk == DEFAULT_SDK_NAME:
++            content += _default_sdk_targets(sdk_content, default_sdk)
+     return content
+ 
+ def _decoded_sdks(repository_ctx):

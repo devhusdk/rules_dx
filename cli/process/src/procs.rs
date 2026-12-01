@@ -74,6 +74,32 @@ pub fn zombie(_pid: u32) -> bool {
 
 #[cfg(target_os = "linux")]
 #[must_use]
+pub fn parent_and_name(pid: u32) -> Option<(u32, String)> {
+    parse_stat_parent(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+}
+
+#[cfg(target_os = "macos")]
+#[must_use]
+pub fn parent_and_name(pid: u32) -> Option<(u32, String)> {
+    dx_os_sys::macos::parent_and_name(i32::try_from(pid).ok()?)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[must_use]
+pub fn parent_and_name(_pid: u32) -> Option<(u32, String)> {
+    None
+}
+
+#[must_use]
+pub fn parse_stat_parent(stat: &str) -> Option<(u32, String)> {
+    let (head, rest) = stat.rsplit_once(')')?;
+    let (_, name) = head.split_once('(')?;
+    let parent = rest.split_whitespace().nth(1)?.parse().ok()?;
+    Some((parent, name.to_owned()))
+}
+
+#[cfg(target_os = "linux")]
+#[must_use]
 pub fn command_line_table() -> Vec<(u32, String)> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();

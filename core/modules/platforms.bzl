@@ -94,6 +94,7 @@ PLATFORMS = json.decode("""{
       "dotnet": "arm64-unknown-linux-gnu",
       "llvm": "linux_aarch64_gnu.2.28",
       "msix": "arm64",
+      "perl": "aarch64_linux",
       "protoc": "linux_aarch_64",
       "release": "linux_aarch64",
       "ruby": "arm64_linux",
@@ -127,6 +128,7 @@ PLATFORMS = json.decode("""{
       "dotnet": "x86_64-unknown-linux-gnu",
       "llvm": "linux_x86_64_gnu.2.28",
       "msix": "x64",
+      "perl": "x86_64_linux",
       "protoc": "linux_x86_64",
       "release": "linux_x86_64",
       "ruby": "x86_64_linux",
@@ -152,6 +154,7 @@ PLATFORMS = json.decode("""{
       "dotnet": "aarch64-apple-darwin",
       "llvm": "macos_aarch64",
       "msix": "arm64",
+      "perl": "aarch64_macos",
       "protoc": "osx_aarch_64",
       "release": "macos_aarch64",
       "ruby": "arm64_darwin",
@@ -175,6 +178,7 @@ PLATFORMS = json.decode("""{
     "names": {
       "dotnet": "x86_64-apple-darwin",
       "msix": "x64",
+      "perl": "x86_64_macos",
       "protoc": "osx_x86_64",
       "release": "macos_x86_64",
       "ruby": "x86_64_darwin",
@@ -227,6 +231,7 @@ PLATFORMS = json.decode("""{
     "names": {
       "dotnet": "arm64-pc-windows-msvc",
       "msix": "arm64",
+      "perl": "aarch64_windows",
       "protoc": "win64",
       "release": "windows_aarch64",
       "ruby": "arm64_windows",
@@ -251,6 +256,7 @@ PLATFORMS = json.decode("""{
     "names": {
       "dotnet": "x86_64-pc-windows-msvc",
       "msix": "x64",
+      "perl": "x86_64_windows",
       "protoc": "win64",
       "release": "windows_x86_64",
       "ruby": "x86_64_windows",

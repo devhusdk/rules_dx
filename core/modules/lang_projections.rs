@@ -884,6 +884,7 @@ struct ToolchainRow {
     settings: Vec<String>,
     toolchain: String,
     toolchain_type: String,
+    variant_settings: usize,
 }
 
 fn string_list(value: &Value, what: &str) -> Result<Vec<String>, String> {
@@ -1190,6 +1191,7 @@ fn kind_rows(
                 exec_shaped = Some(exec_row);
             }
             let mut settings = kind.settings.clone();
+            let base_settings = settings.len();
             for (_, value) in &combo {
                 parts.push(value.name.clone());
                 push_unique(&mut extra_constraints, &value.constraints);
@@ -1224,6 +1226,7 @@ fn kind_rows(
                 .iter()
                 .map(|(axis, value)| (*axis, value.name.as_str()))
                 .collect();
+            let variant_settings = settings.len() - base_settings;
             rows.push(ToolchainRow {
                 name: name.join("_"),
                 exec,
@@ -1237,6 +1240,7 @@ fn kind_rows(
                     &axes,
                 )?,
                 toolchain_type: kind.toolchain_type.clone(),
+                variant_settings,
             });
         }
     }
@@ -1265,6 +1269,7 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
             .map(Vec::len)
             .max()
             .unwrap_or(0)
+            + row.variant_settings
     };
     for row in &mut rows {
         row.name = format!("r{:02}_{}", 99 - depth(row).min(99), row.name);
@@ -2025,10 +2030,10 @@ mod tests {
         assert_eq!(
             names_of(&text),
             [
-                "r95_target_linux_arm64_gnu",
-                "r95_target_linux_arm64_musl",
-                "r96_target_linux_x86_64_gnu",
-                "r96_target_linux_x86_64_musl",
+                "r94_target_linux_arm64_gnu",
+                "r94_target_linux_arm64_musl",
+                "r95_target_linux_x86_64_gnu",
+                "r95_target_linux_x86_64_musl",
                 "r97_exec_run_linux_arm64",
                 "r97_exec_run_linux_x86_64",
             ]
@@ -2138,6 +2143,19 @@ mod tests {
             .find(|block| block.contains("@h_linux_arm64//:t"))
             .unwrap();
         assert_eq!(same.matches("@l//:abi").count(), 2);
+    }
+
+    #[test]
+    fn a_variant_setting_makes_a_row_more_specific() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "t", "target": "@h_{flavor}//:t", "platforms": ["linux_arm64"],
+            "variants": {"flavor": {
+                "plain": {},
+                "gated": {"target_settings": ["@s//:on"]}
+            }}
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&text, "exec_linux_arm64_gated") < row_at(&text, "exec_linux_arm64_plain"));
     }
 
     #[test]

@@ -66,6 +66,22 @@ Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`. You add no
 `rules_flutter` `bazel_dep`, no `flutter.toolchain` tag and no engine
 `use_repo`. [`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
 
+To use another Flutter SDK, add a `bazel_dep` on `rules_flutter`, declare the
+SDK with a `flutter` tag and register the SDK toolchains yourself:
+
+```python
+flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")
+use_repo(flutter, "flutter_toolchains")
+
+register_toolchains("@flutter_toolchains//:all")
+```
+
+Choose the SDK with `flutter.use_sdk` or with
+`--@rules_flutter//flutter:sdk=<name>`. If the flag names an SDK and you did
+not register those toolchains, the build fails and names
+`register_toolchains`. Without the registration, `flutter.use_sdk` has no
+effect: the build keeps using the default SDK.
+
 When your code imports pub packages, add a `pubspec.lock` and declare a hub
 with the `pub` extension. A hub is a Bazel repository that holds one target
 per locked package:

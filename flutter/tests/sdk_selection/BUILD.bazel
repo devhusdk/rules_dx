@@ -1,0 +1,39 @@
+load("//core/private/testing:sdk_selection.bzl", "other_sdk_toolchain")
+load(":defs.bzl", "probe", "resolves_test", "unregistered_test")
+
+package(default_testonly = True)
+
+other_sdk_toolchain(
+    name = "other_sdk",
+    sdk = "other",
+)
+
+config_setting(
+    name = "other",
+    flag_values = {"//flutter/private/toolchain:sdk": "other"},
+)
+
+toolchain(
+    name = "other_toolchain",
+    target_settings = [":other"],
+    toolchain = ":other_sdk",
+    toolchain_type = "//flutter/private/toolchain:toolchain_type",
+)
+
+probe(
+    name = "probe",
+    tags = ["manual"],
+)
+
+resolves_test(
+    name = "other_sdk_resolves_test",
+    size = "small",
+    target_under_test = ":probe",
+)
+
+unregistered_test(
+    name = "other_sdk_unregistered_test",
+    size = "small",
+    expected_failure_substring = "register_toolchains(",
+    target_under_test = "//flutter/private/toolchain:other_sdk_needs_register_toolchains",
+)

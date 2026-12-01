@@ -130,6 +130,29 @@ declare a docs target yourself, use `dart_doc_shard` from
 
 ## Toolchain
 
+rules_dx registers the toolchains of the default Dart SDK, so a project that
+declares no other SDK needs no setup.
+
+To use another SDK, add a `bazel_dep` on `rules_dart`, declare the SDK with a
+`dart` tag (`dart.toolchain`, `dart.release`, `dart.custom_sdk` or
+`dart.checkout`) and register the SDK toolchains yourself:
+
+```python
+dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
+use_repo(dart, "dart_host_toolchains", "dart_toolchains")
+
+register_toolchains(
+    "@dart_toolchains//:all",
+    "@dart_host_toolchains//:all",
+)
+```
+
+Choose the SDK with `dart.use_sdk` or with
+`--@rules_dart//dart:sdk=<name>`. If the flag names an SDK and you did not
+register those toolchains, the build fails and names `register_toolchains`.
+Without the registration, `dart.use_sdk` has no effect: the build keeps using
+the default SDK.
+
 ### Examples
 
 - `dart/tests/fixtures/adopt_dart` adopts a pub workspace with `dx generate`.

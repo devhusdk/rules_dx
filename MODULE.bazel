@@ -2093,10 +2093,6 @@ dx_toolchains.package(
     build = "//julia/private:toolchains.BUILD.bazel",
 )
 dx_toolchains.package(
-    name = "perl",
-    build = "//perl/private:toolchains.BUILD.bazel",
-)
-dx_toolchains.package(
     name = "kotlin",
     build = "//kotlin/private:toolchains.BUILD.bazel",
 )
@@ -2214,7 +2210,7 @@ use_repo(
     "perl_x86_64_windows_strawberry",
 )
 
-register_toolchains("@dx_toolchains//perl:all")
+register_toolchains("//toolchains/perl:all")
 
 perl_pod = use_extension("//perl:extensions.bzl", "perl_pod")
 use_repo(perl_pod, "dx_perl_pod")

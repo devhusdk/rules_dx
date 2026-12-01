@@ -1054,6 +1054,7 @@ filegroup(
         "//toolchains/haskell:module_srcs",
         "//toolchains/lua:module_srcs",
         "//toolchains/msix:module_srcs",
+        "//toolchains/perl:module_srcs",
         "//toolchains/php:module_srcs",
         "//toolchains/powershell:module_srcs",
         "//toolchains/ruby:module_srcs",

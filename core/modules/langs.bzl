@@ -2781,6 +2781,145 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Perl",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "linux",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64"
+          ],
+          "side": "exec",
+          "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+          "type": "@rules_dx//perl:exec_toolchain_type",
+          "variants": {
+            "flavor": {
+              "gnu": {
+                "target_settings": [
+                  "@rules_dx//perl:xs_enabled"
+                ]
+              },
+              "musl": {},
+              "musl_static": {
+                "target_settings": [
+                  "@rules_dx//perl:xs_disabled"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "target",
+          "target": "@perl_{perl}//:toolchain_impl",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "exec",
+          "target": "@perl_{perl}//:toolchain_impl",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_msvc",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@perl_{perl}_msvc//:toolchain_impl",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_msvc",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@perl_{perl}_msvc//:toolchain_impl",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_gnu",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@perl_{perl}_gnu//:toolchain_impl",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_gnu",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@perl_{perl}_gnu//:toolchain_impl",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_strawberry",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@perl_{perl}_strawberry//:toolchain_impl",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//perl:distribution_strawberry"
+          ],
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_strawberry",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@perl_{perl}_strawberry//:toolchain_impl",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//perl:distribution_strawberry"
+          ],
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "side": "target",
+      "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//perl:distribution_perl"
+      ],
+      "type": "@rules_dx//perl:toolchain_type",
+      "variants": {
+        "flavor": {
+          "gnu": {
+            "target_settings": [
+              "@rules_dx//perl:xs_enabled"
+            ]
+          },
+          "musl": {},
+          "musl_static": {
+            "target_settings": [
+              "@rules_dx//perl:xs_disabled"
+            ]
+          }
+        }
+      }
+    },
     "tools": [
       "perlcritic",
       "perltidy"

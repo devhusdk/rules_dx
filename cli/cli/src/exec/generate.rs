@@ -344,6 +344,13 @@ fn seed_resolver_lock(
         return;
     };
     let head = request.bazel_head();
+    if super::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+        wiring.info(
+            env.err,
+            format!("{lock} not created: {resolver} is incompatible with this platform"),
+        );
+        return;
+    }
     let argv = dx_update::backend::resolver_run_argv(&head, resolver, dir);
     let run_env = dx_update::backend::resolver_env(env.workspace, &head);
     let run_env: Vec<(&str, &str)> = run_env
@@ -1224,6 +1231,33 @@ mod tests {
                 .expect("compatibility cquery");
             assert!(carries_after(cquery, "cquery", &options), "{cquery:?}");
         }
+    }
+
+    #[test]
+    fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
+        let mut harness = Harness::new("generate-lock-seed-incompatible");
+        let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+        harness.write_source(&hub.manifest, "");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        harness
+            .query
+            .script_stdout(&format!("@{resolver}:lock incompatible\n"));
+        let (_, out, err) = harness.run(&["generate", "--apply"]);
+        let builds = harness.build_argv.borrow();
+        assert!(
+            !builds
+                .iter()
+                .any(|argv| argv.iter().any(|arg| arg == resolver)),
+            "{builds:?}\n{out}{err}"
+        );
+        assert!(
+            err.contains(&format!(
+                "{resolver} is incompatible with this platform"
+            )),
+            "{err}"
+        );
     }
 
     #[test]

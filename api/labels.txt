@@ -153,6 +153,7 @@
 //cli/coverage_summary:coverage_summary runnable rust_binary
 //cli/env:env runnable rust_binary
 //cli/launcher:exec_launcher runnable rust_binary
+//cli/launcher:fail_stub runnable sh_binary
 //cli/ocaml_cc_driver:ocaml_dune runnable rust_binary
 //cli/prebuilt:guard_stub runnable cc_binary
 //cli/release_tree:release_tree_subcommand runnable rust_binary

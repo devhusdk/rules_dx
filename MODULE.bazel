@@ -1,7 +1,7 @@
 module(
     name = "rules_dx",
     version = "0.0.1",
-    bazel_compatibility = [">=9.3.1"],
+    bazel_compatibility = [">=9.3.3"],
 )
 
 # floor: equals tested; patched, consumers get the patches from dx generate

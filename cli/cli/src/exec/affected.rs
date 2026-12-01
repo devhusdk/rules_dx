@@ -630,6 +630,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
         format: plan.format.clone(),
         lint: plan.lint.clone(),
         writable: Some(writable_paths(workspace, &plan.changed_files)),
+        whole_repo_tests: plan.fallback.is_some(),
     });
 }
 
@@ -1841,6 +1842,14 @@ mod tests {
         let plan = resolved(dir.path(), &["build", "--affected"], &[]);
         assert_eq!(plan.targets, ["//..."]);
         assert_eq!(plan.fallback.as_deref(), Some("//:smoke"));
+        let mut next =
+            dx_plan::args::parse(&dx_testing::cli::strings(&["coverage"])).expect("parses");
+        scope_handoff(
+            &mut next,
+            &resolved(dir.path(), &["coverage", "--affected"], &[]),
+            dir.path(),
+        );
+        assert!(next.affected_handoff.expect("handoff").whole_repo_tests);
     }
 
     #[test]

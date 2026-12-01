@@ -12,6 +12,8 @@ pub struct AffectedHandoff {
     pub format: Vec<String>,
     pub lint: Vec<String>,
     pub writable: Option<Vec<String>>,
+    /// The tests are `dx.toml [affected] whole_repo_tests`, so the coverage minimums do not apply.
+    pub whole_repo_tests: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

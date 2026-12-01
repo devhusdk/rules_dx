@@ -46,7 +46,7 @@ Each changed file maps to its owning targets, then to their reverse dependencies
 - `test` and `coverage` keep only test targets.
 - `security` and `license` keep only targets a dependency set owns. `security` still runs the secrets scan when any file changed.
 - `check --affected` runs the checks, then the affected tests. `check --apply --affected` skips the tests.
-- When the changes select `//...` and `whole_repo_tests` under `[affected]` in [dx.toml](config.md) names a test target, `test`, `coverage` and the test phase of `check` run only that target, the coverage phase of `check` is skipped, and `build` only analyzes `//...` (`--nobuild`). The other phases of `check` keep `//...`.
+- When the changes select `//...` and `whole_repo_tests` under `[affected]` in [dx.toml](config.md) names a test target, `test`, `coverage` and the test phase of `check` run only that target, the coverage phase of `check` is skipped, `coverage` checks no `[coverage]` minimum, and `build` only analyzes `//...` (`--nobuild`). The other phases of `check` keep `//...`.
 - With no changes or no affected targets, dx prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty.
 
 ### What widens the scope
@@ -93,7 +93,7 @@ Other patch edits do not widen.
 
 dx prints `dx: affected: resolving changes since <sha>` and then a summary on stderr. It names each widening and its reason, for example `dx: affected: 4 targets from 1 changed files since 1a2b3c4d5e6f; widened to //app:all (loads tools/defs.bzl)`. `--quiet`, `--diff`, and `--output=json` print neither.
 
-`--output=json` adds `affected` to `command_started` with `base`, `changed_files`, `targets`, `widened` (a list of `scope` and `reason`), and `whole_repo`, true when the changes select every target, so `check --affected` runs every test. `check --affected` adds `tests`. With `--coverage`, `tests` lists the tests of the `test` phase and `coverage_tests` the tests of the `coverage` phase.
+`--output=json` adds `affected` to `command_started` with `base`, `changed_files`, `targets`, `widened` (a list of `scope` and `reason`), and `whole_repo`, true when the changes select every target. Then `check --affected` runs every test, or only the tests of `whole_repo_tests` when [dx.toml](config.md) sets it. `check --affected` adds `tests`. With `--coverage`, `tests` lists the tests of the `test` phase and `coverage_tests` the tests of the `coverage` phase.
 
 ### Errors
 

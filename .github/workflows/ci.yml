@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["linux_x86_64"]' || needs.hosts.outputs.platforms) }}
+        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.hosts.outputs.pull_request_check || needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     env:
       GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
@@ -287,7 +287,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["macos_arm64","windows_x86_64"]' || needs.hosts.outputs.platforms) }}
+        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.hosts.outputs.pull_request_preflight || needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
     permissions:
       contents: read

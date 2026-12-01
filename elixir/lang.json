@@ -45,6 +45,17 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//elixir:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_elixir//:toolchain"
+  },
   "pins": [
     "pins.json"
   ],

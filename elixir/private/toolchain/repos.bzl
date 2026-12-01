@@ -1,11 +1,8 @@
 """Hermetic Elixir acquisition and toolchain registration."""
 
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "pins_hub")
 load("//elixir/private:hex.bzl", "hex_extract")
 load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_SHA256", "ELIXIR_URLS", "ELIXIR_VERSION")
-
-HUB_NAME = "dx_elixir_toolchains"
 
 DIST_NAME = "dx_elixir"
 
@@ -153,7 +150,3 @@ dist_repo = repository_rule(
     implementation = _dist_impl,
     doc = "Acquires the pinned precompiled Elixir distribution.",
 )
-
-def hub_build(cells):
-    """Returns the hub BUILD file that registers Elixir on the given OTP cells."""
-    return pins_hub(HUB_NAME, cells, str(Label("//elixir:toolchain_type")), repository = DIST_NAME)

@@ -2,14 +2,9 @@
 
 load("//core:license.bzl", "accepted", "unaccepted")
 load("//core:repo.bzl", "hub_repo", "pinned_archive")
-load("//core:toolchain.bzl", "toolchain_target")
 load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_SHA256", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "LICENSE_URL", "TOOL_ARCHES")
 
 HUB_NAME = "dx_msix_tools"
-
-_TOOLCHAIN_CPUS = {"arm64": "@platforms//cpu:arm64", "x64": "@platforms//cpu:x86_64"}
-
-_TOOLCHAIN_NAMES = {"arm64": "windows_arm64", "x64": "windows_x86_64"}
 
 UNACCEPTED = unaccepted("dx_msix", "Windows SDK Build Tools license", LICENSE_URL, LICENSE)
 
@@ -39,18 +34,6 @@ def hub_build(licensed):
         else:
             text += _UNACCEPTED_ARCH.format(arch = arch, error = json.encode(UNACCEPTED))
     return text
-
-def toolchains_hub_build():
-    """Returns the msix package of the dx_toolchains hub."""
-    return "\n".join([
-        toolchain_target(
-            name = _TOOLCHAIN_NAMES[arch],
-            exec_compatible_with = [_TOOLCHAIN_CPUS[arch], "@platforms//os:windows"],
-            toolchain = "@{}//:{}".format(HUB_NAME, arch),
-            toolchain_type = str(Label("//msix:toolchain_type")),
-        )
-        for arch in TOOL_ARCHES
-    ])
 
 def _msix_impl(mctx):
     if accepted(mctx, LICENSE):

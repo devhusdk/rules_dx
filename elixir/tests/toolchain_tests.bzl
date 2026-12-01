@@ -1,11 +1,10 @@
 """Elixir toolchain pin and launcher tests."""
 
 load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")
-load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_VERSION")
+load("//erlang/private/toolchain:pins.bzl", "OTP_VERSION")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "starlark_test")
-load("//core:toolchain.bzl", "cell_repo")
 load("//elixir/private/toolchain:pins.bzl", "CREDO_PACKAGES", "ELIXIR_CELLS", "ELIXIR_OTP_MAJOR")
-load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script", "hub_build")
+load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", "credo_build", "credo_rewrites", "elixir_bat", "elixir_script")
 
 _BAT_SOURCE = """if x (
   echo "%ERTS_BIN%erl.exe" %ELIXIR_ERL_OPTIONS% %*
@@ -106,18 +105,10 @@ def _credo_checks():
 
 def _checks():
     script = elixir_script(_SOURCE)
-    hub = hub_build(ELIXIR_CELLS)
     return [
         expect_equal("build matches the OTP major", ELIXIR_OTP_MAJOR, OTP_VERSION.split(".")[0]),
         expect_contains("launcher forces Unicode names and stdio", script, "+fnu -kernel standard_io_encoding unicode $ELIXIR_ERL_OPTIONS $ERL"),
         expect_equal("elixir runs only on qualified cells", ELIXIR_CELLS, ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]),
-        expect_equal("the hub registers each Elixir cell", hub.count("toolchain("), len(ELIXIR_CELLS)),
-        expect_false("the hub leaves the target platform open", "target_compatible_with" in hub),
-        expect_equal("the hub skips other OTP cells", [cell for cell in CELLS if cell not in ELIXIR_CELLS and cell_repo("dx_elixir_toolchains", cell) in hub], []),
-        expect_contains("every cell uses the one Elixir distribution", hub, 'toolchain = "@dx_elixir//:toolchain",'),
-        expect_false("the hub names no per-cell repository", "@dx_elixir_toolchains__" in hub),
-        expect_false("the hub names no rules_elixir target", "@rules_elixir" in hub),
-        expect_contains("the hub names the Elixir toolchain type", hub, str(Label("//elixir:toolchain_type"))),
         expect_false("launcher keeps no bare options", "-ebin $ELIXIR_ERL_OPTIONS" in script),
         expect_equal("only the elixir windows launcher is kept", [path for path in DROPPED_PATHS if path.endswith(".bat") or path.endswith(".ps1")], ["bin/iex.bat", "bin/mix.bat", "bin/mix.ps1"]),
         expect_contains("windows launcher forces Unicode names and stdio", elixir_bat(_BAT_SOURCE), '"%ERTS_BIN%erl.exe" +fnu -kernel standard_io_encoding unicode %ELIXIR_ERL_OPTIONS%'),

@@ -1,0 +1,29 @@
+# Generated from msix/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.
+
+exports_files(["BUILD.bazel"], visibility = ["//core/modules:__pkg__"])
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+toolchain(
+    name = "exec_windows_arm64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dx_msix_tools//:arm64",
+    toolchain_type = "@rules_dx//msix:toolchain_type",
+)
+
+toolchain(
+    name = "exec_windows_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dx_msix_tools//:x64",
+    toolchain_type = "@rules_dx//msix:toolchain_type",
+)

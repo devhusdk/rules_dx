@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION", "WINDOWS_DROPPED_PATHS")
-load("//erlang/private/toolchain:repos.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "dropped_application", "erl_script", "erts_mismatch_message", "hub_build", "is_windows_cell", "nif_compatible_cases", "nif_header_cases", "nif_include_dir", "toolchains_build")
+load("//erlang/private/toolchain:repos.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "dropped_application", "erl_script", "erts_mismatch_message", "hub_build", "is_windows_cell", "nif_compatible_cases", "nif_header_cases", "nif_include_dir")
 
 _SOURCE = "#" + """!/bin/sh
 ROOTDIR=%FINAL_ROOTDIR%
@@ -51,12 +51,6 @@ def _checks():
         expect_contains("erts mismatch names expected", erts_mismatch_message("1.2", ["erts-3.4"]), "erts-1.2"),
         expect_contains("erts mismatch names found", erts_mismatch_message("1.2", ["erts-3.4"]), "erts-3.4"),
         expect_contains("erts mismatch handles none", erts_mismatch_message("1.2", []), "found: none"),
-        expect_false("the toolchains name no rules_erlang target", "@rules_erlang" in toolchains_build()),
-        expect_contains("the toolchains name the OTP exec toolchain type", toolchains_build(), str(Label("//erlang:exec_toolchain_type"))),
-        expect_equal("an exec and a runtime toolchain per cell", toolchains_build().count("toolchain("), 2 * len(CELLS)),
-        expect_contains("the runtime toolchain matches the target", toolchains_build(), 'name = "dx_erlang_toolchains__linux_arm64",\n    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],'),
-        expect_contains("the rules_erlang toolchain matches the exec platform", toolchains_build(), 'name = "dx_erlang_toolchains__linux_arm64_exec",\n    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],'),
-        expect_contains("each cell is served from its repo", toolchains_build(), '"@dx_erlang_toolchains__linux_x86_64//:toolchain"'),
         expect_equal("the hub holds only erl_nif", hub_build().count("toolchain("), 0),
         expect_true("wx is dropped", dropped_application("wx-2.5")),
         expect_false("crypto is kept", dropped_application("crypto-5.6")),

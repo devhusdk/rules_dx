@@ -1239,6 +1239,17 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Elixir",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_elixir//:toolchain",
+      "type": "@rules_dx//elixir:toolchain_type"
+    },
     "tools": [
       "credo",
       "dialyzer",
@@ -1319,6 +1330,26 @@ LANGS = json.decode("""{
     },
     "semver": false,
     "title": "Erlang",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "otp",
+          "side": "exec",
+          "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+          "type": "@rules_dx//erlang:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//erlang:toolchain_type"
+    },
     "tools": [
       "dialyzer",
       "elvis",
@@ -2471,6 +2502,17 @@ LANGS = json.decode("""{
       ]
     },
     "title": "MSIX",
+    "toolchains": {
+      "cpu": {
+        "x86_64": "x64"
+      },
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_msix_tools//:{cpu}",
+      "type": "@rules_dx//msix:toolchain_type"
+    },
     "tools": [],
     "unsupported": {
       "linux_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
@@ -2741,6 +2783,25 @@ LANGS = json.decode("""{
       ]
     },
     "title": "PHP",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "php",
+          "side": "exec",
+          "target": "@dx_php_toolchains__{platform}//:toolchain",
+          "type": "@rules_dx//php:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_php_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//php:toolchain_type"
+    },
     "tools": [
       "phpcs",
       "phpstan",

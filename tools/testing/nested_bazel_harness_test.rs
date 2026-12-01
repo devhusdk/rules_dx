@@ -383,6 +383,7 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
 struct Migrated {
     lang: String,
     hub: String,
+    per_platform: bool,
     platforms: Vec<String>,
 }
 
@@ -394,6 +395,7 @@ impl Migrated {
             .find(|part| !part.is_empty())
             .unwrap_or(canonical);
         name == self.hub
+            || (self.per_platform && name.starts_with(&self.hub))
             || name == format!("rules_{}", self.lang)
             || name == self.lang
             || name.starts_with(&format!("{}_", self.lang))
@@ -435,7 +437,8 @@ fn migrated() -> Vec<Migrated> {
             .collect();
         found.push(Migrated {
             lang,
-            hub: hub.to_owned(),
+            per_platform: hub.contains("{platform}"),
+            hub: hub.split("{platform}").next().unwrap_or(hub).to_owned(),
             platforms,
         });
     }

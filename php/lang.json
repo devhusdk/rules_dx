@@ -47,6 +47,25 @@
   "unsupported": {
     "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
   },
+  "toolchains": {
+    "type": "@rules_dx//php:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_php_toolchains__{platform}//:toolchain",
+    "side": "target",
+    "extra": [
+      {
+        "name": "php",
+        "type": "@rules_dx//php:exec_toolchain_type",
+        "target": "@dx_php_toolchains__{platform}//:toolchain",
+        "side": "exec"
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],

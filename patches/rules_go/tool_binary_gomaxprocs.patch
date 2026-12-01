@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: go_tool_binary builds the builder, pack and covdata with GOMAXPROCS=4 and reserves 4 cores instead of GOMAXPROCS=1)
+Upstream: bazel-contrib/rules_go#4817
 diff --git a/go/private/rules/binary.bzl b/go/private/rules/binary.bzl
 --- a/go/private/rules/binary.bzl
 +++ b/go/private/rules/binary.bzl

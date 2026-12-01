@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_android#599
+Upstream: bazelbuild/rules_android#600
 --- a/tools/android/build_java8_legacy_dex.sh
 +++ b/tools/android/build_java8_legacy_dex.sh
 @@ -26,6 +26,8 @@

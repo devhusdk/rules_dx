@@ -2227,8 +2227,8 @@ hex_dev.lock(
 use_repo(hex_dev, "elixir_app_deps", "erlang_lock_deps")
 
 register_toolchains(
-    "@dx_toolchains//elixir:all",
-    "@dx_toolchains//erlang:all",
+    "//toolchains/elixir:all",
+    "//toolchains/erlang:all",
 )
 
 # needed: @rules_powershell (dx_pins extension) loads @rules_batch
@@ -2333,7 +2333,7 @@ use_repo(luarocks, "rocks_lua.tests.luarocks")
 php = use_extension("//php:extensions.bzl", "php")
 use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_launcher", "php_phpunit")
 
-register_toolchains("@dx_toolchains//php:all")
+register_toolchains("//toolchains/php:all")
 
 php_coverage = use_extension("//php:extensions.bzl", "php_coverage")
 use_repo(php_coverage, "dx_php_coverage_windows_x86_64", "dx_php_pcov")
@@ -3913,7 +3913,7 @@ use_repo(appimage, "dx_appimage_tools")
 msix = use_extension("//msix:extensions.bzl", "msix")
 use_repo(msix, "dx_msix_tools")
 
-register_toolchains("@dx_toolchains//msix:all")
+register_toolchains("//toolchains/msix:all")
 
 windows_msvc_runtime = use_extension("@windows_support//windows:extensions.bzl", "msvc_runtime")
 use_repo(windows_msvc_runtime, "msvc_runtime")

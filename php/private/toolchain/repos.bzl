@@ -1,15 +1,10 @@
 """Hermetic PHP, Composer and PHPUnit acquisition and toolchain registration."""
 
 load("//core:repo.bzl", "fetch_pinned")
-load(":cells.bzl", "PHP_CELLS")
 
 HUB_NAME = "dx_php_toolchains"
 
 VERSION_FILE = "DX_PHP_VERSION"
-
-TOOLCHAIN_TYPE = str(Label("//php:toolchain_type"))
-
-EXEC_TOOLCHAIN_TYPE = str(Label("//php:exec_toolchain_type"))
 
 _RUNTIME_BUILD = """load("{php_bzl}", "php_toolchain")
 
@@ -36,30 +31,6 @@ def runtime_build(version, interpreter = "php"):
 def runtime_repository_name(cell):
     """Returns the repository name one cell's runtime is acquired into."""
     return HUB_NAME + "__" + cell
-
-_HUB_TOOLCHAIN = """toolchain(
-    name = {name},
-    {constraint} = {constraints},
-    toolchain = {toolchain},
-    toolchain_type = {toolchain_type},
-    visibility = ["//visibility:public"],
-)
-"""
-
-def hub_build(cells):
-    """Returns the hub BUILD file: a runtime and an exec toolchain per cell."""
-    parts = []
-    for side, suffix, toolchain_type in [("target", "", TOOLCHAIN_TYPE), ("exec", "_exec", EXEC_TOOLCHAIN_TYPE)]:
-        for cell in sorted(cells):
-            repo = runtime_repository_name(cell)
-            parts.append(_HUB_TOOLCHAIN.format(
-                name = repr(repo + suffix),
-                constraint = side + "_compatible_with",
-                constraints = repr(list(PHP_CELLS[cell].exec_compatible_with)),
-                toolchain = repr("@{}//:toolchain".format(repo)),
-                toolchain_type = repr(toolchain_type),
-            ))
-    return "\n".join(parts)
 
 SOURCES_BUILD = """package(default_visibility = ["//visibility:public"])
 

@@ -30,6 +30,26 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//erlang:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+    "side": "target",
+    "extra": [
+      {
+        "name": "otp",
+        "type": "@rules_dx//erlang:exec_toolchain_type",
+        "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+        "side": "exec"
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],

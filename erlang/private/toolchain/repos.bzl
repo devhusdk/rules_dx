@@ -2,7 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "cell_repo", "pins_hub")
+load("//core:toolchain.bzl", "cell_repo")
 load(
     ":pins.bzl",
     "CELLS",
@@ -17,8 +17,6 @@ load(
 )
 
 HUB_NAME = "dx_erlang_toolchains"
-
-RUNTIME_TOOLCHAIN_TYPE = str(Label("//erlang:toolchain_type"))
 
 CLOSURE_DIR = "dx_closure"
 
@@ -193,10 +191,6 @@ otp_repo = repository_rule(
         "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
     },
 )
-
-def toolchains_build():
-    """Returns the erlang package of the dx_toolchains hub: per qualified cell an exec Erlang toolchain and a target runtime toolchain."""
-    return pins_hub(HUB_NAME, CELLS.keys(), RUNTIME_TOOLCHAIN_TYPE, "target", exec_toolchain_type = str(Label("//erlang:exec_toolchain_type")))
 
 def hub_build():
     """Returns the hub BUILD file: the erl_nif library of the target cell."""

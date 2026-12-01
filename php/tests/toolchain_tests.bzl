@@ -7,7 +7,7 @@ load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "lit", "rf", "runfiles_pa
 load("//php/private/coverage:repos.bzl", "COVERAGE_BUILD")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
-load("//php/private/toolchain:repos.bzl", "VERSION_FILE", "hub_build", "runtime_build")
+load("//php/private/toolchain:repos.bzl", "VERSION_FILE", "runtime_build")
 load("//php/tests:checks.bzl", "expect_contains", "expect_equal", "expect_true", "php_checks_test")
 
 _PHP = PINS["dx_php"]
@@ -19,7 +19,6 @@ STATIC_PHP = "https://dl.static-php.dev/v3/php-bin/"
 MIRROR = "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-" + PHP_VERSION + "/"
 
 def _checks():
-    hub = hub_build(PHP_CELLS.keys())
     flavors = {"linux_x86_64": "gnu-bulk", "linux_arm64": "gnu-bulk", "macos_arm64": "bulk", "windows_x86_64": "spc-max"}
     mac = PHP_CELLS["macos_arm64"]
     pins = [_PHP["pcov"]] + _PHP["tools"].values()
@@ -49,11 +48,6 @@ def _checks():
         expect_contains("the windows runtime exports the exe", runtime_build(PHP_VERSION, "php.exe"), 'exports_files(["php.exe", "DX_PHP_VERSION"])'),
         expect_equal("the version file is named", VERSION_FILE, "DX_PHP_VERSION"),
         expect_contains("the runtime repo pins the version", runtime_build(PHP_VERSION), 'version = "' + PHP_VERSION + '",'),
-        expect_equal("a cell declares two toolchains", hub.count("toolchain("), 2 * len(PHP_CELLS)),
-        expect_contains("the runtime toolchain matches the target", hub, "target_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_php_toolchains__linux_x86_64//:toolchain\",\n    toolchain_type = \"" + str(Label("//php:toolchain_type")) + "\","),
-        expect_contains("the exec toolchain matches the exec platform", hub, "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_php_toolchains__linux_x86_64//:toolchain\",\n    toolchain_type = \"" + str(Label("//php:exec_toolchain_type")) + "\","),
-        expect_contains("the windows runtime toolchain matches the target", hub, "target_compatible_with = [\"@platforms//os:windows\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_php_toolchains__windows_x86_64//:toolchain\","),
-        expect_contains("the macos exec toolchain matches the exec platform", hub, "exec_compatible_with = [\"@platforms//os:macos\", \"@platforms//cpu:aarch64\"],\n    toolchain = \"@dx_php_toolchains__macos_arm64//:toolchain\",\n    toolchain_type = \"" + str(Label("//php:exec_toolchain_type")) + "\","),
     ]
 
 def php_metadata_tests(name, size):

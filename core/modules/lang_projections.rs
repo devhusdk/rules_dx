@@ -825,27 +825,33 @@ fn toolchain_target(
     Ok(target)
 }
 
+fn toolchain_side(lang: &str, side: &Value) -> Result<&'static str, String> {
+    match side.as_str().unwrap_or("exec") {
+        "exec" => Ok("exec"),
+        "target" => Ok("target"),
+        "both" => Ok("both"),
+        other => Err(format!("{lang}: toolchains side {other} is not exec, target or both")),
+    }
+}
+
 /// One load-free `toolchain()` per listed platform and toolchain type, most constrained first.
 fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
     let spec = manifest
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
     let table = platform_table(table)?;
-    let side = spec["side"].as_str().unwrap_or("exec");
-    let sides: &[&str] = match side {
-        "exec" => &["exec"],
-        "target" => &["target"],
-        "both" => &["exec", "target"],
-        other => return Err(format!("{lang}: toolchains side {other} is not exec, target or both")),
-    };
+    let main_side = toolchain_side(lang, &spec["side"])?;
     let mut kinds = vec![(
-        side.to_owned(),
+        main_side.to_owned(),
+        main_side,
         str_at(&spec["type"], "toolchains type")?,
         str_at(&spec["target"], "toolchains target")?,
     )];
     for extra in spec["extra"].as_array().into_iter().flatten() {
+        let side = toolchain_side(lang, &extra["side"])?;
         kinds.push((
-            format!("exec_{}", str_at(&extra["name"], "toolchains extra name")?),
+            format!("{side}_{}", str_at(&extra["name"], "toolchains extra name")?),
+            side,
             str_at(&extra["type"], "toolchains extra type")?,
             str_at(&extra["target"], "toolchains extra target")?,
         ));
@@ -865,12 +871,13 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        for (prefix, toolchain_type, template) in &kinds {
+        for (prefix, side, toolchain_type, template) in &kinds {
             rows.push((
                 format!("{prefix}_{name}"),
                 constraints.clone(),
                 toolchain_target(spec, template, name, platform)?,
                 *toolchain_type,
+                *side,
             ));
         }
     }
@@ -878,7 +885,12 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
     let mut text = format!(
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
-    for (name, constraints, target, toolchain_type) in rows {
+    for (name, constraints, target, toolchain_type, side) in rows {
+        let sides: &[&str] = if side == "both" {
+            &["exec", "target"]
+        } else {
+            &[side]
+        };
         let constraints: String = sides
             .iter()
             .map(|side| {
@@ -1417,6 +1429,17 @@ mod tests {
         assert!(text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
         assert!(text.contains("    exec_compatible_with = ["));
         assert!(text.contains("    target_compatible_with = ["));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "side": "target",
+            "extra": [{"name": "run", "type": "@l//:b", "target": "@h_{platform}//:toolchain", "side": "exec"}]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("name = \"target_linux_arm64\""));
+        assert!(text.contains("name = \"exec_run_linux_arm64\""));
+        assert!(!text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
         assert!(toolchains_build("x", &missing, &table).is_err());

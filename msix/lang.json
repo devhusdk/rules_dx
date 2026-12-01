@@ -27,6 +27,17 @@
     "linux_x86_64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
     "macos_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows"
   },
+  "toolchains": {
+    "type": "@rules_dx//msix:toolchain_type",
+    "platforms": [
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_msix_tools//:{cpu}",
+    "cpu": {
+      "x86_64": "x64"
+    }
+  },
   "pins": [
     "pins.json"
   ],

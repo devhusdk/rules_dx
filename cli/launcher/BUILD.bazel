@@ -1,3 +1,4 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -18,6 +19,19 @@ rust_binary(
         "//cli/error:dx_error",
         "//cli/path:dx_path",
     ],
+)
+
+sh_binary(
+    name = "fail_stub",
+    srcs = ["fail_stub.sh"],
+)
+
+alias(
+    name = "fail_launcher",
+    actual = select({
+        "@platforms//os:windows": "@dx_prebuilt//:launcher",
+        "//conditions:default": ":fail_stub",
+    }),
 )
 
 rust_test(

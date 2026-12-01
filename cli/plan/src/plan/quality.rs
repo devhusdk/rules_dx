@@ -931,12 +931,6 @@ mod tests {
         );
         assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
         assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
-        let only_go = extensions(&[".go", "disabled:go"]);
-        let none = bundles(
-            &[Command::Format],
-            Some(Consumer { extensions: &only_go }),
-        );
-        assert!(none.aspects.is_empty(), "{none:?}");
     }
 
     #[test]

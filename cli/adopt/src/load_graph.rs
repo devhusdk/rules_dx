@@ -11,6 +11,8 @@ fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxError> {
     match std::fs::read_to_string(workspace.join(rel)) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        // A package directory such as `patches/tar.bzl` is named like a Starlark file but has no text.
+        Err(error) if error.kind() == std::io::ErrorKind::IsADirectory => Ok(None),
         Err(error) => Err(DxError::infra(format!("cannot read {rel}: {error}"))),
     }
 }
@@ -1551,6 +1553,13 @@ mod tests {
     use super::*;
     use crate::lock_hubs::{lock_of, manifest_of};
     use dx_test_scratch::write;
+
+    #[test]
+    fn a_directory_named_like_a_bzl_file_reads_as_absent() {
+        let scratch = dx_test_scratch::scratch("dx-load-graph-bzl-dir-").unwrap();
+        write(scratch.path(), "patches/tar.bzl/BUILD.bazel", "").unwrap();
+        assert_eq!(read(scratch.path(), "patches/tar.bzl").unwrap(), None);
+    }
 
     #[test]
     fn label_path_reads_every_label_form() {

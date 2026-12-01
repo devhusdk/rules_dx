@@ -50,7 +50,10 @@ bazel_dep(name = "rules_cc", version = "0.2.28")
 single_version_override(
     module_name = "rules_cc",
     patch_strip = 1,
-    patches = ["//patches/rules_cc:proto_info_rules_dx.patch"],
+    patches = [
+        "//patches/rules_cc:msvc_action_tmp.patch",
+        "//patches/rules_cc:proto_info_rules_dx.patch",
+    ],
     version = "0.2.28",
 )
 

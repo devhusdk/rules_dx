@@ -1,7 +1,10 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-exports_files(["proto_info_rules_dx.patch"])
+exports_files([
+    "msvc_action_tmp.patch",
+    "proto_info_rules_dx.patch",
+])
 
 real_source_target(
     name = "corpus_starlark",

@@ -73,6 +73,7 @@ Some upstream fixes are carried as rules_dx code instead of a patch, such as ext
 | `grpc` | 1.85.4 | `register_toolchains_dev.patch` | grpc registers its iOS simulator Python toolchain only when grpc is the root module, so toolchain resolution in rules_dx does not fetch the grpc repository |
 | `protoc-gen-validate` | 1.3.3 | none | Raises grpc's protoc-gen-validate to its newest release |
 | `protobuf` | 37.0-rc3 | `registered_toolchains_lazy.patch` | protobuf registers no toolchains, and its toolchain types and `ProtoInfo` come from `@rules_dx//core/proto`, which registers the toolchains; so a build without proto targets does not fetch the protobuf archive for toolchain resolution |
+| `rules_cc` | 0.2.28 | `msvc_action_tmp.patch` | The generated Windows `cl.exe` toolchain no longer sets `TMP` and `TEMP` when `msvc_env_tmp` is empty, so Bazel's per-action directory applies |
 | `rules_cc` | 0.2.28 | `proto_info_rules_dx.patch` | `cc_shared_library` loads `ProtoInfo` from `@rules_dx//core/proto`, the same provider the patched protobuf exports, so loading rules_cc does not fetch protobuf |
 | `rules_dart` | 0.10.0 | `windows_long_dill.patch` | On Windows `test_runner.dart` resolves the symlinked kernel snapshot before starting the test |
 | `rules_dart` | 0.10.0 | `windows_copy_links.patch` | On Windows the module worker copies each declared input from its link target, because Dart's Windows file copy refuses a link as its source. |

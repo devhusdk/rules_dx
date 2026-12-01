@@ -776,6 +776,10 @@ def _bundle_shards(capability, members):
         pairs += [(member.cfg, name) for name in names]
     return pairs
 
+def _shares_tool_attr(name, shard, other):
+    """Whether both shards run the tool that the attr name stands for."""
+    return name.startswith("_") and name[1:] in shard["tools"] and name[1:] in other["tools"]
+
 def real_bundle_error(capability, members):
     """Returns why the members cannot share one bundle aspect, or an empty string."""
     pairs = _bundle_shards(capability, members)
@@ -791,9 +795,9 @@ def real_bundle_error(capability, members):
             return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
         suffixes[shard["suffix"]] = shard_name
         for name in shard["attrs"]:
-            if name in owners and name not in _BUNDLE_SHARED_ATTRS:
-                return shard_name + " and " + owners[name] + " both declare attr " + name
-            owners[name] = shard_name
+            if name in owners and name not in _BUNDLE_SHARED_ATTRS and not _shares_tool_attr(name, shard, owners[name][1]):
+                return shard_name + " and " + owners[name][0] + " both declare attr " + name
+            owners[name] = (shard_name, shard)
     return ""
 
 def _toolchain_key(entry):

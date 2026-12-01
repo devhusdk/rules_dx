@@ -43,9 +43,14 @@ fn each_quality_command_runs_one_build_with_every_aspect() {
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
         assert_eq!(
             aspects_of(&builds[0]),
-            names(dx_plan::plan::spec(parsed).aspects),
+            names(&dx_plan::plan::bundles(&[parsed], None).aspects),
             "{command}"
         );
+        let sets: Vec<&String> = builds[0]
+            .iter()
+            .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
+            .collect();
+        assert_eq!(sets.len(), 1, "{command}: {builds:?}");
     }
 }
 

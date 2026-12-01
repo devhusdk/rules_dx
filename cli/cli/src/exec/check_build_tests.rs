@@ -107,9 +107,7 @@ fn shared_phases_report_what_their_own_builds_report() {
     let format = messages(&runs[1][0].1);
     assert!(format.iter().any(|m| m == "format finding"), "{format:?}");
     assert!(
-        format
-            .iter()
-            .any(|m| m.starts_with("real_format_aspect-tool")),
+        format.iter().any(|m| m.starts_with("format-tool")),
         "{format:?}"
     );
     assert!(!format.iter().any(|m| m.contains("lint")), "{format:?}");
@@ -272,13 +270,18 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     assert_eq!(builds.len(), 2, "{builds:?}");
     let passed = aspects_of(&builds[1]);
     for command in [Command::Format, Command::Lint, Command::Typecheck] {
-        for aspect in dx_plan::plan::spec(command).aspects {
+        for aspect in dx_plan::plan::bundles(&[command], None).aspects {
             assert!(
                 passed.iter().any(|name| name == aspect),
                 "{aspect} missing from {passed:?}"
             );
         }
     }
+    let sets = builds[1]
+        .iter()
+        .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
+        .count();
+    assert_eq!(sets, 1, "{builds:?}");
     let phases: Vec<Value> = json_events(&out)
         .into_iter()
         .filter(|event| event["event"] == "phase_finished")

@@ -183,6 +183,7 @@ struct CoreTable {
 #[derive(Default)]
 struct Core {
     quality: Vec<QualityFiles>,
+    family_files: Vec<(String, String)>,
     scoped: Vec<QualityFiles>,
     families: Vec<FamilyMarks>,
     docs: Vec<DocsFiles>,
@@ -193,8 +194,10 @@ impl From<CoreTable> for Core {
         let mut families = Vec::new();
         let mut quality = Vec::new();
         let mut scoped = Vec::new();
+        let mut family_files = Vec::new();
         for row in table.quality {
             if let Some(family) = row.family {
+                family_files.push((family.clone(), row.files.bzl.clone()));
                 families.push(FamilyMarks {
                     family,
                     marks: [
@@ -218,6 +221,7 @@ impl From<CoreTable> for Core {
         }
         Self {
             quality,
+            family_files,
             scoped,
             families,
             docs: table.docs,
@@ -290,6 +294,36 @@ struct ManifestQuality {
     aspect_file_extensions: Option<Vec<String>>,
     #[serde(flatten)]
     files: QualityFiles,
+}
+
+/// The `QUALITY_MEMBERS` family ids whose quality aspect file is one of `files`, sorted.
+///
+/// A family id is a language name, its `quality.family`, or the `family` of a core quality row.
+pub fn installed<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let files: BTreeSet<&str> = files.into_iter().collect();
+    let languages = shipped().into_iter().filter_map(|manifest| {
+        let quality = manifest.quality?;
+        let bzl = quality.files.bzl;
+        let ids = [Some(manifest.name), quality.family];
+        Some(
+            ids.into_iter()
+                .flatten()
+                .map(move |id| (id, bzl.clone()))
+                .collect::<Vec<_>>(),
+        )
+    });
+    let core = shipped_core()
+        .family_files
+        .iter()
+        .cloned()
+        .map(|row| vec![row]);
+    let ids: BTreeSet<String> = languages
+        .chain(core)
+        .flatten()
+        .filter(|(_, bzl)| files.contains(bzl.as_str()))
+        .map(|(id, _)| id)
+        .collect();
+    ids.into_iter().collect()
 }
 
 /// The `rules_dx` target `dx generate` runs.

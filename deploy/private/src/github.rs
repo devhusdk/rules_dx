@@ -209,6 +209,7 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
 pub struct ReleaseBody<'a> {
     pub notes: &'a Notes,
     pub attestations: &'a [Attestation],
+    pub gh_rloc: &'a str,
 }
 
 pub fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
@@ -416,10 +417,11 @@ const PREVIOUS_RELEASE_JQ: &str =
     r#""tag\t\(.tagName)", (.assets[] | "asset\t\(.name)\t\(.size)")"#;
 
 fn previous_release(
+    gh: &Path,
     workspace: Option<std::ffi::OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
     let mut cmd = scrubbed_command(
-        Path::new("gh"),
+        gh,
         &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
         &[],
     );
@@ -457,9 +459,12 @@ fn previous_release(
     Ok((tag, assets))
 }
 
-fn previous_release_lines(bases: &[String]) -> Vec<String> {
+fn previous_release_lines(gh: Option<&Path>, bases: &[String]) -> Vec<String> {
+    let Some(gh) = gh else {
+        return vec!["  previous release: unavailable (no pinned gh)".to_owned()];
+    };
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
-    let (tag, assets) = match previous_release(workspace) {
+    let (tag, assets) = match previous_release(gh, workspace) {
         Ok(found) => found,
         Err(reason) => return vec![format!("  previous release: unavailable ({reason})")],
     };
@@ -521,6 +526,7 @@ pub fn github_main_with_notes(
         &ReleaseBody {
             notes,
             attestations: &[],
+            gh_rloc: "",
         },
         &go_api,
         &signing,
@@ -568,6 +574,16 @@ pub fn github_main_checked(
         };
         assets.push(path);
     }
+    let Some(gh) = run.resolve_optional(body.gh_rloc) else {
+        return 1;
+    };
+    let gh = match gh.map(std::path::absolute).transpose() {
+        Ok(gh) => gh,
+        Err(error) => {
+            eprintln!("github_deploy: cannot resolve gh: {error}");
+            return 1;
+        }
+    };
     let mut sorted: Vec<&std::path::PathBuf> = assets.iter().collect();
     sorted.sort();
     let bases = match github_asset_bases(&sorted) {
@@ -712,10 +728,10 @@ pub fn github_main_checked(
             eprintln!("{error}");
             return 1;
         }
-        if which_on_path("gh").is_none() {
-            eprintln!("github_deploy: 'gh' CLI not found on PATH");
+        let Some(gh) = gh.as_deref() else {
+            eprintln!("github_deploy: the deploy config pins no gh");
             return 1;
-        }
+        };
         let mut assets = assets.clone();
         for attached in &attached_crates {
             match crate::crates::fetch_published_crate(
@@ -770,7 +786,7 @@ pub fn github_main_checked(
             None => Vec::new(),
         };
         let mut cmd = scrubbed_command(
-            Path::new("gh"),
+            gh,
             &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
             &[],
         );
@@ -877,7 +893,7 @@ pub fn github_main_checked(
             }
             println!("  staging: {}", staging.display());
             println!("  manifest: {}", staging.join("would-run.txt").display());
-            for line in previous_release_lines(&bases) {
+            for line in previous_release_lines(gh.as_deref(), &bases) {
                 println!("{line}");
             }
             0
@@ -955,7 +971,7 @@ mod tests {
         dx_testing::executable_script(&runfiles.join("go"), "#!/bin/sh\nexit 0\n");
         let gh_log = bin.join("gh.log");
         dx_testing::executable_script(
-            &bin.join("gh"),
+            &runfiles.join("gh"),
             &format!("#!/bin/sh\ntouch {}\n", gh_log.display()),
         );
         let path = format!(
@@ -992,6 +1008,7 @@ mod tests {
                     &ReleaseBody {
                         notes: &Notes::None,
                         attestations: &[],
+                        gh_rloc: "gh",
                     },
                     &go_api,
                     &Signing {
@@ -1064,12 +1081,9 @@ mod tests {
         std::fs::create_dir_all(&runfiles).expect("runfiles");
         std::fs::write(runfiles.join("b.tar.gz"), b"bee").expect("write b");
         std::fs::write(runfiles.join("a.tar.gz"), b"ay").expect("write a");
-        let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
         let log = scratch.path().join("gh.log");
-        let gh = bin.join("gh");
         dx_testing::executable_script(
-            &gh,
+            &runfiles.join("gh"),
             &format!(
                 "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> {}; done\n",
                 log.display()
@@ -1083,11 +1097,35 @@ mod tests {
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                 ("RUNFILES_MANIFEST_FILE", None),
                 ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("PATH", Some(bin.to_string_lossy().as_ref())),
                 ("DX_DEPLOY_LIVE", Some("1")),
                 ("GITHUB_PUBLISH_APPROVED", Some("1")),
             ],
-            || github_main(&rlocs, "demo", "v1.2.3", &argv),
+            || {
+                github_main_checked(
+                    &rlocs,
+                    "demo",
+                    "v1.2.3",
+                    &ReleaseBody {
+                        notes: &Notes::None,
+                        attestations: &[],
+                        gh_rloc: "gh",
+                    },
+                    &GoApi {
+                        mode: "off",
+                        baseline: "registry",
+                        apidiff_rloc: "",
+                        go_rloc: "",
+                        modules: &[],
+                    },
+                    &Signing {
+                        mode: "off",
+                        cosign_rloc: "",
+                        cosign_version: "",
+                        cosign_sha256: "",
+                    },
+                    &argv,
+                )
+            },
         );
         assert_eq!(code, 0);
         let logged = std::fs::read_to_string(&log).expect("gh log");
@@ -1156,7 +1194,7 @@ mod tests {
                 ("PATH", Some(bin.to_string_lossy().as_ref())),
                 ("BUILD_WORKSPACE_DIRECTORY", None),
             ],
-            || previous_release_lines(&bases),
+            || previous_release_lines(Some(&gh), &bases),
         );
         assert_eq!(
             lines,
@@ -1177,14 +1215,14 @@ mod tests {
             return;
         }
         let scratch = scratch_dir();
-        let empty = scratch.path().join("empty");
-        std::fs::create_dir_all(&empty).expect("empty");
         let lines = with_env(
-            &[
-                ("PATH", Some(empty.to_string_lossy().as_ref())),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-            ],
-            || previous_release_lines(&["app.tar.gz".to_owned()]),
+            &[("BUILD_WORKSPACE_DIRECTORY", None)],
+            || {
+                previous_release_lines(
+                    Some(&scratch.path().join("missing-gh")),
+                    &["app.tar.gz".to_owned()],
+                )
+            },
         );
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
@@ -1401,6 +1439,7 @@ mod attestation_tests {
                     &ReleaseBody {
                         notes: &Notes::None,
                         attestations: &attestations,
+                        gh_rloc: "",
                     },
                     &GoApi {
                         mode: "off",

@@ -4,7 +4,6 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, pages_redact,
     placeholder_refusal, run_publish, scrubbed_command,
 };
-use crate::stage::*;
 use base64::Engine as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -33,6 +32,7 @@ pub struct HomebrewLaunch<'a> {
     pub desc: &'a str,
     pub homepage: &'a str,
     pub ruby_rloc: &'a str,
+    pub gh_rloc: &'a str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -216,10 +216,16 @@ fn homebrew_commit_message(launch: &HomebrewLaunch<'_>, tag: &str) -> String {
     format!("{} {tag}", launch.formula)
 }
 
-fn homebrew_push(launch: &HomebrewLaunch<'_>, tag: &str, formula: &str, token: &str) -> i32 {
+fn homebrew_push(
+    launch: &HomebrewLaunch<'_>,
+    gh_bin: &Path,
+    tag: &str,
+    formula: &str,
+    token: &str,
+) -> i32 {
     let gh = |args: &[&str]| {
         let mut cmd = scrubbed_command(
-            Path::new("gh"),
+            gh_bin,
             &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
             &[("GH_TOKEN", token)],
         );
@@ -365,12 +371,12 @@ pub fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
                 return 1;
             }
         };
-        if which_on_path("gh").is_none() {
-            eprintln!("homebrew_tap_deploy: 'gh' CLI not found on PATH");
+        let Some(gh) = run.resolve(launch.gh_rloc) else {
             return 1;
-        }
+        };
         return homebrew_push(
             launch,
+            &gh,
             &release.tag,
             &formula,
             secrets.get("HOMEBREW_TAP_API_TOKEN"),
@@ -405,6 +411,7 @@ pub fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use crate::resolve_runfile;
 
     fn launch() -> HomebrewLaunch<'static> {
         HomebrewLaunch {
@@ -417,6 +424,7 @@ mod tests {
             desc: "Does things",
             homepage: "https://github.com/org/tool",
             ruby_rloc: "",
+            gh_rloc: "",
         }
     }
 
@@ -545,12 +553,9 @@ end
             r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
         )
         .expect("write release");
-        let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
         let log = scratch.path().join("gh.log");
-        let gh = bin.join("gh");
         dx_testing::executable_script(
-            &gh,
+            &runfiles.join("gh"),
             &format!(
                 "#!/bin/sh\necho \"$GH_TOKEN $*\" >> {}\n[ \"$3\" = PUT ] || {{ echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }}\n",
                 log.display()
@@ -562,12 +567,15 @@ end
             &[
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                 ("RUNFILES_MANIFEST_FILE", None),
-                ("PATH", Some(bin.to_string_lossy().as_ref())),
                 ("DX_DEPLOY_LIVE", Some("1")),
                 ("HOMEBREW_TAP_PUBLISH_APPROVED", Some("1")),
                 ("HOMEBREW_TAP_API_TOKEN", Some("tok")),
             ],
-            || homebrew_tap_main(&launch(), &argv),
+            || {
+                let mut launch = launch();
+                launch.gh_rloc = "gh";
+                homebrew_tap_main(&launch, &argv)
+            },
         );
         assert_eq!(code, 0);
         let logged = std::fs::read_to_string(&log).expect("gh log");

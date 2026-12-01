@@ -17,6 +17,7 @@ exports_files([
     "runtime_go_race_reset.patch",
     "runtime_exec_configuration.patch",
     "runtime_dx_settings_reset.patch",
+    "prebuilt_runtimes.patch",
 ])
 
 real_source_target(

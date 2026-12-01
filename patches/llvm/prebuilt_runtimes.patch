@@ -1,0 +1,906 @@
+Upstream: hermeticbuild/hermetic-llvm#1016
+
+diff --git a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl b/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
+--- a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
++++ b/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
+@@ -13,7 +13,7 @@
+ 
+ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
++load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+ 
+ # compiler-rt/lib/sanitizer_common/weak_symbols.txt
+ SANITIZER_COMMON_WEAK_SYMBOLS = [
+diff --git a/config/defs.bzl b/config/defs.bzl
+--- a/config/defs.bzl
++++ b/config/defs.bzl
+@@ -273,3 +273,9 @@
+             ":bazel_fdo_instrument_requested_config": "true",
+         },
+     )
++    native.config_setting(
++        name = "bazel_fdo_instrument_disabled",
++        flag_values = {
++            ":bazel_fdo_instrument_requested_config": "false",
++        },
++    )
+diff --git a/extensions/BUILD.bazel b/extensions/BUILD.bazel
+--- a/extensions/BUILD.bazel
++++ b/extensions/BUILD.bazel
+@@ -12,6 +12,7 @@
+     srcs = ["llvm.bzl"],
+     visibility = ["//visibility:public"],
+     deps = [
++        "//prebuilt/runtimes:layout",
+         "//private:llvm_project_archive",
+         "//private:llvm_project_from_git",
+         "//private:llvm_project_from_path",
+diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
+--- a/extensions/llvm.bzl
++++ b/extensions/llvm.bzl
+@@ -1,7 +1,9 @@
+ load("@bazel_skylib//lib:structs.bzl", "structs")
++load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+ load("//private:llvm_project_archive.bzl", "llvm_project_archive")
+ load("//private:llvm_project_from_git.bzl", "llvm_project_from_git")
+ load("//private:llvm_project_from_path.bzl", "llvm_project_from_path")
++load("//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS", "prebuilt_runtimes_entries", "prebuilt_runtimes_names")
+ 
+ _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
+ 
+@@ -192,10 +194,96 @@
+     },
+ )
+ 
++def _prebuilt_runtimes_repo_name(platform):
++    return "llvm_prebuilt_runtimes_" + platform.replace(".", "_")
++
++def _prebuilt_runtimes_hub_impl(rctx):
++    rctx.file("BUILD.bazel", """\
++load("@bazel_lib//:bzl_library.bzl", "bzl_library")
++
++bzl_library(
++    name = "index",
++    srcs = ["index.bzl"],
++    visibility = ["//visibility:public"],
++)
++""")
++    rctx.file("index.bzl", "PREBUILT_RUNTIMES = {}\n".format(repr(rctx.attr.targets)))
++    for platform, names in rctx.attr.targets.items():
++        rctx.file(platform + "/BUILD.bazel", "".join([
++            "alias(\n    name = \"{name}\",\n    actual = \"@{repo}//:{name}\",\n    visibility = [\"//visibility:public\"],\n)\n".format(
++                name = name,
++                repo = _prebuilt_runtimes_repo_name(platform),
++            )
++            for name in names
++        ]))
++    return rctx.repo_metadata(reproducible = True)
++
++_prebuilt_runtimes_hub = repository_rule(
++    implementation = _prebuilt_runtimes_hub_impl,
++    attrs = {"targets": attr.string_list_dict(mandatory = True)},
++)
++
++def _prebuilt_runtimes_build_file(platform):
++    lines = [
++        "load(\"@llvm//:directory.bzl\", \"headers_directory\")",
++        "",
++        "package(default_visibility = [\"//visibility:public\"])",
++        "",
++    ]
++    for entry in prebuilt_runtimes_entries(platform):
++        for name in entry.names:
++            if entry.directory:
++                lines.append("headers_directory(name = {}, path = {})".format(repr(name), repr(entry.path)))
++            else:
++                lines.append("filegroup(name = {}, srcs = [{}])".format(repr(name), repr(entry.path)))
++    return "\n".join(lines) + "\n"
++
++def _get_prebuilt_runtimes_index(mctx):
++    index_label = None
++    for module in mctx.modules:
++        tags = module.tags.prebuilt_runtimes
++        if len(tags) > 1:
++            fail("Only one llvm.prebuilt_runtimes(...) tag is allowed per module")
++        if not tags:
++            continue
++        if module.is_root:
++            index_label = tags[0].index
++            break
++        index_label = index_label or tags[0].index
++
++    if index_label == None:
++        return {}
++
++    index = json.decode(mctx.read(mctx.path(index_label)))
++    if type(index) != "dict":
++        fail("Invalid prebuilt runtimes index '{}': expected top-level dict".format(index_label))
++    for platform, archive in index.items():
++        if platform not in PREBUILT_RUNTIMES_PLATFORMS:
++            fail("Prebuilt runtimes index '{}' has unknown platform '{}', expected one of {}".format(index_label, platform, PREBUILT_RUNTIMES_PLATFORMS))
++        if type(archive) != "dict" or archive.get("url") == None or archive.get("sha256") == None:
++            fail("Invalid prebuilt runtimes index entry for '{}': expected keys 'url' and 'sha256'".format(platform))
++    return index
++
++def _create_prebuilt_runtimes_repositories(mctx):
++    index = _get_prebuilt_runtimes_index(mctx)
++    platforms = sorted(index.keys())
++
++    for platform in platforms:
++        http_archive(
++            name = _prebuilt_runtimes_repo_name(platform),
++            url = index[platform]["url"],
++            sha256 = index[platform]["sha256"],
++            build_file_content = _prebuilt_runtimes_build_file(platform),
++        )
++    _prebuilt_runtimes_hub(
++        name = "llvm_prebuilt_runtimes",
++        targets = {platform: prebuilt_runtimes_names(platform) for platform in platforms},
++    )
++
+ def _root_direct_deps(mctx):
+     for module in mctx.modules:
+         if module.is_root:
+-            return ["llvm-project", "llvm_version"] if module.name == "llvm" else ["llvm-project"]
++            return ["llvm-project", "llvm_version", "llvm_prebuilt_runtimes"] if module.name == "llvm" else ["llvm-project"]
+     return []
+ 
+ def _get_llvm_version(mctx):
+@@ -242,6 +330,7 @@
+         llvm_version = llvm_version,
+     )
+     _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
++    _create_prebuilt_runtimes_repositories(mctx)
+ 
+     root_deps = _root_direct_deps(mctx)
+     return mctx.extension_metadata(
+@@ -262,6 +351,17 @@
+     },
+ )
+ 
++_prebuilt_runtimes_tag = tag_class(
++    doc = "Archives of prebuilt runtimes that replace building libc++, libc++abi, libunwind and compiler-rt from source.",
++    attrs = {
++        "index": attr.label(
++            doc = "JSON object that maps a platform to the url and sha256 of its archive. An empty object builds every runtime from source.",
++            mandatory = True,
++            allow_single_file = True,
++        ),
++    },
++)
++
+ _from_path_tag = tag_class(
+     attrs = {
+         "path": attr.string(mandatory = True),
+@@ -321,6 +421,7 @@
+     tag_classes = {
+         "configure": _configure_tag,
+         "version": _version_tag,
++        "prebuilt_runtimes": _prebuilt_runtimes_tag,
+         "from_path": _from_path_tag,
+         "from_git": _from_git_tag,
+         "from_archive": _from_archive_tag,
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -44,7 +44,7 @@
+     "AArch64",
+     "X86",
+ ])
+-use_repo(llvm, "llvm-project", "llvm_version")
++use_repo(llvm, "llvm-project", "llvm_prebuilt_runtimes", "llvm_version")
+ 
+ llvm_toolchain_minimal = use_extension("//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
+ llvm_toolchain_minimal.index(file = "//extensions:llvm_toolchain_minimal_index.json")
+diff --git a/prebuilt/llvm/llvm_release.bzl b/prebuilt/llvm/llvm_release.bzl
+--- a/prebuilt/llvm/llvm_release.bzl
++++ b/prebuilt/llvm/llvm_release.bzl
+@@ -1,4 +1,4 @@
+-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
++load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+ load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
+ load("//prebuilt:mtree.bzl", "mtree")
+ load("//tools:defs.bzl", "TOOLCHAIN_BINARIES")
+diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
+--- a/prebuilt/runtimes/archive.bzl
++++ b/prebuilt/runtimes/archive.bzl
+@@ -0,0 +1,113 @@
++"""Archives of the runtimes built from source for one platform."""
++
++load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
++load("//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
++
++def _staged_runtimes_impl(ctx):
++    tree = ctx.actions.declare_directory(ctx.label.name)
++    args = ctx.actions.args()
++    args.add(tree.path)
++    for target, path in ctx.attr.files.items():
++        args.add_all([target.files.to_list()[0].path, path])
++
++    ctx.actions.run_shell(
++        inputs = depset(transitive = [target.files for target in ctx.attr.files]),
++        outputs = [tree],
++        arguments = [args],
++        command = """\
++set -eu
++tree=$1
++shift
++while [ $# -gt 0 ]; do
++    mkdir -p "$tree/$(dirname "$2")"
++    cp -RL "$1" "$tree/$2"
++    shift 2
++done
++""",
++        mnemonic = "StagePrebuiltRuntimes",
++    )
++    return [DefaultInfo(files = depset([tree]))]
++
++_staged_runtimes = rule(
++    implementation = _staged_runtimes_impl,
++    doc = "Copies each file or directory to its path in a directory.",
++    attrs = {
++        "files": attr.label_keyed_string_dict(
++            doc = "Maps each file or directory to its path in the directory.",
++            allow_files = True,
++            mandatory = True,
++        ),
++    },
++)
++
++def _from_source_for_platform_impl(_settings, attr):
++    return {
++        "//command_line_option:platforms": str(attr.platform),
++        "//runtimes:prefer_prebuilt": False,
++    }
++
++_from_source_for_platform = transition(
++    implementation = _from_source_for_platform_impl,
++    inputs = [],
++    outputs = [
++        "//command_line_option:platforms",
++        "//runtimes:prefer_prebuilt",
++    ],
++)
++
++def _archive_for_platform_impl(ctx):
++    return [DefaultInfo(files = ctx.attr.archive[0][DefaultInfo].files)]
++
++_archive_for_platform = rule(
++    implementation = _archive_for_platform_impl,
++    doc = "Builds an archive for a platform from the runtimes' sources, whatever prebuilt runtimes exist.",
++    attrs = {
++        "archive": attr.label(cfg = _from_source_for_platform, mandatory = True),
++        "platform": attr.label(mandatory = True),
++    },
++)
++
++def prebuilt_runtimes_archive(name, platform):
++    """Declares the .tar.zst of the runtimes of a platform, built from source.
++
++    Args:
++        name: Name of the target, whose output is `[name].tar.zst`.
++        platform: Name of a platform in `//platforms`, one of `PREBUILT_RUNTIMES_PLATFORMS`.
++    """
++    _staged_runtimes(
++        name = name + "_tree",
++        files = {entry.source: entry.path for entry in prebuilt_runtimes_entries(platform)},
++        tags = ["manual"],
++    )
++
++    mtree_spec(
++        name = name + "_mtree_spec",
++        srcs = [name + "_tree"],
++        tags = ["manual"],
++    )
++
++    mtree_mutate(
++        name = name + "_mtree",
++        mtree = name + "_mtree_spec",
++        strip_prefix = native.package_name() + "/" + name + "_tree",
++        tags = ["manual"],
++    )
++
++    tar(
++        name = name + "_tar",
++        srcs = [name + "_tree"],
++        args = [
++            "--options",
++            "zstd:compression-level=22",
++        ],
++        compress = "zstd",
++        mtree = name + "_mtree",
++        out = name + ".tar.zst",
++        tags = ["manual"],
++    )
++
++    _archive_for_platform(
++        name = name,
++        archive = name + "_tar",
++        platform = "//platforms:" + platform,
++    )
+diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
+--- a/prebuilt/runtimes/BUILD.bazel
++++ b/prebuilt/runtimes/BUILD.bazel
+@@ -0,0 +1,27 @@
++load("@bazel_lib//:bzl_library.bzl", "bzl_library")
++load(":archive.bzl", "prebuilt_runtimes_archive")
++load(":layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
++
++[
++    prebuilt_runtimes_archive(
++        name = platform,
++        platform = platform,
++    )
++    for platform in PREBUILT_RUNTIMES_PLATFORMS
++]
++
++bzl_library(
++    name = "archive",
++    srcs = ["archive.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":layout",
++        "@tar.bzl//tar",
++    ],
++)
++
++bzl_library(
++    name = "layout",
++    srcs = ["layout.bzl"],
++    visibility = ["//visibility:public"],
++)
+diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
+--- a/prebuilt/runtimes/layout.bzl
++++ b/prebuilt/runtimes/layout.bzl
+@@ -0,0 +1,40 @@
++"""Layout of the prebuilt runtimes archives."""
++
++PREBUILT_RUNTIMES_PLATFORMS = [
++    "linux_x86_64_gnu.2.28",
++    "linux_aarch64_gnu.2.28",
++    "linux_x86_64_musl",
++    "linux_aarch64_musl",
++    "macos_x86_64",
++    "macos_aarch64",
++]
++
++def _entry(path, source, names, directory = False):
++    return struct(path = path, source = source, names = names, directory = directory)
++
++_COMMON = [
++    _entry("lib/libclang_rt.builtins.a", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
++    _entry("include/libcxx", "@llvm-project//libcxx:libcxx_headers_include_search_directory", ["libcxx_headers_include_search_directory"], directory = True),
++    _entry("include/libcxx_public", "@llvm-project//libcxx:libcxx_public_headers_directory", ["libcxx_public_headers_directory"], directory = True),
++    _entry("include/libcxx_detail", "@llvm-project//libcxx:libcxx_detail_headers_directory", ["libcxx_detail_headers_directory"], directory = True),
++    _entry("include/libcxxabi", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory", ["libcxxabi_headers_include_search_directory"], directory = True),
++]
++
++_LINUX = [
++    _entry("lib/libc++.a", "@llvm-project//libcxx:libcxx.static.gnu_link_name", ["libcxx.static", "libcxx.static.gnu_link_name"]),
++    _entry("lib/libc++abi.a", "@llvm-project//libcxxabi:libcxxabi.static.gnu_link_name", ["libcxxabi.static", "libcxxabi.static.gnu_link_name"]),
++    _entry("lib/libunwind.a", "@llvm-project//libunwind:libunwind.static.gnu_link_name", ["libunwind.static", "libunwind.static.gnu_link_name"]),
++] + [
++    _entry("crt/" + name + ".o", "@llvm-project//compiler-rt:" + name + "_object", [name + "_object"])
++    for name in ["crtbegin", "crtbeginS", "crtbeginT", "crtend", "crtendS"]
++]
++
++def prebuilt_runtimes_entries(platform):
++    """Returns the files of the archive of a platform, each with the targets it provides."""
++    if platform not in PREBUILT_RUNTIMES_PLATFORMS:
++        fail("No prebuilt runtimes for platform '{}'".format(platform))
++    return _COMMON + (_LINUX if platform.startswith("linux_") else [])
++
++def prebuilt_runtimes_names(platform):
++    """Returns the names of the targets that the archive of a platform provides."""
++    return [name for entry in prebuilt_runtimes_entries(platform) for name in entry.names]
+diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
+--- a/runtimes/BUILD.bazel
++++ b/runtimes/BUILD.bazel
+@@ -1,11 +1,13 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+-load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
+-load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
++load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_setting")
++load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
++load("//config:defs.bzl", "SANITIZERS")
+ load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
+ load("//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
++load(":prebuilt.bzl", "prebuilt_runtimes_settings")
+ load(":resource_directory.bzl", "resource_directory")
+ 
+ exports_files(["module_map.BUILD.bazel"])
+@@ -54,6 +56,49 @@
+     ],
+ )
+ 
++# Takes the prebuilt runtimes of //prebuilt/runtimes where the index of
++# llvm.prebuilt_runtimes has the platform, and builds them from source otherwise.
++bool_flag(
++    name = "prefer_prebuilt",
++    build_setting_default = True,
++    visibility = ["//visibility:public"],
++)
++
++config_setting(
++    name = "_prefer_prebuilt_enabled",
++    flag_values = {":prefer_prebuilt": "true"},
++)
++
++[
++    config_setting(
++        name = "_{}_not_selected".format(sanitizer),
++        flag_values = {"//config:{}_selected_config".format(sanitizer): "false"},
++    )
++    for sanitizer in SANITIZERS
++]
++
++config_setting(
++    name = "_coverage_disabled",
++    values = {"collect_code_coverage": "false"},
++)
++
++# The prebuilt runtimes match no sanitizer, no coverage, profile or FDO
++# instrumentation, the default runtime linkmode and a compiler that is not
++# built from source.
++selects.config_setting_group(
++    name = "prebuilt_eligible",
++    match_all = [
++        ":_prefer_prebuilt_enabled",
++        ":_coverage_disabled",
++        "//config:bazel_fdo_instrument_disabled",
++        ":linkmode_dynamic",
++        "//toolchain:bootstrap_stage0_prebuilt_seed",
++    ] + [":_{}_not_selected".format(sanitizer) for sanitizer in SANITIZERS],
++    visibility = ["//visibility:public"],
++)
++
++prebuilt_runtimes_settings()
++
+ config_setting(
+     name = "_ubsan_disabled",
+     flag_values = {"//config:ubsan_selected_config": "false"},
+@@ -185,16 +230,17 @@
+     }) + [
+         ":crti_object",
+         ":crtn_object",
+-        "@llvm-project//compiler-rt:crtbeginS_object",
+-        "@llvm-project//compiler-rt:crtbeginT_object",
+-        "@llvm-project//compiler-rt:crtbegin_object",
+-        "@llvm-project//compiler-rt:crtendS_object",
+-        "@llvm-project//compiler-rt:crtend_object",
++        "//runtimes/compiler-rt:crtbeginS_object",
++        "//runtimes/compiler-rt:crtbeginT_object",
++        "//runtimes/compiler-rt:crtbegin_object",
++        "//runtimes/compiler-rt:crtendS_object",
++        "//runtimes/compiler-rt:crtend_object",
+     ],
+     include_external_repositories = ["**"],
+     root_paths = [
+         ".",
+         "compiler-rt",
++        "crt",
+         "runtimes/musl",
+     ],
+     target_compatible_with = [
+@@ -467,3 +513,13 @@
+         "@bazel_skylib//rules/directory:providers",
+     ],
+ )
++
++bzl_library(
++    name = "prebuilt",
++    srcs = ["prebuilt.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "@bazel_skylib//lib:selects",
++        "@llvm_prebuilt_runtimes//:index",
++    ],
++)
+diff --git a/runtimes/compiler-rt/BUILD.bazel b/runtimes/compiler-rt/BUILD.bazel
+--- a/runtimes/compiler-rt/BUILD.bazel
++++ b/runtimes/compiler-rt/BUILD.bazel
+@@ -1,3 +1,5 @@
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
++
+ alias(
+     name = "clang_rt.fuzzer.static",
+     actual = "@llvm-project//compiler-rt:clang_rt.fuzzer.static",
+@@ -24,7 +26,7 @@
+ 
+ alias(
+     name = "clang_rt.builtins.static",
+-    actual = "@llvm-project//compiler-rt:clang_rt.builtins.static",
++    actual = prebuilt_select("clang_rt.builtins.static", "@llvm-project//compiler-rt:clang_rt.builtins.static"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -195,3 +197,33 @@
+     actual = "@llvm-project//compiler-rt:clang_rt.crtend.static",
+     visibility = ["//visibility:public"],
+ )
++
++alias(
++    name = "crtbegin_object",
++    actual = prebuilt_select("crtbegin_object", "@llvm-project//compiler-rt:crtbegin_object"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "crtbeginS_object",
++    actual = prebuilt_select("crtbeginS_object", "@llvm-project//compiler-rt:crtbeginS_object"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "crtbeginT_object",
++    actual = prebuilt_select("crtbeginT_object", "@llvm-project//compiler-rt:crtbeginT_object"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "crtend_object",
++    actual = prebuilt_select("crtend_object", "@llvm-project//compiler-rt:crtend_object"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "crtendS_object",
++    actual = prebuilt_select("crtendS_object", "@llvm-project//compiler-rt:crtendS_object"),
++    visibility = ["//visibility:public"],
++)
+diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
+--- a/runtimes/cxxstdlib/BUILD.bazel
++++ b/runtimes/cxxstdlib/BUILD.bazel
+@@ -35,7 +35,7 @@
+         "@platforms//os:macos": ":macos_cxx_public_headers",
+         ":libstdcxx_linux": "//runtimes/libstdcxx:headers_include_search_directory",
+         ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
+-        "//conditions:default": "@llvm-project//libcxx:libcxx_public_headers_directory",
++        "//conditions:default": "//runtimes/libcxx:libcxx_public_headers_directory",
+     }),
+ )
+ 
+@@ -46,7 +46,7 @@
+         # libstdc++ keeps all headers in public_headers_directory.
+         ":libstdcxx_linux": ":no_headers",
+         ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
+-        "//conditions:default": "@llvm-project//libcxx:libcxx_detail_headers_directory",
++        "//conditions:default": "//runtimes/libcxx:libcxx_detail_headers_directory",
+     }),
+ )
+ 
+@@ -111,7 +111,7 @@
+         ":msvcstl_windows_msvc": "//runtimes/msvc:msvc_include",
+         ":libstdcxx_linux": "//runtimes/libstdcxx:headers_include_search_directory",
+         ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
+-        "//conditions:default": "@llvm-project//libcxx:libcxx_headers_include_search_directory",
++        "//conditions:default": "//runtimes/libcxx:libcxx_headers_include_search_directory",
+     }),
+ )
+ 
+@@ -124,7 +124,7 @@
+         # The supported native Windows tuple uses libc++ with the Microsoft
+         # ABI implementation supplied by VCRuntime, not libc++abi headers.
+         ":libcxx_windows_msvc_vcruntime": "@llvm//runtimes:none",
+-        "//conditions:default": "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory",
++        "//conditions:default": "//runtimes/libcxx:libcxxabi_headers_include_search_directory",
+     }),
+ )
+ 
+@@ -192,10 +192,10 @@
+ filegroup(
+     name = "static_unwind_runtime_lib",
+     srcs = select({
+-        ":libstdcxx_linux": ["@llvm-project//libunwind:libunwind.static.gnu_link_name"],
++        ":libstdcxx_linux": ["//runtimes/libunwind:libunwind.static.gnu_link_name"],
+         ":libcxx_windows_msvc_vcruntime": [],
+-        ":libcxx_linux": ["@llvm-project//libunwind:libunwind.static.gnu_link_name"],
+-        ":libcxx_windows": ["@llvm-project//libunwind:libunwind.static.gnu_link_name"],
++        ":libcxx_linux": ["//runtimes/libunwind:libunwind.static.gnu_link_name"],
++        ":libcxx_windows": ["//runtimes/libunwind:libunwind.static.gnu_link_name"],
+         "//conditions:default": [],
+     }),
+ )
+@@ -209,12 +209,12 @@
+         ":libstdcxx_windows": [":libstdcxx_windows_unsupported"],
+         ":libcxx_windows_msvc_vcruntime": ["//runtimes/libcxx:libcxx.static"],
+         ":libcxx_linux": [
+-            "@llvm-project//libcxx:libcxx.static.gnu_link_name",
+-            "@llvm-project//libcxxabi:libcxxabi.static.gnu_link_name",
++            "//runtimes/libcxx:libcxx.static.gnu_link_name",
++            "//runtimes/libcxx:libcxxabi.static.gnu_link_name",
+         ],
+         ":libcxx_windows": [
+-            "@llvm-project//libcxx:libcxx.static.gnu_link_name",
+-            "@llvm-project//libcxxabi:libcxxabi.static.gnu_link_name",
++            "//runtimes/libcxx:libcxx.static.gnu_link_name",
++            "//runtimes/libcxx:libcxxabi.static.gnu_link_name",
+         ],
+         "//conditions:default": [],
+     }),
+diff --git a/runtimes/libcxx/BUILD.bazel b/runtimes/libcxx/BUILD.bazel
+--- a/runtimes/libcxx/BUILD.bazel
++++ b/runtimes/libcxx/BUILD.bazel
+@@ -1,9 +1,34 @@
+ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+ load("//runtimes:defs.bzl", "stub_library")
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
+ 
+ alias(
+     name = "libcxx.static",
+-    actual = "@llvm-project//libcxx:libcxx.static",
++    actual = prebuilt_select("libcxx.static", "@llvm-project//libcxx:libcxx.static"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "libcxx.static.gnu_link_name",
++    actual = prebuilt_select("libcxx.static.gnu_link_name", "@llvm-project//libcxx:libcxx.static.gnu_link_name"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "libcxxabi.static.gnu_link_name",
++    actual = prebuilt_select("libcxxabi.static.gnu_link_name", "@llvm-project//libcxxabi:libcxxabi.static.gnu_link_name"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "libcxx_public_headers_directory",
++    actual = prebuilt_select("libcxx_public_headers_directory", "@llvm-project//libcxx:libcxx_public_headers_directory"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "libcxx_detail_headers_directory",
++    actual = prebuilt_select("libcxx_detail_headers_directory", "@llvm-project//libcxx:libcxx_detail_headers_directory"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -15,7 +40,7 @@
+ 
+ alias(
+     name = "libcxxabi.static",
+-    actual = "@llvm-project//libcxxabi:libcxxabi.static",
++    actual = prebuilt_select("libcxxabi.static", "@llvm-project//libcxxabi:libcxxabi.static"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -52,12 +77,12 @@
+ 
+ alias(
+     name = "libcxx_headers_include_search_directory",
+-    actual = "@llvm-project//libcxx:libcxx_headers_include_search_directory",
++    actual = prebuilt_select("libcxx_headers_include_search_directory", "@llvm-project//libcxx:libcxx_headers_include_search_directory"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ alias(
+     name = "libcxxabi_headers_include_search_directory",
+-    actual = "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory",
++    actual = prebuilt_select("libcxxabi_headers_include_search_directory", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory"),
+     visibility = ["//visibility:public"],
+ )
+diff --git a/runtimes/libunwind/BUILD.bazel b/runtimes/libunwind/BUILD.bazel
+--- a/runtimes/libunwind/BUILD.bazel
++++ b/runtimes/libunwind/BUILD.bazel
+@@ -1,9 +1,16 @@
+ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+ load("//runtimes:defs.bzl", "stub_library")
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
+ 
+ alias(
+     name = "libunwind.static",
+-    actual = "@llvm-project//libunwind:libunwind.static",
++    actual = prebuilt_select("libunwind.static", "@llvm-project//libunwind:libunwind.static"),
++    visibility = ["//visibility:public"],
++)
++
++alias(
++    name = "libunwind.static.gnu_link_name",
++    actual = prebuilt_select("libunwind.static.gnu_link_name", "@llvm-project//libunwind:libunwind.static.gnu_link_name"),
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
+--- a/runtimes/prebuilt.bzl
++++ b/runtimes/prebuilt.bzl
+@@ -0,0 +1,50 @@
++"""Chooses between runtimes built from source and prebuilt runtimes."""
++
++load("@bazel_skylib//lib:selects.bzl", "selects")
++load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES")
++
++def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
++    """Declares the config settings that match when the prebuilt runtimes of a platform apply.
++
++    Args:
++        platforms: The platforms with prebuilt runtimes, by default those of the index. Declares `prebuilt_[platform]` for each and
++            `prebuilt_enabled`, which matches for any of them.
++    """
++    for platform in platforms:
++        selects.config_setting_group(
++            name = "prebuilt_" + platform,
++            match_all = [
++                "//runtimes:prebuilt_eligible",
++                "//platforms/config:" + platform,
++            ],
++        )
++
++    settings = [":prebuilt_" + platform for platform in platforms]
++    if len(settings) == 0:
++        native.config_setting(
++            name = "prebuilt_enabled",
++            constraint_values = ["@platforms//:incompatible"],
++        )
++    else:
++        selects.config_setting_group(
++            name = "prebuilt_enabled",
++            match_any = settings,
++        )
++
++def prebuilt_select(name, source, platforms = PREBUILT_RUNTIMES, prebuilt = "@llvm_prebuilt_runtimes//{platform}:{name}", settings = "//runtimes:prebuilt_"):
++    """Returns a select() of the prebuilt target of a runtime where one applies and `source` otherwise.
++
++    Args:
++        name: Name of the runtime in the prebuilt archives.
++        source: Label of the runtime built from source.
++        platforms: Maps each platform with prebuilt runtimes to the names its archive provides, by default those of the index.
++        prebuilt: Label of the prebuilt runtime, with `{platform}` and `{name}` in it.
++        settings: Prefix of the labels of the config settings declared by `prebuilt_runtimes_settings`.
++    """
++    branches = {
++        settings + platform: prebuilt.format(platform = platform, name = name)
++        for platform, names in platforms.items()
++        if name in names
++    }
++    branches["//conditions:default"] = source
++    return select(branches)
+diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
+--- a/tests/prebuilt_runtimes/BUILD.bazel
++++ b/tests/prebuilt_runtimes/BUILD.bazel
+@@ -0,0 +1,49 @@
++load("@bazel_skylib//rules:write_file.bzl", "write_file")
++load("//runtimes:prebuilt.bzl", "prebuilt_runtimes_settings", "prebuilt_select")
++load(":prebuilt_runtimes_test.bzl", "prebuilt_runtimes_tests")
++
++_INDEX = {"linux_x86_64_gnu.2.28": ["probe"]}
++
++prebuilt_runtimes_settings(_INDEX)
++
++write_file(
++    name = "source_probe",
++    out = "source.txt",
++    content = [""],
++    tags = ["manual"],
++)
++
++write_file(
++    name = "prebuilt_probe",
++    out = "prebuilt.txt",
++    content = [""],
++    tags = ["manual"],
++)
++
++alias(
++    name = "probe_with_index",
++    actual = prebuilt_select(
++        "probe",
++        ":source_probe",
++        platforms = _INDEX,
++        prebuilt = "//tests/prebuilt_runtimes:prebuilt_{name}",
++        settings = ":prebuilt_",
++    ),
++    tags = ["manual"],
++)
++
++alias(
++    name = "probe_with_empty_index",
++    actual = prebuilt_select(
++        "probe",
++        ":source_probe",
++        platforms = {},
++    ),
++    tags = ["manual"],
++)
++
++prebuilt_runtimes_tests(
++    name = "prebuilt_runtimes_test",
++    with_index = ":probe_with_index",
++    with_empty_index = ":probe_with_empty_index",
++)
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -0,0 +1,87 @@
++"""Tests that a runtime is prebuilt only where an archive exists and nothing differs from it."""
++
++load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
++
++_PLATFORM = "//command_line_option:platforms"
++_INDEXED_PLATFORM = str(Label("//platforms:linux_x86_64_gnu.2.28"))
++
++def _file_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
++    asserts.equals(env, [ctx.attr.expected], [file.basename for file in files])
++    return analysistest.end(env)
++
++_file_test_attrs = {"expected": attr.string(mandatory = True)}
++
++def _config(**settings):
++    config = {_PLATFORM: _INDEXED_PLATFORM}
++    config.update(settings)
++    return config
++
++_prebuilt_test = analysistest.make(_file_test_impl, attrs = _file_test_attrs, config_settings = _config())
++
++_asan_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{str(Label("//config:asan")): True}),
++)
++
++_coverage_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{"//command_line_option:collect_code_coverage": True}),
++)
++
++_static_linkmode_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{str(Label("//runtimes:linkmode")): "static"}),
++)
++
++_source_bootstrap_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{str(Label("//toolchain:bootstrap_stage")): "stage1_from_source"}),
++)
++
++_not_preferred_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
++)
++
++_other_platform_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//platforms:linux_aarch64_gnu.2.28"))},
++)
++
++def prebuilt_runtimes_tests(name, with_index, with_empty_index):
++    """Declares the tests of a runtime that has a prebuilt archive on one platform.
++
++    Args:
++        name: Name of the test suite.
++        with_index: Runtime that switches between the source and the archive of an index with the platform.
++        with_empty_index: Runtime that switches between the source and the archives of an empty index.
++    """
++    tests = {
++        "prebuilt": (_prebuilt_test, with_index, "prebuilt.txt"),
++        "asan": (_asan_test, with_index, "source.txt"),
++        "coverage": (_coverage_test, with_index, "source.txt"),
++        "static_linkmode": (_static_linkmode_test, with_index, "source.txt"),
++        "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
++        "not_preferred": (_not_preferred_test, with_index, "source.txt"),
++        "other_platform": (_other_platform_test, with_index, "source.txt"),
++        "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
++    }
++    for case, (test, target, expected) in tests.items():
++        test(
++            name = "{}_{}".format(name, case),
++            expected = expected,
++            target_under_test = target,
++        )
++
++    native.test_suite(
++        name = name,
++        tests = [":{}_{}".format(name, case) for case in tests],
++    )

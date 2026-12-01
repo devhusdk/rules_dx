@@ -2379,113 +2379,7 @@
     "extensions": [
       {
         "name": "cc",
-        "tag_classes": [
-          {
-            "attrs": [
-              {
-                "default": "",
-                "mandatory": true,
-                "name": "hosts",
-                "type": "STRING_LIST"
-              }
-            ],
-            "name": "host_tools"
-          },
-          {
-            "attrs": [
-              {
-                "default": "[\"x64\", \"arm64\"]",
-                "mandatory": false,
-                "name": "architectures",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "installer_manifest_integrity",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "installer_manifest_sha256",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "installer_manifest_url",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "msvc_version",
-                "type": "STRING"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "pins",
-                "type": "LABEL"
-              },
-              {
-                "default": "\"https://aka.ms/vs/stable/channel\"",
-                "mandatory": false,
-                "name": "visual_studio_channel_url",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "visual_studio_installer_manifest_integrity",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "visual_studio_installer_manifest_url",
-                "type": "STRING"
-              }
-            ],
-            "name": "msvc_runtime"
-          },
-          {
-            "attrs": [
-              {
-                "default": "[\"x64\", \"arm64\"]",
-                "mandatory": false,
-                "name": "architectures",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "pins",
-                "type": "LABEL"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "transformations",
-                "type": "STRING_DICT"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "windows_sdk_integrity",
-                "type": "STRING_DICT"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "windows_sdk_version",
-                "type": "STRING"
-              }
-            ],
-            "name": "windows_sdk"
-          }
-        ]
+        "tag_classes": []
       }
     ],
     "functions": [],
@@ -5522,13 +5416,35 @@
             "name": "from_source"
           }
         ]
+      },
+      {
+        "name": "dx_quality",
+        "tag_classes": []
       }
     ],
     "functions": [],
     "load": "@rules_dx//core:extensions.bzl",
     "macros": [],
     "providers": [],
-    "repository_rules": [],
+    "repository_rules": [
+      {
+        "attrs": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "members",
+            "type": "STRING"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          }
+        ],
+        "name": "dx_quality_repo"
+      }
+    ],
     "rules": []
   },
   {

@@ -402,7 +402,11 @@ fn flag_row(package: &str, name: &str, call: &dx_module_bazel::Call) -> String {
     let default = call
         .arg("build_setting_default")
         .or_else(|| call.arg("actual"))
-        .map_or_else(String::new, literal);
+        .map_or_else(String::new, |value| match value {
+            // Quoted so the page reader takes the whole note as the default.
+            Arg::Computed { .. } => format!("{:?}", literal(value)),
+            _ => literal(value),
+        });
     let mut row = format!("//{package}:{name} {} {default}", call.name);
     if let Some(values @ Arg::List(_)) = call.arg("values") {
         row.push(' ');
@@ -802,6 +806,15 @@ filegroup(name = "not_a_flag")
                 "//config:strict bool_flag True\n",
                 "//config:tier string_flag \"standard\" [\"standard\", \"strict\"]\n",
             )
+        );
+    }
+
+    #[test]
+    fn labels_quote_a_computed_default() {
+        let build = "alias(name = \"gate\", actual = \":a\" if cond else \":b\")\n";
+        assert_eq!(
+            labels_txt(build).expect("BUILD parses"),
+            "//config:gate alias \"<computed at line 1>\"\n"
         );
     }
 

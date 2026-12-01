@@ -1513,35 +1513,7 @@ Macro or function.
 
 Module extension.
 
-Tag `cc.host_tools`:
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `hosts` | `string_list` | yes |  |
-
-Tag `cc.msvc_runtime`:
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `architectures` | `string_list` | no | `["x64", "arm64"]` |
-| `installer_manifest_integrity` | `string` | no | `""` |
-| `installer_manifest_sha256` | `string` | no | `""` |
-| `installer_manifest_url` | `string` | no | `""` |
-| `msvc_version` | `string` | no | `""` |
-| `pins` | `label` | no | `None` |
-| `visual_studio_channel_url` | `string` | no | `"https://aka.ms/vs/stable/channel"` |
-| `visual_studio_installer_manifest_integrity` | `string` | no | `""` |
-| `visual_studio_installer_manifest_url` | `string` | no | `""` |
-
-Tag `cc.windows_sdk`:
-
-| Attribute | Type | Required | Default |
-| --- | --- | --- | --- |
-| `architectures` | `string_list` | no | `["x64", "arm64"]` |
-| `pins` | `label` | no | `None` |
-| `transformations` | `string_dict` | no | `{}` |
-| `windows_sdk_integrity` | `string_dict` | no | `{}` |
-| `windows_sdk_version` | `string` | no | `""` |
+No tags.
 
 ### `@rules_dx//cloudformation:defs.bzl`
 
@@ -2540,6 +2512,15 @@ Fields: `closure`, `config`, `tool_id`.
 
 ### `@rules_dx//core:extensions.bzl`
 
+#### `dx_quality_repo`
+
+Repository rule.
+
+| Attribute | Type | Required | Default |
+| --- | --- | --- | --- |
+| `members` | `string` | yes |  |
+| `name` | `name` | yes |  |
+
 #### `dx_gazelle`
 
 Module extension.
@@ -2632,6 +2613,12 @@ Tag `dx_prebuilt.from_source`:
 | Attribute | Type | Required | Default |
 | --- | --- | --- | --- |
 | `tools` | `string_list` | no | `[]` |
+
+#### `dx_quality`
+
+Module extension.
+
+No tags.
 
 ### `@rules_dx//csharp:defs.bzl`
 
@@ -7512,6 +7499,8 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_zizmor` | `label_flag` | `@dx_tools//:zizmor` |  |
 | `@rules_dx//config:toolchain_linker_preference` | `alias` | `@rules_rust//rust/settings:toolchain_linker_preference` |  |
 | `@rules_dx//config:toolchains` | `bool_flag` | `False` |  |
+| `@rules_dx//config:toolchains_gate` | `alias` | `<computed at line 71>` |  |
+| `@rules_dx//config:toolchains_gate_open` | `bool_flag` | `True` |  |
 | `@rules_dx//config:warnings_as_errors` | `bool_flag` | `True` |  |
 | `@rules_dx//config:workspace` | `label_flag` | `@rules_dx//config:default_workspace_policy` |  |
 | `@rules_dx//android:emulator_serial` | `string_flag` |  |  |

@@ -1,6 +1,6 @@
 """Signing and attestation selection for releases."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 load("//deploy/private:config.bzl", "deploy_config")
 load("//core:rlocation.bzl", "rlocation_path")

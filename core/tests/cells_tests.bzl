@@ -1,6 +1,6 @@
 """Shared cell setting tests."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "unknown_cells", "unsupported_constraint")
 load("//core:platform_key.bzl", "platform_constraints", "platform_key")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")

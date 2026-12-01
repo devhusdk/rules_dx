@@ -1,6 +1,6 @@
 """The swift extension: the Swift archives, rules_swift's Windows toolchain and the Swift toolchains."""
 
-load("@dx_pins_data//:pins.bzl", "DATA", "PINS")
+load("//core/private:pins_data.bzl", "DATA", "PINS")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
 load("//core:toolchain.bzl", "toolchain_target")

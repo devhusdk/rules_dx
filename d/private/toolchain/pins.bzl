@@ -1,6 +1,6 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 
 _PINS = DATA["dx_d"]
 

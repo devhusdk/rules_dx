@@ -196,6 +196,7 @@ php.from_source()
 2. Check its SHA-256 against the upstream `.sha256` sidecar.
 3. Run `gh release upload mirror-php-<version> <archive>`.
 4. Update `php/pins.json`: the mirror URL first, the upstream URL second.
+5. Run `tools/dx run //core/modules:update_pins_data`.
 
 ## License
 

@@ -830,7 +830,9 @@ fn toolchain_side(lang: &str, side: &Value) -> Result<&'static str, String> {
         "exec" => Ok("exec"),
         "target" => Ok("target"),
         "both" => Ok("both"),
-        other => Err(format!("{lang}: toolchains side {other} is not exec, target or both")),
+        other => Err(format!(
+            "{lang}: toolchains side {other} is not exec, target or both"
+        )),
     }
 }
 
@@ -879,12 +881,18 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
     for extra in spec["extra"].as_array().into_iter().flatten() {
         let side = toolchain_side(lang, &extra["side"])?;
         kinds.push((
-            format!("{side}_{}", str_at(&extra["name"], "toolchains extra name")?),
+            format!(
+                "{side}_{}",
+                str_at(&extra["name"], "toolchains extra name")?
+            ),
             side,
             str_at(&extra["type"], "toolchains extra type")?,
             str_at(&extra["target"], "toolchains extra target")?,
-            optional_list(&extra["target_settings"], "toolchains extra target_settings")?
-                .unwrap_or_else(|| main_settings.clone()),
+            optional_list(
+                &extra["target_settings"],
+                "toolchains extra target_settings",
+            )?
+            .unwrap_or_else(|| main_settings.clone()),
             optional_list(&extra["platforms"], "toolchains extra platform")?
                 .or_else(|| kinds[0].5.clone()),
         ));
@@ -893,7 +901,11 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
     for (prefix, side, toolchain_type, template, settings, platforms) in &kinds {
         let Some(platforms) = platforms else {
             rows.push(ToolchainRow {
-                name: if *prefix == main_side { lang.to_owned() } else { prefix.clone() },
+                name: if *prefix == main_side {
+                    lang.to_owned()
+                } else {
+                    prefix.clone()
+                },
                 exec: None,
                 target: None,
                 settings: settings.clone(),

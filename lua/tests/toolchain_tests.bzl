@@ -1,6 +1,6 @@
 """LuaLS pin tests."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 def _checks():

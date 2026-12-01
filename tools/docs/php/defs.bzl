@@ -1,6 +1,6 @@
 """PHP API reference shards parsed by the pinned phpDocumentor on the registered PHP toolchain."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")

@@ -1,6 +1,6 @@
 """Pinned Erlang/OTP runtime and native closure identities."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 
 _PINS = DATA["dx_erlang"]

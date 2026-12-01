@@ -1,4 +1,4 @@
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 

@@ -83,6 +83,14 @@ def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output =
         return rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id, headers = headers, auth = auth, allow_fail = allow_fail)
     return rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type, headers = headers, auth = auth, allow_fail = allow_fail)
 
+def _versioned(rctx, build):
+    text = rctx.read(build)
+    if "{version}" not in text:
+        return text
+    if not rctx.attr.build_version:
+        fail("{}: the BUILD file names {{version}} but the pin has no version".format(rctx.name))
+    return text.replace("{version}", rctx.attr.build_version)
+
 def _pinned_archive_impl(rctx):
     fetch_pinned(
         rctx,
@@ -104,6 +112,10 @@ def _pinned_archive_impl(rctx):
     for path in rctx.attr.dropped:
         rctx.delete(path)
     _write_files(rctx)
+    if rctx.attr.build_file:
+        rctx.file("BUILD.bazel", _versioned(rctx, rctx.attr.build_file))
+    for label, path in rctx.attr.file_labels.items():
+        rctx.file(path, rctx.read(label))
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
     for path in rctx.attr.crlf:
@@ -133,11 +145,14 @@ pinned_archive = repository_rule(
     implementation = _pinned_archive_impl,
     doc = "Fetches one pinned archive, cached under the canonical id of its URLs as http_archive does, prunes it, writes rendered files and applies patches.",
     attrs = {
+        "build_file": attr.label(allow_single_file = True, doc = "BUILD file written at the repository root, read here so the extension records no file; {version} is replaced by build_version."),
+        "build_version": attr.string(doc = "Version that replaces {version} in build_file."),
         "bzl_srcs": attr.bool(doc = "Adds a public dx_bzl_srcs filegroup of the Starlark files to each package; the root one holds them all."),
         "crlf": attr.string_list(doc = "Paths rewritten with CRLF line endings after patching."),
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "dropped": attr.string_list(doc = "Paths deleted after extraction."),
         "executable": attr.bool(doc = "Marks the file named by download_as executable."),
+        "file_labels": attr.label_keyed_string_dict(allow_files = True, doc = "File to the repository path it is written to after pruning, before patching."),
         "files": attr.string_dict(doc = "Repository path to file content."),
         "integrity": attr.string(doc = "Subresource integrity of the archive, such as sha512-<base64>, used when there is no sha256."),
         "inner": attr.string_list(doc = "Archives inside the downloaded one, extracted into the repository and then deleted."),

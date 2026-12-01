@@ -1,6 +1,6 @@
 """Lua API reference shards read from doc comments by the pinned LDoc."""
 
-load("@dx_pins_data//:pins.bzl", "ARCHIVES")
+load("//core/private:pins_data.bzl", "ARCHIVES")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//lua/private:providers.bzl", "LuaInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")

@@ -1,6 +1,6 @@
 """Opt-in Android NDK and build-tools acquisition."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:host.bzl", "host_cell")
 load("//core:platform_key.bzl", "platform_constraints")

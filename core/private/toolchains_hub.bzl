@@ -1,8 +1,8 @@
 """The dx_toolchains extension: the one hub of every toolchain() rules_dx registers for consumers."""
 
-load("@dx_pins_data//:pins.bzl", "PINS", "TOOLCHAINS")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain.bzl", "pins_hub")
+load("//core/private:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//d/private/toolchain:repos.bzl", d_toolchains = "hub_build")
 load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
 load("//swift/private/toolchain:extensions.bzl", swift_toolchains = "swift_hub")
@@ -17,7 +17,7 @@ _GENERATED = {
 
 def _dx_toolchains_impl(mctx):
     files = {"BUILD.bazel": ""} | {name + "/BUILD.bazel": build() for name, build in _GENERATED.items()} | {
-        name + "/BUILD.bazel": pins_hub(name, PINS[name]["cells"].keys(), pin["toolchain_type"], pin["compatible_with"])
+        name + "/BUILD.bazel": pins_hub(name, PINS[name]["cells"].keys(), str(Label(pin["toolchain_type"])), pin["compatible_with"])
         for name, pin in TOOLCHAINS.items()
     }
     for mod in mctx.modules:

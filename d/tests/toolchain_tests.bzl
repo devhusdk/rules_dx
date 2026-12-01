@@ -1,6 +1,6 @@
 """D toolchain pin and acquisition tests."""
 
-load("@dx_pins_data//:pins.bzl", "ARCHIVES")
+load("//core/private:pins_data.bzl", "ARCHIVES")
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")

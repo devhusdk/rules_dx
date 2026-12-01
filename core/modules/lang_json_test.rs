@@ -467,9 +467,8 @@ fn pins_list_every_pins_json_under_the_language_dir() {
 }
 
 fn platform_table() -> serde_json::Map<String, Value> {
-    let table: Value =
-        serde_json::from_str(&dx_testing::read_runfiles("platforms/platforms.json"))
-            .expect("platforms.json");
+    let table: Value = serde_json::from_str(&dx_testing::read_runfiles("platforms/platforms.json"))
+        .expect("platforms.json");
     table["platforms"]
         .as_object()
         .expect("platforms object")
@@ -491,7 +490,7 @@ fn platform_names(value: &Value) -> Vec<String> {
             .map(|item| item.as_str().expect("platform").to_owned())
             .collect(),
         Value::Object(items) => items.keys().cloned().collect(),
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
     }
 }
 
@@ -509,7 +508,11 @@ fn lang_json_platforms_exist_in_the_platform_table() {
                 listed.push((field, name, "supported"));
             }
         }
-        for license in manifest["setup"]["licenses"].as_array().into_iter().flatten() {
+        for license in manifest["setup"]["licenses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
             for name in platform_names(&license["platforms"]) {
                 listed.push(("setup.licenses", name, "host"));
             }
@@ -534,7 +537,10 @@ fn lang_json_platforms_exist_in_the_platform_table() {
 #[test]
 fn derived_platform_lists_match_the_platform_table() {
     assert_eq!(table_platforms("host"), dx_platforms::HOST_PLATFORMS);
-    assert_eq!(table_platforms("supported"), dx_platforms::SUPPORTED_PLATFORMS);
+    assert_eq!(
+        table_platforms("supported"),
+        dx_platforms::SUPPORTED_PLATFORMS
+    );
     let schema: Value =
         serde_json::from_str(&dx_testing::read_runfiles("core/modules/lang.schema.json"))
             .expect("lang.schema.json");

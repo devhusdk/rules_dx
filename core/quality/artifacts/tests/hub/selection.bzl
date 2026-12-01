@@ -1,7 +1,7 @@
 """Selection tests for standalone tool artifact repositories."""
 
 load("@dx_pins_data//:pins.bzl", "DATA")
-load("//core:toolchain.bzl", "HOST_CELLS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
@@ -111,7 +111,7 @@ def _unit_checks():
         checks.append(expect_equal(tool + " partial platforms equal its released qualified platforms", [p for p in ordered_platforms(released[tool]) if p in TOOL_PLATFORMS], PARTIAL_TOOL_PLATFORMS[tool]))
     for platform in ARTIFACT_PLATFORMS:
         checks.append(expect_contains("the rendered hub declares the " + platform + " config_setting", rendered, '    name = "%s",' % platform))
-    checks.append(expect_equal("every rules_dx host is a selectable platform", [p for p in HOST_CELLS if p not in ARTIFACT_PLATFORMS], []))
+    checks.append(expect_equal("every rules_dx host is a selectable platform", [p for p in HOST_PLATFORMS if p not in ARTIFACT_PLATFORMS], []))
     checks.append(expect_contains("the rendered hub declares the unsupported target", rendered, 'filegroup(\n    name = "dx_unsupported",\n    target_compatible_with = ["@platforms//:incompatible"],\n)'))
     checks.append(expect_false("a hub without unsupported tools renders no unsupported target", 'name = "dx_unsupported",' in sparse_rendered))
     for platform in sorted(UNSUPPORTED_TOOLS.keys()):

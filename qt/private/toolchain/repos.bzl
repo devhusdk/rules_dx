@@ -3,7 +3,7 @@
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "HOST_CELLS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(
     ":pins.bzl",
     "CELLS",
@@ -527,7 +527,7 @@ def unsupported_hosts(constraints):
     served = [canonical_constraints(values) for values in constraints.values()]
     return [
         host
-        for host in HOST_CELLS
+        for host in HOST_PLATFORMS
         if host not in constraints and not [
             cell
             for cell in served

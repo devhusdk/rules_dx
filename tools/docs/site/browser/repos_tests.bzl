@@ -1,7 +1,7 @@
 """Host coverage tests for the pinned Firefox hub."""
 
 load("@dx_pins_data//:pins.bzl", "DATA")
-load("//core:toolchain.bzl", "HOST_CELLS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":repos.bzl", "artifact_errors", "hub_build")
 
@@ -15,7 +15,7 @@ def repos_tests(name):
         mode = "unit",
         checks = [
             expect_equal("every pinned cell is ready to download", artifact_errors(pins), []),
-            expect_equal("every rules_dx host has a pinned Firefox", [host for host in HOST_CELLS if host not in pins["cells"]], []),
-            expect_equal("the hub routes every rules_dx host", [host for host in HOST_CELLS if '":%s": ' % host not in hub], []),
+            expect_equal("every rules_dx host has a pinned Firefox", [host for host in HOST_PLATFORMS if host not in pins["cells"]], []),
+            expect_equal("the hub routes every rules_dx host", [host for host in HOST_PLATFORMS if '":%s": ' % host not in hub], []),
         ],
     )

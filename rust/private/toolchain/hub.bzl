@@ -1,4 +1,4 @@
-"""The rules_dx Rust toolchain hub: every target triple of the Rust manifest platforms, their musl variants, the Android tuples and the iOS environments."""
+"""The rules_dx Rust toolchain hub: every rules_dx host triple, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
 load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
@@ -36,8 +36,8 @@ def _platform_and_mobile_triples(rust_platforms):
 
 def target_triples():
     """Returns the sorted Rust target triples for every rules_dx host, their musl variants and every Android and iOS triple."""
-    triples = _platform_and_mobile_triples(HOST_CELLS)
-    triples.update({MUSL_TRIPLES[p]: True for p in HOST_CELLS if p in MUSL_TRIPLES})
+    triples = _platform_and_mobile_triples(HOST_PLATFORMS)
+    triples.update({MUSL_TRIPLES[p]: True for p in HOST_PLATFORMS if p in MUSL_TRIPLES})
     return sorted(triples.keys())
 
 def crate_triples():

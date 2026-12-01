@@ -125,6 +125,15 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
 }
 
 #[test]
+fn rewrites_only_the_lines_a_patch_adds() {
+    let text = "--- a/@@//x.bzl\n+++ b/@@//x.bzl\n@@ -1,2 +1,2 @@\n load(\"@@//a:b.bzl\", \"c\")\n-    actual = \"@@//old:x\",\n+    actual = \"@@//new:x\",\n";
+    assert_eq!(
+        consumer_text(text),
+        "--- a/@@//x.bzl\n+++ b/@@//x.bzl\n@@ -1,2 +1,2 @@\n load(\"@@//a:b.bzl\", \"c\")\n-    actual = \"@@//old:x\",\n+    actual = \"@@rules_dx+//new:x\",\n"
+    );
+}
+
+#[test]
 fn keeps_the_include_out_of_the_users_own_calls() {
     let module = format!("{INCLUDING}bazel_dep(name = \"foo\", version = \"2.0.0\")\n");
     let dir = scratch("user_patches_include").unwrap();

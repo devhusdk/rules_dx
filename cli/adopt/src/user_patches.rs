@@ -249,11 +249,21 @@ pub fn plan_with<'a>(
     Ok(plan)
 }
 
-/// Points the patch's `@@//` labels at the consumer's rules_dx; a bare `"@@//"` string stays,
-/// since patched code builds main repository labels from it.
-fn consumer_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+pub fn consumer_text(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if line.starts_with('+') && !line.starts_with("+++") {
+                rooted_labels(line)
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
+fn rooted_labels(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
     while let Some((before, after)) = rest.split_once(ROOT_REPO) {
         out.push_str(before);
         rest = after;

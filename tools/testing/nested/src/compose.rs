@@ -333,7 +333,7 @@ fn write_patches(
 fn copy_patch(from: &Path, to: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(from)
         .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
-    std::fs::write(to, consumer_patch_text(&text))
+    std::fs::write(to, dx_adopt::user_patches::consumer_text(&text))
         .map_err(|err| format!("cannot write {}: {err}", to.display()))
 }
 
@@ -526,26 +526,6 @@ fn copy_root_patch_override(
         )?;
     }
     Ok(block)
-}
-
-/// Points a patch's `@@//` labels at rules_dx, as `dx generate` does for a consumer.
-///
-/// A bare `"@@//"` string stays, since patched code builds main repository labels from it.
-pub fn consumer_patch_text(text: &str) -> String {
-    const ROOT_REPO: &str = "@@//";
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once(ROOT_REPO) {
-        out.push_str(before);
-        rest = after;
-        out.push_str(if rest.starts_with('"') {
-            ROOT_REPO
-        } else {
-            "@@rules_dx+//"
-        });
-    }
-    out.push_str(rest);
-    out
 }
 
 /// The files of `<lang>/tests/consumer/` in a consumer.json snapshot, keyed by their path under it.

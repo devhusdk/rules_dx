@@ -33,6 +33,7 @@ rust_library(
         package_name = "tools/testing/dx_nested",
         normal = True,
     ) + [
+        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
@@ -83,6 +84,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",

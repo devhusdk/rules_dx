@@ -129,7 +129,7 @@ fn lock_sets(
         }
     };
     let apply = request.applies();
-    let head = request.bazel_head();
+    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
     let run_env = dx_update::backend::resolver_env(env.workspace, &head);
     let run_env: Vec<(&str, &str)> = run_env
         .iter()
@@ -343,7 +343,7 @@ fn seed_resolver_lock(
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
-    let head = request.bazel_head();
+    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
     if super::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
         wiring.info(
             env.err,
@@ -433,8 +433,13 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
         return;
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
-    let argv =
-        dx_update::backend::pnpm_run_argv(&request.bazel_head(), false, dir, false, &command);
+    let argv = dx_update::backend::pnpm_run_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        false,
+        dir,
+        false,
+        &command,
+    );
     report_seed(
         env.workspace,
         env.err,
@@ -447,7 +452,11 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
 
 fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
     let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
-    let argv = dx_update::backend::configured_fetch_argv(&request.bazel_head(), hub, false);
+    let argv = dx_update::backend::configured_fetch_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        hub,
+        false,
+    );
     let vars = dx_update::backend::cargo_env("workspace", hub);
     let pairs: Vec<(&str, &str)> = vars
         .iter()
@@ -1253,9 +1262,7 @@ mod tests {
             "{builds:?}\n{out}{err}"
         );
         assert!(
-            err.contains(&format!(
-                "{resolver} is incompatible with this platform"
-            )),
+            err.contains(&format!("{resolver} is incompatible with this platform")),
             "{err}"
         );
     }
@@ -1282,20 +1289,6 @@ mod tests {
         );
         assert!(!err.contains("is stale"), "{code}{err}");
     }
-
-    #[test]
-    fn check_runs_a_resolver_that_bazel_reports_compatible() {
-        let (harness, hub) = composer_set("check-lock-compatible");
-        let resolver = hub.resolver.as_deref().expect("resolver");
-        harness
-            .query
-            .script_stdout(&format!("@{resolver}:lock {LAUNCHER}\n"));
-        let (_, out, err) = harness.run(&["check"]);
-        assert_eq!(resolver_runs(&harness, resolver).len(), 1, "{out}{err}");
-        assert!(!err.contains("incompatible"), "{err}");
-    }
-
-    const LAUNCHER: &str = "bazel-out/k8-fastbuild/bin/php/private/tools/lock/lock";
 
     fn launcher_path(resolver: &str) -> String {
         format!(

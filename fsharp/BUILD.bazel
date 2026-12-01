@@ -38,3 +38,8 @@ exports_files(
     ["BUILD.bazel"],
     visibility = ["//tools/api:__pkg__"],
 )
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

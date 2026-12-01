@@ -22,6 +22,7 @@ cc_library(
     name = "other",
     testonly = True,
     hdrs = ["shared.h"],
+    tags = ["no-lint"],
     visibility = ["//visibility:public"],
 )
 

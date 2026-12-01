@@ -24,6 +24,7 @@ passin = "passin"
 cmo = "cmo"
 seh = "seh"
 parenthese = "parenthese"
+squirl = "squirl"
 
 [files]
 extend-exclude = [

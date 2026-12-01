@@ -3,7 +3,7 @@
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
-load("//rust/private/toolchain:hub.bzl", "crate_triples", "target_triples")
+load("//rust/private/toolchain:hub.bzl", "EXEC_TRIPLES", "crate_triples", "target_triples")
 
 _AT = "@"
 
@@ -60,6 +60,18 @@ def toolchain_identity_tests(name, size = "small"):
                     "x86_64-pc-windows-msvc",
                     "x86_64-unknown-linux-gnu",
                     "x86_64-unknown-linux-musl",
+                ],
+            ),
+            expect_equal(
+                "the rules_dx hub runs on the rules_dx hosts only",
+                sorted(EXEC_TRIPLES.keys()),
+                [
+                    "aarch64-apple-darwin",
+                    "aarch64-pc-windows-msvc",
+                    "aarch64-unknown-linux-gnu",
+                    "x86_64-apple-darwin",
+                    "x86_64-pc-windows-msvc",
+                    "x86_64-unknown-linux-gnu",
                 ],
             ),
             expect_equal(

@@ -242,6 +242,7 @@ https://bcr.bazel.build/modules/rules_android/0.8.1/source.json 3a5595fcccd0128b
 https://bcr.bazel.build/modules/rules_apple/3.16.0/MODULE.bazel 0d1caf0b8375942ce98ea944be754a18874041e4e0459401d925577624d3a54a
 https://bcr.bazel.build/modules/rules_apple/4.1.0/MODULE.bazel 76e10fd4a48038d3fc7c5dc6e63b7063bbf5304a2e3bd42edda6ec660eebea68
 https://bcr.bazel.build/modules/rules_apple/5.4.0/MODULE.bazel 35332c590fdb8e03f208e200b6077856b2504ef8fd52aebca729d1a4e2ced010
+https://bcr.bazel.build/modules/rules_apple/5.4.0/patches/module_dot_bazel_version.patch af013eb04d39435f1d73c04013e3e7ff19a63d2dff805dff4d52f2f7f987ebbe
 https://bcr.bazel.build/modules/rules_apple/5.4.0/source.json 7dd022593cf2800dc16c7e581a0fc45743f0e6c7ea52bbf125bc42f0295657ba
 https://bcr.bazel.build/modules/rules_batch/0.1.1/MODULE.bazel d86a3773a3aed23878baaf7263917ea7dd71d2100934e989d2f303246389fdcb
 https://bcr.bazel.build/modules/rules_batch/0.1.1/source.json 7280584357144d887d386f436ea0e8f9629a68d6396458f65f5fb4e49d8a185d
@@ -452,6 +453,7 @@ https://bcr.bazel.build/modules/with_cfg.bzl/0.12.0/source.json 3f3fbaeafecaf629
 https://bcr.bazel.build/modules/xctestrunner/0.2.16-20260212-4c6f493/MODULE.bazel df9d74c77698e7dbc52a65ebdd6de5727044e98121ac309b5d046f2d04121d56
 https://bcr.bazel.build/modules/xctestrunner/0.2.16-20260212-4c6f493/source.json 73a5421c8ef51cd455a572dee5bb9415351ab5acbcb65d4efa56a574790bd2f2
 https://bcr.bazel.build/modules/yaml.bzl/0.1.2/MODULE.bazel bd9b2434761c3b1ee41e77fcda787af3bcd7874513d1a5eba4a7395cbd5ed618
+https://bcr.bazel.build/modules/yaml.bzl/0.1.2/patches/module_dot_bazel_version.patch c643de11c8e355b1879e6eab0e8caf0401d85f8eb5ecd03b2b4c1e952352810f
 https://bcr.bazel.build/modules/yaml.bzl/0.1.2/source.json fc9af4a6e1ebc109f7d9d85cd75f112d495b448a8defa88af9c2a2148be0498a
 https://bcr.bazel.build/modules/yq.bzl/0.1.1/MODULE.bazel 9039681f9bcb8958ee2c87ffc74bdafba9f4369096a2b5634b88abc0eaefa072
 https://bcr.bazel.build/modules/yq.bzl/0.3.2/MODULE.bazel 0384efa70e8033d842ea73aa4b7199fa099709e236a7264345c03937166670b6
@@ -468,13 +470,18 @@ https://bcr.bazel.build/modules/zlib/1.3.1.bcr.5/source.json 22bc55c47af97246cfc
 https://bcr.bazel.build/modules/zlib/1.3.1/MODULE.bazel 751c9940dcfe869f5f7274e1295422a34623555916eb98c174c1e945594bf198
 https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/MODULE.bazel c5977176dd8555be7a9d598512ae0cae11831259c06f00a5e5e0037d5db4e3f5
 https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/source.json aa95e0b5aac9d80195b9047d223beaf26b1948be55d49f0e803e180e9ccc6e75
+https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-linux_x64.tar.gz e476f5c98952cb365ca77a814dbe3c74341e71ae76d1a87d1c0a69c7d2b1b2d0
+https://github.com/aran/rules_dart/releases/download/v0.10.0/rules_dart-v0.10.0.tar.gz 77a96405ce66f14a4c1db7cf06773d4503c194c8adc47356a27dc531a74fd1e0
+https://github.com/aran/rules_flutter/releases/download/v0.2.0/rules_flutter-v0.2.0.tar.gz efc43cf2a969898c325c42afc105c400860c0d51f1bfbb953a300ef6f1253c67
 https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz 4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/bazel-lib-v3.8.0.tar.gz 2a5ab58b8c021f10ce81d354e66ec4822b01188a2fa6c57be15c7381f8911ced
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-linux_amd64 6ff0d05eaac9ab11c5c7dabc2c3950675c1a57b4fc00789a1bf79fd63fe7f9c3
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary-linux_amd64 fff56331defc1c191a62063c812cbc600fb42ca5824eda4fd41e601a804d36b4
 https://github.com/bazel-contrib/bazel_features/releases/download/v1.56.0/bazel_features-v1.56.0.tar.gz 0788cf12ae161091e328a9b2920b96d20b0116749ceb7e2ba2dd983be7a6c90a
 https://github.com/bazel-contrib/jq.bzl/releases/download/v0.4.0/jq.bzl-v0.4.0.tar.gz 21617eb71fb775a748ef5639131ab943ef39946bd2a4ce96ea60b03f985db0c5
+https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.x86_64_linux.tar.gz 885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234
 https://github.com/bazel-contrib/rules_go/releases/download/v0.65.0/rules_go-v0.65.0.zip d4a6e93dc63944172bc3b915a11bfa8d7391c9f1fdc11d7e43724f497617f0e5
 https://github.com/bazel-contrib/rules_kotlin/releases/download/v2.4.21/rules_kotlin-v2.4.21.tar.gz aa3255452dbe9b52da2ba7787f0865f107805885109f39c3d5bafc21a521bcb6
 https://github.com/bazel-contrib/rules_nodejs/releases/download/v6.7.7/rules_nodejs-v6.7.7.tar.gz f87453e0d6a97b4d2e6d22070a447b6d304727bf61ff8e31ce25ded0319005dd
@@ -489,6 +496,7 @@ https://github.com/bazelbuild/apple_support/releases/download/2.12.0/apple_suppo
 https://github.com/bazelbuild/bazel-skylib/releases/download/1.9.2/bazel-skylib-1.9.2.tar.gz 37cdfbc6faefea94f7b37760a305c98c08981116c2bc9e821e3b423221fad8c8
 https://github.com/bazelbuild/platforms/releases/download/1.1.0/platforms-1.1.0.tar.gz dbad4a23abcca6171e47b79edc53bd6a41067a3b75f9e8b104656b459ff25046
 https://github.com/bazelbuild/rules_android/releases/download/v0.8.1/rules_android-v0.8.1.tar.gz d8c52d2aba8f3c2f0b8f8e8463b05ca953f9e7ed8933cf3065e84e8a8679462a
+https://github.com/bazelbuild/rules_apple/releases/download/5.4.0/rules_apple.5.4.0.tar.gz d135df9ba829a7443d1cc84864abc2a0d70520fca1ae3df599eea5cb8da93676
 https://github.com/bazelbuild/rules_cc/releases/download/0.2.28/rules_cc-0.2.28.tar.gz 0c51346fe5e7d2ee0b64a66623df0753bbb365877e6f85b8590e8de70448633e
 https://github.com/bazelbuild/rules_java/releases/download/9.9.0/rules_java-9.9.0.tar.gz 0ad9898f81f8a3caf143fdbcf6229dbbff5da398b04c44c1c99c24888469a176
 https://github.com/bazelbuild/rules_license/releases/download/1.0.0/rules_license-1.0.0.tar.gz 26d4021f6898e23b82ef953078389dd49ac2b5618ac564ade4ef87cced147b38
@@ -508,5 +516,6 @@ https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.ta
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
 https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662
+https://github.com/scottpledger/yaml.bzl/releases/download/v0.1.2/yaml.bzl-v0.1.2.tar.gz 8262749910722af6c943b30ae16ba48f12abd8c00eeab525783892ca531dd8ab
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-unknown-linux-musl.tar.gz 9b555b01457279bcc3e46753f0ef324fd3d02a0535111200a4632d1297263b54
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-x86_64-unknown-linux-musl.tar.gz 7fffbe9c835054f1143a5f2a68ef478efb427417163e0410c26c901da15647e5

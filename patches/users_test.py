@@ -90,6 +90,24 @@ class UsersTest(unittest.TestCase):
         self.assertEqual(sorted(directories - used), [], "patches/ directories no MODULE.bazel label applies")
         self.assertEqual(sorted(used - directories), [], "labels into patches/ directories the root BUILD.bazel does not list")
 
+    def test_consumer_patches_do_not_depend_on_rules_dx(self):
+        paths = os.environ["USER_PATCHES"].split()
+        self.assertGreater(len(paths), 20)
+        found = []
+        for path in paths:
+            with open(path, encoding="utf-8") as handle:
+                for number, line in enumerate(handle, 1):
+                    if line.startswith("+") and users.depends_on_rules_dx(line):
+                        found.append("%s:%d: %s" % (path, number, line.strip()))
+        self.assertEqual(found, [], "a consumer's registry has no rules_dx at the version rules_dx calls itself; write rules_dx labels as @@//")
+
+    def test_depends_on_rules_dx(self):
+        self.assertTrue(users.depends_on_rules_dx('+bazel_dep(name = "rules_dx", version = "0.0.1")'))
+        self.assertTrue(users.depends_on_rules_dx('+    actual = "@rules_dx//rust/toolchain:cargo",'))
+        self.assertFalse(users.depends_on_rules_dx('+    actual = "@@//rust/toolchain:cargo",'))
+        self.assertFalse(users.depends_on_rules_dx('+    """The targets that `@rules_dx//dart/private/toolchain` names."""'))
+        self.assertFalse(users.depends_on_rules_dx('+        if module.name == "rules_dx":'))
+
     def test_rust(self):
         text = users.rust(
             [("foo", "2.0", 1, False, [("foo", "a.patch")])],

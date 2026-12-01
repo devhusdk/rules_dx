@@ -4,15 +4,7 @@ diff --git a/MODULE.bazel b/MODULE.bazel
 index 168be08..6ce4f06 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -14,6 +14,7 @@ bazel_dep(name = "rules_license", version = "1.0.0")
- bazel_dep(name = "rules_android", version = "0.7.3")
- bazel_dep(name = "bazel_features", version = "1.39.0")
- bazel_dep(name = "bazel_lib", version = "3.1.0")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- 
- rules_java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")
- use_repo(rules_java_toolchains, "remote_java_tools")
-@@ -35,5 +36,3 @@ use_repo(
+@@ -35,5 +35,3 @@ use_repo(
      "kotlinx_serialization_json",
      "kotlinx_serialization_json_jvm",
  )
@@ -31,7 +23,7 @@ index 697d160..162221c 100755
 +# The type lives in rules_dx, so registering a toolchain of it does not fetch this repository.
 +alias(
      name = "kt_toolchain_type",
-+    actual = "@rules_dx//kotlin/toolchain:kt_toolchain_type",
++    actual = "@@//kotlin/toolchain:kt_toolchain_type",
      visibility = ["//visibility:public"],
  )
  

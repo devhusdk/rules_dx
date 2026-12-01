@@ -4,15 +4,7 @@ diff --git a/MODULE.bazel b/MODULE.bazel
 index 736475f..c0afc39 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -30,6 +30,7 @@ proto_bazel_features = use_repo_rule("//bazel/private/oss:proto_bazel_features.b
- proto_bazel_features(name = "proto_bazel_features")
- 
- bazel_dep(name = "bazel_skylib", version = "1.9.0")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- bazel_dep(name = "jsoncpp", version = "1.9.6.bcr.2")
- bazel_dep(name = "rules_java", version = "8.6.1")
- bazel_dep(name = "rules_jvm_external", version = "6.7")
-@@ -112,15 +113,6 @@ use_repo(
+@@ -112,15 +112,6 @@ use_repo(
      "prebuilt_protoc.win64",
  )
  
@@ -28,7 +20,7 @@ index 736475f..c0afc39 100644
  SUPPORTED_PYTHON_VERSIONS = [
      "3.10",
      "3.11",
-@@ -320,6 +312,7 @@ register_toolchains(
+@@ -320,6 +311,7 @@ register_toolchains(
      "//toolchain:win32-toolchain",
      "//toolchain:win64-toolchain",
      "//toolchain:k8-toolchain",
@@ -47,35 +39,35 @@ index 9b52ba5..387f076 100644
 -toolchain_type(
 +alias(
      name = "proto_toolchain_type",
-+    actual = "@rules_dx//core/proto:proto_toolchain_type",
++    actual = "@@//core/proto:proto_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 -toolchain_type(
 +alias(
      name = "cc_toolchain_type",
-+    actual = "@rules_dx//core/proto:cc_toolchain_type",
++    actual = "@@//core/proto:cc_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 -toolchain_type(
 +alias(
      name = "java_toolchain_type",
-+    actual = "@rules_dx//core/proto:java_toolchain_type",
++    actual = "@@//core/proto:java_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 -toolchain_type(
 +alias(
      name = "javalite_toolchain_type",
-+    actual = "@rules_dx//core/proto:javalite_toolchain_type",
++    actual = "@@//core/proto:javalite_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 -toolchain_type(
 +alias(
      name = "python_toolchain_type",
-+    actual = "@rules_dx//core/proto:python_toolchain_type",
++    actual = "@@//core/proto:python_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
@@ -90,7 +82,7 @@ index 5a87059..3daed79 100644
 -def _uniq(iterable):
 -    unique_elements = {element: None for element in iterable}
 -    return list(unique_elements.keys())
-+load("@rules_dx//core/proto:proto_info.bzl", _ProtoInfo = "ProtoInfo")
++load("@@//core/proto:proto_info.bzl", _ProtoInfo = "ProtoInfo")
  
 -def _join(*path):
 -    return "/".join([p for p in path if p != ""])

@@ -10,22 +10,14 @@ diff --git a/cargo/BUILD.bazel b/cargo/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:cargo",
++    actual = "@@//rust/toolchain:cargo",
      visibility = ["//visibility:public"],
  )
  
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -16,6 +16,7 @@
- bazel_dep(name = "rules_license", version = "1.0.0")
- bazel_dep(name = "rules_shell", version = "0.6.1")
- bazel_dep(name = "apple_support", version = "1.24.1")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- 
- internal_deps = use_extension("//rust/private:internal_extensions.bzl", "i")
- use_repo(
-@@ -48,10 +49,6 @@
+@@ -48,10 +48,6 @@
  rust.toolchain(edition = "2021")
  use_repo(rust, "rust_toolchains")
  
@@ -46,7 +38,7 @@ diff --git a/rust/BUILD.bazel b/rust/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:rust",
++    actual = "@@//rust/toolchain:rust",
 +    visibility = ["//visibility:public"],
  )
  
@@ -60,7 +52,7 @@ diff --git a/rust/clippy/BUILD.bazel b/rust/clippy/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:clippy",
++    actual = "@@//rust/toolchain:clippy",
 +    visibility = ["//visibility:public"],
  )
 diff --git a/rust/rust_analyzer/BUILD.bazel b/rust/rust_analyzer/BUILD.bazel
@@ -72,7 +64,7 @@ diff --git a/rust/rust_analyzer/BUILD.bazel b/rust/rust_analyzer/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:rust_analyzer",
++    actual = "@@//rust/toolchain:rust_analyzer",
 +    visibility = ["//visibility:public"],
  )
 diff --git a/rust/rustdoc/BUILD.bazel b/rust/rustdoc/BUILD.bazel
@@ -84,7 +76,7 @@ diff --git a/rust/rustdoc/BUILD.bazel b/rust/rustdoc/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:rustdoc",
++    actual = "@@//rust/toolchain:rustdoc",
 +    visibility = ["//visibility:public"],
  )
 diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
@@ -96,6 +88,6 @@ diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:rustfmt",
++    actual = "@@//rust/toolchain:rustfmt",
 +    visibility = ["//visibility:public"],
  )

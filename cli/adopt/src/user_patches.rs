@@ -23,10 +23,8 @@ const OTHER_OVERRIDES: [&str; 4] = [
     "local_path_override",
     "multiple_version_override",
 ];
-const ROOT_LABELS: [(&str, &str); 2] = [
-    ("@@//config:", "@@rules_dx+//config:"),
-    ("@@//patches/", "@@rules_dx+//patches/"),
-];
+const ROOT_REPO: &str = "@@//";
+const CONSUMER_REPO: &str = "@@rules_dx+//";
 const GO_MODULE: &str = "rules_go";
 const GO_SHADOW_PATCH: &str = "root_sdk_toolchains.patch";
 const GO_BINDING: &str = "dx_go_sdk";
@@ -251,12 +249,23 @@ pub fn plan_with<'a>(
     Ok(plan)
 }
 
+/// Points the patch's `@@//` labels at the consumer's rules_dx; a bare `"@@//"` string stays,
+/// since patched code builds main repository labels from it.
 fn consumer_text(text: &str) -> String {
-    ROOT_LABELS
-        .iter()
-        .fold(text.to_owned(), |text, (root, consumer)| {
-            text.replace(root, consumer)
-        })
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(ROOT_REPO) {
+        let (before, label) = rest.split_at(at);
+        out.push_str(before);
+        rest = &label[ROOT_REPO.len()..];
+        out.push_str(if rest.starts_with('"') {
+            ROOT_REPO
+        } else {
+            CONSUMER_REPO
+        });
+    }
+    out.push_str(rest);
+    out
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {

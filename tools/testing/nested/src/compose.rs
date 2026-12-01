@@ -186,11 +186,12 @@ pub fn windows_support_override() -> String {
 }
 
 /// The patches of `//patches/rules_flutter` that `rules_flutter_override` names, without `.patch`.
-pub const RULES_FLUTTER_PATCHES: [&str; 4] = [
+pub const RULES_FLUTTER_PATCHES: [&str; 5] = [
     "windows_golden_comparator",
     "flutter_extension_loads",
     "host_independent_extension",
     "sdk_source_once",
+    "registered_toolchains_lazy",
 ];
 
 /// The root MODULE.bazel of rules_dx.
@@ -320,11 +321,20 @@ fn write_patches(
         .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
     for patch in patches {
         let name = format!("{patch}.patch");
-        let from = rules_dx.join("patches").join(module).join(&name);
-        std::fs::copy(&from, dir.join(&name))
-            .map_err(|err| format!("cannot copy {}: {err}", from.display()))?;
+        copy_patch(
+            &rules_dx.join("patches").join(module).join(&name),
+            &dir.join(&name),
+        )?;
     }
     Ok(())
+}
+
+/// Copies a rules_dx patch as `dx generate` gives it to a consumer.
+fn copy_patch(from: &Path, to: &Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(from)
+        .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
+    std::fs::write(to, consumer_patch_text(&text))
+        .map_err(|err| format!("cannot write {}: {err}", to.display()))
 }
 
 /// Writes the files `rules_rust_override` names into the consumer.
@@ -510,16 +520,33 @@ fn copy_root_patch_override(
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
         std::fs::write(dir.join("BUILD.bazel"), "")
             .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
-        let from = rules_dx.join("patches").join(&package).join(&file);
-        let text = std::fs::read_to_string(&from)
-            .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
-        let text = text
-            .replace("@@//config:", "@@rules_dx+//config:")
-            .replace("@@//patches/", "@@rules_dx+//patches/");
-        std::fs::write(dir.join(&file), text)
-            .map_err(|err| format!("cannot write {}: {err}", dir.join(&file).display()))?;
+        copy_patch(
+            &rules_dx.join("patches").join(&package).join(&file),
+            &dir.join(&file),
+        )?;
     }
     Ok(block)
+}
+
+/// Points a patch's `@@//` labels at rules_dx, as `dx generate` does for a consumer.
+///
+/// A bare `"@@//"` string stays, since patched code builds main repository labels from it.
+pub fn consumer_patch_text(text: &str) -> String {
+    const ROOT_REPO: &str = "@@//";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(ROOT_REPO) {
+        let (before, label) = rest.split_at(at);
+        out.push_str(before);
+        rest = &label[ROOT_REPO.len()..];
+        out.push_str(if rest.starts_with('"') {
+            ROOT_REPO
+        } else {
+            "@@rules_dx+//"
+        });
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The files of `<lang>/tests/consumer/` in a consumer.json snapshot, keyed by their path under it.
@@ -788,7 +815,7 @@ mod tests {
         std::fs::create_dir_all(source.join("patches/m")).unwrap();
         std::fs::write(
             source.join("patches/m/a.patch"),
-            "+ \"@@//config:toolchains_gate\"\n",
+            "+ \"@@//config:toolchains_gate\"\n+ \"@@//rust/toolchain:cargo\", \"@@//\"\n",
         )
         .unwrap();
         std::fs::write(
@@ -799,7 +826,7 @@ mod tests {
         write_root_patch_override(&workspace, &source, "m", &[]).unwrap();
         assert_eq!(
             std::fs::read_to_string(workspace.join("patches/m/a.patch")).unwrap(),
-            "+ \"@@rules_dx+//config:toolchains_gate\"\n"
+            "+ \"@@rules_dx+//config:toolchains_gate\"\n+ \"@@rules_dx+//rust/toolchain:cargo\", \"@@//\"\n"
         );
     }
 

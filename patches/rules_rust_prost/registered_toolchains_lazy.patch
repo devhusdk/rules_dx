@@ -10,7 +10,7 @@ diff --git a/BUILD.bazel b/BUILD.bazel
 -toolchain_type(
 +alias(
      name = "toolchain_type",
-+    actual = "@rules_dx//rust/toolchain:prost",
++    actual = "@@//rust/toolchain:prost",
 +    visibility = ["//visibility:public"],
  )
  
@@ -18,15 +18,7 @@ diff --git a/BUILD.bazel b/BUILD.bazel
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -12,6 +12,7 @@
- bazel_dep(name = "rules_cc", version = "0.2.9")
- bazel_dep(name = "rules_proto", version = "7.1.0")
- bazel_dep(name = "protobuf", version = "28.3", repo_name = "com_google_protobuf")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
- 
- rust_ext = use_extension("//:extensions.bzl", "rust_ext")
- use_repo(
-@@ -28,10 +29,6 @@
+@@ -28,10 +28,6 @@
      "rrprd__tonic-0.12.1",
  )
  

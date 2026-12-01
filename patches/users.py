@@ -8,6 +8,12 @@ import sys
 _OVERRIDE = "single_version_override"
 _DEP = "bazel_dep"
 _LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
+_RULES_DX_DEP = re.compile(r'bazel_dep\(\s*name\s*=\s*"rules_dx"|["\']@rules_dx//')
+
+
+def depends_on_rules_dx(line):
+    """Whether a patch line needs the patched module to depend on rules_dx."""
+    return bool(_RULES_DX_DEP.search(line))
 
 
 def _bodies(module_text, call):

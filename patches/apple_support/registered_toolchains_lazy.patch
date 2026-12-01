@@ -3,11 +3,10 @@ Upstream: none (rules_dx only: rules_dx owns the apple_genrule toolchain type an
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -11,13 +11,16 @@
+@@ -11,13 +11,15 @@
  bazel_dep(name = "bazel_skylib", version = "1.9.0")
  bazel_dep(name = "platforms", version = "0.0.9")
  bazel_dep(name = "rules_cc", version = "0.2.26")
-+bazel_dep(name = "rules_dx", version = "0.0.1")
  
  apple_cc_configure = use_extension("//crosstool:setup.bzl", "apple_cc_configure_extension")
  use_repo(apple_cc_configure, "local_config_apple_cc", "local_config_apple_cc_toolchains")
@@ -31,7 +30,7 @@ diff -ruN a/rules/private/apple_genrule.bzl b/rules/private/apple_genrule.bzl
  load("//lib:apple_support.bzl", "apple_support")
  
 -_APPLE_GENRULE_TOOLCHAIN_TYPE = Label("//rules/private:apple_genrule_toolchain_type")
-+_APPLE_GENRULE_TOOLCHAIN_TYPE = Label("@rules_dx//apple/private/toolchain:apple_genrule_toolchain_type")
++_APPLE_GENRULE_TOOLCHAIN_TYPE = Label("@@//apple/private/toolchain:apple_genrule_toolchain_type")
  
  def _apple_genrule_toolchain_impl(_ctx):
      return [platform_common.ToolchainInfo()]
@@ -45,14 +44,14 @@ diff -ruN a/rules/private/BUILD b/rules/private/BUILD
 -toolchain_type(
 +alias(
      name = "apple_genrule_toolchain_type",
-+    actual = "@rules_dx//apple/private/toolchain:apple_genrule_toolchain_type",
++    actual = "@@//apple/private/toolchain:apple_genrule_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
 -apple_genrule_toolchain(name = "macos_toolchain")
 +apple_genrule_toolchain(
 +    name = "macos_toolchain",
-+    visibility = ["@rules_dx//apple/private/toolchain:__pkg__"],
++    visibility = ["@@//apple/private/toolchain:__pkg__"],
 +)
  
  toolchain(
@@ -60,7 +59,7 @@ diff -ruN a/rules/private/BUILD b/rules/private/BUILD
      exec_compatible_with = ["@platforms//os:macos"],
      toolchain = ":macos_toolchain",
 -    toolchain_type = ":apple_genrule_toolchain_type",
-+    toolchain_type = "@rules_dx//apple/private/toolchain:apple_genrule_toolchain_type",
++    toolchain_type = "@@//apple/private/toolchain:apple_genrule_toolchain_type",
      visibility = ["//visibility:public"],
  )
  

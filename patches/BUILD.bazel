@@ -3,7 +3,9 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":users.bzl", "user_patches_rs")
+load(":users.bzl", "USER_MODULES", "user_patches_rs")
+
+_USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
 
 exports_files([
     "README.md",
@@ -43,10 +45,11 @@ py_unittest_test(
     data = [
         "//:BUILD.bazel",
         "//:MODULE.bazel",
-    ],
+    ] + _USER_PATCHES,
     env = {
         "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
+        "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
     },
 )
 

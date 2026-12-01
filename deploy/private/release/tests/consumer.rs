@@ -9,7 +9,9 @@
 )]
 
 use dx_nested::Case;
-use dx_nested::compose::{built_tool_assets, rules_dx_override, write_root_patch_override};
+use dx_nested::compose::{
+    built_tool_assets, consumer_patch_text, rules_dx_override, write_root_patch_override,
+};
 use dx_release_tools::candidate::file_url;
 use dx_testing::{Run, read_text, resolve_runfiles, write_text};
 use prebuilt_guard::{bundle_tools, stub_bundle};
@@ -240,7 +242,7 @@ fn copy_patches(source: &std::path::Path, case: &Case, package: &str) {
             let name = path.file_name().unwrap_or_default();
             write_text(
                 &case.root().join("patches").join(package).join(name),
-                &read_text(&path),
+                &consumer_patch_text(&read_text(&path)),
             );
         }
     }

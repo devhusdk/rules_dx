@@ -1,5 +1,5 @@
 {
-  "checksum": "f8946767ff462b7366f25896c3077a53d8ebffa7ac365d193ad42c49995733cd",
+  "checksum": "b097436b755bedab6b4bdde5d93e0e1bf2a333c2d74a663c43a4cd122d2fb196",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -8156,6 +8156,10 @@
             "target": "serde_json"
           },
           {
+            "id": "sevenz-rust2 0.27.0",
+            "target": "sevenz_rust2"
+          },
+          {
             "id": "tempfile 3.27.0",
             "target": "tempfile"
           },
@@ -12241,6 +12245,9 @@
           "selects": {
             "wasm32-unknown-unknown": [
               "std"
+            ],
+            "wasm32-wasip1": [
+              "std"
             ]
           }
         },
@@ -12289,6 +12296,9 @@
               "io",
               "memchr",
               "sink",
+              "std"
+            ],
+            "wasm32-wasip1": [
               "std"
             ]
           }
@@ -17361,6 +17371,38 @@
         }
       ],
       "version": "0.3.0"
+    },
+    "lzma-rust2 0.26.0": {
+      "common_attrs": {
+        "crate_features": [
+          "optimization",
+          "std"
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "lzma_rust2",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "lzma-rust2",
+      "package_url": "https://github.com/hasenbanck/lzma-rust2/",
+      "repository": {
+        "Http": {
+          "sha256": "4c7861572250348d13073a9035c6a83f3e583ec9a76a65ce92f338fe1107d8f5",
+          "url": "https://static.crates.io/crates/lzma-rust2/0.26.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "lzma_rust2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.26.0"
     },
     "matchers 0.2.0": {
       "common_attrs": {
@@ -26091,6 +26133,61 @@
       ],
       "version": "0.3.0"
     },
+    "sevenz-rust2 0.27.0": {
+      "common_attrs": {
+        "crate_features": [
+          "util"
+        ],
+        "deps": {
+          "common": [
+            {
+              "id": "crc32fast 1.5.2",
+              "target": "crc32fast"
+            },
+            {
+              "id": "lzma-rust2 0.26.0",
+              "target": "lzma_rust2"
+            }
+          ],
+          "selects": {
+            "cfg(target_arch = \"wasm32\")": [
+              {
+                "id": "js-sys 0.3.107",
+                "target": "js_sys"
+              },
+              {
+                "id": "wasm-bindgen 0.2.130",
+                "target": "wasm_bindgen"
+              }
+            ]
+          }
+        },
+        "edition": "2024"
+      },
+      "library_target_name": "sevenz_rust2",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "sevenz-rust2",
+      "package_url": "https://github.com/hasenbanck/sevenz-rust",
+      "repository": {
+        "Http": {
+          "sha256": "2e668242e054ba8b7360918104c30c6685bdedf847909a784cf267d002f40a6a",
+          "url": "https://static.crates.io/crates/sevenz-rust2/0.27.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "sevenz_rust2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.27.0"
+    },
     "sha1 0.10.7": {
       "common_attrs": {
         "crate_features": [
@@ -26749,6 +26846,9 @@
           "common": [],
           "selects": {
             "wasm32-unknown-unknown": [
+              "std"
+            ],
+            "wasm32-wasip1": [
               "std"
             ]
           }
@@ -34198,6 +34298,7 @@
     "serde 1.0.229",
     "serde-sarif 0.8.0",
     "serde_json 1.0.151",
+    "sevenz-rust2 0.27.0",
     "sha1 0.10.7",
     "sha2 0.11.1",
     "similar 3.2.0",

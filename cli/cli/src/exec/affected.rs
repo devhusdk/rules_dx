@@ -12,7 +12,7 @@ use dx_plan::resolve::{
 };
 use serde_json::{Value, json};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(crate) struct AffectedPlan {
     pub(crate) base: String,
@@ -220,7 +220,7 @@ pub(crate) fn plan(
     base: String,
     lint: LintScope,
 ) -> Result<AffectedPlan, PlanError> {
-    let git = PathBuf::from("git");
+    let git = dx_process::capture::git_program().to_path_buf();
     let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
         .map_err(|error| PlanError::Git(error.to_string()))?;
     changes.extend(
@@ -748,6 +748,7 @@ mod tests {
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write;
     use std::cell::RefCell;
+    use std::path::PathBuf;
     use std::process::Command as Process;
 
     fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {

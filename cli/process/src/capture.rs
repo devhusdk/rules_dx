@@ -1,8 +1,9 @@
 use std::ffi::OsStr;
 use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::lifecycle::{
@@ -19,9 +20,28 @@ const GIT_ENV: [&str; 5] = [
     "GIT_OBJECT_DIRECTORY",
 ];
 
+static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+
+/// Makes every later dx git call run `program` instead of the `git` found on `PATH`.
+///
+/// The first call wins; dx makes it once, before it runs any git.
+pub fn init_git_program(program: PathBuf) {
+    drop(GIT_PROGRAM.set(program));
+}
+
+/// The git dx runs: the program given to `init_git_program`, else `git`.
+#[must_use]
+pub fn git_program() -> &'static Path {
+    GIT_PROGRAM.get().map_or(Path::new("git"), PathBuf::as_path)
+}
+
 #[must_use]
 pub fn git(cwd: &Path) -> Command {
-    let mut command = Command::new("git");
+    git_with(git_program(), cwd)
+}
+
+fn git_with(program: &Path, cwd: &Path) -> Command {
+    let mut command = Command::new(program);
     command.current_dir(cwd);
     command
 }

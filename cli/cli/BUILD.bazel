@@ -51,6 +51,7 @@ rust_library(
         "src/exec/workflow.rs",
         "src/lib.rs",
         "src/multicall.rs",
+        "src/portable_git.rs",
         "src/startup.rs",
     ],
     aliases = aliases(
@@ -84,6 +85,7 @@ rust_library(
         "//cli/exec_worktree:dx_exec_worktree",
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
+        "//cli/http:dx_http",
         "//cli/ide:dx_ide",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
@@ -102,6 +104,7 @@ rust_library(
         "@crates//:serde",
         "@crates//:serde-sarif",
         "@crates//:serde_json",
+        "@crates//:sevenz-rust2",
         "@crates//:tracing",
     ],
 )
@@ -344,6 +347,8 @@ rust_test(
         "src/exec/worktree_tests.rs",
         "src/lib.rs",
         "src/multicall.rs",
+        "src/portable_git.rs",
+        "src/portable_git_tests.rs",
         "src/startup.rs",
         "src/test_support.rs",
     ],
@@ -418,6 +423,7 @@ rust_test(
         "//cli/exec_worktree:dx_exec_worktree",
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
+        "//cli/http:dx_http",
         "//cli/ide:dx_ide",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
@@ -443,6 +449,7 @@ rust_test(
         "@crates//:serde",
         "@crates//:serde-sarif",
         "@crates//:serde_json",
+        "@crates//:sevenz-rust2",
         "@crates//:tempfile",
         "@crates//:tracing",
     ] + select({

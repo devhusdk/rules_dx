@@ -178,3 +178,16 @@ fn output_is_unbounded_unless_a_cap_is_set() {
     assert!(matches!(error, RunError::OutputTooLarge { .. }), "{error}");
     assert!(error.to_string().contains("wrote more than"), "{error}");
 }
+
+#[test]
+fn git_runs_the_program_it_is_given_in_the_given_directory() {
+    let command = git_with(Path::new("/portable/cmd/git.exe"), Path::new("/work"));
+    assert_eq!(command.get_program(), "/portable/cmd/git.exe");
+    assert_eq!(command.get_current_dir(), Some(Path::new("/work")));
+}
+
+#[test]
+fn git_program_is_a_path_lookup_until_one_is_chosen() {
+    assert_eq!(git_program(), Path::new("git"));
+    assert_eq!(git(Path::new("/")).get_program(), "git");
+}

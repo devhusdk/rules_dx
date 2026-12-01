@@ -1,7 +1,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub const DOCS_URL: &str = "https://devhusdk.github.io/rules_dx/cli/commands/windows/#shell";
+pub const DOCS_URL: &str =
+    "https://devhusdk.github.io/rules_dx/cli/commands/windows/#git-and-shell";
 
 const UNIX_ROOT_ARG: &str = "-Dbazel.windows_unix_root=";
 
@@ -19,19 +20,28 @@ pub enum BazelSh {
     Unset,
 }
 
+/// The choice a set `BAZEL_SH` already makes, or `None` when it is unset or empty.
+pub fn explicit_bazel_sh(
+    get: &dyn Fn(&str) -> Option<OsString>,
+    read: &dyn Fn(&Path) -> Option<Vec<u8>>,
+) -> Option<BazelSh> {
+    let value = get("BAZEL_SH").filter(|value| !value.is_empty())?;
+    let value = value.to_string_lossy().into_owned();
+    let detected = server_unix_root(get, read).is_some_and(|root| root == value);
+    Some(if detected && value.contains('\\') {
+        BazelSh::Unset
+    } else {
+        BazelSh::Keep
+    })
+}
+
 pub fn resolve_bazel_sh(
     get: &dyn Fn(&str) -> Option<OsString>,
     exists: &dyn Fn(&Path) -> bool,
     read: &dyn Fn(&Path) -> Option<Vec<u8>>,
 ) -> Result<BazelSh, WslBash> {
-    if let Some(value) = get("BAZEL_SH").filter(|value| !value.is_empty()) {
-        let value = value.to_string_lossy().into_owned();
-        let detected = server_unix_root(get, read).is_some_and(|root| root == value);
-        return Ok(if detected && value.contains('\\') {
-            BazelSh::Unset
-        } else {
-            BazelSh::Keep
-        });
+    if let Some(explicit) = explicit_bazel_sh(get, read) {
+        return Ok(explicit);
     }
     let path = get("PATH").unwrap_or_default();
     let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();

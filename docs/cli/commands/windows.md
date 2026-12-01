@@ -4,22 +4,33 @@ Use this page to set up a Windows host so `dx` and Bazel work. Run the PowerShel
 commands as the user who runs Bazel. Commands marked administrator need an
 elevated shell.
 
-## Git for Windows
+## Git and shell
 
-Install Git for Windows. It provides Git Bash, which runs the `dx init` hooks.
+`dx` needs no Git install. On Windows, the first time a command runs Bazel, `dx` downloads
+PortableGit from the git-for-windows/git GitHub releases. It checks the sha256 of the download
+against the pinned value and unpacks it into `portable-git` under the dx cache
+(`%USERPROFILE%\.cache\dx`, or `DX_CACHE_DIR` or `XDG_CACHE_HOME` when set). Later runs reuse it.
+Other hosts download nothing. The download follows the settings in
+[Corporate proxy and custom CA](../../proxy-and-ca.md).
 
-```powershell
-winget install --id Git.Git -e
-```
+`dx` uses that PortableGit in three ways:
 
-## Shell
+- It runs every `git` command of its own with PortableGit's `git.exe`.
+- It sets `BAZEL_SH` to PortableGit's `usr\bin\bash.exe` for Bazel, so genrules get a real bash and never the WSL launcher.
+- It puts PortableGit's `cmd` directory first and its `usr\bin` directory last on the `PATH` Bazel sees.
 
-Genrules need the Git bash. A genrule is a Bazel rule that runs a shell command. When `BAZEL_SH` is unset and the first `bash.exe` on
-`PATH` is not the Git bash, `dx` sets `BAZEL_SH` to the Git bash next to `git.exe`
-on `PATH`. It exits with an error when only the WSL launcher is found. It never
-replaces a value you set. Inside `bazel run`, `dx` removes a `BAZEL_SH` that the outer Bazel auto-detected. Plain `bazel` is different: when
-`BAZEL_SH` is unset, Bazel takes the first `bash.exe` on `PATH`. With WSL installed, that is `C:\Windows\System32\bash.exe`,
-and genrules fail with `Bash/Service/0x8007274c`. Point Bazel at the Git bash for your user:
+Your own shell and your own `git` commands are not changed. Install Git for Windows if you want
+`git` there, for example with `winget install --id Git.Git -e`.
+
+To use another bash, set `BAZEL_SH`. `dx` then does not download PortableGit and keeps your value
+and the git on your `PATH`. Inside `bazel run`, `dx` removes a `BAZEL_SH` that the outer Bazel
+auto-detected. If the download or unpacking fails, `dx` prints a warning and falls back to the Git for
+Windows on `PATH`: it sets `BAZEL_SH` to the Git bash next to `git.exe`, and exits with an error when only
+the WSL launcher is found.
+
+Plain `bazel` is different: when `BAZEL_SH` is unset, Bazel takes the first `bash.exe` on `PATH`.
+With WSL installed, that is `C:\Windows\System32\bash.exe`, and genrules fail with
+`Bash/Service/0x8007274c`. Point Bazel at a Git bash for your user:
 
 ```powershell
 [Environment]::SetEnvironmentVariable('BAZEL_SH', 'C:\Program Files\Git\usr\bin\bash.exe', 'User')

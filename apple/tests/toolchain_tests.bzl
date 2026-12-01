@@ -1,7 +1,9 @@
 """Apple iOS pin and selection coverage."""
 
+load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
 load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "apple_extra_toolchains", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "split_platform")
 load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_config_errors", "ios_default_config", "ios_deployment_errors", "ios_environment_errors", "ios_environments", "ios_framework_errors", "ios_sdk_errors", "ios_sdk_for", "ios_triple_errors", "ios_triple_for", "ios_xcode_errors")
+load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 _IOS_DEVICE = Label("@apple_support//platforms:ios_arm64")
@@ -291,6 +293,9 @@ def _ios_checks():
         ios_config_errors(_ios_selection(deployment = "19.0")),
         "apple_ios: deployment_target '19.0' is above the Xcode 16 'iphonesimulator' ceiling 18.0",
     ))
+    checks.append(expect_equal("the C toolchain hub names the platforms of apple_support", sorted(APPLE_PLATFORMS.keys()), sorted(APPLE_PLATFORMS_CONSTRAINTS.keys())))
+    for arch, constraints in APPLE_PLATFORMS_CONSTRAINTS.items():
+        checks.append(expect_equal("the C toolchain hub constrains " + arch + " as apple_support does", apple_constraints(arch), [str(constraint) for constraint in constraints]))
     checks.append(expect_true("device and simulator stay distinct", DEVICE_ENV != SIMULATOR_ENV))
     checks.append(expect_false("device and simulator share no triple", ios_triple_for("device", "arm64") == ios_triple_for("simulator", "arm64")))
     return checks

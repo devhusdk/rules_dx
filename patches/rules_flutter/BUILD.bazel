@@ -6,6 +6,7 @@ exports_files([
     "host_independent_extension.patch",
     "lock_extension.patch",
     "read_repos_not_reproducible.patch",
+    "registered_toolchains_lazy.patch",
     "sdk_source_once.patch",
     "windows_golden_comparator.patch",
 ])

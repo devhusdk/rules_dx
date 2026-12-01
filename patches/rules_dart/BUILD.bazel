@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "cross_revision.patch",
     "read_repos_not_reproducible.patch",
+    "registered_toolchains_lazy.patch",
     "windows_copy_links.patch",
     "windows_long_dill.patch",
 ])

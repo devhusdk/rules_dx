@@ -20,17 +20,13 @@
     "zig"
   ],
   "upstream": [
-    "apple_support",
     "aspect_bazel_lib",
     "bazel_lib",
     "bazel_skylib",
     "hermetic_launcher",
     "jq.bzl",
     "rules_android",
-    "rules_apple",
     "rules_cc",
-    "rules_dart",
-    "rules_flutter",
     "rules_go",
     "rules_java",
     "rules_nodejs",

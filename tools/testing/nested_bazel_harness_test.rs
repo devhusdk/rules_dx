@@ -482,7 +482,15 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
         "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
     );
     let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    for pinned in ["protobuf", "rules_cc"] {
+    for pinned in [
+        "protobuf",
+        "rules_cc",
+        "rules_java",
+        "apple_support",
+        "rules_apple",
+        "rules_dart",
+        "rules_flutter",
+    ] {
         module.push_str(
             &nested::compose::write_root_patch_override(case.root(), &rules_dx_root(), pinned, &[])
                 .unwrap_or_else(|error| panic!("{error}")),
@@ -496,6 +504,17 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
     assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
     let protobuf: Vec<&String> = ran.iter().filter(|repo| repo.starts_with("protobuf+")).collect();
     assert!(protobuf.is_empty(), "a consumer that uses no proto fetched protobuf: {protobuf:?}");
+    for (module, used) in [
+        ("rules_apple+", "Apple"),
+        ("rules_dart+", "Dart"),
+        ("rules_flutter+", "Flutter"),
+    ] {
+        let fetched_repos: Vec<&String> = ran.iter().filter(|repo| repo.starts_with(module)).collect();
+        assert!(
+            fetched_repos.is_empty(),
+            "a consumer that uses no {used} fetched {module}: {fetched_repos:?}"
+        );
+    }
     for language in migrated() {
         let owned: Vec<&String> = ran.iter().filter(|repo| language.owns(repo)).collect();
         assert!(

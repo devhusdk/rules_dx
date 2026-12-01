@@ -3,7 +3,22 @@ Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and regist
 diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 --- a/dart/BUILD.bazel
 +++ b/dart/BUILD.bazel
-@@ -187,8 +187,9 @@
+@@ -14,12 +14,9 @@
+ # (`dart.toolchain`, `dart.release`, `dart.custom_sdk`, `dart.checkout`). Unset,
+ # the build uses the one `dart.use_sdk` chooses, or else the release `dart`:
+ #   bazel build //app --@rules_dart//dart:sdk=local
+-string_flag(
++alias(
+     name = "sdk",
+-    build_setting_default = "",
+-    # The SDK decides every Dart compile, a build tool's in the exec
+-    # configuration included.
+-    scope = "universal",
++    actual = "@rules_dx//dart/private/toolchain:sdk",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -187,8 +184,9 @@
  # This is the target rule authors should put in their "toolchains"
  # attribute in order to get a runtime for the correct platform.
  # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
@@ -14,7 +29,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -199,24 +200,27 @@
+@@ -199,24 +197,27 @@
  # selection is independent of the build's target platform. This lets codegen
  # resolve under any target platform (iOS, Android, …), including ones rules_dart
  # registers no compile toolchain for.

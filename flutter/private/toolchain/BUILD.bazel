@@ -1,4 +1,7 @@
-# The toolchains of the default Flutter SDK, as the rules_flutter 0.2.0 hub @flutter_toolchains declares them, under rules_dx toolchain types and without the SDK flag settings, which live in the hub.
+# The toolchains of the default Flutter SDK, as the rules_flutter 0.2.0 hub @flutter_toolchains declares them, under rules_dx toolchain types and gated on the SDK flag, which this package owns so that naming it loads no rules_flutter code.
+
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag")
+load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -7,6 +10,83 @@ toolchain_type(name = "exec_tools_toolchain_type")
 toolchain_type(name = "run_host_toolchain_type")
 
 toolchain_type(name = "toolchain_type")
+
+string_flag(
+    name = "sdk",
+    build_setting_default = "",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "flag_unset",
+    flag_values = {":sdk": ""},
+)
+
+config_setting(
+    name = "flag_is_default",
+    flag_values = {":sdk": "flutter"},
+)
+
+bool_setting(
+    name = "setting_false",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "always",
+    flag_values = {":setting_false": "False"},
+)
+
+config_setting(
+    name = "never",
+    flag_values = {":setting_false": "True"},
+)
+
+alias(
+    name = "default_sdk",
+    actual = select({
+        ":flag_unset": ":always",
+        ":flag_is_default": ":always",
+        "//conditions:default": ":never",
+    }),
+)
+
+alias(
+    name = "other_sdk",
+    actual = select({
+        ":flag_unset": ":never",
+        ":flag_is_default": ":never",
+        "//conditions:default": ":always",
+    }),
+)
+
+sdk_not_registered(
+    name = "other_sdk_needs_register_toolchains",
+    tags = ["manual"],
+    message = "--@rules_flutter//flutter:sdk selects a Flutter SDK other than the default, and no registered toolchain serves it. rules_dx registers the toolchains of the default SDK only. Add register_toolchains(\"@flutter_toolchains//:all\") to your MODULE.bazel.",
+)
+
+toolchain(
+    name = "other_sdk_exec_tools_toolchain",
+    target_settings = [":other_sdk"],
+    toolchain = ":other_sdk_needs_register_toolchains",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "other_sdk_run_host_toolchain",
+    target_settings = [":other_sdk"],
+    toolchain = ":other_sdk_needs_register_toolchains",
+    toolchain_type = ":run_host_toolchain_type",
+)
+
+toolchain(
+    name = "other_sdk_toolchain",
+    target_settings = [":other_sdk"],
+    toolchain = ":other_sdk_needs_register_toolchains",
+    toolchain_type = ":toolchain_type",
+)
 
 toolchain(
     name = "darwin-arm64_toolchain",
@@ -18,6 +98,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -32,6 +113,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -46,6 +128,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -60,6 +143,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -74,6 +158,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -84,6 +169,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
 )
@@ -94,6 +180,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
 )
@@ -104,6 +191,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
 )
@@ -114,6 +202,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-arm64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
 )
@@ -124,6 +213,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
 )
@@ -138,6 +228,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
 )
@@ -152,6 +243,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
 )
@@ -166,6 +258,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
 )
@@ -180,6 +273,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
 )
@@ -194,6 +288,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
 )
@@ -208,6 +303,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:armv7",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_android-arm_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -222,6 +318,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_android-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -236,6 +333,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_android-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -250,6 +348,7 @@ toolchain(
         "@platforms//os:ios",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_ios-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -264,6 +363,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:armv7",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_android-arm_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -278,6 +378,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_android-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -292,6 +393,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_android-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -306,6 +408,7 @@ toolchain(
         "@platforms//os:ios",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_ios-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -320,6 +423,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:armv7",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_to_android-arm_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -334,6 +438,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_to_android-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -348,6 +453,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_to_android-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -362,6 +468,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:armv7",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_to_android-arm_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -376,6 +483,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_to_android-arm64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -390,6 +498,7 @@ toolchain(
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_to_android-x64_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -404,6 +513,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -418,6 +528,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-arm64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -432,6 +543,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -446,6 +558,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:darwin-x64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -460,6 +573,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -474,6 +588,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-x64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -488,6 +603,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-arm64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -502,6 +618,7 @@ toolchain(
         "@platforms//os:windows",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:linux-arm64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -516,6 +633,7 @@ toolchain(
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )
@@ -530,6 +648,7 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    target_settings = [":default_sdk"],
     toolchain = "@flutter_sdk//:windows-x64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
 )

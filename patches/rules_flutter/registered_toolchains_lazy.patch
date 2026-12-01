@@ -36,6 +36,22 @@ diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
+@@ -95,13 +98,9 @@
+ #   bazel build --@rules_flutter//flutter:sdk=local //app
+ #
+ # A name that no tag declares fails the build, listing the declared names.
+-string_flag(
++alias(
+     name = "sdk",
+-    build_setting_default = "",
+-    # The SDK decides how every Flutter compile is done, a build tool's in the
+-    # exec configuration included, so the exec configuration keeps it even
+-    # where a build excludes Starlark flags from it.
+-    scope = "universal",
++    actual = "@rules_dx//flutter/private/toolchain:sdk",
+     visibility = ["//visibility:public"],
+ )
+ 
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel

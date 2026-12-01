@@ -16476,7 +16476,7 @@
             "name": "py_proto"
           },
           {
-            "default": "\"@pypi//grpcio_tools\"",
+            "default": "None",
             "mandatory": false,
             "name": "grpc_tools"
           },

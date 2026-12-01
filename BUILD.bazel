@@ -890,6 +890,7 @@ filegroup(
         "//python:module_srcs",
         "//python/private:module_srcs",
         "//python/private/coverage:module_srcs",
+        "//python/private/grpc_tools:module_srcs",
         "//python/private/ide:module_srcs",
         "//python/private/quality:module_srcs",
         "//qt:extension_srcs",

@@ -148,8 +148,8 @@ python_test(
     runner = "plain",
     deps = [
         ":petstore_py",
-        "@pypi//attrs",
-        "@pypi//httpx",
+        "@dx_quality_pypi//attrs",
+        "@dx_quality_pypi//httpx",
     ],
 )
 

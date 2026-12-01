@@ -31,7 +31,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "pydoclint_main.py",
-    deps = ["@pypi//pydoclint"],
+    deps = ["@dx_quality_pypi//pydoclint"],
 )
 
 py_binary(
@@ -43,7 +43,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "rst2html_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@pypi//docutils"],
+    deps = ["@dx_quality_pypi//docutils"],
 )
 
 py_unittest_test(
@@ -54,7 +54,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//docutils"],
+    deps = ["@dx_quality_pypi//docutils"],
 )
 
 py_binary(
@@ -66,7 +66,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "djlint_main.py",
     package_collisions = "ignore",
-    deps = ["@pypi//djlint"],
+    deps = ["@dx_quality_pypi//djlint"],
 )
 
 py_binary(
@@ -78,7 +78,7 @@ py_binary(
     dep_group = "dx-docstrfmt",
     main = "docstrfmt_main.py",
     package_collisions = "ignore",
-    deps = ["@pypi//docstrfmt"],
+    deps = ["@dx_quality_pypi//docstrfmt"],
 )
 
 py_binary(
@@ -89,7 +89,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "mbake_main.py",
-    deps = ["@pypi//mbake"],
+    deps = ["@dx_quality_pypi//mbake"],
 )
 
 py_binary(
@@ -100,7 +100,7 @@ py_binary(
     ],
     dep_group = "dx-pypi-attestations",
     main = "pypi_attestations_main.py",
-    deps = ["@pypi//pypi_attestations"],
+    deps = ["@dx_quality_pypi//pypi_attestations"],
 )
 
 alias(
@@ -125,7 +125,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "yamllint_main.py",
-    deps = ["@pypi//yamllint"],
+    deps = ["@dx_quality_pypi//yamllint"],
 )
 
 py_binary(
@@ -137,7 +137,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "check_jsonschema_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@pypi//check_jsonschema"],
+    deps = ["@dx_quality_pypi//check_jsonschema"],
 )
 
 py_unittest_test(
@@ -148,7 +148,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//check_jsonschema"],
+    deps = ["@dx_quality_pypi//check_jsonschema"],
 )
 
 py_binary(
@@ -159,7 +159,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "cfn_lint_main.py",
-    deps = ["@pypi//cfn_lint"],
+    deps = ["@dx_quality_pypi//cfn_lint"],
 )
 
 py_binary(
@@ -170,7 +170,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "cmakelint_main.py",
-    deps = ["@pypi//cmakelint"],
+    deps = ["@dx_quality_pypi//cmakelint"],
 )
 
 py_unittest_test(
@@ -181,7 +181,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//cmakelint"],
+    deps = ["@dx_quality_pypi//cmakelint"],
 )
 
 py_binary(
@@ -192,7 +192,7 @@ py_binary(
     ],
     dep_group = "dx-sqlfluff",
     main = "sqlfluff_main.py",
-    deps = ["@pypi//sqlfluff"],
+    deps = ["@dx_quality_pypi//sqlfluff"],
 )
 
 py_binary(
@@ -204,7 +204,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "openapi_python_client_main.py",
     visibility = ["//api_spec/private:__pkg__"],
-    deps = ["@pypi//openapi_python_client"],
+    deps = ["@dx_quality_pypi//openapi_python_client"],
 )
 
 py_binary(
@@ -217,8 +217,8 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "ansible_lint_main.py",
     deps = [
-        "@pypi//ansible_core",
-        "@pypi//ansible_lint",
+        "@dx_quality_pypi//ansible_core",
+        "@dx_quality_pypi//ansible_lint",
     ],
 )
 
@@ -267,7 +267,7 @@ py_binary(
         "//tools/docs:__pkg__",
         "//tools/docs/fortran:__subpackages__",
     ],
-    deps = ["@pypi//ford"],
+    deps = ["@dx_quality_pypi//ford"],
 )
 
 py_binary(
@@ -284,7 +284,7 @@ py_binary(
         "//tools/docs:__pkg__",
         "//tools/docs/python:__subpackages__",
     ],
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(
@@ -295,7 +295,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_binary(
@@ -308,7 +308,7 @@ py_binary(
     imports = ["."],
     main = "griffe_check.py",
     visibility = ["//deploy/private:__pkg__"],
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(
@@ -319,7 +319,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(

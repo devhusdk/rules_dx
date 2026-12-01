@@ -9,7 +9,7 @@ RULES_PYTHON_VERSION = _RULES_PYTHON_VERSION
 RULES_PY_VERSION = _RULES_PY_VERSION
 PYTHON_VERSION = _PYTHON_VERSION
 
-UV_HUB = "dx_pypi"
+UV_HUB = "dx_quality_pypi"
 UV_PROJECTS = [
     "//core/quality/tools/python:" + LOCK_REGISTRY["uv"]["manifest"],
 ]

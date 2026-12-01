@@ -1209,6 +1209,11 @@ impl Server {
     }
 }
 
+/// Repository rules run `patch_cmds` as `bash -c` through `PATH`, which the nested environment empties; Linux's remotejdk archives have none, macOS's do.
+const fn sh_toolchain_applies() -> bool {
+    !cfg!(target_os = "linux") && !SH_TOOLCHAIN_PATH.is_empty()
+}
+
 fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front: &[&Path]) {
     let explicit: Vec<OsString> = command
         .get_envs()
@@ -1223,7 +1228,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     let user_home = home.join(HOME_DIR);
     command.env("HOME", &user_home);
     command.env("USERPROFILE", &user_home);
-    if cfg!(windows) && !SH_TOOLCHAIN_PATH.is_empty() {
+    if sh_toolchain_applies() {
         command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
     }
     let mut path = None;
@@ -3392,7 +3397,7 @@ mod portable_tests {
     use super::*;
 
     #[test]
-    fn windows_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
+    fn non_linux_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
         let bazel_sh = |envs: &[(&str, &str)]| {
             let mut command = Command::new("/x");
             apply_env_at(Path::new("/h"), &mut command, envs, &[]);
@@ -3401,8 +3406,7 @@ mod portable_tests {
                 .find(|(key, _)| *key == "BAZEL_SH")
                 .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
         };
-        let toolchain =
-            (cfg!(windows) && !SH_TOOLCHAIN_PATH.is_empty()).then(|| SH_TOOLCHAIN_PATH.to_owned());
+        let toolchain = sh_toolchain_applies().then(|| SH_TOOLCHAIN_PATH.to_owned());
         assert_eq!(bazel_sh(&[]), toolchain);
         assert_eq!(
             bazel_sh(&[("BAZEL_SH", "/mine/bash")]).as_deref(),

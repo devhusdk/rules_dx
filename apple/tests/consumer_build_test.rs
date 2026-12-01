@@ -44,6 +44,7 @@ fn host_xcodes_override(apple_support: &str) -> String {
     )
 }
 
+/// `apple_macos_app` is arm64-only (`MACOS_COMPATIBLE_WITH`), so an Intel host cannot build `//desk:desk_app`.
 #[test]
 fn one_macro_call_builds_each_app_with_no_flag() {
     let files = fixture();
@@ -86,14 +87,17 @@ fn one_macro_call_builds_each_app_with_no_flag() {
     case.write("share/BUILD.bazel", SHARE_BUILD);
     case.write("share/share.rs", SHARE_RS);
     case.use_lock("apple");
-    let built = case.bazel(&[
+    let mut args = vec![
         "build",
         "--color=no",
         "--curses=no",
         "//phone:phone_app",
         "//share",
-        "//desk:desk_app",
-    ]);
+    ];
+    if cfg!(target_arch = "aarch64") {
+        args.push("//desk:desk_app");
+    }
+    let built = case.bazel(&args);
     if !built.status.success() {
         let xcodes = case.bazel(&[
             "query",

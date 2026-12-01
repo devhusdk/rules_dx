@@ -101,6 +101,18 @@
         "aspects": {"$ref": "#/$defs/commands"}
       }
     },
+    "toolchains": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "platforms", "target"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "platforms": {"$ref": "#/$defs/strings"},
+        "target": {"type": "string", "minLength": 1},
+        "os": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "cpu": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+      }
+    },
     "docs": {
       "type": "object",
       "additionalProperties": false,

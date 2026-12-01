@@ -14,7 +14,6 @@ exports_files([
     "bench_main.rb",
     "defs.bzl",
     "sorbet.BUILD.bazel",
-    "toolchains.BUILD.bazel",
 ])
 
 real_source_target(
@@ -25,7 +24,6 @@ real_source_target(
         "gems.bzl",
         "sorbet.BUILD.bazel",
         "toolchain.bzl",
-        "toolchains.BUILD.bazel",
     ],
     tags = ["corpus"],
 )

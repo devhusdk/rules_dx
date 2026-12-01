@@ -1,7 +1,6 @@
 load("//core/modules:versions.bzl", "RUBY_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:hub_order_tests.bzl", "hub_order_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_toolchain_contract_tests")
 
@@ -52,20 +51,4 @@ real_source_target(
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-hub_order_test(
-    name = "hub_order_test",
-    size = "small",
-    build = "//ruby/private:toolchains.BUILD.bazel",
-    forbidden = ["@rules_ruby"],
-    names = [
-        "toolchain_arm64_darwin",
-        "toolchain_arm64_linux",
-        "toolchain_arm64_windows",
-        "toolchain_x86_64_darwin",
-        "toolchain_x86_64_linux",
-        "toolchain_x86_64_windows",
-    ],
-    toolchain_types = ["@rules_dx//ruby:toolchain_type"],
 )

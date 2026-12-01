@@ -2068,17 +2068,13 @@ dx_toolchains.package(
     name = "launcher",
     build = "//core/hermetic_launcher:toolchains.BUILD.bazel",
 )
-dx_toolchains.package(
-    name = "ruby",
-    build = "//ruby/private:toolchains.BUILD.bazel",
-)
 use_repo(dx_toolchains, "dx_toolchains")
 
 register_toolchains("@dx_toolchains//julia:all")
 
 register_toolchains("@dx_toolchains//dotnet:all")
 
-register_toolchains("@dx_toolchains//ruby:all")
+register_toolchains("//toolchains/ruby:all")
 
 julia_pkg_dev = use_extension("//julia:extensions.bzl", "julia", dev_dependency = True)
 julia_pkg_dev.from_manifest(

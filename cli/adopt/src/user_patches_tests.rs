@@ -106,6 +106,25 @@ fn writes_the_include_and_the_patches_once() {
 }
 
 #[test]
+fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
+    const ROOTED: Module = Module {
+        name: "foo",
+        version: "2.0.0",
+        patch_strip: 1,
+        opt_in: false,
+        patches: &[Patch {
+            file: "rooted.patch",
+            text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n",
+        }],
+    };
+    let (_dir, plan) = plan_for(CONSUMER, &[ROOTED]);
+    assert_eq!(
+        edited(&plan, "third_party/rules_dx/foo.rooted.patch"),
+        "+ [\"@@rules_dx+//config:toolchains_gate\", Label(\"@@rules_dx+//patches/ring:a.patch\"), \"@@//\"]\n"
+    );
+}
+
+#[test]
 fn keeps_the_include_out_of_the_users_own_calls() {
     let module = format!("{INCLUDING}bazel_dep(name = \"foo\", version = \"2.0.0\")\n");
     let dir = scratch("user_patches_include").unwrap();

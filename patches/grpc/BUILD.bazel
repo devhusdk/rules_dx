@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "drop_checked_in_protobuf_upb.patch",
     "register_toolchains_dev.patch",
     "upb_reflection_cc.patch",
 ])
@@ -15,5 +16,14 @@ real_source_target(
 filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
     visibility = ["//:__subpackages__"],
 )

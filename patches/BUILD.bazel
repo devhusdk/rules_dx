@@ -3,7 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":users.bzl", "ROOT_ONLY_MODULES", "ROOT_ONLY_PATCHES", "user_patches_rs")
+load(":users.bzl", "user_patches_rs")
 
 exports_files(["README.md"])
 
@@ -32,6 +32,14 @@ py_binary(
 py_unittest_test(
     name = "users_unit_test",
     size = "small",
+    data = [
+        "//:BUILD.bazel",
+        "//:MODULE.bazel",
+    ],
+    env = {
+        "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
+        "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
+    },
     srcs = [
         "users.py",
         "users_test.py",
@@ -60,7 +68,7 @@ genrule(
         "//:MODULE.bazel",
     ],
     outs = ["README.generated.md"],
-    cmd = "$(execpath :render) $(execpath //:MODULE.bazel) $(execpath README.md) {} > $@".format(" ".join(ROOT_ONLY_MODULES + ROOT_ONLY_PATCHES)),
+    cmd = "$(execpath :render) $(execpath //:MODULE.bazel) $(execpath README.md) > $@",
     tools = [":render"],
 )
 

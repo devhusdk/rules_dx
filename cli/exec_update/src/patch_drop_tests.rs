@@ -6,8 +6,7 @@ pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\
 pub(crate) const RELEASED: &str =
     "{\"patches/m/a.patch\": [\"v1.1.0\"], \"patches/m/b.patch\": [\"v2.0.0\"]}";
 
-const USERS_BZL: &str =
-    "USER_MODULES = {\n    \"m\": \"m\",\n}\n\nROOT_ONLY_PATCHES = [\n    \"m/a.patch\",\n]\n";
+const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n}\n";
 
 pub(crate) fn patched_workspace(module: &str) -> tempfile::TempDir {
     let dir = temp_dir("patch-drop");
@@ -89,10 +88,7 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
         read(root, patch_fix::README),
         "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n"
     );
-    assert_eq!(
-        read(root, patch_fix::USERS),
-        "USER_MODULES = {\n    \"m\": \"m\",\n}\n\nROOT_ONLY_PATCHES = []\n"
-    );
+    assert_eq!(read(root, patch_fix::USERS), USERS_BZL);
 }
 
 #[test]
@@ -106,7 +102,7 @@ fn dropping_the_last_patch_takes_the_module_off_the_users_lists() {
     assert!(!read(root, "MODULE.bazel").contains("patches"));
     assert_eq!(
         read(root, patch_fix::USERS),
-        "USER_MODULES = {}\n\nROOT_ONLY_PATCHES = []\n"
+        "USER_MODULES = {}\n"
     );
 }
 

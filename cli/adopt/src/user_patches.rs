@@ -23,6 +23,10 @@ const OTHER_OVERRIDES: [&str; 4] = [
     "local_path_override",
     "multiple_version_override",
 ];
+const ROOT_LABELS: [(&str, &str); 2] = [
+    ("@@//config:", "@@rules_dx+//config:"),
+    ("@@//patches/", "@@rules_dx+//patches/"),
+];
 const GO_MODULE: &str = "rules_go";
 const GO_SHADOW_PATCH: &str = "root_sdk_toolchains.patch";
 const GO_BINDING: &str = "dx_go_sdk";
@@ -226,7 +230,7 @@ pub fn plan_with<'a>(
             for patch in module.patches {
                 want(
                     format!("{DIR}/{}", file_name(module, patch.file)),
-                    patch.text,
+                    &consumer_text(patch.text),
                     &mut plan,
                 );
             }
@@ -245,6 +249,14 @@ pub fn plan_with<'a>(
         });
     }
     Ok(plan)
+}
+
+fn consumer_text(text: &str) -> String {
+    ROOT_LABELS
+        .iter()
+        .fold(text.to_owned(), |text, (root, consumer)| {
+            text.replace(root, consumer)
+        })
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {

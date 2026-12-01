@@ -17,3 +17,12 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
+)

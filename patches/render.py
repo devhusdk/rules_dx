@@ -3,9 +3,9 @@
 import re
 import sys
 
-_OVERRIDE = re.compile(r"\n[a-z_]+_override\((.*?)\n\)", re.S)
+_OVERRIDE = re.compile(r"(?:^|\n)[a-z_]+_override\((.*?)\n?\)(?=\n|$)", re.S)
 _DEP = re.compile(r'bazel_dep\(name = "([^"]+)", version = "([^"]+)"')
-_PATCH = re.compile(r'"//patches/[^:"]+:([^"]+\.patch)"')
+_PATCH = re.compile(r'"(?:@rules_dx)?//patches/[^:"]+:([^"]+\.patch)"')
 _LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
 
 
@@ -25,7 +25,7 @@ def overrides(module_text):
     return found
 
 
-def render(module_text, readme_text, root_only=()):
+def render(module_text, readme_text):
     """Returns the README with each table row's Version set from MODULE.bazel."""
     known = overrides(module_text)
     deps = dict(_DEP.findall(module_text))
@@ -47,14 +47,6 @@ def render(module_text, readme_text, root_only=()):
                 )
             version, patches = known[module]
             row = re.findall(r"`([^`]+\.patch)`", cells[2])
-            kept = module in root_only or any(
-                "%s/%s" % (module, patch) in root_only for patch in row
-            )
-            if row and kept != cells[3].startswith("Root only."):
-                raise SystemExit(
-                    "patches/README.md: a %s row starts with `Root only.` exactly when patches/users.bzl keeps its patch from consumers"
-                    % module
-                )
             for patch in row:
                 if patch not in patches:
                     raise SystemExit(
@@ -101,7 +93,7 @@ def main(argv):
     # Bytes, not text: on Windows a text stdout writes CRLF and the host code
     # page, and README.md is checked out as UTF-8 with LF (.gitattributes).
     sys.stdout.buffer.write(
-        render(module_text, readme_text, set(argv[3:])).encode("utf-8")
+        render(module_text, readme_text).encode("utf-8")
     )
 
 

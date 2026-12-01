@@ -26,23 +26,13 @@ class RenderTest(unittest.TestCase):
             "| Module | Version | Patches | Why |", render.render(MODULE, README)
         )
 
-    def test_root_only_row(self):
-        readme = README.replace("| Because", "| Root only. Because")
-        self.assertIn("Root only. Because", render.render(MODULE, readme, {"foo"}))
+    def test_one_line_override(self):
+        module = 'single_version_override(module_name = "foo", version = "2.0", patches = ["//patches/foo:a.patch"])\nbazel_dep(name = "x", version = "1")\n'
+        self.assertIn("| `foo` | 2.0 |", render.render(module, README))
 
-    def test_root_only_patch(self):
-        readme = README.replace("| Because", "| Root only. Because")
-        self.assertIn(
-            "Root only. Because", render.render(MODULE, readme, {"foo/a.patch"})
-        )
-
-    def test_root_only_row_that_consumers_get(self):
-        with self.assertRaises(SystemExit):
-            render.render(MODULE, README.replace("| Because", "| Root only. Because"))
-
-    def test_kept_patch_without_root_only(self):
-        with self.assertRaises(SystemExit):
-            render.render(MODULE, README, {"foo"})
+    def test_rules_dx_label(self):
+        module = MODULE.replace('"//patches', '"@rules_dx//patches')
+        self.assertIn("| `foo` | 2.0 |", render.render(module, README))
 
     def test_unknown_module(self):
         with self.assertRaises(SystemExit):
@@ -109,15 +99,15 @@ class RenderTest(unittest.TestCase):
 
     def test_unpatched_dep_row(self):
         module = MODULE + 'bazel_dep(name = "bar", version = "3.1")\n'
-        readme = README + "| `bar` | 1.0 | none | Root only. Newer |\n"
+        readme = README + "| `bar` | 1.0 | none | Newer |\n"
         self.assertIn(
-            "| `bar` | 3.1 | none | Root only. Newer |", render.render(module, readme)
+            "| `bar` | 3.1 | none | Newer |", render.render(module, readme)
         )
 
     def test_unpatched_row_without_dep(self):
         with self.assertRaises(SystemExit):
             render.render(
-                MODULE, README + "| `bar` | 1.0 | none | Root only. Newer |\n"
+                MODULE, README + "| `bar` | 1.0 | none | Newer |\n"
             )
 
 

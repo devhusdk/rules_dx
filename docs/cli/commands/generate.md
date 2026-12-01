@@ -124,7 +124,7 @@ When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(n
 Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` gives your build the same patches rules_dx tests with:
 
 - It copies each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
-- It writes `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module. Each pins the module to the version rules_dx tests and applies the patches.
+- It writes `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
 - It adds `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
 - For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
 

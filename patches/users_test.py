@@ -1,3 +1,5 @@
+import os
+import re
 import unittest
 
 import users
@@ -32,47 +34,61 @@ class UsersTest(unittest.TestCase):
         self.assertEqual(
             users.patched_modules(MODULE),
             [
-                ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False),
-                ("bar", "3.0", 0, [("bar", "c.patch")], False),
+                ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False, False),
+                ("bar", "3.0", 0, [("bar", "c.patch")], False, False),
             ],
         )
 
-    def test_plan_drops_root_only(self):
+    def test_one_line_override_stays_apart(self):
+        module = (
+            'single_version_override(module_name = "one", version = "1", patches = ["//patches/one:a.patch"])\n'
+            + MODULE
+        )
+        names = [found[0] for found in users.patched_modules(module)]
+        self.assertEqual(names, ["one", "foo", "bar"])
+
+    def test_rules_dx_label(self):
+        module = MODULE.replace('"//patches/bar', '"@rules_dx//patches/bar')
+        self.assertEqual(users.patched_modules(module)[1][3], [("bar", "c.patch")])
+
+    def test_dev_dependency_marks_opt_in(self):
+        module = 'bazel_dep(name = "bar", version = "3.0", dev_dependency = True)\n' + MODULE.replace(
+            'bazel_dep(name = "bar", version = "3.0")\n', ""
+        )
         self.assertEqual(
-            users.plan(MODULE, {"foo"}, set(), {"bar"}, {"foo/b.patch"}),
-            [("foo", "2.0", 1, False, [("foo", "a.patch")])],
+            users.plan(module, {"foo", "bar"})[1],
+            ("bar", "3.0", 0, True, [("bar", "c.patch")]),
         )
 
-    def test_plan_marks_opt_in(self):
+    def test_plan_lists_every_patched_module(self):
         self.assertEqual(
-            users.plan(MODULE, {"foo", "bar"}, {"bar"}, set(), set())[1],
-            ("bar", "3.0", 0, True, [("bar", "c.patch")]),
+            [found[0] for found in users.plan(MODULE, {"foo", "bar"})],
+            ["foo", "bar"],
         )
 
     def test_unlisted_module(self):
         with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo"}, set(), set(), set())
+            users.plan(MODULE, {"foo"})
 
     def test_user_module_without_patches(self):
         with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo", "bar", "baz"}, set(), set(), set())
-
-    def test_opt_in_module_without_patches(self):
-        with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo", "bar"}, {"baz"}, set(), set())
-
-    def test_root_only_module_without_patches(self):
-        with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo"}, set(), {"bar", "baz"}, set())
-
-    def test_root_only_patch_not_applied(self):
-        with self.assertRaises(SystemExit):
-            users.plan(MODULE, {"foo", "bar"}, set(), set(), {"foo/z.patch"})
+            users.plan(MODULE, {"foo", "bar", "baz"})
 
     def test_patch_cmds(self):
         module = MODULE.replace("    version = \"2.0\",", "    patch_cmds = [\"x\"],\n    version = \"2.0\",")
         with self.assertRaises(SystemExit):
-            users.plan(module, {"foo", "bar"}, set(), set(), set())
+            users.plan(module, {"foo", "bar"})
+
+    def test_every_patch_directory_is_applied(self):
+        with open(os.environ["ROOT_BUILD"], encoding="utf-8") as handle:
+            build = handle.read()
+        with open(os.environ["ROOT_MODULE"], encoding="utf-8") as handle:
+            module = handle.read()
+        directories = set(re.findall(r'"//patches/([^:"]+):module_srcs"', build))
+        self.assertGreater(len(directories), 40)
+        used = {package for package, _ in users._LABEL.findall(module)}
+        self.assertEqual(sorted(directories - used), [], "patches/ directories no MODULE.bazel label applies")
+        self.assertEqual(sorted(used - directories), [], "labels into patches/ directories the root BUILD.bazel does not list")
 
     def test_rust(self):
         text = users.rust(

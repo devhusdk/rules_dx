@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: gates toolchains behind //config:toolchains_on)
+Upstream: none (rules_dx only: gates toolchains behind //config:toolchains_gate)
 diff -ruN a/toolchains/default_java_toolchain.bzl b/toolchains/default_java_toolchain.bzl
 --- a/toolchains/default_java_toolchain.bzl	2026-11-14 04:42:20.056867152 +0100
 +++ b/toolchains/default_java_toolchain.bzl	2026-11-14 04:42:25.055732294 +0100
@@ -7,7 +7,7 @@ diff -ruN a/toolchains/default_java_toolchain.bzl b/toolchains/default_java_tool
                  name = name + "_default_definition",
                  toolchain_type = Label("@bazel_tools//tools/jdk:toolchain_type"),
 -                target_settings = [name + "_default_version_setting"],
-+                target_settings = ["@@//config:toolchains_on", name + "_default_version_setting"],
++                target_settings = ["@@//config:toolchains_gate", name + "_default_version_setting"],
                  toolchain = name,
                  exec_compatible_with = exec_compatible_with,
                  target_compatible_with = target_compatible_with,
@@ -16,7 +16,7 @@ diff -ruN a/toolchains/default_java_toolchain.bzl b/toolchains/default_java_tool
              name = name + "_definition",
              toolchain_type = Label("@bazel_tools//tools/jdk:toolchain_type"),
 -            target_settings = [name + "_version_setting"],
-+            target_settings = ["@@//config:toolchains_on", name + "_version_setting"],
++            target_settings = ["@@//config:toolchains_gate", name + "_version_setting"],
              toolchain = name,
              exec_compatible_with = exec_compatible_with,
              target_compatible_with = target_compatible_with,
@@ -28,14 +28,14 @@ diff -ruN a/toolchains/local_java_repository.bzl b/toolchains/local_java_reposit
          # A JDK can be used as a runtime *for* the platforms it can be used to compile *on*.
          target_compatible_with = exec_compatible_with,
 -        target_settings = [":%s_settings_alias" % name],
-+        target_settings = ["@@//config:toolchains_on", ":%s_settings_alias" % name],
++        target_settings = ["@@//config:toolchains_gate", ":%s_settings_alias" % name],
          toolchain_type = Label("@bazel_tools//tools/jdk:runtime_toolchain_type"),
          toolchain = runtime_name,
      )
      native.toolchain(
          name = "bootstrap_runtime_toolchain_definition",
 -        target_settings = [":%s_settings_alias" % name],
-+        target_settings = ["@@//config:toolchains_on", ":%s_settings_alias" % name],
++        target_settings = ["@@//config:toolchains_gate", ":%s_settings_alias" % name],
          toolchain_type = Label("@bazel_tools//tools/jdk:bootstrap_runtime_toolchain_type"),
          toolchain = runtime_name,
      )
@@ -44,14 +44,14 @@ diff -ruN a/toolchains/local_java_repository.bzl b/toolchains/local_java_reposit
  toolchain(
     name = "runtime_toolchain_definition",
 -   target_settings = [":localjdk_setting"],
-+   target_settings = ["@@//config:toolchains_on", ":localjdk_setting"],
++   target_settings = ["@@//config:toolchains_gate", ":localjdk_setting"],
     toolchain_type = "@bazel_tools//tools/jdk:runtime_toolchain_type",
     toolchain = ":jdk",
  )
  toolchain(
     name = "bootstrap_runtime_toolchain_definition",
 -   target_settings = [":localjdk_setting"],
-+   target_settings = ["@@//config:toolchains_on", ":localjdk_setting"],
++   target_settings = ["@@//config:toolchains_gate", ":localjdk_setting"],
     toolchain_type = "@bazel_tools//tools/jdk:bootstrap_runtime_toolchain_type",
     toolchain = ":jdk",
  )
@@ -63,7 +63,7 @@ diff -ruN a/toolchains/remote_java_repository.bzl b/toolchains/remote_java_repos
      name = "toolchain",
      target_compatible_with = {target_compatible_with},
 -    target_settings = [":version_or_prefix_version_setting"],
-+    target_settings = ["@@//config:toolchains_on", ":version_or_prefix_version_setting"],
++    target_settings = ["@@//config:toolchains_gate", ":version_or_prefix_version_setting"],
      toolchain_type = "@bazel_tools//tools/jdk:runtime_toolchain_type",
      toolchain = "{toolchain}",
  )
@@ -72,7 +72,7 @@ diff -ruN a/toolchains/remote_java_repository.bzl b/toolchains/remote_java_repos
      # the same configuration, this constraint will not result in toolchain resolution failures.
      exec_compatible_with = {target_compatible_with},
 -    target_settings = [":version_or_prefix_version_setting"],
-+    target_settings = ["@@//config:toolchains_on", ":version_or_prefix_version_setting"],
++    target_settings = ["@@//config:toolchains_gate", ":version_or_prefix_version_setting"],
      toolchain_type = "@bazel_tools//tools/jdk:bootstrap_runtime_toolchain_type",
      toolchain = "{toolchain}",
  )

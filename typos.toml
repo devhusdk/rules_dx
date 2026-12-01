@@ -23,6 +23,7 @@ secur = "secur"
 passin = "passin"
 cmo = "cmo"
 seh = "seh"
+parenthese = "parenthese"
 
 [files]
 extend-exclude = [

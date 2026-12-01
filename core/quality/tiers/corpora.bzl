@@ -103,9 +103,6 @@ TIER_YAML = [
     "yamllint/strict.yaml",
 ]
 
-# typos rewrites selene's parenthese_conditions lint name.
-TYPOS_UNSAFE = ["selene/strict.toml"]
-
 def tier_labels(paths):
     """Maps tool/file paths to //core/quality/tiers/<tool>:<file> labels."""
     return ["//core/quality/tiers/%s:%s" % tuple(path.split("/", 1)) for path in paths]

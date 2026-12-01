@@ -866,3 +866,27 @@ fn a_filled_runtimes_index_stays_fresh_until_the_fingerprint_changes() {
     let stale = fill_pins::fresh_index(&runtimes, "beef", &platforms).unwrap();
     assert_eq!(fill_pins::render_json(&stale).unwrap(), "{}\n");
 }
+
+#[test]
+fn the_release_builds_every_runtimes_platform_of_the_registry() {
+    let workflow: yaml_serde::Value = yaml_serde::from_str(&dx_testing::read_runfiles(
+        ".github/workflows/release-tools.yml",
+    ))
+    .unwrap();
+    let rows = workflow["jobs"]["llvm-runtimes"]["strategy"]["matrix"]["include"]
+        .as_sequence()
+        .unwrap();
+    let mut built: Vec<&str> = rows
+        .iter()
+        .flat_map(|row| row["platforms"].as_str().unwrap().split_whitespace())
+        .collect();
+    built.sort_unstable();
+    let entries = archives();
+    let registered: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.tool == "llvm_runtimes")
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert!(!registered.is_empty());
+    assert_eq!(built, registered);
+}

@@ -2,6 +2,7 @@
 
 load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "MSVC_RUNTIME_CONFIGURE_ATTRS", "msvc_runtime_repository")
 load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS_SDK_CONFIGURE_ATTRS", "windows_sdk_repository")
+load("//cc/private/toolchain/msvc:repos.bzl", "RUNTIME_NAME", "SDK_NAME")
 load("//core:license.bzl", "ACCEPTED_LABEL")
 
 _HOSTS = ["arm64", "x64"]
@@ -31,8 +32,8 @@ def _host_tools(mctx):
 
 def _cc_windows_impl(mctx):
     hosts = _host_tools(mctx)
-    msvc_runtime = msvc_runtime_repository(mctx, "dx_msvc_runtime", _tag(mctx, "msvc_runtime"), hosts, Label(ACCEPTED_LABEL))
-    windows_sdk = windows_sdk_repository(mctx, "dx_windows_sdk", _tag(mctx, "windows_sdk"), hosts)
+    msvc_runtime = msvc_runtime_repository(mctx, RUNTIME_NAME, _tag(mctx, "msvc_runtime"), hosts, Label(ACCEPTED_LABEL))
+    windows_sdk = windows_sdk_repository(mctx, SDK_NAME, _tag(mctx, "windows_sdk"), hosts)
     if not msvc_runtime.reproducible:
         fail("cc_windows.msvc_runtime needs pins or visual_studio_installer_manifest_url with visual_studio_installer_manifest_integrity")
     if not windows_sdk.reproducible:

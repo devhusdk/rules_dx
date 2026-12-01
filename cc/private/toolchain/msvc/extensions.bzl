@@ -3,7 +3,7 @@
 load("//cc/private/toolchain:pins.bzl", "MSVC_TOOLSET_VERSION", "WINDOWS_SDK_INCLUDE_VERSION")
 load("//core:license.bzl", "accepted")
 load("//core:repo.bzl", "hub_repo")
-load(":repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "hub_build")
+load(":repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "RUNTIME_NAME", "SDK_NAME", "hub_build")
 
 # A Label() on the cc_windows repos would evaluate that extension and fetch windows_support, so the canonical name is spelled out.
 def _windows_repo(name):
@@ -13,7 +13,7 @@ def msvc_hub(mctx):
     """Declares the MSVC toolchain hub repository."""
     if accepted(mctx, LICENSE):
         files = {
-            "BUILD.bazel": hub_build(True, _windows_repo("dx_msvc_runtime"), _windows_repo("dx_windows_sdk")),
+            "BUILD.bazel": hub_build(True, _windows_repo(RUNTIME_NAME), _windows_repo(SDK_NAME)),
             "NOTICE": "Microsoft Visual C++ and Windows SDK files, licensed under {}\nMSVC {}\nWindows SDK {}\n".format(LICENSE_URL, MSVC_TOOLSET_VERSION, WINDOWS_SDK_INCLUDE_VERSION),
             "REPO.bazel": "",
         }

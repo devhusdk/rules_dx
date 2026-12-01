@@ -1,9 +1,10 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":foreign_repos.bzl", "FOREIGN_PATTERNS", "FOREIGN_REPOS")
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
@@ -433,6 +434,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "foreign_repos.bzl",
         "repos.bzl",
         "repos_tests.bzl",
     ],
@@ -465,6 +467,23 @@ real_source_target(
 )
 
 repos_tests(name = "repos_walk_test")
+
+rust_binary(
+    name = "foreign_repos_check",
+    srcs = ["foreign_repos_check.rs"],
+    crate_name = "foreign_repos_check",
+    crate_root = "foreign_repos_check.rs",
+    env = {
+        "DX_FOREIGN_PATTERNS": " ".join(FOREIGN_PATTERNS),
+        "DX_FOREIGN_REPOS": " ".join(FOREIGN_REPOS),
+    },
+)
+
+rust_test(
+    name = "foreign_repos_check_test",
+    size = "small",
+    crate = ":foreign_repos_check",
+)
 
 filegroup(
     name = "module_srcs",

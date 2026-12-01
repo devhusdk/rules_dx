@@ -130,6 +130,12 @@ jobs:
         run: |
           read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
           DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:consumer_locks -- --check harness indirect bare_cc dart_default_sdk ruby_only stock_rules_rust cpp_rust
+      - name: Check linux analysis reaches no macOS or Windows toolchain repo
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        run: |
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          bazel run "$@" //tools/ci:foreign_repos_check -- --bazel "$(command -v bazel)"
       - name: Upload the test results
         if: ${{ always() }}
         uses: ./.github/actions/upload-scanned

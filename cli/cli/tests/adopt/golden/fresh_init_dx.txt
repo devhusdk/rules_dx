@@ -380,7 +380,7 @@ build --experimental_total_worker_memory_limit_mb=4096
 common:ci --local_resources=cpu=HOST_CPUS
 === .dx/config/buildifier/base.json
 {
-  "warnings": "all"
+	"warnings": "all"
 }
 === .dx/config/gitleaks/base.toml
 [extend]

@@ -1,4 +1,4 @@
 build --aspects=@my_dx//core/quality:bundles.bzl%lint,@my_dx//core/quality:bundles.bzl%format
-build --repo_env=DX_QUALITY_SET=core,latex,typst
+build --repo_env=DX_QUALITY_SET=core,docstrfmt,latex,typst,vale
 build --output_groups=+dx_results
 build --keep_going

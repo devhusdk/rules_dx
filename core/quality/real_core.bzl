@@ -12,7 +12,7 @@ load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupporte
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "staged_config_rel")
 
-visibility(["@dx_quality//...", "//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/..."])
+visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -743,7 +743,7 @@ def real_member(cfg, shards = None, follows_crate = False):
 
     Args:
       cfg: The family's real_config.
-      shards: Shard names to run, or None for every shard of the bundle's capability.
+      shards: Shard names to run, or None for every shard; a bundle runs those of its capability.
       follows_crate: Whether format results also merge the output groups of a test rule's workspace crate.
 
     Returns:
@@ -772,8 +772,8 @@ def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""
     pairs = []
     for member in members:
-        names = member.shards if member.shards != None else [name for name in member.cfg.shards if member.cfg.shards[name]["capability"] == capability]
-        pairs += [(member.cfg, name) for name in names]
+        names = member.shards if member.shards != None else member.cfg.shards.keys()
+        pairs += [(member.cfg, name) for name in names if member.cfg.shards[name]["capability"] == capability]
     return pairs
 
 def _shares_tool_attr(name, shard, other):
@@ -789,8 +789,6 @@ def real_bundle_error(capability, members):
     suffixes = {}
     for (cfg, shard_name) in pairs:
         shard = cfg.shards[shard_name]
-        if shard["capability"] != capability:
-            return shard_name + " runs " + shard["capability"] + ", not " + capability
         if shard["suffix"] in suffixes:
             return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
         suffixes[shard["suffix"]] = shard_name

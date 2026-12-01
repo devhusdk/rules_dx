@@ -302,11 +302,12 @@ struct ManifestQuality {
     files: QualityFiles,
 }
 
-/// The `QUALITY_MEMBERS` family ids whose quality aspect file is one of `files`, sorted.
-///
-/// A family id is a language name, its `quality.family`, or the `family` of a core quality row.
-pub fn installed<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
-    let files: BTreeSet<&str> = files.into_iter().collect();
+pub fn installed<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let labels: BTreeSet<(&str, &str)> = labels
+        .into_iter()
+        .map(|label| label.split_once('%').unwrap_or((label, "")))
+        .collect();
+    let files: BTreeSet<&str> = labels.iter().map(|(file, _)| *file).collect();
     let languages = shipped().into_iter().filter_map(|manifest| {
         let quality = manifest.quality?;
         let bzl = quality.files.bzl;
@@ -323,12 +324,25 @@ pub fn installed<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .iter()
         .cloned()
         .map(|row| vec![row]);
-    let ids: BTreeSet<String> = languages
+    let mut ids: BTreeSet<String> = languages
         .chain(core)
         .flatten()
         .filter(|(_, bzl)| files.contains(bzl.as_str()))
         .map(|(id, _)| id)
         .collect();
+    for row in core_scoped_quality() {
+        let [tool] = row.tools.as_slice() else {
+            continue;
+        };
+        let runs = row
+            .aspects
+            .values()
+            .flatten()
+            .any(|name| labels.contains(&(row.bzl.as_str(), name.as_str())));
+        if runs {
+            ids.insert(tool.clone());
+        }
+    }
     ids.into_iter().collect()
 }
 

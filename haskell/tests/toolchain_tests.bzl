@@ -1,7 +1,7 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "pin_problems", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")

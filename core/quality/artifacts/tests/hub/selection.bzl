@@ -1,6 +1,6 @@
 """Selection tests for standalone tool artifact repositories."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")

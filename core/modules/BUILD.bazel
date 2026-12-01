@@ -241,9 +241,86 @@ run_binary(
     tool = ":lang_projections",
 )
 
+PINS_DATA_INPUTS = [
+    "//android:pins.json",
+    "//appimage:pins.json",
+    "//apple:pins.json",
+    "//capnproto:pins.json",
+    "//cc:pins.json",
+    "//core/coreutils:pins.json",
+    "//core/patchelf:pins.json",
+    "//core/quality/artifacts:lock.json",
+    "//core/quality/artifacts:pins.json",
+    "//cuda:pins.json",
+    "//d:pins.json",
+    "//deploy/private/pins:pins.json",
+    "//deploy/private/release:pins.json",
+    "//dotnet:pins.json",
+    "//elixir:pins.json",
+    "//erlang:pins.json",
+    "//flatbuffers:pins.json",
+    "//fortran:pins.json",
+    "//haskell:pins.json",
+    "//java:pins.json",
+    "//julia:pins.json",
+    "//lua:pins.json",
+    "//msix:pins.json",
+    "//ocaml:pins.json",
+    "//perl:pins.json",
+    "//php:pins.json",
+    "//powershell:pins.json",
+    "//ruby:pins.json",
+    "//rust:pins.json",
+    "//scala:pins.json",
+    "//swift:pins.json",
+    "//thrift:pins.json",
+    "//tools/coverage/kcov:pins.json",
+    "//tools/docs/cc:pins.json",
+    "//tools/docs/site/browser:pins.json",
+    "//typescript:pins.json",
+    "//zig:pins.json",
+]
+
+rust_binary(
+    name = "pins_data",
+    srcs = ["pins_data.rs"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "@crates//:serde_json",
+    ],
+)
+
+# keep
+rust_test(
+    name = "pins_data_test",
+    size = "small",
+    crate = ":pins_data",
+)
+
+run_binary(
+    name = "pins_data_generated",
+    srcs = ["//:MODULE.bazel"] + PINS_DATA_INPUTS,
+    outs = ["generated/pins_data.bzl"],
+    args = [
+        "$(execpath generated/pins_data.bzl)",
+        "$(execpath //:MODULE.bazel)",
+        "--",
+    ] + ["$(execpath %s)" % label for label in PINS_DATA_INPUTS],
+    tool = ":pins_data",
+)
+
+write_source_files(
+    name = "update_pins_data",
+    check_that_out_file_exists = False,
+    files = {"//core/private:pins_data.bzl": "generated/pins_data.bzl"},
+    visibility = ["//visibility:private"],
+)
+
 write_source_files(
     name = "update_lang_projections",
     additional_update_targets = [
+        ":update_pins_data",
         "//cli/ecosystems:update_languages",
         "//cli/families:update_languages",
         "//core/quality/testdata:update_all_languages",

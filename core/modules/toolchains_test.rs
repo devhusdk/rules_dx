@@ -46,7 +46,11 @@ fn toolchains(build: &str) -> Vec<Toolchain> {
             };
             let sided = ["exec_compatible_with", "target_compatible_with"]
                 .iter()
-                .flat_map(|attr| list(attr).into_iter().map(move |label| format!("{attr}:{label}")))
+                .flat_map(|attr| {
+                    list(attr)
+                        .into_iter()
+                        .map(move |label| format!("{attr}:{label}"))
+                })
                 .collect();
             Toolchain {
                 sided,
@@ -225,8 +229,7 @@ fn specific_toolchains_sort_before_general_ones() {
         for (later, general) in found.iter().enumerate() {
             for specific in &found[later + 1..] {
                 assert!(
-                    !(general.sided.is_subset(&specific.sided)
-                        && general.sided != specific.sided),
+                    !(general.sided.is_subset(&specific.sided) && general.sided != specific.sided),
                     "toolchains/{lang}: {} sorts before the more specific {}",
                     general.name,
                     specific.name

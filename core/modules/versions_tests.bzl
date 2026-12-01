@@ -1,6 +1,6 @@
 """Canonical version pins stay equal to MODULE.bazel literals."""
 
-load("@dx_pins_data//:pins.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PINS")
+load("//core/private:pins_data.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PINS")
 load("@rules_julia//julia/private:versions.bzl", _RULES_JULIA_DEFAULT_VERSION = "JULIA_DEFAULT_VERSION")
 load("@rules_zig//zig/private:versions.bzl", _RULES_ZIG_TOOL_VERSIONS = "TOOL_VERSIONS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")

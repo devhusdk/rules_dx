@@ -1,6 +1,6 @@
 """OCaml API reference shards read from typed trees by the pinned odoc."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")

@@ -1,7 +1,7 @@
 """Tests for the Swift toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core/private:pins_data.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//core:toolchain.bzl", "hub_checks")

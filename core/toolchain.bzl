@@ -12,6 +12,7 @@ visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "
 _WALK_LIMIT = 1000000
 
 def _fetch(rctx, tool, pin, build):
+    build = build or rctx.read(rctx.attr.build_file)
     binary = pin["binary"]
     if "stub" in pin:
         rctx.file(binary, pin["stub"], executable = True)
@@ -46,7 +47,8 @@ cell_archive_rule = repository_rule(
     implementation = _cell_archive_impl,
     doc = "Downloads the pinned archive of one cell and writes its BUILD file.",
     attrs = {
-        "build": attr.string(mandatory = True, doc = "BUILD file content; {binary} is replaced by the cell's binary path."),
+        "build": attr.string(doc = "BUILD file content; {binary} is replaced by the cell's binary path. Set this or build_file."),
+        "build_file": attr.label(allow_single_file = True, doc = "BUILD file read by the repository rule, so the extension records no file; {binary} is replaced by the cell's binary path."),
         "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type and ghcr_scope."),
         "tool": attr.string(mandatory = True, doc = "Tool name used in failure messages."),
     },

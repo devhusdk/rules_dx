@@ -1,6 +1,6 @@
 """Pinned CUDA Toolkit components and the archs the pinned nvcc accepts."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load(":versions.bzl", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _CUDA_VERSION = "CUDA_VERSION", _RULES_CUDA_VERSION = "RULES_CUDA_VERSION")
 
 visibility(["//core/...", "//cuda/..."])

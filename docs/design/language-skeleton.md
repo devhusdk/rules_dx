@@ -78,9 +78,9 @@ Name | Holds
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
 - The hub repository is `dx_<lang>_toolchains`. `MODULE.bazel` registers it with one line: `register_toolchains("@dx_<lang>_toolchains//:all")`.
-- Only `dx_pins` in `//core:extensions.bzl` reads `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`.
+- Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core/private:pins_data.bzl` instead of reading the files, so it records no file input. After editing a `pins.json` or a `dx_pins` tag, run `tools/dx run //core/modules:update_pins_data`; `//core/modules:update_pins_data_test` fails until you do.
 - Without consumer tags, that tag is named `dx_<lang>_toolchains` and sets `build` and `toolchain_type`. `dx_pins` creates the hub. No `<lang>` extension exists.
-- With consumer tags, that tag is named `dx_<lang>` and sets no `build`. The `<lang>` extension loads `PINS["dx_<lang>"]` from `@dx_pins_data//:pins.bzl` and creates the hub with `pins_hub`.
+- With consumer tags, that tag is named `dx_<lang>` and sets no `build`. The `<lang>` extension loads `PINS["dx_<lang>"]` from `//core/private:pins_data.bzl` and creates the hub with `pins_hub`.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
 - `register_toolchains` never takes a `//` label and never sets `dev_dependency`.
 - Where order matters, the hub names its targets so name order is registration order.

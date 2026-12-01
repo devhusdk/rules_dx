@@ -1,6 +1,6 @@
 """Load tests pinning standalone-artifact metadata."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load("//core:pins.bzl", "is_sha256")
 load(":hub.bzl", "artifact_metadata_errors")

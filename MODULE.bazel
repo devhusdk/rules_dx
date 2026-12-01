@@ -28,6 +28,7 @@ single_version_override(
         "//patches/rules_rust:toolchain_components.patch",
         "//patches/rules_rust:llvm_tools_on_demand.patch",
         "//patches/rules_rust:std_repository.patch",
+        "//patches/rules_rust:registered_toolchains_lazy.patch",
     ],
     version = "0.75.0",
 )
@@ -37,7 +38,10 @@ bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
 single_version_override(
     module_name = "rules_rust_wasm_bindgen",
     patch_strip = 1,
-    patches = ["//patches/rules_rust_wasm_bindgen:ring_clang_cl_aarch64_windows.patch"],
+    patches = [
+        "//patches/rules_rust_wasm_bindgen:ring_clang_cl_aarch64_windows.patch",
+        "//patches/rules_rust_wasm_bindgen:registered_toolchains_lazy.patch",
+    ],
     version = "0.75.0",
 )
 
@@ -445,6 +449,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "rules_rust_prost", version = "0.75.0")
+single_version_override(
+    module_name = "rules_rust_prost",
+    patch_strip = 1,
+    patches = ["//patches/rules_rust_prost:registered_toolchains_lazy.patch"],
+    version = "0.75.0",
+)
 
 # floor: equals tested
 bazel_dep(name = "rules_java", version = "9.9.0")
@@ -2871,6 +2881,10 @@ register_toolchains("@dx_rustfmt_toolchains//:all")
 register_toolchains("@rust_toolchains//:all")
 
 register_toolchains("@dx_rust_toolchains//:all")
+
+register_toolchains("@rules_rust_prost//:default_prost_toolchain")
+
+register_toolchains("@rules_rust_wasm_bindgen//:default_wasm_bindgen_toolchain")
 
 wasm_bindgen = use_extension("@rules_rust_wasm_bindgen//:extensions.bzl", "rust_ext")
 use_repo(

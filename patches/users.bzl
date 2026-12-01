@@ -25,6 +25,7 @@ USER_MODULES = {
     "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rust": "rules_rust",
+    "rules_rust_prost": "rules_rust_prost",
     "rules_rust_wasm_bindgen": "rules_rust_wasm_bindgen",
     "rules_swift": "rules_swift",
     "tar.bzl": "tar.bzl",

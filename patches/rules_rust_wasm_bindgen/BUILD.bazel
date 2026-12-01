@@ -1,7 +1,10 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-exports_files(["ring_clang_cl_aarch64_windows.patch"])
+exports_files([
+    "registered_toolchains_lazy.patch",
+    "ring_clang_cl_aarch64_windows.patch",
+])
 
 real_source_target(
     name = "corpus_starlark",

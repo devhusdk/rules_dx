@@ -27,6 +27,8 @@ const OWNERS: &[(&str, &str)] = &[
     ("@dx_scala_toolchains//", "scala"),
     ("@python_interpreters//", "python"),
     ("@rust_toolchains//", "rust"),
+    ("@rules_rust_prost//", "rust"),
+    ("@rules_rust_wasm_bindgen//", "rust"),
 ];
 
 struct Pending {

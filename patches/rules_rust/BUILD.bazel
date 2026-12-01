@@ -14,6 +14,7 @@ exports_files([
     "msvc_pdb_output.patch",
     "msvc_stdlib_ntdll.patch",
     "pipelined_rmeta_path.patch",
+    "registered_toolchains_lazy.patch",
     "rust_analyzer_rustc_lib.patch",
     "static_archive_link_arg.patch",
     "std_repository.patch",

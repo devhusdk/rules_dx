@@ -21,7 +21,7 @@ load(":cpan.bzl", "cpan_deploy")
 load(":cpan_tests.bzl", "cpan_unit_tests")
 load(":crates.bzl", "crates_deploy")
 load(":crates_tests.bzl", "crates_config_content_tests", "crates_unit_tests")
-load(":deploy_tests.bzl", "config_runfiles_tests", "deploy_analysis_test", "deploy_config_tests", "deploy_unit_tests")
+load(":deploy_tests.bzl", "config_runfiles_tests", "deploy_analysis_test", "deploy_config_tests")
 load(":deployment.bzl", "deployment")
 load(":github.bzl", "github_deploy")
 load(":github_tests.bzl", "github_attestation_tests", "github_unit_tests")
@@ -465,8 +465,6 @@ deployment(
     app = ":deploy_program",
     deploy = ":deploy_app",
 )
-
-deploy_unit_tests(name = "deploy_unit")
 
 deploy_analysis_test(
     name = "deploy_analysis",
@@ -984,7 +982,6 @@ test_suite(
         ":deploy_debug_analysis",
         ":deploy_empty_artifact_fails",
         ":deploy_non_executable_tool_fails",
-        ":deploy_unit",
         ":deploy_untyped_config_fails",
         ":deploy_web_analysis",
         ":dx_deploy_tools_test",

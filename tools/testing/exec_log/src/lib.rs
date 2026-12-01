@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-mod allowlist;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
@@ -679,21 +678,6 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
     Ok(out)
 }
 
-pub fn parse_allowlist(text: &str) -> Result<BTreeSet<String>, String> {
-    let (keys, problems) = allowlist::parse_lines(text, |line| {
-        let fields: Vec<&str> = line.split(' ').collect();
-        let label_ok = fields
-            .first()
-            .is_some_and(|label| label.starts_with("//") || label.starts_with('@'));
-        fields.len() == 3 && fields.iter().all(|field| !field.is_empty()) && label_ok
-    });
-    if problems.is_empty() {
-        Ok(keys)
-    } else {
-        Err(problems.join("\n"))
-    }
-}
-
 fn keys_by_path(log: &Log) -> BTreeMap<&str, &str> {
     log.keys()
         .map(|key| (key.splitn(3, ' ').nth(2).unwrap_or(""), key.as_str()))
@@ -701,7 +685,7 @@ fn keys_by_path(log: &Log) -> BTreeMap<&str, &str> {
 }
 
 #[must_use]
-pub fn problems(first: &Log, second: &Log, allowlist: &BTreeSet<String>) -> Vec<String> {
+pub fn problems(first: &Log, second: &Log) -> Vec<String> {
     let mut out = Vec::new();
     let first_paths = keys_by_path(first);
     let second_paths = keys_by_path(second);
@@ -710,23 +694,13 @@ pub fn problems(first: &Log, second: &Log, allowlist: &BTreeSet<String>) -> Vec<
             out.push(format!("`{key}` is only in the first log"));
             continue;
         };
-        let allowed = allowlist.contains(*key) || allowlist.contains(*other_key);
-        if first[*key] == second[*other_key] {
-            if allowed {
-                out.push(format!("`{key}` no longer differs: delete the line"));
-            }
-        } else if !allowed {
+        if first[*key] != second[*other_key] {
             out.push(format!("`{key}` differs between the logs"));
         }
     }
     for (path, key) in &second_paths {
         if !first_paths.contains_key(path) {
             out.push(format!("`{key}` is only in the second log"));
-        }
-    }
-    for key in allowlist {
-        if !first.contains_key(key) && !second.contains_key(key) {
-            out.push(format!("`{key}` is in neither log: delete the line"));
         }
     }
     out
@@ -743,10 +717,6 @@ mod tests {
 
     fn logs() -> (Log, Log) {
         (read(FIRST).unwrap(), read(SECOND).unwrap())
-    }
-
-    fn allow(text: &str) -> BTreeSet<String> {
-        parse_allowlist(text).unwrap()
     }
 
     fn field(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -769,41 +739,21 @@ mod tests {
     }
 
     #[test]
-    fn the_time_dependent_rule_needs_a_line() {
+    fn the_time_dependent_rule_differs() {
         let (first, second) = logs();
-        let found = problems(&first, &second, &allow(""));
+        let found = problems(&first, &second);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains(STAMPED) && found[0].contains("differs"));
-    }
-
-    #[test]
-    fn a_line_clears_the_difference() {
-        let (first, second) = logs();
-        let line = format!("{STAMPED}\n");
-        assert_eq!(
-            problems(&first, &second, &allow(&line)),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn a_line_for_a_matching_rule_is_stale() {
-        let (first, second) = logs();
-        let lines = format!("{STABLE}\n{STAMPED}\n");
-        let found = problems(&first, &second, &allow(&lines));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains(STABLE) && found[0].contains("delete the line"));
     }
 
     #[test]
     fn a_key_in_one_log_is_reported() {
         let (first, mut second) = logs();
         second.remove(STABLE);
-        let found = problems(&first, &second, &allow(&format!("{STAMPED}\n")));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("only in the first log"));
-        let found = problems(&second, &first, &allow(&format!("{STAMPED}\n")));
-        assert!(found[0].contains("only in the second log"), "{found:?}");
+        let found = problems(&first, &second);
+        assert!(found.iter().any(|line| line.contains("only in the first log")), "{found:?}");
+        let found = problems(&second, &first);
+        assert!(found.iter().any(|line| line.contains("only in the second log")), "{found:?}");
     }
 
     #[test]
@@ -813,41 +763,9 @@ mod tests {
             let value = second.remove(key).unwrap();
             second.insert(key.replacen("//:", "//other:", 1), value);
         }
-        let found = problems(&first, &second, &allow(""));
+        let found = problems(&first, &second);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains(STAMPED) && found[0].contains("differs"));
-        let relabelled = format!("{}\n", STAMPED.replacen("//:", "//other:", 1));
-        assert_eq!(
-            problems(&first, &second, &allow(&relabelled)),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn a_line_for_an_unknown_key_is_stale() {
-        let (first, second) = logs();
-        let lines = format!("//:gone Genrule x\n{STAMPED}\n");
-        let found = problems(&first, &second, &allow(&lines));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("neither log"));
-    }
-
-    #[test]
-    fn bad_allowlists_are_rejected() {
-        assert_eq!(allow(""), BTreeSet::new());
-        assert!(parse_allowlist("//:a M p\n@r//:b M p\n").is_ok());
-        for (text, needle) in [
-            ("//:a M\n", "malformed line"),
-            ("//:a M p q\n", "malformed line"),
-            ("//:a  M p\n", "malformed line"),
-            (":a M p\n", "malformed line"),
-            ("//:b M p\n//:a M p\n", "not sorted"),
-            ("//:a M p\n//:a M p\n", "not sorted"),
-            ("\n", "malformed line"),
-        ] {
-            let err = parse_allowlist(text).unwrap_err();
-            assert!(err.contains(needle), "{text:?}: {err}");
-        }
     }
 
     #[test]

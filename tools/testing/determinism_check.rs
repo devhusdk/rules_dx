@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-const ALLOWLIST: &str = "tools/ci/determinism_allowlist.txt";
 
 fn entry_points(workspace: &Path) -> Result<Vec<String>, String> {
     let mut names = BTreeSet::new();
@@ -196,12 +195,10 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
     argv
 }
 
-fn compare(first: &[u8], second: &[u8], allowlist: &str) -> Result<Vec<String>, String> {
-    let allowlist = exec_log::parse_allowlist(allowlist)?;
+fn compare(first: &[u8], second: &[u8]) -> Result<Vec<String>, String> {
     Ok(exec_log::problems(
         &exec_log::read(first)?,
         &exec_log::read(second)?,
-        &allowlist,
     ))
 }
 
@@ -351,10 +348,7 @@ fn main() -> Result<(), String> {
         let path = out.join(format!("{name}.log"));
         std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
     };
-    let allowlist = workspace.join(ALLOWLIST);
-    let allowlist =
-        std::fs::read_to_string(&allowlist).map_err(|e| format!("{}: {e}", allowlist.display()))?;
-    let found = compare(&read("first")?, &read("second")?, &allowlist)?;
+    let found = compare(&read("first")?, &read("second")?)?;
     for line in &found {
         eprintln!("{line}");
     }
@@ -373,7 +367,6 @@ mod tests {
     const SECOND: &[u8] = include_bytes!("exec_log/fixtures/second.log.zst");
     const CACHE_FIRST: &[u8] = include_bytes!("exec_log/fixtures/cache_first.log.zst");
     const CACHE_SECOND: &[u8] = include_bytes!("exec_log/fixtures/cache_second.log.zst");
-    const STAMPED: &str = "//:stamped Genrule bazel-out/k8-fastbuild/bin/stamped.txt";
 
     #[test]
     fn the_kinds_query_matches_the_rule_kinds_and_skips_manual_targets() {
@@ -497,8 +490,8 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_allowlist_reports_the_stamped_action() {
-        let found = compare(FIRST, SECOND, "").unwrap();
+    fn the_stamped_action_is_reported() {
+        let found = compare(FIRST, SECOND).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("//:stamped"));
     }
@@ -533,13 +526,5 @@ mod tests {
         assert!(diff_mode(&args(&["cache_first.log.zst"]), &dir).is_err());
         assert!(diff_mode(&args(&["--top", "x", "a", "b"]), &dir).is_err());
         assert!(diff_mode(&args(&["missing", "cache_second.log.zst"]), &dir).is_err());
-    }
-
-    #[test]
-    fn the_stamped_line_clears_the_report() {
-        assert_eq!(
-            compare(FIRST, SECOND, &format!("{STAMPED}\n")).unwrap(),
-            Vec::<String>::new()
-        );
     }
 }

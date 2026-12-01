@@ -7,7 +7,7 @@ load("//rust/private/toolchain:hub.bzl", "EXEC_TRIPLES", "crate_triples", "targe
 
 _AT = "@"
 
-EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/private/toolchain:identity_under_test
+EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/tests:identity_under_test
 field clippy.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:clippy_toolchain
 field clippy.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/clippy_toolchain/bin/clippy-driver
 field rustc.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain
@@ -17,7 +17,7 @@ field rustfmt.path=external/+rust_toolchains+rustfmt_""" + RUSTFMT_VERSION + """
 aspect_field aspect_seen=True
 aspect_field field_count=6
 aspect_field has_subject=True
-aspect_field subject_label=//rust/private/toolchain:identity_under_test
+aspect_field subject_label=//rust/tests:identity_under_test
 aspect_field transitive_count=0"""
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
@@ -99,7 +99,7 @@ def toolchain_identity_tests(name, size = "small"):
         name = name,
         size = size,
         mode = "analysis",
-        subjects = ["//rust/private/toolchain:identity_under_test"],
+        subjects = ["//rust/tests:identity_under_test"],
         expected_observations = EXPECTED_IDENTITY_OBSERVATIONS,
         target_compatible_with = _LINUX_X86_64,
     )

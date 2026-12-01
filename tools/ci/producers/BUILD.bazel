@@ -11,11 +11,9 @@ rust_binary(
     testonly = True,
     srcs = [
         "src/blocker_refs.rs",
-        "src/evidence.rs",
         "src/evidence_inputs.rs",
         "src/main.rs",
         "src/release_cell.rs",
-        "src/table.rs",
         "src/test_log_tails.rs",
         "src/upgrade_e2e.rs",
     ],
@@ -31,7 +29,6 @@ rust_binary(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
-        "//cli/binfmt:dx_binfmt",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/process:dx_process",
         "//tools/ci/evidence_inputs",

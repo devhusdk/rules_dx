@@ -1,8 +1,7 @@
 """Unit and analysis tests for the deploy boundary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":deployment.bzl", "VALID_DEPLOY_BUILD_MODES")
+load("//core/private/testing:defs.bzl", "starlark_test")
 
 def deploy_observations(label, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
     """Renders the expected analysis observations for one deployment subject."""
@@ -34,54 +33,6 @@ def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "
             build_mode = build_mode,
             file = file,
         ),
-    )
-
-def deploy_unit_tests(name):
-    """Checks the build mode vocabulary and the observation renderer."""
-    starlark_test(
-        name = name,
-        mode = "unit",
-        checks = [
-            expect_equal(
-                "build mode vocabulary pins debug, dev, release",
-                VALID_DEPLOY_BUILD_MODES,
-                ["debug", "dev", "release"],
-            ),
-            expect_equal(
-                "deploy_observations renders a default subject",
-                deploy_observations("//deploy/private:deploy_default"),
-                """subject //deploy/private:deploy_default
-file deploy_tool
-field app=
-field artifacts=
-field build_mode=release
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//deploy/private:deploy_default
-aspect_field transitive_count=0""",
-            ),
-            expect_equal(
-                "deploy_observations keeps declared artifact order",
-                deploy_observations(
-                    "//pkg:demo",
-                    app = "//pkg:app",
-                    artifacts = ["//pkg:z", "//pkg:a"],
-                    build_mode = "debug",
-                    file = "demo_program",
-                ),
-                """subject //pkg:demo
-file demo_program
-field app=//pkg:app
-field artifacts=//pkg:z,//pkg:a
-field build_mode=debug
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//pkg:demo
-aspect_field transitive_count=0""",
-            ),
-        ],
     )
 
 _RELEASE_DEMO_CONFIG = "_main/deploy/private/release_demo_config.deploy.json"

@@ -1,8 +1,8 @@
 """Analysis subject reporting the selected C++ toolchain."""
 
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
-load(":bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info", "cc_toolchain_toolchains")
-load(":select.bzl", "toolchain_transition")
+load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info", "cc_toolchain_toolchains")
+load("//cc/private/toolchain:select.bzl", "toolchain_transition")
 
 def _cc_toolchain_identity_subject_impl(ctx):
     cc_info = cc_toolchain_info(ctx)

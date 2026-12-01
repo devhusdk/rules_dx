@@ -22,7 +22,10 @@ python_binary(
 
 python_test(
     name = "update_unit_test",
-    srcs = ["update_test.py"],
+    srcs = [
+        "update_archive_test.py",
+        "update_test.py",
+    ],
     data = ["lock.json"],
     dep_group = "hello",
     imports = ["."],
@@ -70,7 +73,6 @@ test_suite(
         "//core/quality/artifacts/acquire_test",
         "//core/quality/artifacts/tests/hub:hub_selection_analysis",
         "//core/quality/artifacts/tests/hub:hub_selection_unit",
-        "//core/quality/artifacts/update_test",
     ],
 )
 

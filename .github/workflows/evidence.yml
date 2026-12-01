@@ -263,12 +263,6 @@ jobs:
           udid=$(xcrun simctl create "dx-template iPhone 16 iOS $runtime" "iPhone 16" "com.apple.CoreSimulator.SimRuntime.iOS-${runtime//./-}")
           xcrun simctl bootstatus "$udid" -b
           echo "iOS $runtime template booted after $(( $(date +%s) - start ))s"
-      - name: Allow unprivileged user namespaces
-        if: runner.os == 'Linux'
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
       - name: Deny the host MSVC trees to hermetic runs
         if: ${{ runner.os == 'Windows' && contains(steps.inputs.outputs.flags, 'compiler=msvc') }}
         env:
@@ -381,44 +375,6 @@ jobs:
       - name: Print the failing test log tails
         if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}
         run: bazel run --noshow_progress //tools/ci/producers:producers_bin -- --test-log-tails --bep "$RUNNER_TEMP/bep/evidence.json" --bep "$RUNNER_TEMP/bep/relocated.json"
-      - name: Print JVM crash logs and the JDKs Android tools resolve
-        if: ${{ failure() && steps.task.outcome == 'failure' }}
-        run: |
-          out="$RUNNER_TEMP/evidence/jvm"
-          mkdir -p "$out"
-          base="$(bazel info --noshow_progress output_base)"
-          # Each probe below may fail; print what it finds and go on.
-          set +e
-          # A JVM that dies at startup writes hs_err_pid*.log to its working directory, or to TEMP when that is not writable.
-          find "$base/execroot" "$base/bazel-workers" "$base/sandbox" "${TEMP:-/tmp}" -name 'hs_err_pid*.log' 2>/dev/null | while read -r log; do
-            cp "$log" "$out/"
-            echo "== $log"
-            sed -n '1,30p' "$log"
-            grep -E 'jvm\.dll|libjvm|java_command|jvm_args|java\.home|modules' "$log" | head -n 40
-          done
-          # For each desugar or dex launcher, show the java its runfiles name and whether lib/modules sits next to it,
-          # both through the manifest and through the runfiles directory, then start the launcher once outside a worker.
-          find "$base/execroot/_main/bazel-out" -name '*.runfiles_manifest' 2>/dev/null | grep -E 'desugar|d8|dex' | while read -r manifest; do
-            grep -E '/bin/java(\.exe)? ' "$manifest" | while read -r entry path; do
-              echo "== $manifest: $entry -> $path"
-              for java in "$path" "${manifest%_manifest}/$entry"; do
-                home="$(dirname "$(dirname "$java")")"
-                ls -lL "$java" "$home/bin/server/jvm.dll" "$home/bin/server/classes.jsa" "$home/lib/server/classes.jsa" "$home/lib/modules"
-                grep JAVA_VERSION "$home/release"
-              done
-            done
-            # Start the desugar launcher, and the java launcher it runs, with the worker's runfiles env but as a plain process.
-            case "$manifest" in *desugar_java8*) ;; *) continue ;; esac
-            launchers="${manifest%.runfiles_manifest}"
-            launchers+=$'\n'"$(grep -E '/r8/desugar(\.exe)? ' "$manifest" | cut -d' ' -f2-)"
-            while read -r launcher; do
-              [ -x "$launcher" ] || continue
-              echo "== $launcher --help"
-              RUNFILES_MANIFEST_FILE="$manifest" RUNFILES_DIR="${manifest%_manifest}" JAVA_RUNFILES="${manifest%_manifest}" \
-                timeout 120 "$launcher" --help < /dev/null 2>&1 | head -n 15
-              echo "exit ${PIPESTATUS[0]}"
-            done <<< "$launchers"
-          done 2>&1 | tee "$out/java-runtimes.txt"
       - name: Record the Apple executor
         if: ${{ always() && runner.os == 'macOS' }}
         run: |
@@ -604,62 +560,13 @@ jobs:
               cp -RL "$dir/test.outputs" "$out/$rel/" 2>/dev/null || true
             fi
           done
-      - name: Check the upload holds no secret
-        id: scan-evidence
+      - name: Upload the evidence
         if: ${{ always() && steps.inputs.outcome == 'success' }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/evidence
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() && steps.scan-evidence.outcome == 'success' }}
+        uses: ./.github/actions/upload-scanned
         with:
           name: evidence-${{ matrix.platform }}
           path: ${{ runner.temp }}/evidence
-          retention-days: 3
-      - name: Write job summary
-        if: ${{ always() && steps.inputs.outcome == 'success' }}
-        env:
-          DX_PLATFORM: ${{ matrix.platform }}
-          DX_TASK: ${{ steps.inputs.outputs.task }}
-          DX_SCOPE: ${{ steps.inputs.outputs.scope }}
-          DX_DISPLAYS: ${{ inputs.displays }}
-        run: |
-          {
-            printf '## Evidence %s\n\n' "$DX_PLATFORM"
-            printf "Task \`%s\` on \`%s\`.\n" "$DX_TASK" "$DX_SCOPE"
-            printf "Commit \`%s\`, displays \`%s\`.\n" "$GITHUB_SHA" "$DX_DISPLAYS"
-            if [ -f "$RUNNER_TEMP/evidence/evidence.log" ]; then
-              tail -n 20 "$RUNNER_TEMP/evidence/evidence.log"
-              if [ "$DX_TASK" = coverage ]; then
-                grep -E 'coverage sources|coverage_sources_incomplete' "$RUNNER_TEMP/evidence/evidence.log" | tail -n 40
-              fi
-              if [ -f "$RUNNER_TEMP/evidence/build-scripts.txt.labels" ]; then
-                printf '\nBuild scripts with coverage on:\n```\n'
-                cat "$RUNNER_TEMP/evidence/build-scripts.txt.labels"
-                printf '```\n'
-              fi
-            fi
-            if [ -f "$RUNNER_TEMP/evidence/relocated.log" ]; then
-              printf '\nRelocated output base:\n'
-              tail -n 20 "$RUNNER_TEMP/evidence/relocated.log"
-            fi
-            if [ -f "$RUNNER_TEMP/evidence/determinism.txt" ]; then
-              printf '\nDeterminism:\n```\n'
-              cat "$RUNNER_TEMP/evidence/determinism.txt"
-              printf '```\n'
-            fi
-            for log in "$RUNNER_TEMP"/evidence/qualify-*.log; do
-              [ -f "$log" ] || continue
-              printf '\n%s: ' "$(basename "$log")"
-              tail -n 1 "$log"
-            done
-            if [ -f "$RUNNER_TEMP/evidence/android-versions.txt" ]; then
-              printf '\n```\n'
-              cat "$RUNNER_TEMP/evidence/android-versions.txt"
-              printf '```\n'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
+          retention-days: "3"
   finish:
     name: evidence status (final)
     needs: [pending, evidence]

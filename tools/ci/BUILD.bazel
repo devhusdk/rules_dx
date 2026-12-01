@@ -223,6 +223,48 @@ rust_test(
 )
 
 rust_test(
+    name = "needs_gate_test",
+    size = "small",
+    srcs = ["needs_gate_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "needs_gate_test",
+    crate_root = "needs_gate_test.rs",
+    data = [
+        "//.github:actions/needs-gate/gate.cjs",
+        "//core/env:node",
+    ],
+    env = {
+        "DX_NEEDS_GATE_CJS": "$(rootpath //.github:actions/needs-gate/gate.cjs)",
+        "DX_NODE": "$(rootpath //core/env:node)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "setup_bazel_windows_test",
+    size = "small",
+    srcs = ["setup_bazel_windows_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "setup_bazel_windows_test",
+    crate_root = "setup_bazel_windows_test.rs",
+    data = ["//.github:actions/setup-bazel/windows.sh"],
+    env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "crate_platform_pins_test",
     size = "small",
     srcs = ["crate_platform_pins_test.rs"],

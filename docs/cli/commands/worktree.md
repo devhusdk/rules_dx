@@ -80,8 +80,9 @@ this repository it removes the checkout and keeps the branch.
 Commands that run Bazel inside a slot start its server with
 `--max_idle_secs=3600` and `--host_jvm_args=-Xmx18g`, so an idle slot's server
 exits after an hour (sooner under memory pressure) and keeps a fixed 18 GiB
-heap, sized from the measured peak of a `//...` check plus a quarter. Each slot
-is planned as that heap plus 3 GiB for actions.
+heap ceiling, sized from the measured peak of a `//...` check plus a quarter.
+The JVM grows into that ceiling only on large builds, so each slot is planned
+at 3 GiB and host memory pressure holds back runs when servers do grow.
 `--build-slots <n>` limits how many run at once and `DX_BUILD_SLOT_MEMORY` sets
 the memory each is planned to use.
 

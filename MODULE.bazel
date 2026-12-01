@@ -107,6 +107,7 @@ single_version_override(
         "//patches/llvm:runtime_exec_configuration.patch",
         "//patches/llvm:runtime_dx_settings_reset.patch",
         "//patches/llvm:prebuilt_runtimes.patch",
+        "//patches/llvm:prebuilt_runtimes_toolchain.patch",
     ],
     version = "0.8.27",
 )

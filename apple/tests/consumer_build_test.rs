@@ -44,9 +44,8 @@ fn host_xcodes_override(apple_support: &str) -> String {
     )
 }
 
-/// `apple_macos_app` is arm64-only (`MACOS_COMPATIBLE_WITH`), so an Intel host cannot build `//desk:desk_app`.
 #[test]
-fn one_macro_call_builds_each_app_with_no_flag() {
+fn one_macro_call_builds_each_compatible_app_with_no_flag() {
     let files = fixture();
     let module = files
         .get(STORED_MODULE)

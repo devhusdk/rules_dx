@@ -1209,7 +1209,9 @@ impl Server {
     }
 }
 
-/// Repository rules run `patch_cmds` as `bash -c` through `PATH`, which the nested environment empties; Linux's remotejdk archives have none, macOS's do.
+#[cfg(target_os = "macos")]
+const MACOS_SYSTEM_DIRS: [&str; 2] = ["/usr/bin", "/bin"];
+
 const fn sh_toolchain_applies() -> bool {
     !cfg!(target_os = "linux") && !SH_TOOLCHAIN_PATH.is_empty()
 }
@@ -1247,6 +1249,8 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     if let Ok(system) = dx_os_sys::win32::system_dirs() {
         dirs.extend(system);
     }
+    #[cfg(target_os = "macos")]
+    dirs.extend(MACOS_SYSTEM_DIRS.iter().map(PathBuf::from));
     if let Ok(joined) = std::env::join_paths(dirs) {
         command.env("PATH", joined);
     }
@@ -2485,6 +2489,37 @@ fn held(args: &[&str]) -> Child {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_commands_find_the_system_tools_patch_cmds_use() {
+        let mut command = Command::new("/x");
+        apply_env_at(Path::new("/h"), &mut command, &[], &[]);
+        let path = command
+            .get_envs()
+            .find_map(|(key, value)| (key == "PATH").then_some(value).flatten())
+            .expect("PATH")
+            .to_owned();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert!(dirs.contains(&PathBuf::from("/bin")), "{dirs:?}");
+        assert!(dirs.contains(&PathBuf::from("/usr/bin")), "{dirs:?}");
+        let scratch = scratch("nested-patch-cmd-");
+        let work = scratch.path().join("Contents/Home");
+        std::fs::create_dir_all(&work).expect("mkdir");
+        std::fs::write(work.join("release"), "").expect("write");
+        let mut run = Command::new("/bin/bash");
+        run.env_clear()
+            .env("PATH", &path)
+            .current_dir(scratch.path())
+            .args(["-c", "ln -s Contents/Home/* ."]);
+        let out = run.output().expect("bash");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(scratch.path().join("release").exists());
+    }
 
     fn scratch(prefix: &str) -> tempfile::TempDir {
         use std::os::unix::fs::PermissionsExt;

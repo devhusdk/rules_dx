@@ -1,36 +1,29 @@
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
 
-pub const CURL_PROGRAM: &str = "curl";
-
 pub const PARALLEL_MAX: u32 = 16;
 
-const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
+const BODY_LIMIT: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FetchLimits {
     pub connect_timeout_seconds: u32,
-    pub max_seconds: u32,
+    pub stall_timeout_seconds: u32,
     pub retries: u32,
     pub retry_delay_seconds: u32,
 }
 
 pub const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
-    max_seconds: 600,
+    stall_timeout_seconds: 60,
     retries: 3,
     retry_delay_seconds: 5,
 };
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FetchPlan {
-    pub program: String,
-    pub argv: Vec<String>,
-}
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum FetchError {
@@ -60,68 +53,47 @@ pub enum FetchError {
     },
 }
 
-#[cfg(test)]
-pub fn fetch_plan(
-    url: &str,
-    destination: &std::path::Path,
-    limits: FetchLimits,
-) -> Result<FetchPlan, FetchError> {
-    fetch_many_plan(&[(url.to_owned(), destination.to_path_buf())], limits, 1)
-}
-
-pub fn fetch_many_plan(
-    downloads: &[(String, PathBuf)],
-    limits: FetchLimits,
-    parallel_max: u32,
-) -> Result<FetchPlan, FetchError> {
+pub fn check_fetch(downloads: &[(String, PathBuf)], limits: FetchLimits) -> Result<(), FetchError> {
     for (url, _) in downloads {
         if !advisory::is_accepted_url(url) {
             return Err(FetchError::BadUrl { url: url.clone() });
         }
     }
     if limits.connect_timeout_seconds == 0
+        || limits.stall_timeout_seconds == 0
         || limits.retry_delay_seconds == 0
-        || limits.max_seconds <= limits.connect_timeout_seconds
     {
         return Err(FetchError::BadLimits { limits });
     }
-    let mut argv = [
-        "--fail",
-        "--silent",
-        "--show-error",
-        "--location",
-        "--proto",
-        "=https,file",
-        "--proto-redir",
-        "=https",
-        "--connect-timeout",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    argv.push(limits.connect_timeout_seconds.to_string());
-    argv.push("--max-time".to_owned());
-    argv.push(limits.max_seconds.to_string());
-    argv.push("--retry".to_owned());
-    argv.push(limits.retries.to_string());
-    argv.push("--retry-delay".to_owned());
-    argv.push(limits.retry_delay_seconds.to_string());
-    if downloads.len() > 1 {
-        argv.push("--parallel".to_owned());
-        argv.push("--parallel-max".to_owned());
-        argv.push(parallel_max.to_string());
-    }
-    for (url, destination) in downloads {
-        argv.push("--output".to_owned());
-        argv.push(destination.display().to_string());
-        argv.push(url.clone());
-    }
-    Ok(FetchPlan {
-        program: CURL_PROGRAM.to_owned(),
-        argv,
+    Ok(())
+}
+
+fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
+    let delay = Duration::from_secs(u64::from(limits.retry_delay_seconds));
+    dx_http::Client::new(dx_http::Settings {
+        connect_timeout: Duration::from_secs(u64::from(limits.connect_timeout_seconds)),
+        idle_timeout: Duration::from_secs(u64::from(limits.stall_timeout_seconds)),
+        attempts: limits.retries.saturating_add(1),
+        first_backoff: delay,
+        max_backoff: delay,
+        ..dx_http::Settings::default()
+    })
+    .map_err(|error| FetchError::Fetch {
+        url: String::new(),
+        detail: error.to_string(),
     })
 }
 
 pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
+    fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)
+}
+
+pub fn fetch_many_with(
+    downloads: &[(String, PathBuf)],
+    limits: FetchLimits,
+    parallel_max: u32,
+) -> Result<(), FetchError> {
+    check_fetch(downloads, limits)?;
     let mut remote = Vec::new();
     for (url, destination) in downloads {
         match advisory::file_url_path(url) {
@@ -131,30 +103,42 @@ pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
                     detail: error.to_string(),
                 })?;
             }
-            None => remote.push((url.clone(), destination.clone())),
+            None => remote.push((url.as_str(), destination.as_path())),
         }
     }
-    let Some((first, _)) = remote.first() else {
+    if remote.is_empty() {
         return Ok(());
-    };
-    let plan = fetch_many_plan(&remote, DEFAULT_LIMITS, PARALLEL_MAX)?;
-    dx_process::capture::run_checked(
-        Command::new(&plan.program).args(&plan.argv),
-        FETCH_TIMEOUT,
-    )
-    .map_err(|error| FetchError::Fetch {
-        url: if remote.len() == 1 {
-            first.clone()
-        } else {
-            format!("{first} and {} more", remote.len() - 1)
-        },
-        detail: error.to_string(),
-    })?;
-    match remote.iter().find(|(_, file)| !file.is_file()) {
-        Some((url, _)) => Err(FetchError::Fetch {
-            url: url.clone(),
-            detail: "curl wrote nothing".to_owned(),
-        }),
+    }
+    let client = client(limits)?;
+    let next = AtomicUsize::new(0);
+    let workers = remote.len().min(parallel_max.max(1) as usize);
+    let failures = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((url, destination)) = remote.get(index) else {
+                        return;
+                    };
+                    if let Err(error) = client.download_to(url, &[], destination, BODY_LIMIT) {
+                        let failure = FetchError::Fetch {
+                            url: (*url).to_owned(),
+                            detail: error.to_string(),
+                        };
+                        if let Ok(mut all) = failures.lock() {
+                            all.push((index, failure));
+                        }
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    let mut failures = failures.into_inner().unwrap_or_default();
+    failures.sort_by_key(|(index, _)| *index);
+    match failures.into_iter().next() {
+        Some((_, failure)) => Err(failure),
         None => Ok(()),
     }
 }
@@ -272,7 +256,8 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
         name: "cpan-security-advisory.json".to_owned(),
         detail,
     };
-    let release: CpanRelease = serde_json::from_str(text).map_err(|error| bad(error.to_string()))?;
+    let release: CpanRelease =
+        serde_json::from_str(text).map_err(|error| bad(error.to_string()))?;
     let mut found = Vec::new();
     for (name, distribution) in release.dists {
         for item in distribution.advisories {

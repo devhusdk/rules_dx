@@ -14,6 +14,8 @@ use dx_exec_core::common::{
     operational, pre_exec, report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
 };
 use dx_exec_core::failure::CODE_NO_TESTS;
+use dx_http::Method;
+use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow};
@@ -129,7 +131,7 @@ fn delta(row: &Measurement, base: &Measurement) -> Option<Delta> {
 fn load_baseline(
     reference: &str,
     workspace: &Path,
-    gh: &Path,
+    github: &GitHub,
     scratch: &Path,
 ) -> Result<Baseline, DxError> {
     let path = workspace.join(reference);
@@ -139,69 +141,91 @@ fn load_baseline(
         })?;
         return Baseline::parse(&bytes);
     }
-    let bytes = download_baseline(reference, gh, scratch)?;
+    let bytes = download_baseline(reference, github, scratch)?;
     Baseline::parse(&bytes)
 }
 
-fn gh_output(gh: &Path, args: &[&str]) -> Result<String, DxError> {
-    dx_process::capture::run_checked(
-        std::process::Command::new(gh).args(args),
-        dx_process::capture::DEFAULT_TIMEOUT,
-    )
-    .map(|output| output.stdout_text())
-    .map_err(|error| DxError::infra(error.to_string()))
-}
-
-fn download_baseline(reference: &str, gh: &Path, scratch: &Path) -> Result<Vec<u8>, DxError> {
-    let platform = dx_plan::platform::platform_key(std::env::consts::OS, std::env::consts::ARCH)
-        .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
-    let listing = gh_output(
-        gh,
-        &[
-            "run",
-            "list",
-            "--branch",
-            reference,
-            "--limit",
-            "1",
-            "--json",
-            "databaseId",
-            "--jq",
-            ".[0].databaseId",
-        ],
-    )?;
-    let run = listing.trim();
-    if run.is_empty() || run == "null" {
+fn github_json(github: &GitHub, url: &str) -> Result<serde_json::Value, DxError> {
+    let response = github
+        .send(Method::Get, url, None)
+        .map_err(|error| DxError::infra(error.to_string()))?;
+    if !(200..300).contains(&response.status) {
         return Err(DxError::failure(format!(
-            "no workflow run found on {reference:?}"
+            "GitHub answered {} for {url}: {}",
+            response.status,
+            response.text()
         )));
     }
-    let name = format!("dx-bench-{platform}");
-    let dest = scratch.join("baseline");
-    let dest_text = dest
-        .to_str()
-        .ok_or_else(|| DxError::failure("the scratch path is not UTF-8"))?;
-    gh_output(
-        gh,
-        &["run", "download", run, "--name", &name, "--dir", dest_text],
+    serde_json::from_slice(&response.body).map_err(|error| {
+        DxError::failure(format!("GitHub sent unreadable JSON for {url}: {error}"))
+    })
+}
+
+const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
+
+fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result<Vec<u8>, DxError> {
+    let platform = dx_plan::platform::platform_key(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
+    let repo_error = |error: dx_http::Error| DxError::failure(error.to_string());
+    let runs = github_json(
+        github,
+        &github
+            .repo_url(&format!(
+                "/actions/runs?branch={}&per_page=1",
+                github::encode(reference)
+            ))
+            .map_err(repo_error)?,
     )?;
-    let mut files: Vec<_> = std::fs::read_dir(&dest)
-        .map_err(|error| {
-            DxError::from_io(format!("cannot read the {name} artifact: {error}"), &error)
-        })?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+    let run = runs
+        .pointer("/workflow_runs/0/id")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| DxError::failure(format!("no workflow run found on {reference:?}")))?;
+    let name = format!("dx-bench-{platform}");
+    let artifacts = github_json(
+        github,
+        &github
+            .repo_url(&format!(
+                "/actions/runs/{run}/artifacts?name={}",
+                github::encode(&name)
+            ))
+            .map_err(repo_error)?,
+    )?;
+    let artifact = artifacts
+        .pointer("/artifacts/0/id")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| DxError::failure(format!("run {run} has no {name} artifact")))?;
+    let archive = scratch.join("baseline.zip");
+    github
+        .download(
+            &github
+                .repo_url(&format!("/actions/artifacts/{artifact}/zip"))
+                .map_err(repo_error)?,
+            &archive,
+            MAX_ARTIFACT_BYTES,
+        )
+        .map_err(|error| DxError::infra(error.to_string()))?;
+    baseline_from_zip(&archive, &name)
+}
+
+fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
+    let io_error = |error: std::io::Error| {
+        DxError::from_io(format!("cannot read the {name} artifact: {error}"), &error)
+    };
+    let file = std::fs::File::open(archive).map_err(io_error)?;
+    let mut files: Vec<String> = dx_archive::zip_names(file)
+        .map_err(io_error)?
+        .into_iter()
+        .filter(|entry| entry.ends_with(".json"))
         .collect();
     files.sort();
-    let file = files
+    let chosen = files
         .iter()
-        .find(|path| path.file_name().is_some_and(|name| name == "last.json"))
+        .find(|entry| entry.rsplit('/').next() == Some("last.json"))
         .or_else(|| files.first())
         .ok_or_else(|| DxError::failure(format!("the {name} artifact holds no json file")))?;
-    std::fs::read(file).map_err(|error| {
-        DxError::from_io(format!("cannot read {}: {error}", file.display()), &error)
-    })
+    dx_archive::read_zip_member(archive, chosen, MAX_BENCH_BYTES)
+        .map_err(io_error)?
+        .ok_or_else(|| DxError::failure(format!("the {name} artifact holds no json file")))
 }
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
@@ -476,9 +500,10 @@ fn load_compare_baseline(
         return Ok(None);
     };
     let workspace = env.workspace;
+    let github = GitHub::from_env(dx_process::github_token(), workspace, Path::new("git"));
     let loaded = tempfile::tempdir()
         .map_err(|error| DxError::from_io(error.to_string(), &error))
-        .and_then(|scratch| load_baseline(reference, workspace, Path::new("gh"), scratch.path()));
+        .and_then(|scratch| load_baseline(reference, workspace, &github, scratch.path()));
     match loaded {
         Ok(baseline) => Ok(Some(baseline)),
         Err(error) => {
@@ -691,5 +716,36 @@ mod tests {
         assert!(baseline.find("//a:b", "x").is_some());
         assert!(baseline.find("//a:c", "x").is_none());
         assert!(Baseline::parse(br#"{"schema":"other"}"#).is_err());
+    }
+
+    #[test]
+    fn the_baseline_is_read_from_the_artifact_zip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("baseline.zip");
+        let mut zip = dx_archive::ZipWriter::new();
+        zip.add_file("other.json", b"{\"other\":1}", 0o644)
+            .expect("add");
+        zip.add_file("nested/last.json", b"{\"last\":1}", 0o644)
+            .expect("add");
+        std::fs::write(&archive, zip.finish().expect("zip")).expect("write");
+        assert_eq!(
+            baseline_from_zip(&archive, "dx-bench-linux").expect("reads"),
+            b"{\"last\":1}"
+        );
+    }
+
+    #[test]
+    fn an_artifact_without_json_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("baseline.zip");
+        let mut zip = dx_archive::ZipWriter::new();
+        zip.add_file("notes.txt", b"x", 0o644).expect("add");
+        std::fs::write(&archive, zip.finish().expect("zip")).expect("write");
+        let error = baseline_from_zip(&archive, "dx-bench-linux").expect_err("no json");
+        assert!(
+            error.message().contains("no json file"),
+            "{}",
+            error.message()
+        );
     }
 }

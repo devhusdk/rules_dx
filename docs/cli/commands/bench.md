@@ -96,7 +96,7 @@ dx bench --compare main --max-regression=20
 
 `--compare <path|ref>` reads a `dx-bench/v1` file: one test's `dx-bench.json` or a merged `last.json`. A relative path starts at the workspace root.
 
-A value that is not a file is a git ref. `dx bench` uses `gh` to find the latest workflow run on that branch and download its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. You need the `gh` CLI, logged in. When `gh` fails, dx exits `3` with `bench_compare`.
+A value that is not a file is a git ref. `dx bench` asks the GitHub API for the latest workflow run on that branch and downloads its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `3` with `bench_compare`.
 
 With a baseline, the text table gains `baseline` and `delta %` columns. JSON adds `baseline` and `delta_pct` to each result the baseline covers.
 
@@ -117,5 +117,5 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 | `0` | Success. |
 | `1` | Operational failure, `no_tests` (no `dx-bench` test in scope), `bench_regression`, a baseline dx cannot use (`bench_compare`), or a missing or invalid `dx-bench.json`. |
 | `2` | Usage, scope, or owner error. |
-| `3` | A benchmark test failed (Bazel's code), or `gh` could not list or download the baseline (`bench_compare`). |
+| `3` | A benchmark test failed (Bazel's code), or GitHub could not list or download the baseline (`bench_compare`). |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. |

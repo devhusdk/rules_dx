@@ -23,6 +23,7 @@ Then import the CA into a Java trust store for Bazel, and install it in the OS t
 | `tools/dx.cmd` | PowerShell and Windows settings | Windows certificate store |
 | `dx` shim | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | `dx update` and lock tools | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
+| `dx audit` advisory downloads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | Deploy uploads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 
 ## Bazel

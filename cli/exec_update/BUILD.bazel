@@ -9,6 +9,7 @@ rust_library(
     name = "dx_exec_update",
     srcs = [
         "src/dep_edit.rs",
+        "src/github.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/staged.rs",
@@ -58,6 +59,8 @@ rust_test(
     size = "small",
     srcs = [
         "src/dep_edit.rs",
+        "src/github.rs",
+        "src/github_tests.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/patch_drop_tests.rs",

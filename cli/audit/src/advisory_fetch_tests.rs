@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use super::*;
 use crate::vuln::parse_snapshot;
 
@@ -62,7 +60,10 @@ fn the_snapshot_bytes_do_not_depend_on_the_archive_entry_order() {
     let forward = merge_entries("cargo", &entries()).expect("converts");
     let mut reversed = entries();
     reversed.reverse();
-    assert_eq!(forward, merge_entries("cargo", &reversed).expect("converts"));
+    assert_eq!(
+        forward,
+        merge_entries("cargo", &reversed).expect("converts")
+    );
 }
 
 #[test]
@@ -102,61 +103,8 @@ fn an_archive_without_advisories_is_refused() {
 }
 
 #[test]
-fn many_files_are_fetched_by_one_bounded_parallel_curl() {
-    let downloads: Vec<(String, std::path::PathBuf)> = (0..40)
-        .map(|index| {
-            (
-                format!("https://index.crates.io/se/rd/crate{index}"),
-                std::path::PathBuf::from(format!("/tmp/dx/{index}.json")),
-            )
-        })
-        .collect();
-    let plan = fetch_many_plan(&downloads, DEFAULT_LIMITS, 16).expect("plans");
-    assert_eq!(plan.program, "curl");
-    let position = plan.argv.iter().position(|arg| arg == "--parallel-max");
-    assert_eq!(position.map(|at| plan.argv[at + 1].as_str()), Some("16"));
-    assert!(plan.argv.contains(&"--parallel".to_owned()));
-    assert!(plan.argv.contains(&"--max-time".to_owned()));
-    assert_eq!(
-        plan.argv.iter().filter(|arg| *arg == "--output").count(),
-        40
-    );
-}
-
-#[test]
-fn one_fetch_is_bounded_and_pinned_to_https() {
-    let plan = fetch_plan(CRATES_URL, Path::new("/tmp/dx/all.zip"), DEFAULT_LIMITS).expect("plans");
-    assert_eq!(plan.program, "curl");
-    assert_eq!(
-        plan.argv,
-        [
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--proto",
-            "=https,file",
-            "--proto-redir",
-            "=https",
-            "--connect-timeout",
-            "30",
-            "--max-time",
-            "600",
-            "--retry",
-            "3",
-            "--retry-delay",
-            "5",
-            "--output",
-            "/tmp/dx/all.zip",
-            CRATES_URL,
-        ]
-        .map(str::to_owned)
-        .to_vec()
-    );
-}
-
-#[test]
 fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
+    let target = |url: &str| vec![(url.to_owned(), std::path::PathBuf::from("/tmp/dx/all.zip"))];
     for url in [
         "http://osv.dev/all.zip",
         "ftp://osv.dev/all.zip",
@@ -164,7 +112,7 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
         "",
     ] {
         assert_eq!(
-            fetch_plan(url, Path::new("/tmp/dx/all.zip"), DEFAULT_LIMITS),
+            check_fetch(&target(url), DEFAULT_LIMITS),
             Err(FetchError::BadUrl {
                 url: url.to_owned()
             }),
@@ -177,7 +125,7 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
             ..DEFAULT_LIMITS
         },
         FetchLimits {
-            max_seconds: 30,
+            stall_timeout_seconds: 0,
             ..DEFAULT_LIMITS
         },
         FetchLimits {
@@ -186,15 +134,48 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
         },
     ] {
         assert_eq!(
-            fetch_plan(CRATES_URL, Path::new("/tmp/dx/all.zip"), limits),
+            check_fetch(&target(CRATES_URL), limits),
             Err(FetchError::BadLimits { limits }),
             "{limits:?}"
         );
     }
+    assert_eq!(check_fetch(&target(CRATES_URL), DEFAULT_LIMITS), Ok(()));
 }
 
 #[test]
-fn file_urls_are_copied_without_curl() {
+fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = dir.path().join("all.zip");
+    std::fs::write(&source, b"bytes").expect("write");
+    let copy = dir.path().join("copy.zip");
+    let url = crate::advisory::file_url(&source).expect("url");
+    let result = fetch_many(&[
+        (url, copy.clone()),
+        ("http://osv.dev/all.zip".to_owned(), dir.path().join("x")),
+    ]);
+    assert!(matches!(result, Err(FetchError::BadUrl { .. })));
+    assert!(!copy.exists());
+}
+
+#[test]
+fn an_unreachable_host_is_reported_with_its_url() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let limits = FetchLimits {
+        connect_timeout_seconds: 1,
+        stall_timeout_seconds: 1,
+        retries: 0,
+        retry_delay_seconds: 1,
+    };
+    let url = "https://127.0.0.1:1/all.zip".to_owned();
+    let result = fetch_many_with(&[(url.clone(), dir.path().join("all.zip"))], limits, 4);
+    match result {
+        Err(FetchError::Fetch { url: failed, .. }) => assert_eq!(failed, url),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn file_urls_are_copied_without_a_transfer() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("all.zip");
     std::fs::write(&source, b"bytes").expect("write");

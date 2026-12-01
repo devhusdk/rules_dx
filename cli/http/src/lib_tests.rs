@@ -443,6 +443,31 @@ fn a_post_carries_its_body_and_headers() {
 }
 
 #[test]
+fn a_patch_carries_its_body_and_a_delete_has_none() {
+    let server = Server::start(&[Reply::Full(200, b"{}"), Reply::Full(204, b"")]);
+    let url = format!("{}/pulls/1", server.url);
+    let client = client(quick());
+    let patched = client
+        .send(
+            Method::Patch,
+            &url,
+            &[],
+            Body::Bytes(b"{\"title\":\"t\"}"),
+            1024,
+        )
+        .expect("patch");
+    let deleted = client
+        .send(Method::Delete, &url, &[], Body::Empty, 1024)
+        .expect("delete");
+    assert_eq!((patched.status, deleted.status), (200, 204));
+    assert_eq!(
+        server.requests(),
+        ["PATCH /pulls/1 HTTP/1.1", "DELETE /pulls/1 HTTP/1.1"]
+    );
+    assert_eq!(server.seen()[0].body, b"{\"title\":\"t\"}");
+}
+
+#[test]
 fn a_put_streams_a_file_body() {
     let mut file = tempfile::tempfile().expect("file");
     file.write_all(b"layer bytes").expect("write");

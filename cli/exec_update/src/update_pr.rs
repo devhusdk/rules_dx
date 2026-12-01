@@ -1,3 +1,4 @@
+use super::github::{Forge, GitHub, OpenPr};
 use super::patch_drop::{self, PatchDrops};
 use super::update_outdated::{
     Builtins, Collected, collect, registry_fetch, registry_for, split_builtin,
@@ -31,14 +32,15 @@ pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.g
 
 pub(crate) struct Tools {
     pub(super) git: PathBuf,
-    pub(super) gh: PathBuf,
+    pub(super) forge: Box<dyn Forge>,
 }
 
 impl Tools {
-    pub(super) fn system() -> Tools {
+    pub(super) fn system(root: &Path) -> Tools {
+        let git = PathBuf::from("git");
         Tools {
-            git: PathBuf::from("git"),
-            gh: PathBuf::from("gh"),
+            forge: Box::new(GitHub::from_env(root, &git)),
+            git,
         }
     }
 }
@@ -65,7 +67,8 @@ pub(crate) fn execute_update_pr(
     dispatch: Dispatch<'_>,
 ) -> i32 {
     let fetch = registry_fetch();
-    run(invocation, env, fetch.as_ref(), &Tools::system(), dispatch)
+    let tools = Tools::system(env.workspace);
+    run(invocation, env, fetch.as_ref(), &tools, dispatch)
 }
 
 fn run(
@@ -496,12 +499,9 @@ pub(super) const WORKFLOW_SKIP: &str = "skipped: token cannot push workflow file
 pub(super) const ACTIONS_PR_REFUSAL: &str = "not permitted to create or approve pull requests";
 const AUTO_MERGE_HINT: &str = "turn on Allow auto-merge or pass --automerge=none";
 
-pub(super) fn enable_auto_merge(
-    gh: &dyn Fn(&[&str]) -> Result<String, DxError>,
-    pr: &str,
-) -> String {
-    match gh(&["pr", "merge", pr, "--auto", "--squash"]) {
-        Ok(_) => String::new(),
+pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
+    match forge.set_auto_merge(number, true) {
+        Ok(()) => String::new(),
         Err(error) => format!("; auto-merge not enabled: {error} ({AUTO_MERGE_HINT})"),
     }
 }
@@ -561,7 +561,7 @@ fn publish(
         ));
     }
     let sha = git(&["rev-parse", "HEAD"])?.trim().to_owned();
-    let mut open = open_update_prs(tools, root, &base)?;
+    let mut open = open_update_prs(tools, &base)?;
     let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
     let plans = leave_out(plans, &heads);
     let (stale, kept): (Vec<_>, Vec<_>) = open
@@ -606,20 +606,10 @@ fn publish(
     }
     git(&["checkout", &base])?;
     for (number, head) in stale {
-        let number = number.to_string();
-        let result = program(
-            &tools.gh,
-            root,
-            &[
-                "pr",
-                "close",
-                &number,
-                "--delete-branch",
-                "--comment",
-                "dx update: no updates left for this group.",
-            ],
-        )
-        .map(|_| format!("closed #{number}"));
+        let result = tools
+            .forge
+            .close(number, &head, "dx update: no updates left for this group.")
+            .map(|()| format!("closed #{number}"));
         outcomes.push(Outcome {
             branch: head,
             result,
@@ -636,43 +626,13 @@ struct Target<'a> {
     locks: &'a [String],
 }
 
-pub(super) fn open_update_prs(
-    tools: &Tools,
-    root: &Path,
-    base: &str,
-) -> Result<Vec<(u64, String)>, DxError> {
-    let listed = program(
-        &tools.gh,
-        root,
-        &[
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--base",
-            base,
-            "--limit",
-            "1000",
-            "--json",
-            "number,headRefName,isCrossRepository",
-        ],
-    )?;
-    let value: serde_json::Value =
-        serde_json::from_str(&listed).map_err(|e| DxError::failure(e.to_string()))?;
-    Ok(value
-        .as_array()
+pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
+    Ok(tools
+        .forge
+        .list_open(base)?
         .into_iter()
-        .flatten()
-        .filter_map(|pr| {
-            let head = pr.get("headRefName")?.as_str()?;
-            let cross = pr
-                .get("isCrossRepository")
-                .and_then(serde_json::Value::as_bool);
-            if !head.starts_with("dx-update/") || cross == Some(true) {
-                return None;
-            }
-            Some((pr.get("number")?.as_u64()?, head.to_owned()))
-        })
+        .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
+        .map(|OpenPr { number, head, .. }| (number, head))
         .collect())
 }
 
@@ -801,54 +761,33 @@ fn publish_one(
     if !push(tools, root, branch)? {
         return Ok(WORKFLOW_SKIP.to_owned());
     }
-    let gh = |args: &[&str]| program(&tools.gh, root, args);
+    let forge = tools.forge.as_ref();
     let merge = automerge(rules.automerge, group);
     if let Some(number) = existing {
-        let number = number.to_string();
-        gh(&[
-            "pr",
-            "edit",
-            &number,
-            "--title",
-            &group.title,
-            "--body",
-            &text,
-        ])?;
+        forge.edit(number, &group.title, &text)?;
         let mut note = String::new();
         if merge {
-            note = enable_auto_merge(&gh, &number);
-        } else {
-            if let Err(error) = gh(&["pr", "merge", &number, "--disable-auto"]) {
-                tracing::info!(%error, %number, "cannot disable auto-merge");
-            }
+            note = enable_auto_merge(forge, number);
+        } else if let Err(error) = forge.set_auto_merge(number, false) {
+            tracing::info!(%error, %number, "cannot disable auto-merge");
         }
         return Ok(format!("updated #{number}{note}"));
     }
-    let args = vec![
-        "pr",
-        "create",
-        "--base",
-        base,
-        "--head",
-        branch,
-        "--title",
-        &group.title,
-        "--body",
-        &text,
-    ];
-    let created = gh(&args).map_err(|error| {
-        if error.message().contains(ACTIONS_PR_REFUSAL) {
-            DxError::new(error.kind(), format!("{error}\nturn on the repository setting \"Allow GitHub Actions to create and approve pull requests\" (Settings, Actions, General)"))
-        } else {
-            error
-        }
-    })?;
+    let created = forge
+        .create(base, branch, &group.title, &text)
+        .map_err(|error| {
+            if error.message().contains(ACTIONS_PR_REFUSAL) {
+                DxError::new(error.kind(), format!("{error}\nturn on the repository setting \"Allow GitHub Actions to create and approve pull requests\" (Settings, Actions, General)"))
+            } else {
+                error
+            }
+        })?;
     let note = if merge {
-        enable_auto_merge(&gh, created.trim())
+        enable_auto_merge(forge, created.number)
     } else {
         String::new()
     };
-    Ok(format!("opened {}{note}", created.trim()))
+    Ok(format!("opened {}{note}", created.url))
 }
 
 #[cfg(test)]
@@ -859,6 +798,89 @@ mod tests {
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
+    }
+
+    struct Recorder {
+        log: PathBuf,
+        listing: serde_json::Value,
+        fail: Option<(String, String)>,
+    }
+
+    impl Recorder {
+        fn record(&self, sub: &str, line: String) -> Result<(), DxError> {
+            let mut log = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.log)
+                .expect("log");
+            writeln!(log, "{line}").expect("log line");
+            match &self.fail {
+                Some((failing, message)) if failing == sub => Err(DxError::failure(message)),
+                Some(_) | None => Ok(()),
+            }
+        }
+    }
+
+    impl Forge for Recorder {
+        fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
+            self.record("list", format!("pr list --state open --base {base}"))?;
+            Ok(self
+                .listing
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|pr| {
+                    Some(OpenPr {
+                        number: pr.get("number")?.as_u64()?,
+                        head: pr.get("headRefName")?.as_str()?.to_owned(),
+                        cross_repository: pr
+                            .get("isCrossRepository")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false),
+                    })
+                })
+                .collect())
+        }
+
+        fn create(
+            &self,
+            base: &str,
+            head: &str,
+            title: &str,
+            body: &str,
+        ) -> Result<crate::github::Created, DxError> {
+            self.record(
+                "create",
+                format!("pr create --base {base} --head {head} --title {title} --body {body}"),
+            )?;
+            Ok(crate::github::Created {
+                number: 9,
+                url: "https://example.com/pr/9".to_owned(),
+            })
+        }
+
+        fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError> {
+            self.record(
+                "edit",
+                format!("pr edit {number} --title {title} --body {body}"),
+            )
+        }
+
+        fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
+            let flags = if on {
+                "--auto --squash"
+            } else {
+                "--disable-auto"
+            };
+            self.record("merge", format!("pr merge {number} {flags}"))
+        }
+
+        fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
+            self.record(
+                "close",
+                format!("pr close {number} --delete-branch {head} --comment {comment}"),
+            )
+        }
     }
 
     struct Fixture {
@@ -920,28 +942,15 @@ mod tests {
             }
         }
         let argv = dir.path().join("gh-argv");
-        let script = dir.path().join("gh");
-        let failing = fail.map_or(String::new(), |(sub, message)| {
-            format!("if [ \"$2\" = {sub} ]; then echo '{message}' >&2; exit 1; fi\n")
-        });
-        std::fs::write(
-            &script,
-            format!(
-                "#!/bin/sh\necho \"$@\" >> '{}'\n{failing}if [ \"$2\" = list ]; then echo '{list_output}'; fi\nif [ \"$2\" = create ]; then echo https://example.com/pr/9; fi\n",
-                argv.display()
-            ),
-        )
-        .expect("script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-                .expect("chmod");
-        }
+        let forge = Recorder {
+            log: argv.clone(),
+            listing: serde_json::from_str(list_output).expect("listing"),
+            fail: fail.map(|(sub, message)| (sub.to_owned(), message.to_owned())),
+        };
         Fixture {
             tools: Tools {
                 git: PathBuf::from("git"),
-                gh: script,
+                forge: Box::new(forge),
             },
             _dir: dir,
             work,
@@ -1087,7 +1096,7 @@ mod tests {
         )
         .expect("publish");
         let argv = std::fs::read_to_string(&fx.argv).expect("argv");
-        assert!(argv.contains("pr merge https://example.com/pr/9 --auto --squash"));
+        assert!(argv.contains("pr merge 9 --auto --squash"));
     }
 
     #[test]

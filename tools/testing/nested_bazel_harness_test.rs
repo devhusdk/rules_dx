@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use dx_nested as nested;
+use dx_nested_fixtures as fixtures;
 use dx_testing::{read_runfiles, resolve_runfiles, run};
 use {dx_nested::Case, dx_testing::rlocation};
 
@@ -10,8 +11,8 @@ use {dx_nested::Case, dx_testing::rlocation};
 const PYTHON_FACTS: &str = "@@rules_py+//py:extensions.bzl%python_interpreters";
 
 /// Starts the harness consumer with its checked-in lock.
-fn locked_consumer(name: &str) -> (Case, String) {
-    let case = nested::harness_consumer(name);
+fn locked_consumer() -> (Case, String) {
+    let case = fixtures::stage("harness");
     case.use_lock("harness");
     let lock = if nested::recording() {
         String::new()
@@ -23,7 +24,7 @@ fn locked_consumer(name: &str) -> (Case, String) {
 
 #[test]
 fn seeded_consumer_resolves_python_interpreters_offline() {
-    let (case, lock) = locked_consumer("seed");
+    let (case, lock) = locked_consumer();
     let run = case.bazel(nested::HARNESS_QUERY);
     assert!(run.status.success(), "{}", run.combined());
     if nested::recording() {
@@ -43,147 +44,7 @@ fn seeded_consumer_resolves_python_interpreters_offline() {
 }
 
 fn dep() -> String {
-    let version = dx_testing::rules_dx_source()
-        .and_then(|source| dx_testing::rules_dx_version(&source))
-        .unwrap_or_else(|error| panic!("{error}"));
-    format!("bazel_dep(name = \"rules_dx\", version = \"{version}\")\n")
-}
-
-const PROBE: &str = r#"def _impl(_ctx):
-    return []
-
-probe = rule(
-    implementation = _impl,
-    toolchains = [
-        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-    ],
-)
-"#;
-
-const OWN_CC_CONFIG: &str = r#"load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "tool_path")
-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-
-def _impl(ctx):
-    return cc_common.create_cc_toolchain_config_info(
-        ctx = ctx,
-        toolchain_identifier = "own_cc",
-        host_system_name = "local",
-        target_system_name = "local",
-        target_cpu = "own",
-        target_libc = "own",
-        compiler = "own",
-        abi_version = "own",
-        abi_libc_version = "own",
-        tool_paths = [tool_path(name = name, path = ctx.attr.tool) for name in ["gcc", "ld", "ar", "cpp", "gcov", "nm", "objdump", "strip"]],
-    )
-
-own_cc_config = rule(implementation = _impl, attrs = {"tool": attr.string(mandatory = True)})
-"#;
-
-/// Writes `own_cc`, the module that registers the consumer's own C++ toolchain.
-fn write_own_cc(case: &Case) {
-    let tool = format!("own_cc_tool{}", std::env::consts::EXE_SUFFIX);
-    case.write(
-        "own_cc/MODULE.bazel",
-        "module(name = \"own_cc\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.28\")\nregister_toolchains(\"//:toolchain\")\n",
-    );
-    case.write("own_cc/config.bzl", OWN_CC_CONFIG);
-    let rel = std::env::var("DX_OWN_CC_TOOL")
-        .unwrap_or_else(|_| panic!("DX_OWN_CC_TOOL must name the compiler"));
-    let target = case.root().join("own_cc").join(&tool);
-    std::fs::copy(resolve_runfiles(&rel), &target)
-        .unwrap_or_else(|error| panic!("{}: {error}", target.display()));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = case.root().join("own_cc").join(&tool);
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    }
-    case.write(
-        "own_cc/BUILD.bazel",
-        &format!(
-            r#"load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
-load(":config.bzl", "own_cc_config")
-
-own_cc_config(
-    name = "config",
-    tool = "{tool}",
-)
-
-filegroup(
-    name = "tools",
-    srcs = ["{tool}"],
-)
-
-cc_toolchain(
-    name = "cc",
-    all_files = ":tools",
-    ar_files = ":tools",
-    as_files = ":tools",
-    compiler_files = ":tools",
-    dwp_files = ":tools",
-    linker_files = ":tools",
-    objcopy_files = ":tools",
-    strip_files = ":tools",
-    toolchain_config = ":config",
-)
-
-toolchain(
-    name = "toolchain",
-    toolchain = ":cc",
-    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-)
-"#
-        ),
-    );
-}
-
-/// Starts a consumer whose only dependency is `mid`, which depends on rules_dx and then on `own_cc`.
-fn indirect_consumer(name: &str) -> Case {
-    let case = nested::harness_consumer(name);
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    let dep = dep();
-    assert!(module.contains(&dep), "{module}");
-    let from_source = nested::compose::rules_dx_from_source("rules_dx");
-    assert!(module.contains(&from_source), "{module}");
-    let module = module.replace(&from_source, "").replace(
-        &dep,
-        "bazel_dep(name = \"mid\", version = \"0.0.0\")\nlocal_path_override(module_name = \"mid\", path = \"mid\")\nlocal_path_override(module_name = \"own_cc\", path = \"own_cc\")\n",
-    );
-    case.write(
-        "MODULE.bazel",
-        &format!("{module}{}", nested::compose::rules_flutter_override()),
-    );
-    let rules = resolve_runfiles("MODULE.bazel");
-    let rules = std::path::absolute(&rules).unwrap_or_else(|error| panic!("{rules:?}: {error}"));
-    let rules = rules.parent().expect("rules_dx runfiles directory");
-    case.write("patches/rules_flutter/BUILD.bazel", "");
-    for patch in nested::compose::RULES_FLUTTER_PATCHES {
-        let rel = format!("patches/rules_flutter/{patch}.patch");
-        case.write(&rel, &dx_testing::read_text(&rules.join(&rel)));
-    }
-    case.write(
-        "mid/MODULE.bazel",
-        &format!(
-            "module(name = \"mid\", version = \"0.0.0\")\n{dep}bazel_dep(name = \"own_cc\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.28\")\n"
-        ),
-    );
-    case.write("mid/BUILD.bazel", "");
-    case.write(
-        "mid/cc.bzl",
-        "load(\"@rules_cc//cc:cc_binary.bzl\", _cc_binary = \"cc_binary\")\n\ncc_binary = _cc_binary\n",
-    );
-    write_own_cc(&case);
-    case.write(".bazelrc", "");
-    case.write("probe.bzl", PROBE);
-    case.write("main.c", "int main(void) { return 0; }\n");
-    case.write(
-        "BUILD.bazel",
-        "load(\"@mid//:cc.bzl\", \"cc_binary\")\nload(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n\ncc_binary(\n    name = \"main\",\n    srcs = [\"main.c\"],\n)\n",
-    );
-    case.use_lock("indirect");
-    case
+    fixtures::rules_dx_dep().unwrap_or_else(|error| panic!("{error}"))
 }
 
 /// Turns off the host C++ toolchains of `rules_cc` and `apple_support`.
@@ -214,7 +75,8 @@ fn selected_cc(case: &Case, flags: &[&str]) -> Vec<String> {
 
 #[test]
 fn an_indirect_consumer_builds_with_its_own_cc_toolchain_unless_rules_dx_toolchains_are_on() {
-    let case = indirect_consumer("indirect");
+    let case = fixtures::stage("indirect");
+    case.use_lock("indirect");
     let selected = selected_cc(&case, &[]);
     assert!(
         !selected.is_empty() && selected.iter().all(|line| line.contains("@@own_cc+//:cc")),
@@ -255,7 +117,7 @@ fn a_server_restart_refetches_no_repository() {
     if nested::recording() {
         return;
     }
-    let (case, _) = locked_consumer("restart");
+    let (case, _) = locked_consumer();
     let run = case.bazel(nested::HARNESS_QUERY);
     assert!(run.status.success(), "{}", run.combined());
     case.assert_no_refetch(nested::HARNESS_QUERY);
@@ -266,7 +128,7 @@ fn a_changed_repo_env_refetches_the_probe() {
     if nested::recording() {
         return;
     }
-    let (case, _) = locked_consumer("probe");
+    let (case, _) = locked_consumer();
     case.write(
         "probe.bzl",
         r#"def _impl(rctx):
@@ -310,7 +172,7 @@ fn a_consumer_that_loads_an_internal_bzl_fails() {
     if nested::recording() {
         return;
     }
-    let (case, _) = locked_consumer("internal_load");
+    let (case, _) = locked_consumer();
     case.write(
         "BUILD.bazel",
         "load(\"@rules_dx//core/quality:taxonomy.bzl\", \"TAXONOMY\")\n\nfilegroup(name = \"all\", tags = [str(len(TAXONOMY))])\n",
@@ -369,7 +231,7 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
         "{module}"
     );
     case.write("MODULE.bazel", &module);
-    case.write("probe.bzl", PROBE);
+    case.write("probe.bzl", fixtures::PROBE);
     case.write(
         "BUILD.bazel",
         "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n",
@@ -404,15 +266,9 @@ impl Migrated {
     }
 }
 
-fn rules_dx_root() -> std::path::PathBuf {
-    let module =
-        std::path::absolute(resolve_runfiles("MODULE.bazel")).expect("absolute MODULE.bazel");
-    module.parent().expect("rules_dx root").to_path_buf()
-}
-
 /// Every `toolchains/<lang>` package, with the repositories its `lang.json` `toolchains` block names.
 fn migrated() -> Vec<Migrated> {
-    let root = rules_dx_root();
+    let root = fixtures::rules_dx_root().unwrap_or_else(|error| panic!("{error}"));
     let mut found = Vec::new();
     for entry in std::fs::read_dir(root.join("toolchains")).expect("read toolchains") {
         let entry = entry.expect("toolchains entry");
@@ -465,48 +321,16 @@ fn fetched(case: &Case, args: &[&str]) -> Vec<String> {
 
 const FETCH_GUARD_BUILD: [&str; 5] = ["build", "--nobuild", "--color=no", "--curses=no", "//..."];
 
-/// Starts a rules_dx consumer with no toolchain tags and the BUILD file `build`.
-fn guard_consumer(name: &str, stem: &str, build: &str) -> Case {
-    let case = nested::harness_consumer(name);
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    case.write(
-        "MODULE.bazel",
-        &module.replace(&nested::compose::rules_dx_from_source("rules_dx"), ""),
-    );
+fn bare_cc_consumer(build: &str) -> Case {
+    let case = fixtures::stage("bare_cc");
     case.write("BUILD.bazel", build);
-    case.write("lib.cc", "");
-    case.write("lib.rb", "");
-    case.use_lock(stem);
-    case
-}
-
-fn bare_cc_consumer(name: &str, build: &str) -> Case {
-    let case = guard_consumer(name, "bare_cc", build);
-    let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    for pinned in [
-        "protobuf",
-        "rules_cc",
-        "rules_java",
-        "apple_support",
-        "rules_apple",
-        "rules_dart",
-        "rules_flutter",
-    ] {
-        module.push_str(
-            &nested::compose::write_root_patch_override(case.root(), &rules_dx_root(), pinned, &[])
-                .unwrap_or_else(|error| panic!("{error}")),
-        );
-    }
-    case.write("MODULE.bazel", &module);
+    case.use_lock("bare_cc");
     case
 }
 
 #[test]
 fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
-    let case = bare_cc_consumer(
-        "fetch_guard_bare",
-        "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
-    );
+    let case = bare_cc_consumer(fixtures::BARE_CC_BUILD);
     let ran = fetched(&case, &FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
@@ -562,7 +386,6 @@ const MSVC_UNACCEPTED: &str = "dx_msvc: the Visual Studio Build Tools license (h
 #[test]
 fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
     let case = bare_cc_consumer(
-        "msvc_unaccepted",
         "load(\":probe.bzl\", \"probe\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_binary\")\n\nprobe(name = \"probe\")\n\ncc_binary(\n    name = \"app\",\n    srcs = [\"lib.cc\"],\n    tags = [\"manual\"],\n)\n",
     );
     case.write("probe.bzl", OPTIONAL_CC_PROBE);
@@ -600,38 +423,10 @@ fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
     assert!(output.contains("DxLicenseUnaccepted"), "{output}");
 }
 
-/// A rule that needs the Dart toolchain rules_dx registers.
-const DART_PROBE: &str = r#"def _impl(_ctx):
-    return []
-
-probe = rule(
-    implementation = _impl,
-    toolchains = ["@rules_dx//dart/private/toolchain:toolchain_type"],
-)
-"#;
-
 #[test]
 fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
-    let case = guard_consumer(
-        "default_dart_sdk",
-        "dart_default_sdk",
-        "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n",
-    );
-    case.write("probe.bzl", DART_PROBE);
-    let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    module.push_str(
-        &nested::compose::write_root_patch_override(
-            case.root(),
-            &rules_dx_root(),
-            "rules_dart",
-            &[],
-        )
-        .unwrap_or_else(|error| panic!("{error}")),
-    );
-    module.push_str(
-        "bazel_dep(name = \"rules_dart\", version = \"0.10.0\")\ndart = use_extension(\"@rules_dart//dart:extensions.bzl\", \"dart\")\ndart.toolchain(name = \"alt\", dart_version = \"3.14.1\")\ndart.use_sdk(name = \"alt\")\n",
-    );
-    case.write("MODULE.bazel", &module);
+    let case = fixtures::stage("dart_default_sdk");
+    case.use_lock("dart_default_sdk");
     let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
     if nested::recording() {
         return;
@@ -648,11 +443,8 @@ fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
 
 #[test]
 fn a_consumer_of_one_migrated_language_fetches_only_its_toolchain_repositories() {
-    let case = guard_consumer(
-        "fetch_guard_ruby",
-        "ruby_only",
-        "load(\"@rules_dx//ruby:defs.bzl\", \"ruby_binary\")\n\nruby_binary(\n    name = \"bin\",\n    srcs = [\"lib.rb\"],\n    main = \"lib.rb\",\n)\n",
-    );
+    let case = fixtures::stage("ruby_only");
+    case.use_lock("ruby_only");
     let ran = fetched(&case, &FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
@@ -722,16 +514,7 @@ fn platform_tags(platform: &str) -> Vec<String> {
 
 #[test]
 fn a_consumer_without_the_rules_rust_override_loads_the_rust_rules() {
-    let case = nested::harness_consumer("stock_rules_rust");
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    let module = module.replace(&nested::compose::rules_dx_from_source("rules_dx"), "");
-    assert!(!module.contains("rules_rust"), "{module}");
-    case.write("MODULE.bazel", &module);
-    case.write(
-        "BUILD.bazel",
-        "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"lib\",\n    srcs = [\"lib.rs\"],\n)\n",
-    );
-    case.write("lib.rs", "");
+    let case = fixtures::stage("stock_rules_rust");
     case.use_lock("stock_rules_rust");
     let run = case.bazel(&["query", "--color=no", "--curses=no", "//:lib"]);
     assert!(run.status.success(), "{}", run.combined());
@@ -742,7 +525,7 @@ fn a_download_outside_the_cache_sets_fails_with_its_url() {
     if nested::recording() {
         return;
     }
-    let (case, _) = locked_consumer("undeclared");
+    let (case, _) = locked_consumer();
     let rules_py = "4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd";
     let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
     let declared: Vec<_> = config

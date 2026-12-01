@@ -46,6 +46,20 @@ rust_library(
     ],
 )
 
+rust_library(
+    name = "dx_nested_fixtures",
+    testonly = True,
+    srcs = ["src/fixtures.rs"],
+    crate_name = "dx_nested_fixtures",
+    crate_root = "src/fixtures.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = [
+        ":dx_nested",
+        "//tools/testing:dx_testing",
+        "//tools/testing/hermetic",
+    ],
+)
+
 sh_rustc_env(
     name = "sh_rustc_env",
     testonly = True,

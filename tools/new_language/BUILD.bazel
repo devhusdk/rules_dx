@@ -9,6 +9,7 @@ rust_binary(
     srcs = ["src/main.rs"],
     crate_name = "new_language",
     crate_root = "src/main.rs",
+    deps = ["//core/modules:dx_platforms"],
 )
 
 rust_test(

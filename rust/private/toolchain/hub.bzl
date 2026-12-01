@@ -1,11 +1,12 @@
-"""The rules_dx Rust toolchain hub: every target triple of the Rust manifest platforms, their musl variants, the Android tuples and the iOS environments."""
+"""The rules_dx Rust toolchain hub: every rules_dx host triple, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
 load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
-load("//core:toolchain.bzl", "HOST_CELLS", "toolchain_target")
+load("//core:toolchain.bzl", "toolchain_target")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 
 HUB_NAME = "dx_rust_toolchains"
@@ -16,24 +17,13 @@ MUSL_HUB_NAME = "dx_rust_musl_toolchains"
 
 RUSTFMT_HUB_NAME = "dx_rustfmt_toolchains"
 
-PLATFORM_TRIPLES = {
-    "linux_arm64": "aarch64-unknown-linux-gnu",
-    "linux_x86_64": "x86_64-unknown-linux-gnu",
-    "macos_arm64": "aarch64-apple-darwin",
-    "macos_x86_64": "x86_64-apple-darwin",
-    "windows_arm64": "aarch64-pc-windows-msvc",
-    "windows_x86_64": "x86_64-pc-windows-msvc",
-}
+PLATFORM_TRIPLES = {name: PLATFORMS[name]["rust"] for name in HOST_PLATFORMS}
 
-MUSL_TRIPLES = {
-    "linux_arm64": "aarch64-unknown-linux-musl",
-    "linux_x86_64": "x86_64-unknown-linux-musl",
-}
+MUSL_TRIPLES = {name: PLATFORMS[name]["libc"]["musl"]["rust"] for name in HOST_PLATFORMS if "musl" in PLATFORMS[name]["libc"]}
 
-WASM_TRIPLES = {
-    "wasip1_wasm32": "wasm32-wasip1",
-    "web_wasm32": "wasm32-unknown-unknown",
-}
+WASM_TRIPLES = {name: row["rust"] for name, row in PLATFORMS.items() if row["cpu"] == "wasm32"}
+
+_LIBC_CONSTRAINTS = {variant["rust"]: variant["constraints"] for row in PLATFORMS.values() for variant in row["libc"].values()}
 
 def _platform_and_mobile_triples(rust_platforms):
     unknown = [p for p in rust_platforms if p not in PLATFORM_TRIPLES]
@@ -46,20 +36,19 @@ def _platform_and_mobile_triples(rust_platforms):
 
 def target_triples():
     """Returns the sorted Rust target triples for every rules_dx host, their musl variants and every Android and iOS triple."""
-    triples = _platform_and_mobile_triples(HOST_CELLS)
-    triples.update({MUSL_TRIPLES[p]: True for p in HOST_CELLS if p in MUSL_TRIPLES})
+    triples = _platform_and_mobile_triples(HOST_PLATFORMS)
+    triples.update({MUSL_TRIPLES[p]: True for p in HOST_PLATFORMS if p in MUSL_TRIPLES})
     return sorted(triples.keys())
 
 def crate_triples():
     """Returns the sorted triples a crate hub resolves for: every rules_dx host triple, every Android, iOS and wasm triple; a musl build selects its glibc triple's dependencies, as rules_rust has no musl platform setting."""
-    triples = _platform_and_mobile_triples(HOST_CELLS)
+    triples = _platform_and_mobile_triples(HOST_PLATFORMS)
     triples.update({t: True for t in WASM_TRIPLES.values()})
     return sorted(triples.keys())
 
 def target_constraints(triples):
-    """Returns each triple's target constraints; a musl triple also requires the musl libc."""
-    musl = str(Label("@llvm//constraints/libc:musl"))
-    return {triple: triple_to_constraint_set(triple) + ([musl] if triple.endswith("-linux-musl") else []) for triple in triples}
+    """Returns each triple's target constraints; a libc variant triple also requires its libc."""
+    return {triple: triple_to_constraint_set(triple) + [str(Label(c)) for c in _LIBC_CONSTRAINTS.get(triple, [])] for triple in triples}
 
 def _hub_toolchains(constraints, version, keep):
     channel = version.partition("/")[0] if version.startswith(("beta", "nightly")) else "stable"
@@ -133,7 +122,7 @@ def rustfmt_build(version):
             toolchain_type = str(Label("@rules_rust//rust/rustfmt:toolchain_type")),
             exec_compatible_with = triple_to_constraint_set(PLATFORM_TRIPLES[cell]),
         )
-        for cell in HOST_CELLS
+        for cell in HOST_PLATFORMS
     ])
 
 def _dx_rust_toolchains_impl(module_ctx):
@@ -154,7 +143,7 @@ def _dx_rust_toolchains_impl(module_ctx):
     )
     hub_repo(name = MSVC_HUB_NAME, files = {"BUILD.bazel": msvc_build(msvc, target_settings)})
     hub_repo(name = MUSL_HUB_NAME, files = {"BUILD.bazel": musl_build(musl_toolchains(constraints, RUST_VERSION), target_settings)})
-    for cell in HOST_CELLS:
+    for cell in HOST_PLATFORMS:
         rustfmt_toolchain_tools_repository(name = rustfmt_repo(RUSTFMT_VERSION, cell), version = RUSTFMT_VERSION, exec_triple = PLATFORM_TRIPLES[cell])
     hub_repo(name = RUSTFMT_HUB_NAME, files = {"BUILD.bazel": rustfmt_build(RUSTFMT_VERSION)})
     return module_ctx.extension_metadata(reproducible = True)

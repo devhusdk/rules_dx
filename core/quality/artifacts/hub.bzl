@@ -1,17 +1,9 @@
 """Explicit platform-keyed tool repository selection."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select", "render_unsupported_target", "unsupported_branches")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility(["//core/...", "//deploy/..."])
-
-PLATFORM_CONSTRAINTS = {
-    "linux_x86_64": ["os_linux", "cpu_x86_64"],
-    "linux_arm64": ["os_linux", "cpu_arm64"],
-    "macos_arm64": ["os_macos", "cpu_arm64"],
-    "windows_x86_64": ["os_windows", "cpu_x86_64"],
-    "macos_x86_64": ["os_macos", "cpu_x86_64"],
-    "windows_arm64": ["os_windows", "cpu_arm64"],
-}
 
 TOOL_PLATFORMS = [
     "linux_x86_64",
@@ -19,6 +11,13 @@ TOOL_PLATFORMS = [
     "macos_arm64",
     "windows_x86_64",
 ]
+
+ARTIFACT_PLATFORMS = TOOL_PLATFORMS + [platform for platform in HOST_PLATFORMS if platform not in TOOL_PLATFORMS]
+
+PLATFORM_CONSTRAINTS = {
+    platform: ["os_" + PLATFORMS[platform]["os"], "cpu_" + PLATFORMS[platform]["cpu"]]
+    for platform in ARTIFACT_PLATFORMS
+}
 
 PLATFORM_FALLBACKS = {
     "windows_arm64": "windows_x86_64",
@@ -63,8 +62,6 @@ UNSUPPORTED_TOOLS = {
         "pkl": "upstream releases only pkl-macos-aarch64 for macOS",
     },
 }
-
-ARTIFACT_PLATFORMS = list(PLATFORM_CONSTRAINTS.keys())
 
 _ARTIFACT_KEYS = [
     "archive",

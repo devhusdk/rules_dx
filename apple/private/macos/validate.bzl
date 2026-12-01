@@ -3,15 +3,17 @@
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
 load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE", "ceiling_for", "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 MACOS_ARCHES = ["arm64"]
 
 MACOS_COMPATIBLE_WITH = [Label("@platforms//os:macos"), Label("@platforms//cpu:arm64")]
 
 MACOS_SELECTION_COMPATIBLE_WITH = select({
-    Label("//core/env:macos_x86_64"): [Label("@platforms//:incompatible")],
-    "//conditions:default": [],
-})
+    Label("//core/env:" + platform): [Label("@platforms//:incompatible")]
+    for platform in HOST_PLATFORMS
+    if PLATFORMS[platform]["os"] == "macos" and not PLATFORMS[platform]["supported"]
+} | {"//conditions:default": []})
 
 def macos_default_app():
     """Returns the default macOS application composition."""

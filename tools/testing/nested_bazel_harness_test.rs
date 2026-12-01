@@ -380,6 +380,23 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
 }
 
 #[test]
+fn a_consumer_without_the_rules_rust_override_loads_the_rust_rules() {
+    let case = nested::harness_consumer("stock_rules_rust");
+    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    let module = module.replace(&nested::compose::rules_dx_from_source("rules_dx"), "");
+    assert!(!module.contains("rules_rust"), "{module}");
+    case.write("MODULE.bazel", &module);
+    case.write(
+        "BUILD.bazel",
+        "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"lib\",\n    srcs = [\"lib.rs\"],\n)\n",
+    );
+    case.write("lib.rs", "");
+    case.use_lock("indirect");
+    let run = case.bazel(&["query", "--color=no", "--curses=no", "//:lib"]);
+    assert!(run.status.success(), "{}", run.combined());
+}
+
+#[test]
 fn a_download_outside_the_cache_sets_fails_with_its_url() {
     if nested::recording() {
         return;

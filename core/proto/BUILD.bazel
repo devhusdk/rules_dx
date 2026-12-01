@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["proto_info.bzl"])
@@ -49,4 +51,13 @@ toolchain(
     name = "python_source_toolchain",
     toolchain = "@protobuf//python:python_toolchain",
     toolchain_type = ":python_toolchain_type",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "proto_info.bzl",
+    ],
+    tags = ["corpus"],
 )

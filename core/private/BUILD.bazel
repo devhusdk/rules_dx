@@ -16,6 +16,7 @@ real_source_target(
         "deprecate.bzl",
         "toolchains_hub.bzl",
         "pins_data.bzl",
+        "sdk_not_registered.bzl",
     ],
     tags = ["corpus"],
 )

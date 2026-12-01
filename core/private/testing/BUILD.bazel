@@ -6,6 +6,7 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "providers.bzl",
+        "sdk_selection.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

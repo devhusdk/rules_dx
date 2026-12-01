@@ -385,6 +385,8 @@ struct Migrated {
     hub: String,
     per_platform: bool,
     platforms: Vec<String>,
+    /// Some platforms take their toolchain from the upstream `rules_<lang>` module, which its own registration fetches.
+    upstream_toolchains: bool,
 }
 
 impl Migrated {
@@ -396,7 +398,7 @@ impl Migrated {
             .unwrap_or(canonical);
         name == self.hub
             || (self.per_platform && name.starts_with(&self.hub))
-            || name == format!("rules_{}", self.lang)
+            || (!self.upstream_toolchains && name == format!("rules_{}", self.lang))
             || name == self.lang
             || name.starts_with(&format!("{}_", self.lang))
     }
@@ -437,8 +439,12 @@ fn migrated() -> Vec<Migrated> {
             .flatten()
             .map(|platform| platform.as_str().expect("platform name").to_owned())
             .collect();
+        let upstream_toolchains = block["external"]
+            .as_array()
+            .is_some_and(|external| !external.is_empty());
         found.push(Migrated {
             lang,
+            upstream_toolchains,
             per_platform: hub.contains("{platform}"),
             hub: hub.split("{platform}").next().unwrap_or(hub).to_owned(),
             platforms,

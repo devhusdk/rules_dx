@@ -515,7 +515,9 @@ fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     }
     if let Some(secs) = policy.slot_idle_secs {
         argv.push(format!("--max_idle_secs={secs}"));
-        argv.push(slot_pool::slot_heap_arg());
+    }
+    if let Some(heap) = &policy.slot_heap_arg {
+        argv.push(heap.clone());
     }
     argv.extend(startup_options.iter().cloned());
     argv

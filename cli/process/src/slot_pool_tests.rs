@@ -214,23 +214,53 @@ fn a_read_only_slot_file_locks_exclusive_and_reports_contention() {
 }
 
 #[test]
-fn a_slot_is_planned_below_the_heap_ceiling() {
-    const { assert!(BYTES_PER_SLOT < SLOT_HEAP_GIB * GIB) };
+fn a_slot_is_planned_below_the_smallest_heap() {
+    const { assert!(BYTES_PER_SLOT < 4 * GIB) };
     assert_eq!(slot_count(30 * GIB, 6 * GIB), 8);
 }
 
 #[test]
-fn the_heap_flag_is_one_stable_whole_gib_value() {
+fn the_heap_is_half_of_memory_up_to_the_cap() {
+    let heap = |gib: u64| slot_heap_gib(Some(gib * GIB));
+    assert_eq!(heap(30), 15);
+    assert_eq!(heap(36), 18);
+    assert_eq!(heap(64), 18);
+    assert_eq!(heap(512), 18);
+}
+
+#[test]
+fn a_host_of_sixteen_gib_or_more_keeps_the_analysis_floor() {
+    let heap = |gib: u64| slot_heap_gib(Some(gib * GIB));
+    assert_eq!(heap(16), 8);
+    assert_eq!(heap(12), 6);
+    assert_eq!(heap(1), 1);
+    assert_eq!(heap(0), 1);
+    assert_eq!(slot_heap_gib(None), UNKNOWN_MEMORY_HEAP_GIB);
+    assert!((16..200).all(|gib| heap(gib) >= 8));
+}
+
+#[test]
+fn the_heap_never_shrinks_as_memory_grows() {
+    let mut last = 0;
+    for gib in 0..200 {
+        let heap = slot_heap_gib(Some(gib * GIB));
+        assert!(heap >= last && heap <= MAX_HEAP_GIB, "{gib}");
+        last = heap;
+    }
+}
+
+#[test]
+fn the_heap_flag_is_whole_gib_and_stable() {
     assert_eq!(
-        slot_heap_arg(),
-        format!("--host_jvm_args=-Xmx{SLOT_HEAP_GIB}g")
+        slot_heap_arg(Some(30 * GIB)),
+        "--host_jvm_args=-Xmx15g".to_owned()
     );
-    assert_eq!(slot_heap_arg(), slot_heap_arg());
+    assert_eq!(slot_heap_arg(Some(30 * GIB)), slot_heap_arg(Some(30 * GIB)));
 }
 
 #[test]
 fn the_heap_covers_the_measured_peak_with_a_quarter_to_spare() {
     const MEASURED_PEAK_GIB: f64 = 13.8;
-    assert!(f64::from(u32::try_from(SLOT_HEAP_GIB).unwrap()) >= MEASURED_PEAK_GIB * 1.25);
-    assert!(f64::from(u32::try_from(SLOT_HEAP_GIB - 1).unwrap()) < MEASURED_PEAK_GIB * 1.25);
+    assert!(f64::from(u32::try_from(MAX_HEAP_GIB).unwrap()) >= MEASURED_PEAK_GIB * 1.25);
+    assert!(f64::from(u32::try_from(MAX_HEAP_GIB - 1).unwrap()) < MEASURED_PEAK_GIB * 1.25);
 }

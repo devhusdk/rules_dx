@@ -359,7 +359,7 @@ fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
     );
 }
 
-/// The license accept a Windows consumer with the cc toolchains on needs: their clang-cl reads the Visual Studio Build Tools headers.
+// Stopgap: the toolchains-on harness consumer resolves clang-cl on Windows, which needs the Visual Studio Build Tools license.
 const WINDOWS_CC_LICENSE: &str = "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"visual-studio-build-tools\"])\n";
 
 fn windows_cc_license() -> &'static str {

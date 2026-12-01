@@ -17,6 +17,7 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "action_input.bzl",
+        "cc_windows_facts_test.rs",
         "child_runfiles.bzl",
         "clang_diagnostics_test.rs",
         "format_test.rs",
@@ -190,6 +191,31 @@ genquery(
         "//cli/cli:dx",
         "//cli/runtime:dx_runtime",
         "//core/quality:fixture_strict_generated_policy",
+    ],
+)
+
+rust_test(
+    name = "cc_windows_facts_test",
+    size = "small",
+    srcs = ["cc_windows_facts_test.rs"],
+    aliases = aliases(
+        package_name = "tools/dx_testing",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "cc_windows_facts_test",
+    crate_root = "cc_windows_facts_test.rs",
+    data = [
+        "//:MODULE.bazel.lock",
+        "//tools/testing/nested_cache:all_locks",
+    ],
+    env = {
+        "DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)",
+        "DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)",
+    },
+    deps = [
+        ":dx_testing",
+        "@crates//:serde_json",
     ],
 )
 

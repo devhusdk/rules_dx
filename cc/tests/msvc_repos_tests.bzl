@@ -1,7 +1,6 @@
 """MSVC hub repository coverage."""
 
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
-load("//cc/private/toolchain:windows_facts.bzl", "windows_facts")
 load("//cc/private/toolchain/msvc:repos.bzl", "HUB_NAME", "LICENSE", "UNACCEPTED", "cell_files", "hub_build")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
@@ -15,8 +14,6 @@ def _checks():
     unaccepted_hub = hub_build(False)
     return [
         expect_equal("hub name", HUB_NAME, "dx_msvc"),
-        expect_equal("pinned manifest records no facts, so a host that never evaluates cc_windows locks the same", windows_facts(struct(reproducible = True, facts = {"visual_studio_installer_manifest_v1": {}})), {}),
-        expect_equal("an unpinned manifest records its resolution", windows_facts(struct(reproducible = False, facts = {"k": 1})), {"k": 1}),
         expect_equal("cross cell files", cell_files(_VC, _SDK, "x64", "arm64"), [
             "@@" + _VC + "//:msvc_include_files",
             "@@" + _VC + "//:msvc_lib_arm64_files",

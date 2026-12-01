@@ -480,7 +480,6 @@ fn guard_consumer(name: &str, stem: &str, build: &str) -> Case {
     case
 }
 
-/// Starts a guard consumer on the `bare_cc` lock, whose pinned modules carry the root patch overrides.
 fn bare_cc_consumer(name: &str, build: &str) -> Case {
     let case = guard_consumer(name, "bare_cc", build);
     let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
@@ -543,7 +542,6 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
     }
 }
 
-/// A rule that takes the C++ toolchain as optional, as the rust, java and go rules do, and fails unless one resolved.
 const OPTIONAL_CC_PROBE: &str = r#"_CC = "@bazel_tools//tools/cpp:toolchain_type"
 
 def _impl(ctx):
@@ -559,7 +557,6 @@ probe = rule(
 
 const WINDOWS_PLATFORM: &str = "--platforms=@rules_dx//tools/platforms:windows_x86_64";
 
-/// The error the MSVC runtime gives a root module that has not accepted its license.
 const MSVC_UNACCEPTED: &str = "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel";
 
 #[test]
@@ -600,6 +597,7 @@ fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
     let output = built.combined();
     assert_eq!(built.status.code(), Some(1), "{output}");
     assert!(output.contains(MSVC_UNACCEPTED), "{output}");
+    assert!(output.contains("DxLicenseUnaccepted"), "{output}");
 }
 
 /// A rule that needs the Dart toolchain rules_dx registers.

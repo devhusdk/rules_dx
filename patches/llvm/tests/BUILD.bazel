@@ -152,6 +152,11 @@ test_suite(
 )
 
 test_suite(
+    name = "prebuilt_runtimes_test",
+    tests = ["@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test"],
+)
+
+test_suite(
     name = "runtime_consumers_test",
     tests = ["@llvm//tests/runtime_consumers:runtime_consumers_test"],
 )

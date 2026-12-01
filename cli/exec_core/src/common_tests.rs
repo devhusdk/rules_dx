@@ -330,7 +330,7 @@ fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
     assert_eq!(
         String::from_utf8(err).expect("utf8"),
         "dx: launch_failed: failed to launch Bazel: fake launch failure\n\
-         next: install bazelisk (or bazel) on PATH, using the version pinned in .bazelversion, and run the command again.\n"
+         next: run the command through tools/dx, which fetches a pinned Bazelisk when bazel is not on PATH.\n"
     );
 }
 

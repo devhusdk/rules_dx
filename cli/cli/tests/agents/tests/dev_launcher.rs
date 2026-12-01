@@ -1939,6 +1939,73 @@ mod sh {
         assert_eq!(names, ["bazel"]);
     }
 
+    /// Re-keys the pinned sha256 of `bazelisk_host` to `key` and makes the host report `uname -s` and `uname -m`.
+    fn rekey_host(repo: &SourceRepo, key: &str, kernel: &str, machine: &str) {
+        let pin = repo.root().join("tools/bazelisk/pin.env");
+        let text = std::fs::read_to_string(&pin).expect("pin");
+        let rekeyed = text.replace("BAZELISK_SHA256_LINUX_AMD64", key);
+        std::fs::write(&pin, rekeyed).expect("pin");
+        repo.fake(
+            "uname",
+            &format!("case $1 in -m) echo {machine} ;; *) echo {kernel} ;; esac"),
+        );
+    }
+
+    #[test]
+    fn source_launcher_fetches_the_pinned_bazelisk_for_each_host() {
+        for (key, kernel, machine, asset, exe) in [
+            (
+                "BAZELISK_SHA256_DARWIN_ARM64",
+                "Darwin",
+                "arm64",
+                "bazelisk-darwin-arm64",
+                "bazel",
+            ),
+            (
+                "BAZELISK_SHA256_DARWIN_AMD64",
+                "Darwin",
+                "x86_64",
+                "bazelisk-darwin-amd64",
+                "bazel",
+            ),
+            (
+                "BAZELISK_SHA256_LINUX_ARM64",
+                "Linux",
+                "aarch64",
+                "bazelisk-linux-arm64",
+                "bazel",
+            ),
+            (
+                "BAZELISK_SHA256_WINDOWS_AMD64",
+                "MINGW64_NT-10.0",
+                "x86_64",
+                "bazelisk-windows-amd64.exe",
+                "bazel.exe",
+            ),
+            (
+                "BAZELISK_SHA256_WINDOWS_ARM64",
+                "MINGW64_NT-10.0",
+                "aarch64",
+                "bazelisk-windows-arm64.exe",
+                "bazel.exe",
+            ),
+        ] {
+            let repo = bazelisk_host("dx-launcher-bazelisk-hosts-", true);
+            rekey_host(&repo, key, kernel, machine);
+            let (_, _, err) = repo.run_in(&repo.root(), &["status"]);
+            let fetches = std::fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
+            assert_eq!(
+                fetches,
+                format!(
+                    "https://github.com/bazelbuild/bazelisk/releases/download/v9.9.9/{asset}\n"
+                ),
+                "{key}: {err}"
+            );
+            let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
+            assert!(dir.join(exe).is_file(), "{key}: {err}");
+        }
+    }
+
     #[test]
     fn source_launcher_refuses_a_bazelisk_that_does_not_match_its_pin() {
         let repo = bazelisk_host("dx-launcher-bad-bazelisk-", false);

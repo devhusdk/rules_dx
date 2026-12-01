@@ -117,7 +117,7 @@ pub fn next_action(code: &str) -> Option<&'static str> {
             "next: check that the workspace and .dx are readable and writable and run the command again."
         }
         "launch_failed" => {
-            "next: install bazelisk (or bazel) on PATH, using the version pinned in .bazelversion, and run the command again."
+            "next: run the command through tools/dx, which fetches a pinned Bazelisk when bazel is not on PATH."
         }
         "managed_commit_failed" => {
             "next: run `dx sync` again; if it still fails, check that .dx is writable."

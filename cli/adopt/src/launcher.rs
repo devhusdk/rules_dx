@@ -23,6 +23,9 @@ const LAUNCHERS: [&str; 4] = [
 
 const BAZEL_WRAPPER_SH: &str = include_str!("../templates/bazel");
 
+/// The pinned Bazelisk version and per-platform sha256 values, as `KEY=value` lines.
+const BAZELISK_PIN: &str = include_str!("../../../tools/bazelisk/pin.env");
+
 const BAZEL_WRAPPER_BAT: &str = include_str!("../templates/bazel.bat");
 
 /// Release assets the launchers can download, one sha256 pin each.
@@ -297,8 +300,28 @@ fail() {
 via_bazel() {
   echo "dx: $1, building from source through Bazel" >&2
   shift
+  ensure_bazel
   exec bazel run @rules_dx//dx/launch:dx -- "$@"
 }
+fetch() {
+  if command -v curl > /dev/null 2>&1; then
+    curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 -o "$2" "$1"
+  elif command -v wget > /dev/null 2>&1; then
+    wget -q --timeout=30 --tries=3 -O "$2" "$1"
+  else
+    return 1
+  fi
+}
+sha256_of() {
+  if command -v sha256sum > /dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum > /dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    return 1
+  fi
+}
+@BAZELISK_PIN@
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/.." && pwd)
 os=
 exe=
@@ -312,6 +335,71 @@ case "$(uname -s)" in
     export MSYS2_ARG_CONV_EXCL
     ;;
 esac
+# Says whether $1 is rooted, so it does not move with the current directory.
+rooted() {
+  case "$1" in
+    /*) return 0 ;;
+  esac
+  [ "$os" = windows ] || return 1
+  case "$1" in
+    \\* | [A-Za-z]:/* | [A-Za-z]:\\*) return 0 ;;
+  esac
+  return 1
+}
+# The XDG spec says to skip a relative XDG_CACHE_HOME; it would give each cwd its own cache.
+find_cache() {
+  if [ -n "${DX_CACHE_DIR:-}" ]; then
+    rooted "$DX_CACHE_DIR" || fail "DX_CACHE_DIR must be an absolute path, got '$DX_CACHE_DIR'"
+    cache="$DX_CACHE_DIR"
+  elif [ -n "${XDG_CACHE_HOME:-}" ] && rooted "$XDG_CACHE_HOME"; then
+    cache="$XDG_CACHE_HOME/dx"
+  elif [ "$os" = windows ]; then
+    [ -n "${USERPROFILE:-}" ] || fail "USERPROFILE is not set"
+    cache="$USERPROFILE/.cache/dx"
+  else
+    [ -n "${HOME:-}" ] || fail "HOME is not set"
+    cache="$HOME/.cache/dx"
+  fi
+  if [ "$os" = windows ]; then
+    cache=$(cygpath -u "$cache")
+  fi
+}
+# Puts the pinned Bazelisk on PATH as bazel when there is no bazel, fetching it into the cache the first time.
+ensure_bazel() {
+  ! command -v bazel > /dev/null 2>&1 || return 0
+  case "$os-$(uname -m)" in
+    linux-x86_64) bz=linux-amd64 bz_sum=$BAZELISK_SHA256_LINUX_AMD64 ;;
+    linux-aarch64 | linux-arm64) bz=linux-arm64 bz_sum=$BAZELISK_SHA256_LINUX_ARM64 ;;
+    macos-x86_64) bz=darwin-amd64 bz_sum=$BAZELISK_SHA256_DARWIN_AMD64 ;;
+    macos-arm64 | macos-aarch64) bz=darwin-arm64 bz_sum=$BAZELISK_SHA256_DARWIN_ARM64 ;;
+    windows-x86_64) bz=windows-amd64.exe bz_sum=$BAZELISK_SHA256_WINDOWS_AMD64 ;;
+    windows-aarch64 | windows-arm64) bz=windows-arm64.exe bz_sum=$BAZELISK_SHA256_WINDOWS_ARM64 ;;
+    *) return 0 ;;
+  esac
+  [ -n "${cache:-}" ] || find_cache
+  bz_dir="$cache/bazelisk/$BAZELISK_VERSION"
+  if [ ! -x "$bz_dir/bazel$exe" ]; then
+    echo "dx: bazel is not on PATH; fetching Bazelisk $BAZELISK_VERSION to $bz_dir" >&2
+    bz_tmp="$bz_dir/.bazel.$$"
+    mkdir -p "$bz_dir"
+    if ! fetch "https://github.com/bazelbuild/bazelisk/releases/download/v$BAZELISK_VERSION/bazelisk-$bz" "$bz_tmp"; then
+      rm -f "$bz_tmp"
+      echo "dx: cannot download Bazelisk from github.com; allow it in the network settings or put bazel on PATH" >&2
+      return 0
+    fi
+    bz_got=$(sha256_of "$bz_tmp") || bz_got=
+    if [ "$bz_got" != "$bz_sum" ]; then
+      rm -f "$bz_tmp"
+      echo "dx: the Bazelisk download does not match its pinned sha256; not using it" >&2
+      return 0
+    fi
+    chmod +x "$bz_tmp"
+    mv -f "$bz_tmp" "$bz_dir/bazel$exe" || rm -f "$bz_tmp"
+  fi
+  PATH="$bz_dir:$PATH"
+  BAZELISK_BASE_URL=${BAZELISK_BASE_URL:-https://github.com/bazelbuild/bazel/releases/download}
+  export PATH BAZELISK_BASE_URL
+}
 # Hand off to the launcher of the checkout we are run from (a worktree slot or
 # another checkout of the same git repo), so that checkout's pin applies.
 # `worktree hook` never hands off: hooks belong to the dx that wrote them.
@@ -417,38 +505,13 @@ case "$os-$arch" in
   linux-x86_64 | linux-arm64 | macos-arm64 | macos-x86_64 | windows-x86_64 | windows-arm64) ;;
   *) via_bazel "no release binary for $os-$arch" "$@" ;;
 esac
-# Says whether $1 is rooted, so it does not move with the current directory.
-rooted() {
-  case "$1" in
-    /*) return 0 ;;
-  esac
-  [ "$os" = windows ] || return 1
-  case "$1" in
-    \\* | [A-Za-z]:/* | [A-Za-z]:\\*) return 0 ;;
-  esac
-  return 1
-}
-# The XDG spec says to skip a relative XDG_CACHE_HOME; it would give each cwd its own cache.
-if [ -n "${DX_CACHE_DIR:-}" ]; then
-  rooted "$DX_CACHE_DIR" || fail "DX_CACHE_DIR must be an absolute path, got '$DX_CACHE_DIR'"
-  cache="$DX_CACHE_DIR"
-elif [ -n "${XDG_CACHE_HOME:-}" ] && rooted "$XDG_CACHE_HOME"; then
-  cache="$XDG_CACHE_HOME/dx"
-elif [ "$os" = windows ]; then
-  [ -n "${USERPROFILE:-}" ] || fail "USERPROFILE is not set"
-  cache="$USERPROFILE/.cache/dx"
-else
-  [ -n "${HOME:-}" ] || fail "HOME is not set"
-  cache="$HOME/.cache/dx"
-fi
-if [ "$os" = windows ]; then
-  cache=$(cygpath -u "$cache")
-fi
+find_cache
 dir="$cache/bin/$VERSION"
 bin="$dir/dx-$os-$arch$exe"
 noexec="cannot execute $bin; is $cache on a noexec mount? set DX_CACHE_DIR to an executable directory"
 if [ -f "$bin" ]; then
   [ -x "$bin" ] || fail "$noexec"
+  ensure_bazel
   exec "$bin" "$@"
 fi
 if [ "$os" = linux ]; then
@@ -504,34 +567,20 @@ url="$base/v$VERSION/dx-$os-$arch"
 mkdir -p "$dir"
 tmp="$dir/.dx-$os-$arch.$$"
 trap 'rm -f "$tmp"' EXIT
-fetch() {
-  if command -v curl > /dev/null 2>&1; then
-    curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 -o "$2" "$1"
-  elif command -v wget > /dev/null 2>&1; then
-    wget -q --timeout=30 --tries=3 -O "$2" "$1"
-  else
-    return 1
-  fi
-}
 fetch "$url" "$tmp" || {
   status=$?
   rm -f "$tmp"
   rmdir "$dir" 2> /dev/null || true
   via_bazel "download of $url failed (exit $status)" "$@"
 }
-if command -v sha256sum > /dev/null 2>&1; then
-  got=$(sha256sum "$tmp" | cut -d' ' -f1)
-elif command -v shasum > /dev/null 2>&1; then
-  got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
-else
-  fail "needs sha256sum or shasum"
-fi
+got=$(sha256_of "$tmp") || fail "needs sha256sum or shasum"
 [ "$got" = "$want" ] || fail "sha256 mismatch for $url: want '$want', got $got; refusing to run it"
 chmod +x "$tmp"
 if ! mv "$tmp" "$bin" && [ -x "$bin" ]; then
   rm -f "$tmp"
 fi
 [ -x "$bin" ] || fail "$noexec"
+ensure_bazel
 exec "$bin" "$@"
 "#;
 
@@ -540,6 +589,7 @@ setlocal
 set "DX_PINS=.dx\pins"
 set "ARCH=x86_64"
 if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCH=arm64"
+@BAZELISK_PIN@
 set "DX_HERE="
 if /i "%~1"=="worktree" if /i "%~2"=="hook" goto dxdone
 set "DX_HERE=%CD%"
@@ -639,6 +689,7 @@ echo dx: could not install %BIN% 1>&2
 echo dx: run it through Bazel instead: bazel run @rules_dx//dx/launch:dx -- ^<your arguments^> 1>&2
 exit /b 1
 :run
+call :dxbazelisk
 "%BIN%" %*
 exit /b %errorlevel%
 :mismatch
@@ -702,18 +753,71 @@ if not defined DX_IS (
 endlocal & set "DX_DEP=" & set /a DX_N+=1 >nul & set "VERSION=%V%"
 exit /b 0
 :bazel
+call :dxbazelisk
 bazel run @rules_dx//dx/launch:dx -- %*
 exit /b %errorlevel%
+:dxbazelisk
+rem Puts the pinned Bazelisk on PATH as bazel when there is no bazel, fetching it into the cache the first time.
+where bazel >nul 2>&1 && exit /b 0
+if defined DX_CACHE goto dxbzcache
+set "DX_CACHE=%USERPROFILE%\.cache\dx"
+if not defined XDG_CACHE_HOME goto dxbznoxdg
+call :dxrooted XDG_CACHE_HOME
+if not errorlevel 1 set "DX_CACHE=%XDG_CACHE_HOME%\dx"
+:dxbznoxdg
+if not defined DX_CACHE_DIR goto dxbzcache
+call :dxrooted DX_CACHE_DIR
+if not errorlevel 1 set "DX_CACHE=%DX_CACHE_DIR%"
+:dxbzcache
+set "BZ_ARCH=amd64"
+set "BZ_SUM=%BAZELISK_SHA256_WINDOWS_AMD64%"
+if "%ARCH%"=="arm64" set "BZ_ARCH=arm64"
+if "%ARCH%"=="arm64" set "BZ_SUM=%BAZELISK_SHA256_WINDOWS_ARM64%"
+set "BZ_DIR=%DX_CACHE%\bazelisk\%BAZELISK_VERSION%"
+if exist "%BZ_DIR%\bazel.exe" goto dxbzpath
+echo dx: bazel is not on PATH; fetching Bazelisk %BAZELISK_VERSION% to %BZ_DIR% 1>&2
+mkdir "%BZ_DIR%" 2>nul
+set "BZ_URL=https://github.com/bazelbuild/bazelisk/releases/download/v%BAZELISK_VERSION%/bazelisk-windows-%BZ_ARCH%.exe"
+set "BZ_PART=%BZ_DIR%\.bazel.%RANDOM%%RANDOM%"
+call powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -ProxyUseDefaultCredentials -Uri $env:BZ_URL -OutFile $env:BZ_PART"
+if errorlevel 1 goto dxbzfail
+set "BZ_GOT="
+for /f "skip=1 tokens=*" %%H in ('certutil -hashfile "%BZ_PART%" SHA256') do if not defined BZ_GOT set "BZ_GOT=%%H"
+set "BZ_GOT=%BZ_GOT: =%"
+if /i not "%BZ_GOT%"=="%BZ_SUM%" goto dxbzfail
+move /y "%BZ_PART%" "%BZ_DIR%\bazel.exe" >nul 2>&1
+if not exist "%BZ_DIR%\bazel.exe" goto dxbzfail
+:dxbzpath
+set "PATH=%BZ_DIR%;%PATH%"
+if not defined BAZELISK_BASE_URL set "BAZELISK_BASE_URL=https://github.com/bazelbuild/bazel/releases/download"
+exit /b 0
+:dxbzfail
+del /q "%BZ_PART%" 2>nul
+echo dx: cannot fetch a Bazelisk that matches its pinned sha256; allow github.com in the network settings or put bazel on PATH 1>&2
+exit /b 0
 "#;
 
 #[must_use]
 pub fn render_launcher_sh() -> String {
-    LAUNCHER_SH.to_owned()
+    LAUNCHER_SH.replace("@BAZELISK_PIN@", &bazelisk_pin("", ""))
 }
 
 #[must_use]
 pub fn render_launcher_cmd() -> String {
-    LAUNCHER_CMD.replace('\n', "\r\n")
+    LAUNCHER_CMD
+        .replace("@BAZELISK_PIN@", &bazelisk_pin("set \"", "\""))
+        .replace('\n', "\r\n")
+}
+
+/// The `pin.env` lines, each wrapped in `before` and `after`, for a launcher to define as variables.
+fn bazelisk_pin(before: &str, after: &str) -> String {
+    BAZELISK_PIN
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("{before}{line}{after}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[must_use]
@@ -980,9 +1084,29 @@ mod tests {
         assert_eq!(cmd.lines().nth(2), Some("set \"DX_PINS=.dx\\pins\""));
         assert!(!cmd.replace("\r\n", "").contains('\n'));
         for script in [&sh, &cmd] {
-            for gone in ["@VERSION@", "@SHA256_", "VERSION=\"1", "SHA256_"] {
+            for gone in ["@VERSION@", "@SHA256_", "VERSION=\"1", "DX_SHA256_", "@BAZELISK_PIN@"] {
                 assert!(!script.contains(gone), "{gone}");
             }
+        }
+    }
+
+    #[test]
+    fn launchers_embed_the_pinned_bazelisk() {
+        let sh = sh();
+        let cmd = cmd().replace("\r\n", "\n");
+        for line in BAZELISK_PIN.lines().filter(|line| !line.is_empty()) {
+            assert!(sh.lines().any(|l| l == line), "{line}");
+            assert!(cmd.lines().any(|l| l == format!("set \"{line}\"")), "{line}");
+        }
+        for key in [
+            "LINUX_AMD64",
+            "LINUX_ARM64",
+            "DARWIN_AMD64",
+            "DARWIN_ARM64",
+            "WINDOWS_AMD64",
+            "WINDOWS_ARM64",
+        ] {
+            assert!(BAZELISK_PIN.contains(&format!("BAZELISK_SHA256_{key}=")), "{key}");
         }
     }
 
@@ -2115,6 +2239,69 @@ mod tests {
             assert!(err.contains("sha256 mismatch"), "{err}");
             assert!(err.contains("refusing to run"), "{err}");
             assert!(fx.cached().is_empty(), "{:?}", fx.cached());
+        }
+
+        fn without_bazel(fx: &Fixture, bazelisk_sha: &str) {
+            std::fs::remove_file(fx.base.join("stub/bazel")).expect("rm bazel");
+            let key = "BAZELISK_SHA256_LINUX_AMD64=";
+            let line = BAZELISK_PIN
+                .lines()
+                .find(|line| line.starts_with(key))
+                .expect("pin line");
+            fx.rewrite_launcher(line, &format!("{key}{bazelisk_sha}"));
+            fx.set_module("module(name = \"consumer\")\n");
+        }
+
+        #[test]
+        fn a_missing_bazel_is_replaced_by_the_pinned_bazelisk() {
+            let fx = Fixture::new("dx-launcher-bazelisk-", true, None);
+            let fake = "#!/bin/sh\necho \"$@\" >> \"$STUB_LOG.bazel\"\n";
+            std::fs::write(fx.base.join("payload"), fake).expect("payload");
+            without_bazel(&fx, &sha_of(&fx.base.join("payload")));
+            let (code, out, err) = fx.run(&["check"]);
+            assert_eq!(code, Some(0), "{out}{err}");
+            assert!(err.contains("fetching Bazelisk"), "{err}");
+            assert_eq!(
+                fx.bazel_calls(),
+                vec!["run @rules_dx//dx/launch:dx -- check".to_owned()]
+            );
+            let urls = std::fs::read_to_string(fx.base.join("calls.url")).expect("urls");
+            assert!(
+                urls.contains("/bazelbuild/bazelisk/releases/download/v")
+                    && urls.contains("/bazelisk-linux-amd64"),
+                "{urls}"
+            );
+            assert!(fx.base.join("home/.cache/dx/bazelisk").is_dir());
+        }
+
+        #[test]
+        fn a_bazelisk_with_the_wrong_sha_is_not_used() {
+            let fx = Fixture::new("dx-launcher-bazelisk-sha-", true, None);
+            without_bazel(&fx, &"0".repeat(64));
+            let (code, _, err) = fx.run(&["check"]);
+            assert_ne!(code, Some(0), "{err}");
+            assert!(err.contains("does not match its pinned sha256"), "{err}");
+            assert!(fx.bazel_calls().is_empty());
+            let dir = fx.base.join("home/.cache/dx/bazelisk");
+            let found: Vec<_> = walk(&dir);
+            assert!(found.is_empty(), "{found:?}");
+        }
+
+        fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return Vec::new();
+            };
+            entries
+                .flatten()
+                .flat_map(|entry| {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        walk(&path)
+                    } else {
+                        vec![path]
+                    }
+                })
+                .collect()
         }
 
         #[test]

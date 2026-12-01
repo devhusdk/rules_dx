@@ -219,7 +219,7 @@ impl QueryFailure {
     pub fn launch(error: &io::Error) -> Self {
         let mut detail = error.to_string();
         if error.kind() == io::ErrorKind::NotFound {
-            detail.push_str("; install bazelisk or put bazel on PATH, then run dx status");
+            detail.push_str("; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status");
         }
         QueryFailure::Launch { detail }
     }
@@ -346,7 +346,7 @@ mod tests {
         };
         assert_eq!(
             detail,
-            "no such file; install bazelisk or put bazel on PATH, then run dx status"
+            "no such file; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status"
         );
         let denied = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
         let QueryFailure::Launch { detail } = QueryFailure::launch(&denied) else {

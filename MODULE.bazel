@@ -2884,10 +2884,13 @@ uv_fixtures.override_package(
     env = {
         "CARGO_NET_OFFLINE": "true",
         "CARGO_HOME": "$(EXECROOT)/$(DX_CARGO_VENDOR)/../.cargo",
+        "MATURIN_NO_INSTALL_RUST": "1",
+        "RUSTFLAGS": "--sysroot=$(EXECROOT)/$(RUST_SYSROOT)",
     },
     lock = "//python/tests/fixtures/rust_sdist:uv.lock",
     toolchains = [
         "@rules_rust//rust/toolchain:current_rust_toolchain",
+        "@rules_rust//cargo:current_cargo_toolchain",
         "@dx_rust_sdist_crates//:layer",
     ],
 )

@@ -313,7 +313,7 @@ new file mode 100644
 +def _record_consumer_impl(settings, _attr):
 +    host_platform = settings[_HOST_PLATFORM]
 +    result = {_CONSUMER: json.encode({
-+        "macos_minimum_os": settings[_MACOS_MINIMUM_OS],
++        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
 +        "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
 +    })}
 +

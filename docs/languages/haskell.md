@@ -138,18 +138,16 @@ when it runs. Ship `libgmp.so.10` with any binary you distribute.
 
 The host needs glibc 2.28 or newer.
 
-### Host locale
+### Locale
 
-GHC runs with `LANG=C.UTF-8` and loads that locale from the host. Check
-that the host has it:
+GHC runs in the `C` locale, which every host has, so the build does not
+depend on host locale data. GHC reads source files as UTF-8 whatever the
+locale, so Unicode source, comments and identifiers compile. GHC prints
+its messages in ASCII. A path with non-ASCII characters fails under this
+locale.
 
-```sh
-locale -a | grep -i c.utf
-```
-
-Without it, GHC falls back to ASCII and can fail on non-ASCII text with
-`invalid byte sequence`. The toolchain ships no locale data, because glibc
-can reject locale files built by another glibc version.
+A program you run, such as a `haskell_test`, uses the locale of the
+environment that starts it, not the toolchain's.
 
 ### Example
 

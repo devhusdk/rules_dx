@@ -395,7 +395,7 @@ def links_extra_libraries(conf):
     return len([line for line in conf.split("\n") if line.startswith("extra-libraries:")]) > 0
 
 def _execute(rctx, arguments, **kwargs):
-    result = rctx.execute(arguments, environment = {"LANG": "C.UTF-8"}, **kwargs)
+    result = rctx.execute(arguments, environment = {"LANG": "C"}, **kwargs)
     if result.return_code != 0:
         fail("{} failed ({}):\n{}{}".format(arguments[0], result.return_code, result.stdout, result.stderr))
     return result

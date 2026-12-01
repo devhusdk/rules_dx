@@ -1,7 +1,10 @@
 """MSVC hub repository coverage."""
 
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
-load("//cc/private/toolchain/msvc:repos.bzl", "HUB_NAME", "LICENSE", "UNACCEPTED", "cell_files", "hub_build")
+load("//cc/private/toolchain/msvc:repos.bzl", "HUB_NAME", "LICENSE", "RUNTIME_DIRECTORIES", "SDK_DIRECTORIES", "UNACCEPTED", "cell_files", "hub_build")
+load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
@@ -42,7 +45,14 @@ def _checks():
         expect_contains("arm64 runtime from msvc_runtime", accepted_hub, 'name = "vcruntime_arm64",\n    srcs = ["@@' + _VC + '//:vc_runtime_dlls_arm64"],'),
         expect_contains("accepted hub names the runtime version", accepted_hub, 'version = "14.50.35710"'),
         expect_contains("accepted hub declares the runtime", accepted_hub, 'name = "msvc_vcruntime"'),
-        expect_equal("unaccepted hub makes every cell and the runtime unavailable", unaccepted_hub.count("error = " + json.encode(UNACCEPTED)), 5),
+        expect_contains("accepted hub forwards a runtime directory", accepted_hub, 'alias(\n    name = "msvc_vcruntime_include",\n    actual = "@@' + _VC + '//:msvc_vcruntime_include",\n)'),
+        expect_contains("accepted hub forwards an SDK directory", accepted_hub, 'alias(\n    name = "winsdk_um_lib",\n    actual = "@@' + _SDK + '//:winsdk_um_lib",\n)'),
+        expect_equal("accepted hub forwards every directory", accepted_hub.count("alias(\n"), len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES)),
+        expect_true("accepted hub has no unaccepted directory", "msvc_unaccepted_directory(" not in accepted_hub),
+        expect_equal("unaccepted hub makes every cell and the runtime unavailable", unaccepted_hub.count("cc_toolchain_unavailable(\n    name = \"cc_toolchain_") + unaccepted_hub.count("cc_toolchain_unavailable(\n    name = \"msvc_vcruntime\""), 5),
+        expect_equal("unaccepted hub stands in for every directory", unaccepted_hub.count("msvc_unaccepted_directory(\n"), len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES)),
+        expect_equal("every unaccepted target names the license", unaccepted_hub.count("error = " + json.encode(UNACCEPTED)), 5 + len(RUNTIME_DIRECTORIES) + len(SDK_DIRECTORIES)),
+        expect_true("unaccepted hub forwards no directory", "alias(" not in unaccepted_hub),
         expect_contains("unaccepted hub ships no runtime", unaccepted_hub, 'name = "vcruntime_arm64",\n    srcs = [],'),
         expect_true("unaccepted hub builds no toolchain", "msvc_cc_toolchain(" not in unaccepted_hub),
         expect_true("unaccepted hub names no payload repository", "msvc_runtime" not in unaccepted_hub and "windows_sdk" not in unaccepted_hub),
@@ -81,4 +91,38 @@ def msvc_unsupported_tests(name):
         name = name,
         target = ":" + name + "_target",
         expected_failure_substring = UNSUPPORTED,
+    )
+
+def _unaccepted_directory_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    directory = target[DirectoryInfo]
+    files = target[DefaultInfo].files.to_list()
+    asserts.equals(env, 1, len(files))
+    asserts.equals(env, files[0].dirname, directory.path)
+    asserts.equals(env, files, directory.transitive_files.to_list())
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxLicenseUnaccepted"]
+    asserts.equals(env, 1, len(actions))
+    action = actions[0]
+    asserts.equals(env, files, action.outputs.to_list())
+    asserts.true(env, action.argv[0].endswith("/cat") or action.argv[0].endswith("/cat.exe"), action.argv[0])
+    asserts.equals(env, files[0].path, action.argv[-1])
+    asserts.true(env, action.argv[-2].endswith(".txt"), action.argv[-2])
+    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
+    asserts.equals(env, [UNACCEPTED + "\n"], [a.content for a in writes])
+    return analysistest.end(env)
+
+_unaccepted_directory_test = analysistest.make(_unaccepted_directory_impl)
+
+def msvc_unaccepted_directory_tests(name):
+    """Declares the test that an unaccepted directory analyses and fails only in its own action."""
+    msvc_unaccepted_directory(
+        name = name + "_target",
+        error = UNACCEPTED,
+        tags = ["manual"],
+    )
+    _unaccepted_directory_test(
+        name = name,
+        size = "small",
+        target_under_test = ":" + name + "_target",
     )

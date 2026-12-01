@@ -11,6 +11,25 @@ LICENSE_URL = "https://visualstudio.microsoft.com/license-terms/"
 
 UNACCEPTED = unaccepted("dx_msvc", "Visual Studio Build Tools license", LICENSE_URL, LICENSE)
 
+RUNTIME_DIRECTORIES = [
+    "msvc_com_libraries",
+    "msvc_com_support_include",
+    "msvc_common_libraries",
+    "msvc_dynamic_libraries",
+    "msvc_include",
+    "msvc_static_libraries",
+    "msvc_vcruntime_include",
+]
+
+SDK_DIRECTORIES = [
+    "winsdk_shared_include",
+    "winsdk_ucrt_include",
+    "winsdk_ucrt_lib",
+    "winsdk_um_include",
+    "winsdk_um_lib",
+    "winsdk_winrt_include",
+]
+
 def cell_name(host, target):
     """Returns the hub target name for a host and target architecture."""
     return "cc_toolchain_{}_{}".format(host, target)
@@ -37,7 +56,16 @@ def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET
     if accepted:
         text = 'load("{}", "msvc_cc_toolchain")\n'.format(str(Label(":toolchain.bzl"))) + text
     else:
-        text = 'load("{}", "cc_toolchain_unavailable")\n\n'.format(str(Label("//cc/private/toolchain:unavailable.bzl"))) + text
+        text = 'load("{}", "cc_toolchain_unavailable")\nload("{}", "msvc_unaccepted_directory")\n\n'.format(
+            str(Label("//cc/private/toolchain:unavailable.bzl")),
+            str(Label(":unaccepted.bzl")),
+        ) + text
+    for repo, names in [(vc_repo, RUNTIME_DIRECTORIES), (sdk_repo, SDK_DIRECTORIES)]:
+        for name in names:
+            if accepted:
+                text += 'alias(\n    name = "{}",\n    actual = "@@{}//:{}",\n)\n\n'.format(name, repo, name)
+            else:
+                text += 'msvc_unaccepted_directory(\n    name = "{}",\n    error = {},\n)\n\n'.format(name, json.encode(UNACCEPTED))
     for host, target in SUPPORTED_CELLS:
         name = cell_name(host, target)
         if accepted:

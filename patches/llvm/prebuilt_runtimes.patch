@@ -205,7 +205,7 @@ diff --git a/prebuilt/llvm/llvm_release.bzl b/prebuilt/llvm/llvm_release.bzl
 diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 --- a/prebuilt/runtimes/archive.bzl
 +++ b/prebuilt/runtimes/archive.bzl
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,114 @@
 +"""Archives of the runtimes built from source for one platform."""
 +
 +load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
@@ -318,6 +318,7 @@ diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 +        name = name,
 +        archive = name + "_tar",
 +        platform = "//platforms:" + platform,
++        visibility = ["//visibility:public"],
 +    )
 diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 --- a/prebuilt/runtimes/BUILD.bazel

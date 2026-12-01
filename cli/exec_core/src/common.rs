@@ -232,7 +232,11 @@ pub fn git_output(
     what: &str,
     args: &[&str],
 ) -> Result<Vec<u8>, dx_error::DxError> {
-    let mut git_argv = vec!["git".to_owned()];
+    let mut git_argv = vec![
+        dx_process::capture::git_program()
+            .to_string_lossy()
+            .into_owned(),
+    ];
     git_argv.extend(args.iter().map(ToString::to_string));
     let result = runner
         .run_query(&git_argv, workspace)

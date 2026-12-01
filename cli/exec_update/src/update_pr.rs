@@ -37,7 +37,7 @@ pub(crate) struct Tools {
 
 impl Tools {
     pub(super) fn system(root: &Path) -> Tools {
-        let git = PathBuf::from("git");
+        let git = dx_process::capture::git_program().to_path_buf();
         Tools {
             forge: Box::new(GitHub::from_env(root, &git)),
             git,

@@ -58,9 +58,7 @@ pub enum AuditError {
     AdvisoryUtf8 { set: String, rel: String },
     #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
     AdvisoryParse { set: String, detail: String },
-    #[error(
-        "advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}"
-    )]
+    #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
     AdvisoryFetch {
         set: String,
         family: String,
@@ -103,9 +101,7 @@ impl AuditError {
             AuditError::AdvisoryUnsupported { .. }
             | AuditError::AdvisoryUtf8 { .. }
             | AuditError::AdvisoryParse { .. }
-            | AuditError::AdvisoryFetch { .. } => {
-                dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED
-            }
+            | AuditError::AdvisoryFetch { .. } => dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
             AuditError::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
             AuditError::NoOwningSet { .. }
             | AuditError::Read { .. }
@@ -676,7 +672,11 @@ fn scoped_secrets_config(
     use dx_audit::secrets::{
         BASE_CONFIG_PATH, IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config,
     };
-    let mut argv = vec!["git".to_owned()];
+    let mut argv = vec![
+        dx_process::capture::git_program()
+            .to_string_lossy()
+            .into_owned(),
+    ];
     argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
     let mut ignored = match query_runner.run_query(&argv, workspace) {
         Ok(result) if result.code == Some(0) => parse_ignored(&result.stdout),

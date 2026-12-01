@@ -283,13 +283,36 @@ fn run_as_tool() -> Option<i32> {
 
 fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) -> Option<i32> {
     use dx_process::EnvChange;
-    use dx_process::bazel_sh::{BazelSh, resolve_bazel_sh};
+    use dx_process::bazel_sh::{BazelSh, explicit_bazel_sh, resolve_bazel_sh};
     if !(cfg!(windows) && dx_plan::args::help::runs_bazel(invocation.command)) {
         return None;
     }
+    let get = |name: &str| std::env::var_os(name);
     let exists = |path: &Path| path.is_file();
     let read = |path: &Path| std::fs::read(path).ok();
-    match resolve_bazel_sh(&|name| std::env::var_os(name), &exists, &read) {
+    let choice = match explicit_bazel_sh(&get, &read) {
+        Some(choice) => Ok(choice),
+        None => match dx_cli::portable_git::provision(&get).and_then(|git| {
+            let env = git.bazel_env(get("PATH"))?;
+            Ok((git, env))
+        }) {
+            Ok((git, env)) => {
+                dx_process::capture::init_git_program(git.git());
+                dx_process::init_bazel_env(env);
+                return None;
+            }
+            Err(message) => {
+                write_stderr(
+                    &mut io::stderr(),
+                    format_args!(
+                        "dx: warning: cannot provide PortableGit ({message}); using Git for Windows from PATH\n"
+                    ),
+                );
+                resolve_bazel_sh(&get, &exists, &read)
+            }
+        },
+    };
+    match choice {
         Ok(BazelSh::Set(bash)) => {
             dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Set(bash.into_os_string()))]);
         }

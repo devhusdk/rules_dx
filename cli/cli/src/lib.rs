@@ -17,6 +17,7 @@
 pub mod adopt;
 pub mod exec;
 pub mod multicall;
+pub mod portable_git;
 pub mod startup;
 #[cfg(test)]
 mod test_support;

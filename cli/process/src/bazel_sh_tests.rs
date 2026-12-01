@@ -162,3 +162,21 @@ fn no_bash_leaves_env_unchanged() {
     let vars = [("PATH", p.as_str()), ("SystemRoot", SYS)];
     assert_eq!(run(&vars, &[]), Ok(BazelSh::Keep));
 }
+
+#[test]
+fn explicit_choice_exists_only_when_bazel_sh_is_set() {
+    let get = |vars: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+    };
+    let read = |_: &Path| None;
+    assert_eq!(explicit_bazel_sh(&get(&[]), &read), None);
+    assert_eq!(explicit_bazel_sh(&get(&[("BAZEL_SH", "")]), &read), None);
+    assert_eq!(
+        explicit_bazel_sh(&get(&[("BAZEL_SH", "/mine/bash.exe")]), &read),
+        Some(BazelSh::Keep)
+    );
+}

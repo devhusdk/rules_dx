@@ -1,6 +1,6 @@
 use super::{QueryRunner, ResolveError, merge_base, missing_base_shallow_error, shallow_clone};
 use dx_adopt::DEFAULT_BRANCH_CANDIDATES;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug)]
 pub enum PlanError {
@@ -15,7 +15,11 @@ impl From<ResolveError> for PlanError {
 }
 
 fn git_text(runner: &dyn QueryRunner, workspace: &Path, args: &[&str]) -> Option<String> {
-    let mut git_argv = vec!["git".to_owned()];
+    let mut git_argv = vec![
+        dx_process::capture::git_program()
+            .to_string_lossy()
+            .into_owned(),
+    ];
     git_argv.extend(args.iter().map(ToString::to_string));
     let result = runner.run_query(&git_argv, workspace).ok()?;
     if result.code != Some(0) {
@@ -139,7 +143,7 @@ pub fn named_base(
     runner: &dyn QueryRunner,
     requested: Option<&str>,
 ) -> Result<(String, String), PlanError> {
-    let git = PathBuf::from("git");
+    let git = dx_process::capture::git_program().to_path_buf();
     let branch = base_branch(runner, workspace, requested)?;
     let base = merge_base(&git, workspace, runner, &branch, "HEAD")
         .map_err(|error| PlanError::Git(error.to_string()))?;

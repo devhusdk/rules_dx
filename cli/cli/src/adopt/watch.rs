@@ -50,7 +50,12 @@ impl<'a> QuietStretch<'a> {
 }
 
 fn git_status(query: &dyn QueryRunner, workspace: &Path) -> Vec<u8> {
-    let argv = ["git", "--no-optional-locks", "status", "--porcelain"].map(str::to_owned);
+    let mut argv = vec![
+        dx_process::capture::git_program()
+            .to_string_lossy()
+            .into_owned(),
+    ];
+    argv.extend(["--no-optional-locks", "status", "--porcelain"].map(str::to_owned));
     match query.run_query(&argv, workspace) {
         Ok(result) if result.code == Some(0) => result.stdout,
         _ => Vec::new(),

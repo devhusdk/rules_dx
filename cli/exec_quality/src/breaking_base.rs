@@ -45,7 +45,7 @@ pub(crate) fn resolve_options(
 
 fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxError> {
     let sha = merge_base(
-        Path::new("git"),
+        dx_process::capture::git_program(),
         context.workspace,
         context.query_runner,
         "HEAD",

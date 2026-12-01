@@ -1,12 +1,12 @@
 name: setup-bazel
-description: Install Bazelisk with bazel-contrib/setup-bazel and optionally locate the Bazel repository cache.
+description: Install Bazelisk and point Bazel at its caches.
 inputs:
   locate-repository-cache:
-    description: Run bazel info to set the repository-cache-root output. It starts a Bazel server, so only jobs that read the output turn it on.
+    description: Set the repository-cache-root output.
     required: false
     default: "false"
   free-disk:
-    description: In the background, delete preinstalled SDKs rules_dx does not use. On macOS that is the Xcode versions other than the selected one and the Android SDK; on Linux the Android SDK, .NET, GHC and CodeQL. Whole-repo runs need the space; rules_dx fetches its own Android SDK. Later steps see ANDROID_HOME, ANDROID_SDK_ROOT and the ANDROID_NDK variables empty, so a consumer's rules_android makes an empty SDK repository instead of reading the deleted one. The deletes keep running after this action ends. Nothing waits for them before building, since they finish long before a run fills the free space the runner starts with; a final step reads their pid, log and status from $RUNNER_TEMP/dx-free-disk and fails the job if they failed. On Linux it also puts the Bazel output base, repository caches and nested cache root on /mnt when /mnt has more free space than $RUNNER_TEMP.
+    description: In the background, delete preinstalled SDKs rules_dx does not use and blank the ANDROID_* variables. A final step reads $RUNNER_TEMP/dx-free-disk and fails the job if the deletes failed. On Linux it also moves Bazel's caches to /mnt when that has more free space.
     required: false
     default: "false"
   remote-repo-contents-cache:
@@ -30,34 +30,19 @@ runs:
         fi
         [ ! -f tools/bazelisk/pin.env ] || test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        if [ "$RUNNER_OS" = Windows ] && [ -z "${BAZEL_SH:-}" ] && [ -x /usr/bin/bash.exe ]; then
-          echo "BAZEL_SH=$(cygpath -m /usr/bin/bash.exe)" >> "$GITHUB_ENV"
-        fi
-        if [ "$RUNNER_OS" = Windows ]; then
-          # Bazel fails with error 183 when a file or dangling link sits where it wants a directory.
-          for dir in /c/bz /c/_bazel /d/bz /d/_bazel; do
-            [ -d "/${dir:1:1}" ] || continue
-            if [ -e "$dir" ] && [ ! -d "$dir" ]; then
-              rm -f "$dir" || { echo "::error::$dir exists and is not a directory"; exit 1; }
-            elif [ -L "$dir" ] && [ ! -e "$dir" ]; then
-              rm -f "$dir"
-            fi
-            [ -d "$dir" ] || mkdir -p "$dir" || { echo "::error::cannot create $dir"; exit 1; }
-          done
-        fi
-        if [ "$RUNNER_OS" = Windows ]; then
-          bin="$(cygpath -w "$(dirname "${BAZEL_SH:-/usr/bin/bash.exe}")")"
-          root="${bin%\\usr\\bin}"
-          if [ "$root" != "$bin" ] && [ -f "$(cygpath -u "$root\\cmd\\git.exe")" ]; then
-            system="$(cygpath -w "${SYSTEMROOT:-C:\\Windows}")"
-            path="$bin;$root\\bin;$root\\cmd;$system;$system\\System32;$system\\System32\\WindowsPowerShell\\v1.0"
-            echo "test:windows '--test_env=PATH=${path//\\/\\\\}'" >> user.bazelrc
-          fi
-        fi
-        if [ "$RUNNER_OS" = Windows ] && [ -d /d ]; then
-          echo "startup:windows --output_user_root=D:/bz" >> user.bazelrc
-        elif [ "$RUNNER_OS" = Windows ]; then
-          echo "startup:windows --output_user_root=C:/bz" >> user.bazelrc
+    - name: Prepare Windows paths and Bazel flags
+      if: ${{ runner.os == 'Windows' }}
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$(cygpath -u "$ACTION_PATH")/windows.sh"
+    - name: Allow unprivileged user namespaces
+      if: ${{ runner.os == 'Linux' }}
+      shell: bash
+      run: |
+        knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+        if [ -e "$knob" ] && sudo -n test -w "$knob"; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
@@ -90,10 +75,7 @@ runs:
           contents="$(cygpath -m "$contents")"
           nested="$(cygpath -m "$nested")"
         fi
-        # Nested Bazel tests reserve 2560 MB each. On the 16 GB Linux and Windows
-        # runners .33 leaves about 5.2 GB, room for the 2 that nested_bazel=2 allows.
-        # The 7 GB macOS runners keep heap and actions within 75% of memory, so .25
-        # leaves 1.75 GB and the 1 nested test (nested_bazel=1) runs when nothing else does.
+        # Each nested Bazel test reserves 2560 MB: .33 of 16 GB fits two, .25 of 7 GB fits one run alone.
         case "$RUNNER_OS" in
           macOS) heap=50 memory=.25 ;;
           *) heap=50 memory=.33 ;;
@@ -113,7 +95,6 @@ runs:
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
       run: |
-        # The inner subshell keeps errexit; the outer one records its exit status.
         state="$RUNNER_TEMP/dx-free-disk"
         mkdir -p "$state"
         (
@@ -145,7 +126,6 @@ runs:
       if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
       shell: bash
       run: |
-        # Runs in the background like the macOS step above.
         state="$RUNNER_TEMP/dx-free-disk"
         mkdir -p "$state"
         (

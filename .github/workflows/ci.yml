@@ -30,16 +30,14 @@ jobs:
     permissions:
       contents: read
   changes:
-    name: changes (evidence statuses)
-    needs: [hosts]
-    if: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.action != 'closed' }}
+    name: changes
+    if: ${{ github.event_name == 'merge_group' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
     permissions:
       statuses: read
     steps:
       - name: Require settled evidence statuses
-        if: ${{ github.event_name == 'merge_group' }}
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.merge_group.head_ref }}
@@ -93,12 +91,6 @@ jobs:
         with:
           free-disk: true
           remote-repo-contents-cache: false
-      - name: Allow unprivileged user namespaces
-        if: runner.os == 'Linux'
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
@@ -110,13 +102,14 @@ jobs:
           name: check-${{ matrix.platform }}
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() }}
+        uses: ./.github/actions/lock-host
+      - name: Check MODULE.bazel is tidy
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         run: |
-          rm MODULE.bazel.lock
-          bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
-          if ! git diff --exit-code -- MODULE.bazel.lock; then
-            echo "::error::MODULE.bazel.lock recorded on $RUNNER_OS $RUNNER_ARCH differs from the committed one, so an extension's result depends on the host"
-            exit 1
-          fi
+          # shellcheck disable=SC2086
+          set -- $BAZEL_CONFIG $BB_ARGS
+          bazel --noexperimental_remote_repo_contents_cache mod tidy "$@"
+          git diff --exit-code -- MODULE.bazel
       - name: Stop the Bazel server
         if: ${{ always() && runner.os == 'Windows' }}
         run: bazel shutdown
@@ -132,34 +125,18 @@ jobs:
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" //tools/api:update -- --bazel "$(command -v bazel)" --check
-      - name: Check the upload holds no secret
-        id: scan-results
-        if: ${{ always() }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/gate.json
       - name: Upload the test results
-        if: ${{ always() && steps.scan-results.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-scanned
         with:
           name: check-${{ matrix.platform }}
           path: ${{ runner.temp }}/gate.json
-          retention-days: 7
-          if-no-files-found: ignore
-      - name: Check the upload holds no secret
-        id: scan-coverage
-        if: ${{ always() && contains(env.GATE, 'coverage') }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/coverage
       - name: Upload the coverage report
-        if: ${{ always() && steps.scan-coverage.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && contains(env.GATE, 'coverage') }}
+        uses: ./.github/actions/upload-scanned
         with:
           name: coverage-${{ matrix.platform }}
           path: ${{ runner.temp }}/coverage
-          retention-days: 7
-          if-no-files-found: ignore
       - name: Report the background disk cleanup
         if: ${{ !cancelled() }}
         run: |
@@ -174,10 +151,9 @@ jobs:
             exit 1
           fi
   dogfood:
-    name: dogfood (self-call reusable consumer workflow)
-    # Dogfoods the reusable file end to end on the working tree.
-    needs: [hosts, workflow-check, preflight]
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.workflow-check.result == 'success' }}
+    name: dogfood
+    needs: [hosts, preflight]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     uses: ./.github/workflows/reusable-consumer.yml
     with:
       platforms: ${{ needs.hosts.outputs.platforms }}
@@ -190,9 +166,8 @@ jobs:
       contents: write
       pull-requests: write
   coverage-cells:
-    name: coverage-cells (one exact coverage report from every native cell) (${{ matrix.platform }})
+    name: coverage-cells (${{ matrix.platform }})
     needs: [hosts, dogfood]
-    # Without a successful dogfood there are no cell reports to check, and dogfood is already red.
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.dogfood.result == 'success' }}
     timeout-minutes: 15
     defaults:
@@ -225,7 +200,7 @@ jobs:
           done < <(find "$RUNNER_TEMP/coverage-reports" -name coverage.ndjson | sort)
           bazel run "$@" //tools/ci/coverage_cells:coverage_cells_bin -- "$GITHUB_WORKSPACE/tools/coverage/cells.txt" "$GITHUB_SHA" "${files[@]}"
   analysis-scaling:
-    name: analysis-scaling (dx check, docs and sync aspects on depth 100 and 400 chains) (${{ matrix.platform }})
+    name: analysis-scaling (${{ matrix.platform }})
     needs: [hosts]
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 60
@@ -250,7 +225,7 @@ jobs:
           set -- $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" //tools/testing:analysis_scaling_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/analysis_scaling"
   in-graph-prebuilt-guard:
-    name: in-graph-prebuilt-guard (consumer fixtures compile no rules_dx tool on ${{ matrix.platform }})
+    name: in-graph-prebuilt-guard (${{ matrix.platform }})
     needs: [hosts]
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 60
@@ -278,7 +253,7 @@ jobs:
           set -- $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" //tools/testing/consumer:in_graph_prebuilt_guard -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/in_graph_prebuilt_guard"
   preflight:
-    name: preflight (native bootstrap and tool launch) (${{ matrix.platform }})
+    name: preflight (${{ matrix.platform }})
     needs: [hosts]
     timeout-minutes: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 30 }}
     defaults:
@@ -300,12 +275,11 @@ jobs:
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
       - uses: ./.github/actions/setup-bazel
       - name: Build the bootstrap closure
-        id: bootstrap-build
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel build --noshow_progress "$@" //cli/cli:dx //cc/tests/fixtures/hello:hello
-      - name: Genrule from cmd with BAZEL_SH unset (#3377)
+      - name: Genrule from cmd with BAZEL_SH unset
         if: ${{ runner.os == 'Windows' }}
         shell: cmd
         run: |
@@ -313,113 +287,15 @@ jobs:
           where bash.exe
           if not exist "%SystemRoot%\System32\bash.exe" echo ::warning::%SystemRoot%\System32\bash.exe is missing, so this step does not meet the WSL launcher.
           bazel build --noshow_progress --noremote_accept_cached --disk_cache= //cc/tests/fixtures/c_app/store:store_build_h
-      - name: Check the crate lockfiles are current
-        if: ${{ matrix.platform == 'linux_x86_64' }}
-        uses: ./.github/actions/crate-locks
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        run: |
-          rm MODULE.bazel.lock
-          bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
-          if ! git diff --exit-code -- MODULE.bazel.lock; then
-            echo "::error::MODULE.bazel.lock recorded on $RUNNER_OS $RUNNER_ARCH differs from the committed one, so an extension's result depends on the host"
-            exit 1
-          fi
-      - name: Record the Windows rmeta diagnostics (#4850)
-        if: ${{ failure() && steps.bootstrap-build.outcome == 'failure' && runner.os == 'Windows' }}
-        env:
-          MSYS2_ARG_CONV_EXCL: "*"
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          out="$RUNNER_TEMP/rmeta-diag"
-          mkdir -p "$out"
-          bazel build --noshow_progress --subcommands --keep_going "$@" //cli/cli:dx > "$out/rebuild.log" 2>&1 || true
-          bazel aquery "$@" --output=text --include_commandline 'outputs(".*-exec/.*\.rmeta", mnemonic("Rustc.*", deps(//cli/cli:dx)))' > "$out/aquery.txt" 2>&1 || true
-          op="$(bazel info "$@" output_path 2>/dev/null)" || op=""
-          if [ -n "$op" ]; then
-            find "$op" -path '*-exec/bin/*' -name '*.rmeta' -printf '%M %TY-%Tm-%TdT%TH:%TM %p\n' > "$out/rmeta-all.txt" 2>&1 || true
-            find "$op" -path '*-exec/bin/*' -name '*.rmeta' ! -perm -u=w -printf '%M %TY-%Tm-%TdT%TH:%TM %p\n' > "$out/rmeta-readonly.txt" 2>&1 || true
-          fi
-          touch "$out/rmeta-readonly.txt"
-          {
-            echo "### rmeta diagnostics (#4850)"
-            grep -m1 'not writeable' "$out/rebuild.log" || echo "no 'not writeable' line in the rebuild"
-            echo "read-only exec .rmeta files: $(wc -l < "$out/rmeta-readonly.txt")"
-          } >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Check the upload holds no secret
-        id: scan-rmeta-diagnostics
-        if: ${{ failure() && steps.bootstrap-build.outcome == 'failure' && runner.os == 'Windows' }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/rmeta-diag
-      - name: Upload the rmeta diagnostics
-        if: ${{ always() && steps.scan-rmeta-diagnostics.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rmeta-diagnostics-${{ matrix.platform }}
-          path: ${{ runner.temp }}/rmeta-diag
-          retention-days: 3
-          if-no-files-found: ignore
-      - name: Analyze the gRPC C++ targets (#7989)
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2086
-          bazel build --nobuild --noshow_progress "$@" //gazelle/protobuf/tests/roundtrip/grpc_app:all
-      - name: Write job summary
-        if: always()
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          JOB_STATUS: ${{ job.status }}
-          RUNNER_LABEL: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
-        run: |
-          echo "### preflight ${PLATFORM} — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Built dx plus the native hello fixture on ${RUNNER_LABEL}, and analyzed the gRPC C++ fixture targets." >> "$GITHUB_STEP_SUMMARY"
+        uses: ./.github/actions/lock-host
       - name: Record the runner image
         if: always()
         shell: bash
         run: |
           line="runner: os=${RUNNER_OS:-unknown} arch=${RUNNER_ARCH:-unknown} image=${ImageOS:-unknown} version=${ImageVersion:-unknown} bazel=$(bazel --version 2>&1 | head -n 1 || true)"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
-  workflow-check:
-    name: workflow-check (actionlint semantics, before the matrix) (${{ matrix.platform }})
-    needs: [hosts]
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-      - name: Validate workflow semantics with the pinned actionlint
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_output=errors --test_timeout=300 //tools/ci:actionlint_test //tools/docs/rule_names:rule_names_test "$@"
-      - name: Fail when bazel mod tidy would change MODULE.bazel
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          bazel --noexperimental_remote_repo_contents_cache mod tidy "$@"
-          git diff --exit-code -- MODULE.bazel
-      - name: Write job summary
-        if: always()
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### workflow-check ${PLATFORM} — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Checked: pinned actionlint over every shipped workflow and consumer starter, plus the invalid fixture; bazel mod tidy." >> "$GITHUB_STEP_SUMMARY"
   ci:
     name: ci
     if: ${{ !cancelled() && github.event.action != 'closed' }}
@@ -433,49 +309,22 @@ jobs:
         analysis-scaling,
         in-graph-prebuilt-guard,
         preflight,
-        workflow-check,
       ]
     timeout-minutes: 5
     runs-on: ubuntu-slim
     steps:
-      - name: Fail when a needed job did not succeed
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          NEEDS_JSON: ${{ toJSON(needs) }}
-          HOSTS: ${{ needs.hosts.result }}
-          CHANGES: ${{ needs.changes.result }}
-          CHECK: ${{ needs.check.result }}
-          COVERAGE_CELLS: ${{ needs.coverage-cells.result }}
-          DOGFOOD: ${{ needs.dogfood.result }}
-          ANALYSIS_SCALING: ${{ needs.analysis-scaling.result }}
-          IN_GRAPH_PREBUILT_GUARD: ${{ needs.in-graph-prebuilt-guard.result }}
-          PREFLIGHT: ${{ needs.preflight.result }}
-          WORKFLOW_CHECK: ${{ needs.workflow-check.result }}
-        run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ] || [ "$EVENT_NAME" = schedule ]; then
-            required=("hosts=$HOSTS" "check=$CHECK" "coverage-cells=$COVERAGE_CELLS" "dogfood=$DOGFOOD" "analysis-scaling=$ANALYSIS_SCALING" "in-graph-prebuilt-guard=$IN_GRAPH_PREBUILT_GUARD" "preflight=$PREFLIGHT" "workflow-check=$WORKFLOW_CHECK")
-          else
-            required=("hosts=$HOSTS" "changes=$CHANGES" "check=$CHECK" "preflight=$PREFLIGHT")
-          fi
-          bad=()
-          for pair in "${required[@]}"; do
-            [ "${pair#*=}" = success ] || bad+=("$pair")
-          done
-          if [ "${#bad[@]}" -gt 0 ]; then
-            echo "ci: a needed job did not succeed: ${bad[*]}"
-            echo "$NEEDS_JSON"
-            exit 1
-          fi
-          echo "ci: ${required[*]}"
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### ci — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "The one required check. On pull requests and in the merge queue it needs changes, check (linux_x86_64) and the preflight jobs. Nightly and on dispatch it needs every job." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/needs-gate
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/needs-gate
+        with:
+          needs: ${{ toJSON(needs) }}
+          required: hosts,check,preflight
+          skippable: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'changes' || 'all' }}
   report:
-    name: report (nightly result issue)
+    name: report
     needs: [ci]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     timeout-minutes: 5

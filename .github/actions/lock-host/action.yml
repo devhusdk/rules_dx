@@ -1,0 +1,13 @@
+name: lock-host
+description: Fail when recording MODULE.bazel.lock on this host changes it.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        rm MODULE.bazel.lock
+        bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
+        if ! git diff --exit-code -- MODULE.bazel.lock; then
+          echo "::error::MODULE.bazel.lock recorded on $RUNNER_OS $RUNNER_ARCH differs from the committed one, so an extension's result depends on the host"
+          exit 1
+        fi

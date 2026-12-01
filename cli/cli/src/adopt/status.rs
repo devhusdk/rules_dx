@@ -554,6 +554,7 @@ pub(crate) fn execute_status(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
+    let _files = dx_adopt::FileSnapshot::begin();
     let tools = super::status_tools::managed_tools_check(workspace);
     let records = if invocation.capabilities {
         capabilities(&tools)

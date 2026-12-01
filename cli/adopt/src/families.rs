@@ -1,7 +1,8 @@
 //! Finds the languages a workspace contains from the files in its tree.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::AdoptError;
 
@@ -235,8 +236,69 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
     })
 }
 
+thread_local! {
+    static SNAPSHOT: RefCell<Option<Snapshot>> = const { RefCell::new(None) };
+}
+
+struct Snapshot {
+    root: PathBuf,
+    files: Vec<String>,
+}
+
+/// Lists the workspace files once for the guard's lifetime on this thread, for read-only commands
+/// that ask for them several times.
+pub struct FileSnapshot {
+    previous: Option<Snapshot>,
+}
+
+impl FileSnapshot {
+    #[must_use]
+    pub fn begin() -> Self {
+        FileSnapshot {
+            previous: SNAPSHOT.with(|slot| slot.borrow_mut().replace(Snapshot::empty())),
+        }
+    }
+}
+
+impl Drop for FileSnapshot {
+    fn drop(&mut self) {
+        SNAPSHOT.with(|slot| *slot.borrow_mut() = self.previous.take());
+    }
+}
+
+impl Snapshot {
+    fn empty() -> Self {
+        Snapshot {
+            root: PathBuf::new(),
+            files: Vec::new(),
+        }
+    }
+}
+
 /// The workspace files outside `.dx` and the `.bazelignore`d directories.
 fn source_files(root: &Path) -> Vec<String> {
+    let cached = SNAPSHOT.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .filter(|snapshot| snapshot.root == root)
+            .map(|snapshot| snapshot.files.clone())
+    });
+    if let Some(files) = cached {
+        return files;
+    }
+    let files = list_source_files(root);
+    SNAPSHOT.with(|slot| {
+        if let Some(snapshot) = slot.borrow_mut().as_mut() {
+            *snapshot = Snapshot {
+                root: root.to_path_buf(),
+                files: files.clone(),
+            };
+        }
+    });
+    files
+}
+
+fn list_source_files(root: &Path) -> Vec<String> {
     let ignored = bazelignore(root);
     let mut paths = git_files(root).unwrap_or_else(|| walk(root));
     paths.retain(|path| {
@@ -340,6 +402,18 @@ mod tests {
     const MODULE_FILE: &str = "MODULE.bazel";
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+
+    #[test]
+    fn a_snapshot_lists_the_files_once_until_it_drops() {
+        let root = scratch("dx-families-snapshot-").unwrap();
+        write(root.path(), "a.py", "x = 1\n").unwrap();
+        let guard = FileSnapshot::begin();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        write(root.path(), "b.py", "x = 1\n").unwrap();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        drop(guard);
+        assert_eq!(source_files(root.path()).len(), 2);
+    }
 
     #[test]
     fn deployment_calls_from_rules_dx_deploy_count() {

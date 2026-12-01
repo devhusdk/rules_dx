@@ -9,6 +9,10 @@ inputs:
     description: In the background, delete preinstalled SDKs rules_dx does not use. On macOS that is the Xcode versions other than the selected one and the Android SDK; on Linux the Android SDK, .NET, GHC and CodeQL. Whole-repo runs need the space; rules_dx fetches its own Android SDK. Later steps see ANDROID_HOME, ANDROID_SDK_ROOT and the ANDROID_NDK variables empty, so a consumer's rules_android makes an empty SDK repository instead of reading the deleted one. The deletes keep running after this action ends. Nothing waits for them before building, since they finish long before a run fills the free space the runner starts with; a final step reads their pid, log and status from $RUNNER_TEMP/dx-free-disk and fails the job if they failed. On Linux it also puts the Bazel output base, repository caches and nested cache root on /mnt when /mnt has more free space than $RUNNER_TEMP.
     required: false
     default: "false"
+  remote-repo-contents-cache:
+    description: Pass --experimental_remote_repo_contents_cache to the Bazel server. Gate jobs turn it off, because a dropped remote blob fails the fetch with Missing digest (bazelbuild/bazel#30218).
+    required: false
+    default: "true"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
@@ -74,6 +78,7 @@ runs:
       shell: bash
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
         cache="$root/dx-repository-cache"
@@ -96,7 +101,9 @@ runs:
         {
           echo "common --repository_cache=$cache"
           echo "common --repo_contents_cache=$contents"
-          echo "startup --experimental_remote_repo_contents_cache"
+          if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
+            echo "startup --experimental_remote_repo_contents_cache"
+          fi
           echo "test --sandbox_writable_path=$nested"
           echo "test --test_env=DX_NESTED_SHARED=$nested"
           echo "startup --host_jvm_args=-XX:MaxRAMPercentage=$heap"

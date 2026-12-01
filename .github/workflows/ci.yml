@@ -89,6 +89,7 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
+          remote-repo-contents-cache: false
       - name: Allow unprivileged user namespaces
         if: runner.os == 'Linux'
         run: |

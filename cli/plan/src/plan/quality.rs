@@ -17,6 +17,7 @@ pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
 /// The bundle aspects and the families they bundle for a set of quality commands.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bundles {
+    pub providers: Vec<&'static str>,
     pub aspects: Vec<&'static str>,
     pub families: Vec<String>,
 }
@@ -61,7 +62,8 @@ fn bundle_label(capability: &str) -> &'static str {
 
 /// The bundle aspect of each command that has an installed member, and the families to name.
 ///
-/// A shard aspect is a `real_` aspect; the others only provide for the shards after them.
+/// A shard aspect is a `real_` aspect. The others, like `android_sdk_aspect`, only provide for the
+/// shards, and a bundle sees their providers only when they come before it on `--aspects`.
 #[must_use]
 pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
     let mut found = Bundles::default();
@@ -78,6 +80,12 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
         let families = dx_families::installed(files);
         if families.is_empty() {
             continue;
+        }
+        for label in command_aspects(*command, consumer) {
+            let is_provider = label.split_once('%').is_some_and(|(_, name)| !name.starts_with("real_"));
+            if is_provider && !found.providers.contains(&label) {
+                found.providers.push(label);
+            }
         }
         let label = bundle_label(capability);
         if !found.aspects.contains(&label) {
@@ -101,10 +109,14 @@ fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
         .join(",")
 }
 
+fn bundle_labels(bundles: &Bundles) -> String {
+    joined_labels(bundles.providers.iter().chain(&bundles.aspects).copied())
+}
+
 #[cfg(test)]
 fn required_options(command: Command, bazel_options: &[String], bep_path: &str) -> Vec<String> {
     shaped_options(
-        &joined_labels(bundles(&[command], None).aspects),
+        &bundle_labels(&bundles(&[command], None)),
         OUTPUT_GROUP,
         bazel_options,
         bep_path,
@@ -277,7 +289,7 @@ fn selected_plan(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = joined_labels(bundles.aspects.iter().copied());
+    let aspects = bundle_labels(bundles);
     let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
@@ -755,7 +767,7 @@ mod tests {
         )
         .expect("shared plan")
         .argv;
-        let union = bundles(&commands, None).aspects;
+        let union = bundles(&commands, None);
         let lint = plan_build_with(
             Command::Lint,
             &resolved(&["//pkg:lib"]),
@@ -772,7 +784,7 @@ mod tests {
                 .expect("aspects")
         };
         let at = aspects_of(&shared);
-        assert_eq!(shared[at], format!("--aspects={}", joined_labels(union)));
+        assert_eq!(shared[at], format!("--aspects={}", bundle_labels(&union)));
         let without = |argv: &[String], at: usize| {
             let mut rest = argv.to_vec();
             rest.remove(at);
@@ -992,6 +1004,19 @@ mod tests {
     }
 
     #[test]
+    fn provider_aspects_stay_on_aspects_before_the_bundles() {
+        let android = rules_dx_label("android/private/quality:android_sdk.bzl%android_sdk_aspect");
+        for command in [Command::Lint, Command::Typecheck] {
+            let aspects = bundle_labels(&bundles(&[command], None));
+            let bundle = rules_dx_label(bundle_label(capability(command).unwrap()));
+            let provider = aspects.find(&android).expect(&aspects);
+            assert!(provider < aspects.find(&bundle).expect(&aspects), "{aspects}");
+        }
+        let format = bundle_labels(&bundles(&[Command::Format], None));
+        assert!(!format.contains("android_sdk_aspect"), "{format}");
+    }
+
+    #[test]
     fn the_rules_dx_workspace_bundles_every_family_with_a_member() {
         let found = bundles(&[Command::Lint], None);
         assert_eq!(found.aspects, ["core/quality:bundles.bzl%lint"]);
@@ -1040,7 +1065,7 @@ mod tests {
         let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
         let aspects = format!(
             "--aspects={}",
-            rules_dx_label("core/quality:bundles.bzl%lint")
+            bundle_labels(&bundles(&[Command::Lint], None))
         );
         let set = bundles(&[Command::Lint], None)
             .repo_env()
@@ -1170,8 +1195,8 @@ mod tests {
         let plan =
             plan_build(Command::Typecheck, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
         assert!(
-            plan.argv
-                .contains(&"--aspects=@rules_dx//core/quality:bundles.bzl%typecheck".to_owned()),
+            plan.argv.iter().any(|arg| arg.starts_with("--aspects=")
+                && arg.ends_with(",@rules_dx//core/quality:bundles.bzl%typecheck")),
             "typecheck selects the typecheck bundle: {plan:?}"
         );
         let set = plan

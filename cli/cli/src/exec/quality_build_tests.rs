@@ -43,7 +43,10 @@ fn each_quality_command_runs_one_build_with_every_aspect() {
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
         assert_eq!(
             aspects_of(&builds[0]),
-            names(&dx_plan::plan::bundles(&[parsed], None).aspects),
+            names(&{
+                let found = dx_plan::plan::bundles(&[parsed], None);
+                [found.providers, found.aspects].concat()
+            }),
             "{command}"
         );
         let sets: Vec<&String> = builds[0]

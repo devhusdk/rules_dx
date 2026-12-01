@@ -4,9 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private:pins_data.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
-load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load(":extensions.bzl", "swift_hub", "swift_toolchain_build")
+load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_windows_stub_build")
 
 def _link_flags(cc_info):
@@ -173,43 +172,15 @@ def swift_linux_repo_test(name, size):
         },
     )
 
-_HUB_ORDER = [
-    "toolchain_aarch64_aarch64",
-    "toolchain_aarch64_x86_64",
-    "toolchain_windows_aarch64",
-    "toolchain_windows_x86_64",
-    "toolchain_x86_64_aarch64",
-    "toolchain_x86_64_x86_64",
-]
+_LINUX_TOOLCHAINS = sorted(["swift_toolchain_%s_%s" % (exec_cpu, target_cpu) for exec_cpu in SWIFT_LINUX_CPUS for target_cpu in SWIFT_LINUX_CPUS])
 
-def _hub_checks():
-    hub = swift_hub()
+def swift_toolchain_repo_test(name, size):
+    """Asserts the toolchain repository declares every Linux exec by target toolchain."""
     toolchains = swift_toolchain_build()
-    names = [line.split("\"")[1] for line in hub.splitlines() if line.startswith("    name = ")]
     declared = [line.split("\"")[1] for line in toolchains.splitlines() if line.startswith("    name = ")]
-    return hub_checks(hub, "@rules_swift//toolchains:toolchain_type", len(_HUB_ORDER)) + [
-        expect_equal("hub toolchain order", names, _HUB_ORDER),
-        expect_true("hub names the generated linux toolchains", all([
-            "@dx_swift_toolchain_impl//:swift_" + name + "\"" in hub
-            for name in _HUB_ORDER
-            if not name.startswith("toolchain_windows_")
-        ])),
-        expect_true("hub names rules_swift's windows toolchains", all([
-            "@dx_swift_windows_" + cpu + "//:swift_toolchain_exec\"" in hub
-            for cpu in SWIFT_WINDOWS
-        ])),
-        expect_equal(
-            "toolchain repository declares every linux hub toolchain",
-            sorted(declared),
-            sorted(["swift_" + name for name in _HUB_ORDER if not name.startswith("toolchain_windows_")]),
-        ),
-    ]
-
-def swift_toolchain_hub_test(name, size):
-    """Asserts the hub declares every toolchain in order."""
     starlark_test(
         name = name,
         size = size,
         mode = "load",
-        checks = _hub_checks(),
+        checks = [expect_equal("toolchain repository declares every linux toolchain", sorted(declared), _LINUX_TOOLCHAINS)],
     )

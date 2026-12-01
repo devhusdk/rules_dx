@@ -119,6 +119,7 @@ rust_test(
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel",
+        "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
     ],
     deps = all_crate_deps(
@@ -156,6 +157,7 @@ rust_test(
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel",
+        "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
     ],
     deps = all_crate_deps(
@@ -212,6 +214,7 @@ run_binary(
         "generated/toolchains_php.BUILD.bazel",
         "generated/toolchains_powershell.BUILD.bazel",
         "generated/toolchains_ruby.BUILD.bazel",
+        "generated/toolchains_swift.BUILD.bazel",
         "generated/toolchains_zig.BUILD.bazel",
     ],
     args = [
@@ -237,6 +240,7 @@ run_binary(
         "toolchains/php=$(execpath generated/toolchains_php.BUILD.bazel)",
         "toolchains/powershell=$(execpath generated/toolchains_powershell.BUILD.bazel)",
         "toolchains/ruby=$(execpath generated/toolchains_ruby.BUILD.bazel)",
+        "toolchains/swift=$(execpath generated/toolchains_swift.BUILD.bazel)",
         "toolchains/zig=$(execpath generated/toolchains_zig.BUILD.bazel)",
         "platforms_json=$(execpath //platforms:platforms.json)",
         "--",
@@ -355,6 +359,7 @@ write_source_files(
         "//toolchains/php:BUILD.bazel": "generated/toolchains_php.BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel": "generated/toolchains_powershell.BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel": "generated/toolchains_ruby.BUILD.bazel",
+        "//toolchains/swift:BUILD.bazel": "generated/toolchains_swift.BUILD.bazel",
         "//toolchains/zig:BUILD.bazel": "generated/toolchains_zig.BUILD.bazel",
     },
     visibility = ["//visibility:private"],

@@ -5,10 +5,11 @@ load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//swift/private:defs.bzl", "swift_kwargs")
-load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_toolchain_hub_test", "swift_windows_repo_test")
+load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_toolchain_repo_test", "swift_windows_repo_test")
 load(":host_swift_tests.bzl", "swift_host_descriptor_test")
 load(":hub_tests.bzl", "swift_hub_tests")
 load(":platform_config_tests.bzl", "swift_platform_config_test")
+load(":resolution_tests.bzl", "swift_resolution_tests")
 load(":transition_tests.bzl", "transition_test_suite")
 
 real_source_target(
@@ -20,6 +21,7 @@ real_source_target(
         "host_swift_tests.bzl",
         "hub_tests.bzl",
         "platform_config_tests.bzl",
+        "resolution_tests.bzl",
         "transition_tests.bzl",
     ],
     tags = ["corpus"],
@@ -76,8 +78,13 @@ swift_host_descriptor_test(
     target_under_test = "//swift/private/tools:swift_linux",
 )
 
-swift_toolchain_hub_test(
-    name = "toolchain_hub_test",
+swift_resolution_tests(
+    name = "resolution_tests",
+    size = "small",
+)
+
+swift_toolchain_repo_test(
+    name = "toolchain_repo_test",
     size = "small",
 )
 

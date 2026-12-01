@@ -109,6 +109,7 @@
         "type": {"type": "string", "minLength": 1},
         "target": {"type": "string", "minLength": 1},
         "platforms": {"$ref": "#/$defs/strings"},
+        "external": {"$ref": "#/$defs/strings"},
         "side": {"enum": ["exec", "target", "both"]},
         "target_settings": {"$ref": "#/$defs/strings"},
         "pairs": {"enum": ["same", "all"]},

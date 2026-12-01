@@ -350,6 +350,20 @@ pub(crate) fn write_and_refresh(
             );
         }
     }
+    if request.set == dx_update::edit::UpdateSet::Pins
+        && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
+    {
+        return operational(
+            invocation,
+            out,
+            err,
+            verb.failure_code,
+            &format!(
+                "failed to {} {}: {error} ({})",
+                verb.noun, edit.selector, edit.kept
+            ),
+        );
+    }
     let manifest = planned
         .iter()
         .map(|(manifest, _)| manifest.as_str())
@@ -387,6 +401,27 @@ pub(crate) fn write_and_refresh(
         err,
     };
     run_refresh(edit, invocation, io, manifest, &update_name, plan, verbose)
+}
+
+fn regenerate_pins_data(
+    runner: &dyn dx_process::Runner,
+    workspace: &std::path::Path,
+    head: &dx_process::BazelHead,
+) -> Result<(), DxError> {
+    if !workspace.join(dx_update::pins::DATA_FILE).is_file() {
+        return Ok(());
+    }
+    let target = dx_update::pins::DATA_TARGET;
+    let mut argv = head.argv("run");
+    argv.push(target.to_owned());
+    let status = runner
+        .run(&argv, workspace, &[])
+        .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;
+    match status.code {
+        Some(0) => Ok(()),
+        Some(code) => Err(DxError::failure(format!("{target} exited {code}"))),
+        None => Err(DxError::failure(format!("{target} terminated by signal"))),
+    }
 }
 
 fn report_edit_only(
@@ -1012,5 +1047,120 @@ mod tests {
             &DxError::failure("failed to refresh cargo:anyhow"),
         );
         assert_eq!(code, dx_process::broken_pipe_code());
+    }
+
+    struct Regenerates {
+        seen: std::cell::RefCell<Vec<(Vec<String>, String)>>,
+        code: i32,
+    }
+
+    impl dx_process::Runner for Regenerates {
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &std::path::Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            let pins = std::fs::read_to_string(cwd.join("pins.json")).unwrap();
+            self.seen.borrow_mut().push((argv.to_vec(), pins));
+            Ok(dx_process::ChildStatus::exited(self.code))
+        }
+    }
+
+    fn pins_target() -> dx_update::edit::DepTarget {
+        dx_update::edit::DepTarget {
+            set: dx_update::edit::UpdateSet::Pins,
+            package: "php".to_owned(),
+            manifest: None,
+            configured: None,
+        }
+    }
+
+    fn bump(workspace: &std::path::Path, runner: &Regenerates) -> i32 {
+        let target = pins_target();
+        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
+            "update", "pins:php", "9.9.9", "--apply",
+        ]))
+        .expect("parse");
+        let io = EditIo {
+            workspace,
+            runner,
+            query_runner: &crate::test_env::NoQuery,
+            out: &mut Vec::new(),
+            err: &mut Vec::new(),
+        };
+        write_and_refresh(
+            &edit(&target),
+            &invocation,
+            io,
+            &[(
+                "pins.json".to_owned(),
+                "{\"version\": \"9.9.9\"}\n".to_owned(),
+            )],
+            false,
+        )
+    }
+
+    #[test]
+    fn a_pins_bump_regenerates_pins_data_from_the_new_pins() {
+        let env = crate::test_env::TestEnv::new("pins-regenerate");
+        std::fs::create_dir_all(env.workspace.join("core/private")).unwrap();
+        std::fs::write(env.workspace.join(dx_update::pins::DATA_FILE), "").unwrap();
+        std::fs::write(
+            env.workspace.join("pins.json"),
+            "{\"version\": \"1.0.0\"}\n",
+        )
+        .unwrap();
+        let runner = Regenerates {
+            seen: Default::default(),
+            code: 0,
+        };
+        assert_eq!(bump(&env.workspace, &runner), 0);
+        let seen = runner.seen.borrow();
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert_eq!(
+            seen[0].0.first().map(String::as_str),
+            dx_process::BazelHead::default()
+                .argv("run")
+                .first()
+                .map(String::as_str)
+        );
+        assert!(seen[0].0.contains(&"run".to_owned()), "{seen:?}");
+        assert_eq!(
+            seen[0].0.last().map(String::as_str),
+            Some(dx_update::pins::DATA_TARGET)
+        );
+        assert!(
+            seen[0].1.contains("9.9.9"),
+            "pins.json is written before regenerating"
+        );
+    }
+
+    #[test]
+    fn a_failing_generator_fails_the_pins_bump() {
+        let env = crate::test_env::TestEnv::new("pins-regenerate-fails");
+        std::fs::create_dir_all(env.workspace.join("core/private")).unwrap();
+        std::fs::write(env.workspace.join(dx_update::pins::DATA_FILE), "").unwrap();
+        std::fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+        let runner = Regenerates {
+            seen: Default::default(),
+            code: 3,
+        };
+        assert_eq!(
+            bump(&env.workspace, &runner),
+            dx_process::operational_code()
+        );
+    }
+
+    #[test]
+    fn a_workspace_without_pins_data_regenerates_nothing() {
+        let env = crate::test_env::TestEnv::new("pins-no-data");
+        std::fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+        let runner = Regenerates {
+            seen: Default::default(),
+            code: 0,
+        };
+        assert_eq!(bump(&env.workspace, &runner), 0);
+        assert!(runner.seen.borrow().is_empty());
     }
 }

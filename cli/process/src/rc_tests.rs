@@ -1237,13 +1237,14 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert_eq!(policy.slot_idle_secs, Some(300));
     assert_eq!(policy.gc_idle_delay_secs, Some(100));
     let head = startup_argv_with(&policy, &[]);
-    assert_eq!(head.last().map(String::as_str), Some("--max_idle_secs=300"));
+    assert!(head.contains(&"--max_idle_secs=300".to_owned()));
+    assert_eq!(head.last(), Some(&crate::slot_pool::slot_heap_arg()));
     let plain = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
     assert!(
         !startup_argv_with(&plain, &[])
             .iter()
-            .any(|a| a.starts_with("--max_idle_secs"))
+            .any(|a| a.starts_with("--max_idle_secs") || a.contains("-Xmx"))
     );
 }
 

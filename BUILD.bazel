@@ -1056,6 +1056,7 @@ filegroup(
         "//toolchains/php:module_srcs",
         "//toolchains/powershell:module_srcs",
         "//toolchains/ruby:module_srcs",
+        "//toolchains/zig:module_srcs",
         "//tools/visibility:module_srcs",
         "//typescript:module_srcs",
         "//typescript/private:module_srcs",

@@ -3985,6 +3985,171 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Zig",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "default",
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{zig_abi}",
+          "type": "@rules_dx//zig:target_toolchain_type"
+        },
+        {
+          "name": "abi_linux",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "gnu": {
+                "constraints": [
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "musl": {
+                "constraints": [
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "abi_macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "abi_windows",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "gnu": {
+                "constraints": [
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "legacy_default",
+          "platforms": [],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{triple}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "triple": {
+              "x86_32-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "legacy_abi",
+          "platforms": [],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{triple}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "triple": {
+              "ppc-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "ppc-linux-musl": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "ppc-linux-none": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_none"
+                ]
+              },
+              "x86_32-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "x86_32-linux-musl": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "x86_32-linux-none": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@zig_0.17.1_{zig}//:zig_toolchain",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_dx//zig:toolchain_type"
+    },
     "tools": [
       "zig_fmt"
     ]

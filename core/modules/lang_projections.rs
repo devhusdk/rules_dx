@@ -1003,8 +1003,11 @@ fn toolchain_kind(
         settings: optional_list(&spec["target_settings"], "toolchains target_settings")?
             .or_else(|| main.map(|main| main.settings.clone()))
             .unwrap_or_default(),
-        platforms: optional_list(&spec["platforms"], "toolchains platform")?
-            .or_else(|| main.and_then(|main| main.platforms.clone())),
+        platforms: match optional_list(&spec["platforms"], "toolchains platform")? {
+            Some(own) if own.is_empty() => None,
+            Some(own) => Some(own),
+            None => main.and_then(|main| main.platforms.clone()),
+        },
         all_pairs,
         cross,
         libc: string_list(&spec["libc"], "toolchains libc")?,
@@ -2010,6 +2013,29 @@ mod tests {
         assert!(text.contains("\"@rules_dx//zig:abi_musl\""));
         assert!(text.contains("\"@rules_zig//zig/target:arm64_only\""));
         assert_eq!(text.matches("arm64_only").count(), 2);
+    }
+
+    #[test]
+    fn an_extra_with_empty_platforms_is_one_platformless_cell_beside_a_platform_main() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "extra": [{
+                "name": "odd",
+                "type": "@l//:b",
+                "side": "target",
+                "platforms": [],
+                "target": "@t//:{triple}",
+                "variants": {"triple": {"x86_32-linux": {"constraints": ["@platforms//cpu:x86_32"]}}}
+            }]
+        }});
+        let text = toolchains_build("x", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            ["r97_exec_linux_arm64", "r98_target_odd_x86_32-linux"]
+        );
+        assert!(text.contains("toolchain = \"@t//:x86_32-linux\""));
     }
 
     #[test]

@@ -2094,10 +2094,6 @@ dx_toolchains.package(
     build = "//perl/private:toolchains.BUILD.bazel",
 )
 dx_toolchains.package(
-    name = "zig",
-    build = "//zig/private:toolchains.BUILD.bazel",
-)
-dx_toolchains.package(
     name = "kotlin",
     build = "//kotlin/private:toolchains.BUILD.bazel",
 )
@@ -2352,7 +2348,7 @@ use_repo(
     "zig_toolchains",
 )
 
-register_toolchains("@dx_toolchains//zig:all")
+register_toolchains("//toolchains/zig:all")
 
 zig_cc_common_link = use_repo_rule("//zig/private:rules_zig.bzl", "cc_common_link")
 

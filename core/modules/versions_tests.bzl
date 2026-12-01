@@ -87,7 +87,7 @@ def versions_contract_tests(name):
             "//scala:pins.json": "/download/v" + _RULES_SCALA_VERSION + "/rules_scala-v" + _RULES_SCALA_VERSION + ".tar.gz",
             "//scala/private/toolchain:config_extension.bzl": "SCALA_VERSION = \"" + _SCALA_VERSION + "\"",
             "//julia:pins.json": "/rules_julia/archive/" + _RULES_JULIA_VERSION + ".tar.gz",
-            "//zig/private:toolchains.BUILD.bazel": "\"@zig_" + _ZIG_VERSION + "_x86_64-linux//:zig_toolchain\"",
+            "//zig:lang.json": "\"@zig_" + _ZIG_VERSION + "_{zig}//:zig_toolchain\"",
             "//:MODULE.bazel": "name = \"rules_rust\", version = \"" + _RULES_RUST_VERSION + "\"\n" +
                                "name = \"rules_rust_wasm_bindgen\", version = \"" + _RULES_RUST_WASM_BINDGEN_VERSION + "\"\n" +
                                "name = \"protobuf\", version = \"" + _PROTOBUF_VERSION + "\"\n" +

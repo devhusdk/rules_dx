@@ -3,10 +3,10 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//tools/testing:hub_order_tests.bzl", "hub_order_test")
 load("//zig/private:defs.bzl", "ZIG_COVERAGE_COLLECTOR", "ZIG_QUALITY_TOOLS", "zig_import_name")
 load(":hub_tests.bzl", "zig_hub_tests")
 load(":mode_tests.bzl", "zig_mode_test", "zig_release_fast_failure_test", "zig_zigopts_failure_test")
+load(":resolution_tests.bzl", "zig_resolution_tests")
 load(":tier_tests.bzl", "zig_tier_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -96,50 +96,6 @@ dx_wrapper_contract_tests(
     file_classes = ["zig"],
 )
 
-hub_order_test(
-    name = "hub_order_test",
-    size = "small",
-    build = "//zig/private:toolchains.BUILD.bazel",
-    forbidden = ["@rules_zig"],
-    names = [
-        "exec_0000_aarch64-linux",
-        "exec_0001_aarch64-macos",
-        "exec_0002_aarch64-windows",
-        "exec_0003_x86_64-linux",
-        "exec_0004_x86_64-macos",
-        "exec_0005_x86_64-windows",
-        "target_aarch64-linux-gnu_toolchain",
-        "target_aarch64-linux-musl_toolchain",
-        "target_aarch64-linux-none_toolchain",
-        "target_aarch64-linux_toolchain",
-        "target_aarch64-macos-none_toolchain",
-        "target_aarch64-macos_toolchain",
-        "target_aarch64-windows-gnu_toolchain",
-        "target_aarch64-windows-none_toolchain",
-        "target_aarch64-windows_toolchain",
-        "target_ppc-linux-gnu_toolchain",
-        "target_ppc-linux-musl_toolchain",
-        "target_ppc-linux-none_toolchain",
-        "target_x86_32-linux-gnu_toolchain",
-        "target_x86_32-linux-musl_toolchain",
-        "target_x86_32-linux-none_toolchain",
-        "target_x86_32-linux_toolchain",
-        "target_x86_64-linux-gnu_toolchain",
-        "target_x86_64-linux-musl_toolchain",
-        "target_x86_64-linux-none_toolchain",
-        "target_x86_64-linux_toolchain",
-        "target_x86_64-macos-none_toolchain",
-        "target_x86_64-macos_toolchain",
-        "target_x86_64-windows-gnu_toolchain",
-        "target_x86_64-windows-none_toolchain",
-        "target_x86_64-windows_toolchain",
-    ],
-    toolchain_types = [
-        "@rules_dx//zig:target_toolchain_type",
-        "@rules_dx//zig:toolchain_type",
-    ],
-)
-
 zig_hub_tests(
     name = "hub",
     size = "small",
@@ -210,6 +166,11 @@ zig_zigopts_failure_test(
     target = "//zig/tests/fixtures/hello:hello_response_file",
 )
 
+zig_resolution_tests(
+    name = "resolution_tests",
+    size = "small",
+)
+
 zig_tier_tests(
     name = "guard_tier_test",
     size = "small",
@@ -232,6 +193,7 @@ real_source_target(
         "BUILD.bazel",
         "hub_tests.bzl",
         "mode_tests.bzl",
+        "resolution_tests.bzl",
         "tier_tests.bzl",
     ],
     tags = ["corpus"],

@@ -143,7 +143,7 @@ fn platform_labels(table: &Value, name: &str) -> BTreeSet<String> {
 
 fn hub_of(target: &str) -> String {
     let hub = target.split("//").next().expect("hub");
-    hub.split("{platform}").next().expect("hub").to_owned()
+    hub.split('{').next().expect("hub").to_owned()
 }
 
 fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {

@@ -49,7 +49,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  
  _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
  
-@@ -192,10 +194,96 @@
+@@ -192,10 +194,90 @@
      },
  )
  
@@ -100,15 +100,9 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +def _get_prebuilt_runtimes_index(mctx):
 +    index_label = None
 +    for module in mctx.modules:
-+        tags = module.tags.prebuilt_runtimes
-+        if len(tags) > 1:
-+            fail("Only one llvm.prebuilt_runtimes(...) tag is allowed per module")
-+        if not tags:
-+            continue
-+        if module.is_root:
-+            index_label = tags[0].index
++        if module.name == "rules_dx":
++            index_label = Label("@@{}//cc/llvm:runtimes_prebuilt.json".format("" if module.is_root else "rules_dx+"))
 +            break
-+        index_label = index_label or tags[0].index
 +
 +    if index_label == None:
 +        return {}
@@ -147,7 +141,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
      return []
  
  def _get_llvm_version(mctx):
-@@ -242,6 +330,7 @@
+@@ -242,6 +324,7 @@
          llvm_version = llvm_version,
      )
      _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
@@ -155,32 +149,6 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  
      root_deps = _root_direct_deps(mctx)
      return mctx.extension_metadata(
-@@ -262,6 +351,17 @@
-     },
- )
- 
-+_prebuilt_runtimes_tag = tag_class(
-+    doc = "Archives of prebuilt runtimes that replace building libc++, libc++abi, libunwind and compiler-rt from source.",
-+    attrs = {
-+        "index": attr.label(
-+            doc = "JSON object that maps a platform to the url and sha256 of its archive. An empty object builds every runtime from source.",
-+            mandatory = True,
-+            allow_single_file = True,
-+        ),
-+    },
-+)
-+
- _from_path_tag = tag_class(
-     attrs = {
-         "path": attr.string(mandatory = True),
-@@ -321,6 +421,7 @@
-     tag_classes = {
-         "configure": _configure_tag,
-         "version": _version_tag,
-+        "prebuilt_runtimes": _prebuilt_runtimes_tag,
-         "from_path": _from_path_tag,
-         "from_git": _from_git_tag,
-         "from_archive": _from_archive_tag,
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel

@@ -108,9 +108,6 @@ llvm_project = use_extension("@llvm//extensions:llvm.bzl", "llvm")
 
 # The macOS to linux arm64 haskell cross cell runs llc for AArch64.
 llvm_project.configure(targets = ["AArch64"])
-
-# Archives of prebuilt runtimes; the index is empty until they are published, so the runtimes build from source.
-llvm_project.prebuilt_runtimes(index = "//cc/llvm:runtimes_prebuilt.json")
 use_repo(llvm_project, "llvm-project")
 
 # dev only: qualifies a real foreign CMake build; cmake_library stays quality-only

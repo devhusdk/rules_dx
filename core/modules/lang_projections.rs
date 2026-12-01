@@ -830,24 +830,36 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
     Ok(found)
 }
 
-fn toolchain_target(template: &str, name: &str, platform: &Value) -> Result<String, String> {
-    let mut target = template.replace("{platform}", name);
-    for axis in ["os", "cpu"] {
-        let value = str_at(&platform[axis], axis)?;
-        target = target.replace(&format!("{{{axis}}}"), value);
-    }
-    if let Some(names) = platform["names"].as_object() {
-        for (scheme, value) in names {
-            let value = str_at(value, &format!("{name} names {scheme}"))?;
-            target = target.replace(&format!("{{{scheme}}}"), value);
+fn toolchain_target(
+    template: &str,
+    slug: &str,
+    platform: Option<&Value>,
+    axes: &[(&str, &str)],
+) -> Result<String, String> {
+    let mut target = template.replace("{platform}", slug);
+    if let Some(platform) = platform {
+        for axis in ["os", "cpu"] {
+            let value = str_at(&platform[axis], axis)?;
+            target = target.replace(&format!("{{{axis}}}"), value);
+        }
+        if let Some(names) = platform["names"].as_object() {
+            for (scheme, value) in names {
+                let value = str_at(value, &format!("{slug} names {scheme}"))?;
+                target = target.replace(&format!("{{{scheme}}}"), value);
+            }
         }
     }
-    if let Some(open) = target.find('{') {
-        let rest = &target[open..];
-        let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
-        return Err(format!(
-            "{name}: target {template} uses {placeholder}}} which is not in its os, cpu or names"
-        ));
+    for (axis, value) in axes {
+        target = target.replace(&format!("{{{axis}}}"), value);
+    }
+    if platform.is_some() || !axes.is_empty() {
+        if let Some(open) = target.find('{') {
+            let rest = &target[open..];
+            let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
+            return Err(format!(
+                "{slug}: target {template} uses {placeholder}}} which is not in its os, cpu, names or variants"
+            ));
+        }
     }
     Ok(target)
 }
@@ -889,82 +901,335 @@ fn optional_list(value: &Value, what: &str) -> Result<Option<Vec<String>>, Strin
     }
 }
 
-/// One load-free `toolchain()` per listed platform and toolchain type, then the explicit rows, most constrained first.
+struct VariantValue {
+    name: String,
+    constraints: Vec<String>,
+    settings: Vec<String>,
+}
+
+struct VariantAxis {
+    name: String,
+    values: Vec<VariantValue>,
+}
+
+/// One toolchain type of a language: the main block, or one `extra` companion type.
+struct ToolchainKind {
+    prefix: String,
+    label: String,
+    bare: String,
+    side: &'static str,
+    toolchain_type: String,
+    target: String,
+    settings: Vec<String>,
+    platforms: Option<Vec<String>>,
+    all_pairs: bool,
+    cross: Vec<(String, String)>,
+    libc: Vec<String>,
+    axes: Vec<VariantAxis>,
+    os_constraints: BTreeMap<String, Vec<String>>,
+    platform_constraints: BTreeMap<String, Vec<String>>,
+}
+
+fn constraint_map(value: &Value, what: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let Some(map) = value.as_object() else {
+        return Ok(BTreeMap::new());
+    };
+    map.iter()
+        .map(|(key, labels)| Ok((key.clone(), string_list(labels, what)?)))
+        .collect()
+}
+
+fn toolchain_kind(
+    lang: &str,
+    spec: &Value,
+    extra: Option<&str>,
+    main: Option<&ToolchainKind>,
+) -> Result<ToolchainKind, String> {
+    let side = toolchain_side(lang, &spec["side"])?;
+    let prefix = extra.map_or_else(|| side.to_owned(), |name| format!("{side}_{name}"));
+    let all_pairs = match spec["pairs"].as_str() {
+        None if spec["pairs"].is_null() => false,
+        Some("same") => false,
+        Some("all") => true,
+        _ => return Err(format!("{lang}: toolchains pairs is not same or all")),
+    };
+    let mut cross = Vec::new();
+    for pair in spec["cross"].as_array().into_iter().flatten() {
+        match pair.as_array().map(Vec::as_slice) {
+            Some([exec, target]) => cross.push((
+                str_at(exec, "toolchains cross exec")?.to_owned(),
+                str_at(target, "toolchains cross target")?.to_owned(),
+            )),
+            _ => {
+                return Err(format!(
+                    "{lang}: toolchains cross entries are [exec, target]"
+                ));
+            }
+        }
+    }
+    let mut axes = Vec::new();
+    for (axis, values) in spec["variants"].as_object().into_iter().flatten() {
+        let values = values
+            .as_object()
+            .ok_or_else(|| format!("{lang}: toolchains variants {axis} is not an object"))?;
+        axes.push(VariantAxis {
+            name: axis.clone(),
+            values: values
+                .iter()
+                .map(|(name, value)| {
+                    Ok(VariantValue {
+                        name: name.clone(),
+                        constraints: string_list(&value["constraints"], "variant constraints")?,
+                        settings: string_list(
+                            &value["target_settings"],
+                            "variant target_settings",
+                        )?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        });
+    }
+    let kind = ToolchainKind {
+        label: extra.unwrap_or_default().to_owned(),
+        bare: if extra.is_some() {
+            prefix.clone()
+        } else {
+            lang.to_owned()
+        },
+        prefix,
+        side,
+        toolchain_type: str_at(&spec["type"], "toolchains type")?.to_owned(),
+        target: str_at(&spec["target"], "toolchains target")?.to_owned(),
+        settings: optional_list(&spec["target_settings"], "toolchains target_settings")?
+            .or_else(|| main.map(|main| main.settings.clone()))
+            .unwrap_or_default(),
+        platforms: optional_list(&spec["platforms"], "toolchains platform")?
+            .or_else(|| main.and_then(|main| main.platforms.clone())),
+        all_pairs,
+        cross,
+        libc: string_list(&spec["libc"], "toolchains libc")?,
+        axes,
+        os_constraints: constraint_map(&spec["constraints"]["os"], "toolchains os constraints")?,
+        platform_constraints: constraint_map(
+            &spec["constraints"]["platform"],
+            "toolchains platform constraints",
+        )?,
+    };
+    if kind.platforms.is_none() {
+        for (used, what) in [
+            (kind.all_pairs || !kind.cross.is_empty(), "pairs or cross"),
+            (!kind.libc.is_empty(), "libc"),
+            (
+                !kind.os_constraints.is_empty() || !kind.platform_constraints.is_empty(),
+                "constraints",
+            ),
+        ] {
+            if used {
+                return Err(format!("{lang}: toolchains {what} needs platforms"));
+            }
+        }
+    }
+    if kind.side != "both" && (kind.all_pairs || !kind.cross.is_empty()) {
+        return Err(format!("{lang}: toolchains pairs and cross need side both"));
+    }
+    Ok(kind)
+}
+
+fn push_unique(list: &mut Vec<String>, labels: &[String]) {
+    for label in labels {
+        if !list.contains(label) {
+            list.push(label.clone());
+        }
+    }
+}
+
+struct Cell<'a> {
+    exec: &'a str,
+    target: &'a str,
+    libc: Option<&'a str>,
+}
+
+/// The exec by target cells of a kind: the same-platform ones, their libc variants, then the cross pairs.
+fn kind_cells<'a>(kind: &'a ToolchainKind, table: &PlatformTable) -> Vec<Cell<'a>> {
+    let mut cells = Vec::new();
+    let platforms = kind.platforms.as_deref().unwrap_or_default();
+    for name in platforms {
+        cells.push(Cell {
+            exec: name,
+            target: name,
+            libc: None,
+        });
+        for libc in &kind.libc {
+            if table
+                .platforms
+                .get(name.as_str())
+                .is_some_and(|row| row["libc"].get(libc).is_some())
+            {
+                cells.push(Cell {
+                    exec: name,
+                    target: name,
+                    libc: Some(libc),
+                });
+            }
+        }
+    }
+    if kind.all_pairs {
+        for exec in platforms {
+            for target in platforms.iter().filter(|target| *target != exec) {
+                cells.push(Cell {
+                    exec,
+                    target,
+                    libc: None,
+                });
+            }
+        }
+    }
+    for (exec, target) in &kind.cross {
+        cells.push(Cell {
+            exec,
+            target,
+            libc: None,
+        });
+    }
+    cells
+}
+
+fn variant_combinations(axes: &[VariantAxis]) -> Vec<Vec<(&str, &VariantValue)>> {
+    let mut combos = vec![Vec::new()];
+    for axis in axes {
+        combos = combos
+            .into_iter()
+            .flat_map(|combo| {
+                axis.values.iter().map(move |value| {
+                    let mut next = combo.clone();
+                    next.push((axis.name.as_str(), value));
+                    next
+                })
+            })
+            .collect();
+    }
+    combos
+}
+
+fn kind_rows(
+    lang: &str,
+    kind: &ToolchainKind,
+    table: &PlatformTable,
+) -> Result<Vec<ToolchainRow>, String> {
+    let platform = |name: &str| {
+        table
+            .platforms
+            .get(name)
+            .ok_or_else(|| format!("{lang}: toolchains platform {name} is not in platforms.json"))
+    };
+    let has_exec = matches!(kind.side, "exec" | "both");
+    let has_target = matches!(kind.side, "target" | "both");
+    let cells: Vec<Option<Cell>> = if kind.platforms.is_some() {
+        kind_cells(kind, table).into_iter().map(Some).collect()
+    } else {
+        vec![None]
+    };
+    let mut rows = Vec::new();
+    for cell in &cells {
+        for combo in variant_combinations(&kind.axes) {
+            let mut parts = Vec::new();
+            let mut exec = None;
+            let mut target = None;
+            let mut shaped = None;
+            let mut derived = false;
+            let mut extra_constraints = Vec::new();
+            if let Some(cell) = cell {
+                let exec_row = platform(cell.exec)?;
+                let target_row = platform(cell.target)?;
+                parts.push(cell.exec.to_owned());
+                if cell.exec != cell.target {
+                    parts.extend(["to".to_owned(), cell.target.to_owned()]);
+                    derived = true;
+                }
+                if let Some(libc) = cell.libc {
+                    parts.push(libc.to_owned());
+                    derived = true;
+                }
+                let mut target_list =
+                    string_list(&target_row["constraints"], "platform constraints")?;
+                if let Some(libc) = cell.libc {
+                    let labels =
+                        string_list(&target_row["libc"][libc]["constraints"], "libc constraints")?;
+                    push_unique(&mut target_list, &labels);
+                }
+                exec = has_exec
+                    .then(|| string_list(&exec_row["constraints"], "platform constraints"))
+                    .transpose()?;
+                target = has_target.then_some(target_list);
+                let sided = if has_target {
+                    (cell.target, target_row)
+                } else {
+                    (cell.exec, exec_row)
+                };
+                if let Some(labels) = kind.os_constraints.get(str_at(&sided.1["os"], "os")?) {
+                    push_unique(&mut extra_constraints, labels);
+                }
+                if let Some(labels) = kind.platform_constraints.get(sided.0) {
+                    push_unique(&mut extra_constraints, labels);
+                }
+                shaped = Some(if has_target { target_row } else { exec_row });
+            }
+            let mut settings = kind.settings.clone();
+            for (_, value) in &combo {
+                parts.push(value.name.clone());
+                push_unique(&mut extra_constraints, &value.constraints);
+                push_unique(&mut settings, &value.settings);
+            }
+            if !extra_constraints.is_empty() {
+                let sink = if has_target { &mut target } else { &mut exec };
+                push_unique(sink.get_or_insert_with(Vec::new), &extra_constraints);
+            }
+            let name = if cell.is_none() {
+                std::iter::once(kind.bare.clone())
+                    .chain(parts.iter().cloned())
+                    .collect::<Vec<_>>()
+            } else if derived {
+                Some(kind.label.clone())
+                    .filter(|label| !label.is_empty())
+                    .into_iter()
+                    .chain(parts.iter().cloned())
+                    .collect()
+            } else {
+                std::iter::once(kind.prefix.clone())
+                    .chain(parts.iter().cloned())
+                    .collect()
+            };
+            let axes: Vec<(&str, &str)> = combo
+                .iter()
+                .map(|(axis, value)| (*axis, value.name.as_str()))
+                .collect();
+            rows.push(ToolchainRow {
+                name: name.join("_"),
+                exec,
+                target,
+                settings,
+                toolchain: toolchain_target(&kind.target, &parts.join("_"), shaped, &axes)?,
+                toolchain_type: kind.toolchain_type.clone(),
+            });
+        }
+    }
+    Ok(rows)
+}
+
+/// One load-free `toolchain()` per cell of each toolchain type's axes, most constrained first.
 fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
     let spec = manifest
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
     let table = platform_table(table)?;
-    let main_side = toolchain_side(lang, &spec["side"])?;
-    let main_settings = string_list(&spec["target_settings"], "toolchains target_settings")?;
-    let mut kinds = vec![(
-        main_side.to_owned(),
-        main_side,
-        str_at(&spec["type"], "toolchains type")?,
-        str_at(&spec["target"], "toolchains target")?,
-        main_settings.clone(),
-        optional_list(&spec["platforms"], "toolchains platform")?,
-    )];
+    let mut kinds = vec![toolchain_kind(lang, spec, None, None)?];
     for extra in spec["extra"].as_array().into_iter().flatten() {
-        let side = toolchain_side(lang, &extra["side"])?;
-        kinds.push((
-            format!(
-                "{side}_{}",
-                str_at(&extra["name"], "toolchains extra name")?
-            ),
-            side,
-            str_at(&extra["type"], "toolchains extra type")?,
-            str_at(&extra["target"], "toolchains extra target")?,
-            optional_list(
-                &extra["target_settings"],
-                "toolchains extra target_settings",
-            )?
-            .unwrap_or_else(|| main_settings.clone()),
-            optional_list(&extra["platforms"], "toolchains extra platform")?
-                .or_else(|| kinds[0].5.clone()),
-        ));
+        let name = str_at(&extra["name"], "toolchains extra name")?;
+        kinds.push(toolchain_kind(lang, extra, Some(name), Some(&kinds[0]))?);
     }
     let mut rows = Vec::new();
-    for (prefix, side, toolchain_type, template, settings, platforms) in &kinds {
-        let Some(platforms) = platforms else {
-            rows.push(ToolchainRow {
-                name: if *prefix == main_side {
-                    lang.to_owned()
-                } else {
-                    prefix.clone()
-                },
-                exec: None,
-                target: None,
-                settings: settings.clone(),
-                toolchain: (*template).to_owned(),
-                toolchain_type: (*toolchain_type).to_owned(),
-            });
-            continue;
-        };
-        for name in platforms {
-            let platform = table.platforms.get(name.as_str()).ok_or_else(|| {
-                format!("{lang}: toolchains platform {name} is not in platforms.json")
-            })?;
-            let constraints = string_list(&platform["constraints"], "platform constraints")?;
-            rows.push(ToolchainRow {
-                name: format!("{prefix}_{name}"),
-                exec: matches!(*side, "exec" | "both").then(|| constraints.clone()),
-                target: matches!(*side, "target" | "both").then_some(constraints),
-                settings: settings.clone(),
-                toolchain: toolchain_target(template, name, platform)?,
-                toolchain_type: (*toolchain_type).to_owned(),
-            });
-        }
-    }
-    for row in spec["rows"].as_array().into_iter().flatten() {
-        rows.push(ToolchainRow {
-            name: str_at(&row["name"], "toolchains row name")?.to_owned(),
-            exec: optional_list(&row["exec"], "toolchains row exec")?,
-            target: optional_list(&row["target"], "toolchains row target")?,
-            settings: main_settings.clone(),
-            toolchain: str_at(&row["toolchain"], "toolchains row toolchain")?.to_owned(),
-            toolchain_type: str_at(&spec["type"], "toolchains type")?.to_owned(),
-        });
+    for kind in &kinds {
+        rows.extend(kind_rows(lang, kind, &table)?);
     }
     let depth = |row: &ToolchainRow| {
         row.exec
@@ -978,6 +1243,9 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         row.name = format!("r{:02}_{}", 99 - depth(row).min(99), row.name);
     }
     rows.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(pair) = rows.windows(2).find(|pair| pair[0].name == pair[1].name) {
+        return Err(format!("{lang}: two toolchains are named {}", pair[0].name));
+    }
     let mut text = format!(
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
@@ -1553,26 +1821,25 @@ mod tests {
         assert!(row_at(&text, "x").is_some());
         assert!(!text.contains("_compatible_with"));
         assert!(text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
+        let mut libc_table = sample_platforms();
+        libc_table["platforms"]["linux_arm64"]["libc"] =
+            serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
         let manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
             "target": "@h_{platform}//:t",
             "side": "both",
             "target_settings": ["@l//:on"],
-            "rows": [{
-                "name": "musl",
-                "exec": ["@platforms//os:linux"],
-                "target": ["@platforms//os:linux", "@platforms//cpu:aarch64", "@l//:musl"],
-                "toolchain": "@h_musl//:t"
-            }],
+            "libc": ["musl"],
             "extra": [
                 {"name": "cc", "type": "@l//:c", "target": "@h_{platform}//:cc", "platforms": ["linux_arm64"], "target_settings": ["@l//:on", "@l//:cc"]},
                 {"name": "plain", "type": "@l//:p", "target": "@h_{platform}//:p"}
             ]
         }});
-        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(row_at(&text, "musl") < row_at(&text, "both_linux_arm64"));
-        assert!(text.contains("toolchain = \"@h_musl//:t\""));
+        let text = toolchains_build("x", &manifest, &libc_table).unwrap();
+        assert!(row_at(&text, "linux_arm64_musl") < row_at(&text, "both_linux_arm64"));
+        assert!(text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
+        assert!(text.contains("        \"@l//:musl\",\n    ],\n    target_settings"));
         assert!(text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
         assert!(text.contains("        \"@l//:cc\",\n"));
         assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
@@ -1692,5 +1959,122 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("{missing}"), "{error}");
+    }
+
+    fn two_platforms() -> Value {
+        let mut table = sample_platforms();
+        table["cpu"]["x86_64"] = serde_json::json!("@platforms//cpu:x86_64");
+        let mut second = table["platforms"]["linux_arm64"].clone();
+        second["cpu"] = serde_json::json!("x86_64");
+        table["platforms"]["linux_x86_64"] = second;
+        table["platforms"]["linux_arm64"]["libc"] =
+            serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
+        table
+    }
+
+    fn names_of(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter_map(|line| line.strip_prefix("    name = \""))
+            .filter_map(|rest| rest.strip_suffix("\","))
+            .filter(|name| *name != "module_srcs")
+            .collect()
+    }
+
+    #[test]
+    fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//zig:target_toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@zig_{abi}_{platform}//:toolchain",
+            "side": "target",
+            "variants": {"abi": {
+                "gnu": {"target_settings": ["@rules_dx//zig:abi_gnu"], "constraints": ["@rules_zig//zig/target:gnu"]},
+                "musl": {"target_settings": ["@rules_dx//zig:abi_musl"], "constraints": ["@rules_zig//zig/target:musl"]}
+            }},
+            "constraints": {"platform": {"linux_arm64": ["@rules_zig//zig/target:arm64_only"]}},
+            "extra": [{"name": "run", "type": "@rules_dx//zig:toolchain_type", "target": "@zig_{platform}//:exec"}]
+        }});
+        let text = toolchains_build("zig", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            [
+                "r95_target_linux_arm64_gnu",
+                "r95_target_linux_arm64_musl",
+                "r96_target_linux_x86_64_gnu",
+                "r96_target_linux_x86_64_musl",
+                "r97_exec_run_linux_arm64",
+                "r97_exec_run_linux_x86_64",
+            ]
+        );
+        assert!(text.contains("toolchain = \"@zig_musl_linux_arm64_musl//:toolchain\""));
+        assert!(text.contains("\"@rules_dx//zig:abi_musl\""));
+        assert!(text.contains("\"@rules_zig//zig/target:arm64_only\""));
+        assert_eq!(text.matches("arm64_only").count(), 2);
+    }
+
+    #[test]
+    fn swift_shape_is_every_exec_by_target_pair_plus_a_libc_axis() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//swift:toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@swift_{platform}//:toolchain",
+            "side": "both",
+            "pairs": "all",
+            "libc": ["musl"]
+        }});
+        let text = toolchains_build("swift", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            [
+                "r96_linux_arm64_musl",
+                "r97_both_linux_arm64",
+                "r97_both_linux_x86_64",
+                "r97_linux_arm64_to_linux_x86_64",
+                "r97_linux_x86_64_to_linux_arm64",
+            ]
+        );
+        assert!(text.contains("toolchain = \"@swift_linux_x86_64_to_linux_arm64//:toolchain\""));
+    }
+
+    #[test]
+    fn cross_pairs_and_os_constraints_are_checked() {
+        let table = two_platforms();
+        let build = |toolchains: Value| {
+            toolchains_build("x", &serde_json::json!({"toolchains": toolchains}), &table)
+        };
+        let base = serde_json::json!({"type": "t", "target": "@h_{platform}//:t", "platforms": ["linux_arm64"]});
+        let with = |key: &str, value: Value| {
+            let mut spec = base.clone();
+            spec[key] = value;
+            spec
+        };
+        assert!(
+            build(with("pairs", serde_json::json!("all")))
+                .unwrap_err()
+                .contains("side both")
+        );
+        assert!(
+            build(with("pairs", serde_json::json!("some")))
+                .unwrap_err()
+                .contains("same or all")
+        );
+        let mut lone = with("libc", serde_json::json!(["musl"]));
+        lone.as_object_mut().unwrap().remove("platforms");
+        assert!(build(lone).unwrap_err().contains("needs platforms"));
+        let text = build(with(
+            "constraints",
+            serde_json::json!({"os": {"linux": ["@l//:os"]}}),
+        ))
+        .unwrap();
+        assert!(text.contains("        \"@l//:os\",\n    ],\n    toolchain = "));
+        let duplicate = serde_json::json!({
+            "type": "t", "target": "@h//:t", "platforms": ["linux_arm64"],
+            "extra": [{"name": "x", "type": "u", "target": "@h//:u", "side": "exec"}, {"name": "x", "type": "v", "target": "@h//:v"}]
+        });
+        assert!(
+            build(duplicate)
+                .unwrap_err()
+                .contains("two toolchains are named")
+        );
     }
 }

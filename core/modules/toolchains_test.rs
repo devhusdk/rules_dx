@@ -96,6 +96,10 @@ fn platform_labels(table: &Value, name: &str) -> BTreeSet<String> {
     labels
 }
 
+fn hub_of(target: &str) -> String {
+    target.split("//").next().expect("hub").to_owned()
+}
+
 fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
     let root = dx_testing::rules_dx_source().unwrap();
     let table = json(&root.join("platforms/platforms.json"));
@@ -139,14 +143,13 @@ fn packages_have_no_load() {
 fn outside_labels_come_from_the_table_platforms_or_the_language() {
     each_package(|lang, table, manifest, build| {
         let allowed = table_labels(table);
-        let own = manifest["toolchains"]["type"].as_str().expect("type");
-        let hub = manifest["toolchains"]["target"]
-            .as_str()
-            .expect("target")
-            .split("//")
-            .next()
-            .expect("hub")
-            .to_owned();
+        let spec = &manifest["toolchains"];
+        let mut owns = vec![spec["type"].as_str().expect("type").to_owned()];
+        let mut hubs = vec![hub_of(spec["target"].as_str().expect("target"))];
+        for extra in spec["extra"].as_array().into_iter().flatten() {
+            owns.push(extra["type"].as_str().expect("extra type").to_owned());
+            hubs.push(hub_of(extra["target"].as_str().expect("extra target")));
+        }
         for toolchain in toolchains(build) {
             for constraint in &toolchain.constraints {
                 assert!(
@@ -156,8 +159,8 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
             }
             for label in &toolchain.labels {
                 let ok = allowed.contains(label)
-                    || label == own
-                    || label.starts_with(&hub)
+                    || owns.contains(label)
+                    || hubs.iter().any(|hub| label.starts_with(hub.as_str()))
                     || label.starts_with("@platforms//");
                 assert!(
                     ok,

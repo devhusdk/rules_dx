@@ -1129,6 +1129,35 @@ LANGS = json.decode("""{
       "file_extensions": []
     },
     "title": ".NET",
+    "toolchains": {
+      "by_platform": {
+        "macos_arm64": {
+          "cpu": "aarch64"
+        }
+      },
+      "extra": [
+        {
+          "name": "bootstrap",
+          "target": "@dotnet_bootstrap_toolchains//:{cpu}-{os}",
+          "type": "@rules_dx//dotnet:bootstrap_toolchain_type"
+        }
+      ],
+      "os": {
+        "linux": "unknown-linux-gnu",
+        "macos": "apple-darwin",
+        "windows": "pc-windows-msvc"
+      },
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dotnet_toolchains//:{cpu}-{os}",
+      "type": "@rules_dx//dotnet:toolchain_type"
+    },
     "tools": []
   },
   "elixir": {

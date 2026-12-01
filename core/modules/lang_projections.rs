@@ -807,24 +807,42 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
     Ok(found)
 }
 
-fn toolchain_target(spec: &Value, platform: &Value) -> Result<String, String> {
-    let target = str_at(&spec["target"], "toolchains target")?;
-    let mut target = target.to_owned();
-    for (axis, key) in [("os", "os"), ("cpu", "cpu")] {
-        let name = str_at(&platform[key], key)?;
-        let renamed = spec[axis][name].as_str().unwrap_or(name);
+fn toolchain_target(
+    spec: &Value,
+    template: &str,
+    name: &str,
+    platform: &Value,
+) -> Result<String, String> {
+    let mut target = template.to_owned();
+    for axis in ["os", "cpu"] {
+        let value = str_at(&platform[axis], axis)?;
+        let renamed = spec["by_platform"][name][axis]
+            .as_str()
+            .or_else(|| spec[axis][value].as_str())
+            .unwrap_or(value);
         target = target.replace(&format!("{{{axis}}}"), renamed);
     }
     Ok(target)
 }
 
-/// One load-free `toolchain()` per listed platform, most constrained first.
+/// One load-free `toolchain()` per listed platform and toolchain type, most constrained first.
 fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
     let spec = manifest
         .get("toolchains")
         .ok_or_else(|| format!("{lang} has no toolchains block"))?;
     let table = platform_table(table)?;
-    let toolchain_type = str_at(&spec["type"], "toolchains type")?;
+    let mut kinds = vec![(
+        "exec".to_owned(),
+        str_at(&spec["type"], "toolchains type")?,
+        str_at(&spec["target"], "toolchains target")?,
+    )];
+    for extra in spec["extra"].as_array().into_iter().flatten() {
+        kinds.push((
+            format!("exec_{}", str_at(&extra["name"], "toolchains extra name")?),
+            str_at(&extra["type"], "toolchains extra type")?,
+            str_at(&extra["target"], "toolchains extra target")?,
+        ));
+    }
     let mut rows = Vec::new();
     for name in spec["platforms"]
         .as_array()
@@ -840,20 +858,27 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        rows.push((name, constraints, toolchain_target(spec, platform)?));
+        for (prefix, toolchain_type, template) in &kinds {
+            rows.push((
+                format!("{prefix}_{name}"),
+                constraints.clone(),
+                toolchain_target(spec, template, name, platform)?,
+                *toolchain_type,
+            ));
+        }
     }
-    rows.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
+    rows.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(&b.0)));
     let mut text = format!(
         "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
-    for (name, constraints, target) in rows {
+    for (name, constraints, target, toolchain_type) in rows {
         let constraints: String = constraints
             .iter()
             .map(|constraint| format!("        \"{constraint}\",\n"))
             .collect();
         write!(
             text,
-            "\ntoolchain(\n    name = \"exec_{name}\",\n    exec_compatible_with = [\n{constraints}    ],\n    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
+            "\ntoolchain(\n    name = \"{name}\",\n    exec_compatible_with = [\n{constraints}    ],\n    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
         )
         .map_err(|e| e.to_string())?;
     }
@@ -1354,6 +1379,21 @@ mod tests {
         assert!(text.find("exec_web_wasm32") < text.find("exec_linux_arm64"));
         assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
         assert!(text.contains("\"@platforms//cpu:aarch64\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64", "web_wasm32"],
+            "target": "@h//:{cpu}-{os}",
+            "os": {"linux": "gnu", "web": "mac"},
+            "cpu": {"arm64": "arm64"},
+            "by_platform": {"web_wasm32": {"cpu": "aarch64"}},
+            "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{cpu}-{os}"}]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("toolchain = \"@h//:aarch64-mac\""));
+        assert!(text.contains("toolchain = \"@h//:arm64-gnu\""));
+        assert!(text.contains("name = \"exec_boot_linux_arm64\""));
+        assert!(text.contains("toolchain = \"@b//:aarch64-mac\""));
+        assert!(text.contains("toolchain_type = \"@l//:b\""));
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
         assert!(toolchains_build("x", &missing, &table).is_err());

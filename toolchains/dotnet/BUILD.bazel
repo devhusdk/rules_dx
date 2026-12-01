@@ -1,0 +1,129 @@
+# Generated from dotnet/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.
+
+exports_files(["BUILD.bazel"], visibility = ["//core/modules:__pkg__"])
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+toolchain(
+    name = "exec_bootstrap_linux_arm64",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:arm64-unknown-linux-gnu",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_bootstrap_linux_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:x86_64-unknown-linux-gnu",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_bootstrap_macos_arm64",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:aarch64-apple-darwin",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_bootstrap_macos_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:x86_64-apple-darwin",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_bootstrap_windows_arm64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:arm64-pc-windows-msvc",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_bootstrap_windows_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_bootstrap_toolchains//:x86_64-pc-windows-msvc",
+    toolchain_type = "@rules_dx//dotnet:bootstrap_toolchain_type",
+)
+
+toolchain(
+    name = "exec_linux_arm64",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_toolchains//:arm64-unknown-linux-gnu",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)
+
+toolchain(
+    name = "exec_linux_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_toolchains//:x86_64-unknown-linux-gnu",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)
+
+toolchain(
+    name = "exec_macos_arm64",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_toolchains//:aarch64-apple-darwin",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)
+
+toolchain(
+    name = "exec_macos_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_toolchains//:x86_64-apple-darwin",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)
+
+toolchain(
+    name = "exec_windows_arm64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dotnet_toolchains//:arm64-pc-windows-msvc",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)
+
+toolchain(
+    name = "exec_windows_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dotnet_toolchains//:x86_64-pc-windows-msvc",
+    toolchain_type = "@rules_dx//dotnet:toolchain_type",
+)

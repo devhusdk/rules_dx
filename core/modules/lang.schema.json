@@ -110,7 +110,31 @@
         "platforms": {"$ref": "#/$defs/strings"},
         "target": {"type": "string", "minLength": 1},
         "os": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
-        "cpu": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+        "cpu": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "by_platform": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "os": {"type": "string", "minLength": 1},
+              "cpu": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "target"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "type": {"type": "string", "minLength": 1},
+              "target": {"type": "string", "minLength": 1}
+            }
+          }
+        }
       }
     },
     "docs": {

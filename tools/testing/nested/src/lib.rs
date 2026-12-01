@@ -1209,6 +1209,13 @@ impl Server {
     }
 }
 
+#[cfg(target_os = "macos")]
+const MACOS_SYSTEM_DIRS: [&str; 2] = ["/usr/bin", "/bin"];
+
+const fn sh_toolchain_applies() -> bool {
+    !cfg!(target_os = "linux") && !SH_TOOLCHAIN_PATH.is_empty()
+}
+
 fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front: &[&Path]) {
     let explicit: Vec<OsString> = command
         .get_envs()
@@ -1223,7 +1230,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     let user_home = home.join(HOME_DIR);
     command.env("HOME", &user_home);
     command.env("USERPROFILE", &user_home);
-    if cfg!(windows) && !SH_TOOLCHAIN_PATH.is_empty() {
+    if sh_toolchain_applies() {
         command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
     }
     let mut path = None;
@@ -1242,6 +1249,8 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     if let Ok(system) = dx_os_sys::win32::system_dirs() {
         dirs.extend(system);
     }
+    #[cfg(target_os = "macos")]
+    dirs.extend(MACOS_SYSTEM_DIRS.iter().map(PathBuf::from));
     if let Ok(joined) = std::env::join_paths(dirs) {
         command.env("PATH", joined);
     }
@@ -2481,6 +2490,37 @@ mod tests {
     use super::*;
     use std::ffi::OsStr;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_commands_find_the_system_tools_patch_cmds_use() {
+        let mut command = Command::new("/x");
+        apply_env_at(Path::new("/h"), &mut command, &[], &[]);
+        let path = command
+            .get_envs()
+            .find_map(|(key, value)| (key == "PATH").then_some(value).flatten())
+            .expect("PATH")
+            .to_owned();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert!(dirs.contains(&PathBuf::from("/bin")), "{dirs:?}");
+        assert!(dirs.contains(&PathBuf::from("/usr/bin")), "{dirs:?}");
+        let scratch = scratch("nested-patch-cmd-");
+        let work = scratch.path().join("Contents/Home");
+        std::fs::create_dir_all(&work).expect("mkdir");
+        std::fs::write(work.join("release"), "").expect("write");
+        let mut run = Command::new("/bin/bash");
+        run.env_clear()
+            .env("PATH", &path)
+            .current_dir(scratch.path())
+            .args(["-c", "ln -s Contents/Home/* ."]);
+        let out = run.output().expect("bash");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(scratch.path().join("release").exists());
+    }
+
     fn scratch(prefix: &str) -> tempfile::TempDir {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::Builder::new()
@@ -3392,7 +3432,7 @@ mod portable_tests {
     use super::*;
 
     #[test]
-    fn windows_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
+    fn non_linux_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
         let bazel_sh = |envs: &[(&str, &str)]| {
             let mut command = Command::new("/x");
             apply_env_at(Path::new("/h"), &mut command, envs, &[]);
@@ -3401,8 +3441,7 @@ mod portable_tests {
                 .find(|(key, _)| *key == "BAZEL_SH")
                 .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
         };
-        let toolchain =
-            (cfg!(windows) && !SH_TOOLCHAIN_PATH.is_empty()).then(|| SH_TOOLCHAIN_PATH.to_owned());
+        let toolchain = sh_toolchain_applies().then(|| SH_TOOLCHAIN_PATH.to_owned());
         assert_eq!(bazel_sh(&[]), toolchain);
         assert_eq!(
             bazel_sh(&[("BAZEL_SH", "/mine/bash")]).as_deref(),

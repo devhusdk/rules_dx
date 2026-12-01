@@ -5,7 +5,7 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//dotnet/private/quality:fsc.bzl", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 
 TOOLS = {
@@ -139,6 +139,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_dotnet_format_aspect = real_make_aspect(_CFG, "real_dotnet_format")
 

@@ -1,7 +1,7 @@
 """Fortran real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 TOOLS = {
     "flang": {
@@ -41,6 +41,8 @@ _CFG = real_config(
     hook_order = ["flang"],
     context_hooks = {"flang": compile_check_hook("flang")},
 )
+
+MEMBER = real_member(_CFG)
 
 real_fortran_lint_aspect = real_make_aspect(_CFG, "real_fortran_lint")
 

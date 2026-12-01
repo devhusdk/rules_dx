@@ -1,7 +1,7 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
 TOOLS = {
@@ -150,6 +150,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_js_eslint_lint_aspect = real_make_aspect(_CFG, "real_js_eslint_lint")
 

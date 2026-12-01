@@ -1,0 +1,93 @@
+"""Tests that a bundle aspect matches the member shard aspects it replaces."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":families/core.bzl", _CORE_MEMBER = "MEMBER", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
+load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER", "real_rust_format_aspect", "real_rust_lint_aspect")
+load(":families/text.bzl", _TEXT_MEMBER = "MEMBER", "real_text_lint_aspect")
+load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_toolchains")
+
+visibility("private")
+
+_FORMAT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER]
+_LINT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
+
+_FORMAT_BUNDLE = real_make_bundle_aspect("format", _FORMAT_MEMBERS)
+_LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
+
+def _fake_cfg(shard, suffix, attrs):
+    return real_config({}, {shard: {"capability": "lint", "doc": shard, "shard": shard, "suffix": suffix, "extra_attrs": attrs}})
+
+_MEMBER_A = real_member(_fake_cfg("a", "-a", {"_dup": attr.label(), "_config_tier": attr.label()}))
+_MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "_config_tier": attr.label()}))
+_MEMBER_C = real_member(_fake_cfg("c", "-c", {"_config_tier": attr.label()}))
+_MEMBER_D = real_member(_fake_cfg("d", "-a", {}))
+
+def bundle_unit_tests(name):
+    """Instantiates the bundle validation checks."""
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal("real families bundle without an attr collision", "", real_bundle_error("lint", _LINT_MEMBERS)),
+            expect_equal("an attr both members declare is a collision", "b and a both declare attr _dup", real_bundle_error("lint", [_MEMBER_A, _MEMBER_B])),
+            expect_equal("base attrs, unsafe_fixes and _config_tier may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
+            expect_equal("a member of another capability is rejected", "real_format runs format, not lint", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
+            expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),
+            expect_equal("a toolchain any member requires stays mandatory", ["//t:a", "//t:b"], [str(t) for t in real_merged_toolchains([["//t:a"], ["//t:b", "//t:a"]])]),
+            expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
+        ],
+    )
+
+def _summary(env):
+    """Lists each quality action as its mnemonic, argv basenames and output basenames."""
+    rows = []
+    for action in analysistest.target_under_test(env).actions:
+        if action.mnemonic.startswith("DxRealQuality"):
+            argv = [arg.rsplit("/", 1)[-1] for arg in action.argv]
+            outputs = [f.basename for f in action.outputs.to_list()]
+            rows.append(action.mnemonic + " " + " ".join(argv) + " -> " + ",".join(outputs))
+    return sorted(rows)
+
+def _results(env):
+    return sorted([f.basename for f in analysistest.target_under_test(env)[OutputGroupInfo].dx_results.to_list()])
+
+_FORMAT_ROWS = [
+    "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-request.json --output fixture_real_mixed-real-format.pb --shard real_format -> fixture_real_mixed-real-format.pb",
+    "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-rust-request.json --output fixture_real_mixed-real-format-rust.pb --shard real_rust_format -> fixture_real_mixed-real-format-rust.pb",
+]
+
+_LINT_ROWS = [
+    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-request.json --output fixture_real_mixed-real-lint.pb --shard real_lint -> fixture_real_mixed-real-lint.pb",
+    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-rust-request.json --output fixture_real_mixed-real-lint-rust.pb --shard real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
+    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-text-request.json --output fixture_real_mixed-real-lint-text.pb --shard real_text_lint -> fixture_real_mixed-real-lint-text.pb",
+]
+
+def _results_of(rows):
+    return sorted([row.rsplit(" -> ", 1)[1] for row in rows])
+
+def _rows_impl(rows):
+    def _impl(ctx):
+        env = analysistest.begin(ctx)
+        asserts.equals(env, rows, _summary(env))
+        asserts.equals(env, _results_of(rows), _results(env))
+        return analysistest.end(env)
+
+    return _impl
+
+def _rows_test(rows, aspects):
+    return analysistest.make(_rows_impl(rows), extra_target_under_test_aspects = aspects)
+
+_separate_format_test = _rows_test(_FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
+_bundle_format_test = _rows_test(_FORMAT_ROWS, [_FORMAT_BUNDLE])
+_separate_lint_test = _rows_test(_LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
+_bundle_lint_test = _rows_test(_LINT_ROWS, [_LINT_BUNDLE])
+
+def bundle_analysis_tests(name):
+    """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
+    target = "//core/quality/testdata:fixture_real_mixed"
+    _separate_format_test(name = name + "_separate_format", target_under_test = target)
+    _bundle_format_test(name = name + "_bundle_format", target_under_test = target)
+    _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
+    _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
+    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint"])

@@ -7,6 +7,7 @@ load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":buf_breaking_tests.bzl", "buf_breaking_analysis_tests")
+load(":bundle_tests.bzl", "bundle_analysis_tests", "bundle_unit_tests")
 load(":clang_syntax_analysis_tests.bzl", "clang_syntax_analysis_tests")
 load(":compile_check_tests.bzl", "compile_check_unit_tests")
 load(":consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
@@ -199,6 +200,10 @@ registry_unit_tests(name = "registry_unit")
 wrapper_unit_tests(name = "wrapper_owners_unit")
 
 real_pipeline_unit_tests(name = "real_pipeline_unit")
+
+bundle_unit_tests(name = "bundle_unit")
+
+bundle_analysis_tests(name = "bundle_analysis")
 
 rustc_request_analysis_tests(name = "rustc_request_analysis")
 
@@ -754,6 +759,8 @@ test_suite(
 test_suite(
     name = "starlark_units",
     tests = [
+        ":bundle_analysis",
+        ":bundle_unit",
         ":compile_check_unit",
         ":curated_defaults_unit",
         ":dart_context_unit",
@@ -794,6 +801,7 @@ real_source_target(
         "applicability.bzl",
         "consumer_policy_tests.bzl",
         "source_libraries.bzl",
+        "bundle_tests.bzl",
         "clang_syntax_analysis_tests.bzl",
         "compile_check.bzl",
         "compile_check_tests.bzl",

@@ -6,7 +6,7 @@ load("//core/quality:family_hooks.bzl", "stage")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "dart": {
@@ -120,6 +120,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_dart_format_aspect = real_make_aspect(_CFG, "real_dart_format")
 

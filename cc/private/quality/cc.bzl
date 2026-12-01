@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_in_main_repo", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_in_main_repo", "real_make_aspect", "real_member")
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -191,6 +191,8 @@ _CFG = real_config(
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],
 )
+
+MEMBER = real_member(_CFG)
 
 real_cc_format_aspect = real_make_aspect(_CFG, "real_cc_format")
 

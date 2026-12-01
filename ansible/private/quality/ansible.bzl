@@ -1,6 +1,6 @@
 """Ansible real quality aspects (ansible-lint, yamlfmt)."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "ansible_lint": {
@@ -44,6 +44,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_ansible_format_aspect = real_make_aspect(_CFG, "real_ansible_format")
 

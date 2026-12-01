@@ -2,9 +2,9 @@
 
 load("@rules_proto//proto:defs.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
-visibility(["//core/...", "//tools/..."])
+visibility("public")
 
 TOOLS = {
     "buf": {
@@ -74,6 +74,8 @@ _CFG = real_config(
     context_hooks = HOOKS,
     source_recognizers = RECOGNIZERS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_protobuf_format_aspect = real_make_aspect(_CFG, "real_protobuf_format")
 

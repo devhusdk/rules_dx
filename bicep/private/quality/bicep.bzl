@@ -2,7 +2,7 @@
 
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 TOOLS = {
     "bicep": {
@@ -68,6 +68,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_bicep_format_aspect = real_make_aspect(_CFG, "real_bicep_format")
 

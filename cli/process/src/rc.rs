@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
-use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value};
+use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
@@ -166,6 +166,8 @@ pub struct RcPolicy {
     pub disk_cache_gc: bool,
     pub gc_idle_delay_secs: Option<u64>,
     pub slot_idle_secs: Option<u64>,
+    /// The `--host_jvm_args=-Xmx` flag for a slot server; `None` outside a slot or when the user sets a heap.
+    pub slot_heap_arg: Option<String>,
     pub rc_color: RcColor,
     pub remote_cache_read_only: bool,
     pub profile_dir: Option<PathBuf>,
@@ -180,6 +182,7 @@ static HERMETIC: RcPolicy = RcPolicy {
     disk_cache_gc: false,
     gc_idle_delay_secs: None,
     slot_idle_secs: None,
+    slot_heap_arg: None,
     rc_color: RcColor::NONE,
     remote_cache_read_only: false,
     profile_dir: None,
@@ -330,6 +333,9 @@ impl RcPolicy {
             disk_cache_gc,
             gc_idle_delay_secs,
             slot_idle_secs,
+            slot_heap_arg: slot_idle_secs
+                .filter(|_| !user_sets_heap(&lines, env_get))
+                .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
             rc_color: RcColor::from_lines(&lines),
             remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
             profile_dir: env_get(PROFILE_DIR_ENV)
@@ -659,6 +665,26 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
 
 fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
     sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
+}
+
+/// JVM option variables the Bazel server's JVM reads.
+const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
+
+/// Whether a startup rc line or a JVM option variable already sets a heap ceiling.
+fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<String>) -> bool {
+    let in_env = JVM_OPTION_ENV
+        .iter()
+        .filter_map(|name| env_get(name))
+        .any(|value| value.split_whitespace().any(|opt| opt.starts_with("-Xmx")));
+    in_env
+        || lines.iter().filter(|line| line.is_startup()).any(|line| {
+            let tokens = line.tokens();
+            tokens.iter().enumerate().any(|(index, token)| {
+                let next = tokens.get(index + 1).map(String::as_str);
+                flag_value(token, next, "--host_jvm_args")
+                    .is_some_and(|value| value.starts_with("-Xmx"))
+            })
+        })
 }
 
 fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {

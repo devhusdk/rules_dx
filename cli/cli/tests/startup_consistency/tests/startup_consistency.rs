@@ -19,6 +19,7 @@ fn local() {
         disk_cache_gc: true,
         gc_idle_delay_secs: None,
         slot_idle_secs: None,
+        slot_heap_arg: None,
         rc_color: dx_process::RcColor::NONE,
         remote_cache_read_only: false,
         profile_dir: None,

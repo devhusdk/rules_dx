@@ -101,7 +101,7 @@ pub fn next_action(code: &str) -> Option<&'static str> {
             "next: free disk space (try `dx worktree prune --apply`) and run the command again."
         }
         "server_out_of_memory" => {
-            "next: the Bazel server ran out of its 18 GiB heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory so a slot can hold the heap."
+            "next: the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory so a slot can hold the heap."
         }
         "slots_busy" => {
             "next: see `dx status` for the holders, then run the command again or raise --build-slots-wait."
@@ -315,15 +315,9 @@ mod tests {
     }
 
     #[test]
-    fn the_out_of_memory_hint_names_the_slot_heap() {
+    fn the_out_of_memory_hint_names_the_heap() {
         let text = next_action("server_out_of_memory").expect("hint");
-        assert!(
-            text.contains(&format!(
-                "{} GiB heap",
-                dx_process::slot_pool::SLOT_HEAP_GIB
-            )),
-            "{text}"
-        );
+        assert!(text.contains("ran out of its heap"), "{text}");
         assert!(text.contains("narrow the scope"), "{text}");
     }
 

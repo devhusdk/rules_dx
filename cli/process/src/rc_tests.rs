@@ -367,6 +367,7 @@ fn local_policy() -> RcPolicy {
         disk_cache_gc: true,
         gc_idle_delay_secs: None,
         slot_idle_secs: None,
+        slot_heap_arg: None,
         rc_color: RcColor::NONE,
         remote_cache_read_only: false,
         profile_dir: None,
@@ -1238,7 +1239,12 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert_eq!(policy.gc_idle_delay_secs, Some(100));
     let head = startup_argv_with(&policy, &[]);
     assert!(head.contains(&"--max_idle_secs=300".to_owned()));
-    assert_eq!(head.last(), Some(&crate::slot_pool::slot_heap_arg()));
+    assert_eq!(
+        head.last(),
+        Some(&crate::slot_pool::slot_heap_arg(
+            crate::slot_pool::available_memory()
+        ))
+    );
     let plain = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
     assert!(
@@ -1385,4 +1391,66 @@ fn the_last_effective_downloader_config_for_run_wins() {
 fn no_downloader_config_is_none() {
     let machine = Machine::local().file("/ws/.bazelrc", "build --jobs=4\n");
     assert_eq!(downloader(&machine, true, &[]), None);
+}
+
+fn slot_policy(rc: &str, env: &[(&str, &str)]) -> RcPolicy {
+    RcPolicy::from_env_in(
+        &|name| {
+            env.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+                .or_else(|| (name == "HOME").then(|| "/home/u".to_owned()))
+        },
+        Path::new("/ws"),
+        &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
+        Some(300),
+    )
+}
+
+#[test]
+fn a_user_heap_in_a_startup_rc_line_wins() {
+    for rc in [
+        "startup --host_jvm_args=-Xmx4g\n",
+        "startup --host_jvm_args -Xmx4g\n",
+        "startup --max_idle_secs=9 --host_jvm_args=-Xmx512m\n",
+    ] {
+        let policy = slot_policy(rc, &[]);
+        assert_eq!(policy.slot_heap_arg, None, "{rc}");
+        assert!(
+            !startup_argv_with(&policy, &[])
+                .iter()
+                .any(|a| a.contains("-Xmx"))
+        );
+    }
+}
+
+#[test]
+fn a_user_heap_in_the_jvm_environment_wins() {
+    for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
+        let policy = slot_policy("", &[(name, "-Dx=1 -Xmx2g")]);
+        assert_eq!(policy.slot_heap_arg, None, "{name}");
+    }
+}
+
+#[test]
+fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
+    for rc in [
+        "",
+        "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30\n",
+        "build --host_jvm_args=-Xmx4g\n",
+        "startup --host_jvm_args=-Dnote=-Xmx4g\n",
+    ] {
+        assert!(slot_policy(rc, &[]).slot_heap_arg.is_some(), "{rc}");
+    }
+    assert!(
+        slot_policy("", &[("JAVA_TOOL_OPTIONS", "-Xms1g")])
+            .slot_heap_arg
+            .is_some()
+    );
+}
+
+#[test]
+fn no_slot_idle_means_no_heap_flag() {
+    let policy = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
+    assert_eq!(policy.slot_heap_arg, None);
 }

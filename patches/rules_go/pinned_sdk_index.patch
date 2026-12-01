@@ -1,0 +1,21 @@
+Upstream: none (not filed yet: rules_dx carries the SDK indexes that go.dev serves)
+diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
+--- a/go/private/extensions.bzl
++++ b/go/private/extensions.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//core/modules:toolchain_indexes.bzl", "GO_SDK_INDEX")
+ load("//go/private:go_mod.bzl", "version_from_go_mod", "version_from_go_work")
+ load("//go/private:nogo.bzl", "DEFAULT_NOGO", "NOGO_DEFAULT_EXCLUDES", "NOGO_DEFAULT_INCLUDES", "go_register_nogo")
+ load("//go/private:sdk.bzl", "detect_host_platform", "fetch_sdks_by_version", "go_download_sdk_rule", "go_host_sdk_rule", "go_multiple_toolchains", "go_wrap_sdk_rule")
+@@ -221,7 +222,7 @@
+         # and digest here. When using a version of Bazel that supports module extension facts, this
+         # info will be persisted in the lockfile, allowing for truly airgapped builds with an
+         # up-to-date lockfile and download (formerly repository) cache.
+-        sdks = facts.get(version)
++        sdks = facts.get(version) or GO_SDK_INDEX.get(version)
+         if sdks == None:
+             # Lazily fetch the information about all SDKs so that we avoid the download if the facts
+             # already contain all the versions we care about. We take care to only do this once and

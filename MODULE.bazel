@@ -259,7 +259,7 @@ bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.65.0")
 
-# lazy_nogo.patch avoids fetching @io_bazel_rules_nogo; default_sdk_version.patch keeps go_sdk from reading rules_go's go.mod.
+# lazy_nogo.patch avoids fetching @io_bazel_rules_nogo; default_sdk_version.patch keeps go_sdk from reading rules_go's go.mod; pinned_sdk_index.patch keeps it from downloading the go.dev index.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
@@ -268,6 +268,7 @@ single_version_override(
         "//patches/rules_go:root_sdk_toolchains.patch",
         "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:tool_binary_gomaxprocs.patch",
+        "//patches/rules_go:pinned_sdk_index.patch",
     ],
     version = "0.65.0",
 )
@@ -2667,6 +2668,7 @@ single_version_override(
         "//patches/rules_py:uv_extensions_bzl.patch",
         "//patches/rules_py:windows_runtime_libs.patch",
         "//patches/rules_py:native_sdist_toolchain_env.patch",
+        "//patches/rules_py:pinned_pbs_index.patch",
     ],
     version = "2.0.0-alpha.11",
 )

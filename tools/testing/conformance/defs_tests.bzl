@@ -14,7 +14,7 @@ def _checks():
         expect_equal("windows appends gcc coverage off", windows[_FEATURES], ["a"] + WINDOWS_GCC_COVERAGE_OFF),
         expect_equal("windows append is idempotent", again[_FEATURES], ["-gcc_coverage_map_format", "a"]),
         expect_equal("filter passes through", windows["//command_line_option:instrumentation_filter"], "^//x[/:]"),
-        expect_equal("subject flag set", windows[str(Label("//tools/testing/conformance:subject"))], True),
+        expect_equal("subject flag set", windows[str(Label("//tools/testing/conformance/subject:subject"))], True),
         expect_equal("coverage on", windows["//command_line_option:collect_code_coverage"], True),
         expect_equal("string config covers lint", quality_config("haskell", "lint"), "shared"),
         expect_equal("string config covers format", quality_config("haskell", "format"), "shared"),

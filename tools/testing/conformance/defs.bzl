@@ -122,7 +122,7 @@ _CROSS_DEPS = [
     Label("//tools/testing/msix:dx_testing_msix"),
 ]
 
-_FLAG = Label("//tools/testing/conformance:subject")
+_FLAG = Label("//tools/testing/conformance/subject:subject")
 
 CROSS_TARGETS = {
     "linux_arm64": "linux_x86_64",
@@ -241,7 +241,7 @@ _coverage_subject = _subject_rule(
 def subject_compatible_with():
     """Returns the target_compatible_with of a subject: built only under the subject transition."""
     return select({
-        Label("//tools/testing/conformance:subject_on"): [],
+        Label("//tools/testing/conformance/subject:subject_on"): [],
         "//conditions:default": ["@platforms//:incompatible"],
     })
 

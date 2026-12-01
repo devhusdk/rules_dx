@@ -481,11 +481,21 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
         "bare_cc",
         "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
     );
+    let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    for pinned in ["protobuf", "rules_cc"] {
+        module.push_str(
+            &nested::compose::write_root_patch_override(case.root(), &rules_dx_root(), pinned, &[])
+                .unwrap_or_else(|error| panic!("{error}")),
+        );
+    }
+    case.write("MODULE.bazel", &module);
     let ran = fetched(&case, &FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
     }
     assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
+    let protobuf: Vec<&String> = ran.iter().filter(|repo| repo.starts_with("protobuf+")).collect();
+    assert!(protobuf.is_empty(), "a consumer that uses no proto fetched protobuf: {protobuf:?}");
     for language in migrated() {
         let owned: Vec<&String> = ran.iter().filter(|repo| language.owns(repo)).collect();
         assert!(
@@ -582,7 +592,7 @@ fn a_consumer_without_the_rules_rust_override_loads_the_rust_rules() {
         "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"lib\",\n    srcs = [\"lib.rs\"],\n)\n",
     );
     case.write("lib.rs", "");
-    case.use_lock("indirect");
+    case.use_lock("stock_rules_rust");
     let run = case.bazel(&["query", "--color=no", "--curses=no", "//:lib"]);
     assert!(run.status.success(), "{}", run.combined());
 }

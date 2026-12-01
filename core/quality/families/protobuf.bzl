@@ -1,6 +1,6 @@
 """Protocol Buffers real quality aspects (buf)."""
 
-load("@rules_proto//proto:defs.bzl", "ProtoInfo")
+load("//core/proto:proto_info.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 

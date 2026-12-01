@@ -20,13 +20,14 @@ def _homebrew_config_impl(ctx):
             "deploy_name": ctx.attr.deploy_name,
             "desc": ctx.attr.desc,
             "formula": ctx.attr.formula,
+            "gh_rloc": rlocation_path(ctx, ctx.file.gh),
             "homepage": ctx.attr.homepage,
             "release_rloc": rlocation_path(ctx, release.file),
             "repo": ctx.attr.repo,
             "ruby_rloc": rlocation_path(ctx, ctx.file.ruby),
             "tap": ctx.attr.tap,
         },
-        ctx.runfiles(files = [release.file, ctx.file.ruby] + ctx.files.ruby_files).merge(ctx.attr.release[DefaultInfo].default_runfiles),
+        ctx.runfiles(files = [release.file, ctx.file.ruby, ctx.file.gh] + ctx.files.ruby_files + ctx.files.gh_files).merge(ctx.attr.release[DefaultInfo].default_runfiles),
     )
 
 _homebrew_config = rule(
@@ -37,6 +38,18 @@ _homebrew_config = rule(
         "deploy_name": attr.string(mandatory = True, doc = "Deploy target name."),
         "desc": attr.string(mandatory = True, doc = "Formula description."),
         "formula": attr.string(mandatory = True, doc = "Formula name."),
+        "gh": attr.label(
+            default = Label("//deploy/private/pins:gh"),
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "Pinned gh executable.",
+        ),
+        "gh_files": attr.label(
+            default = Label("//deploy/private/pins:gh_files"),
+            allow_files = True,
+            cfg = "exec",
+            doc = "Files the pinned gh needs at run time.",
+        ),
         "homepage": attr.string(mandatory = True, doc = "Formula homepage URL."),
         "release": attr.label(
             mandatory = True,

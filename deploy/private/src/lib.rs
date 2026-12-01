@@ -820,15 +820,12 @@ mod tests {
         assert!(!cwd.join("dist").exists());
         #[cfg(unix)]
         {
-            let bin = scratch.path().join("bin");
             let workspace = scratch.path().join("ws");
-            std::fs::create_dir_all(&bin).expect("bin");
             std::fs::create_dir_all(&workspace).expect("ws");
             let log = scratch.path().join("gh.log");
             let env_log = scratch.path().join("gh.env");
-            let script = bin.join("gh");
             dx_testing::executable_script(
-                &script,
+                &runfiles.join("gh"),
                 &format!(
                     "#!/bin/sh\npwd -P > '{}'\nprintf '%s\\n' \"$@\" >> '{}'\nenv > '{}'\n",
                     log.display(),
@@ -837,14 +834,8 @@ mod tests {
                 ),
             );
             std::env::set_current_dir(scratch.path()).expect("chdir");
-            let path = format!(
-                "{}:{}",
-                bin.display(),
-                std::env::var("PATH").unwrap_or_default()
-            );
             with_env(
                 &[
-                    ("PATH", Some(path.as_str())),
                     ("RUNFILES_DIR", Some("runfiles")),
                     ("RUNFILES_MANIFEST_FILE", None),
                     (
@@ -863,7 +854,30 @@ mod tests {
                 ],
                 || {
                     assert_eq!(
-                        github_main(&["release_demo.tar.gz".to_owned()], "demo", "v1.0.0", &argv),
+                        github_main_checked(
+                            &["release_demo.tar.gz".to_owned()],
+                            "demo",
+                            "v1.0.0",
+                            &ReleaseBody {
+                                notes: &Notes::None,
+                                attestations: &[],
+                                gh_rloc: "gh",
+                            },
+                            &GoApi {
+                                mode: "off",
+                                baseline: "registry",
+                                apidiff_rloc: "",
+                                go_rloc: "",
+                                modules: &[],
+                            },
+                            &Signing {
+                                mode: "off",
+                                cosign_rloc: "",
+                                cosign_version: "",
+                                cosign_sha256: "",
+                            },
+                            &argv,
+                        ),
                         0
                     );
                 },

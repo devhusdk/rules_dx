@@ -8,6 +8,8 @@ SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in _A
 
 CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("conan_")}
 
+GH_PLATFORMS = {name[len("gh_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("gh_")}
+
 OPAM_PLATFORMS = {name[len("opam_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("opam_")}
 
 package(default_visibility = ["//visibility:public"])
@@ -103,6 +105,39 @@ alias(
         ":conan_" + key: "@conan_" + key + "//:files"
         for key in CONAN_PLATFORMS
     } | {"//conditions:default": ":conan_none"}),
+)
+
+[
+    config_setting(
+        name = "gh_" + key,
+        constraint_values = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
+    )
+    for key, pin in GH_PLATFORMS.items()
+]
+
+filegroup(
+    name = "gh_none",
+    srcs = [],
+    target_compatible_with = ["@platforms//:incompatible"],
+)
+
+alias(
+    name = "gh",
+    actual = select({
+        ":gh_" + key: "@gh_" + key + "//:" + pin["exe"]
+        for key, pin in GH_PLATFORMS.items()
+    } | {"//conditions:default": ":gh_none"}),
+)
+
+alias(
+    name = "gh_files",
+    actual = select({
+        ":gh_" + key: "@gh_" + key + "//:files"
+        for key in GH_PLATFORMS
+    } | {"//conditions:default": ":gh_none"}),
 )
 
 alias(

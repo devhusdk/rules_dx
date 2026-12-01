@@ -42,6 +42,8 @@ pub struct GithubConfig {
     #[serde(default)]
     pub cosign_sha256: String,
     #[serde(default)]
+    pub gh_rloc: String,
+    #[serde(default)]
     pub attestations: Vec<crate::github::Attestation>,
 }
 
@@ -57,6 +59,7 @@ pub struct HomebrewTapConfig {
     pub desc: String,
     pub homepage: String,
     pub ruby_rloc: String,
+    pub gh_rloc: String,
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -407,6 +410,7 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                     &github.notes_diff,
                 ),
                 attestations: &github.attestations,
+                gh_rloc: &github.gh_rloc,
             },
             &crate::github::GoApi {
                 mode: &github.api_compat,
@@ -434,6 +438,7 @@ pub fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 desc: &tap.desc,
                 homepage: &tap.homepage,
                 ruby_rloc: &tap.ruby_rloc,
+                gh_rloc: &tap.gh_rloc,
             },
             argv,
         ),
@@ -763,6 +768,7 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
+                gh_rloc: String::new(),
                 attestations: Vec::new(),
             }))
         );
@@ -1112,6 +1118,7 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
+                gh_rloc: String::new(),
                 attestations: Vec::new(),
             }),
             DeployConfig::HomebrewTap(HomebrewTapConfig {
@@ -1124,6 +1131,7 @@ mod tests {
                 desc: "demo".to_owned(),
                 homepage: "https://example.invalid".to_owned(),
                 ruby_rloc: "ruby".to_owned(),
+                gh_rloc: "gh".to_owned(),
             }),
             DeployConfig::CloudflarePages(CloudflarePagesConfig {
                 deploy_name: "demo".to_owned(),

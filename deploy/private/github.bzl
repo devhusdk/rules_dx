@@ -77,6 +77,7 @@ def _github_config_impl(ctx):
             "api_baseline": ctx.attr.api_baseline,
             "api_compat": ctx.attr.api_compat,
             "apidiff_rloc": apidiff_rloc,
+            "gh_rloc": rlocation_path(ctx, ctx.file.gh),
             "go_rloc": go_rloc,
             "go_modules": ctx.attr.go_modules,
             "sign": ctx.attr.sign,
@@ -91,7 +92,7 @@ def _github_config_impl(ctx):
             "notes_rloc": rlocation_path(ctx, ctx.file.notes_file) if ctx.file.notes_file else "",
             "notes_diff": ctx.attr.notes_diff,
         },
-        ctx.runfiles(files = asset_files + registry_files + cosign_files + ([ctx.file.notes_file] if ctx.file.notes_file else [])).merge(runfiles).merge(apidiff_runfiles).merge(cosign_runfiles),
+        ctx.runfiles(files = asset_files + registry_files + cosign_files + [ctx.file.gh] + ctx.files.gh_files + ([ctx.file.notes_file] if ctx.file.notes_file else [])).merge(runfiles).merge(apidiff_runfiles).merge(cosign_runfiles),
     )
 
 _github_config = rule(
@@ -102,6 +103,18 @@ _github_config = rule(
             doc = "The apidiff binary; set when api_compat is on.",
             executable = True,
             cfg = "exec",
+        ),
+        "gh": attr.label(
+            default = Label("//deploy/private/pins:gh"),
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "Pinned gh executable.",
+        ),
+        "gh_files": attr.label(
+            default = Label("//deploy/private/pins:gh_files"),
+            allow_files = True,
+            cfg = "exec",
+            doc = "Files the pinned gh needs at run time.",
         ),
         "go": attr.label(
             doc = "The go binary apidiff runs; set when api_compat is on.",

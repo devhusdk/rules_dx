@@ -703,12 +703,14 @@ sign with, or `none`, and it lists each `<asset>.sigstore.json` it would
 upload.
 
 It also prints each asset's size in the latest published release, read with
-`gh release view`, so you can set a budget from it. Without `gh` or a
-network, it prints why that release is unavailable and still succeeds.
+`gh release view` with the `gh` that rules_dx pins, so you can set a budget
+from it. Without a network or a login, it prints why that release is
+unavailable and still succeeds.
 
 Before you publish, you need:
 
-- `gh` on `PATH` and logged in.
+- `gh` logged in. rules_dx supplies the `gh` binary and never looks for one on
+  `PATH`; it is only fetched for builds that use a release or tap target.
 - The tag already pushed to GitHub.
 - `GITHUB_REPOSITORY` set to `<owner>/<repo>` when `registry_deploys` is
   set.
@@ -725,7 +727,6 @@ A live run refuses, with exit code 1, when:
 
 - The tag is `v0.0.0-dryrun` or `v0.0.0`.
 - `GITHUB_PUBLISH_APPROVED=1` is missing.
-- `gh` is not on `PATH`.
 - `registry_deploys` is set and `GITHUB_REPOSITORY` is missing.
 - `sign = "required"` and there is neither `COSIGN_KEY` nor an OIDC token.
 
@@ -779,7 +780,6 @@ builds that use a tap target.
 
 Before you publish, you need:
 
-- `gh` on `PATH`.
 - A token with write access to the tap for `HOMEBREW_TAP_API_TOKEN`.
 
 Publish:

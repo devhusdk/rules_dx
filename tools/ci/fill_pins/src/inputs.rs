@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: prebuilt_inputs <archive> <module> <inputs.json out> <index out> <index> <layout platforms> <MODULE.bazel> -- <file>...";
+const USAGE: &str = "usage: prebuilt_inputs [--drop] <archive> <module> <inputs.json out> <index out> <index> <layout platforms> <MODULE.bazel> -- <file>...";
 
 fn main() -> ExitCode {
     match run(&std::env::args().skip(1).collect::<Vec<_>>()) {
@@ -17,6 +17,10 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    let (drop, args) = match args {
+        [flag, rest @ ..] if flag == "--drop" => (true, rest),
+        _ => (false, args),
+    };
     let [
         archive,
         module,
@@ -69,7 +73,9 @@ fn run(args: &[String]) -> Result<(), String> {
         &fill_pins::read(Path::new(index))?,
         &fingerprint,
         &platforms,
-    )?;
+        drop,
+    )
+    .map_err(|e| format!("{e}; pass --//cli/prebuilt:drop_stale_prebuilts to accept"))?;
     let inputs = BTreeMap::from([(archive.as_str(), fingerprint.as_str())]);
     write(inputs_out, &fill_pins::render_json(&inputs)?)?;
     write(index_out, &fill_pins::render_json(&fresh)?)

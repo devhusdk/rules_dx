@@ -678,7 +678,7 @@ jobs:
             exit 0
           fi
           bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --inputs "$RUNNER_TEMP/archive/rules_dx-$version/cli/prebuilt/inputs.json" --repo "$GITHUB_REPOSITORY"
-          bazel run //cli/prebuilt:update_inputs
+          bazel run //cli/prebuilt:update_inputs --//cli/prebuilt:drop_stale_prebuilts
           if git diff --quiet -- cli/prebuilt/pins.bzl cc/llvm/runtimes_prebuilt.json; then
             echo "$DEFAULT_BRANCH already pins $RELEASE_TAG."
             exit 0

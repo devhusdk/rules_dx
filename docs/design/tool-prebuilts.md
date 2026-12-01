@@ -48,7 +48,7 @@ Each tool and host takes the first rule that applies.
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `cli/prebuilt/inputs.json` holds each archive's fingerprint: the sha256 of the module version, its override patches, the platforms and the other declared inputs. `//cli/prebuilt:update_inputs` writes it, and its diff test fails while it is stale.
 - `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and fingerprint of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
-- `//cli/prebuilt:update_inputs` drops each index entry whose fingerprint differs, so a changed input builds that platform from source until a release publishes a new archive.
+- `//cli/prebuilt:update_inputs` fails and lists the platforms whose index entry has another fingerprint. With `--//cli/prebuilt:drop_stale_prebuilts` it drops those entries, so a changed input builds that platform from source until a release publishes a new archive.
 - A published release that an index entry names is never deleted.
 
 ## Rule-set tools

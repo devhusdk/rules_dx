@@ -852,7 +852,7 @@ fn a_fresh_index_drops_stale_unknown_and_malformed_entries() {
         "gone": {"inputs": "f00d", "sha256": "4", "url": "u4"},
     });
     let fresh =
-        fill_pins::fresh_index(&index.to_string(), FINGERPRINT, &["p1", "p2", "p3"]).unwrap();
+        fill_pins::fresh_index(&index.to_string(), FINGERPRINT, &["p1", "p2", "p3"], true).unwrap();
     assert_eq!(fresh.keys().collect::<Vec<_>>(), ["p1"]);
 }
 
@@ -861,9 +861,9 @@ fn a_filled_runtimes_index_stays_fresh_until_the_fingerprint_changes() {
     let runtimes = pinned().runtimes;
     let entries = archives();
     let platforms: Vec<&str> = entries.iter().map(|e| e.key.as_str()).collect();
-    let fresh = fill_pins::fresh_index(&runtimes, FINGERPRINT, &platforms).unwrap();
+    let fresh = fill_pins::fresh_index(&runtimes, FINGERPRINT, &platforms, false).unwrap();
     assert_eq!(fill_pins::render_json(&fresh).unwrap(), runtimes);
-    let stale = fill_pins::fresh_index(&runtimes, "beef", &platforms).unwrap();
+    let stale = fill_pins::fresh_index(&runtimes, "beef", &platforms, true).unwrap();
     assert_eq!(fill_pins::render_json(&stale).unwrap(), "{}\n");
 }
 
@@ -889,4 +889,29 @@ fn the_release_builds_every_runtimes_platform_of_the_registry() {
         .collect();
     assert!(!registered.is_empty());
     assert_eq!(built, registered);
+}
+
+#[test]
+fn a_stale_index_fails_unless_dropping_is_explicit() {
+    let index = serde_json::json!({
+        "p1": {"inputs": "f00d", "sha256": "1", "url": "u1"},
+        "p2": {"inputs": "beef", "sha256": "2", "url": "u2"},
+        "gone": {"inputs": "f00d", "sha256": "3", "url": "u3"},
+    })
+    .to_string();
+    let error = fill_pins::fresh_index(&index, FINGERPRINT, &["p1", "p2"], false).unwrap_err();
+    assert_eq!(
+        error,
+        "the prebuilt runtimes of gone, p2 are stale and would drop to a source build"
+    );
+    let fresh = fill_pins::fresh_index(&index, FINGERPRINT, &["p1", "p2"], true).unwrap();
+    assert_eq!(fresh.keys().collect::<Vec<_>>(), ["p1"]);
+    let kept = fill_pins::fresh_index(
+        &fill_pins::render_json(&fresh).unwrap(),
+        FINGERPRINT,
+        &["p1", "p2"],
+        false,
+    )
+    .unwrap();
+    assert_eq!(kept, fresh);
 }

@@ -111,24 +111,37 @@ _INPUTS = [
     "//patches/llvm:patches",
 ]
 
+bool_flag(
+    name = "drop_stale_prebuilts",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "drop_stale_prebuilts_on",
+    flag_values = {":drop_stale_prebuilts": "true"},
+)
+
 run_binary(
     name = "inputs_generated",
     srcs = [
         "//:MODULE.bazel",
-        "//cc/llvm:layout_platforms",
         "//cc/llvm:runtimes_prebuilt.json",
+        "//patches/llvm/tests:layout_platforms",
     ] + _INPUTS,
     outs = [
         "generated/inputs.json",
         "generated/runtimes_prebuilt.json",
     ],
-    args = [
+    args = select({
+        ":drop_stale_prebuilts_on": ["--drop"],
+        "//conditions:default": [],
+    }) + [
         "llvm_runtimes",
         "llvm",
         "$(execpath generated/inputs.json)",
         "$(execpath generated/runtimes_prebuilt.json)",
         "$(execpath //cc/llvm:runtimes_prebuilt.json)",
-        "$(execpath //cc/llvm:layout_platforms)",
+        "$(execpath //patches/llvm/tests:layout_platforms)",
         "$(execpath //:MODULE.bazel)",
         "--",
     ] + ["$(execpaths %s)" % label for label in _INPUTS],

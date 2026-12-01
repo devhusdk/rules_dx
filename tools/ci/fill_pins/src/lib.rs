@@ -198,10 +198,16 @@ pub fn render_json(value: &impl serde::Serialize) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn fresh_index(text: &str, fingerprint: &str, platforms: &[&str]) -> Result<Index, String> {
+pub fn fresh_index(
+    text: &str,
+    fingerprint: &str,
+    platforms: &[&str],
+    drop: bool,
+) -> Result<Index, String> {
     let entries: BTreeMap<String, serde_json::Value> =
         serde_json::from_str(text).map_err(|e| format!("runtimes_prebuilt.json: {e}"))?;
-    Ok(entries
+    let listed: Vec<String> = entries.keys().cloned().collect();
+    let fresh: Index = entries
         .into_iter()
         .filter(|(platform, _)| platforms.contains(&platform.as_str()))
         .filter_map(|(platform, value)| {
@@ -210,7 +216,18 @@ pub fn fresh_index(text: &str, fingerprint: &str, platforms: &[&str]) -> Result<
                 .filter(|archive| archive.inputs == fingerprint)
                 .map(|archive| (platform, archive))
         })
-        .collect())
+        .collect();
+    let stale: Vec<String> = listed
+        .into_iter()
+        .filter(|platform| !fresh.contains_key(platform))
+        .collect();
+    if !drop && !stale.is_empty() {
+        return Err(format!(
+            "the prebuilt runtimes of {} are stale and would drop to a source build",
+            stale.join(", ")
+        ));
+    }
+    Ok(fresh)
 }
 
 fn release_url(pins_bzl: &str, tag: &str, asset: &str) -> Result<String, String> {

@@ -474,7 +474,10 @@ bazel_dep(name = "rules_kotlin", version = "2.4.21")
 single_version_override(
     module_name = "rules_kotlin",
     patch_strip = 1,
-    patches = ["//patches/rules_kotlin:kotlin_filegroup_android.patch"],
+    patches = [
+        "//patches/rules_kotlin:kotlin_filegroup_android.patch",
+        "//patches/rules_kotlin:registered_toolchains_lazy.patch",
+    ],
     version = "2.4.21",
 )
 
@@ -2057,12 +2060,18 @@ dx_toolchains.package(
     build = "//zig/private:toolchains.BUILD.bazel",
 )
 dx_toolchains.package(
+    name = "kotlin",
+    build = "//kotlin/private:toolchains.BUILD.bazel",
+)
+dx_toolchains.package(
     name = "launcher",
     build = "//core/hermetic_launcher:toolchains.BUILD.bazel",
 )
 use_repo(dx_toolchains, "dx_toolchains")
 
 register_toolchains("@dx_toolchains//julia:all")
+
+register_toolchains("@dx_toolchains//kotlin:all")
 
 register_toolchains("//toolchains/dotnet:all")
 

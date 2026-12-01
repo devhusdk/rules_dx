@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "kotlin_filegroup_android.patch",
+    "registered_toolchains_lazy.patch",
 ])
 
 real_source_target(

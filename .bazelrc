@@ -97,6 +97,8 @@ common:ci --experimental_remote_downloader_local_fallback
 common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
+# A pipe falls back to the second Go proxy on any error, so one proxy.golang.org timeout does not fail a go_deps fetch; go.sum still pins every module hash.
+common:ci --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 # The coverage command's build flags, so every command of a coverage gate shares one analysis cache.
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets

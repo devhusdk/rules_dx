@@ -1,4 +1,7 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//kotlin:defs.bzl", "kotlin_library")
+load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -6,9 +9,33 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 exports_files(
     [
         "path_tests.bzl",
+        "scope_tests.bzl",
         "shard.bzl",
     ],
     visibility = VIS_TOOLS,
+)
+
+write_file(
+    name = "kotlin_src",
+    testonly = True,
+    out = "NotBeam.kt",
+    content = [
+        "package beam_docs",
+        "class NotBeam",
+    ],
+)
+
+kotlin_library(
+    name = "not_beam",
+    testonly = True,
+    srcs = ["NotBeam.kt"],
+)
+
+beam_docs_skip_without_beam_test(
+    name = "kotlin_skip_test",
+    size = "small",
+    shards = 0,
+    target_under_test = ":not_beam",
 )
 
 real_source_target(
@@ -17,6 +44,7 @@ real_source_target(
         "BUILD.bazel",
         "aspect.bzl",
         "path_tests.bzl",
+        "scope_tests.bzl",
         "shard.bzl",
     ],
     tags = ["corpus"],

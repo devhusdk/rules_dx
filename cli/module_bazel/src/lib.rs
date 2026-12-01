@@ -350,6 +350,7 @@ const MAVEN_MODULE: &str = "rules_jvm_external";
 const RUST_MODULE: &str = "rules_rust";
 const JS_MODULE: &str = "aspect_rules_js";
 const PY_MODULE: &str = "rules_py";
+const DX_UV_EXTENSIONS: [&str; 3] = ["uv", "quality_uv", "grpc_uv"];
 const GAZELLE_MODULE: &str = "gazelle";
 const RUBY_MODULE: &str = "rules_dx";
 const DART_MODULE: &str = "rules_dart";
@@ -932,7 +933,11 @@ impl ModuleFile {
     pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
         const TAG: &str = "uv.project";
         self.tags(PY_MODULE, "uv:extensions.bzl", "uv", "project")
-            .chain(self.dx_tags("python", "uv", "project"))
+            .chain(
+                DX_UV_EXTENSIONS
+                    .into_iter()
+                    .flat_map(|name| self.dx_tags("python", name, "project")),
+            )
             .map(|call| {
                 Ok(UvProject {
                     hub_name: required(call, TAG, "hub_name")?,

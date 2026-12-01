@@ -548,9 +548,7 @@ pub fn pnpm_run_argv(
 
 #[must_use]
 pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> Vec<String> {
-    let mut args = vec!["--skip_incompatible_explicit_targets"];
-    args.extend(resolvers);
-    bazel(head, "build", &args)
+    bazel(head, "build", resolvers)
 }
 
 #[must_use]

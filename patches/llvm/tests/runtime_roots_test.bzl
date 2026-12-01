@@ -28,3 +28,8 @@ def _runtime_roots_test_impl(ctx):
     return analysistest.end(env)
 
 runtime_roots_test = analysistest.make(_runtime_roots_test_impl)
+
+runtime_roots_macos_test = analysistest.make(
+    _runtime_roots_test_impl,
+    config_settings = {"//command_line_option:macos_minimum_os": "14.0"},
+)

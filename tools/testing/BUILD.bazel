@@ -376,7 +376,10 @@ rust_binary(
     srcs = ["nested_cache_update.rs"],
     crate_name = "nested_cache_update",
     crate_root = "nested_cache_update.rs",
-    deps = ["@crates//:serde_json"],
+    deps = [
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
 )
 
 # keep

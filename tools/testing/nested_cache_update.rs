@@ -1,5 +1,6 @@
 //! Re-records the cache sets and locks of nested tests: `bazel run //tools/testing:nested_cache_update -- <test label>...`.
-//! `-- --from <dir>...` merges the records of several hosts instead; their locks must be equal.
+//! `-- --from <dir>...` merges the records of several hosts instead; their locks may differ only by
+//! the module extensions one host evaluated and another did not.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -81,22 +82,155 @@ fn first_difference(ours: &Json, theirs: &Json) -> Option<String> {
     })
 }
 
-/// Returns the one lock every host recorded, with LF line endings.
+/// The lock sections keyed by module extension; a host records only the extensions its run evaluated.
+const PER_EXTENSION: [&str; 3] = ["moduleExtensions", "facts", "factsVersions"];
+
+type Raw = Box<serde_json::value::RawValue>;
+
+/// The top-level entries of a lock in file order, each with its text as Bazel wrote it.
+struct Entries(Vec<(String, Raw)>);
+
+impl<'de> serde::Deserialize<'de> for Entries {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Entries;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a JSON object")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Entries, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
+                }
+                Ok(Entries(entries))
+            }
+        }
+        deserializer.deserialize_map(Visitor)
+    }
+}
+
+fn parse_raw<T: serde::de::DeserializeOwned>(origin: &str, text: &str) -> Result<T, String> {
+    serde_json::from_str(text).map_err(|error| format!("{origin}: {error}"))
+}
+
+fn quoted(key: &str) -> String {
+    serde_json::Value::String(key.to_owned()).to_string()
+}
+
+/// Renders a per-extension section the way Bazel writes it: sorted keys at the second indent.
+fn render_section(section: &BTreeMap<String, Raw>) -> String {
+    if section.is_empty() {
+        return "{}".to_owned();
+    }
+    let entries: Vec<String> = section
+        .iter()
+        .map(|(key, value)| format!("    {}: {}", quoted(key), value.get()))
+        .collect();
+    format!("{{\n{}\n  }}", entries.join(",\n"))
+}
+
+/// Returns the lock of every host's lock, with LF line endings.
+///
+/// A module extension is evaluated only by the runs that need it, like `msvc_runtime` on Windows
+/// or every extension a run reached before it failed, so the per-extension sections are the union
+/// of the hosts'. An extension two hosts recorded, and every other section, must be equal.
 fn merge_locks(locks: &[(String, String)]) -> Result<String, String> {
     let locks: Vec<(String, String)> = locks
         .iter()
         .map(|(origin, text)| (origin.clone(), lf(text)))
         .collect();
-    let (first_origin, first) = locks.first().ok_or("no lock to merge")?;
-    let base = parse_lock(first_origin, first)?;
-    for (origin, text) in locks.iter().skip(1) {
-        if let Some(path) = first_difference(&base, &parse_lock(origin, text)?) {
-            return Err(format!(
-                "{origin} differs from {first_origin} at {path}; every host must record the same lock"
-            ));
+    let (first_origin, _) = locks.first().ok_or("no lock to merge")?;
+    let mut order: Vec<String> = Vec::new();
+    let mut shared: BTreeMap<String, (String, Raw)> = BTreeMap::new();
+    let mut sections: BTreeMap<String, BTreeMap<String, (String, Raw)>> = BTreeMap::new();
+    let mut first_keys: Option<std::collections::BTreeSet<String>> = None;
+    for (origin, text) in &locks {
+        let keys = parse_lock(origin, text)?
+            .keys()
+            .filter(|key| !PER_EXTENSION.contains(&key.as_str()))
+            .cloned()
+            .collect();
+        match &first_keys {
+            Some(first) if *first != keys => {
+                let key = first
+                    .symmetric_difference(&keys)
+                    .next()
+                    .cloned()
+                    .unwrap_or_default();
+                return Err(format!("{origin} differs from {first_origin} at {key}"));
+            }
+            Some(_) => {}
+            None => first_keys = Some(keys),
+        }
+        let Entries(entries) = parse_raw(origin, text)?;
+        for (key, value) in entries {
+            if !order.contains(&key) {
+                order.push(key.clone());
+            }
+            if !PER_EXTENSION.contains(&key.as_str()) {
+                if let Some((seen, previous)) = shared.get(&key) {
+                    check_equal(&key, (seen, previous), (origin, &value))?;
+                } else {
+                    shared.insert(key, (origin.clone(), value));
+                }
+                continue;
+            }
+            let section = sections.entry(key.clone()).or_default();
+            let extensions: BTreeMap<String, Raw> = parse_raw(origin, value.get())?;
+            for (extension, entry) in extensions {
+                if let Some((seen, previous)) = section.get(&extension) {
+                    check_equal(
+                        &format!("{key} {extension}"),
+                        (seen, previous),
+                        (origin, &entry),
+                    )?;
+                } else {
+                    section.insert(extension, (origin.clone(), entry));
+                }
+            }
         }
     }
-    Ok(first.clone())
+    let rendered: Vec<String> = order
+        .iter()
+        .map(|key| {
+            let text = match sections.get(key) {
+                Some(section) => render_section(
+                    &section
+                        .iter()
+                        .map(|(extension, (_, entry))| (extension.clone(), entry.clone()))
+                        .collect(),
+                ),
+                None => shared
+                    .get(key)
+                    .map_or_else(String::new, |(_, value)| value.get().to_owned()),
+            };
+            format!("  {}: {text}", quoted(key))
+        })
+        .collect();
+    Ok(format!("{{\n{}\n}}\n", rendered.join(",\n")))
+}
+
+/// Fails naming the first difference when two hosts recorded `path` differently.
+fn check_equal(
+    path: &str,
+    (seen, ours): (&str, &Raw),
+    (origin, theirs): (&str, &Raw),
+) -> Result<(), String> {
+    let wrap = |origin: &str, raw: &Raw| -> Result<Json, String> {
+        let value: serde_json::Value = parse_raw(origin, raw.get())?;
+        Ok(Json::from_iter([(path.to_owned(), value)]))
+    };
+    let (ours, theirs) = (wrap(seen, ours)?, wrap(origin, theirs)?);
+    match first_difference(&ours, &theirs) {
+        None => Ok(()),
+        Some(at) => Err(format!(
+            "{origin} differs from {seen} at {at}; hosts that record the same module extension must record it alike"
+        )),
+    }
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -339,6 +473,33 @@ mod tests {
         ])
         .unwrap_err();
         assert!(error.contains("os:linux,arch:amd64"), "{error}");
+    }
+
+    #[test]
+    fn lock_merge_unions_extensions_of_different_hosts() {
+        let windows = "{\n  \"lockFileVersion\": 26,\n  \"moduleExtensions\": {\n    \"@@a//:x.bzl%a\": {\n      \"general\": 1\n    },\n    \"@@w//:x.bzl%msvc\": {\n      \"general\": 2\n    }\n  },\n  \"factsVersions\": {}\n}\n";
+        let unix = "{\n  \"lockFileVersion\": 26,\n  \"moduleExtensions\": {\n    \"@@a//:x.bzl%a\": {\n      \"general\": 1\n    },\n    \"@@u//:x.bzl%yq\": {\n      \"general\": 3\n    }\n  },\n  \"factsVersions\": {}\n}\n";
+        let merged = "{\n  \"lockFileVersion\": 26,\n  \"moduleExtensions\": {\n    \"@@a//:x.bzl%a\": {\n      \"general\": 1\n    },\n    \"@@u//:x.bzl%yq\": {\n      \"general\": 3\n    },\n    \"@@w//:x.bzl%msvc\": {\n      \"general\": 2\n    }\n  },\n  \"factsVersions\": {}\n}\n";
+        assert_eq!(merge_locks(&[list(windows), list(unix)]).unwrap(), merged);
+        assert_eq!(merge_locks(&[list(unix), list(windows)]).unwrap(), merged);
+        assert_eq!(merge_locks(&[list(merged), list(unix)]).unwrap(), merged);
+    }
+
+    #[test]
+    fn lock_merge_keeps_a_section_only_one_host_recorded() {
+        let bare = "{\n  \"lockFileVersion\": 26\n}\n";
+        let full = lock("general", "d");
+        assert_eq!(merge_locks(&[list(bare), list(&full)]).unwrap(), full);
+    }
+
+    #[test]
+    fn lock_merge_fails_when_shared_sections_differ() {
+        let error = merge_locks(&[
+            list("{\n  \"lockFileVersion\": 26\n}\n"),
+            list("{\n  \"lockFileVersion\": 28\n}\n"),
+        ])
+        .unwrap_err();
+        assert!(error.contains("lockFileVersion"), "{error}");
     }
 
     #[test]

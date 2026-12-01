@@ -118,6 +118,8 @@
 //config:tool_zizmor label_flag "@dx_tools//:zizmor"
 //config:toolchain_linker_preference alias "@rules_rust//rust/settings:toolchain_linker_preference"
 //config:toolchains bool_flag False
+//config:toolchains_gate alias "<computed at line 71>"
+//config:toolchains_gate_open bool_flag True
 //config:warnings_as_errors bool_flag True
 //config:workspace label_flag ":default_workspace_policy"
 //:package_json javascript_library

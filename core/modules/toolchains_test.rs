@@ -174,8 +174,12 @@ fn every_host_platform_has_a_toolchain() {
             let anywhere = have.contains(&BTreeSet::new());
             let external = strings(&manifest["toolchains"]["external"]).contains(name);
             if row["host"] == true && offered && !external {
+                let mut wanted = platform_labels(table, name);
+                let constraints = &manifest["toolchains"]["constraints"];
+                wanted.extend(strings(&constraints["os"][row["os"].as_str().expect("os")]));
+                wanted.extend(strings(&constraints["platform"][name.as_str()]));
                 assert!(
-                    anywhere || have.contains(&platform_labels(table, name)),
+                    anywhere || have.contains(&wanted),
                     "toolchains/{lang} has no toolchain for {name}"
                 );
             }

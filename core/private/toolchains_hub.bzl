@@ -3,12 +3,10 @@
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain.bzl", "pins_hub")
 load("//core/private:pins_data.bzl", "PINS", "TOOLCHAINS")
-load("//d/private/toolchain:repos.bzl", d_toolchains = "hub_build")
 load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
 load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")
 
 _GENERATED = {
-    "d": d_toolchains,
     "ocaml": ocaml_toolchains,
     "protoc": protoc_toolchains,
 }

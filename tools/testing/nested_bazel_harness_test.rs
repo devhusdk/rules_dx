@@ -359,6 +359,17 @@ fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
     );
 }
 
+/// The license accept a Windows consumer with the cc toolchains on needs: their clang-cl reads the Visual Studio Build Tools headers.
+const WINDOWS_CC_LICENSE: &str = "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"visual-studio-build-tools\"])\n";
+
+fn windows_cc_license() -> &'static str {
+    if cfg!(windows) {
+        WINDOWS_CC_LICENSE
+    } else {
+        ""
+    }
+}
+
 #[test]
 fn a_bare_consumer_resolves_every_registered_toolchain() {
     let case = nested::harness_consumer("bare");
@@ -368,7 +379,7 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
         !module.contains("rules_rust") && !module.contains("use_extension"),
         "{module}"
     );
-    case.write("MODULE.bazel", &module);
+    case.write("MODULE.bazel", &format!("{module}{}", windows_cc_license()));
     case.write("probe.bzl", PROBE);
     case.write(
         "BUILD.bazel",
@@ -502,6 +513,7 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
                 .unwrap_or_else(|error| panic!("{error}")),
         );
     }
+    module.push_str(windows_cc_license());
     case.write("MODULE.bazel", &module);
     let ran = fetched(&case, &FETCH_GUARD_BUILD);
     if nested::recording() {

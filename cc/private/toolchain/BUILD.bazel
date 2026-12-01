@@ -57,6 +57,7 @@ real_source_target(
         "pins.bzl",
         "extensions.bzl",
         "windows_extensions.bzl",
+        "windows_facts.bzl",
         "hub.bzl",
         "select.bzl",
         "unavailable.bzl",

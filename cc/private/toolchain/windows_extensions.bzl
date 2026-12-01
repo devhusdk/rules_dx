@@ -3,6 +3,7 @@
 load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "MSVC_RUNTIME_CONFIGURE_ATTRS", "msvc_runtime_repository")
 load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS_SDK_CONFIGURE_ATTRS", "windows_sdk_repository")
 load("//core:license.bzl", "ACCEPTED_LABEL")
+load(":windows_facts.bzl", "windows_facts")
 
 _HOSTS = ["arm64", "x64"]
 
@@ -38,7 +39,7 @@ def _cc_windows_impl(mctx):
     if not windows_sdk.reproducible:
         fail("cc_windows.windows_sdk needs pins or windows_sdk_integrity")
     return mctx.extension_metadata(
-        facts = msvc_runtime.facts,
+        facts = windows_facts(msvc_runtime),
         reproducible = True,
     )
 

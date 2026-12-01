@@ -308,13 +308,6 @@ fn rubygems_build_checked(
 }
 
 fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
-    if ruby_rloc.is_empty() {
-        let gem = which_on_path("gem");
-        if gem.is_none() {
-            eprintln!("rubygems_deploy: gem not found on PATH; install Ruby or set ruby");
-        }
-        return gem;
-    }
     let ruby = run.resolve(ruby_rloc)?;
     let name = if cfg!(windows) { "gem.cmd" } else { "gem" };
     let gem = ruby

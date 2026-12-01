@@ -1855,8 +1855,6 @@ crates_config_content_tests(name = "crates_config_content")
 rubygems_deploy(
     name = "rubygems_demo",
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
-    ruby = "@ruby//:ruby_file",
-    ruby_files = "@ruby//:files",
 )
 
 rubygems_unit_tests(name = "rubygems_unit")

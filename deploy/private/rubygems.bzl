@@ -13,7 +13,7 @@ def _rubygems_config_impl(ctx):
              str(ctx.attr.gem.label) + " provides no files, want at least one source file")
     rlocs = [rlocation_path(ctx, f) for f in gem_files]
     ruby = ctx.file.ruby
-    runfiles = ctx.runfiles(files = gem_files + ctx.files.ruby_files + ([ruby] if ruby else []))
+    runfiles = ctx.runfiles(files = gem_files + ctx.files.ruby_files + [ruby])
 
     return deploy_config(
         ctx,
@@ -21,7 +21,7 @@ def _rubygems_config_impl(ctx):
         {
             "gem_name": ctx.attr.gem_name,
             "gem_rlocs": rlocs,
-            "ruby_rloc": rlocation_path(ctx, ruby) if ruby else "",
+            "ruby_rloc": rlocation_path(ctx, ruby),
             "version": ctx.attr.version,
         },
         runfiles.merge(ctx.attr.gem[DefaultInfo].default_runfiles),
@@ -41,11 +41,13 @@ _rubygems_config = rule(
             mandatory = True,
         ),
         "ruby": attr.label(
-            doc = "Pinned ruby executable; its bin directory supplies gem. Empty takes gem from PATH.",
+            default = Label("@ruby//:ruby_file"),
+            doc = "Pinned ruby executable; its bin directory supplies gem.",
             allow_single_file = True,
             cfg = "exec",
         ),
         "ruby_files": attr.label(
+            default = Label("@ruby//:files"),
             doc = "Files the pinned ruby needs at run time.",
             allow_files = True,
             cfg = "exec",

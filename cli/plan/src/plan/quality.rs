@@ -48,7 +48,29 @@ fn capability(command: Command) -> Option<&'static str> {
         Command::Format => Some("format"),
         Command::Lint => Some("lint"),
         Command::Typecheck => Some("typecheck"),
-        _ => None,
+        Command::Security
+        | Command::License
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Update
+        | Command::Sync
+        | Command::Init
+        | Command::Upgrade
+        | Command::Status
+        | Command::Watch
+        | Command::Completion
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Config
+        | Command::Fetch => None,
     }
 }
 

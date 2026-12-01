@@ -20,6 +20,35 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//dotnet:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dotnet_toolchains//:{cpu}-{os}",
+    "os": {
+      "linux": "unknown-linux-gnu",
+      "macos": "apple-darwin",
+      "windows": "pc-windows-msvc"
+    },
+    "by_platform": {
+      "macos_arm64": {
+        "cpu": "aarch64"
+      }
+    },
+    "extra": [
+      {
+        "name": "bootstrap",
+        "type": "@rules_dx//dotnet:bootstrap_toolchain_type",
+        "target": "@dotnet_bootstrap_toolchains//:{cpu}-{os}"
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],

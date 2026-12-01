@@ -2049,10 +2049,6 @@ dx_toolchains.package(
     build = "//cuda/private:toolchains.BUILD.bazel",
 )
 dx_toolchains.package(
-    name = "dotnet",
-    build = "//dotnet/private:toolchains.BUILD.bazel",
-)
-dx_toolchains.package(
     name = "julia",
     build = "//julia/private:toolchains.BUILD.bazel",
 )
@@ -2072,7 +2068,7 @@ use_repo(dx_toolchains, "dx_toolchains")
 
 register_toolchains("@dx_toolchains//julia:all")
 
-register_toolchains("@dx_toolchains//dotnet:all")
+register_toolchains("//toolchains/dotnet:all")
 
 register_toolchains("//toolchains/ruby:all")
 

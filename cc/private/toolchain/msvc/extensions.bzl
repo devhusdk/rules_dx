@@ -5,12 +5,15 @@ load("//core:license.bzl", "accepted")
 load("//core:repo.bzl", "hub_repo")
 load(":repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "hub_build")
 
+# A Label() on the cc_windows repos would evaluate that extension and fetch windows_support, so the canonical name is spelled out.
+def _windows_repo(name):
+    return Label("//:BUILD.bazel").repo_name + "+cc_windows+" + name
 
 def msvc_hub(mctx):
     """Declares the MSVC toolchain hub repository."""
     if accepted(mctx, LICENSE):
         files = {
-            "BUILD.bazel": hub_build(True, Label("@dx_msvc_runtime//:BUILD.bazel").repo_name, Label("@dx_windows_sdk//:BUILD.bazel").repo_name),
+            "BUILD.bazel": hub_build(True, _windows_repo("dx_msvc_runtime"), _windows_repo("dx_windows_sdk")),
             "NOTICE": "Microsoft Visual C++ and Windows SDK files, licensed under {}\nMSVC {}\nWindows SDK {}\n".format(LICENSE_URL, MSVC_TOOLSET_VERSION, WINDOWS_SDK_INCLUDE_VERSION),
             "REPO.bazel": "",
         }

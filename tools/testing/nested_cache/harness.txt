@@ -512,7 +512,6 @@ https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/l
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20261030/toolchain-extra-prebuilts-20261030-linux-amd64-musl.tar.zst 00bffd76731a34465064a3fe3dc2f11ebd51be09b659002c6b570e7cd202a882
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/v0.8.27/hermetic-llvm-v0.8.27.tar.gz 54f3c47b5a8aef7bf8922fc2333d6d221fb6101102a447c95035da0f549f1460
 https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.2-r1/llvm-project-23.1.2.src.tar.zst 271da53a2feb0cb221a9276a14268a3b76ad802c7fc8fb1098291a43b06e4c56
-https://github.com/hermeticbuild/windows_support/releases/download/v0.4.1/windows_support-v0.4.1.tar.gz 98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890
 https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.tar.gz b5bfdd5c5488ad37d60db188d2d17bc093f719b88b20886ce9fb092bff6b0e67
 https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662

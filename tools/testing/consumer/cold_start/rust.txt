@@ -71,7 +71,6 @@ rules_dx++crate+dx_crates__zmij-1.0.23
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_coreutils__linux_x86_64
 rules_dx++dx_pins+dx_pins_data
-rules_dx++dx_pins+dx_windows_support
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++python+dx_python_toolchains

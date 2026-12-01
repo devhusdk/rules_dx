@@ -3096,6 +3096,21 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Ruby",
+    "toolchains": {
+      "os": {
+        "macos": "darwin"
+      },
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_ruby_toolchains//:{cpu}_{os}",
+      "type": "@rules_dx//ruby:toolchain_type"
+    },
     "tools": [
       "rubocop",
       "sorbet"

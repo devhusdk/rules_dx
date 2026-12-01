@@ -94,6 +94,33 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "toolchains_test",
+    size = "small",
+    srcs = ["toolchains_test.rs"],
+    aliases = aliases(
+        package_name = "core/modules_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "toolchains_test",
+    crate_root = "toolchains_test.rs",
+    data = [
+        "//:MODULE.bazel",
+        "//:lang_json",
+        "//platforms:platforms.json",
+        "//toolchains/ruby:BUILD.bazel",
+    ],
+    deps = all_crate_deps(
+        package_name = "core/modules_tests",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
+)
+
 rust_binary(
     name = "lang_projections",
     srcs = ["lang_projections.rs"],
@@ -124,9 +151,10 @@ run_binary(
         "generated/langs.bzl",
         "generated/lock_registry.bzl",
         "generated/lock_registry.json",
-        "generated/quality_members.bzl",
         "generated/platforms.bzl",
         "generated/platforms.rs",
+        "generated/quality_members.bzl",
+        "generated/toolchains_ruby.BUILD.bazel",
     ],
     args = [
         "all_languages.bzl=$(execpath generated/all_languages.bzl)",
@@ -141,6 +169,7 @@ run_binary(
         "quality_members.bzl=$(execpath generated/quality_members.bzl)",
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
+        "toolchains/ruby=$(execpath generated/toolchains_ruby.BUILD.bazel)",
         "platforms_json=$(execpath //platforms:platforms.json)",
         "--",
         "$(execpaths //:lang_json)",
@@ -154,6 +183,7 @@ write_source_files(
         "//cli/ecosystems:update_languages",
         "//cli/families:update_languages",
         "//core/quality/testdata:update_all_languages",
+        ":update_toolchains",
         "//gazelle/common:update_lock_registry",
         "//tools/testing/conformance:update_quality",
     ],
@@ -166,12 +196,20 @@ write_source_files(
     visibility = ["//visibility:private"],
 )
 
+write_source_files(
+    name = "update_toolchains",
+    check_that_out_file_exists = False,
+    files = {"//toolchains/ruby:BUILD.bazel": "generated/toolchains_ruby.BUILD.bazel"},
+    visibility = ["//visibility:private"],
+)
+
 test_suite(
     name = "all",
     tests = [
         ":consumer_deps_test",
         ":lang_json_test",
         ":lang_projections_test",
+        ":toolchains_test",
         ":versions_contract",
     ],
 )

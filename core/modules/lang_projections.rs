@@ -31,6 +31,9 @@ const KINDS: [&str; 13] = [
     "platforms_json",
 ];
 
+/// `toolchains/<lang>=<path>` renders the load-free toolchain package of one language.
+const TOOLCHAINS_PREFIX: &str = "toolchains/";
+
 const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
 const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
@@ -655,7 +658,10 @@ fn quality_rows(
         .ok_or("core_aspects quality is not a list")?
     {
         if !row["family"].is_null() {
-            rows.push((str_at(&row["family"], "core_aspects family")?.to_owned(), row));
+            rows.push((
+                str_at(&row["family"], "core_aspects family")?.to_owned(),
+                row,
+            ));
         }
     }
     let mut capabilities: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -709,9 +715,8 @@ fn quality_members_bzl(
         }
         members.insert(id, (bzl, caps));
     }
-    let mut text = format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\"])\n\nQUALITY_MEMBERS = {{\n"
-    );
+    let mut text =
+        format!("\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\"])\n\nQUALITY_MEMBERS = {{\n");
     for (id, (bzl, caps)) in &members {
         let caps: Vec<String> = caps.iter().map(|cap| format!("\"{cap}\"")).collect();
         writeln!(
@@ -802,6 +807,59 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
     Ok(found)
 }
 
+fn toolchain_target(spec: &Value, platform: &Value) -> Result<String, String> {
+    let target = str_at(&spec["target"], "toolchains target")?;
+    let mut target = target.to_owned();
+    for (axis, key) in [("os", "os"), ("cpu", "cpu")] {
+        let name = str_at(&platform[key], key)?;
+        let renamed = spec[axis][name].as_str().unwrap_or(name);
+        target = target.replace(&format!("{{{axis}}}"), renamed);
+    }
+    Ok(target)
+}
+
+/// One load-free `toolchain()` per listed platform, most constrained first.
+fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
+    let spec = manifest
+        .get("toolchains")
+        .ok_or_else(|| format!("{lang} has no toolchains block"))?;
+    let table = platform_table(table)?;
+    let toolchain_type = str_at(&spec["type"], "toolchains type")?;
+    let mut rows = Vec::new();
+    for name in spec["platforms"]
+        .as_array()
+        .ok_or("toolchains platforms is not a list")?
+    {
+        let name = str_at(name, "toolchains platform")?;
+        let platform = table.platforms.get(name).ok_or_else(|| {
+            format!("{lang}: toolchains platform {name} is not in platforms.json")
+        })?;
+        let constraints: Vec<&str> = platform["constraints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        rows.push((name, constraints, toolchain_target(spec, platform)?));
+    }
+    rows.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
+    let mut text = format!(
+        "# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
+    );
+    for (name, constraints, target) in rows {
+        let constraints: String = constraints
+            .iter()
+            .map(|constraint| format!("        \"{constraint}\",\n"))
+            .collect();
+        write!(
+            text,
+            "\ntoolchain(\n    name = \"exec_{name}\",\n    exec_compatible_with = [\n{constraints}    ],\n    toolchain = \"{target}\",\n    toolchain_type = \"{toolchain_type}\",\n)\n"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(text)
+}
+
 fn platforms_bzl(table: &Value) -> Result<String, String> {
     let table = platform_table(table)?;
     let platforms = json_decode_line("PLATFORMS", Value::Object(table.platforms))?;
@@ -852,7 +910,13 @@ fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), S
         }
         let (kind, path) = arg
             .split_once('=')
-            .and_then(|(kind, path)| KINDS.iter().find(|k| **k == kind).map(|k| (*k, path)))
+            .and_then(|(kind, path)| {
+                KINDS
+                    .iter()
+                    .find(|k| **k == kind)
+                    .map(|k| (*k, path))
+                    .or_else(|| kind.starts_with(TOOLCHAINS_PREFIX).then_some((kind, path)))
+            })
             .ok_or_else(|| {
                 format!(
                     "{arg}: expected <kind>=<path>, kind one of {}",
@@ -899,6 +963,18 @@ fn render(
             } else {
                 platforms_rs(&table)
             }
+        }
+        _ if kind.starts_with(TOOLCHAINS_PREFIX) => {
+            let lang = &kind[TOOLCHAINS_PREFIX.len()..];
+            let manifest = manifests
+                .get(lang)
+                .ok_or_else(|| format!("{kind}: no lang.json for {lang}"))?;
+            let table = read_manifest(
+                named
+                    .get("platforms_json")
+                    .ok_or("toolchains outputs need platforms_json=<platforms.json>")?,
+            )?;
+            toolchains_build(lang, manifest, &table)
         }
         _ => Err(format!("{kind}: not an output")),
     }
@@ -1261,6 +1337,26 @@ mod tests {
              load(\"//tools/docs:z/aspect.bzl\", \"y\")\n\
              load(\"//tools/docs/zig:aspect.bzl\", \"z\")\n"
         );
+    }
+
+    #[test]
+    fn toolchains_build_is_load_free_and_most_constrained_first() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//x:toolchain_type",
+            "platforms": ["linux_arm64", "web_wasm32"],
+            "target": "@hub//:{cpu}_{os}",
+            "os": {"linux": "gnu"}
+        }});
+        let mut table = sample_platforms();
+        table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
+        let text = toolchains_build("x", &manifest, &table).unwrap();
+        assert!(!text.contains("load("));
+        assert!(text.find("exec_web_wasm32") < text.find("exec_linux_arm64"));
+        assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
+        assert!(text.contains("\"@platforms//cpu:aarch64\""));
+        let missing =
+            serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
+        assert!(toolchains_build("x", &missing, &table).is_err());
     }
 
     #[test]

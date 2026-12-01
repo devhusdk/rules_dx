@@ -1775,6 +1775,20 @@ LANGS = json.decode("""{
     },
     "title": "Haskell",
     "toolchains": {
+      "cross": [
+        [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        [
+          "linux_x86_64",
+          "linux_arm64"
+        ],
+        [
+          "macos_arm64",
+          "linux_arm64"
+        ]
+      ],
       "extra": [
         {
           "name": "cc",
@@ -1790,75 +1804,14 @@ LANGS = json.decode("""{
           "type": "@bazel_tools//tools/cpp:toolchain_type"
         }
       ],
+      "libc": [
+        "musl"
+      ],
       "platforms": [
         "linux_arm64",
         "linux_x86_64",
         "macos_arm64",
         "windows_x86_64"
-      ],
-      "rows": [
-        {
-          "exec": [
-            "@platforms//os:linux",
-            "@platforms//cpu:aarch64"
-          ],
-          "name": "linux_arm64_musl",
-          "target": [
-            "@platforms//os:linux",
-            "@platforms//cpu:aarch64",
-            "@llvm//constraints/libc:musl"
-          ],
-          "toolchain": "@dx_haskell_toolchains__linux_arm64_musl//:toolchain-impl"
-        },
-        {
-          "exec": [
-            "@platforms//os:linux",
-            "@platforms//cpu:x86_64"
-          ],
-          "name": "linux_x86_64_musl",
-          "target": [
-            "@platforms//os:linux",
-            "@platforms//cpu:x86_64",
-            "@llvm//constraints/libc:musl"
-          ],
-          "toolchain": "@dx_haskell_toolchains__linux_x86_64_musl//:toolchain-impl"
-        },
-        {
-          "exec": [
-            "@platforms//os:linux",
-            "@platforms//cpu:aarch64"
-          ],
-          "name": "linux_arm64_to_linux_x86_64",
-          "target": [
-            "@platforms//os:linux",
-            "@platforms//cpu:x86_64"
-          ],
-          "toolchain": "@dx_haskell_toolchains__linux_arm64_to_linux_x86_64//:toolchain-impl"
-        },
-        {
-          "exec": [
-            "@platforms//os:linux",
-            "@platforms//cpu:x86_64"
-          ],
-          "name": "linux_x86_64_to_linux_arm64",
-          "target": [
-            "@platforms//os:linux",
-            "@platforms//cpu:aarch64"
-          ],
-          "toolchain": "@dx_haskell_toolchains__linux_x86_64_to_linux_arm64//:toolchain-impl"
-        },
-        {
-          "exec": [
-            "@platforms//os:macos",
-            "@platforms//cpu:aarch64"
-          ],
-          "name": "macos_arm64_to_linux_arm64",
-          "target": [
-            "@platforms//os:linux",
-            "@platforms//cpu:aarch64"
-          ],
-          "toolchain": "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:toolchain-impl"
-        }
       ],
       "side": "both",
       "target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",

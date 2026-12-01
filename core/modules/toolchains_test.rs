@@ -109,6 +109,15 @@ fn table_labels(table: &Value) -> BTreeSet<String> {
             );
         }
     }
+    for row in table["platforms"].as_object().expect("platforms").values() {
+        for libc in row["libc"]
+            .as_object()
+            .into_iter()
+            .flat_map(|libc| libc.values())
+        {
+            labels.extend(strings(&libc["constraints"]));
+        }
+    }
     labels
 }
 
@@ -194,10 +203,27 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
             owns.extend(strings(&extra["target_settings"]));
             hubs.push(hub_of(extra["target"].as_str().expect("extra target")));
         }
-        for row in spec["rows"].as_array().into_iter().flatten() {
-            hubs.push(hub_of(row["toolchain"].as_str().expect("row toolchain")));
-            own_constraints.extend(strings(&row["exec"]));
-            own_constraints.extend(strings(&row["target"]));
+        let kinds = std::iter::once(spec).chain(spec["extra"].as_array().into_iter().flatten());
+        for kind in kinds {
+            for group in kind["constraints"]
+                .as_object()
+                .into_iter()
+                .flat_map(|g| g.values())
+            {
+                for labels in group.as_object().into_iter().flat_map(|g| g.values()) {
+                    own_constraints.extend(strings(labels));
+                }
+            }
+            for values in kind["variants"]
+                .as_object()
+                .into_iter()
+                .flat_map(|v| v.values())
+            {
+                for value in values.as_object().into_iter().flat_map(|v| v.values()) {
+                    own_constraints.extend(strings(&value["constraints"]));
+                    owns.extend(strings(&value["target_settings"]));
+                }
+            }
         }
         for toolchain in toolchains(build) {
             for constraint in &toolchain.constraints {

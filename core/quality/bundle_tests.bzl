@@ -5,6 +5,8 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER", "real_rust_format_aspect", "real_rust_lint_aspect")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER", "real_text_lint_aspect")
+load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER")
+load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
 load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_toolchains")
 
 visibility(["//core/quality/..."])
@@ -23,6 +25,9 @@ _MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "_config_tie
 _MEMBER_C = real_member(_fake_cfg("c", "-c", {"_config_tier": attr.label()}))
 _MEMBER_D = real_member(_fake_cfg("d", "-a", {}))
 
+_YAML_MEMBER = real_member(_YAML_ALL.cfg, ["real_yaml_format"])
+_ANSIBLE_MEMBER = real_member(_ANSIBLE_ALL.cfg, ["real_ansible_format"])
+
 def bundle_unit_tests(name):
     """Instantiates the bundle validation checks."""
     starlark_test(
@@ -31,6 +36,7 @@ def bundle_unit_tests(name):
         checks = [
             expect_equal("real families bundle without an attr collision", "", real_bundle_error("lint", _LINT_MEMBERS)),
             expect_equal("an attr both members declare is a collision", "b and a both declare attr _dup", real_bundle_error("lint", [_MEMBER_A, _MEMBER_B])),
+            expect_equal("a tool attr that both members run is not a collision", "", real_bundle_error("format", [_YAML_MEMBER, _ANSIBLE_MEMBER])),
             expect_equal("base attrs, unsafe_fixes and _config_tier may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
             expect_equal("a member of another capability is rejected", "real_format runs format, not lint", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
             expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),

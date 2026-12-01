@@ -370,3 +370,19 @@ fn resolvers_name_the_setup_hub_resolver_labels() {
     assert!(resolvers("go").is_empty());
     assert!(resolvers("kotlin").is_empty());
 }
+
+#[test]
+fn installed_lists_every_family_id_of_the_aspect_files() {
+    let ids = installed([
+        "core/quality:families/core.bzl",
+        "rust/private/quality:rust.bzl",
+    ]);
+    for id in ["core", "json", "rust", "toml"] {
+        assert!(ids.contains(&id.to_owned()), "{id}: {ids:?}");
+    }
+    assert!(!ids.contains(&"go".to_owned()), "{ids:?}");
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    assert_eq!(ids, sorted);
+    assert!(installed(["nope.bzl"]).is_empty());
+}

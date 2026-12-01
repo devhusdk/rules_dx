@@ -1191,11 +1191,11 @@ pub(crate) fn quiet_proc(harness: &Harness) -> PathBuf {
 }
 
 pub(crate) const FORMAT_ASPECT: &str =
-    r#"@@rules_dx+//core/quality:families/core.bzl%real_format_aspect[unsafe_fixes="false"]"#;
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
 pub(crate) const LINT_ASPECT: &str =
-    r#"@@rules_dx+//core/quality:families/core.bzl%real_lint_aspect[unsafe_fixes="false"]"#;
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
 pub(crate) const TYPECHECK_ASPECT: &str =
-    r#"@@rules_dx+//core/quality:families/core.bzl%real_typecheck_aspect[unsafe_fixes="false"]"#;
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
 pub(crate) struct AspectRunner<R> {
     pub(crate) inner: R,
@@ -1214,7 +1214,13 @@ impl<R: Runner> Runner for AspectRunner<R> {
             return self.inner.run(argv, cwd, env);
         };
         self.builds.borrow_mut().push(argv.to_vec());
-        let passed: BTreeSet<&str> = aspects.split(',').map(dx_bep::aspect_key).collect();
+        let passed: BTreeSet<String> = aspects
+            .split(',')
+            .map(|label| {
+                dx_plan::plan::bundle_event_key(label)
+                    .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
+            })
+            .collect();
         let scope = build_labels(argv);
         let built = |line: &str| {
             let event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();

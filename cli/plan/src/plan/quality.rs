@@ -11,6 +11,96 @@ use super::{
 use crate::args::Command;
 use crate::resolve::ResolvedScope;
 
+/// The repository environment variable that names the families of the `@dx_quality` bundles.
+pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
+
+/// The bundle aspects and the families they bundle for a set of quality commands.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bundles {
+    pub providers: Vec<&'static str>,
+    pub aspects: Vec<&'static str>,
+    pub families: Vec<String>,
+}
+
+impl Bundles {
+    #[must_use]
+    pub fn repo_env(&self) -> Option<String> {
+        (!self.families.is_empty())
+            .then(|| format!("--repo_env={QUALITY_SET_ENV}={}", self.families.join(",")))
+    }
+}
+
+/// The `aspect_key` a bundle aspect has in the build events.
+///
+/// Bazel names the aspect by the generated `@dx_quality` file that defines it, not by the
+/// `rules_dx` re-export that `--aspects` names, so the key drops the re-export's package.
+#[must_use]
+pub fn bundle_event_key(label: &str) -> Option<String> {
+    let rest = label.split_once("//").map_or(label, |(_, rest)| rest);
+    let name = rest.strip_prefix(BUNDLES_FILE)?.strip_prefix('%')?;
+    Some(format!(":bundles.bzl%{name}"))
+}
+
+const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
+
+fn capability(command: Command) -> Option<&'static str> {
+    match command {
+        Command::Format => Some("format"),
+        Command::Lint => Some("lint"),
+        Command::Typecheck => Some("typecheck"),
+        _ => None,
+    }
+}
+
+fn bundle_label(capability: &str) -> &'static str {
+    match capability {
+        "format" => "core/quality:bundles.bzl%format",
+        "lint" => "core/quality:bundles.bzl%lint",
+        _ => "core/quality:bundles.bzl%typecheck",
+    }
+}
+
+/// The bundle aspect of each command that has an installed member, and the families to name.
+///
+/// A shard aspect is a `real_` aspect. The others, like `android_sdk_aspect`, only provide for the
+/// shards, and a bundle sees their providers only when they come before it on `--aspects`.
+#[must_use]
+pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
+    let mut found = Bundles::default();
+    for command in commands {
+        let Some(capability) = capability(*command) else {
+            continue;
+        };
+        let files: Vec<&str> = command_aspects(*command, consumer)
+            .into_iter()
+            .filter_map(|label| label.split_once('%'))
+            .filter(|(_, name)| name.starts_with("real_"))
+            .map(|(file, _)| file)
+            .collect();
+        let families = dx_families::installed(files);
+        if families.is_empty() {
+            continue;
+        }
+        for label in command_aspects(*command, consumer) {
+            let is_provider = label.split_once('%').is_some_and(|(_, name)| !name.starts_with("real_"));
+            if is_provider && !found.providers.contains(&label) {
+                found.providers.push(label);
+            }
+        }
+        let label = bundle_label(capability);
+        if !found.aspects.contains(&label) {
+            found.aspects.push(label);
+        }
+        for family in families {
+            if !found.families.contains(&family) {
+                found.families.push(family);
+            }
+        }
+    }
+    found.families.sort_unstable();
+    found
+}
+
 fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
     aspects
         .into_iter()
@@ -19,14 +109,14 @@ fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
         .join(",")
 }
 
+fn bundle_labels(bundles: &Bundles) -> String {
+    joined_labels(bundles.providers.iter().chain(&bundles.aspects).copied())
+}
+
 #[cfg(test)]
-fn required_options(
-    entry: &super::registry::CommandSpec,
-    bazel_options: &[String],
-    bep_path: &str,
-) -> Vec<String> {
+fn required_options(command: Command, bazel_options: &[String], bep_path: &str) -> Vec<String> {
     shaped_options(
-        &joined_labels(entry.aspects.iter().copied()),
+        &bundle_labels(&bundles(&[command], None)),
         OUTPUT_GROUP,
         bazel_options,
         bep_path,
@@ -142,10 +232,10 @@ pub fn plan_build_with(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = command_aspects(command, selection.consumer);
+    let bundles = bundles(&[command], selection.consumer);
     selected_plan(
         command,
-        &aspects,
+        &bundles,
         resolved,
         bazel_options,
         bep_path,
@@ -178,14 +268,10 @@ pub fn plan_shared_build(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = union(
-        commands
-            .iter()
-            .flat_map(|command| command_aspects(*command, selection.consumer)),
-    );
+    let bundles = bundles(commands, selection.consumer);
     selected_plan(
         Command::Check,
-        &aspects,
+        &bundles,
         resolved,
         bazel_options,
         bep_path,
@@ -194,26 +280,16 @@ pub fn plan_shared_build(
     )
 }
 
-fn union(labels: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
-    let mut seen: Vec<&'static str> = Vec::new();
-    for label in labels {
-        if !seen.contains(&label) {
-            seen.push(label);
-        }
-    }
-    seen
-}
-
 fn selected_plan(
     command: Command,
-    aspects: &[&str],
+    bundles: &Bundles,
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: &str,
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = joined_labels(aspects.iter().copied());
+    let aspects = bundle_labels(bundles);
     let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
@@ -223,6 +299,7 @@ fn selected_plan(
     if selection.unsafe_fixes {
         required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
     }
+    required.extend(bundles.repo_env());
     shaped_plan(
         command,
         resolved,
@@ -690,11 +767,7 @@ mod tests {
         )
         .expect("shared plan")
         .argv;
-        let union = super::union(
-            commands
-                .iter()
-                .flat_map(|command| spec(*command).aspects.iter().copied()),
-        );
+        let union = bundles(&commands, None);
         let lint = plan_build_with(
             Command::Lint,
             &resolved(&["//pkg:lib"]),
@@ -711,12 +784,21 @@ mod tests {
                 .expect("aspects")
         };
         let at = aspects_of(&shared);
-        assert_eq!(shared[at], format!("--aspects={}", joined_labels(union)));
-        let mut rest = shared.clone();
-        rest.remove(at);
-        let mut lint_rest = lint.clone();
-        lint_rest.remove(aspects_of(&lint));
-        assert_eq!(rest, lint_rest);
+        assert_eq!(shared[at], format!("--aspects={}", bundle_labels(&union)));
+        let without = |argv: &[String], at: usize| {
+            let mut rest = argv.to_vec();
+            rest.remove(at);
+            rest.retain(|arg| !arg.starts_with("--repo_env=DX_QUALITY_SET="));
+            rest
+        };
+        assert_eq!(without(&shared, at), without(&lint, aspects_of(&lint)));
+        let shared_set = flag(&shared, "--repo_env=DX_QUALITY_SET=").expect("shared set");
+        let lint_set = flag(&lint, "--repo_env=DX_QUALITY_SET=").expect("lint set");
+        assert!(
+            lint_set
+                .split(',')
+                .all(|id| shared_set.split(',').any(|found| found == id))
+        );
     }
 
     #[test]
@@ -786,10 +868,166 @@ mod tests {
         }
     }
 
+    fn extensions(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn argv_for(commands: &[Command], extensions: &BTreeSet<String>) -> Vec<String> {
+        plan_shared_build(
+            commands,
+            &resolved(&["//pkg:lib"]),
+            &[],
+            "out/bep.json",
+            &[],
+            Selection {
+                consumer: Some(Consumer { extensions }),
+                ..Selection::default()
+            },
+        )
+        .expect("plan")
+        .argv
+    }
+
+    fn flag<'a>(argv: &'a [String], prefix: &str) -> Option<&'a str> {
+        argv.iter().find_map(|arg| arg.strip_prefix(prefix))
+    }
+
+    #[test]
+    fn bundles_name_the_families_of_the_installed_aspect_files() {
+        let rust = extensions(&[".rs"]);
+        let found = bundles(
+            &[Command::Format, Command::Lint, Command::Typecheck],
+            Some(Consumer { extensions: &rust }),
+        );
+        assert_eq!(
+            found.aspects,
+            [
+                "core/quality:bundles.bzl%format",
+                "core/quality:bundles.bzl%lint",
+                "core/quality:bundles.bzl%typecheck",
+            ]
+        );
+        assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
+        assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
+        let mut sorted = found.families.clone();
+        sorted.sort_unstable();
+        assert_eq!(found.families, sorted);
+        let env = found.repo_env().expect("env");
+        assert_eq!(
+            env,
+            format!("--repo_env=DX_QUALITY_SET={}", found.families.join(","))
+        );
+    }
+
+    #[test]
+    fn bundle_event_keys_match_the_aspect_bazel_reports() {
+        for capability in ["format", "lint", "typecheck"] {
+            let label = format!("core/quality:bundles.bzl%{capability}");
+            let key = format!(":bundles.bzl%{capability}");
+            assert_eq!(bundle_event_key(&label), Some(key.clone()));
+            assert_eq!(
+                bundle_event_key(&rules_dx_label(&label)),
+                Some(key),
+                "{capability}"
+            );
+        }
+        assert_eq!(
+            bundle_event_key("core/quality:families/core.bzl%real_lint_aspect"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_command_without_a_quality_capability_has_no_bundle() {
+        let rust = extensions(&[".rs"]);
+        let found = bundles(
+            &[Command::Docs, Command::Test],
+            Some(Consumer { extensions: &rust }),
+        );
+        assert_eq!(found, Bundles::default());
+        assert_eq!(found.repo_env(), None);
+    }
+
+    #[test]
+    fn a_capability_with_no_installed_member_is_not_requested() {
+        let none = extensions(&[]);
+        for command in [Command::Format, Command::Lint, Command::Typecheck] {
+            let argv = argv_for(&[command], &none);
+            let aspects = flag(&argv, "--aspects=").expect("aspects");
+            let wanted = bundles(&[command], Some(Consumer { extensions: &none }));
+            assert_eq!(
+                aspects,
+                joined_labels(wanted.aspects.iter().copied()),
+                "{command:?}"
+            );
+            assert_eq!(
+                flag(&argv, "--repo_env=DX_QUALITY_SET=").is_some(),
+                !wanted.families.is_empty(),
+                "{command:?}"
+            );
+        }
+        assert!(
+            bundles(
+                &[Command::Format],
+                Some(Consumer {
+                    extensions: &extensions(&[".gradle"])
+                })
+            )
+            .aspects
+            .iter()
+            .all(|label| label.starts_with("core/quality:bundles.bzl%"))
+        );
+    }
+
+    #[test]
+    fn plans_emit_the_bundle_labels_and_one_nonempty_family_env() {
+        let rust = extensions(&[".rs"]);
+        let argv = argv_for(&[Command::Format, Command::Lint], &rust);
+        let aspects = flag(&argv, "--aspects=").expect("aspects");
+        assert_eq!(
+            aspects,
+            format!(
+                "{},{}",
+                rules_dx_label("core/quality:bundles.bzl%format"),
+                rules_dx_label("core/quality:bundles.bzl%lint")
+            )
+        );
+        assert!(!aspects.contains("families/"), "{aspects}");
+        let sets: Vec<&String> = argv
+            .iter()
+            .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
+            .collect();
+        assert_eq!(sets.len(), 1, "{argv:?}");
+        let ids = sets[0].trim_start_matches("--repo_env=DX_QUALITY_SET=");
+        assert!(ids.split(',').all(|id| !id.is_empty()), "{ids}");
+        assert!(ids.split(',').any(|id| id == "rust"), "{ids}");
+    }
+
+    #[test]
+    fn provider_aspects_stay_on_aspects_before_the_bundles() {
+        let android = rules_dx_label("android/private/quality:android_sdk.bzl%android_sdk_aspect");
+        for command in [Command::Lint, Command::Typecheck] {
+            let aspects = bundle_labels(&bundles(&[command], None));
+            let bundle = rules_dx_label(bundle_label(capability(command).unwrap()));
+            let provider = aspects.find(&android).expect(&aspects);
+            assert!(provider < aspects.find(&bundle).expect(&aspects), "{aspects}");
+        }
+        let format = bundle_labels(&bundles(&[Command::Format], None));
+        assert!(!format.contains("android_sdk_aspect"), "{format}");
+    }
+
+    #[test]
+    fn the_rules_dx_workspace_bundles_every_family_with_a_member() {
+        let found = bundles(&[Command::Lint], None);
+        assert_eq!(found.aspects, ["core/quality:bundles.bzl%lint"]);
+        for id in ["rust", "go", "core", "python"] {
+            assert!(found.families.contains(&id.to_owned()), "{id}");
+        }
+    }
+
     #[test]
     fn protected_flags_find_keep_going_by_value() {
-        let entry = spec(Command::Lint);
-        let required = required_options(&entry, &[], "out/bep.json");
+        let required = required_options(Command::Lint, &[], "out/bep.json");
         let flags = protected_flags(&required).expect("flags");
         let keep_going = flags
             .iter()
@@ -800,8 +1038,7 @@ mod tests {
 
     #[test]
     fn protected_flags_reject_miswired_required_and_settings() {
-        let entry = spec(Command::Lint);
-        let mut required = required_options(&entry, &[], "out/bep.json");
+        let mut required = required_options(Command::Lint, &[], "out/bep.json");
         required.retain(|option| option.as_str() != KEEP_GOING_FLAG);
         let err = protected_flags(&required).expect_err("missing keep_going");
         assert!(
@@ -826,12 +1063,13 @@ mod tests {
         )
         .expect("plan");
         let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
-        let labels: Vec<String> = spec(Command::Lint)
-            .aspects
-            .iter()
-            .map(|label| rules_dx_label(label))
-            .collect();
-        let aspects = format!("--aspects={}", labels.join(","));
+        let aspects = format!(
+            "--aspects={}",
+            bundle_labels(&bundles(&[Command::Lint], None))
+        );
+        let set = bundles(&[Command::Lint], None)
+            .repo_env()
+            .expect("lint families");
         assert_eq!(
             argv[..11],
             [
@@ -854,6 +1092,7 @@ mod tests {
                 "--keep_going",
                 "--build_event_json_file=out/bep.json",
                 "--build_event_json_file_path_conversion=false",
+                set.as_str(),
                 "//...",
             ]
         );
@@ -956,36 +1195,30 @@ mod tests {
         let plan =
             plan_build(Command::Typecheck, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
         assert!(
-            plan.argv.iter().any(|arg| arg
-                .contains("@rules_dx//core/quality:families/core.bzl%real_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//rust/private/quality:rust.bzl%real_rust_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//dotnet/private/quality:dotnet.bzl%real_dotnet_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//javascript/private/quality:js.bzl%real_js_typecheck_aspect"
-                )
-                && arg
-                    .contains("@rules_dx//java/private/quality:jvm.bzl%real_jvm_typecheck_aspect")
-                && arg.contains("@rules_dx//d/private/quality:d.bzl%real_d_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//fortran/private/quality:fortran.bzl%real_fortran_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//swift/private/quality:swift.bzl%real_swift_typecheck_aspect"
-                )
-                && arg
-                    .contains("@rules_dx//zig/private/quality:zig.bzl%real_zig_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//ocaml/private/quality:ocaml.bzl%real_ocaml_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//haskell/private/quality:haskell.bzl%real_haskell_typecheck_aspect"
-                )),
-            "typecheck selects the real typecheck aspects: {plan:?}"
+            plan.argv.iter().any(|arg| arg.starts_with("--aspects=")
+                && arg.ends_with(",@rules_dx//core/quality:bundles.bzl%typecheck")),
+            "typecheck selects the typecheck bundle: {plan:?}"
         );
+        let set = plan
+            .argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
+            .expect("family set");
+        for id in [
+            "core",
+            "rust",
+            "dotnet",
+            "javascript",
+            "java",
+            "d",
+            "fortran",
+            "swift",
+            "zig",
+            "ocaml",
+            "haskell",
+        ] {
+            assert!(set.split(',').any(|found| found == id), "{id}: {set}");
+        }
         assert_eq!(plan.summary, "Running typecheck analysis for //...");
         let plan =
             plan_build(Command::Format, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");

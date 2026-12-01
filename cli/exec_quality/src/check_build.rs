@@ -5,7 +5,9 @@ use dx_exec_core::common::{
 };
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
-use dx_plan::plan::{Consumer, OUTPUT_GROUP, Selection, command_aspects, plan_shared_build};
+use dx_plan::plan::{
+    Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
+};
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -221,9 +223,10 @@ impl SharedBuild {
             .iter()
             .map(|(command, resolved)| Member {
                 command: *command,
-                aspects: command_aspects(*command, consumer)
+                aspects: bundles(&[*command], consumer)
+                    .aspects
                     .into_iter()
-                    .map(str::to_owned)
+                    .filter_map(|label| bundle_event_key(label))
                     .collect(),
                 resolved: resolved.clone(),
             })

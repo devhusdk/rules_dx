@@ -22,27 +22,31 @@ def quality_set_error(ids, members):
         return "dx_quality: unknown family id " + ", ".join(unknown) + " in --repo_env=DX_QUALITY_SET; ids are " + ", ".join(sorted(members))
     return ""
 
-def _member_bzls(ids, members):
-    """Lists the distinct bzl labels of the ids that have a capability, in id order."""
-    bzls = []
+def _member(entry):
+    """Returns the (bzl, symbol) of the member a family id runs."""
+    return (entry["bzl"], entry.get("member", "MEMBER"))
+
+def bundle_members(ids, members):
+    """Lists the distinct members of the ids that have a capability, in id order."""
+    found = []
     for name in ids:
         entry = members[name]
-        if entry["capabilities"] and entry["bzl"] not in bzls:
-            bzls.append(entry["bzl"])
-    return bzls
+        if entry["capabilities"] and _member(entry) not in found:
+            found.append(_member(entry))
+    return found
 
 def bundles_bzl(ids, members):
     """Renders bundles.bzl: one bundle aspect per capability over the members that have it."""
-    bzls = _member_bzls(ids, members)
+    loaded = bundle_members(ids, members)
     lines = [
         '"""Quality bundles of DX_QUALITY_SET=' + ",".join(ids) + '."""',
         "",
         'load("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect")',
     ]
-    for index, bzl in enumerate(bzls):
-        lines.append('load("{}", _member_{} = "MEMBER")'.format(bzl, index))
+    for index, (bzl, symbol) in enumerate(loaded):
+        lines.append('load("{}", _member_{} = "{}")'.format(bzl, index, symbol))
     for capability in CAPABILITIES:
-        indexes = [index for index, bzl in enumerate(bzls) if capability in _capabilities(ids, members, bzl)]
+        indexes = [index for index, member in enumerate(loaded) if capability in _capabilities(ids, members, member)]
         lines.append("")
         if indexes:
             lines.append('{} = real_make_bundle_aspect("{}", [{}])'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
@@ -55,10 +59,10 @@ def bundles_bzl(ids, members):
             ]
     return "\n".join(lines) + "\n"
 
-def _capabilities(ids, members, bzl):
-    """Unions the capabilities of the selected ids that share the bzl."""
+def _capabilities(ids, members, member):
+    """Unions the capabilities of the selected ids that run the member."""
     found = []
     for name in ids:
-        if members[name]["bzl"] == bzl:
+        if _member(members[name]) == member:
             found += [cap for cap in members[name]["capabilities"] if cap not in found]
     return found

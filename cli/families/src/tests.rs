@@ -374,8 +374,8 @@ fn resolvers_name_the_setup_hub_resolver_labels() {
 #[test]
 fn installed_lists_every_family_id_of_the_aspect_files() {
     let ids = installed([
-        "core/quality:families/core.bzl",
-        "rust/private/quality:rust.bzl",
+        "core/quality:families/core.bzl%real_lint_aspect",
+        "rust/private/quality:rust.bzl%real_rust_lint_aspect",
     ]);
     for id in ["core", "json", "rust", "toml"] {
         assert!(ids.contains(&id.to_owned()), "{id}: {ids:?}");
@@ -384,5 +384,16 @@ fn installed_lists_every_family_id_of_the_aspect_files() {
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted);
-    assert!(installed(["nope.bzl"]).is_empty());
+    assert!(installed(["nope.bzl%real_nope_lint_aspect"]).is_empty());
+}
+
+#[test]
+fn a_core_tool_runs_only_with_one_of_its_aspects() {
+    let core = installed(["core/quality:families/core.bzl%real_lint_aspect"]);
+    for tool in ["biome", "docstrfmt", "vale"] {
+        assert!(!core.contains(&tool.to_owned()), "{tool}: {core:?}");
+    }
+    let biome = installed(["core/quality:families/core.bzl%real_biome_lint_aspect"]);
+    assert!(biome.contains(&"biome".to_owned()), "{biome:?}");
+    assert!(!biome.contains(&"vale".to_owned()), "{biome:?}");
 }

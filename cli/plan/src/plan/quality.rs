@@ -71,21 +71,29 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
         let Some(capability) = capability(*command) else {
             continue;
         };
-        let files: Vec<&str> = command_aspects(*command, consumer)
+        let shards: Vec<&str> = command_aspects(*command, consumer)
             .into_iter()
-            .filter_map(|label| label.split_once('%'))
-            .filter(|(_, name)| name.starts_with("real_"))
-            .map(|(file, _)| file)
+            .filter(|label| {
+                label
+                    .split_once('%')
+                    .is_some_and(|(_, name)| name.starts_with("real_"))
+            })
             .collect();
-        let mut families = dx_families::installed(files);
+        let mut families = dx_families::installed(shards);
         if let Some(consumer) = consumer {
-            families.retain(|id| !consumer.extensions.contains(&dx_families::disabled_mark(id)));
+            families.retain(|id| {
+                !consumer
+                    .extensions
+                    .contains(&dx_families::disabled_mark(id))
+            });
         }
         if families.is_empty() {
             continue;
         }
         for label in command_aspects(*command, consumer) {
-            let is_provider = label.split_once('%').is_some_and(|(_, name)| !name.starts_with("real_"));
+            let is_provider = label
+                .split_once('%')
+                .is_some_and(|(_, name)| !name.starts_with("real_"));
             if is_provider && !found.providers.contains(&label) {
                 found.providers.push(label);
             }
@@ -923,6 +931,35 @@ mod tests {
     }
 
     #[test]
+    fn core_tools_join_the_bundles_only_with_their_files() {
+        let commands = [Command::Format, Command::Lint];
+        let rust = extensions(&[".rs"]);
+        let found = bundles(&commands, Some(Consumer { extensions: &rust }));
+        assert!(found.families.contains(&"core".to_owned()), "{found:?}");
+        for tool in ["biome", "docstrfmt", "vale"] {
+            assert!(
+                !found.families.contains(&tool.to_owned()),
+                "{tool}: {found:?}"
+            );
+        }
+        let docs = extensions(&[
+            ".json",
+            ".md",
+            ".rst",
+            "tool:biome",
+            "tool:docstrfmt",
+            "tool:vale",
+        ]);
+        let found = bundles(&commands, Some(Consumer { extensions: &docs }));
+        for tool in ["biome", "docstrfmt", "vale"] {
+            assert!(
+                found.families.contains(&tool.to_owned()),
+                "{tool}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_disabled_family_leaves_the_bundles() {
         let marks = extensions(&[".rs", ".go", "disabled:go"]);
         let found = bundles(
@@ -1024,7 +1061,10 @@ mod tests {
             let aspects = bundle_labels(&bundles(&[command], None));
             let bundle = rules_dx_label(bundle_label(capability(command).unwrap()));
             let provider = aspects.find(&android).expect(&aspects);
-            assert!(provider < aspects.find(&bundle).expect(&aspects), "{aspects}");
+            assert!(
+                provider < aspects.find(&bundle).expect(&aspects),
+                "{aspects}"
+            );
         }
         let format = bundle_labels(&bundles(&[Command::Format], None));
         assert!(!format.contains("android_sdk_aspect"), "{format}");

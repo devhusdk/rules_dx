@@ -2,8 +2,8 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect")
+load(":bundle_repo.bzl", "bundle_members", "bundles_bzl", "quality_set", "quality_set_error")
 load(":bundle_tests.bzl", "FORMAT_ROWS", "LINT_ROWS", "bundle_rows_test")
-load(":bundle_repo.bzl", "bundles_bzl", "quality_set", "quality_set_error")
 load(":bundles.bzl", "format", "lint")
 load(":families/text.bzl", "real_text_lint_aspect")
 
@@ -15,6 +15,7 @@ _MEMBERS = {
     "toml": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint"]},
     "yaml": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["lint"]},
     "bare": {"bzl": "@rules_dx//android/private/quality:android_sdk.bzl", "capabilities": []},
+    "biome": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint"], "member": "BIOME_MEMBER"},
 }
 
 _HEAD = '"""Quality bundles of DX_QUALITY_SET=rust,text."""\n\nload("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect")\n'
@@ -31,7 +32,7 @@ typecheck = real_make_bundle_aspect("typecheck", [_member_0])
 
 def dx_quality_unit_tests(name):
     """Instantiates the checks of the DX_QUALITY_SET parsing and the bundles.bzl rendering."""
-    unset = "dx_quality: pass --repo_env=DX_QUALITY_SET=<family>[,<family>...] to name the families of the bundles; ids are bare, rust, text, toml, yaml"
+    unset = "dx_quality: pass --repo_env=DX_QUALITY_SET=<family>[,<family>...] to name the families of the bundles; ids are bare, biome, rust, text, toml, yaml"
     starlark_test(
         name = name,
         mode = "unit",
@@ -40,11 +41,12 @@ def dx_quality_unit_tests(name):
             expect_equal("an unset value selects nothing", [], quality_set(None)),
             expect_equal("an unset set fails naming the flag", unset, quality_set_error(quality_set(None), _MEMBERS)),
             expect_equal("an empty set fails naming the flag", unset, quality_set_error(quality_set(" , "), _MEMBERS)),
-            expect_equal("an unknown id fails naming the flag", "dx_quality: unknown family id nope in --repo_env=DX_QUALITY_SET; ids are bare, rust, text, toml, yaml", quality_set_error(["rust", "nope"], _MEMBERS)),
+            expect_equal("an unknown id fails naming the flag", "dx_quality: unknown family id nope in --repo_env=DX_QUALITY_SET; ids are bare, biome, rust, text, toml, yaml", quality_set_error(["rust", "nope"], _MEMBERS)),
             expect_equal("known ids pass", "", quality_set_error(["rust", "text"], _MEMBERS)),
             expect_equal("the error is one line", False, "\n" in unset),
             expect_equal("a two family set loads each member once and skips capabilities nobody has", _RUST_TEXT, bundles_bzl(["rust", "text"], _MEMBERS)),
             expect_equal("families of one bzl share one member", 1, bundles_bzl(["toml", "yaml"], _MEMBERS).count('= "MEMBER")')),
+            expect_equal("a member symbol of a shared bzl loads beside its MEMBER", [("@rules_dx//core/quality:families/core.bzl", "MEMBER"), ("@rules_dx//core/quality:families/core.bzl", "BIOME_MEMBER")], bundle_members(["toml", "biome"], _MEMBERS)),
             expect_equal("a family without capabilities loads nothing", False, "android_sdk" in bundles_bzl(["rust", "bare"], _MEMBERS)),
             expect_equal("a capability nobody has is a failing stub", True, "def _no_typecheck_impl(target, ctx):\n    fail(\"DX_QUALITY_SET=text has no typecheck member\")" in bundles_bzl(["text"], _MEMBERS)),
         ],

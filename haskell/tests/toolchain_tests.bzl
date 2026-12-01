@@ -251,6 +251,7 @@ def _checks():
     ))
     for name in sorted(CELLS.keys()):
         checks += _cell_checks(name)
+        checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))
     return checks
 
 def haskell_metadata_tests(name, size):

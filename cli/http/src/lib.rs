@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
+pub mod github;
 mod proxy;
 mod rewrites;
 
@@ -203,7 +204,7 @@ impl Client {
         body: Body<'_>,
         keep: u64,
     ) -> Result<Response, Error> {
-        if matches!(method, Method::Post | Method::Put) {
+        if matches!(method, Method::Post | Method::Put | Method::Patch) {
             return self
                 .exchange(method, url, headers, body, keep)
                 .map_err(Failure::into_error);
@@ -310,6 +311,8 @@ impl Client {
             Method::Head => prepare(self.agent.head(url), headers, proxy).call(),
             Method::Post => body.send(prepare(self.agent.post(url), headers, proxy)),
             Method::Put => body.send(prepare(self.agent.put(url), headers, proxy)),
+            Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy)),
+            Method::Delete => prepare(self.agent.delete(url), headers, proxy).call(),
         }
         .map_err(|error| classify(url, error))
     }
@@ -362,6 +365,8 @@ pub enum Method {
     Head,
     Post,
     Put,
+    Patch,
+    Delete,
 }
 
 #[derive(Debug)]

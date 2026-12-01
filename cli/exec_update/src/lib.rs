@@ -1,4 +1,5 @@
 mod dep_edit;
+mod github;
 mod patch_drop;
 mod staged;
 #[cfg(test)]

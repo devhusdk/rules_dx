@@ -382,9 +382,9 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of updat
 | `0` | Success. |
 | `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, or an unknown set. |
-| `3` | A read or write failure, or a `git` or `gh` that cannot start or times out. |
+| `3` | A read or write failure, or a `git` that cannot start or times out. |
 
-A missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, and a `git` or `gh` that exits nonzero all exit `1`.
+A missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
 ### Outdated
 
@@ -462,7 +462,7 @@ tools/dx update --pr
 tools/dx update --pr --automerge=none --max-prs=2
 ```
 
-`--pr` needs `git`, an authenticated `gh`, a clean working tree and a checked-out branch. That branch is the pull request base. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`.
+`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`.
 
 Each dependency set gets one pull request on `dx-update/<set>`, such as `dx-update/github-actions`. Characters other than letters, digits, `.`, `_` and `-` become `-` in branch names.
 
@@ -487,7 +487,7 @@ A set that fails any step is reset and not pushed; the next set runs. The base b
 
 Auto-merge:
 
-- It runs `gh pr merge --auto --squash`. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
+- It turns on auto-merge with the squash method. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`.

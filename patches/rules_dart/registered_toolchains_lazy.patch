@@ -1,0 +1,79 @@
+Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the default SDK toolchains through //dart/private/toolchain)
+
+diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
+--- a/dart/BUILD.bazel
++++ b/dart/BUILD.bazel
+@@ -187,8 +187,9 @@
+ # This is the target rule authors should put in their "toolchains"
+ # attribute in order to get a runtime for the correct platform.
+ # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_dx//dart/private/toolchain:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -199,24 +200,27 @@
+ # selection is independent of the build's target platform. This lets codegen
+ # resolve under any target platform (iOS, Android, …), including ones rules_dart
+ # registers no compile toolchain for.
+-toolchain_type(
++alias(
+     name = "exec_tools_toolchain_type",
++    actual = "@rules_dx//dart/private/toolchain:exec_tools_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+ # The outline stripper of a Dart SDK, for `outline_kernel`: a
+ # `dart_outline_toolchain`, built on that SDK's own `pkg/kernel`. The `dart`
+ # extension registers one with each Dart toolchain.
+-toolchain_type(
++alias(
+     name = "outline_toolchain_type",
++    actual = "@rules_dx//dart/private/toolchain:outline_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+ # The summary analyzer of a Dart SDK, for `analysis_summaries`: a
+ # `dart_analyzer_toolchain`, built on that SDK's own `pkg/analyzer` and
+ # `pkg/linter`. The `dart` extension registers one with each Dart toolchain.
+-toolchain_type(
++alias(
+     name = "analyzer_toolchain_type",
++    actual = "@rules_dx//dart/private/toolchain:analyzer_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -20,6 +20,7 @@
+ bazel_dep(name = "bazel_skylib", version = "1.9.2")
+ bazel_dep(name = "package_metadata", version = "0.0.15")
+ bazel_dep(name = "platforms", version = "1.1.0")
++bazel_dep(name = "rules_dx", version = "0.0.1")
+ bazel_dep(name = "yaml.bzl", version = "0.1.2")
+ 
+ # Native code-asset support under //dart/ext/<package> (e.g. //dart/ext/sqlite3)
+@@ -211,12 +212,18 @@
+ kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
+ use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
+ 
+-register_toolchains("@dart_toolchains//:all")
++register_toolchains(
++    "@dart_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # What holds only on the machine Bazel runs on, tried last among the execution
+ # platforms: a checkout's SDK, and the reason a build stops when no platform
+ # has the Dart SDK it needs.
+-register_toolchains("@dart_host_toolchains//:all")
++register_toolchains(
++    "@dart_host_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # The reader's results on hand-written pubspecs, for its test.
+ pubspec_reader_cases = use_extension(

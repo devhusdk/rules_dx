@@ -1,0 +1,32 @@
+package(default_visibility = ["//visibility:public"])
+
+toolchain_type(name = "apple_genrule_toolchain_type")
+
+toolchain_type(name = "apple_xplat_toolchain_type")
+
+toolchain_type(name = "mac_tools_toolchain_type")
+
+toolchain(
+    name = "apple_genrule_toolchain",
+    exec_compatible_with = ["@platforms//os:macos"],
+    toolchain = "@apple_support//rules/private:macos_toolchain",
+    toolchain_type = ":apple_genrule_toolchain_type",
+)
+
+toolchain(
+    name = "apple_xplat_toolchain",
+    toolchain = "@rules_apple//apple/internal:xplat_tools_toolchain",
+    toolchain_type = ":apple_xplat_toolchain_type",
+)
+
+toolchain(
+    name = "mac_tools_toolchain",
+    toolchain = "@rules_apple//apple/internal:mac_tools_toolchain",
+    toolchain_type = ":mac_tools_toolchain_type",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

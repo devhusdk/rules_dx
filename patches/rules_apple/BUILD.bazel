@@ -1,7 +1,10 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-exports_files(["llvm_coverage_map.patch"])
+exports_files([
+    "llvm_coverage_map.patch",
+    "registered_toolchains_lazy.patch",
+])
 
 real_source_target(
     name = "corpus_starlark",

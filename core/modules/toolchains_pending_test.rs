@@ -14,9 +14,13 @@ const LAZY_PATCHES: &[&str] = &[
 ];
 
 /// Label prefixes mapped to the language that owns them; the `@dx_toolchains//<name>` hub packages name their own language.
+/// An empty language is a package that re-registers the toolchains of lazy-patched upstream modules and belongs to no language.
 const OWNERS: &[(&str, &str)] = &[
+    ("//apple/private/toolchain:", ""),
     ("//core/proto:", "protoc"),
+    ("//dart/private/toolchain:", ""),
     ("//deploy/private/oci_toolchains:", "oci"),
+    ("//flutter/private/toolchain:", ""),
     ("//java/private/toolchain:", "java"),
     ("@android_ndk_toolchain//", "android"),
     ("@dx_cc_toolchains//", "cc"),
@@ -69,7 +73,7 @@ fn owner(label: &str) -> Result<Option<String>, String> {
     OWNERS
         .iter()
         .find(|(prefix, _)| label.starts_with(prefix))
-        .map(|(_, lang)| Some((*lang).to_owned()))
+        .map(|(_, lang)| (!lang.is_empty()).then(|| (*lang).to_owned()))
         .ok_or_else(|| format!("add the prefix of {label} to OWNERS in toolchains_pending_test.rs"))
 }
 

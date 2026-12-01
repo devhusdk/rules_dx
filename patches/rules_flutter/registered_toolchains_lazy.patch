@@ -1,0 +1,61 @@
+Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and registers the default SDK toolchains through //flutter/private/toolchain)
+
+diff -ruN a/flutter/BUILD.bazel b/flutter/BUILD.bazel
+--- a/flutter/BUILD.bazel
++++ b/flutter/BUILD.bazel
+@@ -6,8 +6,9 @@
+ # This is the target rule authors should put in their "toolchains"
+ # attribute in order to get a runtime for the correct platform.
+ # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_dx//flutter/private/toolchain:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -17,8 +18,9 @@
+ # constrain only the execution platform, so an action that resolves it can run
+ # on any host the SDK ships for. Actions that use it run in the `portable`
+ # execution group; see flutter/private/exec_groups.bzl.
+-toolchain_type(
++alias(
+     name = "exec_tools_toolchain_type",
++    actual = "@rules_dx//flutter/private/toolchain:exec_tools_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -27,8 +29,9 @@
+ # those two constraints, not the whole target platform: an app's platform may
+ # carry others (Apple's, say) that no execution platform has. Its toolchains,
+ # one per host Flutter ships flutter_tester for, are `@flutter_toolchains`'s.
+-toolchain_type(
++alias(
+     name = "run_host_toolchain_type",
++    actual = "@rules_dx//flutter/private/toolchain:run_host_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -29,6 +29,7 @@
+ bazel_dep(name = "bazel_skylib", version = "1.9.2")
+ bazel_dep(name = "package_metadata", version = "0.0.15")
+ bazel_dep(name = "platforms", version = "1.1.0")
++bazel_dep(name = "rules_dx", version = "0.0.1")
+ bazel_dep(name = "rules_cc", version = "0.2.28")
+ bazel_dep(name = "apple_support", version = "2.12.0")
+ bazel_dep(name = "rules_apple", version = "5.4.0")
+@@ -153,7 +154,10 @@
+ flutter_pub = use_extension("//flutter/pub:extensions.bzl", "pub")
+ use_repo(flutter_pub, "flutter_gen_l10n", "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
+ 
+-register_toolchains("@flutter_toolchains//:all")
++register_toolchains(
++    "@flutter_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # AndroidX dependencies the Flutter Android embedding (flutter.jar) requires
+ # at runtime, mirroring the dependency list of Flutter's official

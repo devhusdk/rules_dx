@@ -282,6 +282,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/apple_support:gcov_gcno_file.patch",
+        "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
         "//patches/apple_support:xcode_absolute_tools.patch",
     ],
@@ -293,7 +294,10 @@ bazel_dep(name = "rules_apple", version = "5.4.0")
 single_version_override(
     module_name = "rules_apple",
     patch_strip = 1,
-    patches = ["//patches/rules_apple:llvm_coverage_map.patch"],
+    patches = [
+        "//patches/rules_apple:llvm_coverage_map.patch",
+        "//patches/rules_apple:registered_toolchains_lazy.patch",
+    ],
     version = "5.4.0",
 )
 
@@ -745,6 +749,12 @@ use_repo(
 register_toolchains("@dx_toolchains//protoc:all")
 
 register_toolchains("//core/proto:all")
+
+register_toolchains("//apple/private/toolchain:all")
+
+register_toolchains("//dart/private/toolchain:all")
+
+register_toolchains("//flutter/private/toolchain:all")
 
 register_toolchains("//toolchains/powershell:all")
 
@@ -1964,12 +1974,14 @@ single_version_override(
         "//patches/rules_dart:windows_copy_links.patch",
         "//patches/rules_dart:cross_revision.patch",
         "//patches/rules_dart:read_repos_not_reproducible.patch",
+        "//patches/rules_dart:registered_toolchains_lazy.patch",
     ],
     version = "0.10.0",
 )
 
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
+use_repo(dart, "dart_toolchains")
 
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.2.0")
@@ -1983,6 +1995,7 @@ single_version_override(
         "//patches/rules_flutter:host_independent_extension.patch",
         "//patches/rules_flutter:sdk_source_once.patch",
         "//patches/rules_flutter:read_repos_not_reproducible.patch",
+        "//patches/rules_flutter:registered_toolchains_lazy.patch",
     ],
     version = "0.2.0",
 )
@@ -1992,6 +2005,7 @@ flutter.toolchain(flutter_version = "3.50.0")
 use_repo(
     flutter,
     "flutter_dev_root",
+    "flutter_sdk",
     "flutter_toolchains",
     "flutter_web_sdk",
 )

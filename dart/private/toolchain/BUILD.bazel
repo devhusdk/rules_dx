@@ -1,0 +1,481 @@
+# The toolchains of the default Dart SDK, as the rules_dart 0.10.0 hub @dart_toolchains declares them, under rules_dx toolchain types and without the SDK flag settings, which live in the hub.
+
+package(default_visibility = ["//visibility:public"])
+
+toolchain_type(name = "analyzer_toolchain_type")
+
+toolchain_type(name = "exec_tools_toolchain_type")
+
+toolchain_type(name = "outline_toolchain_type")
+
+toolchain_type(name = "toolchain_type")
+
+toolchain(
+    name = "dart-macos-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-arm64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-x64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-x64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-arm64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-arm64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_exec_tools_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_sdk",
+    toolchain_type = ":exec_tools_toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-arm64_cross_linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-arm64_cross_linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-arm64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-arm64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-arm64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_cross_linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_cross_linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-macos-x64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-macos-x64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-x64_cross_linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-x64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-x64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-x64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-arm64_cross_linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-arm64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-linux-arm64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-linux-arm64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_cross_linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_cross_linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-x64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-x64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_cross_linux-x64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-x64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_cross_linux-arm64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-arm64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_cross_linux-riscv64_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:riscv64",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-riscv64_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-windows-arm64_cross_linux-arm_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:armv7",
+    ],
+    toolchain = "@dart_toolchains//:dart-windows-arm64_cross_linux-arm_sdk",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "dart-outline_toolchain",
+    toolchain = "@dart_toolchains//:dart-outline",
+    toolchain_type = ":outline_toolchain_type",
+)
+
+toolchain(
+    name = "dart-analyzer_toolchain",
+    toolchain = "@dart_toolchains//:dart-analyzer",
+    toolchain_type = ":analyzer_toolchain_type",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

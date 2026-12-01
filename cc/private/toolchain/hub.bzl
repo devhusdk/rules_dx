@@ -1,7 +1,7 @@
 """The dx_cc_toolchains hub: the registered C and C++ toolchains in order, plus unregistered LLVM bootstrap stages."""
 
-load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
 load("@llvm//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS", "WINDOWS_TARGETS")
+load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//cc/private/toolchain/msvc:layout.bzl", "SUPPORTED_CELLS")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
 load("//core:toolchain.bzl", "toolchain_target")
@@ -87,11 +87,11 @@ def _apple():
         _entry(
             name = "xcode_" + arch + "_" + cpu,
             exec_compatible_with = _platform("macos", cpu),
-            target_compatible_with = [str(c) for c in APPLE_PLATFORMS_CONSTRAINTS[arch]],
+            target_compatible_with = apple_constraints(arch),
             target_settings = [_ON],
             toolchain = "@apple_support//toolchain",
         )
-        for arch in APPLE_PLATFORMS_CONSTRAINTS.keys()
+        for arch in APPLE_PLATFORMS.keys()
         for cpu in ["arm64", "x86_64"]
     ], key = lambda e: e.name)
 

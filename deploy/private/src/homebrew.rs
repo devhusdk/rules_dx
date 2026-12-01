@@ -32,6 +32,7 @@ pub struct HomebrewLaunch<'a> {
     pub binary: &'a str,
     pub desc: &'a str,
     pub homepage: &'a str,
+    pub ruby_rloc: &'a str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -281,12 +282,8 @@ fn homebrew_push(launch: &HomebrewLaunch<'_>, tag: &str, formula: &str, token: &
     }
 }
 
-fn homebrew_syntax_check(formula: &Path) -> bool {
-    if which_on_path("ruby").is_none() {
-        println!("  syntax: skipped, ruby not on PATH");
-        return true;
-    }
-    let mut cmd = scrubbed_command(Path::new("ruby"), &[PUBLISH_CHILD_ENV_KEEP], &[]);
+fn homebrew_syntax_check(ruby: &Path, formula: &Path) -> bool {
+    let mut cmd = scrubbed_command(ruby, &[PUBLISH_CHILD_ENV_KEEP], &[]);
     match run_publish(cmd.arg("-c").arg(formula)) {
         Ok(out) if out.success() => {
             println!("  syntax: ruby -c ok");
@@ -392,7 +389,10 @@ pub fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
             }
             println!("  command: {}", homebrew_api_command(launch));
             println!("  formula: {}", file.display());
-            i32::from(!homebrew_syntax_check(&file))
+            let Some(ruby) = run.resolve(launch.ruby_rloc) else {
+                return 1;
+            };
+            i32::from(!homebrew_syntax_check(&ruby, &file))
         }
         Err(error) => {
             eprintln!("homebrew_tap_deploy: {error}");
@@ -416,7 +416,16 @@ mod tests {
             binary: "my-tool",
             desc: "Does things",
             homepage: "https://github.com/org/tool",
+            ruby_rloc: "",
         }
+    }
+
+    fn pinned_ruby() -> String {
+        let rloc = std::env::var("DX_TEST_RUBY").expect("DX_TEST_RUBY");
+        resolve_runfile(&rloc)
+            .expect("pinned ruby")
+            .to_string_lossy()
+            .into_owned()
     }
 
     #[test]
@@ -582,6 +591,7 @@ end
         if env_test_in_child("homebrew::tests::dry_run_writes_the_formula_into_the_output_tree") {
             return;
         }
+        let ruby = pinned_ruby();
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         std::fs::create_dir_all(&runfiles).expect("runfiles");
@@ -593,18 +603,43 @@ end
         .expect("write release");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
+        let mut launch = launch();
+        launch.ruby_rloc = &ruby;
         let code = with_env(
             &[
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                 ("RUNFILES_MANIFEST_FILE", None),
                 ("DX_DEPLOY_LIVE", None),
             ],
-            || homebrew_tap_main(&launch(), &argv),
+            || homebrew_tap_main(&launch, &argv),
         );
         assert_eq!(code, 0);
         let text = std::fs::read_to_string(outdir.join("brew_demo-tap/Formula/my-tool.rb"))
             .expect("formula");
         assert!(text.contains("on_linux do"), "{text}");
         assert!(outdir.join("brew_demo-tap/would-run.txt").is_file());
+    }
+
+    #[test]
+    fn syntax_check_accepts_a_formula_and_rejects_a_malformed_one() {
+        let ruby = PathBuf::from(pinned_ruby());
+        let scratch = scratch_dir();
+        let good = scratch.path().join("good.rb");
+        let bad = scratch.path().join("bad.rb");
+        std::fs::write(&good, "class Good < Formula\nend\n").expect("write good");
+        std::fs::write(&bad, "class Bad < Formula\n  def\n").expect("write bad");
+        assert!(homebrew_syntax_check(&ruby, &good));
+        assert!(!homebrew_syntax_check(&ruby, &bad));
+    }
+
+    #[test]
+    fn syntax_check_fails_when_ruby_cannot_run() {
+        let scratch = scratch_dir();
+        let formula = scratch.path().join("f.rb");
+        std::fs::write(&formula, "class F < Formula\nend\n").expect("write");
+        assert!(!homebrew_syntax_check(
+            &scratch.path().join("missing-ruby"),
+            &formula
+        ));
     }
 }

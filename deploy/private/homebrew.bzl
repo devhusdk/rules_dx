@@ -23,9 +23,10 @@ def _homebrew_config_impl(ctx):
             "homepage": ctx.attr.homepage,
             "release_rloc": rlocation_path(ctx, release.file),
             "repo": ctx.attr.repo,
+            "ruby_rloc": rlocation_path(ctx, ctx.file.ruby),
             "tap": ctx.attr.tap,
         },
-        ctx.runfiles(files = [release.file]).merge(ctx.attr.release[DefaultInfo].default_runfiles),
+        ctx.runfiles(files = [release.file, ctx.file.ruby] + ctx.files.ruby_files).merge(ctx.attr.release[DefaultInfo].default_runfiles),
     )
 
 _homebrew_config = rule(
@@ -43,6 +44,18 @@ _homebrew_config = rule(
             doc = "The github_deploy target whose archives the formula points at.",
         ),
         "repo": attr.string(mandatory = True, doc = "GitHub owner/repository that hosts the release."),
+        "ruby": attr.label(
+            default = Label("@ruby//:ruby_file"),
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "Pinned ruby that checks the formula syntax.",
+        ),
+        "ruby_files": attr.label(
+            default = Label("@ruby//:files"),
+            allow_files = True,
+            cfg = "exec",
+            doc = "Files the pinned ruby needs at run time.",
+        ),
         "tap": attr.string(mandatory = True, doc = "GitHub owner/repository of the tap."),
     },
 )

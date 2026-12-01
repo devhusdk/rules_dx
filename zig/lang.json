@@ -37,6 +37,171 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//zig:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@zig_0.17.1_{zig}//:zig_toolchain",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on"
+    ],
+    "extra": [
+      {
+        "name": "default",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "target": "@rules_zig//zig/target:{zig}-{zig_abi}"
+      },
+      {
+        "name": "abi_linux",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        "target": "@rules_zig//zig/target:{zig}-{abi}",
+        "variants": {
+          "abi": {
+            "gnu": {
+              "constraints": [
+                "@rules_dx//zig:abi_gnu"
+              ]
+            },
+            "musl": {
+              "constraints": [
+                "@rules_dx//zig:abi_musl"
+              ]
+            },
+            "none": {
+              "constraints": [
+                "@rules_dx//zig:abi_none"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "abi_macos",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [
+          "macos_arm64",
+          "macos_x86_64"
+        ],
+        "target": "@rules_zig//zig/target:{zig}-{abi}",
+        "variants": {
+          "abi": {
+            "none": {
+              "constraints": [
+                "@rules_dx//zig:abi_none"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "abi_windows",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "target": "@rules_zig//zig/target:{zig}-{abi}",
+        "variants": {
+          "abi": {
+            "gnu": {
+              "constraints": [
+                "@rules_dx//zig:abi_gnu"
+              ]
+            },
+            "none": {
+              "constraints": [
+                "@rules_dx//zig:abi_none"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "legacy_default",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [],
+        "target": "@rules_zig//zig/target:{triple}",
+        "variants": {
+          "triple": {
+            "x86_32-linux-gnu": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_32"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "legacy_abi",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [],
+        "target": "@rules_zig//zig/target:{triple}",
+        "variants": {
+          "triple": {
+            "x86_32-linux-gnu": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_32",
+                "@rules_dx//zig:abi_gnu"
+              ]
+            },
+            "x86_32-linux-musl": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_32",
+                "@rules_dx//zig:abi_musl"
+              ]
+            },
+            "x86_32-linux-none": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_32",
+                "@rules_dx//zig:abi_none"
+              ]
+            },
+            "ppc-linux-gnu": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:ppc",
+                "@rules_dx//zig:abi_gnu"
+              ]
+            },
+            "ppc-linux-musl": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:ppc",
+                "@rules_dx//zig:abi_musl"
+              ]
+            },
+            "ppc-linux-none": {
+              "constraints": [
+                "@platforms//os:linux",
+                "@platforms//cpu:ppc",
+                "@rules_dx//zig:abi_none"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],

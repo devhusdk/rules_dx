@@ -16,8 +16,7 @@
     "python",
     "rust",
     "scala",
-    "swift",
-    "zig"
+    "swift"
   ],
   "upstream": [
     "apple_support",

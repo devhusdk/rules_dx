@@ -96,7 +96,9 @@ PLATFORMS = json.decode("""{
       "msix": "arm64",
       "protoc": "linux_aarch_64",
       "release": "linux_aarch64",
-      "ruby": "arm64_linux"
+      "ruby": "arm64_linux",
+      "zig": "aarch64-linux",
+      "zig_abi": "gnu"
     },
     "os": "linux",
     "owner": "core",
@@ -126,7 +128,9 @@ PLATFORMS = json.decode("""{
       "msix": "x64",
       "protoc": "linux_x86_64",
       "release": "linux_x86_64",
-      "ruby": "x86_64_linux"
+      "ruby": "x86_64_linux",
+      "zig": "x86_64-linux",
+      "zig_abi": "gnu"
     },
     "os": "linux",
     "owner": "core",
@@ -148,7 +152,9 @@ PLATFORMS = json.decode("""{
       "msix": "arm64",
       "protoc": "osx_aarch_64",
       "release": "macos_aarch64",
-      "ruby": "arm64_darwin"
+      "ruby": "arm64_darwin",
+      "zig": "aarch64-macos",
+      "zig_abi": "none"
     },
     "os": "macos",
     "owner": "core",
@@ -169,7 +175,9 @@ PLATFORMS = json.decode("""{
       "msix": "x64",
       "protoc": "osx_x86_64",
       "release": "macos_x86_64",
-      "ruby": "x86_64_darwin"
+      "ruby": "x86_64_darwin",
+      "zig": "x86_64-macos",
+      "zig_abi": "none"
     },
     "os": "macos",
     "owner": "core",
@@ -219,7 +227,9 @@ PLATFORMS = json.decode("""{
       "msix": "arm64",
       "protoc": "win64",
       "release": "windows_aarch64",
-      "ruby": "arm64_windows"
+      "ruby": "arm64_windows",
+      "zig": "aarch64-windows",
+      "zig_abi": "gnu"
     },
     "os": "windows",
     "owner": "core",
@@ -240,7 +250,9 @@ PLATFORMS = json.decode("""{
       "msix": "x64",
       "protoc": "win64",
       "release": "windows_x86_64",
-      "ruby": "x86_64_windows"
+      "ruby": "x86_64_windows",
+      "zig": "x86_64-windows",
+      "zig_abi": "gnu"
     },
     "os": "windows",
     "owner": "core",

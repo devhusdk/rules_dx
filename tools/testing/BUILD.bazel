@@ -287,6 +287,7 @@ nested_bazel_test(
         ":nested_bazel_probe",
         ":own_cc_tool",
         "//:.bazelversion",
+        "//cli/adopt:src/module_pins.txt",
     ] + _HARNESS_CONSUMER_DATA,
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",

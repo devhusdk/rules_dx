@@ -263,3 +263,73 @@ fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(INCLUDING), CONSUMER);
     assert_eq!(without_include(CONSUMER), CONSUMER);
 }
+
+const PIN_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"deep\",\n    version = \"3.1.0\",\n)\n";
+
+fn pinned_for(module: &str, lock: Option<&str>) -> (dx_test_scratch::TempDir, UserPatches) {
+    let dir = scratch("user_patches_pins").unwrap();
+    write(dir.path(), MODULE_FILE, module).unwrap();
+    if let Some(lock) = lock {
+        write(dir.path(), "MODULE.bazel.lock", lock).unwrap();
+    }
+    let plan = plan_pinned(dir.path(), &[], &[("deep", "3.1.0")]).expect("plan");
+    (dir, plan)
+}
+
+fn lock_of(version: &str) -> String {
+    format!(
+        "{{\"registryFileHashes\": {{\"https://bcr.bazel.build/modules/deep/{version}/MODULE.bazel\": \"h\"}}}}"
+    )
+}
+
+#[test]
+fn pins_a_deep_module_to_the_tested_version() {
+    let (dir, plan) = pinned_for(CONSUMER, None);
+    assert_eq!(paths(&plan), [INCLUDE, MODULE_FILE]);
+    assert_eq!(edited(&plan, INCLUDE), PIN_INCLUDE);
+    assert_eq!(module_text(&plan), INCLUDING);
+    apply(dir.path(), &plan);
+    let again = plan_pinned(dir.path(), &[], &[("deep", "3.1.0")]).expect("plan");
+    assert_eq!(again, UserPatches::default());
+}
+
+#[test]
+fn a_lock_ahead_of_the_pin_raises_it_and_one_behind_leaves_it() {
+    let (_dir, plan) = pinned_for(CONSUMER, Some(&lock_of("3.2.0")));
+    assert!(
+        edited(&plan, INCLUDE).contains("version = \"3.2.0\""),
+        "{plan:?}"
+    );
+    let (_dir, plan) = pinned_for(CONSUMER, Some(&lock_of("3.0.0")));
+    assert_eq!(edited(&plan, INCLUDE), PIN_INCLUDE);
+}
+
+#[test]
+fn leaves_alone_a_module_the_user_overrides_or_asks_higher() {
+    for extra in [
+        "single_version_override(module_name = \"deep\", version = \"3.0.0\")\n",
+        "archive_override(module_name = \"deep\", urls = [\"u\"])\n",
+        "bazel_dep(name = \"deep\", version = \"3.5.0\")\n",
+    ] {
+        let (_dir, plan) = pinned_for(&format!("{CONSUMER}{extra}"), None);
+        assert!(
+            plan.edits.is_empty() && plan.notes.is_empty(),
+            "{extra}: {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn pins_beside_the_patches_and_not_a_patched_module() {
+    let dir = scratch("user_patches_pins_patched").unwrap();
+    write(dir.path(), MODULE_FILE, CONSUMER).unwrap();
+    let pins = [("deep", "3.1.0"), ("foo", "1.0.0")];
+    let plan = plan_pinned(dir.path(), &[FOO], &pins).expect("plan");
+    let include = edited(&plan, INCLUDE);
+    assert!(
+        include.contains("module_name = \"foo\",\n    patch_strip = 1"),
+        "{include}"
+    );
+    assert!(include.contains("module_name = \"deep\""), "{include}");
+    assert!(!include.contains("version = \"1.0.0\""), "{include}");
+}

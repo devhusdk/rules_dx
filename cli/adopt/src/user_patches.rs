@@ -8,6 +8,7 @@ pub use dx_user_patches::{MODULES, Module};
 
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
+use crate::module_pins;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 const DIR: &str = "third_party/rules_dx";
@@ -54,7 +55,7 @@ enum Decision<'a> {
 }
 
 pub fn plan_user_patches(root: &Path) -> Result<UserPatches, AdoptError> {
-    plan_with(root, MODULES)
+    plan_pinned(root, MODULES, &module_pins::table())
 }
 
 pub fn without_include(text: &str) -> String {
@@ -100,6 +101,14 @@ fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
 pub fn plan_with<'a>(
     root: &Path,
     modules: impl IntoIterator<Item = &'a Module>,
+) -> Result<UserPatches, AdoptError> {
+    plan_pinned(root, modules, &[])
+}
+
+pub fn plan_pinned<'a>(
+    root: &Path,
+    modules: impl IntoIterator<Item = &'a Module>,
+    pins: &[(&str, &str)],
 ) -> Result<UserPatches, AdoptError> {
     let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(UserPatches::default());
@@ -190,6 +199,7 @@ pub fn plan_with<'a>(
             ));
         }
     }
+    body.push_str(&pin_text(root, &user, &included, &patched, pins));
     if let Some(version) = go {
         body.push_str(&go_sdk_text(&user, &included, version));
     }
@@ -399,6 +409,39 @@ fn decide<'a>(text: &str, module: &Module, user: &[&'a Call], included: &[&Call]
         ));
     }
     Decision::Merge(call, args)
+}
+
+fn pin_text(
+    root: &Path,
+    user: &[&Call],
+    included: &[&Call],
+    patched: &[&Module],
+    pins: &[(&str, &str)],
+) -> String {
+    let locked = module_pins::locked_versions(root);
+    let mut pins = pins.to_vec();
+    pins.sort_unstable();
+    let mut text = String::new();
+    for (name, tested) in pins {
+        let all = || user.iter().chain(included);
+        let overridden = all().any(|call| {
+            (OTHER_OVERRIDES.contains(&call.name.as_str())
+                || call.name == "single_version_override")
+                && names(call, name)
+        });
+        let asked_higher = all()
+            .filter(|call| call.name == "bazel_dep" && call.str("name") == Some(name))
+            .filter_map(|call| call.str("version"))
+            .any(|version| compare_module_versions(version, tested).is_gt());
+        if overridden || asked_higher || patched.iter().any(|module| module.name == name) {
+            continue;
+        }
+        let version = module_pins::pinned_version(name, tested, &locked);
+        text.push_str(&format!(
+            "single_version_override(\n    module_name = \"{name}\",\n    version = \"{version}\",\n)\n\n"
+        ));
+    }
+    text
 }
 
 fn string_list(items: &[&str], indent: usize) -> String {

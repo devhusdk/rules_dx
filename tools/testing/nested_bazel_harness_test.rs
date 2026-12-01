@@ -480,6 +480,111 @@ fn guard_consumer(name: &str, stem: &str, build: &str) -> Case {
     case
 }
 
+/// The patched modules the bare consumers of the harness override, as `dx generate` does.
+const PATCHED_ROOTS: [&str; 7] = [
+    "protobuf",
+    "rules_cc",
+    "rules_java",
+    "apple_support",
+    "rules_apple",
+    "rules_dart",
+    "rules_flutter",
+];
+
+/// A bare consumer with the patched-module overrides, plus the version pins of `dx generate` when `pins`.
+fn pinned_consumer(name: &str, pins: bool) -> Case {
+    let case = guard_consumer(
+        name,
+        "bare_cc",
+        "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
+    );
+    let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    for patched in PATCHED_ROOTS {
+        module.push_str(
+            &nested::compose::write_root_patch_override(
+                case.root(),
+                &rules_dx_root(),
+                patched,
+                &[],
+            )
+            .unwrap_or_else(|error| panic!("{error}")),
+        );
+    }
+    if pins {
+        let table = dx_testing::read_text(&rules_dx_root().join("cli/adopt/src/module_pins.txt"));
+        for (name, version) in table.lines().filter_map(|line| line.split_once(' ')) {
+            module.push_str(&format!(
+                "single_version_override(module_name = \"{name}\", version = \"{version}\")\n"
+            ));
+        }
+    }
+    case.write("MODULE.bazel", &module);
+    case
+}
+
+/// What Bazel read to resolve the modules of a consumer.
+struct Resolution {
+    /// The module files it fetched, as `module@version`.
+    module_files: Vec<String>,
+    /// The `source.json` of each selected module, which is read once per selected version.
+    selected: Vec<String>,
+}
+
+/// Resolves in a server that has fetched nothing yet, so every read shows in the profile.
+fn resolve(case: &Case) -> Resolution {
+    let profile = case.root().join("resolve.profile.json");
+    let flag = format!("--profile={}", dx_testing::path_text(&profile));
+    let mut args: Vec<&str> = FETCH_GUARD_BUILD.to_vec();
+    args.push(&flag);
+    let run = case.bazel(&args);
+    assert!(run.status.success(), "{}", run.combined());
+    let profile: serde_json::Value =
+        serde_json::from_str(&dx_testing::read_text(&profile)).expect("profile JSON");
+    let names: Vec<&str> = profile["traceEvents"]
+        .as_array()
+        .expect("traceEvents")
+        .iter()
+        .filter_map(|event| event["name"].as_str())
+        .collect();
+    let collect = |prefix: &str, suffix: &str| {
+        let mut found: Vec<String> = names
+            .iter()
+            .filter_map(|name| name.strip_prefix(prefix))
+            .filter(|rest| rest.ends_with(suffix))
+            .map(str::to_owned)
+            .collect();
+        found.sort();
+        found.dedup();
+        found
+    };
+    Resolution {
+        module_files: collect("fetch module file: ", ""),
+        selected: collect("download file: ", "/source.json"),
+    }
+}
+
+#[test]
+fn pinning_the_deep_modules_cuts_the_module_files_read_and_selects_the_same_versions() {
+    let plain = pinned_consumer("module_pins_off", false);
+    let before = resolve(&plain);
+    let stopped = plain.bazel(&["shutdown"]);
+    assert!(stopped.status.success(), "{}", stopped.combined());
+    let after = resolve(&pinned_consumer("module_pins_on", true));
+    if nested::recording() {
+        return;
+    }
+    let (read_before, read_after) = (before.module_files.len(), after.module_files.len());
+    assert!(
+        read_after * 2 <= read_before,
+        "{read_after} module files with pins, {read_before} without"
+    );
+    assert!(before.selected.len() > 20, "{:?}", before.selected);
+    assert_eq!(
+        before.selected, after.selected,
+        "the pins changed which module versions Bazel selects"
+    );
+}
+
 #[test]
 fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
     let case = guard_consumer(
@@ -488,15 +593,7 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
         "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
     );
     let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    for pinned in [
-        "protobuf",
-        "rules_cc",
-        "rules_java",
-        "apple_support",
-        "rules_apple",
-        "rules_dart",
-        "rules_flutter",
-    ] {
+    for pinned in PATCHED_ROOTS {
         module.push_str(
             &nested::compose::write_root_patch_override(case.root(), &rules_dx_root(), pinned, &[])
                 .unwrap_or_else(|error| panic!("{error}")),
@@ -508,14 +605,21 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
         return;
     }
     assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
-    let protobuf: Vec<&String> = ran.iter().filter(|repo| repo.starts_with("protobuf+")).collect();
-    assert!(protobuf.is_empty(), "a consumer that uses no proto fetched protobuf: {protobuf:?}");
+    let protobuf: Vec<&String> = ran
+        .iter()
+        .filter(|repo| repo.starts_with("protobuf+"))
+        .collect();
+    assert!(
+        protobuf.is_empty(),
+        "a consumer that uses no proto fetched protobuf: {protobuf:?}"
+    );
     for (module, used) in [
         ("rules_apple+", "Apple"),
         ("rules_dart+", "Dart"),
         ("rules_flutter+", "Flutter"),
     ] {
-        let fetched_repos: Vec<&String> = ran.iter().filter(|repo| repo.starts_with(module)).collect();
+        let fetched_repos: Vec<&String> =
+            ran.iter().filter(|repo| repo.starts_with(module)).collect();
         assert!(
             fetched_repos.is_empty(),
             "a consumer that uses no {used} fetched {module}: {fetched_repos:?}"

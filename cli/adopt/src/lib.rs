@@ -29,6 +29,7 @@ pub mod lock_hubs;
 pub mod module_deps;
 pub mod module_lock;
 pub mod module_pin;
+pub mod module_pins;
 pub mod ownership;
 pub mod preflight;
 pub mod preset;

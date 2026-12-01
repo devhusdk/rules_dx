@@ -302,7 +302,6 @@ struct ManifestQuality {
     files: QualityFiles,
 }
 
-///
 pub fn installed<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let labels: BTreeSet<(&str, &str)> = labels
         .into_iter()

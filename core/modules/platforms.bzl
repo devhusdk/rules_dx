@@ -97,6 +97,7 @@ PLATFORMS = json.decode("""{
       "protoc": "linux_aarch_64",
       "release": "linux_aarch64",
       "ruby": "arm64_linux",
+      "swift": "aarch64",
       "zig": "aarch64-linux",
       "zig_abi": "gnu"
     },
@@ -129,6 +130,7 @@ PLATFORMS = json.decode("""{
       "protoc": "linux_x86_64",
       "release": "linux_x86_64",
       "ruby": "x86_64_linux",
+      "swift": "x86_64",
       "zig": "x86_64-linux",
       "zig_abi": "gnu"
     },
@@ -228,6 +230,7 @@ PLATFORMS = json.decode("""{
       "protoc": "win64",
       "release": "windows_aarch64",
       "ruby": "arm64_windows",
+      "swift": "aarch64",
       "zig": "aarch64-windows",
       "zig_abi": "gnu"
     },
@@ -251,6 +254,7 @@ PLATFORMS = json.decode("""{
       "protoc": "win64",
       "release": "windows_x86_64",
       "ruby": "x86_64_windows",
+      "swift": "x86_64",
       "zig": "x86_64-windows",
       "zig_abi": "gnu"
     },

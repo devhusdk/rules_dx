@@ -172,7 +172,8 @@ fn every_host_platform_has_a_toolchain() {
                 .as_array()
                 .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
             let anywhere = have.contains(&BTreeSet::new());
-            if row["host"] == true && offered {
+            let external = strings(&manifest["toolchains"]["external"]).contains(name);
+            if row["host"] == true && offered && !external {
                 assert!(
                     anywhere || have.contains(&platform_labels(table, name)),
                     "toolchains/{lang} has no toolchain for {name}"

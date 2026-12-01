@@ -5,14 +5,12 @@ load("//core:toolchain.bzl", "pins_hub")
 load("//core/private:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//d/private/toolchain:repos.bzl", d_toolchains = "hub_build")
 load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
-load("//swift/private/toolchain:extensions.bzl", swift_toolchains = "swift_hub")
 load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")
 
 _GENERATED = {
     "d": d_toolchains,
     "ocaml": ocaml_toolchains,
     "protoc": protoc_toolchains,
-    "swift": swift_toolchains,
 }
 
 def _dx_toolchains_impl(mctx):

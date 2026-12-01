@@ -3642,6 +3642,34 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Swift",
+    "toolchains": {
+      "external": [
+        "macos_arm64"
+      ],
+      "extra": [
+        {
+          "name": "windows",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "both",
+          "target": "@dx_swift_windows_{swift}//:swift_toolchain_exec",
+          "type": "@rules_swift//toolchains:toolchain_type"
+        }
+      ],
+      "pairs": "all",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "side": "both",
+      "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_swift//toolchains:toolchain_type"
+    },
     "tools": [
       "swift_format",
       "swift_lint"

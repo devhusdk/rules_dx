@@ -15,8 +15,7 @@
     "protoc",
     "python",
     "rust",
-    "scala",
-    "swift"
+    "scala"
   ],
   "upstream": [
     "aspect_bazel_lib",

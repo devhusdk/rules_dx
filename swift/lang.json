@@ -44,6 +44,34 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_swift//toolchains:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "external": [
+      "macos_arm64"
+    ],
+    "side": "both",
+    "pairs": "all",
+    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on"
+    ],
+    "extra": [
+      {
+        "name": "windows",
+        "type": "@rules_swift//toolchains:toolchain_type",
+        "side": "both",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "target": "@dx_swift_windows_{swift}//:swift_toolchain_exec"
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],

@@ -3,11 +3,8 @@
 load("//core/private:pins_data.bzl", "DATA", "PINS")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
-load("//core:toolchain.bzl", "toolchain_target")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_stub_build")
 
-_TOOLCHAIN_TYPE = "@rules_swift//toolchains:toolchain_type"
-_TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 _TOOLCHAIN_REPO = "dx_swift_toolchain_impl"
 
 _LINUX_TOOLCHAIN = """swift_linux_toolchain(
@@ -17,40 +14,8 @@ _LINUX_TOOLCHAIN = """swift_linux_toolchain(
 )
 """
 
-def _platform(os, cpu):
-    return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
-
-def swift_hub():
-    """Returns the swift package of the dx_toolchains hub."""
-    linux = [
-        toolchain_target(
-            name = "toolchain_%s_%s" % (exec_cpu, target_cpu),
-            exec_compatible_with = _platform("linux", exec_cpu),
-            target_compatible_with = _platform("linux", target_cpu),
-            target_settings = [_TOOLCHAINS_ON],
-            toolchain = "@%s//:swift_toolchain_%s_%s" % (_TOOLCHAIN_REPO, exec_cpu, target_cpu),
-            toolchain_type = _TOOLCHAIN_TYPE,
-            visibility = ["//visibility:public"],
-        )
-        for exec_cpu in SWIFT_LINUX_CPUS
-        for target_cpu in SWIFT_LINUX_CPUS
-    ]
-    windows = [
-        toolchain_target(
-            name = "toolchain_windows_" + cpu,
-            exec_compatible_with = _platform("windows", cpu),
-            target_compatible_with = _platform("windows", cpu),
-            target_settings = [_TOOLCHAINS_ON],
-            toolchain = "@dx_swift_windows_%s//:swift_toolchain_exec" % cpu,
-            toolchain_type = _TOOLCHAIN_TYPE,
-            visibility = ["//visibility:public"],
-        )
-        for cpu in sorted(SWIFT_WINDOWS)
-    ]
-    return "\n".join(sorted(linux + windows))
-
 def swift_toolchain_build():
-    """Returns the BUILD file of the repository that declares the Linux toolchains the hub registers."""
+    """Returns the BUILD file of the repository that declares the Linux toolchains //toolchains/swift registers."""
     return "\n".join([
         'load("{}", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
         "",

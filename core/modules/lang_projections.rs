@@ -834,18 +834,20 @@ fn toolchain_target(
     template: &str,
     slug: &str,
     platform: Option<&Value>,
+    exec: Option<&Value>,
     axes: &[(&str, &str)],
 ) -> Result<String, String> {
     let mut target = template.replace("{platform}", slug);
-    if let Some(platform) = platform {
+    for (row, prefix) in [(platform, ""), (exec, "exec_")] {
+        let Some(row) = row else { continue };
         for axis in ["os", "cpu"] {
-            let value = str_at(&platform[axis], axis)?;
-            target = target.replace(&format!("{{{axis}}}"), value);
+            let value = str_at(&row[axis], axis)?;
+            target = target.replace(&format!("{{{prefix}{axis}}}"), value);
         }
-        if let Some(names) = platform["names"].as_object() {
+        if let Some(names) = row["names"].as_object() {
             for (scheme, value) in names {
                 let value = str_at(value, &format!("{slug} names {scheme}"))?;
-                target = target.replace(&format!("{{{scheme}}}"), value);
+                target = target.replace(&format!("{{{prefix}{scheme}}}"), value);
             }
         }
     }
@@ -1139,6 +1141,7 @@ fn kind_rows(
             let mut exec = None;
             let mut target = None;
             let mut shaped = None;
+            let mut exec_shaped = None;
             let mut derived = false;
             let mut extra_constraints = Vec::new();
             if let Some(cell) = cell {
@@ -1176,6 +1179,7 @@ fn kind_rows(
                     push_unique(&mut extra_constraints, labels);
                 }
                 shaped = Some(if has_target { target_row } else { exec_row });
+                exec_shaped = Some(exec_row);
             }
             let mut settings = kind.settings.clone();
             for (_, value) in &combo {
@@ -1211,7 +1215,13 @@ fn kind_rows(
                 exec,
                 target,
                 settings,
-                toolchain: toolchain_target(&kind.target, &parts.join("_"), shaped, &axes)?,
+                toolchain: toolchain_target(
+                    &kind.target,
+                    &parts.join("_"),
+                    shaped,
+                    exec_shaped,
+                    &axes,
+                )?,
                 toolchain_type: kind.toolchain_type.clone(),
             });
         }
@@ -2060,6 +2070,31 @@ mod tests {
             ]
         );
         assert!(text.contains("toolchain = \"@swift_linux_x86_64_to_linux_arm64//:toolchain\""));
+    }
+
+    #[test]
+    fn a_target_names_the_exec_platform_of_a_cross_pair_with_exec_placeholders() {
+        let mut table = two_platforms();
+        table["platforms"]["linux_arm64"]["names"]["cpu_name"] = serde_json::json!("aarch64");
+        table["platforms"]["linux_x86_64"]["names"]["cpu_name"] = serde_json::json!("x86_64");
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//swift:toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@impl//:tc_{exec_cpu_name}_{cpu_name}_{exec_os}",
+            "side": "both",
+            "pairs": "all"
+        }});
+        let text = toolchains_build("swift", &manifest, &table).unwrap();
+        assert!(text.contains("toolchain = \"@impl//:tc_x86_64_aarch64_linux\""));
+        assert!(text.contains("toolchain = \"@impl//:tc_aarch64_aarch64_linux\""));
+        let unknown = serde_json::json!({"toolchains": {
+            "type": "t", "platforms": ["linux_arm64"], "target": "@h//:{exec_nope}"
+        }});
+        assert!(
+            toolchains_build("x", &unknown, &table)
+                .unwrap_err()
+                .contains("{exec_nope}")
+        );
     }
 
     #[test]

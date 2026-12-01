@@ -1955,7 +1955,7 @@ use_repo(
     "dx_swift_windows_x86_64",
 )
 
-register_toolchains("@dx_toolchains//swift:all")
+register_toolchains("//toolchains/swift:all")
 
 swiftpm = use_extension("//swift:extensions.bzl", "swiftpm", dev_dependency = True)
 swiftpm.lock(

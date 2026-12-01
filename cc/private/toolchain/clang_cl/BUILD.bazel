@@ -15,11 +15,11 @@ package(default_visibility = [
 search_path(
     name = "dynamic_crt_link_lib_path",
     directories = [
-        "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "@dx_windows_sdk//:winsdk_um_lib",
-        "@dx_msvc_runtime//:msvc_common_libraries",
-        "@dx_msvc_runtime//:msvc_com_libraries",
-        "@dx_msvc_runtime//:msvc_dynamic_libraries",
+        "@dx_msvc//:winsdk_ucrt_lib",
+        "@dx_msvc//:winsdk_um_lib",
+        "@dx_msvc//:msvc_common_libraries",
+        "@dx_msvc//:msvc_com_libraries",
+        "@dx_msvc//:msvc_dynamic_libraries",
         ":cxxstdlib_library_search_directory",
     ],
     target_compatible_with = ["@platforms//os:windows"],
@@ -36,11 +36,11 @@ cc_args(
 search_path(
     name = "dynamic_crt_hosted_link_lib_path",
     directories = [
-        "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "@dx_windows_sdk//:winsdk_um_lib",
-        "@dx_msvc_runtime//:msvc_common_libraries",
-        "@dx_msvc_runtime//:msvc_com_libraries",
-        "@dx_msvc_runtime//:msvc_dynamic_libraries",
+        "@dx_msvc//:winsdk_ucrt_lib",
+        "@dx_msvc//:winsdk_um_lib",
+        "@dx_msvc//:msvc_common_libraries",
+        "@dx_msvc//:msvc_com_libraries",
+        "@dx_msvc//:msvc_dynamic_libraries",
     ],
     target_compatible_with = ["@platforms//os:windows"],
 )
@@ -56,11 +56,11 @@ cc_args(
 search_path(
     name = "static_crt_link_lib_path",
     directories = [
-        "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "@dx_windows_sdk//:winsdk_um_lib",
-        "@dx_msvc_runtime//:msvc_common_libraries",
-        "@dx_msvc_runtime//:msvc_com_libraries",
-        "@dx_msvc_runtime//:msvc_static_libraries",
+        "@dx_msvc//:winsdk_ucrt_lib",
+        "@dx_msvc//:winsdk_um_lib",
+        "@dx_msvc//:msvc_common_libraries",
+        "@dx_msvc//:msvc_com_libraries",
+        "@dx_msvc//:msvc_static_libraries",
         ":cxxstdlib_library_search_directory",
     ],
     target_compatible_with = ["@platforms//os:windows"],
@@ -77,11 +77,11 @@ cc_args(
 search_path(
     name = "static_crt_hosted_link_lib_path",
     directories = [
-        "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "@dx_windows_sdk//:winsdk_um_lib",
-        "@dx_msvc_runtime//:msvc_common_libraries",
-        "@dx_msvc_runtime//:msvc_com_libraries",
-        "@dx_msvc_runtime//:msvc_static_libraries",
+        "@dx_msvc//:winsdk_ucrt_lib",
+        "@dx_msvc//:winsdk_um_lib",
+        "@dx_msvc//:msvc_common_libraries",
+        "@dx_msvc//:msvc_com_libraries",
+        "@dx_msvc//:msvc_static_libraries",
     ],
     target_compatible_with = ["@platforms//os:windows"],
 )
@@ -141,19 +141,19 @@ _FRONTEND_ACTIONS = [
 ]
 
 _SDK_INCLUDES = {
-    "msvc_com_support_include": "@dx_msvc_runtime//:msvc_com_support_include",
-    "msvc_include": "@dx_msvc_runtime//:msvc_vcruntime_include",
-    "winsdk_shared_include": "@dx_windows_sdk//:winsdk_shared_include",
-    "winsdk_ucrt_include": "@dx_windows_sdk//:winsdk_ucrt_include",
-    "winsdk_um_include": "@dx_windows_sdk//:winsdk_um_include",
-    "winsdk_winrt_include": "@dx_windows_sdk//:winsdk_winrt_include",
+    "msvc_com_support_include": "@dx_msvc//:msvc_com_support_include",
+    "msvc_include": "@dx_msvc//:msvc_vcruntime_include",
+    "winsdk_shared_include": "@dx_msvc//:winsdk_shared_include",
+    "winsdk_ucrt_include": "@dx_msvc//:winsdk_ucrt_include",
+    "winsdk_um_include": "@dx_msvc//:winsdk_um_include",
+    "winsdk_winrt_include": "@dx_msvc//:winsdk_winrt_include",
 }
 
 alias(
     name = "msvcstl_library_search_directory",
     actual = select({
-        "@llvm//toolchain/features/msvc:static_crt_config": "@dx_msvc_runtime//:msvc_static_libraries",
-        "//conditions:default": "@dx_msvc_runtime//:msvc_dynamic_libraries",
+        "@llvm//toolchain/features/msvc:static_crt_config": "@dx_msvc//:msvc_static_libraries",
+        "//conditions:default": "@dx_msvc//:msvc_dynamic_libraries",
     }),
 )
 
@@ -192,25 +192,25 @@ selects.config_setting_group(
 case_insensitive_vfs_overlay(
     name = "msvc_sdk_header_case_overlay",
     roots = [
-        "@dx_msvc_runtime//:msvc_com_support_include",
-        "@dx_msvc_runtime//:msvc_vcruntime_include",
-        "@dx_windows_sdk//:winsdk_shared_include",
-        "@dx_windows_sdk//:winsdk_ucrt_include",
-        "@dx_windows_sdk//:winsdk_um_include",
-        "@dx_windows_sdk//:winsdk_winrt_include",
+        "@dx_msvc//:msvc_com_support_include",
+        "@dx_msvc//:msvc_vcruntime_include",
+        "@dx_msvc//:winsdk_shared_include",
+        "@dx_msvc//:winsdk_ucrt_include",
+        "@dx_msvc//:winsdk_um_include",
+        "@dx_msvc//:winsdk_winrt_include",
     ],
 )
 
 case_insensitive_vfs_overlay(
     name = "msvcstl_header_case_overlay",
-    roots = ["@dx_msvc_runtime//:msvc_include"],
+    roots = ["@dx_msvc//:msvc_include"],
 )
 
 case_insensitive_vfs_overlay(
     name = "msvc_sdk_library_case_overlay",
     roots = [
-        "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "@dx_windows_sdk//:winsdk_um_lib",
+        "@dx_msvc//:winsdk_ucrt_lib",
+        "@dx_msvc//:winsdk_um_lib",
     ],
 )
 
@@ -285,12 +285,12 @@ cc_args(
         format = {"directory": directory},
     )
     for name, directory in {
-        "com_support": "@dx_msvc_runtime//:msvc_com_libraries",
-        "common_support": "@dx_msvc_runtime//:msvc_common_libraries",
-        "dynamic_crt": "@dx_msvc_runtime//:msvc_dynamic_libraries",
-        "static_crt": "@dx_msvc_runtime//:msvc_static_libraries",
-        "winsdk_ucrt": "@dx_windows_sdk//:winsdk_ucrt_lib",
-        "winsdk_um": "@dx_windows_sdk//:winsdk_um_lib",
+        "com_support": "@dx_msvc//:msvc_com_libraries",
+        "common_support": "@dx_msvc//:msvc_common_libraries",
+        "dynamic_crt": "@dx_msvc//:msvc_dynamic_libraries",
+        "static_crt": "@dx_msvc//:msvc_static_libraries",
+        "winsdk_ucrt": "@dx_msvc//:winsdk_ucrt_lib",
+        "winsdk_um": "@dx_msvc//:winsdk_um_lib",
     }.items()
 ]
 

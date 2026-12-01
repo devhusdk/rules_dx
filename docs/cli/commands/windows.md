@@ -93,7 +93,9 @@ dx_licenses.accept(ids = ["visual-studio-build-tools"])
 ```
 
 `dx init --apply --accept-license visual-studio-build-tools` writes these lines.
-Without them the toolchain fetch fails and names the license id.
+Without them, a build step that needs the MSVC runtime or the Windows SDK fails
+and names the license id. Nothing is downloaded for targets that never compile
+or link with the C++ toolchain.
 
 ## Long paths
 

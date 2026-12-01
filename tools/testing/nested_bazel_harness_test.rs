@@ -1,4 +1,4 @@
-//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use, and a root that changes the default Dart SDK without registering the SDK hub fails naming `register_toolchains`.
+//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use, and a root that changes the default Dart SDK without registering the SDK hub fails naming `register_toolchains`, and a root that has not accepted the MSVC license resolves the C++ toolchain for Windows without fetching the MSVC runtime but fails a Windows C++ build with the license error.
 
 use std::time::Duration;
 
@@ -359,17 +359,6 @@ fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
     );
 }
 
-// Stopgap: the toolchains-on harness consumer resolves clang-cl on Windows, which needs the Visual Studio Build Tools license.
-const WINDOWS_CC_LICENSE: &str = "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"visual-studio-build-tools\"])\n";
-
-fn windows_cc_license() -> &'static str {
-    if cfg!(windows) {
-        WINDOWS_CC_LICENSE
-    } else {
-        ""
-    }
-}
-
 #[test]
 fn a_bare_consumer_resolves_every_registered_toolchain() {
     let case = nested::harness_consumer("bare");
@@ -379,7 +368,7 @@ fn a_bare_consumer_resolves_every_registered_toolchain() {
         !module.contains("rules_rust") && !module.contains("use_extension"),
         "{module}"
     );
-    case.write("MODULE.bazel", &format!("{module}{}", windows_cc_license()));
+    case.write("MODULE.bazel", &module);
     case.write("probe.bzl", PROBE);
     case.write(
         "BUILD.bazel",
@@ -491,13 +480,9 @@ fn guard_consumer(name: &str, stem: &str, build: &str) -> Case {
     case
 }
 
-#[test]
-fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
-    let case = guard_consumer(
-        "fetch_guard_bare",
-        "bare_cc",
-        "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
-    );
+/// Starts a guard consumer on the `bare_cc` lock, whose pinned modules carry the root patch overrides.
+fn bare_cc_consumer(name: &str, build: &str) -> Case {
+    let case = guard_consumer(name, "bare_cc", build);
     let mut module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
     for pinned in [
         "protobuf",
@@ -513,21 +498,36 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
                 .unwrap_or_else(|error| panic!("{error}")),
         );
     }
-    module.push_str(windows_cc_license());
     case.write("MODULE.bazel", &module);
+    case
+}
+
+#[test]
+fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
+    let case = bare_cc_consumer(
+        "fetch_guard_bare",
+        "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\ncc_library(\n    name = \"lib\",\n    srcs = [\"lib.cc\"],\n)\n",
+    );
     let ran = fetched(&case, &FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
     }
     assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
-    let protobuf: Vec<&String> = ran.iter().filter(|repo| repo.starts_with("protobuf+")).collect();
-    assert!(protobuf.is_empty(), "a consumer that uses no proto fetched protobuf: {protobuf:?}");
+    let protobuf: Vec<&String> = ran
+        .iter()
+        .filter(|repo| repo.starts_with("protobuf+"))
+        .collect();
+    assert!(
+        protobuf.is_empty(),
+        "a consumer that uses no proto fetched protobuf: {protobuf:?}"
+    );
     for (module, used) in [
         ("rules_apple+", "Apple"),
         ("rules_dart+", "Dart"),
         ("rules_flutter+", "Flutter"),
     ] {
-        let fetched_repos: Vec<&String> = ran.iter().filter(|repo| repo.starts_with(module)).collect();
+        let fetched_repos: Vec<&String> =
+            ran.iter().filter(|repo| repo.starts_with(module)).collect();
         assert!(
             fetched_repos.is_empty(),
             "a consumer that uses no {used} fetched {module}: {fetched_repos:?}"
@@ -541,6 +541,65 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
             language.lang
         );
     }
+}
+
+/// A rule that takes the C++ toolchain as optional, as the rust, java and go rules do, and fails unless one resolved.
+const OPTIONAL_CC_PROBE: &str = r#"_CC = "@bazel_tools//tools/cpp:toolchain_type"
+
+def _impl(ctx):
+    if ctx.toolchains[_CC] == None:
+        fail("no C++ toolchain resolved")
+    return []
+
+probe = rule(
+    implementation = _impl,
+    toolchains = [config_common.toolchain_type(_CC, mandatory = False)],
+)
+"#;
+
+const WINDOWS_PLATFORM: &str = "--platforms=@rules_dx//tools/platforms:windows_x86_64";
+
+/// The error the MSVC runtime gives a root module that has not accepted its license.
+const MSVC_UNACCEPTED: &str = "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel";
+
+#[test]
+fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
+    let case = bare_cc_consumer(
+        "msvc_unaccepted",
+        "load(\":probe.bzl\", \"probe\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_binary\")\n\nprobe(name = \"probe\")\n\ncc_binary(\n    name = \"app\",\n    srcs = [\"lib.cc\"],\n    tags = [\"manual\"],\n)\n",
+    );
+    case.write("probe.bzl", OPTIONAL_CC_PROBE);
+    case.write("lib.cc", "int main() { return 0; }\n");
+    let ran = fetched(
+        &case,
+        &[
+            "build",
+            "--nobuild",
+            "--color=no",
+            "--curses=no",
+            WINDOWS_PLATFORM,
+            "//:probe",
+        ],
+    );
+    let built = case.plain("build", "//:app", &[WINDOWS_PLATFORM]);
+    if nested::recording() {
+        return;
+    }
+    assert!(
+        ran.iter().any(|repo| repo.ends_with("+cc+dx_msvc")),
+        "the probe did not analyse clang-cl through the dx_msvc hub: {ran:?}"
+    );
+    let payload: Vec<&String> = ran
+        .iter()
+        .filter(|repo| repo.ends_with("+dx_msvc_runtime") || repo.ends_with("+dx_windows_sdk"))
+        .collect();
+    assert!(
+        payload.is_empty(),
+        "resolving the optional C++ toolchain for Windows fetched {payload:?}"
+    );
+    let output = built.combined();
+    assert_eq!(built.status.code(), Some(1), "{output}");
+    assert!(output.contains(MSVC_UNACCEPTED), "{output}");
 }
 
 /// A rule that needs the Dart toolchain rules_dx registers.

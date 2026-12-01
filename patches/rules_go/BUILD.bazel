@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "default_sdk_version.patch",
     "lazy_nogo.patch",
+    "pinned_sdk_index.patch",
     "root_sdk_toolchains.patch",
     "tool_binary_gomaxprocs.patch",
 ])

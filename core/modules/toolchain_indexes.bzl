@@ -2,7 +2,7 @@
 
 visibility("public")
 
-# Entries copy the go_sdk and python_interpreters facts of MODULE.bazel.lock.
+# Entries copy the go_sdk and python_interpreters facts of MODULE.bazel.lock; patches/rules_go/pinned_sdk_index.patch and patches/rules_py/pinned_pbs_index.patch ship the same blocks, and //patches:shipped_index_test fails on a difference.
 GO_SDK_INDEX = {
     "1.22.4": {
         "aix_ppc64": ["go1.22.4.aix-ppc64.tar.gz", "b9647fa9fc83a0cc5d4f092a19eaeaecf45f063a5aa7d4962fde65aeb7ae6ce1"],

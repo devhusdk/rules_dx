@@ -12,8 +12,7 @@ const PYTHON_FACTS: &str = "@@rules_py+//py:extensions.bzl%python_interpreters";
 
 /// Starts the harness consumer with its checked-in lock.
 fn locked_consumer() -> (Case, String) {
-    let case = fixtures::stage("harness");
-    case.use_lock("harness");
+    let case = fixtures::locked("harness");
     let lock = if nested::recording() {
         String::new()
     } else {
@@ -47,24 +46,14 @@ fn dep() -> String {
     fixtures::rules_dx_dep().unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// Turns off the host C++ toolchains of `rules_cc` and `apple_support`.
-const NO_DETECT: [&str; 2] = [
-    "--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "--repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
-];
+fn bazel(case: &Case, args: &[String]) -> dx_testing::Run {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    case.bazel(&args)
+}
 
 /// The `Selected` lines of the C++ toolchain resolution of `//:probe`.
 fn selected_cc(case: &Case, flags: &[&str]) -> Vec<String> {
-    let mut args = vec![
-        "cquery",
-        "--color=no",
-        "--curses=no",
-        "--toolchain_resolution_debug=@bazel_tools//tools/cpp:toolchain_type",
-    ];
-    args.extend_from_slice(&NO_DETECT);
-    args.extend_from_slice(flags);
-    args.push("//:probe");
-    let run = case.bazel(&args);
+    let run = bazel(case, &fixtures::selected_cc(flags));
     assert!(run.status.success(), "{}", run.combined());
     run.combined()
         .lines()
@@ -75,14 +64,13 @@ fn selected_cc(case: &Case, flags: &[&str]) -> Vec<String> {
 
 #[test]
 fn an_indirect_consumer_builds_with_its_own_cc_toolchain_unless_rules_dx_toolchains_are_on() {
-    let case = fixtures::stage("indirect");
-    case.use_lock("indirect");
+    let case = fixtures::locked("indirect");
     let selected = selected_cc(&case, &[]);
     assert!(
         !selected.is_empty() && selected.iter().all(|line| line.contains("@@own_cc+//:cc")),
         "{selected:?}"
     );
-    let enabled = selected_cc(&case, &["--@@rules_dx+//config:toolchains=true"]);
+    let enabled = selected_cc(&case, &[fixtures::TOOLCHAINS_ON]);
     let rules_dx_cc = if cfg!(target_os = "macos") {
         "@@apple_support+//toolchain:"
     } else {
@@ -92,15 +80,9 @@ fn an_indirect_consumer_builds_with_its_own_cc_toolchain_unless_rules_dx_toolcha
         !enabled.is_empty() && enabled.iter().all(|line| line.contains(rules_dx_cc)),
         "{enabled:?}"
     );
-    let mut build = vec!["build", "--color=no", "--curses=no"];
-    build.extend_from_slice(&NO_DETECT);
-    build.push("//:main");
-    let run = case.bazel(&build);
+    let run = bazel(&case, &fixtures::indirect_build());
     assert!(run.status.success(), "{}", run.combined());
-    let mut cquery = vec!["cquery", "--color=no", "--curses=no", "--output=files"];
-    cquery.extend_from_slice(&NO_DETECT);
-    cquery.push("//:main");
-    let files = case.bazel(&cquery);
+    let files = bazel(&case, &fixtures::indirect_files());
     assert!(files.status.success(), "{}", files.combined());
     let binary = files
         .stdout
@@ -223,21 +205,8 @@ fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
 
 #[test]
 fn a_bare_consumer_resolves_every_registered_toolchain() {
-    let case = nested::harness_consumer("bare");
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    let module = module.replace(&nested::compose::rules_dx_from_source("rules_dx"), "");
-    assert!(
-        !module.contains("rules_rust") && !module.contains("use_extension"),
-        "{module}"
-    );
-    case.write("MODULE.bazel", &module);
-    case.write("probe.bzl", fixtures::PROBE);
-    case.write(
-        "BUILD.bazel",
-        "load(\":probe.bzl\", \"probe\")\n\nprobe(name = \"probe\")\n",
-    );
-    case.use_lock("indirect");
-    let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
+    let case = fixtures::locked("bare");
+    let run = case.bazel(fixtures::PROBE_BUILD);
     assert!(run.status.success(), "{}", run.combined());
 }
 
@@ -319,19 +288,10 @@ fn fetched(case: &Case, args: &[&str]) -> Vec<String> {
     fetches.ran.into_iter().collect()
 }
 
-const FETCH_GUARD_BUILD: [&str; 5] = ["build", "--nobuild", "--color=no", "--curses=no", "//..."];
-
-fn bare_cc_consumer(build: &str) -> Case {
-    let case = fixtures::stage("bare_cc");
-    case.write("BUILD.bazel", build);
-    case.use_lock("bare_cc");
-    case
-}
-
 #[test]
 fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
-    let case = bare_cc_consumer(fixtures::BARE_CC_BUILD);
-    let ran = fetched(&case, &FETCH_GUARD_BUILD);
+    let case = fixtures::locked("bare_cc");
+    let ran = fetched(&case, fixtures::FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
     }
@@ -366,42 +326,13 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
     }
 }
 
-const OPTIONAL_CC_PROBE: &str = r#"_CC = "@bazel_tools//tools/cpp:toolchain_type"
-
-def _impl(ctx):
-    if ctx.toolchains[_CC] == None:
-        fail("no C++ toolchain resolved")
-    return []
-
-probe = rule(
-    implementation = _impl,
-    toolchains = [config_common.toolchain_type(_CC, mandatory = False)],
-)
-"#;
-
-const WINDOWS_PLATFORM: &str = "--platforms=@rules_dx//tools/platforms:windows_x86_64";
-
 const MSVC_UNACCEPTED: &str = "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel";
 
 #[test]
 fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
-    let case = bare_cc_consumer(
-        "load(\":probe.bzl\", \"probe\")\nload(\"@rules_dx//cc:defs.bzl\", \"cc_binary\")\n\nprobe(name = \"probe\")\n\ncc_binary(\n    name = \"app\",\n    srcs = [\"lib.cc\"],\n    tags = [\"manual\"],\n)\n",
-    );
-    case.write("probe.bzl", OPTIONAL_CC_PROBE);
-    case.write("lib.cc", "int main() { return 0; }\n");
-    let ran = fetched(
-        &case,
-        &[
-            "build",
-            "--nobuild",
-            "--color=no",
-            "--curses=no",
-            WINDOWS_PLATFORM,
-            "//:probe",
-        ],
-    );
-    let built = case.plain("build", "//:app", &[WINDOWS_PLATFORM]);
+    let case = fixtures::locked("bare_cc_msvc");
+    let ran = fetched(&case, fixtures::MSVC_PROBE_BUILD);
+    let built = case.bazel(fixtures::MSVC_APP_BUILD);
     if nested::recording() {
         return;
     }
@@ -425,9 +356,8 @@ fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
 
 #[test]
 fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
-    let case = fixtures::stage("dart_default_sdk");
-    case.use_lock("dart_default_sdk");
-    let run = case.bazel(&["build", "--color=no", "--curses=no", "//:probe"]);
+    let case = fixtures::locked("dart_default_sdk");
+    let run = case.bazel(fixtures::PROBE_BUILD);
     if nested::recording() {
         return;
     }
@@ -443,9 +373,8 @@ fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
 
 #[test]
 fn a_consumer_of_one_migrated_language_fetches_only_its_toolchain_repositories() {
-    let case = fixtures::stage("ruby_only");
-    case.use_lock("ruby_only");
-    let ran = fetched(&case, &FETCH_GUARD_BUILD);
+    let case = fixtures::locked("ruby_only");
+    let ran = fetched(&case, fixtures::FETCH_GUARD_BUILD);
     if nested::recording() {
         return;
     }
@@ -514,9 +443,8 @@ fn platform_tags(platform: &str) -> Vec<String> {
 
 #[test]
 fn a_consumer_without_the_rules_rust_override_loads_the_rust_rules() {
-    let case = fixtures::stage("stock_rules_rust");
-    case.use_lock("stock_rules_rust");
-    let run = case.bazel(&["query", "--color=no", "--curses=no", "//:lib"]);
+    let case = fixtures::locked("stock_rules_rust");
+    let run = case.bazel(fixtures::STOCK_QUERY);
     assert!(run.status.success(), "{}", run.combined());
 }
 

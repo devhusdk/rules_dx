@@ -72,6 +72,11 @@ jobs:
           read -ra targets <<< "$TARGETS"
           read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
           bazel test "${remote[@]}" --lockfile_mode=update --noshow_progress --test_env=DX_NESTED_BAZEL_NETWORK=1 --nocache_test_results --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 --test_tag_filters= --build_tag_filters= --skip_incompatible_explicit_targets "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "${targets[@]}"
+      - name: Record the consumer fixture locks
+        if: ${{ !cancelled() }}
+        run: |
+          read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
+          DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run "${remote[@]}" --lockfile_mode=update --noshow_progress //tools/testing:consumer_locks -- --out "$RUNNER_TEMP/nested/consumer_locks"
       - name: Collect the records
         if: ${{ !cancelled() }}
         run: |

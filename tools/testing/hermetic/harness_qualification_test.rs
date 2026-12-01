@@ -4,17 +4,8 @@ fn ok(run: &Run, what: &str) {
     assert_eq!(run.status.code(), Some(0), "{what}: {}", run.combined());
 }
 
-fn with_platform(manifest: &hermetic::Manifest, args: &[String]) -> Vec<String> {
-    let mut argv = args.to_vec();
-    if !manifest.platform.is_empty() {
-        argv.push(format!("--platforms={}", manifest.platform));
-    }
-    argv
-}
-
-fn bazel(case: &dx_nested::Case, manifest: &hermetic::Manifest, args: &[String]) -> Run {
-    let argv = with_platform(manifest, args);
-    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+fn bazel(case: &dx_nested::Case, args: &[String]) -> Run {
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     let env = dx_nested_fixtures::hermetic_env().unwrap_or_else(|error| panic!("{error}"));
     let env: Vec<(&str, &str)> = env
         .iter()
@@ -25,27 +16,17 @@ fn bazel(case: &dx_nested::Case, manifest: &hermetic::Manifest, args: &[String])
 
 #[test]
 fn consumer_builds_tests_and_covers_offline() {
-    let rel =
-        std::env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let set = std::env::var("DX_NESTED_CACHE_SET").expect("DX_NESTED_CACHE_SET names the set");
-    let text = dx_testing::read_text(&dx_testing::resolve_runfiles(&rel));
-    let base = std::env::current_dir().expect("runfiles cwd");
-    let manifest = hermetic::parse_manifest(&text, &base).expect("manifest parses");
-    let case = dx_nested_fixtures::find(&set)
-        .and_then(dx_nested_fixtures::Fixture::stage)
-        .unwrap_or_else(|error| panic!("{error}"));
-    case.use_lock(&set);
+    let manifest =
+        dx_nested_fixtures::hermetic_manifest().unwrap_or_else(|error| panic!("{error}"));
+    let case = dx_nested_fixtures::hermetic(&set).unwrap_or_else(|error| panic!("{error}"));
+    case.use_fixture_lock(&set);
+    let commands = dx_nested_fixtures::hermetic_commands(&manifest);
 
-    let mut targets = manifest.patterns.clone();
-    if !manifest.coverage.is_empty() {
-        targets.push(format!("@{}//dx:generate_check", manifest.repo_name));
-    }
-    let mut test = vec!["test".to_owned(), "--test_output=errors".to_owned()];
-    test.extend(targets);
-    ok(&bazel(&case, &manifest, &test), "bazel test");
+    ok(&bazel(&case, &commands.test), "bazel test");
 
-    for (label, marker) in &manifest.failures {
-        let run = bazel(&case, &manifest, &["build".to_owned(), label.clone()]);
+    for (label, marker, build) in &commands.failures {
+        let run = bazel(&case, build);
         let log = run.combined();
         assert_ne!(run.status.code(), Some(0), "{label} must fail to build");
         assert!(
@@ -54,14 +35,8 @@ fn consumer_builds_tests_and_covers_offline() {
         );
     }
 
-    if !manifest.coverage.is_empty() {
-        let mut coverage = vec![
-            "coverage".to_owned(),
-            "--combined_report=lcov".to_owned(),
-            "--test_output=errors".to_owned(),
-        ];
-        coverage.extend(manifest.coverage.iter().cloned());
-        ok(&bazel(&case, &manifest, &coverage), "bazel coverage");
+    if let Some(coverage) = &commands.coverage {
+        ok(&bazel(&case, coverage), "bazel coverage");
         let report =
             dx_testing::read_text(&case.root().join("bazel-out/_coverage/_coverage_report.dat"));
         let sources = hermetic::coverage_sources(&report).unwrap_or_else(|error| panic!("{error}"));

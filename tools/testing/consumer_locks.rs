@@ -1,3 +1,8 @@
+//! Records the checked-in lock of every consumer fixture that runs on this host by running the
+//! commands its tests run: `tools/dx run //tools/testing:consumer_locks -- [--out <dir>] [<name>...]`.
+//! `--check` records offline from the cache sets the tests read and fails on a lock that differs.
+
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -7,52 +12,90 @@ use dx_nested_fixtures::{FIXTURES, Fixture, find};
 
 const LOCKS: &str = "tools/testing/nested_cache";
 const LOCK_SUFFIX: &str = ".MODULE.bazel.lock";
-const RECORD: &[&str] = &[
-    "mod",
-    "deps",
-    "--color=no",
-    "--curses=no",
-    "--lockfile_mode=update",
-];
+const CACHES_ENV: &str = "DX_CONSUMER_LOCK_CACHES";
 
 struct Args {
     check: bool,
+    out: Option<PathBuf>,
     names: Vec<String>,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut parsed = Args {
         check: false,
+        out: None,
         names: Vec::new(),
     };
-    for arg in args {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--check" => parsed.check = true,
+            "--out" => {
+                let dir = args.next().ok_or("--out needs a directory")?;
+                parsed.out = Some(PathBuf::from(dir));
+            }
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             name => parsed.names.push(name.to_owned()),
         }
     }
+    if parsed.check && parsed.out.is_some() {
+        return Err("--check writes no lock; drop --out".to_owned());
+    }
     Ok(parsed)
 }
 
+/// The named fixtures, or every fixture of this host.
 fn selected(names: &[String]) -> Result<Vec<&'static Fixture>, String> {
     if names.is_empty() {
-        return Ok(FIXTURES.iter().collect());
+        return Ok(FIXTURES.iter().filter(|f| f.runs_here()).collect());
     }
-    names.iter().map(|name| find(name)).collect()
+    names
+        .iter()
+        .map(|name| {
+            let fixture = find(name)?;
+            match fixture.os {
+                Some(os) if !fixture.runs_here() => Err(format!("{name} runs only on {os}")),
+                _ => Ok(fixture),
+            }
+        })
+        .collect()
 }
 
-fn server_root() -> Result<PathBuf, String> {
+/// Every fixture that writes one of the locks of `fixtures`, grouped by lock.
+fn by_lock(fixtures: &[&'static Fixture]) -> BTreeMap<&'static str, Vec<&'static Fixture>> {
+    let mut locks: BTreeMap<&str, Vec<&Fixture>> = BTreeMap::new();
+    for fixture in FIXTURES.iter().filter(|f| f.runs_here()) {
+        if fixtures.iter().any(|chosen| chosen.lock == fixture.lock) {
+            locks.entry(fixture.lock).or_default().push(fixture);
+        }
+    }
+    locks
+}
+
+/// The `set=<rlocationpath>` pairs of `DX_CONSUMER_LOCK_CACHES`.
+fn cache_manifests(text: &str) -> Result<BTreeMap<String, String>, String> {
+    text.split_whitespace()
+        .map(|pair| {
+            pair.split_once('=')
+                .map(|(set, path)| (set.to_owned(), path.to_owned()))
+                .ok_or_else(|| format!("{CACHES_ENV}: `{pair}` is not set=path"))
+        })
+        .collect()
+}
+
+fn server_root(mode: &str, set: &str) -> Result<PathBuf, String> {
     let cache = dx_process::rc::user_cache_dir(&|name| std::env::var(name).ok())
         .ok_or("no cache directory: set XDG_CACHE_HOME or HOME")?;
-    Ok(cache.join("dx").join("consumer_locks"))
+    Ok(cache.join("dx").join("consumer_locks").join(mode).join(set))
 }
 
-fn configure(root: &Path) -> Result<(), String> {
+/// Starts the nested server of `set`: offline from its cache set when `manifest` is given, else online.
+fn configure(root: &Path, manifest: Option<&str>) -> Result<(), String> {
     let lookup = |name: &str| -> Option<OsString> {
         match name {
             dx_nested::TMPDIR_ENV => Some(root.as_os_str().to_owned()),
-            "DX_NESTED_BAZEL_NETWORK" => Some("1".into()),
+            "DX_NESTED_BAZEL_NETWORK" => manifest.is_none().then(|| "1".into()),
+            dx_nested::cache::MANIFESTS_ENV => manifest.map(Into::into),
             dx_nested::CACHES_ENV => Some("private".into()),
             dx_nested::CACHE_SET_ENV | dx_nested::SHARED_ENV => None,
             other => std::env::var_os(other),
@@ -63,53 +106,144 @@ fn configure(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn record(fixture: &Fixture) -> Result<String, String> {
+/// Runs the fixture's commands with `--lockfile_mode=update` and returns the lock they wrote; the
+/// command line wins over the `error` mode of the offline rc.
+///
+/// Online the workspace starts without a lock. Offline it starts from `seed`, the checked-in lock:
+/// the repository cache finds registry files by the hashes the lock names, and the update still
+/// drops what the commands no longer use and re-evaluates every changed extension.
+fn record(fixture: &Fixture, seed: Option<&str>) -> Result<String, String> {
     let case = fixture.stage()?;
     let lock = case.root().join("MODULE.bazel.lock");
-    dx_atomic_fs::discard_file(&lock);
+    match seed {
+        Some(text) => write(&lock, text)?,
+        None => dx_atomic_fs::discard_file(&lock),
+    }
     let env = fixture.env()?;
     let env: Vec<(&str, &str)> = env
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
         .collect();
-    let run = case.bazel_with(RECORD, &env);
-    if !run.status.success() {
-        return Err(format!("mod deps failed:\n{}", run.combined()));
+    for step in fixture.steps()? {
+        let mut args: Vec<&str> = step.args.iter().map(String::as_str).collect();
+        args.insert(1, "--lockfile_mode=update");
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            case.bazel_with(&args, &env)
+        }))
+        .map_err(|panic| {
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_else(|| "nested bazel panicked".to_owned())
+        })?;
+        if run.status.success() != step.succeeds {
+            let want = if step.succeeds { "succeed" } else { "fail" };
+            return Err(format!(
+                "`bazel {}` should {want}:\n{}",
+                step.args.join(" "),
+                run.combined()
+            ));
+        }
     }
-    std::fs::read_to_string(&lock).map_err(|error| format!("{}: {error}", lock.display()))
+    read(&lock)
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Records every lock of `fixtures`, one cache set and nested server at a time.
+fn record_all(
+    fixtures: &[&'static Fixture],
+    checked_in: Option<&Path>,
+) -> Result<BTreeMap<&'static str, (String, f64)>, String> {
+    let check = checked_in.is_some();
+    let manifests = if check {
+        cache_manifests(&std::env::var(CACHES_ENV).unwrap_or_default())?
+    } else {
+        BTreeMap::new()
+    };
+    let mut sets: BTreeMap<&str, Vec<(&str, &Fixture)>> = BTreeMap::new();
+    for (lock, writers) in by_lock(fixtures) {
+        for fixture in writers {
+            sets.entry(fixture.set).or_default().push((lock, fixture));
+        }
+    }
+    let mut recorded: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
+    let mut seconds: BTreeMap<&str, f64> = BTreeMap::new();
+    for (set, fixtures) in sets {
+        let manifest = if check {
+            Some(
+                manifests
+                    .get(set)
+                    .ok_or_else(|| format!("{CACHES_ENV} names no cache for the set {set}"))?
+                    .as_str(),
+            )
+        } else {
+            None
+        };
+        let mode = if check { "check" } else { "record" };
+        configure(&server_root(mode, set)?, manifest)?;
+        for (lock, fixture) in fixtures {
+            let started = Instant::now();
+            let seed = checked_in
+                .map(|dir| read(&dir.join(format!("{lock}{LOCK_SUFFIX}"))))
+                .transpose()?;
+            let text = record(fixture, seed.as_deref())
+                .map_err(|error| format!("{}: {error}", fixture.name))?;
+            *seconds.entry(lock).or_default() += started.elapsed().as_secs_f64();
+            recorded
+                .entry(lock)
+                .or_default()
+                .push((fixture.name.to_owned(), text));
+        }
+        dx_nested::release();
+    }
+    recorded
+        .into_iter()
+        .map(|(lock, texts)| {
+            let merged =
+                dx_nested_lock::merge(&texts).map_err(|error| format!("{lock}: {error}"))?;
+            Ok((
+                lock,
+                (merged, seconds.get(lock).copied().unwrap_or_default()),
+            ))
+        })
+        .collect()
+}
+
 fn run(args: &Args) -> Result<bool, String> {
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .ok_or("BUILD_WORKSPACE_DIRECTORY is not set; run me with `tools/dx run`")?;
-    let fixtures = selected(&args.names)?;
-    configure(&server_root()?)?;
     let checked_in = workspace.join(LOCKS);
-    let scratch = tempfile::tempdir().map_err(|error| format!("temporary directory: {error}"))?;
-    let out = if args.check {
-        scratch.path()
-    } else {
-        checked_in.as_path()
-    };
+    let fixtures = selected(&args.names)?;
+    let locks = record_all(&fixtures, args.check.then_some(checked_in.as_path()))?;
+    let out = args.out.clone().unwrap_or_else(|| checked_in.clone());
+    if !args.check {
+        std::fs::create_dir_all(&out).map_err(|error| format!("{}: {error}", out.display()))?;
+    }
     let mut fresh = true;
-    for fixture in fixtures {
-        let started = Instant::now();
-        let lock = record(fixture).map_err(|error| format!("{}: {error}", fixture.name))?;
-        let file = format!("{}{LOCK_SUFFIX}", fixture.name);
-        write(&out.join(&file), &lock)?;
-        let seconds = started.elapsed().as_secs_f64();
-        if args.check {
-            let same = std::fs::read(checked_in.join(&file)).ok() == Some(lock.into_bytes());
-            fresh &= same;
-            let verdict = if same { "up to date" } else { "stale" };
-            println!("{}: {verdict} ({seconds:.1} s)", fixture.name);
-        } else {
-            println!("{}: recorded ({seconds:.1} s)", fixture.name);
+    for (lock, (text, seconds)) in locks {
+        let file = format!("{lock}{LOCK_SUFFIX}");
+        if !args.check {
+            write(&out.join(&file), &text)?;
+            println!("{lock}: recorded ({seconds:.1} s)");
+            continue;
+        }
+        let path = checked_in.join(&file);
+        let ours = dx_nested_lock::parse(&file, &text)?;
+        let theirs = dx_nested_lock::parse(&path.display().to_string(), &read(&path)?)?;
+        match dx_nested_lock::first_difference(&theirs, &ours) {
+            None => println!("{lock}: up to date ({seconds:.1} s)"),
+            Some(at) => {
+                fresh = false;
+                println!("{lock}: stale at {at} ({seconds:.1} s)");
+            }
         }
     }
     if !fresh {
@@ -162,26 +296,71 @@ mod tests {
         locks.sort();
         let mut names: Vec<String> = FIXTURES
             .iter()
-            .map(|f| f.name)
+            .map(|f| f.lock)
             .chain(PENDING.iter().copied())
             .map(str::to_owned)
             .collect();
         names.sort();
+        names.dedup();
         assert_eq!(names, locks);
-        assert!(PENDING.iter().all(|name| find(name).is_err()));
+        assert!(
+            PENDING
+                .iter()
+                .all(|name| FIXTURES.iter().all(|f| f.lock != *name))
+        );
     }
 
     #[test]
-    fn parses_check_and_names() {
+    fn every_lock_has_one_cache_set_and_host() {
+        for fixture in FIXTURES {
+            let lock = find(fixture.lock).expect("a lock is named after one of its fixtures");
+            assert_eq!(
+                (fixture.set, fixture.os),
+                (lock.set, lock.os),
+                "{}",
+                fixture.name
+            );
+        }
+    }
+
+    #[test]
+    fn the_default_set_is_the_fixtures_of_this_host() {
+        let names: Vec<&str> = selected(&[]).expect("all").iter().map(|f| f.name).collect();
+        assert_eq!(names.contains(&"apple"), cfg!(target_os = "macos"));
+        assert!(names.contains(&"harness"));
+        if !cfg!(target_os = "macos") {
+            assert!(selected(&["apple".to_owned()]).is_err());
+        }
+    }
+
+    #[test]
+    fn a_lock_records_every_fixture_that_shares_it() {
+        let indirect = find("indirect").expect("indirect");
+        let writers: Vec<&str> = by_lock(&[indirect])["indirect"]
+            .iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(writers, ["bare", "indirect"]);
+    }
+
+    #[test]
+    fn parses_check_out_and_names() {
         let parsed = parse_args(&["--check".to_owned(), "harness".to_owned()]).expect("args");
         assert!(parsed.check);
         assert_eq!(parsed.names, ["harness"]);
+        let parsed = parse_args(&["--out".to_owned(), "dir".to_owned()]).expect("args");
+        assert_eq!(parsed.out, Some(PathBuf::from("dir")));
         assert!(parse_args(&["--bogus".to_owned()]).is_err());
+        assert!(parse_args(&["--out".to_owned()]).is_err());
+        assert!(parse_args(&["--check".to_owned(), "--out".to_owned(), "d".to_owned()]).is_err());
+        assert!(selected(&["nope".to_owned()]).is_err());
     }
 
     #[test]
-    fn rejects_an_unknown_fixture() {
-        assert!(selected(&["nope".to_owned()]).is_err());
-        assert_eq!(selected(&[]).expect("all").len(), FIXTURES.len());
+    fn reads_cache_manifests_by_set() {
+        let manifests = cache_manifests("harness=a/cache cpp_rust=b/cache").expect("pairs");
+        assert_eq!(manifests["harness"], "a/cache");
+        assert_eq!(manifests["cpp_rust"], "b/cache");
+        assert!(cache_manifests("harness").is_err());
     }
 }

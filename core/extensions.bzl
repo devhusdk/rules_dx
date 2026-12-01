@@ -1,7 +1,9 @@
-"""The core module extensions: dx_pins, dx_licenses, dx_prebuilt and dx_gazelle."""
+"""The core module extensions: dx_pins, dx_licenses, dx_quality, dx_prebuilt and dx_gazelle."""
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
+load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
+load("//core/quality:bundle_repo.bzl", "bundles_bzl", "quality_set", "quality_set_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
 load(":repo.bzl", "ARCHIVE_TYPES", "hub_repo", "pinned_archive")
 load(":root_only.bzl", "warn_dropped_tags")
@@ -163,6 +165,33 @@ dx_licenses = module_extension(
             },
         ),
     },
+)
+
+def _dx_quality_repo_impl(rctx):
+    members = json.decode(rctx.attr.members)
+    ids = quality_set(rctx.getenv("DX_QUALITY_SET"))
+    error = quality_set_error(ids, members)
+    if error:
+        fail(error)
+    rctx.file("REPO.bazel", "")
+    rctx.file("BUILD.bazel", "")
+    rctx.file("bundles.bzl", bundles_bzl(ids, members))
+    return rctx.repo_metadata(reproducible = False)
+
+dx_quality_repo = repository_rule(
+    implementation = _dx_quality_repo_impl,
+    attrs = {"members": attr.string(mandatory = True, doc = "JSON of family id to its bzl label and capabilities.")},
+    environ = ["DX_QUALITY_SET"],
+    doc = "Generates bundles.bzl with the format, lint and typecheck bundle aspects of the families in --repo_env=DX_QUALITY_SET.",
+)
+
+def _dx_quality_impl(mctx):
+    dx_quality_repo(name = "dx_quality", members = json.encode(QUALITY_MEMBERS))
+    return mctx.extension_metadata(reproducible = True)
+
+dx_quality = module_extension(
+    implementation = _dx_quality_impl,
+    doc = "Creates @dx_quality, whose bundles.bzl is made lazily from --repo_env=DX_QUALITY_SET; load it only through //core/quality:bundles.bzl.",
 )
 
 dx_prebuilt = _dx_prebuilt

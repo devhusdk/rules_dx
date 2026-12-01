@@ -736,6 +736,9 @@ use_repo(dx_platforms, "dx_platforms")
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
 
+dx_quality = use_extension("//core:extensions.bzl", "dx_quality")
+use_repo(dx_quality, "dx_quality")
+
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")
 

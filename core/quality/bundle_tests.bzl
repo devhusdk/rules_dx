@@ -7,7 +7,7 @@ load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER", "real_rust_form
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER", "real_text_lint_aspect")
 load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_toolchains")
 
-visibility("private")
+visibility(["//core/quality/..."])
 
 _FORMAT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER]
 _LINT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
@@ -52,12 +52,12 @@ def _summary(env):
 def _results(env):
     return sorted([f.basename for f in analysistest.target_under_test(env)[OutputGroupInfo].dx_results.to_list()])
 
-_FORMAT_ROWS = [
+FORMAT_ROWS = [
     "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-request.json --output fixture_real_mixed-real-format.pb --shard real_format -> fixture_real_mixed-real-format.pb",
     "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-rust-request.json --output fixture_real_mixed-real-format-rust.pb --shard real_rust_format -> fixture_real_mixed-real-format-rust.pb",
 ]
 
-_LINT_ROWS = [
+LINT_ROWS = [
     "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-request.json --output fixture_real_mixed-real-lint.pb --shard real_lint -> fixture_real_mixed-real-lint.pb",
     "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-rust-request.json --output fixture_real_mixed-real-lint-rust.pb --shard real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
     "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-text-request.json --output fixture_real_mixed-real-lint-text.pb --shard real_text_lint -> fixture_real_mixed-real-lint-text.pb",
@@ -75,13 +75,14 @@ def _rows_impl(rows):
 
     return _impl
 
-def _rows_test(rows, aspects):
+def bundle_rows_test(rows, aspects):
+    """Makes an analysis test that the aspects produce exactly the quality action rows."""
     return analysistest.make(_rows_impl(rows), extra_target_under_test_aspects = aspects)
 
-_separate_format_test = _rows_test(_FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
-_bundle_format_test = _rows_test(_FORMAT_ROWS, [_FORMAT_BUNDLE])
-_separate_lint_test = _rows_test(_LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
-_bundle_lint_test = _rows_test(_LINT_ROWS, [_LINT_BUNDLE])
+_separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
+_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE])
+_separate_lint_test = bundle_rows_test(LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
+_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE])
 
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""

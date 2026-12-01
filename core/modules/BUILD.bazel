@@ -113,6 +113,7 @@ run_binary(
         "generated/langs.bzl",
         "generated/lock_registry.bzl",
         "generated/lock_registry.json",
+        "generated/quality_members.bzl",
     ],
     args = [
         "all_languages.bzl=$(execpath generated/all_languages.bzl)",
@@ -124,6 +125,7 @@ run_binary(
         "langs.bzl=$(execpath generated/langs.bzl)",
         "lock_registry.bzl=$(execpath generated/lock_registry.bzl)",
         "lock_registry.json=$(execpath generated/lock_registry.json)",
+        "quality_members.bzl=$(execpath generated/quality_members.bzl)",
         "--",
         "$(execpaths //:lang_json)",
     ],
@@ -142,6 +144,7 @@ write_source_files(
     files = {
         "langs.bzl": "generated/langs.bzl",
         "lock_registry.bzl": "generated/lock_registry.bzl",
+        "quality_members.bzl": "generated/quality_members.bzl",
     },
     visibility = ["//visibility:private"],
 )
@@ -169,6 +172,7 @@ exports_files([
     "langs.bzl",
     "lock.schema.json",
     "lock_registry.bzl",
+    "quality_members.bzl",
     "python_consumer_budget.json",
     "adopt_polyglot_budget.json",
     "versions.bzl",
@@ -183,6 +187,7 @@ real_source_target(
         "cuda.bzl",
         "langs.bzl",
         "lock_registry.bzl",
+        "quality_members.bzl",
         "//core/quality/testdata:all_languages.bzl",
         "python.bzl",
         "rust.bzl",

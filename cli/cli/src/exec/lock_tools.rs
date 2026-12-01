@@ -38,7 +38,7 @@ pub(crate) fn ready<'a>(
         } else if let (None, Some(failure)) = (probed(resolver), &probed_set.failure) {
             states.insert(
                 *resolver,
-                Resolver::Unbuilt(format!("{resolver} was not probed: {failure}")),
+                Resolver::Unbuilt(format!("{resolver} has no probe answer: {failure}")),
             );
         } else {
             compatible.push(*resolver);
@@ -467,7 +467,7 @@ mod tests {
                 0,
                 [
                     Resolver::Built(Some("/root/bazel-out/x/a/lock".to_owned())),
-                    Resolver::Unbuilt("//b:lock was not probed: ERROR: boom".to_owned()),
+                    Resolver::Unbuilt("//b:lock has no probe answer: ERROR: boom".to_owned()),
                 ],
             ),
             (

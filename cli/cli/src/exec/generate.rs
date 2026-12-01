@@ -433,8 +433,13 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
         return;
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
-    let argv =
-        dx_update::backend::pnpm_run_argv(&request.bazel_head(), false, dir, false, &command);
+    let argv = dx_update::backend::pnpm_run_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        false,
+        dir,
+        false,
+        &command,
+    );
     report_seed(
         env.workspace,
         env.err,
@@ -447,7 +452,11 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
 
 fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
     let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
-    let argv = dx_update::backend::configured_fetch_argv(&request.bazel_head(), hub, false);
+    let argv = dx_update::backend::configured_fetch_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        hub,
+        false,
+    );
     let vars = dx_update::backend::cargo_env("workspace", hub);
     let pairs: Vec<(&str, &str)> = vars
         .iter()

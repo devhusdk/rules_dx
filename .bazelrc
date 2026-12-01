@@ -97,13 +97,12 @@ common:ci --experimental_remote_downloader_local_fallback
 common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
-# The coverage command's build flags, applied to bazel coverage only so no other CI command instruments.
-coverage:ci --config=ci-cov
+# Instrument only bazel coverage, with or without --config=ci, so the plain builds before it share no instrumented options.
+coverage --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
 common:ci-cov --enable_runfiles
-common:ci-cov --noallow_analysis_cache_discard
 
 common:rbe --remote_executor=grpcs://remote.buildbuddy.io
 common:rbe --remote_default_exec_properties=OSFamily=Linux

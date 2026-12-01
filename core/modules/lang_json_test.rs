@@ -649,3 +649,27 @@ fn lang_json_platforms_are_not_empty_and_unsupported_names_only_missing_platform
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+#[test]
+fn release_workflow_llvm_runtimes_match_the_platform_table_llvm_names() {
+    let root = dx_testing::rules_dx_source().unwrap();
+    let workflow = std::fs::read_to_string(root.join(".github/workflows/release-tools.yml"))
+        .expect("release-tools.yml");
+    let job = workflow
+        .split("\n  llvm-runtimes:\n")
+        .nth(1)
+        .expect("llvm-runtimes job");
+    let mut listed: Vec<String> = job
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("platforms: "))
+        .flat_map(str::split_whitespace)
+        .map(str::to_owned)
+        .collect();
+    listed.sort();
+    let mut table: Vec<String> = platform_table()
+        .values()
+        .filter_map(|row| row["names"]["llvm"].as_str().map(str::to_owned))
+        .collect();
+    table.sort();
+    assert_eq!(listed, table);
+}

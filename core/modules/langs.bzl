@@ -1130,23 +1130,13 @@ LANGS = json.decode("""{
     },
     "title": ".NET",
     "toolchains": {
-      "by_platform": {
-        "macos_arm64": {
-          "cpu": "aarch64"
-        }
-      },
       "extra": [
         {
           "name": "bootstrap",
-          "target": "@dotnet_bootstrap_toolchains//:{cpu}-{os}",
+          "target": "@dotnet_bootstrap_toolchains//:{dotnet}",
           "type": "@rules_dx//dotnet:bootstrap_toolchain_type"
         }
       ],
-      "os": {
-        "linux": "unknown-linux-gnu",
-        "macos": "apple-darwin",
-        "windows": "pc-windows-msvc"
-      },
       "platforms": [
         "linux_arm64",
         "linux_x86_64",
@@ -1155,7 +1145,7 @@ LANGS = json.decode("""{
         "windows_arm64",
         "windows_x86_64"
       ],
-      "target": "@dotnet_toolchains//:{cpu}-{os}",
+      "target": "@dotnet_toolchains//:{dotnet}",
       "type": "@rules_dx//dotnet:toolchain_type"
     },
     "tools": []
@@ -2600,14 +2590,11 @@ LANGS = json.decode("""{
     },
     "title": "MSIX",
     "toolchains": {
-      "cpu": {
-        "x86_64": "x64"
-      },
       "platforms": [
         "windows_arm64",
         "windows_x86_64"
       ],
-      "target": "@dx_msix_tools//:{cpu}",
+      "target": "@dx_msix_tools//:{msix}",
       "type": "@rules_dx//msix:toolchain_type"
     },
     "tools": [],
@@ -3307,9 +3294,6 @@ LANGS = json.decode("""{
     },
     "title": "Ruby",
     "toolchains": {
-      "os": {
-        "macos": "darwin"
-      },
       "platforms": [
         "linux_arm64",
         "linux_x86_64",
@@ -3318,7 +3302,7 @@ LANGS = json.decode("""{
         "windows_arm64",
         "windows_x86_64"
       ],
-      "target": "@dx_ruby_toolchains//:{cpu}_{os}",
+      "target": "@dx_ruby_toolchains//:{ruby}",
       "type": "@rules_dx//ruby:toolchain_type"
     },
     "tools": [

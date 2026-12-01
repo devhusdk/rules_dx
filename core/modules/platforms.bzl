@@ -90,6 +90,14 @@ PLATFORMS = json.decode("""{
         "rust": "aarch64-unknown-linux-musl"
       }
     },
+    "names": {
+      "dotnet": "arm64-unknown-linux-gnu",
+      "llvm": "linux_aarch64_gnu.2.28",
+      "msix": "arm64",
+      "protoc": "linux_aarch_64",
+      "release": "linux_aarch64",
+      "ruby": "arm64_linux"
+    },
     "os": "linux",
     "owner": "core",
     "rust": "aarch64-unknown-linux-gnu",
@@ -112,6 +120,14 @@ PLATFORMS = json.decode("""{
         "rust": "x86_64-unknown-linux-musl"
       }
     },
+    "names": {
+      "dotnet": "x86_64-unknown-linux-gnu",
+      "llvm": "linux_x86_64_gnu.2.28",
+      "msix": "x64",
+      "protoc": "linux_x86_64",
+      "release": "linux_x86_64",
+      "ruby": "x86_64_linux"
+    },
     "os": "linux",
     "owner": "core",
     "rust": "x86_64-unknown-linux-gnu",
@@ -126,6 +142,14 @@ PLATFORMS = json.decode("""{
     "cpu": "arm64",
     "host": true,
     "libc": {},
+    "names": {
+      "dotnet": "aarch64-apple-darwin",
+      "llvm": "macos_aarch64",
+      "msix": "arm64",
+      "protoc": "osx_aarch_64",
+      "release": "macos_aarch64",
+      "ruby": "arm64_darwin"
+    },
     "os": "macos",
     "owner": "core",
     "rust": "aarch64-apple-darwin",
@@ -140,6 +164,13 @@ PLATFORMS = json.decode("""{
     "cpu": "x86_64",
     "host": true,
     "libc": {},
+    "names": {
+      "dotnet": "x86_64-apple-darwin",
+      "msix": "x64",
+      "protoc": "osx_x86_64",
+      "release": "macos_x86_64",
+      "ruby": "x86_64_darwin"
+    },
     "os": "macos",
     "owner": "core",
     "rust": "x86_64-apple-darwin",
@@ -180,8 +211,16 @@ PLATFORMS = json.decode("""{
       "@platforms//cpu:aarch64"
     ],
     "cpu": "arm64",
+    "emulated_by": "windows_x86_64",
     "host": true,
     "libc": {},
+    "names": {
+      "dotnet": "arm64-pc-windows-msvc",
+      "msix": "arm64",
+      "protoc": "win64",
+      "release": "windows_aarch64",
+      "ruby": "arm64_windows"
+    },
     "os": "windows",
     "owner": "core",
     "rust": "aarch64-pc-windows-msvc",
@@ -196,6 +235,13 @@ PLATFORMS = json.decode("""{
     "cpu": "x86_64",
     "host": true,
     "libc": {},
+    "names": {
+      "dotnet": "x86_64-pc-windows-msvc",
+      "msix": "x64",
+      "protoc": "win64",
+      "release": "windows_x86_64",
+      "ruby": "x86_64_windows"
+    },
     "os": "windows",
     "owner": "core",
     "rust": "x86_64-pc-windows-msvc",
@@ -232,6 +278,10 @@ CPU_CONSTRAINTS = json.decode("""{
   "arm64": "@platforms//cpu:aarch64",
   "wasm32": "@platforms//cpu:wasm32",
   "x86_64": "@platforms//cpu:x86_64"
+}""")
+
+EMULATED_BY = json.decode("""{
+  "windows_arm64": "windows_x86_64"
 }""")
 
 HOST_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]

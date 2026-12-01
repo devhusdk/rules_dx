@@ -1,7 +1,7 @@
 """Explicit platform-keyed tool repository selection."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select", "render_unsupported_target", "unsupported_branches")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility(["//core/...", "//deploy/..."])
 
@@ -19,9 +19,7 @@ PLATFORM_CONSTRAINTS = {
     for platform in ARTIFACT_PLATFORMS
 }
 
-PLATFORM_FALLBACKS = {
-    "windows_arm64": "windows_x86_64",
-}
+PLATFORM_FALLBACKS = EMULATED_BY
 
 EMULATED_TOOLS = {
     "windows_arm64": [

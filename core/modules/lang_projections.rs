@@ -736,6 +736,7 @@ struct PlatformTable {
     cpu_constraints: Value,
     host: Vec<String>,
     supported: Vec<String>,
+    emulated_by: Map<String, Value>,
 }
 
 fn platform_constraints(name: &str, row: &Value, table: &Value) -> Result<Vec<Value>, String> {
@@ -771,6 +772,7 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         cpu_constraints: table["cpu"].clone(),
         host: Vec::new(),
         supported: Vec::new(),
+        emulated_by: Map::new(),
     };
     for (name, row) in rows {
         let mut entry = row
@@ -779,6 +781,27 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
             .clone();
         for key in ["owner", "rust", "c"] {
             str_at(&row[key], &format!("{name} {key}"))?;
+        }
+        if let Some(names) = row.get("names") {
+            let names = names
+                .as_object()
+                .ok_or_else(|| format!("{name} names is not an object"))?;
+            for (scheme, value) in names {
+                str_at(value, &format!("{name} names {scheme}"))?;
+            }
+        }
+        if let Some(emulator) = row.get("emulated_by") {
+            let emulator = str_at(emulator, &format!("{name} emulated_by"))?;
+            if emulator == name
+                || rows.get(emulator).and_then(|r| r["host"].as_bool()) != Some(true)
+            {
+                return Err(format!(
+                    "{name} is emulated_by {emulator}, which is not another host platform"
+                ));
+            }
+            found
+                .emulated_by
+                .insert(name.clone(), Value::String(emulator.to_owned()));
         }
         let host = row["host"]
             .as_bool()
@@ -807,20 +830,24 @@ fn platform_table(table: &Value) -> Result<PlatformTable, String> {
     Ok(found)
 }
 
-fn toolchain_target(
-    spec: &Value,
-    template: &str,
-    name: &str,
-    platform: &Value,
-) -> Result<String, String> {
+fn toolchain_target(template: &str, name: &str, platform: &Value) -> Result<String, String> {
     let mut target = template.replace("{platform}", name);
     for axis in ["os", "cpu"] {
         let value = str_at(&platform[axis], axis)?;
-        let renamed = spec["by_platform"][name][axis]
-            .as_str()
-            .or_else(|| spec[axis][value].as_str())
-            .unwrap_or(value);
-        target = target.replace(&format!("{{{axis}}}"), renamed);
+        target = target.replace(&format!("{{{axis}}}"), value);
+    }
+    if let Some(names) = platform["names"].as_object() {
+        for (scheme, value) in names {
+            let value = str_at(value, &format!("{name} names {scheme}"))?;
+            target = target.replace(&format!("{{{scheme}}}"), value);
+        }
+    }
+    if let Some(open) = target.find('{') {
+        let rest = &target[open..];
+        let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
+        return Err(format!(
+            "{name}: target {template} uses {placeholder}}} which is not in its os, cpu or names"
+        ));
     }
     Ok(target)
 }
@@ -912,7 +939,7 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
                 exec: matches!(*side, "exec" | "both").then(|| constraints.clone()),
                 target: matches!(*side, "target" | "both").then_some(constraints),
                 settings: settings.clone(),
-                toolchain: toolchain_target(spec, template, name, platform)?,
+                toolchain: toolchain_target(template, name, platform)?,
                 toolchain_type: (*toolchain_type).to_owned(),
             });
         }
@@ -976,10 +1003,11 @@ fn platforms_bzl(table: &Value) -> Result<String, String> {
     let platforms = json_decode_line("PLATFORMS", Value::Object(table.platforms))?;
     let os = json_decode_line("OS_CONSTRAINTS", table.os_constraints)?;
     let cpu = json_decode_line("CPU_CONSTRAINTS", table.cpu_constraints)?;
+    let emulated_by = json_decode_line("EMULATED_BY", Value::Object(table.emulated_by))?;
     let host = name_list(&table.host)?;
     let supported = name_list(&table.supported)?;
     Ok(format!(
-        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
+        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\n{emulated_by}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
     ))
 }
 
@@ -1455,8 +1483,7 @@ mod tests {
         let manifest = serde_json::json!({"toolchains": {
             "type": "@rules_dx//x:toolchain_type",
             "platforms": ["linux_arm64", "web_wasm32"],
-            "target": "@hub//:{cpu}_{os}",
-            "os": {"linux": "gnu"}
+            "target": "@hub//:{cpu}_{gnu}"
         }});
         let mut table = sample_platforms();
         table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
@@ -1468,11 +1495,8 @@ mod tests {
         let manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64", "web_wasm32"],
-            "target": "@h//:{cpu}-{os}",
-            "os": {"linux": "gnu", "web": "mac"},
-            "cpu": {"arm64": "arm64"},
-            "by_platform": {"web_wasm32": {"cpu": "aarch64"}},
-            "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{cpu}-{os}"}]
+            "target": "@h//:{triple}",
+            "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{triple}"}]
         }});
         let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
         assert!(text.contains("toolchain = \"@h//:aarch64-mac\""));
@@ -1586,8 +1610,8 @@ mod tests {
             "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
             "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
             "platforms": {
-                "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu"},
-                "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown"}
+                "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
+                "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
             }
         })
     }
@@ -1625,5 +1649,29 @@ mod tests {
         table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
         let error = platform_table(&table).err().unwrap();
         assert_eq!(error, "web_wasm32 is supported but not a host");
+    }
+
+    #[test]
+    fn platform_table_checks_names_and_emulators() {
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["emulated_by"] = serde_json::json!("web_wasm32");
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(
+            error,
+            "linux_arm64 is emulated_by web_wasm32, which is not another host platform"
+        );
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3);
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "linux_arm64 names gnu is not a string");
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h//:{missing}"
+        }});
+        let error = toolchains_build("x", &manifest, &sample_platforms())
+            .err()
+            .unwrap();
+        assert!(error.contains("{missing}"), "{error}");
     }
 }

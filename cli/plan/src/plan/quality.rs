@@ -48,7 +48,29 @@ fn capability(command: Command) -> Option<&'static str> {
         Command::Format => Some("format"),
         Command::Lint => Some("lint"),
         Command::Typecheck => Some("typecheck"),
-        _ => None,
+        Command::Security
+        | Command::License
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Update
+        | Command::Sync
+        | Command::Init
+        | Command::Upgrade
+        | Command::Status
+        | Command::Watch
+        | Command::Completion
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Config
+        | Command::Fetch => None,
     }
 }
 
@@ -79,13 +101,19 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
             .collect();
         let mut families = dx_families::installed(files);
         if let Some(consumer) = consumer {
-            families.retain(|id| !consumer.extensions.contains(&dx_families::disabled_mark(id)));
+            families.retain(|id| {
+                !consumer
+                    .extensions
+                    .contains(&dx_families::disabled_mark(id))
+            });
         }
         if families.is_empty() {
             continue;
         }
         for label in command_aspects(*command, consumer) {
-            let is_provider = label.split_once('%').is_some_and(|(_, name)| !name.starts_with("real_"));
+            let is_provider = label
+                .split_once('%')
+                .is_some_and(|(_, name)| !name.starts_with("real_"));
             if is_provider && !found.providers.contains(&label) {
                 found.providers.push(label);
             }
@@ -1024,7 +1052,10 @@ mod tests {
             let aspects = bundle_labels(&bundles(&[command], None));
             let bundle = rules_dx_label(bundle_label(capability(command).unwrap()));
             let provider = aspects.find(&android).expect(&aspects);
-            assert!(provider < aspects.find(&bundle).expect(&aspects), "{aspects}");
+            assert!(
+                provider < aspects.find(&bundle).expect(&aspects),
+                "{aspects}"
+            );
         }
         let format = bundle_labels(&bundles(&[Command::Format], None));
         assert!(!format.contains("android_sdk_aspect"), "{format}");

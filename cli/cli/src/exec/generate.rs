@@ -1253,9 +1253,7 @@ mod tests {
             "{builds:?}\n{out}{err}"
         );
         assert!(
-            err.contains(&format!(
-                "{resolver} is incompatible with this platform"
-            )),
+            err.contains(&format!("{resolver} is incompatible with this platform")),
             "{err}"
         );
     }

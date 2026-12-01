@@ -38,6 +38,10 @@ name = "evidence_inputs_test"
 path = "evidence_inputs_test.rs"
 
 [[test]]
+name = "extension_hosts_test"
+path = "extension_hosts_test.rs"
+
+[[test]]
 name = "gate_base_test"
 path = "gate_base_test.rs"
 

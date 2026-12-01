@@ -346,6 +346,27 @@ rust_test(
 )
 
 rust_test(
+    name = "extension_hosts_test",
+    size = "small",
+    srcs = [
+        "extension_hosts/scan.rs",
+        "extension_hosts_test.rs",
+    ],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "extension_hosts_test",
+    crate_root = "extension_hosts_test.rs",
+    data = [
+        "extension_hosts/allowlist.txt",
+        "//:module_srcs",
+    ] + glob(["fixtures/extension_hosts/*"]),
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
     name = "workflow_pins_test",
     size = "small",
     srcs = ["workflow_pins_test.rs"],

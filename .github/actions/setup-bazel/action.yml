@@ -10,7 +10,7 @@ inputs:
     required: false
     default: "false"
   remote-repo-contents-cache:
-    description: Pass --experimental_remote_repo_contents_cache to the Bazel server. Gate jobs turn it off, because a dropped remote blob fails the fetch with Missing digest (bazelbuild/bazel#30218).
+    description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
     required: false
     default: "true"
 outputs:

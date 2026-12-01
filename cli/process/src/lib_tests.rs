@@ -75,8 +75,8 @@ fn legacy_markers_report_migration() {
     ];
     for (marker, start, override_dir) in cases {
         let fs = FakeFs::with_files(&[marker]);
-        let err = discover(Path::new(start), override_dir.map(Path::new), &fs)
-            .expect_err("must fail");
+        let err =
+            discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
         assert!(
             matches!(err, DiscoverError::UnsupportedLegacy { .. }),
             "{marker}: {err:?}"

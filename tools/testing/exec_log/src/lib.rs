@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::rc::Rc;
@@ -751,9 +750,19 @@ mod tests {
         let (first, mut second) = logs();
         second.remove(STABLE);
         let found = problems(&first, &second);
-        assert!(found.iter().any(|line| line.contains("only in the first log")), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("only in the first log")),
+            "{found:?}"
+        );
         let found = problems(&second, &first);
-        assert!(found.iter().any(|line| line.contains("only in the second log")), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("only in the second log")),
+            "{found:?}"
+        );
     }
 
     #[test]

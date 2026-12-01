@@ -1,9 +1,15 @@
-"""Tests for the runfiles of //dx:generate."""
+"""Tests for the mode argument and runfiles of //dx:generate."""
 
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load(":generate.bzl", "gazelle_args")
 
 visibility("private")
+
+def _checks():
+    return [
+        expect_equal("a mode", gazelle_args("diff", [])[2:4], ["-mode", "diff"]),
+    ]
 
 def _generate_runfiles_subject_impl(ctx):
     files = ctx.attr.run[DefaultInfo].default_runfiles.files.to_list()
@@ -28,7 +34,13 @@ _generate_runfiles_subject = rule(
 )
 
 def dx_generate_tests(name, size = "small"):
-    """Declares the //dx:generate runfiles test."""
+    """Declares the //dx:generate mode and runfiles tests."""
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "load",
+        checks = _checks(),
+    )
     _generate_runfiles_subject(
         name = name + "_runfiles_subject",
         run = ":generate_check",

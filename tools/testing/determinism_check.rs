@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-
 fn entry_points(workspace: &Path) -> Result<Vec<String>, String> {
     let mut names = BTreeSet::new();
     let dirs = std::fs::read_dir(workspace).map_err(|e| format!("{}: {e}", workspace.display()))?;

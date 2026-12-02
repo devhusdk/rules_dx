@@ -1959,3 +1959,33 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     assert!(!opted_in.contains(&off("ruff")), "{opted_in}");
     assert!(opted_in.contains(&off("ty")), "{opted_in}");
 }
+
+#[test]
+fn a_detected_family_never_turns_off_a_tool_it_runs() {
+    let selection = dx_config::effective(None).expect("default selection");
+    let flagged: BTreeSet<&str> = crate::FLAGGED_TOOLS.iter().map(|(tool, _)| *tool).collect();
+    for (id, family) in &selection.families {
+        let rc = text(
+            &rendered(&inputs(None, &[id.as_str()], &[])),
+            ".dx/bazelrc/correctness.bazelrc",
+        );
+        let tools = family
+            .lint
+            .iter()
+            .chain(&family.format)
+            .chain(&family.typecheck)
+            .chain(&family.audit);
+        for tool in tools.filter(|tool| flagged.contains(tool.as_str())) {
+            let off = format!("config:tool_{tool}=@rules_dx//config:off_tool");
+            assert!(
+                !rc.contains(&off),
+                "family {id} runs {tool} but it is off:\n{rc}"
+            );
+        }
+    }
+    let kubernetes = text(
+        &rendered(&inputs(None, &["kubernetes"], &[])),
+        ".dx/bazelrc/correctness.bazelrc",
+    );
+    assert!(!kubernetes.contains("tool_kubeconform=@rules_dx//config:off_tool"));
+}

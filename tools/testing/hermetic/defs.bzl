@@ -4,7 +4,7 @@ load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MS
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_NETWORK_ENV", "NESTED_BAZEL_NETWORK_TAGS", "NESTED_BAZEL_TAGS")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_NETWORK_ENV", "NESTED_BAZEL_NETWORK_TAGS", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,
@@ -205,7 +205,7 @@ def hermetic_qualification(
         **kwargs
     )
 
-def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None, caches = "shared", data = None, env = None, tags = None, target_compatible_with = None, **kwargs):
+def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None, caches = "shared", data = None, env = None, size = None, tags = None, target_compatible_with = None, **kwargs):
     """Declares a rust_test that runs a nested Bazel with the shared tags, env, the cache set `cache` whose locks are `cache_locks`, and `caches = "private"` to stay off the shared cache root."""
     target_compatible_with = target_compatible_with or []
     cache_data = []
@@ -227,6 +227,7 @@ def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None
         cache_env["DX_NESTED_CACHES"] = "private"
     rust_test(
         name = name,
+        size = nested_bazel_size(name, size),
         data = (data or []) + cache_data + NESTED_BAZEL_DATA,
         env = {"RUST_TEST_THREADS": "1"} | (NESTED_BAZEL_NETWORK_ENV if network else NESTED_BAZEL_ENV) | cache_env | (env or {}),
         tags = (NESTED_BAZEL_NETWORK_TAGS if network else NESTED_BAZEL_TAGS) + (tags or []),

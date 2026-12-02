@@ -61,7 +61,7 @@ rust_test(
 
 nested_bazel_test(
     name = "candidate_consumer_test",
-    size = "small",
+    size = "large",
     srcs = ["candidate_consumer_test.rs"],
     cache = "release",
     cache_locks = "//tools/testing/nested_cache:release_locks",
@@ -82,7 +82,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "quickstart_consumer_test",
-    size = "small",
+    size = "large",
     srcs = ["quickstart_consumer_test.rs"],
     cache = "release",
     cache_locks = "//tools/testing/nested_cache:release_locks",
@@ -113,7 +113,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "bcr_consumer_test",
-    size = "small",
+    size = "large",
     srcs = ["bcr_consumer_test.rs"],
     cache = "release",
     cache_locks = "//tools/testing/nested_cache:release_locks",
@@ -134,7 +134,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "dx_commands_test",
-    size = "small",
+    size = "large",
     srcs = ["dx_commands_test.rs"],
     cache = "release",
     cache_locks = "//tools/testing/nested_cache:release_locks",

@@ -11,6 +11,15 @@ NESTED_BAZEL_TAGS = [
 
 NESTED_BAZEL_NETWORK_TAGS = NESTED_BAZEL_TAGS + ["requires-network", "network-consumer"]
 
+NESTED_BAZEL_SIZES = ["large", "enormous"]
+
+def nested_bazel_size(name, size = None):
+    """Returns the size of nested Bazel test `name`: large by default, enormous when asked, never smaller (docs/design/nested-tests.md)."""
+    size = size or "large"
+    if size not in NESTED_BAZEL_SIZES:
+        fail("%s: a nested Bazel test is size large or enormous, not %r" % (name, size))
+    return size
+
 _NESTED_BAZEL_BIN = str(Label("//tools/testing:nested_bazel_bin"))
 
 _NESTED_BAZEL_SHIM = str(Label("//tools/testing:nested_bazel_shim"))

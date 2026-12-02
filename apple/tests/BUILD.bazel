@@ -27,7 +27,6 @@ load(":toolchain_tests.bzl", "apple_ios_tests")
 
 nested_bazel_test(
     name = "consumer_build_test",
-    size = "small",
     srcs = ["consumer_build_test.rs"],
     cache = "apple",
     cache_locks = "//tools/testing/nested_cache:apple_locks",

@@ -209,31 +209,28 @@ _SWIFT_LINUX_STUB_TOOLS = [
 
 _SWIFT_LINUX_STUB_RUNTIMES = ["asan", "asan_static", "fuzzer", "profile"]
 
-_SWIFT_LINUX_STUB_BUILD = """package(default_visibility = ["//visibility:public"])
-
-exports_files({files})
-
-[
-    filegroup(
-        name = name,
-        srcs = {files},
-    )
-    for name in [
-        "files",
-        "swift_tool_inputs",
-        "linux_dynamic_runtime",
-        "linux_static_runtime",
-    ]
-]
-"""
-
-def swift_linux_stub_build(cpu):
-    """Returns the BUILD file of the Linux toolchain repository on a non-Linux host."""
+def swift_linux_stub_filegroups(cpu):
+    """Returns the sources of each filegroup of the Linux toolchain repository on a non-Linux host."""
     files = [".swift-version"] + ["usr/bin/" + tool for tool in _SWIFT_LINUX_STUB_TOOLS] + [
         "usr/lib/clang/21/lib/linux/libclang_rt.{}-{}.a".format(runtime, cpu)
         for runtime in _SWIFT_LINUX_STUB_RUNTIMES
     ]
-    return _SWIFT_LINUX_STUB_BUILD.format(files = repr(files))
+    return {
+        "files": files,
+        "linux_dynamic_runtime": [],
+        "linux_static_runtime": files,
+        "swift_tool_inputs": files,
+    }
+
+def swift_linux_stub_build(cpu):
+    """Returns the BUILD file of the Linux toolchain repository on a non-Linux host."""
+    filegroups = swift_linux_stub_filegroups(cpu)
+    return "\n".join(
+        ['package(default_visibility = ["//visibility:public"])', "", "exports_files({})".format(repr(filegroups["files"]))] + [
+            "\nfilegroup(\n    name = {},\n    srcs = {},\n)".format(repr(name), repr(srcs))
+            for name, srcs in filegroups.items()
+        ],
+    ) + "\n"
 
 def _swift_linux_impl(repository_ctx):
     version = repository_ctx.attr.version

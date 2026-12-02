@@ -4,7 +4,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | pull request, push to `main`, merge queue, nightly, dispatch | Two tiers. A pull request runs `check` on `linux_x86_64` only: plain `dx check --affected` without coverage and without the tests tagged `resources:nested_bazel:1`. Push to `main` (every merge, since pull requests land by admin squash), the merge queue and nightly add the repo-wide steps (crate locks, locks, generate, `api/forwards.json`, foreign repos), the `preflight` job on the hosts, coverage and the nested tests (`coverage`, after the `coverage-shard` jobs fill the remote cache in parallel). Push and nightly run `check` on every host. Nightly also adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`. Nightly runs at 02:41 UTC, outside Copenhagen working hours, and its matrices set `max-parallel` so they leave runners for pull requests. |
+| `ci.yml` | pull request, push to `main`, merge queue, nightly, dispatch | Two tiers. A pull request runs `check` on `linux_x86_64` only: plain `dx check --affected` without coverage and without the tests tagged `resources:nested_bazel:1`. Push to `main` (every merge, since pull requests land by admin squash), the merge queue and nightly add the repo-wide steps (crate locks, locks, generate, `api/forwards.json`, foreign repos), the `preflight` job on the hosts, coverage and the nested tests (`coverage`, after the `coverage-shard` jobs fill the remote cache in parallel). Push and nightly run `check` on every host. Nightly also adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`. Nightly runs at 02:41 UTC. |
 | `audit.yml` | daily, dispatch | Tests that need the network, clean-machine consumer qualifications, determinism shards, pin and advisory checks, issue upkeep. Owns the `network-consumer` tests. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Native evidence for a scope on chosen hosts; posts `evidence/<platform>/...` commit statuses. |
 | `dx-update.yml` | dispatch (from `audit.yml` daily) | Opens dependency update pull requests that auto-merge once CI is green. |
@@ -20,8 +20,6 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 `.github/rulesets/main.json` requires one check on main: `ci`. On pull requests `hosts` and `preflight` are skipped and `ci` requires `check` alone; in the merge queue `hosts` is skipped and `ci` requires `check` and `preflight`. On push to `main` the nightly-only jobs may skip. Neither `check` nor `preflight` waits for `hosts`. In the merge queue the `check` first step requires the evidence statuses to be green; nightly and on dispatch it needs every other job too. The `.github/actions/needs-gate` action derives that from `toJSON(needs)`.
 
-Pull requests land by admin squash, which skips the merge queue, so every check that is not in the pull request tier must run on push to `main`.
-
-Nightly `ci.yml` opens, updates or closes the issue labelled `nightly-red`; `audit.yml` rewrites the pinned issue labelled `known-red`.
+Nightly and push-to-`main` `ci.yml` open, update or close the issue labelled `nightly-red`; `audit.yml` rewrites the pinned issue labelled `known-red`.
 
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.

@@ -1,8 +1,5 @@
 name: ci
 
-# Two tiers. A pull request runs only the affected Linux checks. Everything else runs after the merge
-# on push to main (pull requests land by admin squash, so the merge queue cannot be relied on), in the
-# merge queue when it is used, and nightly.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -11,7 +8,6 @@ on:
   merge_group:
     types: [checks_requested]
   schedule:
-    # 02:41 UTC is 03:41 or 04:41 in Europe/Copenhagen, outside working hours.
     - cron: "41 2 * * *"
   workflow_dispatch:
 
@@ -439,7 +435,7 @@ jobs:
   report:
     name: report
     needs: [ci]
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'push') }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
     permissions:

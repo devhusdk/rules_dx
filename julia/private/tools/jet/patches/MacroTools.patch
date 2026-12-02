@@ -1,3 +1,4 @@
+Upstream: none (draft pending)
 --- a/src/MacroTools.jl
 +++ b/src/MacroTools.jl
 @@ -15,6 +15,34 @@

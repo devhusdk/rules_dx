@@ -1,3 +1,4 @@
+Upstream: none (rules_dx only: skips a docs-building precompile workload)
 --- a/src/Documenter.jl
 +++ b/src/Documenter.jl
 @@ -105,9 +105,4 @@

@@ -1,3 +1,4 @@
+Upstream: none (rules_dx only: drops plugin loading that needs dynlink)
 diff --git a/zanuda/src/Config.ml b/zanuda/src/Config.ml
 index 03eeb93..141f13b 100644
 --- a/zanuda/src/Config.ml

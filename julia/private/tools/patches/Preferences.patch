@@ -1,3 +1,4 @@
+Upstream: none (rules_dx only: skips precompile directives in the hermetic format build)
 diff --git a/src/Preferences.jl b/src/Preferences.jl
 index 1065b71..9a58186 100644
 --- a/src/Preferences.jl

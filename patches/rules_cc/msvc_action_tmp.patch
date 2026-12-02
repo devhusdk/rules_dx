@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: an empty msvc_env_tmp leaves TMP and TEMP to Bazel's per-action directory)
+Upstream: bazelbuild/rules_cc#1006
 
 diff --git a/cc/private/toolchain/windows_cc_toolchain_config.bzl b/cc/private/toolchain/windows_cc_toolchain_config.bzl
 index 521a342..b3ac22d 100644

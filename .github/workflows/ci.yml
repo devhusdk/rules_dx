@@ -217,8 +217,8 @@ jobs:
           name: coverage-shard-${{ matrix.shard }}
   coverage:
     name: coverage (linux_x86_64)
-    needs: [coverage-shard]
-    if: ${{ !cancelled() && needs.coverage-shard.result == 'success' }}
+    needs: [coverage-plan, coverage-shard]
+    if: ${{ !cancelled() && needs.coverage-plan.result == 'success' }}
     timeout-minutes: 60
     defaults:
       run:

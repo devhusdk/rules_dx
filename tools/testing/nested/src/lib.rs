@@ -535,6 +535,18 @@ fn first_call(log: &Path, forwarded: &[OsString]) -> bool {
         .is_ok()
 }
 
+/// A startup flag that gives the analysis passes their own server, so the state a test measures on
+/// its server stays that of its own commands. Bazel takes the last `--output_base`, so it goes
+/// after the forwarded startup flags.
+fn pass_output_base(startup: &[OsString]) -> Option<String> {
+    let root = startup
+        .iter()
+        .find_map(|arg| arg.to_str()?.strip_prefix("--output_user_root="))?;
+    let workspace = std::env::current_dir().ok()?;
+    let hash = fnv1a(&workspace.to_string_lossy());
+    Some(format!("--output_base={root}/p{:08x}", hash >> 32))
+}
+
 /// Runs the analysis passes of `hosts::passes` before the call itself, so the record lists what
 /// every host platform downloads; their output and exit codes do not reach the caller.
 fn analyse_on_every_host(
@@ -556,7 +568,8 @@ fn analyse_on_every_host(
         return;
     }
     let fixed = startup.strip_suffix(forwarded).unwrap_or(startup);
-    for pass in hosts::passes(forwarded, Path::new(repo), &named) {
+    let base: Vec<String> = pass_output_base(fixed).into_iter().collect();
+    for pass in hosts::passes(forwarded, &base, Path::new(repo), &named) {
         let status = Command::new(program)
             .args(fixed)
             .args(&pass)
@@ -1645,6 +1658,7 @@ fn finish_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &server.user_root(),
         &unwritten(),
         false,
     )
@@ -1684,9 +1698,18 @@ fn flush_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &server.user_root(),
         &unwritten(),
         true,
     )
+}
+
+/// The file `path` of the first output base under `user_root` that has it, or empty.
+fn output_base_text(user_root: &Path, path: &str) -> String {
+    read_dir_files(user_root)
+        .iter()
+        .find_map(|base| std::fs::read_to_string(base.join(path)).ok())
+        .unwrap_or_default()
 }
 
 /// Writes `<set>.txt` and a lock per stem of `roots` but `unwritten` into the record directory.
@@ -1695,6 +1718,7 @@ fn write_record(
     roots: &[(String, PathBuf)],
     repository_cache: &Path,
     logs: &Path,
+    user_root: &Path,
     unwritten: &std::collections::BTreeSet<String>,
     skip_missing: bool,
 ) -> Result<(), String> {
@@ -1735,6 +1759,12 @@ fn write_record(
             entries.insert(url, sha256);
         }
     }
+    // One host's record lists what every supported host downloads, from host-independent tables.
+    let known_shas = output_base_text(user_root, record::RUST_KNOWN_SHAS);
+    entries.extend(record::rust_run_components(&entries, &known_shas)?);
+    entries.extend(record::host_tools(&entries, &|path| {
+        output_base_text(user_root, path)
+    })?);
     let mut urls_of: std::collections::BTreeMap<String, Vec<&str>> =
         std::collections::BTreeMap::default();
     for (url, sha256) in &entries {
@@ -2011,21 +2041,6 @@ pub fn checked_in_lock(stem: &str) -> String {
         }
     }
     panic!("{LOCKS_ENV} has no {name}");
-}
-
-#[must_use]
-pub fn locked_deps(lock: &str) -> String {
-    lock.lines()
-        .filter_map(|line| {
-            let url = line.trim().strip_prefix('"')?.split('"').next()?;
-            let path = url.strip_suffix("/source.json")?;
-            let (rest, version) = path.rsplit_once('/')?;
-            let (_, name) = rest.rsplit_once("/modules/")?;
-            Some(format!(
-                "bazel_dep(name = \"{name}\", version = \"{version}\")\n"
-            ))
-        })
-        .collect()
 }
 
 impl Case {
@@ -2735,10 +2750,10 @@ mod tests {
         let cache = dir.path().join("cache");
         let logs = dir.path().join("logs");
         let none = std::collections::BTreeSet::new();
-        write_record(&record, &roots, &cache, &logs, &none, true).expect("skipped");
+        write_record(&record, &roots, &cache, &logs, &logs, &none, true).expect("skipped");
         assert!(record.dir.join("unit.txt").is_file());
-        let error =
-            write_record(&record, &roots, &cache, &logs, &none, false).expect_err("missing lock");
+        let error = write_record(&record, &roots, &cache, &logs, &logs, &none, false)
+            .expect_err("missing lock");
         assert!(error.contains("cannot read"), "{error}");
     }
 
@@ -3023,6 +3038,16 @@ mod tests {
         assert_eq!(base, install_base(shared, &one));
         assert_ne!(base, install_base(shared, &two));
         assert_eq!(base.parent(), Some(Path::new("/s/install")));
+    }
+
+    #[test]
+    fn the_analysis_passes_get_an_output_base_under_the_user_root() {
+        let os = |args: &[&str]| -> Vec<OsString> { args.iter().map(OsString::from).collect() };
+        let base = pass_output_base(&os(&["--output_user_root=/b/0/u", "--max_idle_secs=5"]))
+            .expect("base");
+        assert!(base.starts_with("--output_base=/b/0/u/p"), "{base}");
+        assert_eq!(base.len(), "--output_base=/b/0/u/p".len() + 8, "{base}");
+        assert_eq!(pass_output_base(&os(&["--max_idle_secs=5"])), None);
     }
 
     #[test]

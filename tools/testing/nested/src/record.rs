@@ -195,6 +195,173 @@ impl Fetches {
     }
 }
 
+const RUST_DIST: &str = "https://static.rust-lang.org/dist/";
+
+/// Rust components that a command fetches only when it runs: Clippy under lint and llvm-tools
+/// under `bazel coverage`. The analysis passes of the other hosts therefore never fetch them.
+const RUST_RUN_COMPONENTS: [&str; 2] = ["clippy", "llvm-tools"];
+
+/// The `rules_rust` file mapping each `dist/` path to its sha256, the same on every host.
+pub const RUST_KNOWN_SHAS: &str = "external/rules_rust+/rust/private/known_shas.bzl";
+
+/// The run-only Rust components for every host whose `rustc` is in `entries`, when the recording
+/// host ran that component. `known_shas` is the text of [`RUST_KNOWN_SHAS`].
+///
+/// # Errors
+///
+/// Returns `Err` naming a component that `known_shas` has no checksum for.
+pub fn rust_run_components(
+    entries: &BTreeMap<String, String>,
+    known_shas: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let dist: Vec<(&str, &str)> = entries
+        .keys()
+        .filter_map(|url| url.strip_prefix(RUST_DIST))
+        .filter_map(|path| path.rsplit_once('/').map_or(Some(("", path)), Some))
+        .collect();
+    let mut added = Vec::new();
+    for component in RUST_RUN_COMPONENTS {
+        let prefix = format!("{component}-");
+        let ran = dist.iter().any(|(_, file)| {
+            file.strip_prefix(&prefix)
+                .is_some_and(|rest| !rest.is_empty())
+        });
+        if !ran {
+            continue;
+        }
+        for (dir, file) in &dist {
+            let Some(rest) = file.strip_prefix("rustc-") else {
+                continue;
+            };
+            let key = if dir.is_empty() {
+                format!("{component}-{rest}")
+            } else {
+                format!("{dir}/{component}-{rest}")
+            };
+            let url = format!("{RUST_DIST}{key}");
+            if entries.contains_key(&url) {
+                continue;
+            }
+            let sha256 = known_shas
+                .lines()
+                .find_map(|line| {
+                    let (name, sha256) = line.trim().split_once(':')?;
+                    (name.trim().trim_matches('"') == key).then(|| {
+                        sha256
+                            .trim()
+                            .trim_end_matches(',')
+                            .trim_matches('"')
+                            .to_owned()
+                    })
+                })
+                .ok_or_else(|| format!("{RUST_KNOWN_SHAS} has no checksum for {key}"))?;
+            added.push((url, sha256));
+        }
+    }
+    Ok(added)
+}
+
+/// A tool that a repository rule downloads for the host it runs on, from a table in a `.bzl` file
+/// of its module that maps a host key to the URL and sha256. The keys are those the rule picks
+/// on each supported host, so a record of one host lists the tool for all of them.
+pub struct HostTool {
+    /// The table file, relative to an output base.
+    pub table: &'static str,
+    pub keys: [&'static str; 6],
+}
+
+pub const HOST_TOOLS: [HostTool; 2] = [
+    HostTool {
+        table: "external/rules_rust+/crate_universe/private/urls.bzl",
+        keys: [
+            "x86_64-unknown-linux-musl",
+            "aarch64-unknown-linux-musl",
+            "x86_64-apple-darwin",
+            "aarch64-apple-darwin",
+            "x86_64-pc-windows-msvc",
+            "aarch64-pc-windows-msvc",
+        ],
+    },
+    HostTool {
+        table: "external/tar.bzl+/tar/toolchain/versions.bzl",
+        keys: [
+            "linux_amd64",
+            "linux_arm64",
+            "darwin_amd64",
+            "darwin_arm64",
+            "windows_amd64",
+            "windows_arm64",
+        ],
+    },
+];
+
+/// The URL and sha256 of each key of a `.bzl` table, from `"key": "url"` and `"key": "sha256"`
+/// entries in one or two dicts, or `"key": ("url", "sha256")`. Comment lines are skipped.
+fn table_entries(text: &str) -> BTreeMap<String, (Option<String>, Option<String>)> {
+    let mut entries: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
+    let mut key: Option<String> = None;
+    for line in text.lines().filter(|line| !line.trim_start().starts_with('#')) {
+        let mut rest = line;
+        while let Some((_, after)) = rest.split_once('"') {
+            let Some((quoted, tail)) = after.split_once('"') else {
+                break;
+            };
+            rest = tail;
+            if tail.trim_start().starts_with(':') {
+                key = Some(quoted.to_owned());
+                continue;
+            }
+            let Some(key) = key.as_ref() else {
+                continue;
+            };
+            let entry = entries.entry(key.clone()).or_default();
+            if quoted.starts_with("https://") {
+                entry.0 = Some(quoted.to_owned());
+            } else if quoted.len() == 64 && quoted.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                entry.1 = Some(quoted.to_owned());
+            }
+        }
+    }
+    entries
+}
+
+/// The [`HOST_TOOLS`] of every supported host for each tool `entries` lists for one host.
+/// `table` returns the text of a table file, empty when no output base holds it.
+///
+/// # Errors
+///
+/// Returns `Err` naming a key the table of a recorded tool lacks.
+pub fn host_tools(
+    entries: &BTreeMap<String, String>,
+    table: &dyn Fn(&str) -> String,
+) -> Result<Vec<(String, String)>, String> {
+    let mut added = Vec::new();
+    for tool in &HOST_TOOLS {
+        let text = table(tool.table);
+        let known = table_entries(&text);
+        let recorded = tool.keys.iter().any(|key| {
+            known
+                .get(*key)
+                .and_then(|(url, _)| url.as_ref())
+                .is_some_and(|url| entries.contains_key(url))
+        });
+        if !recorded {
+            continue;
+        }
+        for key in tool.keys {
+            match known.get(key) {
+                Some((Some(url), Some(sha256))) => {
+                    if !entries.contains_key(url) {
+                        added.push((url.clone(), sha256.clone()));
+                    }
+                }
+                _ => return Err(format!("{} has no URL and sha256 for {key}", tool.table)),
+            }
+        }
+    }
+    Ok(added)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +512,87 @@ mod tests {
         let mut log = event(4, &message);
         log.extend([9, 1]);
         assert_eq!(downloads(&log).len(), 1);
+    }
+
+    #[test]
+    fn rust_run_components_follow_the_rustc_of_every_host() {
+        let dist = |file: &str| format!("{RUST_DIST}{file}");
+        let entries: BTreeMap<String, String> = [
+            (dist("rustc-1.9.0-a-linux.tar.xz"), "r1".to_owned()),
+            (dist("rustc-1.9.0-b-darwin.tar.xz"), "r2".to_owned()),
+            (dist("clippy-1.9.0-a-linux.tar.xz"), "c1".to_owned()),
+            (
+                dist("2024-02-08/rustc-nightly-c-win.tar.xz"),
+                "r3".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let known = concat!(
+            "FILE_KEY_TO_SHA = {\n",
+            "    \"clippy-1.9.0-b-darwin.tar.xz\": \"c2\",\n",
+            "    \"2024-02-08/clippy-nightly-c-win.tar.xz\": \"c3\",\n",
+            "}\n",
+        );
+        assert_eq!(
+            rust_run_components(&entries, known).expect("known"),
+            [
+                (
+                    dist("2024-02-08/clippy-nightly-c-win.tar.xz"),
+                    "c3".to_owned()
+                ),
+                (dist("clippy-1.9.0-b-darwin.tar.xz"), "c2".to_owned()),
+            ]
+        );
+        let error = rust_run_components(&entries, "").expect_err("unknown");
+        assert!(
+            error.contains("no checksum for 2024-02-08/clippy-nightly-c-win"),
+            "{error}"
+        );
+        let without_clippy: BTreeMap<String, String> = entries
+            .into_iter()
+            .filter(|(url, _)| !url.contains("clippy"))
+            .collect();
+        assert_eq!(rust_run_components(&without_clippy, "").expect("none"), []);
+    }
+
+    #[test]
+    fn host_tools_list_the_tool_of_every_host_from_its_table() {
+        let tool = &HOST_TOOLS[0];
+        let url = |key: &str| format!("https://example.com/cargo-bazel-{key}");
+        let sha = |index: usize| format!("{index:064x}");
+        let mut text = String::from("# \"x86_64-apple-darwin\": \"https://example.com/comment\",\nURLS = {\n");
+        for key in tool.keys {
+            text.push_str(&format!("  \"{key}\": \"{}\",\n", url(key)));
+        }
+        text.push_str("}\nSHA256S = {\n");
+        for (index, key) in tool.keys.iter().enumerate() {
+            text.push_str(&format!("  \"{key}\": \"{}\",\n", sha(index)));
+        }
+        text.push_str("}\n");
+        let table = |path: &str| if path == tool.table { text.clone() } else { String::new() };
+        let entries: BTreeMap<String, String> =
+            [(url(tool.keys[0]), sha(0))].into_iter().collect();
+        let added = host_tools(&entries, &table).expect("tools");
+        let expected: Vec<(String, String)> = tool
+            .keys
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(index, key)| (url(key), sha(index)))
+            .collect();
+        assert_eq!(added, expected);
+        assert_eq!(host_tools(&BTreeMap::new(), &table).expect("none"), []);
+    }
+
+    #[test]
+    fn table_entries_read_tuples() {
+        let text = "T = {\n    \"linux_amd64\": (\n        \"https://e/tar\",\n        \"".to_owned()
+            + &"a".repeat(64)
+            + "\",\n    ),\n}\n";
+        assert_eq!(
+            table_entries(&text).get("linux_amd64"),
+            Some(&(Some("https://e/tar".to_owned()), Some("a".repeat(64))))
+        );
     }
 }

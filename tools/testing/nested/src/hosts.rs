@@ -51,17 +51,20 @@ fn render(spec: &str) -> String {
 
 /// The argument lists that analyse the command in `forwarded` with each host platform as host and
 /// default target, logging repository rules to `log(platform)`; none for any other command.
+/// `startup` follows the forwarded startup flags, so it wins over them.
 pub fn passes(
     forwarded: &[OsString],
+    startup: &[String],
     repo: &Path,
     log: &dyn Fn(&str) -> String,
 ) -> Vec<Vec<OsString>> {
-    passes_for(SPEC, forwarded, repo, log)
+    passes_for(SPEC, forwarded, startup, repo, log)
 }
 
 fn passes_for(
     spec: &str,
     forwarded: &[OsString],
+    extra: &[String],
     repo: &Path,
     log: &dyn Fn(&str) -> String,
 ) -> Vec<Vec<OsString>> {
@@ -69,7 +72,7 @@ fn passes_for(
         .iter()
         .position(|arg| !arg.to_string_lossy().starts_with('-'))
         .unwrap_or(forwarded.len());
-    let (startup, rest) = forwarded.split_at(at);
+    let (forwarded_startup, rest) = forwarded.split_at(at);
     let Some((command, rest)) = rest.split_first() else {
         return Vec::new();
     };
@@ -95,7 +98,8 @@ fn passes_for(
     platforms(spec)
         .iter()
         .map(|(name, _)| {
-            let mut args: Vec<OsString> = startup.to_vec();
+            let mut args: Vec<OsString> = forwarded_startup.to_vec();
+            args.extend(extra.iter().map(OsString::from));
             args.extend(
                 [
                     command.to_owned(),
@@ -129,9 +133,13 @@ mod tests {
     }
 
     fn passes_of(args: &[&str]) -> Vec<Vec<String>> {
-        passes_for(SPEC, &strings(args), Path::new("/r"), &|name| {
-            format!("/logs/{name}.log")
-        })
+        passes_for(
+            SPEC,
+            &strings(args),
+            &["--output_base=/p".to_owned()],
+            Path::new("/r"),
+            &|name| format!("/logs/{name}.log"),
+        )
         .into_iter()
         .map(|pass| {
             pass.into_iter()
@@ -181,6 +189,7 @@ mod tests {
             passes[1],
             [
                 "--nohome_rc",
+                "--output_base=/p",
                 "test",
                 "--nobuild",
                 "--keep_going",
@@ -197,10 +206,10 @@ mod tests {
     #[test]
     fn a_run_builds_its_target_without_the_program_arguments() {
         let passes = passes_of(&["run", "--config=x", "//tool", "arg", "--", "--flag"]);
-        assert_eq!(passes[0][0], "build");
-        assert_eq!(passes[0][7..], ["--config=x", "//tool"]);
+        assert_eq!(passes[0][1], "build");
+        assert_eq!(passes[0][8..], ["--config=x", "//tool"]);
         let passes = passes_of(&["run", "//tool", "--", "arg"]);
-        assert_eq!(passes[0][7..], ["//tool"]);
+        assert_eq!(passes[0][8..], ["//tool"]);
     }
 
     #[test]

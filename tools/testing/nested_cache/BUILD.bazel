@@ -51,6 +51,7 @@ filegroup(
         "dart_default_sdk.MODULE.bazel.lock",
         "harness.MODULE.bazel.lock",
         "indirect.MODULE.bazel.lock",
+        "probe.MODULE.bazel.lock",
         "ruby_only.MODULE.bazel.lock",
         "stock_rules_rust.MODULE.bazel.lock",
     ],

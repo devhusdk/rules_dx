@@ -41,9 +41,10 @@ fn steps(args: &[String]) -> Result<Vec<Step>, String> {
             .chain(tail.iter().map(|arg| (*arg).to_owned()))
             .collect()
     };
+    // After the forwarded flags, since `--config=ci` expands to `--lockfile_mode=error`.
     let root = command(
-        &["mod", "deps", "--noshow_progress", "--lockfile_mode=update"],
-        &[],
+        &["mod", "deps", "--noshow_progress"],
+        &["--lockfile_mode=update"],
     );
     if check {
         let mut plan = vec![Step::Fresh(root)];
@@ -162,7 +163,7 @@ mod tests {
         assert_eq!(
             plan(&["--", "--jobs=4"]).expect("record"),
             [
-                "mod deps --noshow_progress --lockfile_mode=update --jobs=4",
+                "mod deps --noshow_progress --jobs=4 --lockfile_mode=update",
                 "test --config=nested_record --jobs=4 //...",
                 "run --jobs=4 //tools/testing:nested_cache_update -- bazel-testlogs",
                 "run --jobs=4 //tools/testing:consumer_locks -- --records bazel-testlogs",
@@ -180,7 +181,7 @@ mod tests {
         assert_eq!(
             plan(&["--check", "harness", "--", "--config=ci"]).expect("check"),
             [
-                "fresh: mod deps --noshow_progress --lockfile_mode=update --config=ci",
+                "fresh: mod deps --noshow_progress --config=ci --lockfile_mode=update",
                 "run --lockfile_mode=error --config=ci //tools/testing:consumer_locks -- --check harness",
             ]
         );

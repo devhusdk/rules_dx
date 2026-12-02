@@ -300,7 +300,10 @@ pub const HOST_TOOLS: [HostTool; 2] = [
 fn table_entries(text: &str) -> BTreeMap<String, (Option<String>, Option<String>)> {
     let mut entries: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
     let mut key: Option<String> = None;
-    for line in text.lines().filter(|line| !line.trim_start().starts_with('#')) {
+    for line in text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+    {
         let mut rest = line;
         while let Some((_, after)) = rest.split_once('"') {
             let Some((quoted, tail)) = after.split_once('"') else {
@@ -561,7 +564,8 @@ mod tests {
         let tool = &HOST_TOOLS[0];
         let url = |key: &str| format!("https://example.com/cargo-bazel-{key}");
         let sha = |index: usize| format!("{index:064x}");
-        let mut text = String::from("# \"x86_64-apple-darwin\": \"https://example.com/comment\",\nURLS = {\n");
+        let mut text =
+            String::from("# \"x86_64-apple-darwin\": \"https://example.com/comment\",\nURLS = {\n");
         for key in tool.keys {
             text.push_str(&format!("  \"{key}\": \"{}\",\n", url(key)));
         }
@@ -570,9 +574,14 @@ mod tests {
             text.push_str(&format!("  \"{key}\": \"{}\",\n", sha(index)));
         }
         text.push_str("}\n");
-        let table = |path: &str| if path == tool.table { text.clone() } else { String::new() };
-        let entries: BTreeMap<String, String> =
-            [(url(tool.keys[0]), sha(0))].into_iter().collect();
+        let table = |path: &str| {
+            if path == tool.table {
+                text.clone()
+            } else {
+                String::new()
+            }
+        };
+        let entries: BTreeMap<String, String> = [(url(tool.keys[0]), sha(0))].into_iter().collect();
         let added = host_tools(&entries, &table).expect("tools");
         let expected: Vec<(String, String)> = tool
             .keys
@@ -587,7 +596,8 @@ mod tests {
 
     #[test]
     fn table_entries_read_tuples() {
-        let text = "T = {\n    \"linux_amd64\": (\n        \"https://e/tar\",\n        \"".to_owned()
+        let text = "T = {\n    \"linux_amd64\": (\n        \"https://e/tar\",\n        \""
+            .to_owned()
             + &"a".repeat(64)
             + "\",\n    ),\n}\n";
         assert_eq!(

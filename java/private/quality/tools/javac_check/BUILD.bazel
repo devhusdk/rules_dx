@@ -6,6 +6,7 @@ package(default_visibility = ["//:__subpackages__"])
 java_library(
     name = "javac_check_lib",
     srcs = ["src/dx/quality/javac/JavacCheck.java"],
+    deps = ["//java/private/quality/tools/worker"],
 )
 
 java_binary(

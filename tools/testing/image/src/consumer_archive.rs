@@ -1,0 +1,153 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+
+use crate::fatbin::{library_search_paths, needed_libraries};
+use crate::machine;
+use dx_deploy_tools::{archive_extract, archive_listing};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
+    result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
+}
+
+/// The names in a consumer archive, in the order the archive lists them.
+#[must_use]
+pub fn listing(archive: &Path) -> Vec<String> {
+    must(archive_listing(archive), "list archive")
+        .into_iter()
+        .map(|(name, _, _)| name)
+        .collect()
+}
+
+/// A consumer archive unpacked into a scratch directory that lives as long as this value.
+pub struct Unpacked {
+    pub dir: PathBuf,
+    pub scratch: PathBuf,
+    _guard: Box<dyn std::any::Any>,
+}
+
+/// Unpacks `archive` under a fresh scratch directory named after `prefix`.
+#[must_use]
+pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
+    let guard = must(dx_test_scratch::scratch(prefix), "scratch");
+    let scratch = guard.path().to_path_buf();
+    let dir = scratch.join("out");
+    must(archive_extract(archive, &dir), "extract archive");
+    Unpacked {
+        dir,
+        scratch,
+        _guard: Box::new(guard),
+    }
+}
+
+/// The `name version kind` triples of the `runtime:` lines in an IDENTITY file.
+#[must_use]
+#[expect(clippy::panic, reason = "test helper: a malformed line fails the test")]
+pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
+    identity
+        .lines()
+        .filter_map(|line| line.strip_prefix("runtime:"))
+        .map(|rest| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            <[&str; 3]>::try_from(fields.clone()).unwrap_or_else(|_| {
+                panic!("IDENTITY runtime line is not name version kind: {fields:?}")
+            })
+        })
+        .collect()
+}
+
+/// One GCC consumer archive and what it must hold, for one CPU architecture.
+pub struct GccArchive<'a> {
+    pub scratch_prefix: &'a str,
+    /// Every member the archive lists, sorted.
+    pub members: &'a [&'a str],
+    pub app: &'a str,
+    /// The `machine` name every ELF member must report.
+    pub machine: &'a str,
+    /// Runtimes IDENTITY must list as `(name, version, kind)`.
+    pub runtimes: &'a [[&'a str; 3]],
+    /// Libraries the app must need and the archive must ship next to it.
+    pub shipped_libs: &'a [&'a str],
+    pub stdout: &'a str,
+}
+
+/// Checks that a GCC archive lists the expected members and runs on a clean environment.
+pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
+    let mut names = listing(archive);
+    names.sort();
+    assert_eq!(names, case.members);
+
+    let unpacked = unpack(archive, case.scratch_prefix);
+    let dir = &unpacked.dir;
+    let identity = must(
+        std::fs::read_to_string(dir.join("IDENTITY.txt")),
+        "read IDENTITY",
+    );
+    let runtimes = identity_runtimes(&identity);
+    for want in case.runtimes {
+        assert!(
+            runtimes.contains(want),
+            "IDENTITY lacks {want:?}: {identity}"
+        );
+    }
+
+    let app = dir.join(case.app);
+    let meta = must(std::fs::symlink_metadata(&app), "stat app");
+    assert!(meta.file_type().is_file(), "app is not a regular file");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(meta.permissions().mode() & 0o777, 0o755);
+    }
+    assert!(meta.len() > 1000, "app is {} bytes", meta.len());
+
+    for file in std::iter::once(&case.app).chain(case.shipped_libs) {
+        let bytes = must(std::fs::read(dir.join(file)), "read member");
+        assert_eq!(
+            machine(&bytes).as_deref(),
+            Some(case.machine),
+            "{file} is not {}",
+            case.machine
+        );
+    }
+
+    let bytes = must(std::fs::read(&app), "read app");
+    let needed = must(needed_libraries(&bytes), "needed libraries");
+    for lib in ["libstdc++.so.6", "libgcc_s.so.1"] {
+        let shipped = case.shipped_libs.contains(&lib);
+        assert_eq!(
+            needed.iter().any(|name| name == lib),
+            shipped,
+            "app needs {lib} must be {shipped}: {needed:?}"
+        );
+    }
+    let search = must(library_search_paths(&bytes), "library search paths");
+    if !case.shipped_libs.is_empty() {
+        assert!(
+            search.iter().any(|path| path == "$ORIGIN"),
+            "app does not load from its own directory: {search:?}"
+        );
+    }
+    assert!(
+        !search.iter().any(|path| path.contains("dx_gcc")),
+        "app searches the toolchain: {search:?}"
+    );
+    for lib in case.shipped_libs {
+        assert!(dir.join(lib).is_file(), "{lib} is not in the archive");
+    }
+
+    let out = must(
+        Command::new(&app)
+            .env_clear()
+            .current_dir(&unpacked.scratch)
+            .output(),
+        "run app",
+    );
+    assert!(out.status.success(), "app failed: {out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), case.stdout);
+}

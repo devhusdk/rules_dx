@@ -1,20 +1,17 @@
 package dx.quality.javac;
 
+import dx.quality.worker.Diagnostics;
+import dx.quality.worker.Diagnostics.Entry;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -39,49 +36,6 @@ public final class JavacCheck {
           "compiler.warn.annotation.method.not.found.reason");
 
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
-
-  /** One javac diagnostic as written to the log. */
-  static final class Entry {
-    private final String file;
-    private final long line;
-    private final long column;
-    private final String severity;
-    private final String code;
-    private final String message;
-
-    Entry(String file, long line, long column, String severity, String code, String message) {
-      this.file = file;
-      this.line = line;
-      this.column = column;
-      this.severity = severity;
-      this.code = code;
-      this.message = message;
-    }
-
-    String file() {
-      return file;
-    }
-
-    long line() {
-      return line;
-    }
-
-    long column() {
-      return column;
-    }
-
-    String severity() {
-      return severity;
-    }
-
-    String code() {
-      return code;
-    }
-
-    String message() {
-      return message;
-    }
-  }
 
   /**
    * Checks the request and returns the JSON log.
@@ -141,11 +95,12 @@ public final class JavacCheck {
     try {
       Path classes = Files.createDirectory(work.resolve("classes"));
       List<String> inputs = new ArrayList<>(sources);
-      java.util.Map<String, String> names = new java.util.LinkedHashMap<>();
+      Map<String, String> names = new java.util.LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
         inputs.addAll(
-            extract(srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names));
+            Diagnostics.extract(
+                srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names, ".java"));
         index++;
       }
       boolean werror = options.removeIf("-Werror"::equals);
@@ -212,20 +167,14 @@ public final class JavacCheck {
             new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified"));
         exit = 1;
       }
-      entries.sort(
-          Comparator.comparing(Entry::file)
-              .thenComparingLong(Entry::line)
-              .thenComparingLong(Entry::column)
-              .thenComparing(Entry::code)
-              .thenComparing(Entry::message));
-      return render(exit, entries);
+      Diagnostics.sort(entries);
+      return Diagnostics.render("javac", exit, entries);
     } finally {
-      delete(work);
+      Diagnostics.delete(work);
     }
   }
 
-  private static Entry entry(
-      Diagnostic<? extends JavaFileObject> d, java.util.Map<String, String> names) {
+  private static Entry entry(Diagnostic<? extends JavaFileObject> d, Map<String, String> names) {
     String severity;
     switch (d.getKind()) {
       case ERROR:
@@ -247,94 +196,6 @@ public final class JavacCheck {
         located ? d.getColumnNumber() : 0,
         severity,
         String.valueOf(d.getCode()),
-        stable(d.getMessage(Locale.ROOT), names));
-  }
-
-  /** Replaces temp extraction paths with their stable srcjar names. */
-  private static String stable(String message, java.util.Map<String, String> names) {
-    String result = message;
-    for (java.util.Map.Entry<String, String> name : names.entrySet()) {
-      result = result.replace(name.getKey(), name.getValue());
-    }
-    return result;
-  }
-
-  static String render(int exit, List<Entry> entries) {
-    StringBuilder out = new StringBuilder();
-    out.append("{\"tool\":\"javac\",\"exit\":").append(exit);
-    out.append(",\"diagnostics\":[");
-    boolean first = true;
-    for (Entry e : entries) {
-      if (!first) {
-        out.append(',');
-      }
-      first = false;
-      out.append("{\"file\":").append(quote(e.file().replace('\\', '/')));
-      out.append(",\"line\":").append(e.line());
-      out.append(",\"column\":").append(e.column());
-      out.append(",\"severity\":").append(quote(e.severity()));
-      out.append(",\"code\":").append(quote(e.code()));
-      out.append(",\"message\":").append(quote(e.message())).append('}');
-    }
-    return out.append("]}\n").toString();
-  }
-
-  private static String quote(String text) {
-    StringBuilder out = new StringBuilder("\"");
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c == '"') {
-        out.append("\\\"");
-      } else if (c == '\\') {
-        out.append("\\\\");
-      } else if (c == '\n') {
-        out.append("\\n");
-      } else if (c == '\r') {
-        out.append("\\r");
-      } else if (c == '\t') {
-        out.append("\\t");
-      } else if (c < 0x20) {
-        out.append(String.format("\\u%04x", (int) c));
-      } else {
-        out.append(c);
-      }
-    }
-    return out.append('"').toString();
-  }
-
-  private static List<String> extract(
-      String srcjar, Path target, java.util.Map<String, String> names) throws IOException {
-    List<String> extracted = new ArrayList<>();
-    try (ZipFile zip = new ZipFile(srcjar)) {
-      var entries = zip.entries();
-      while (entries.hasMoreElements()) {
-        ZipEntry entry = entries.nextElement();
-        if (entry.isDirectory() || !entry.getName().endsWith(".java")) {
-          continue;
-        }
-        Path out = target.resolve(entry.getName()).normalize();
-        if (!out.startsWith(target)) {
-          throw new IOException("source jar entry escapes its directory: " + entry.getName());
-        }
-        Path parent = out.getParent();
-        if (parent != null) {
-          Files.createDirectories(parent);
-        }
-        try (InputStream in = zip.getInputStream(entry)) {
-          Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
-        }
-        extracted.add(out.toString());
-        names.put(out.toString(), srcjar + "!/" + entry.getName());
-      }
-    }
-    return extracted;
-  }
-
-  private static void delete(Path root) throws IOException {
-    try (Stream<Path> walk = Files.walk(root)) {
-      for (Path path : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) {
-        Files.delete(path);
-      }
-    }
+        Diagnostics.stable(d.getMessage(Locale.ROOT), names));
   }
 }

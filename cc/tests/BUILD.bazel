@@ -83,7 +83,7 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -105,7 +105,7 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:windows",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -133,7 +133,7 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 clang_syntax_unit_tests(

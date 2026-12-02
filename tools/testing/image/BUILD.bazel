@@ -10,6 +10,7 @@ rust_library(
     name = "dx_testing_image",
     testonly = True,
     srcs = [
+        "src/consumer_archive.rs",
         "src/fatbin.rs",
         "src/lib.rs",
     ],
@@ -20,7 +21,11 @@ rust_library(
     crate_name = "dx_testing_image",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-    deps = ["//cli/binfmt:dx_binfmt"],
+    deps = [
+        "//cli/binfmt:dx_binfmt",
+        "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
+    ],
 )
 
 rust_test(

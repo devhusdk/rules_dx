@@ -1,27 +1,15 @@
-use std::path::{Path, PathBuf};
+use dx_testing::{assert_no_host_compiler, env_file_ending, read};
 
-fn path(var: &str, name: &str) -> PathBuf {
-    let srcdir = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
-    let rootpaths = std::env::var(var).unwrap_or_else(|_| panic!("{var}"));
-    let rootpath = rootpaths
-        .split_whitespace()
-        .find(|p| p.ends_with(name))
-        .unwrap_or_else(|| panic!("{name}"));
-    Path::new(&srcdir).join(workspace).join(rootpath)
-}
-
-fn read(var: &str, name: &str) -> String {
-    let path = path(var, name);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+fn read_log(var: &str, name: &str) -> String {
+    read(&env_file_ending(var, name))
 }
 
 fn log() -> String {
-    read("DX_FOREIGN_CMAKE_LOG", "CMake.log")
+    read_log("DX_FOREIGN_CMAKE_LOG", "CMake.log")
 }
 
 fn gcc_log() -> String {
-    read("DX_FOREIGN_CMAKE_LOG_GCC", "gcc_configure.log")
+    read_log("DX_FOREIGN_CMAKE_LOG_GCC", "gcc_configure.log")
 }
 
 #[test]
@@ -36,9 +24,7 @@ fn configured_flags_reach_the_compiler() {
 
 #[test]
 fn no_host_compiler_is_used() {
-    let log = log();
-    assert!(!log.contains("/usr/bin/cc"));
-    assert!(!log.contains("/usr/bin/gcc"));
+    assert_no_host_compiler(&log());
 }
 
 #[test]
@@ -46,8 +32,7 @@ fn configure_uses_the_provisioned_gcc() {
     let log = gcc_log();
     assert!(log.contains("The C compiler identification is GNU"));
     assert!(log.contains("DX_FOREIGN_CMAKE_FLAG"));
-    assert!(!log.contains("/usr/bin/cc"));
-    assert!(!log.contains("/usr/bin/gcc"));
+    assert_no_host_compiler(&log);
 }
 
 #[test]
@@ -62,8 +47,8 @@ fn switching_compiler_reconfigures() {
 
 #[test]
 fn the_generated_zconf_header_is_installed() {
-    let path = path("DX_FOREIGN_CMAKE_INCLUDE", "include").join("zconf.h");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let path = env_file_ending("DX_FOREIGN_CMAKE_INCLUDE", "include").join("zconf.h");
+    let text = read(&path);
     assert!(text.lines().any(|l| l == "#define HAVE_UNISTD_H 1"));
     assert!(text.lines().any(|l| l == "/* #undef Z_PREFIX */"));
     assert!(!text.contains("#cmakedefine"));

@@ -1,15 +1,7 @@
-use std::path::Path;
+use dx_testing::{env_file_ending, read};
 
 fn log() -> String {
-    let srcdir = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
-    let rootpaths = std::env::var("DX_FOREIGN_CMAKE_MSVC_LOG").expect("DX_FOREIGN_CMAKE_MSVC_LOG");
-    let rootpath = rootpaths
-        .split_whitespace()
-        .find(|p| p.ends_with("CMake.log"))
-        .expect("CMake.log");
-    let path = Path::new(&srcdir).join(workspace).join(rootpath);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    read(&env_file_ending("DX_FOREIGN_CMAKE_MSVC_LOG", "CMake.log"))
 }
 
 #[test]

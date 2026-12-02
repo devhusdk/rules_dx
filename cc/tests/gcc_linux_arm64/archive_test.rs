@@ -1,57 +1,44 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
-use dx_testing_image::machine;
-use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
+use dx_testing_image::consumer_archive::{GccArchive, assert_gcc_archive};
+
+const GLIBC: [&str; 3] = ["gcc_linux_glibc", "2.28", "os_supplied"];
+const LIBSTDCXX: [&str; 3] = ["gcc_linux_libstdcxx", "16.2.0", "app_local"];
 
 #[test]
 fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
-    let archive = env_file("ARCHIVE");
-    let mut names: Vec<String> = archive_listing(&archive)
-        .expect("list archive")
-        .into_iter()
-        .map(|(name, _, _)| name)
-        .collect();
-    names.sort();
-    assert_eq!(names, ["IDENTITY.txt", "NOTICE", "hello_gcc"]);
-
-    let guard = dx_test_scratch::scratch("gcc-archive").unwrap();
-    let scratch = guard.path();
-    let dir = scratch.join("out");
-    archive_extract(&archive, &dir).expect("extract archive");
-
-    let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
-    assert!(
-        identity
-            .lines()
-            .any(|line| line == "runtime: gcc_linux_glibc 2.28 os_supplied"),
-        "IDENTITY: {identity}"
+    assert_gcc_archive(
+        &env_file("ARCHIVE_C"),
+        &GccArchive {
+            scratch_prefix: "gcc-archive",
+            members: &["IDENTITY.txt", "NOTICE", "hello_gcc"],
+            app: "hello_gcc",
+            machine: "aarch64",
+            runtimes: &[GLIBC],
+            shipped_libs: &[],
+            stdout: "hello from c",
+        },
     );
+}
 
-    let app = dir.join("hello_gcc");
-    let meta = std::fs::symlink_metadata(&app).expect("stat app");
-    assert!(meta.file_type().is_file(), "app is not a regular file");
-    assert_eq!(meta.permissions().mode() & 0o777, 0o755);
-    assert!(meta.len() > 1000, "app is {} bytes", meta.len());
-
-    let bytes = std::fs::read(&app).expect("read app");
-    assert_eq!(machine(&bytes).as_deref(), Some("aarch64"));
-
-    let ldd = Command::new("ldd").arg(&app).output().expect("ldd");
-    let ldd = String::from_utf8_lossy(&ldd.stdout).to_string();
-    for bad in ["not found", "libstdc++", "libgcc_s", "dx_gcc"] {
-        assert!(!ldd.contains(bad), "ldd mentions {bad:?}:\n{ldd}");
-    }
-
-    let out = Command::new(&app)
-        .env_clear()
-        .current_dir(&scratch)
-        .output()
-        .expect("run app");
-    assert!(out.status.success(), "app failed: {out:?}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hello from c");
+#[test]
+fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
+    assert_gcc_archive(
+        &env_file("ARCHIVE_CXX"),
+        &GccArchive {
+            scratch_prefix: "gcc-libstdcxx-archive",
+            members: &[
+                "IDENTITY.txt",
+                "NOTICE",
+                "hello_cxx_gcc",
+                "libgcc_s.so.1",
+                "libstdc++.so.6",
+                "notices/gcc_linux_libstdcxx",
+            ],
+            app: "hello_cxx_gcc",
+            machine: "aarch64",
+            runtimes: &[GLIBC, LIBSTDCXX],
+            shipped_libs: &["libstdc++.so.6", "libgcc_s.so.1"],
+            stdout: "hello from c++",
+        },
+    );
 }

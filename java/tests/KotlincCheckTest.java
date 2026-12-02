@@ -1,5 +1,10 @@
 package dx.quality.kotlinc;
 
+import static dx.quality.checktest.CheckTestSupport.compilerRequest;
+import static dx.quality.checktest.CheckTestSupport.expect;
+import static dx.quality.checktest.CheckTestSupport.with;
+import static dx.quality.checktest.CheckTestSupport.write;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,21 +18,11 @@ import java.util.List;
  */
 public final class KotlincCheckTest {
   private static List<String> compiler = new ArrayList<>();
-  private static String stdlib = "";
 
   private KotlincCheckTest() {}
 
   public static void main(String[] args) throws IOException {
-    String runfiles = System.getenv("TEST_SRCDIR");
-    for (String arg : args) {
-      for (String part : arg.split(" ")) {
-        String path = Path.of(runfiles, part).toString();
-        compiler.add("compiler=" + path);
-        if (part.endsWith("kotlin-stdlib.jar")) {
-          stdlib = "classpath=" + path;
-        }
-      }
-    }
+    compiler = compilerRequest(args, part -> part.endsWith("kotlin-stdlib.jar"));
     Path dir = Files.createTempDirectory("kotlinc_check_test");
     clean(dir);
     typeError();
@@ -38,26 +33,7 @@ public final class KotlincCheckTest {
   }
 
   private static String check(List<String> request) throws IOException {
-    List<String> all = new ArrayList<>(request);
-    all.addAll(compiler);
-    all.add(stdlib);
-    return KotlincCheck.check(all);
-  }
-
-  private static Path write(Path dir, String name, String body) throws IOException {
-    Path path = dir.resolve(name);
-    Path parent = path.getParent();
-    if (parent != null) {
-      Files.createDirectories(parent);
-    }
-    Files.writeString(path, body);
-    return path;
-  }
-
-  private static void expect(boolean condition, String what, String log) {
-    if (!condition) {
-      throw new AssertionError(what + "; log: " + log);
-    }
+    return KotlincCheck.check(with(request, compiler));
   }
 
   private static void clean(Path dir) throws IOException {

@@ -988,6 +988,10 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     }
     shared.sort();
     shared.dedup();
+    assert!(
+        rc.lines().any(|line| line.trim() == "coverage:ci --config=ci-cov"),
+        ".bazelrc must apply ci-cov under coverage:ci, since CI's --config=ci reaches dx coverage"
+    );
     let mut checked = 0;
     let mut undefined = Vec::new();
     for (name, _) in &documents {

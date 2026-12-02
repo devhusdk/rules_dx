@@ -1,4 +1,4 @@
-"""The rules_rust crate_universe `crate` extension, patched for lazy host tools and module labels."""
+"""The rules_rust crate_universe `crate` extension, patched for lazy host tools, module labels and LF output."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
@@ -181,7 +181,9 @@ def _collect_splicing_config(module, repository):
 # buildifier: disable=canonical-repository
 _MAIN_REPO_PREFIX = "@@//"
 
-def _main_repo_labels(module_repo_prefix, text):
+def _generated_text(module_repo_prefix, text):
+    """Returns cargo-bazel output with LF line ends and main repo labels, the same on every host."""
+    text = text.replace("\r\n", "\n")
     if module_repo_prefix:
         return text.replace(module_repo_prefix, _MAIN_REPO_PREFIX)
     return text
@@ -364,15 +366,15 @@ def _generate_hub_and_spokes(
 
     crates_dir = tag_path.get_child(cfg.name)
     hub_contents = {
-        "BUILD.bazel": _main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.bazel"))),
-        "alias_rules.bzl": _main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("alias_rules.bzl"))),
-        "crates.bzl": _main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("crates.bzl"))),
-        "defs.bzl": _main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("defs.bzl"))),
+        "BUILD.bazel": _generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.bazel"))),
+        "alias_rules.bzl": _generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("alias_rules.bzl"))),
+        "crates.bzl": _generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("crates.bzl"))),
+        "defs.bzl": _generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("defs.bzl"))),
     }
 
     hub_packages = json.decode(module_ctx.read(hub_packages_output_file))
     for hub_package in hub_packages:
-        hub_contents["{}/BUILD.bazel".format(hub_package)] = _main_repo_labels(module_repo_prefix, module_ctx.read(
+        hub_contents["{}/BUILD.bazel".format(hub_package)] = _generated_text(module_repo_prefix, module_ctx.read(
             crates_dir.get_child(hub_package).get_child("BUILD.bazel"),
         ))
 
@@ -381,7 +383,7 @@ def _generate_hub_and_spokes(
         contents = hub_contents,
     )
 
-    contents = json.decode(_main_repo_labels(module_repo_prefix, module_ctx.read(lockfile)))
+    contents = json.decode(_generated_text(module_repo_prefix, module_ctx.read(lockfile)))
 
     for crate in contents["crates"].values():
         repo = crate["repository"]
@@ -397,7 +399,7 @@ def _generate_hub_and_spokes(
         )
 
         if "Http" in repo:
-            build_file_content = build_scripts_without_coverage(_main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))))
+            build_file_content = build_scripts_without_coverage(_generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))))
             repo = repo["Http"]
             http_archive(
                 name = crate_repo_name,
@@ -412,7 +414,7 @@ def _generate_hub_and_spokes(
                 build_file_content = build_file_content,
             )
         elif "Git" in repo:
-            build_file_content = build_scripts_without_coverage(_main_repo_labels(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))))
+            build_file_content = build_scripts_without_coverage(_generated_text(module_repo_prefix, module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))))
             repo = repo["Git"]
             kwargs = {}
             for k, v in repo["commitish"].items():

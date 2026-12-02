@@ -14,10 +14,9 @@ const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 /// Workflows that fan out over the hosts through the `hosts` job.
-const HOST_WORKFLOWS: [&str; 6] = [
+const HOST_WORKFLOWS: [&str; 5] = [
     CI_WORKFLOW,
     ".github/workflows/evidence.yml",
-    ".github/workflows/lock-refresh.yml",
     ".github/workflows/release-cells.yml",
     ".github/workflows/release-consumer.yml",
     ".github/workflows/release.yml",

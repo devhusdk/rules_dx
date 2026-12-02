@@ -26,12 +26,9 @@ fn refusing_endpoint() -> u16 {
 
 #[test]
 fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker() {
-    if nested::recording() {
-        return;
-    }
     let case = nested::case("ci_remote_outage");
-    let lock = nested::checked_in_lock("harness");
-    case.write("MODULE.bazel.lock", &lock);
+    // The module has no dependency, like the harness probe, so both record the same lock.
+    case.use_lock("probe");
     let nonce = format!(
         "{}-{}",
         std::process::id(),
@@ -40,9 +37,8 @@ fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker()
             .expect("clock")
             .as_nanos()
     );
-    let mut module = format!(
-        "module(name = \"ci_remote_outage\")\n{}\nchain = use_repo_rule(\"//:chain.bzl\", \"chain\")\n",
-        nested::locked_deps(&lock)
+    let mut module = String::from(
+        "module(name = \"ci_remote_outage\")\n\nchain = use_repo_rule(\"//:chain.bzl\", \"chain\")\n",
     );
     // Each repository reads the previous one, so the remote cache lookups run one after another.
     for index in 0..CHAIN {

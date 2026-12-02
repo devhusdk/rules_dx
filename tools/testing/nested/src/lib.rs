@@ -13,6 +13,7 @@ use dx_os_sys as _;
 pub mod cache;
 pub mod compose;
 pub mod footprint;
+mod hosts;
 pub mod plain_consumer;
 pub mod plain_fixture;
 pub mod record;
@@ -39,6 +40,7 @@ pub const CACHE_SET_ENV: &str = "DX_NESTED_CACHE_SET";
 pub const LOCKS_ENV: &str = "DX_NESTED_LOCKS";
 const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 const RECORD_LOGS: &str = "record-logs";
+const RECORD_HOSTS: &str = "record-hosts";
 /// The variable naming the test's private temp directory; everything the harness writes is below it.
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 /// The `PATH` every nested command gets after the harness `bin` directory.
@@ -473,19 +475,23 @@ pub fn shim_main() -> i32 {
         eprintln!("nested bazel shim: {} names no Bazel", sidecar.display());
         return 2;
     };
-    if let Ok(record) = std::fs::read_to_string(me.with_extension("record"))
-        && let Err(error) = write_record_rc(&record)
-    {
-        eprintln!("nested bazel shim: {error}");
-        return 2;
+    if let Ok(record) = std::fs::read_to_string(me.with_extension("record")) {
+        match write_record_rc(&record) {
+            Ok(log) => analyse_on_every_host(&program, &args, &forwarded, &record, &log),
+            Err(error) => {
+                eprintln!("nested bazel shim: {error}");
+                return 2;
+            }
+        }
     }
     let mut command = Command::new(&program);
     command.args(&args);
     run_launcher(command, &program)
 }
 
-/// Writes the rc file of one call from a `.record` sidecar: the rc path, then the log directory.
-fn write_record_rc(record: &str) -> Result<(), String> {
+/// Writes the rc file of one call from a `.record` sidecar: the rc path, the log directory, then
+/// the host platform repository. Returns the log path the rc names.
+fn write_record_rc(record: &str) -> Result<PathBuf, String> {
     let mut lines = record.lines();
     let (Some(rc), Some(logs)) = (lines.next(), lines.next()) else {
         return Err("the .record sidecar needs an rc path and a log directory".to_owned());
@@ -501,7 +507,83 @@ fn write_record_rc(record: &str) -> Result<(), String> {
             "common --experimental_workspace_rules_log_file={}\n",
             slashed(&log)
         ),
-    )
+    )?;
+    Ok(log)
+}
+
+/// Claims the analysis passes of `forwarded` in the current directory and its `MODULE.bazel`;
+/// false when an earlier call of this record already ran them.
+fn first_call(log: &Path, forwarded: &[OsString]) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::env::current_dir().ok().hash(&mut hasher);
+    std::fs::read("MODULE.bazel").ok().hash(&mut hasher);
+    forwarded.hash(&mut hasher);
+    let Some(logs) = log.parent() else {
+        return true;
+    };
+    let mut claims = logs.as_os_str().to_owned();
+    claims.push("-passes");
+    let claims = PathBuf::from(claims);
+    if std::fs::create_dir_all(&claims).is_err() {
+        return true;
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(claims.join(format!("{:016x}", hasher.finish())))
+        .is_ok()
+}
+
+/// A startup flag that gives the analysis passes their own server, so the state a test measures on
+/// its server stays that of its own commands. Bazel takes the last `--output_base`, so it goes
+/// after the forwarded startup flags.
+fn pass_output_base(startup: &[OsString]) -> Option<String> {
+    let root = startup
+        .iter()
+        .find_map(|arg| arg.to_str()?.strip_prefix("--output_user_root="))?;
+    let workspace = std::env::current_dir().ok()?;
+    let hash = fnv1a(&workspace.to_string_lossy());
+    Some(format!("--output_base={root}/p{:08x}", hash >> 32))
+}
+
+/// Runs the analysis passes of `hosts::passes` before the call itself, so the record lists what
+/// every host platform downloads; their output and exit codes do not reach the caller.
+fn analyse_on_every_host(
+    program: &OsString,
+    startup: &[OsString],
+    forwarded: &[OsString],
+    record: &str,
+    log: &Path,
+) {
+    let Some(repo) = record.lines().nth(2) else {
+        return;
+    };
+    let named = |platform: &str| {
+        let mut name = log.as_os_str().to_owned();
+        name.push(format!("-{platform}"));
+        slashed(Path::new(&name))
+    };
+    if !first_call(log, forwarded) {
+        return;
+    }
+    let fixed = startup.strip_suffix(forwarded).unwrap_or(startup);
+    let base: Vec<String> = pass_output_base(fixed).into_iter().collect();
+    for pass in hosts::passes(forwarded, &base, Path::new(repo), &named) {
+        let status = Command::new(program)
+            .args(fixed)
+            .args(&pass)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        if let Err(error) = status {
+            eprintln!(
+                "nested bazel shim: cannot run {}: {error}",
+                program.to_string_lossy()
+            );
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -1108,9 +1190,17 @@ impl Server {
             let logs = server.home.join(RECORD_LOGS);
             let rc = record_rc(&server.home);
             write(&rc, "")?;
+            let hosts = server.home.join(RECORD_HOSTS);
+            write(&hosts.join("REPO.bazel"), "")?;
+            write(&hosts.join("BUILD.bazel"), &hosts::build_file())?;
             write(
                 &wrapper.with_extension("record"),
-                &format!("{}\n{}\n", rc.display(), logs.display()),
+                &format!(
+                    "{}\n{}\n{}\n",
+                    rc.display(),
+                    logs.display(),
+                    hosts.display()
+                ),
             )?;
         }
         server.reaper = spawn_reaper(
@@ -1398,13 +1488,13 @@ fn blocked_download(offline: bool, run: &Run) -> Option<String> {
     let combined = run.combined();
     if let Some(line) = combined.lines().find(|line| line.contains(STALE_LOCK)) {
         return Some(format!(
-            "{}\nthe checked-in consumer lock is stale; regenerate it with `bazel test --config=nested_record <this test's label>` and `bazel run //tools/testing:consumer_locks -- --records bazel-testlogs`",
+            "{}\nthe checked-in consumer lock is stale; re-record it with `tools/dx run //tools/testing:locks`",
             line.trim()
         ));
     }
     let line = combined.lines().find(|line| line.contains(BLOCKED))?;
     Some(format!(
-        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update -- --host <host> bazel-testlogs`",
+        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or re-record the sets with `tools/dx run //tools/testing:locks`",
         line.trim()
     ))
 }
@@ -1568,6 +1658,7 @@ fn finish_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &server.user_root(),
         &unwritten(),
         false,
     )
@@ -1607,9 +1698,18 @@ fn flush_record(server: &Server) -> Result<(), String> {
         &roots,
         &server.repository_cache(),
         &server.home.join(RECORD_LOGS),
+        &server.user_root(),
         &unwritten(),
         true,
     )
+}
+
+/// The file `path` of the first output base under `user_root` that has it, or empty.
+fn output_base_text(user_root: &Path, path: &str) -> String {
+    read_dir_files(user_root)
+        .iter()
+        .find_map(|base| std::fs::read_to_string(base.join(path)).ok())
+        .unwrap_or_default()
 }
 
 /// Writes `<set>.txt` and a lock per stem of `roots` but `unwritten` into the record directory.
@@ -1618,6 +1718,7 @@ fn write_record(
     roots: &[(String, PathBuf)],
     repository_cache: &Path,
     logs: &Path,
+    user_root: &Path,
     unwritten: &std::collections::BTreeSet<String>,
     skip_missing: bool,
 ) -> Result<(), String> {
@@ -1658,6 +1759,12 @@ fn write_record(
             entries.insert(url, sha256);
         }
     }
+    // One host's record lists what every supported host downloads, from host-independent tables.
+    let known_shas = output_base_text(user_root, record::RUST_KNOWN_SHAS);
+    entries.extend(record::rust_run_components(&entries, &known_shas)?);
+    entries.extend(record::host_tools(&entries, &|path| {
+        output_base_text(user_root, path)
+    })?);
     let mut urls_of: std::collections::BTreeMap<String, Vec<&str>> =
         std::collections::BTreeMap::default();
     for (url, sha256) in &entries {
@@ -1934,21 +2041,6 @@ pub fn checked_in_lock(stem: &str) -> String {
         }
     }
     panic!("{LOCKS_ENV} has no {name}");
-}
-
-#[must_use]
-pub fn locked_deps(lock: &str) -> String {
-    lock.lines()
-        .filter_map(|line| {
-            let url = line.trim().strip_prefix('"')?.split('"').next()?;
-            let path = url.strip_suffix("/source.json")?;
-            let (rest, version) = path.rsplit_once('/')?;
-            let (_, name) = rest.rsplit_once("/modules/")?;
-            Some(format!(
-                "bazel_dep(name = \"{name}\", version = \"{version}\")\n"
-            ))
-        })
-        .collect()
 }
 
 impl Case {
@@ -2658,10 +2750,10 @@ mod tests {
         let cache = dir.path().join("cache");
         let logs = dir.path().join("logs");
         let none = std::collections::BTreeSet::new();
-        write_record(&record, &roots, &cache, &logs, &none, true).expect("skipped");
+        write_record(&record, &roots, &cache, &logs, &logs, &none, true).expect("skipped");
         assert!(record.dir.join("unit.txt").is_file());
-        let error =
-            write_record(&record, &roots, &cache, &logs, &none, false).expect_err("missing lock");
+        let error = write_record(&record, &roots, &cache, &logs, &logs, &none, false)
+            .expect_err("missing lock");
         assert!(error.contains("cannot read"), "{error}");
     }
 
@@ -2804,7 +2896,7 @@ mod tests {
         assert!(message.contains("SHA256SUMS"), "{message}");
         assert!(message.contains("nested_repository_cache"), "{message}");
         assert!(
-            message.contains("bazel run //tools/testing:nested_cache_update"),
+            message.contains("tools/dx run //tools/testing:locks"),
             "{message}"
         );
     }
@@ -2946,6 +3038,16 @@ mod tests {
         assert_eq!(base, install_base(shared, &one));
         assert_ne!(base, install_base(shared, &two));
         assert_eq!(base.parent(), Some(Path::new("/s/install")));
+    }
+
+    #[test]
+    fn the_analysis_passes_get_an_output_base_under_the_user_root() {
+        let os = |args: &[&str]| -> Vec<OsString> { args.iter().map(OsString::from).collect() };
+        let base = pass_output_base(&os(&["--output_user_root=/b/0/u", "--max_idle_secs=5"]))
+            .expect("base");
+        assert!(base.starts_with("--output_base=/b/0/u/p"), "{base}");
+        assert_eq!(base.len(), "--output_base=/b/0/u/p".len() + 8, "{base}");
+        assert_eq!(pass_output_base(&os(&["--max_idle_secs=5"])), None);
     }
 
     #[test]

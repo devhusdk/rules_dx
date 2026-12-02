@@ -29,13 +29,7 @@ fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), Stri
 }
 
 fn fetched(case: &nested::Case) -> Result<Vec<String>, String> {
-    let lock = nested::checked_in_lock("harness");
-    case.write("MODULE.bazel.lock", &lock);
-    std::fs::write(
-        case.join("MODULE.bazel"),
-        format!("{MODULE}{}", nested::locked_deps(&lock)),
-    )
-    .map_err(|error| format!("write MODULE.bazel: {error}"))?;
+    case.use_lock("probe");
     let log = case.join("rules.log");
     let flag = format!("--experimental_workspace_rules_log_file={}", log.display());
     let query = case.bazel(&["query", &flag, "@dx_probe//:all"]);

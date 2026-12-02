@@ -534,7 +534,9 @@ fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
     let tag = pin.rsplit_once('/').map_or(pin, |(_, tag)| tag);
     // The fork tag has no dot in its suffix (Bazelisk's pattern forbids one), but the binary's
     // embedded label is `<base> dx.N`, so a patched pin compares the base version only.
-    let (base, suffix) = tag.split_once('-').map_or((tag, None), |(b, s)| (b, Some(s)));
+    let (base, suffix) = tag
+        .split_once('-')
+        .map_or((tag, None), |(b, s)| (b, Some(s)));
     let prefix = format!("Build label: {base}");
     assert!(
         run.stdout.lines().any(|line| {
@@ -555,26 +557,81 @@ fn tmpdir() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
 }
 
+/// The environment of one probe run. Record mode keeps the network, so the probe fetches and
+/// records what the checked-in set lacks, and points the record at `record_outputs`, a directory of
+/// its own under the test's outputs, so the probe's record does not overwrite the test's.
+fn probe_env(
+    shared: &str,
+    tmp: &std::path::Path,
+    record_outputs: Option<&std::path::Path>,
+) -> Vec<(&'static str, String)> {
+    let mut env = vec![
+        ("TEST_TMPDIR", tmp.to_string_lossy().into_owned()),
+        (nested::SHARED_ENV, shared.to_owned()),
+        (nested::CACHES_ENV, String::new()),
+        (nested::SHARED_LIMIT_ENV, String::new()),
+    ];
+    match record_outputs {
+        Some(outputs) => {
+            env.push(("DX_NESTED_BAZEL_NETWORK", "1".to_owned()));
+            env.push((OUTPUTS_ENV, outputs.to_string_lossy().into_owned()));
+        }
+        None => env.push(("DX_NESTED_BAZEL_NETWORK", String::new())),
+    }
+    env
+}
+
+const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
+
 fn probe(shared: &str) -> dx_testing::Run {
     let rel = std::env::var("DX_NESTED_PROBE")
         .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
     let version = read_runfiles(".bazelversion");
     let probe_tmp = dx_test_scratch::scratch("probe").unwrap().keep();
-    let probe = run(
-        &resolve_runfiles(&rel),
-        &[],
-        &[
-            ("DX_PROBE_BAZEL_VERSION", version.trim()),
-            ("TEST_TMPDIR", &probe_tmp.to_string_lossy()),
-            (nested::SHARED_ENV, shared),
-            (nested::CACHES_ENV, ""),
-            (nested::SHARED_LIMIT_ENV, ""),
-            ("DX_NESTED_BAZEL_NETWORK", ""),
-        ],
-    )
-    .unwrap_or_else(|error| panic!("run probe: {error}"));
+    let record_outputs = nested::recording().then(|| {
+        let outputs = std::env::var_os(OUTPUTS_ENV)
+            .unwrap_or_else(|| panic!("{OUTPUTS_ENV} is not set in record mode"));
+        let name = probe_tmp
+            .file_name()
+            .expect("the scratch directory has a name");
+        std::path::PathBuf::from(outputs).join("probe").join(name)
+    });
+    let mut env = probe_env(shared, &probe_tmp, record_outputs.as_deref());
+    env.push(("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()));
+    let env: Vec<(&str, &str)> = env
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+    let probe = run(&resolve_runfiles(&rel), &[], &env)
+        .unwrap_or_else(|error| panic!("run probe: {error}"));
     assert!(probe.status.success(), "{}", probe.combined());
     probe
+}
+
+#[test]
+fn a_recording_probe_fetches_and_records_beside_the_test() {
+    let tmp = std::path::Path::new("/t");
+    let outputs = std::path::Path::new("/o/probe/p");
+    let value = |env: &[(&str, String)], key: &str| {
+        env.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.clone())
+    };
+    let recording = probe_env("", tmp, Some(outputs));
+    assert_eq!(
+        value(&recording, "DX_NESTED_BAZEL_NETWORK").as_deref(),
+        Some("1")
+    );
+    assert_eq!(
+        value(&recording, OUTPUTS_ENV).as_deref(),
+        Some("/o/probe/p")
+    );
+    let offline = probe_env("", tmp, None);
+    assert_eq!(
+        value(&offline, "DX_NESTED_BAZEL_NETWORK").as_deref(),
+        Some("")
+    );
+    assert_eq!(value(&offline, OUTPUTS_ENV), None);
 }
 
 fn probe_line<'a>(probe: &'a dx_testing::Run, key: &str) -> &'a str {
@@ -608,7 +665,10 @@ fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
         "{}",
         second.combined()
     );
-    assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
+    // Record mode turns the repository contents cache off so that every download is logged.
+    if !nested::recording() {
+        assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
+    }
 }
 
 #[test]

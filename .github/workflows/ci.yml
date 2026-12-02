@@ -28,25 +28,6 @@ jobs:
     uses: ./.github/workflows/hosts.yml
     permissions:
       contents: read
-  lock:
-    name: lock
-    if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      ORIGIN: ${{ github.event_name != 'pull_request' && 'other' || github.event.pull_request.head.repo.full_name == github.repository && 'same-repo' || 'fork' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: ./.github/actions/setup-bazel
-      - name: Record MODULE.bazel.lock
-        run: bazel mod deps --noshow_progress --lockfile_mode=update > /dev/null
-      - name: Fail a stale lock nothing refreshes
-        run: bazel run --noshow_progress //tools/ci/ci_workflow:lock_check -- --origin "$ORIGIN" --base HEAD^1
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
@@ -114,9 +95,14 @@ jobs:
         uses: ./.github/actions/upload-profiles
         with:
           name: check-${{ matrix.platform }}
-      - name: Re-record MODULE.bazel.lock on this host
+      - name: Check the locks are current
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/lock-host
+        env:
+          FIXTURES: ${{ matrix.platform == 'linux_x86_64' && 'harness indirect bare_cc dart_default_sdk ruby_only stock_rules_rust cpp_rust' || '' }}
+        run: |
+          read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
+          read -ra fixtures <<< "$FIXTURES"
+          DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check "${fixtures[@]}" -- "${remote[@]}"
       - name: Check MODULE.bazel is tidy
         if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         run: |
@@ -139,11 +125,6 @@ jobs:
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" //tools/api:update -- --bazel "$(command -v bazel)" --check
-      - name: Check the consumer fixture locks offline
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
-        run: |
-          read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
-          DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:consumer_locks -- --check harness indirect bare_cc dart_default_sdk ruby_only stock_rules_rust cpp_rust
       - name: Check linux analysis reaches no macOS or Windows toolchain repo
         if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
         run: |
@@ -410,9 +391,11 @@ jobs:
           where bash.exe
           if not exist "%SystemRoot%\System32\bash.exe" echo ::warning::%SystemRoot%\System32\bash.exe is missing, so this step does not meet the WSL launcher.
           bazel build --noshow_progress --noremote_accept_cached --disk_cache= //cc/tests/fixtures/c_app/store:store_build_h
-      - name: Re-record MODULE.bazel.lock on this host
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        uses: ./.github/actions/lock-host
+      - name: Check MODULE.bazel.lock is current
+        if: ${{ !cancelled() }}
+        run: |
+          read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"
+          bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check -- "${remote[@]}"
       - name: Record the runner image
         if: always()
         shell: bash
@@ -426,7 +409,6 @@ jobs:
       [
         hosts,
         check,
-        lock,
         coverage,
         coverage-cells,
         dogfood,
@@ -445,7 +427,7 @@ jobs:
       - uses: ./.github/actions/needs-gate
         with:
           needs: ${{ toJSON(needs) }}
-          required: check,lock,preflight
+          required: check,preflight
           skippable: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'all' || '' }}
   report:
     name: report

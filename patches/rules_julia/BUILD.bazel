@@ -2,16 +2,10 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "config_base_toml.patch",
-    "fixed_heap_addresses.patch",
     "in_process_resolve_test.patch",
     "julia_1_13.patch",
     "locate_installed_package.patch",
-    "package_annotation_version.patch",
-    "stable_precompile_paths.patch",
-    "stable_sysimage_paths.patch",
     "template_action_input.patch",
-    "test_tmpdir_runfiles.patch",
     "toolchain_aliases.patch",
     "toolchain_type_alias.patch",
     "version_alias.patch",

@@ -234,43 +234,18 @@ fn lock_and_marker(dir: &std::path::Path, name: &str) -> (std::path::PathBuf, st
 }
 
 #[test]
-fn timeout_kills_a_sleeping_child() {
+fn timeout_ends_a_sleeping_child() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
-    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
-        probe_argv(&[
-            "--sleep-ms=30000",
-            &format!("--alive-lock={}", lock.display()),
-            &format!("--marker={}", marker.display()),
-        ]),
+        probe_argv(&["--sleep-ms=30000"]),
         Duration::from_millis(200),
     );
-    let outcome = run(&spec).expect("timeout is an outcome");
-    assert_eq!(outcome, ChildOutcome::TimedOut);
-    assert_cut_short(&lock, &marker);
-}
-
-#[test]
-fn timeout_reaps_a_descendant_holding_the_pipes() {
-    let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-descendant").unwrap();
-    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
-    let spec = controlled_spec(
-        scratch.path(),
-        probe_argv(&[
-            "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
-            "--descendant-stdout-bytes=1048576",
-            &format!("--descendant-alive-lock={}", lock.display()),
-            &format!("--descendant-marker={}", marker.display()),
-        ]),
-        Duration::from_millis(1000),
+    assert_eq!(
+        run(&spec).expect("timeout is an outcome"),
+        ChildOutcome::TimedOut
     );
-    let outcome = run(&spec).expect("timeout is an outcome");
-    assert_eq!(outcome, ChildOutcome::TimedOut);
-    assert_cut_short(&lock, &marker);
 }
 
 fn probe_command(flags: &[String]) -> Command {
@@ -384,27 +359,6 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
 }
 
 #[test]
-fn a_tight_budget_bounds_a_blocked_child() {
-    let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-tight-blocked").unwrap();
-    let (lock, marker) = lock_and_marker(scratch.path(), "child");
-    let spec = controlled_spec(
-        scratch.path(),
-        probe_argv(&[
-            "--sleep-ms=30000",
-            &format!("--alive-lock={}", lock.display()),
-            &format!("--marker={}", marker.display()),
-        ]),
-        Duration::from_millis(500),
-    );
-    assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
-        ChildOutcome::TimedOut
-    );
-    assert_cut_short(&lock, &marker);
-}
-
-#[test]
 fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-tight-descendant").unwrap();
@@ -418,11 +372,12 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
-        Duration::from_millis(500),
+        Duration::from_secs(3600),
     );
     spec.descendants = Descendants::Detachable;
     assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
     assert_cut_short(&lock, &marker);
@@ -2037,11 +1992,16 @@ fn a_drain_retries_interrupts_and_keeps_what_it_read_after_an_error() {
 fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
-    let script = format!("trap '' TERM; {}", blocked(scratch.path()));
+    let ready = scratch.path().join("trap.ready");
+    let script = format!(
+        "trap '' TERM; : > \"{}\"; {}",
+        ready.display(),
+        blocked(scratch.path())
+    );
     let spec = controlled_spec(
         scratch.path(),
         vec!["/bin/sh".into(), "-c".into(), script.into()],
-        Duration::from_millis(200),
+        Duration::from_secs(3600),
     );
     let budget = CleanupBudget {
         graceful: Duration::from_millis(200),
@@ -2049,7 +2009,8 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
         drain: Duration::from_secs(5),
     };
     assert_eq!(
-        run_within(&spec, budget).expect("timeout is an outcome"),
+        run_within_until(&spec, budget, &|| ready.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
 }

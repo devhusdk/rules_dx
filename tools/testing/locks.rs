@@ -1,8 +1,3 @@
-//! Re-records `MODULE.bazel.lock`, the nested cache sets and the nested locks: `tools/dx run //tools/testing:locks`.
-//! `-- --check [<fixture>...]` records the root lock from scratch, restores it, and fails when the
-//! record differs or a named consumer fixture's lock is stale.
-//! Bazel flags after a second `--` reach every Bazel command.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -12,14 +7,9 @@ const LOCK: &str = "MODULE.bazel.lock";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Step {
-    /// Runs Bazel with these arguments.
     Bazel(Vec<String>),
-    /// Runs Bazel with these arguments without a root lock, then puts the old lock back; fails when
-    /// the new one differs.
     Fresh(Vec<String>),
 }
-
-/// The steps of `args`, in order; the run stops at the first that fails.
 fn steps(args: &[String]) -> Result<Vec<Step>, String> {
     let mut parts = args.splitn(2, |arg| arg == "--");
     let ours = parts.next().unwrap_or_default();
@@ -41,22 +31,17 @@ fn steps(args: &[String]) -> Result<Vec<Step>, String> {
             .chain(tail.iter().map(|arg| (*arg).to_owned()))
             .collect()
     };
-    // After the forwarded flags, since `--config=ci` expands to `--lockfile_mode=error`.
     let root = command(
         &["mod", "deps", "--noshow_progress"],
         &["--lockfile_mode=update"],
     );
     if check {
-        let mut plan = vec![Step::Fresh(root)];
-        if !names.is_empty() {
-            let mut tail = vec!["//tools/testing:consumer_locks", "--", "--check"];
-            tail.extend(names.iter().map(String::as_str));
-            plan.push(Step::Bazel(command(
-                &["run", "--lockfile_mode=error"],
-                &tail,
-            )));
-        }
-        return Ok(plan);
+        let mut tail = vec!["//tools/testing:consumer_locks", "--", "--check"];
+        tail.extend(names.iter().map(String::as_str));
+        return Ok(vec![
+            Step::Fresh(root),
+            Step::Bazel(command(&["run", "--lockfile_mode=error"], &tail)),
+        ]);
     }
     Ok([
         root,
@@ -97,8 +82,6 @@ fn bazel(workspace: &Path, args: &[String]) -> Result<(), String> {
         Err(format!("`bazel {}` failed", args.join(" ")))
     }
 }
-
-/// Runs `record` without the root lock and puts the old lock back; fails when the new one differs.
 fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
     let path = workspace.join(LOCK);
     let read = |path: &Path| {
@@ -124,13 +107,22 @@ fn run(args: &[String]) -> Result<(), String> {
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .ok_or_else(|| format!("BUILD_WORKSPACE_DIRECTORY is not set; run me with `{RECORD}`"))?;
-    for step in plan {
-        match step {
-            Step::Bazel(args) => bazel(&workspace, &args)?,
-            Step::Fresh(args) => fresh(&workspace, &|| bazel(&workspace, &args))?,
-        }
+    execute(plan, &|step| match step {
+        Step::Bazel(args) => bazel(&workspace, &args),
+        Step::Fresh(args) => fresh(&workspace, &|| bazel(&workspace, &args)),
+    })
+}
+
+fn execute(plan: Vec<Step>, run: &dyn Fn(Step) -> Result<(), String>) -> Result<(), String> {
+    let failures: Vec<String> = plan
+        .into_iter()
+        .filter_map(|step| run(step).err())
+        .collect();
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
     }
-    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -176,7 +168,10 @@ mod tests {
     fn a_check_records_the_root_lock_from_scratch_and_checks_the_named_fixture_locks() {
         assert_eq!(
             plan(&["--check"]).expect("check"),
-            ["fresh: mod deps --noshow_progress --lockfile_mode=update"]
+            [
+                "fresh: mod deps --noshow_progress --lockfile_mode=update",
+                "run --lockfile_mode=error //tools/testing:consumer_locks -- --check",
+            ]
         );
         assert_eq!(
             plan(&["--check", "harness", "--", "--config=ci"]).expect("check"),
@@ -212,6 +207,28 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&lock).expect("lock"), "old");
         assert!(fresh(&dir, &|| Err("bazel failed".to_owned())).is_err());
         assert_eq!(std::fs::read_to_string(&lock).expect("lock"), "old");
+    }
+
+    #[test]
+    fn every_step_runs_after_a_failure_and_every_failure_is_reported() {
+        let ran = std::cell::RefCell::new(Vec::new());
+        let plan = ["a", "b", "c"]
+            .map(|name| Step::Bazel(vec![name.to_owned()]))
+            .into();
+        let error = execute(plan, &|step| {
+            let Step::Bazel(args) = step else {
+                unreachable!("only Bazel steps");
+            };
+            ran.borrow_mut().push(args[0].clone());
+            if args[0] == "b" {
+                Err("b failed".to_owned())
+            } else {
+                Ok(())
+            }
+        })
+        .expect_err("b fails");
+        assert_eq!(*ran.borrow(), ["a", "b", "c"]);
+        assert_eq!(error, "b failed");
     }
 
     #[test]

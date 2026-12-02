@@ -155,7 +155,10 @@ rust_binary(
     ),
     crate_name = "nested_bazel_probe",
     crate_root = "nested_bazel_probe.rs",
-    deps = ["//tools/testing/nested:dx_nested"],
+    deps = [
+        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_fixtures",
+    ],
 )
 
 rust_binary(

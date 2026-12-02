@@ -1162,6 +1162,10 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
         "--experimental_disk_cache_gc_max_age={}",
         dx_process::DISK_CACHE_GC_MAX_AGE
     );
+    let contents_age = format!(
+        "--repo_contents_cache_gc_max_age={}",
+        dx_process::CONTENTS_CACHE_GC_MAX_AGE
+    );
     assert_eq!(
         argv[10..],
         [
@@ -1180,6 +1184,7 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
             "--disk_cache=/q/cold_cache/dx/disk-cache",
             &gc_size,
             &gc_age,
+            &contents_age,
             "--test_output=errors",
             "--",
             "//...",

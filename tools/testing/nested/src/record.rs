@@ -197,20 +197,11 @@ impl Fetches {
 
 const RUST_DIST: &str = "https://static.rust-lang.org/dist/";
 
-/// Rust components that a command fetches only when it runs: Clippy under lint and llvm-tools
-/// under `bazel coverage`. The analysis passes of the other hosts therefore never fetch them.
 const RUST_RUN_COMPONENTS: [&str; 2] = ["clippy", "llvm-tools"];
 
-/// The `rules_rust` file mapping each `dist/` path to its sha256, the same on every host.
 pub const RUST_KNOWN_SHAS: &str = "external/rules_rust+/rust/private/known_shas.bzl";
 
-/// The run-only Rust components for every host whose `rustc` is in `entries`, when the recording
-/// host ran that component. `known_shas` is the text of [`RUST_KNOWN_SHAS`].
-///
-/// # Errors
-///
-/// Returns `Err` naming a component that `known_shas` has no checksum for.
-pub fn rust_run_components(
+pub(crate) fn rust_run_components(
     entries: &BTreeMap<String, String>,
     known_shas: &str,
 ) -> Result<Vec<(String, String)>, String> {
@@ -261,11 +252,7 @@ pub fn rust_run_components(
     Ok(added)
 }
 
-/// A tool that a repository rule downloads for the host it runs on, from a table in a `.bzl` file
-/// of its module that maps a host key to the URL and sha256. The keys are those the rule picks
-/// on each supported host, so a record of one host lists the tool for all of them.
 pub struct HostTool {
-    /// The table file, relative to an output base.
     pub table: &'static str,
     pub keys: [&'static str; 6],
 }
@@ -295,8 +282,6 @@ pub const HOST_TOOLS: [HostTool; 2] = [
     },
 ];
 
-/// The URL and sha256 of each key of a `.bzl` table, from `"key": "url"` and `"key": "sha256"`
-/// entries in one or two dicts, or `"key": ("url", "sha256")`. Comment lines are skipped.
 fn table_entries(text: &str) -> BTreeMap<String, (Option<String>, Option<String>)> {
     let mut entries: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
     let mut key: Option<String> = None;
@@ -328,13 +313,7 @@ fn table_entries(text: &str) -> BTreeMap<String, (Option<String>, Option<String>
     entries
 }
 
-/// The [`HOST_TOOLS`] of every supported host for each tool `entries` lists for one host.
-/// `table` returns the text of a table file, empty when no output base holds it.
-///
-/// # Errors
-///
-/// Returns `Err` naming a key the table of a recorded tool lacks.
-pub fn host_tools(
+pub(crate) fn host_tools(
     entries: &BTreeMap<String, String>,
     table: &dyn Fn(&str) -> String,
 ) -> Result<Vec<(String, String)>, String> {

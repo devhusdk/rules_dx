@@ -665,7 +665,6 @@ fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
         "{}",
         second.combined()
     );
-    // Record mode turns the repository contents cache off so that every download is logged.
     if !nested::recording() {
         assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
     }

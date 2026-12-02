@@ -1759,7 +1759,6 @@ fn write_record(
             entries.insert(url, sha256);
         }
     }
-    // One host's record lists what every supported host downloads, from host-independent tables.
     let known_shas = output_base_text(user_root, record::RUST_KNOWN_SHAS);
     entries.extend(record::rust_run_components(&entries, &known_shas)?);
     entries.extend(record::host_tools(&entries, &|path| {

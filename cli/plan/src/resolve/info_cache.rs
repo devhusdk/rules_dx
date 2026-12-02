@@ -86,10 +86,10 @@ impl QueryRunner for CachedInfo<'_> {
         both.push("info".to_owned());
         both.extend(ROOT_KEYS.map(str::to_owned));
         let fetched = self.inner.run_info(&both, cwd)?;
-        let Some(roots) = Some(&fetched)
-            .filter(|result| result.code == Some(0))
-            .and_then(|result| parse_roots(&result.stdout))
-        else {
+        if fetched.code != Some(0) {
+            return Ok(fetched);
+        }
+        let Some(roots) = parse_roots(&fetched.stdout) else {
             return self.inner.run_info(argv, cwd);
         };
         let result = answer(keys, &roots);
@@ -197,6 +197,6 @@ mod tests {
         let first = info(&cached, &[], &["output_base"]);
         info(&cached, &[], &["output_base"]);
         assert_eq!(first.code, Some(1));
-        assert_eq!(inner.argv.borrow().len(), 4);
+        assert_eq!(inner.argv.borrow().len(), 2);
     }
 }

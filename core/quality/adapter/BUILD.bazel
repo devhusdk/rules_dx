@@ -183,7 +183,7 @@ rust_library(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
-        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "@crates//:serde",
@@ -382,7 +382,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
-        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",

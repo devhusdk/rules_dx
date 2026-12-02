@@ -1,5 +1,5 @@
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
-use dx_process::lifecycle::{
+use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
 };
 use std::collections::HashSet;
@@ -194,7 +194,7 @@ fn remove_scratch(path: &Path) -> io::Result<()> {
             Err(err) if held(err) => {}
             _ => return outcome,
         }
-        dx_process::make_writable(path);
+        dx_process_core::make_writable(path);
         outcome = std::fs::remove_dir_all(path);
         if outcome.is_ok() {
             return outcome;
@@ -349,7 +349,7 @@ fn spawn_within(
         timeout,
         descendants: Descendants::Owned,
     };
-    match dx_process::lifecycle::run_within(&spec, cleanup)? {
+    match dx_process_core::lifecycle::run_within(&spec, cleanup)? {
         ChildOutcome::Finished {
             exit,
             stdout,

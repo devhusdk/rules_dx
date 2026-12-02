@@ -167,7 +167,7 @@ fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
 const UNIX_WRAPPER_SHEBANG: &str = "#!/bin/sh\n";
 
 fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
-    use dx_process::shell::quote;
+    use dx_process_core::shell::quote;
     let mut out = String::from(UNIX_WRAPPER_SHEBANG);
     for (key, value) in env {
         out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));

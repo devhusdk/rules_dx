@@ -36,6 +36,21 @@ diff_test(
     file2 = ":no_root_deps",
 )
 
+genquery(
+    name = "quality_runner_process_deps",
+    expression = "filter('^//cli/process:', deps(//core/quality/runner:quality_runner) + deps(//core/quality/runner:quality_runner_upstream))",
+    scope = [
+        "//core/quality/runner:quality_runner",
+        "//core/quality/runner:quality_runner_upstream",
+    ],
+)
+
+diff_test(
+    name = "quality_runner_process_deps_test",
+    file1 = ":quality_runner_process_deps",
+    file2 = ":no_root_deps",
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

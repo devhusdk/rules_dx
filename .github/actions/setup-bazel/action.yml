@@ -73,7 +73,8 @@ runs:
         root="${DISK_ROOT:-$RUNNER_TEMP}"
         cache="$root/dx-repository-cache"
         contents="$root/dx-repo-contents"
-        nested="$root/dx-nested"
+        # Why: DX_NESTED_SHARED is part of the test cache key, so it must not depend on which disk the runner has.
+        nested="$RUNNER_TEMP/dx-nested"
         mkdir -p "$cache" "$contents" "$nested"
         if [ "$RUNNER_OS" = Windows ]; then
           cache="$(cygpath -m "$cache")"

@@ -4,7 +4,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | pull request, merge queue, nightly, dispatch | `check`, `preflight` and the `ci` aggregate. Nightly adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`, and runs every `check` and `preflight` on every host. Nightly linux tests and coverage run in `coverage`, after the `coverage-shard` jobs fill the remote cache in parallel. |
+| `ci.yml` | pull request, push to `main`, merge queue, nightly, dispatch | Two tiers. A pull request runs `check` on `linux_x86_64` only: plain `dx check --affected` without coverage and without the tests tagged `resources:nested_bazel:1`. Push to `main` (every merge, since pull requests land by admin squash), the merge queue and nightly add the repo-wide steps (crate locks, locks, generate, `api/forwards.json`, foreign repos), the `preflight` job on the hosts, coverage and the nested tests (`coverage`, after the `coverage-shard` jobs fill the remote cache in parallel). Push and nightly run `check` on every host. Nightly also adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`. Nightly runs at 02:41 UTC. |
 | `audit.yml` | daily, dispatch | Tests that need the network, clean-machine consumer qualifications, determinism shards, pin and advisory checks, issue upkeep. Owns the `network-consumer` tests. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Native evidence for a scope on chosen hosts; posts `evidence/<platform>/...` commit statuses. |
 | `dx-update.yml` | dispatch (from `audit.yml` daily) | Opens dependency update pull requests that auto-merge once CI is green. |
@@ -18,10 +18,8 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |
 
-`.github/rulesets/main.json` requires one check on main: `ci`. On pull requests and in the merge queue `hosts` is skipped, `ci` needs `check`, `lock` and `preflight`, and neither `check` nor `preflight` waits for it. In the merge queue the `check` first step requires the evidence statuses to be green; nightly and on dispatch it needs every other job too. The `.github/actions/needs-gate` action derives that from `toJSON(needs)`.
+`.github/rulesets/main.json` requires one check on main: `ci`. On pull requests `hosts` and `preflight` are skipped and `ci` requires `check` alone; in the merge queue `hosts` is skipped and `ci` requires `check` and `preflight`. On push to `main` the nightly-only jobs may skip. Neither `check` nor `preflight` waits for `hosts`. In the merge queue the `check` first step requires the evidence statuses to be green; nightly and on dispatch it needs every other job too. The `.github/actions/needs-gate` action derives that from `toJSON(needs)`.
 
-Land a pull request with `gh pr merge <n> --squash --auto`. It joins the merge queue and merges once `ci` passes on the queued commit. Never use `--admin`.
-
-Nightly `ci.yml` opens, updates or closes the issue labelled `nightly-red`; `audit.yml` rewrites the pinned issue labelled `known-red`.
+Nightly and push-to-`main` `ci.yml` open, update or close the issue labelled `nightly-red`; `audit.yml` rewrites the pinned issue labelled `known-red`.
 
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.

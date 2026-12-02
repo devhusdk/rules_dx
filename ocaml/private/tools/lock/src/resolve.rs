@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 
 pub const REPOSITORY: &str = concat!(
     "https://raw.githubusercontent.com/ocaml/opam-repository/",
@@ -25,33 +27,6 @@ const TOOLCHAIN_PACKAGES: [&str; 7] = [
 pub const UNPINNED: &str = "opam_unpinned";
 
 pub const LOCKED: &str = ".opam.locked";
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Https(HttpFetch);
-
-impl Https {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Https {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Https {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 #[must_use]
 pub fn is_toolchain_package(name: &str) -> bool {
@@ -418,5 +393,5 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("opam");
     };
     let spec = Opam::spec(hub);
-    dx_lock::run_process(&spec, &Opam::new(REPOSITORY, &Https::new()), args)
+    dx_lock::run_process(&spec, &Opam::new(REPOSITORY, &HttpFetch::new()), args)
 }

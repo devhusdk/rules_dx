@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
-use dub_lock::{Download, Dub};
-use dx_lock::{Args, Error, Outcome, run};
+use dub_lock::Dub;
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::NoFetch;
 
 const SILLY: &str = "https://code.dlang.org/packages/silly/1.1.1.zip";

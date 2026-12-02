@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
-use opam_lock::{Download, Opam, UNPINNED, parse_depend_names, parse_locked, parse_url};
+use opam_lock::{Opam, UNPINNED, parse_depend_names, parse_locked, parse_url};
 
 const REPOSITORY: &str = "https://opam.test/packages";
 

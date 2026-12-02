@@ -1,6 +1,6 @@
 """The fpm hub: one repository whose packages are the locked fpm archives."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "lock_extension")
 
 _FORTRAN_DEFS = str(Label("//fortran/private:defs.bzl"))
 
@@ -21,11 +21,4 @@ def build_file(package):
         "",
     ])
 
-def _fpm_impl(mctx):
-    lock_repos(mctx, build_file)
-    return mctx.extension_metadata(reproducible = True)
-
-fpm = module_extension(
-    implementation = _fpm_impl,
-    tag_classes = {"lock": lock_tag},
-)
+fpm = lock_extension(build_file)

@@ -1,39 +1,14 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Packagist(HttpFetch);
-
-impl Packagist {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Packagist {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Packagist {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 use dx_semver::Version;
 
@@ -729,5 +704,5 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("composer");
     };
     let spec = Php::spec(hub);
-    dx_lock::run_process(&spec, &Php::new(&spec, &Packagist::new()), args)
+    dx_lock::run_process(&spec, &Php::new(&spec, &HttpFetch::new()), args)
 }

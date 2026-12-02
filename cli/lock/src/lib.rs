@@ -59,6 +59,10 @@ pub trait Resolver {
     }
 }
 
+pub trait Download {
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
+}
+
 pub trait Fetch: Sync {
     fn sha256(&self, url: &str) -> Result<String, Error>;
 }

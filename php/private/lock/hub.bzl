@@ -1,6 +1,6 @@
 """The composer hub: one repository whose packages are built from the lock."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "lock_extension")
 load(":repo.bzl", "composer_problems")
 
 _PHP_BZL = str(Label("//php/private:php.bzl"))
@@ -24,11 +24,4 @@ def build_file(package):
         "",
     ])
 
-def _composer_impl(mctx):
-    lock_repos(mctx, build_file, composer_problems)
-    return mctx.extension_metadata(reproducible = True)
-
-composer = module_extension(
-    implementation = _composer_impl,
-    tag_classes = {"lock": lock_tag},
-)
+composer = lock_extension(build_file, composer_problems)

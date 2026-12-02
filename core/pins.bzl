@@ -118,3 +118,18 @@ def lock_repos(mctx, build_file, validate = None):
                 lock = text,
                 builds = {package["name"]: build_file(package) for package in lock["packages"]},
             )
+
+def list_literal(items):
+    """Returns the Starlark list literal of a list of strings."""
+    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
+
+def _lock_hub(mctx, build_file, validate):
+    lock_repos(mctx, build_file, validate)
+    return mctx.extension_metadata(reproducible = True)
+
+def lock_extension(build_file, validate = None):
+    """Returns the hub module extension that creates one repository per `lock` tag."""
+    return module_extension(
+        implementation = lambda mctx: _lock_hub(mctx, build_file, validate),
+        tag_classes = {"lock": lock_tag},
+    )

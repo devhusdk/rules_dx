@@ -1,11 +1,8 @@
 """The rocks hub: one repository whose packages are built from the lock."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "list_literal", "lock_extension")
 
 _LUA_DEFS = str(Label("//lua:defs.bzl"))
-
-def _list(items):
-    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
 def _root(modules):
     module, path = sorted(modules.items())[0]
@@ -21,9 +18,9 @@ def build_file(package):
         "",
         "lua_library(",
         '    name = "%s",' % name,
-        "    srcs = %s," % _list(sorted(modules.values())),
+        "    srcs = %s," % list_literal(sorted(modules.values())),
         '    strip_import_prefix = "/%s",' % "/".join([part for part in [name, root] if part]),
-        "    deps = %s," % _list(["//" + dep for dep in package.get("deps", [])]),
+        "    deps = %s," % list_literal(["//" + dep for dep in package.get("deps", [])]),
         '    visibility = ["//visibility:public"],',
         ")",
         "",
@@ -46,11 +43,4 @@ def luarocks_problems(lock):
                 problems.append("package %s module %s has path %r, which does not end in %s.lua" % (name, module, path, module.replace(".", "/")))
     return problems
 
-def _luarocks_impl(mctx):
-    lock_repos(mctx, build_file, luarocks_problems)
-    return mctx.extension_metadata(reproducible = True)
-
-luarocks = module_extension(
-    implementation = _luarocks_impl,
-    tag_classes = {"lock": lock_tag},
-)
+luarocks = lock_extension(build_file, luarocks_problems)

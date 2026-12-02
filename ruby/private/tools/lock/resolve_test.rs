@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
-use dx_lock::{Args, Error, Lock, Outcome, run};
+use dx_lock::{Args, Download, Error, Lock, Outcome, run};
 use dx_lock_testing::NoFetch;
-use ruby_lock::{Download, Ruby};
+use ruby_lock::Ruby;
 
 const GEMFILE: &str = "source \"https://rubygems.org\"\n\ngem \"rainbow\", \"~> 3.0\"\n\ngroup :test do\n  gem \"rspec-core\"\nend\n";
 

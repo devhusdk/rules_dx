@@ -1,7 +1,7 @@
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::{FixtureFetch, NoFetch};
 use nuget_lock::{
-    Download, Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
+    Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
 };
 
 const ALPHA: &str =

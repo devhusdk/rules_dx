@@ -1,6 +1,6 @@
 """The powershell hub: one repository whose packages are the locked Gallery modules."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "lock_extension")
 
 _PACKAGING = ["_rels/**", "package/**", "[Content_Types].xml", "%5BContent_Types%5D.xml", ".signature.p7s"]
 
@@ -22,11 +22,4 @@ def build_file(package):
         "",
     ])
 
-def _powershell_impl(mctx):
-    lock_repos(mctx, build_file)
-    return mctx.extension_metadata(reproducible = True)
-
-powershell = module_extension(
-    implementation = _powershell_impl,
-    tag_classes = {"lock": lock_tag},
-)
+powershell = lock_extension(build_file)

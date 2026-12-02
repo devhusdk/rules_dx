@@ -138,8 +138,7 @@ On Linux x86_64, Linux arm64 and macOS arm64, `bazel coverage` runs the
 bisect_ppx instrumenter on the hand-written `.ml` files of each
 `ocaml_module`.
 
-A module that sets its own `ppx` is left alone, because rules_ocaml takes one
-ppx executable per module. To cover such a module:
+A module that sets its own `ppx` is left alone. To cover such a module:
 
 1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver.
 2. Set `coverage_ppx = True` on the module.

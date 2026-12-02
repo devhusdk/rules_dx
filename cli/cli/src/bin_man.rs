@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use dx_error::DxError;
 
-// LCOV_EXCL_START - reason: thin man shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin man shim, issue: 1055
 fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     match run(std::env::args_os().nth(1).map(PathBuf::from)) {
@@ -15,7 +15,7 @@ fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin man shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin man shim, issue: 1055
 
 fn run(out: Option<PathBuf>) -> Result<(), DxError> {
     let out = out.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;

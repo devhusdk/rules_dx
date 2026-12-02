@@ -26,7 +26,7 @@ pub trait QueryRunner {
     }
 }
 
-// LCOV_EXCL_START - reason: test guard, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: test guard, issue: 1055
 #[cfg(test)]
 pub struct NeverQuery;
 
@@ -40,7 +40,7 @@ impl QueryRunner for NeverQuery {
         panic!("resolve tests must not run queries");
     }
 }
-// LCOV_EXCL_STOP - reason: end test guard, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end test guard, issue: 1055
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedScope {

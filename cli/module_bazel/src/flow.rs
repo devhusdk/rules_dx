@@ -1,12 +1,3 @@
-//! Data flow inside one Starlark function: which names each call it makes can
-//! depend on, and what the arguments of each call are when they are known.
-//!
-//! The analysis is flow-insensitive. A local depends on everything any
-//! assignment to it reads, and a call depends on its arguments, the conditions
-//! and loops around it, and the conditions under which the function can return
-//! early. Calling a method of a local or parameter changes that value unless
-//! the method only reads.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use starlark_syntax::syntax::ast::{
@@ -16,8 +7,6 @@ use starlark_syntax::syntax::ast::{
 
 use crate::{ModuleError, parse_starlark};
 
-/// The names a value depends on: globals of the function's file and the
-/// function's own parameters.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Reads {
     pub globals: BTreeSet<String>,
@@ -31,16 +20,11 @@ impl Reads {
     }
 }
 
-/// What is known about a value without running the code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
-    /// One of these strings.
     Str(BTreeSet<String>),
-    /// The global of this name in the function's file.
     Global(String),
-    /// The argument bound to this parameter.
     Param(String),
-    /// One tag of this tag class, from iterating `<module>.tags.<class>`.
     Tag(String),
     Attr(Box<Value>, String),
     Unknown,
@@ -63,30 +47,22 @@ pub enum ParamKind {
 pub struct Param {
     pub name: String,
     pub kind: ParamKind,
-    /// The default, read in the scope of the file.
     pub default: Option<Arg>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Callee {
-    /// A global of the file, or a builtin when the file does not define it.
     Global(String),
-    /// A method of a global, as (global, method).
     Member(String, String),
-    /// A local, a parameter or a computed value.
     Value,
 }
 
-/// A call the function makes, other than a method call on one of its own
-/// values.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FlowCall {
     pub callee: Callee,
-    /// The conditions and loops the call runs under.
     pub control: Reads,
     pub positional: Vec<Arg>,
     pub named: Vec<(String, Arg)>,
-    /// What `*args` and `**kwargs` arguments read.
     pub unpacked: Option<Reads>,
 }
 
@@ -94,14 +70,10 @@ pub struct FlowCall {
 pub struct Function {
     pub params: Vec<Param>,
     pub calls: Vec<FlowCall>,
-    /// The parameters whose value the function changes in place, and what the
-    /// change reads.
     pub writes: BTreeMap<String, Reads>,
-    /// The function nests a `def` or `lambda`, whose calls are not followed.
     pub opaque: bool,
 }
 
-/// What a top-level name of a file is bound to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Binding {
     Load {
@@ -111,8 +83,6 @@ pub enum Binding {
     Def,
     Str(String),
     Alias(String),
-    /// The value of a call to the global `callee`, with the identifier passed
-    /// as `implementation`.
     Call {
         callee: String,
         implementation: Option<String>,
@@ -120,8 +90,6 @@ pub enum Binding {
     Other,
 }
 
-/// Methods that only read their receiver: the string, list and dict methods
-/// that change nothing, and the reads of `module_ctx`.
 const READ_METHODS: &[&str] = &[
     "capitalize",
     "codepoints",
@@ -258,7 +226,6 @@ fn top_statements(statement: &AstStmt) -> Vec<&AstStmt> {
     }
 }
 
-/// The data flow of the top-level `def name` in `source`, if there is one.
 pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleError> {
     let ast = parse_starlark(source)?;
     let Some(def) = top_statements(ast.statement())
@@ -299,7 +266,6 @@ pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleErro
     Ok(Some(walk.finish(params)))
 }
 
-/// The names a function body assigns, which are local everywhere in it.
 fn locals(statement: &AstStmt, out: &mut BTreeSet<String>) {
     match &statement.node {
         StmtP::Assign(assign) => assigned(&assign.lhs, out),
@@ -331,8 +297,6 @@ fn assigned(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
     }
 }
 
-/// The variables an assignment to `target` changes: the names it binds and
-/// the values whose element or field it sets.
 fn roots(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
     match &target.node {
         AssignTargetP::Identifier(ident) => {
@@ -344,7 +308,6 @@ fn roots(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
     }
 }
 
-/// The variables a value expression can evaluate to or be part of.
 fn root_names(expr: &AstExpr, out: &mut BTreeSet<String>) {
     match &expr.node {
         ExprP::Identifier(ident) => {
@@ -356,7 +319,6 @@ fn root_names(expr: &AstExpr, out: &mut BTreeSet<String>) {
     }
 }
 
-/// Every identifier `expr` reads.
 fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
     if let ExprP::Identifier(ident) = &expr.node {
         out.insert(ident.node.ident.clone());
@@ -378,7 +340,6 @@ fn target_reads(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
     }
 }
 
-/// A value whose locals are not yet resolved.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Raw {
     Str(BTreeSet<String>),
@@ -537,8 +498,6 @@ impl Walk {
         }
     }
 
-    /// Records what a loop variable can be: one tag of a tag class, or one of
-    /// the strings at its position in a literal list of literal tuples.
     fn loop_values(&mut self, var: &AstAssignTarget, over: &AstExpr) {
         let items = match &over.node {
             ExprP::List(items) | ExprP::Tuple(items) => Some(items),
@@ -733,8 +692,6 @@ impl Walk {
         function
     }
 
-    /// Everything the names can depend on, following locals to what is
-    /// assigned to them.
     fn expand(&self, names: &BTreeSet<String>) -> Reads {
         let mut out = Reads::default();
         let mut seen = BTreeSet::new();

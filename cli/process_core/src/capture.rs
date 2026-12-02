@@ -22,14 +22,10 @@ const GIT_ENV: [&str; 5] = [
 
 static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
-/// Makes every later dx git call run `program` instead of the `git` found on `PATH`.
-///
-/// The first call wins; dx makes it once, before it runs any git.
 pub fn init_git_program(program: PathBuf) {
     drop(GIT_PROGRAM.set(program));
 }
 
-/// The git dx runs: the program given to `init_git_program`, else `git`.
 #[must_use]
 pub fn git_program() -> &'static Path {
     GIT_PROGRAM.get().map_or(Path::new("git"), PathBuf::as_path)

@@ -105,7 +105,7 @@ fn merge_program(tools: &Tools, raw: bool) -> (PathBuf, Vec<&'static str>) {
     }
 }
 
-// LCOV_EXCL_START - reason: process orchestration over env and the pinned llvm tools, issue: 9981, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process orchestration over env and the pinned llvm tools, issue: 9981
 fn export(
     tools: &Tools,
     root: &Path,
@@ -240,7 +240,7 @@ pub fn run_process(args: &[String]) -> i32 {
     }
     apple::exit_code(test_exit, result.is_ok())
 }
-// LCOV_EXCL_STOP - reason: end process orchestration, issue: 9981, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process orchestration, issue: 9981
 
 #[cfg(test)]
 mod tests {

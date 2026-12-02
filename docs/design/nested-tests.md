@@ -13,22 +13,6 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - A claim about what `dx` passes to Bazel is a unit test.
 - What Bazel does with a flag is not tested here.
 
-## Floor
-
-Measured on Linux x86_64 with the pinned Bazel 9.3.1, an empty module and one write action:
-
-| Step | Time |
-| --- | --- |
-| Server start, install base extracted | 1.3 s |
-| Server start, install base present | 0.9 s |
-| Module resolution | 5.7 s |
-| Analysis and execution | 0.3 s |
-| Second build, same server | 0.04 s |
-
-- A cold nested test takes 7 seconds before it loads rules_dx. No nested test runs under 1 second.
-- Only a cached result meets the 1 second target.
-- A test that must run under 1 second uncached is converted.
-
 ## Decisions
 
 | Test | Proves | Decision |

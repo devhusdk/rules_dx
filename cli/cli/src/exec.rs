@@ -98,7 +98,6 @@ pub use dx_exec_update::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 
-/// Runs one invocation; a `dx run` app is stopped once `withdraw` holds.
 pub(crate) fn execute_until(
     invocation: &Invocation,
     env: Env<'_>,
@@ -110,7 +109,6 @@ pub(crate) fn execute_until(
     execute(invocation, env)
 }
 
-/// The refusal for a workspace that is a slot leased to another session.
 fn lease_refusal(invocation: &Invocation, workspace: &std::path::Path) -> Option<String> {
     let who = dx_worktree::Who::from_env(&|name| {
         std::env::var(name).ok().filter(|value| !value.is_empty())
@@ -122,7 +120,6 @@ fn slot_exempt(command: Command) -> bool {
     matches!(command, Command::Worktree | Command::Completion)
 }
 
-/// Holds the busy lock of the slot `workspace` is in while a slot command runs.
 fn hold_slot(
     command: Command,
     workspace: &std::path::Path,
@@ -153,7 +150,6 @@ fn lease_refusal_for(
     ))
 }
 
-/// Runs one command with stdout latched on its first write failure.
 #[must_use]
 pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
@@ -229,7 +225,6 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         let Env { out, err, .. } = env;
         return dx_exec_core::common::refusal(invocation.output, out, err, &refusal);
     }
-    // The busy handle rides only on app children (`run_app`); builds get none.
     let holding = busy
         .as_ref()
         .map(|file| dx_process::Holding::new(env.runner, vec![file]));
@@ -256,7 +251,6 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
 }
 
-/// Runs one command, then brings `.dx/local` up to date when a build changed what it links to.
 fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
     let code = dispatch_inner(
         invocation,
@@ -272,7 +266,6 @@ fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
     code
 }
 
-/// `dx init --apply`: the scaffold, then `dx generate` over the initialized directory.
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,

@@ -157,8 +157,7 @@ own rules: the current namespace and the `use` aliases.
 - Classes, functions and constants that ship with PHP need no dep.
   `PHPUnit\` names need none in a `php_test`.
 - A Composer package resolves through the lock. You need no directive.
-- Unqualified function and constant names are skipped, because PHP falls
-  back to the global one. `require` and `include` are not read.
+- Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
   `autoload_files` stays out of `srcs`, and its declarations are indexed.
 
@@ -287,6 +286,7 @@ php.from_source()
 2. Check its SHA-256 against the upstream `.sha256` sidecar.
 3. Run `gh release upload mirror-php-<version> <archive>`.
 4. Update `php/pins.json`: the mirror URL first, the upstream URL second.
+5. Run `tools/dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
 
 ## API docs
 

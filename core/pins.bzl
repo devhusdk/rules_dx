@@ -103,7 +103,7 @@ lock_tag = tag_class(
 )
 
 def lock_repos(mctx, build_file, validate = None):
-    """Creates one repository per `lock` tag of the module context; `build_file(package)` returns the BUILD file text of a decoded lock package and `validate(lock)`, when set, returns the ecosystem problems of a lock that `lock_problems` accepts."""
+    """Creates one repository per `lock` tag of the module context."""
     for module in mctx.modules:
         for tag in module.tags.lock:
             text = mctx.read(tag.lock)

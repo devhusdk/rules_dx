@@ -3,7 +3,7 @@
 const SUBCOMMAND: &str = "symbols_pdb";
 const EXIT_USAGE: i32 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
     let mut args = std::env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
@@ -15,4 +15,4 @@ fn main() {
         .collect();
     std::process::exit(dx_symbols::entry::pdb(&named));
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

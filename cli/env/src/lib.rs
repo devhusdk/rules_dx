@@ -433,12 +433,12 @@ fn verify_installed(bin_dir: &Path, staged: &[(String, PathBuf)]) -> Result<bool
         detail: format!("cannot list installed tree: {e}"),
     })?;
     for entry in entries {
-        // LCOV_EXCL_START - reason: read_dir entry errors need a failing filesystem, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: read_dir entry errors need a failing filesystem, issue: 8104
         let entry = entry.map_err(|e| Error::Unmanaged {
             path: bin_dir.to_path_buf(),
             detail: format!("cannot list installed tree: {e}"),
         })?;
-        // LCOV_EXCL_STOP - reason: end read_dir entry errors, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end read_dir entry errors, issue: 8104
         let name = entry.file_name();
         let known = name == MARKER_FILE_NAME
             || staged
@@ -489,12 +489,12 @@ fn stage_tree(
     })?;
     dx_atomic_fs::write_atomic(&stage_dir.join(MARKER_FILE_NAME), &encode_marker(identity))
         .map_err(|e| {
-            // LCOV_EXCL_START - reason: freshly created staging dir, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: freshly created staging dir, issue: 1055
             Error::Install {
                 reason: format!("cannot stage provenance marker: {e}"),
             }
         })?;
-    // LCOV_EXCL_STOP - reason: end freshly created staging dir, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end freshly created staging dir, issue: 1055
     for (name, target) in staged {
         symlink_entry(target, &stage_dir.join(name)).map_err(|e| Error::Install {
             reason: format!("cannot stage host name '{name}': {e}"),

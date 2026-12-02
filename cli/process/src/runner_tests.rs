@@ -8,7 +8,7 @@ fn runner() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
         stop: || None,
-        on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
     }
 }
 
@@ -297,7 +297,7 @@ fn holding_run_does_not_inherit_held() {
     assert!(
         lock_comes_free(&path),
         "plain runs carry no held handle; holders: {}",
-        lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104
     );
 }
 
@@ -306,7 +306,7 @@ fn lock_comes_free(path: &std::path::Path) -> bool {
     dx_test_wait::lock_free(path, std::time::Duration::from_secs(2)).is_ok()
 }
 
-// LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
 #[cfg(unix)]
 fn lock_holders(path: &std::path::Path) -> String {
     use std::os::unix::fs::MetadataExt;
@@ -335,7 +335,7 @@ fn lock_holders(path: &std::path::Path) -> String {
         holders.join("; ")
     }
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[test]
 fn new_stops_on_process_interrupts() {

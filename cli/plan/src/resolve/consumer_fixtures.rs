@@ -1,7 +1,3 @@
-//! The `<lang>/tests/consumer` fixtures of rules_dx. The root module ignores those directories, so
-//! no package owns their files; the `@dx_consumer_fixtures` repository rule snapshots each one into
-//! `<lang>.json` and all of them into `consumer.json`, and the tests read those files.
-
 use std::path::Path;
 
 use super::rule_graph::apparent_repo_matches;
@@ -9,8 +5,6 @@ use super::rule_graph::apparent_repo_matches;
 const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
 
-/// The language whose consumer fixture holds `path`: a file under `<lang>/tests/consumer/` next to
-/// a `<lang>/lang.json`. Callers check that rules_dx is the root module.
 pub(crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
     let (lang, rest) = path.split_once('/')?;
     let file = rest.strip_prefix("tests/consumer/")?;
@@ -20,8 +14,6 @@ pub(crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
     Some(lang)
 }
 
-/// The snapshot files of `@dx_consumer_fixtures` that hold the fixture of `lang`, among the
-/// external labels of the rule graph, by apparent or canonical repository name.
 pub(crate) fn seeds<'a>(external_labels: impl Iterator<Item = &'a str>, lang: &str) -> Vec<String> {
     let own = format!("{lang}.json");
     let mut seeds: Vec<String> = external_labels

@@ -198,7 +198,7 @@ fn invalid_output_group_rejected() {
         dir.path(),
         &|| None,
     ) else {
-        panic!("empty output group must fail"); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        panic!("empty output group must fail"); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055
     };
     assert!(error.message().contains("invalid BEP config"));
 }

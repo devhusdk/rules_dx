@@ -1,4 +1,4 @@
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin shim, issue: 1055
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
@@ -13,4 +13,4 @@ pub fn run_process(args: &[String]) -> i32 {
         &mut |line| tracing::error!("{line}"),
     )
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055

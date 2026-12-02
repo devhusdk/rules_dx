@@ -7,8 +7,6 @@
     clippy::wildcard_enum_match_arm
 )]
 
-//! The `dx worktree` verb and the git hooks it installs: add, release, list, path and prune.
-
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::Write;
@@ -122,7 +120,6 @@ fn fail(
     )
 }
 
-/// Runs one `dx worktree` subcommand.
 pub fn execute_worktree(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -195,8 +192,6 @@ fn misplaced_flag(invocation: &Invocation, sub: &str) -> Option<&'static str> {
     None
 }
 
-/// Under `--path-only`, any output mode becomes quiet text: stdout holds only
-/// the slot path.
 fn path_only_output(invocation: &Invocation) -> Cow<'_, Invocation> {
     if !invocation.path_only || quiet_text(invocation) {
         return Cow::Borrowed(invocation);
@@ -316,7 +311,6 @@ fn add_output(
     Ok(())
 }
 
-/// Resolves a release path, reading a relative one from `run_dir`.
 fn release_target(path: Option<&str>, workspace: &Path, run_dir: &Path) -> PathBuf {
     match path.map(PathBuf::from) {
         None => workspace.to_path_buf(),
@@ -334,7 +328,6 @@ fn release_pool(workspace: &Path, target: &Path) -> Result<Pool, WorktreeError> 
     open_pool(workspace)
 }
 
-/// The slot number `path` names, when it is plain digits and no such path exists.
 fn slot_number(path: &str, target: &Path) -> Option<u32> {
     if path.is_empty() || !path.bytes().all(|byte| byte.is_ascii_digit()) || target.exists() {
         return None;
@@ -342,7 +335,6 @@ fn slot_number(path: &str, target: &Path) -> Option<u32> {
     path.parse().ok()
 }
 
-/// The slot path a digit-only release argument names, else `target` unchanged.
 fn slot_target(path: Option<&str>, target: PathBuf, slot_path: impl Fn(u32) -> PathBuf) -> PathBuf {
     match path.and_then(|path| slot_number(path, &target)) {
         Some(slot) => slot_path(slot),
@@ -613,7 +605,6 @@ fn skipped_lines(
     lines
 }
 
-/// The line for an output base `prune` keeps because a server still uses it.
 fn kept_base_line(base: &ops::PruneKeptBase) -> String {
     format!(
         "kept output base of removed {} ({}): {}",
@@ -791,7 +782,6 @@ fn read_stdin() -> String {
     std::io::read_to_string(std::io::stdin()).unwrap_or_default()
 }
 
-/// The hook kind and Bazel arguments for an argv that is exactly `worktree hook <kind>` or `worktree hook bazel -- <args>`.
 pub fn hook_kind<S: AsRef<OsStr>>(args: &[S]) -> Option<(HookKind, Vec<String>)> {
     let [command, sub, word, rest @ ..] = args else {
         return None;
@@ -813,7 +803,6 @@ pub fn hook_kind<S: AsRef<OsStr>>(args: &[S]) -> Option<(HookKind, Vec<String>)>
     }
 }
 
-/// Runs one hook without loading dx defaults; `bazel_args` are the Bazel call's for the `bazel` hook.
 pub fn run_worktree_hook(
     kind: HookKind,
     bazel_args: &[String],

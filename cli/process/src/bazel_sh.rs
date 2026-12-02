@@ -20,7 +20,6 @@ pub enum BazelSh {
     Unset,
 }
 
-/// The choice a set `BAZEL_SH` already makes, or `None` when it is unset or empty.
 pub fn explicit_bazel_sh(
     get: &dyn Fn(&str) -> Option<OsString>,
     read: &dyn Fn(&Path) -> Option<Vec<u8>>,

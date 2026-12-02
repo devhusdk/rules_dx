@@ -169,7 +169,7 @@ fn main() {
     std::process::exit(code);
 }
 
-// LCOV_EXCL_START - reason: thin multicall shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     let mut args = std::env::args_os().peekable();
@@ -279,7 +279,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::ApplePostAction => collect_native::apple_post::run_process(&lossy(args)),
     })
 }
-// LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
 fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) -> Option<i32> {
     use dx_process::EnvChange;
@@ -408,7 +408,7 @@ fn report_reaped(
     pending
 }
 
-// LCOV_EXCL_START - reason: thin run shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin run shim, issue: 1055
 fn parse_invocation(
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
@@ -466,7 +466,7 @@ fn parse_invocation(
     invocation.piped = !dx_output::stdout_is_terminal();
     Ok(invocation)
 }
-// LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055
 
 fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
     dx_adopt::refresh_stale_pins_from_env();

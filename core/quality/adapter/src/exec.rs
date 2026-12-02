@@ -131,7 +131,7 @@ impl Scratch {
         for file in files {
             let absolute = self.resolve(&file.mirror_rel)?;
             let parent = absolute.parent().ok_or_else(|| {
-                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("scratch path has no parent: {}", absolute.display()),

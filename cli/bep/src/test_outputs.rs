@@ -924,11 +924,11 @@ mod tests {
         ];
         for (stream, path, wording) in cases {
             let err = outputs(Cursor::new(stream), || None).expect_err("must fail closed");
-            // LCOV_EXCL_START - reason: failure arm of a test assertion, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: failure arm of a test assertion, issue: 8104
             let BepError::MalformedEvent { line, reason } = err else {
                 panic!("want MalformedEvent, got {err:?}");
             };
-            // LCOV_EXCL_STOP - reason: end failure arm of a test assertion, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end failure arm of a test assertion, issue: 8104
             assert_eq!(line, 1);
             assert!(
                 reason.contains(path),
@@ -1400,11 +1400,11 @@ mod tests {
         )]
         .join("\n");
         let got = outputs(Cursor::new(stream), || {
-            // LCOV_EXCL_START - reason: must never run for file URIs, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: must never run for file URIs, issue: 8104
             calls.set(calls.get() + 1);
             None
         })
-        // LCOV_EXCL_STOP - reason: end never-run closure, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end never-run closure, issue: 8104
         .expect("file outputs");
         assert_eq!(got.len(), 1);
         assert_eq!(calls.get(), 0);

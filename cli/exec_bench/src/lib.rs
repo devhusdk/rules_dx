@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "dx-bench/v1";
 const BENCH_FILE: &str = "dx-bench.json";
-// Bazel lists each undeclared output on its own under --nozip_undeclared_test_outputs.
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
 const CODE_BENCH_RESULTS: &str = "bench_results";
 const CODE_BENCH_COMPARE: &str = "bench_compare";

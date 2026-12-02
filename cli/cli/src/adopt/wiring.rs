@@ -9,9 +9,6 @@ use dx_error::DxError;
 
 use super::summaries_suppressed;
 
-/// Prints one apply run after every write: notes and refusals, written paths, then any failure.
-///
-/// Exits 1 on a write failure, 141 when stdout closed early, otherwise 0.
 pub(super) fn report(
     invocation: &Invocation,
     applied: &Applied,

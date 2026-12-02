@@ -2,7 +2,6 @@ load("@rules_dx//ocaml/private:defs.bzl", "ocaml_module", "ocaml_signature")
 
 package(default_visibility = ["//visibility:public"])
 
-# Cmdliner 2.1.1 (ISC) without its make build. The upstream code predates this repo's warning set, so warnings stay off here only.
 _OPTS = [
     "-w",
     "-a",

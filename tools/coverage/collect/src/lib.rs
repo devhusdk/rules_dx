@@ -269,7 +269,7 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
 
 // LCOV_EXCL_STOP
 
-// LCOV_EXCL_START - reason: process orchestration over env and external llvm tools, covered by native_coverage_test, issue: 3460, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process orchestration over env and external llvm tools, covered by native_coverage_test, issue: 3460
 #[must_use]
 pub fn run_process(_args: Vec<String>) -> i32 {
     match collect_all() {

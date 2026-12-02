@@ -1,7 +1,3 @@
-# The launcher package of the dx_toolchains hub: the Windows aarch64
-# hermetic_launcher stubs (upstream: hermeticbuild/hermetic-launcher#94).
-# Labels resolve as in rules_dx.
-
 load("@hermetic_launcher//launcher/private:stub_finalizer_toolchain.bzl", "stub_finalizer_toolchain")
 load("@hermetic_launcher//launcher/private:stub_template_toolchain.bzl", "stub_template_toolchain")
 

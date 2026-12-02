@@ -1,4 +1,4 @@
-// LCOV_EXCL_START - reason: thin shim, issue: 2321, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin shim, issue: 2321
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     crate::run_cli(
@@ -9,4 +9,4 @@ pub fn run_process(args: &[String]) -> i32 {
         &mut |line| eprintln!("{line}"),
     )
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 2321, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 2321

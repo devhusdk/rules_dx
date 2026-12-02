@@ -100,12 +100,12 @@ pub fn acquire_commit_lock(root: &ManagedRoot, timeout: Duration) -> Result<Comm
             path: path.clone(),
             holder: read_holder(root),
         }),
-        // LCOV_EXCL_START - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: non-contention lock error, issue: 1381
         Err(e) => Err(LockError::LockFailed {
             path: path.clone(),
             reason: format!("cannot lock commit lock: {e}"),
         }),
-        // LCOV_EXCL_STOP - reason: end non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end non-contention lock error, issue: 1381
     }
 }
 
@@ -253,7 +253,7 @@ mod tests {
                 let pid = format!("pid {}", std::process::id());
                 assert!(holder.as_deref().expect("holder").contains(&pid));
             }
-            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         assert!(
             busy.to_string()
@@ -288,7 +288,7 @@ mod tests {
                 assert_eq!(path, &root.lock_path());
                 assert_ne!(reason, "");
             }
-            LockError::Busy { .. } => panic!("a directory lock file is not busy: {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            LockError::Busy { .. } => panic!("a directory lock file is not busy: {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         assert!(root.lock_path().is_dir(), "the foreign directory survives");
         scratch.close().expect("cleanup");
@@ -349,13 +349,13 @@ mod tests {
     }
 
     fn links_allowed(probe: io::Result<()>) -> bool {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
         probe
             .map_err(|_| {
                 eprintln!("host refuses links; link cases are covered on hosts that allow them");
             })
             .is_ok()
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
     }
 
     #[test]
@@ -380,7 +380,7 @@ mod tests {
             clear_stale_stage(&stage).expect("clear file link");
             assert!(stage.symlink_metadata().is_err(), "file link removed");
             assert!(file.is_file(), "the linked file survives");
-        } // LCOV_EXCL_LINE - reason: implicit else on hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_LINE - reason: implicit else on hosts that refuse links, issue: 8104
 
         std::fs::write(&stage, "foreign").expect("foreign staged file");
         clear_stale_stage(&stage).expect("clear foreign staged file");
@@ -597,7 +597,7 @@ mod tests {
     fn install_reason(error: CommitError) -> String {
         match error {
             CommitError::Install { reason } => reason,
-            other @ CommitError::Foreign { .. } => panic!("expected install: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other @ CommitError::Foreign { .. } => panic!("expected install: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
 
@@ -736,7 +736,7 @@ mod tests {
         let busy = acquire_commit_lock(&root, Duration::ZERO).expect_err("busy");
         match busy {
             LockError::Busy { holder, .. } => assert_eq!(holder, Some("a".repeat(199))),
-            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         scratch.close().expect("cleanup");
     }

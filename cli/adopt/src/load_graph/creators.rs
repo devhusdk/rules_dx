@@ -1,14 +1,3 @@
-//! Which files feed which repositories of a module extension.
-//!
-//! The implementation function is followed through the helpers it calls, and
-//! every call that can create a repository becomes a creator: a repository rule
-//! with the names it is given when they are known, or any other call that can
-//! have an effect, whose repositories are unknown. A creator depends on the
-//! files that its callee, its arguments and the conditions around it read.
-//!
-//! A failing evaluation is not a creator: an extension that the whole build
-//! uses fails every build, so any test selection reports it.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_error::DxError;
@@ -19,7 +8,6 @@ use dx_module_bazel::flow::{
 
 use super::{LoadGraph, label_path, read};
 
-/// Builtins that never create a repository.
 const QUIET_BUILTINS: &[&str] = &[
     "Label",
     "abs",
@@ -52,7 +40,6 @@ const QUIET_BUILTINS: &[&str] = &[
     "zip",
 ];
 
-/// Builtin modules whose functions never create a repository.
 const QUIET_MODULES: &[&str] = &["json"];
 
 const BAZEL_TOOLS_REPO: &str = "@bazel_tools//tools/build_defs/repo:";
@@ -65,12 +52,10 @@ const BAZEL_TOOLS_RULES: &[&str] = &[
     "new_git_repository",
 ];
 
-/// Helpers nest no deeper than this; a deeper chain counts as unknown.
 const MAX_DEPTH: usize = 32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Creator {
-    /// The repositories it creates, when every one is known.
     pub(super) names: Option<BTreeSet<String>>,
     pub(super) files: BTreeSet<String>,
 }
@@ -116,8 +101,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         }
     }
 
-    /// The creators of the extension `symbol` of `rel`, or None when the
-    /// symbol is not a `module_extension` with a known implementation.
     pub(super) fn extension(
         mut self,
         rel: &str,
@@ -190,8 +173,6 @@ impl<'g, 'a> Creators<'g, 'a> {
             .cloned())
     }
 
-    /// The file, package and name that define `name` of `rel`, following loads
-    /// and aliases within the workspace. Each file on the way goes to `via`.
     fn definition(
         &mut self,
         rel: &str,
@@ -219,7 +200,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         }
     }
 
-    /// What calling `name` of `rel` runs. Each file on the way goes to `via`.
     fn target(
         &mut self,
         rel: &str,
@@ -319,8 +299,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         )
     }
 
-    /// The values of `attr` across the tags of `class`, when every tag sets it
-    /// to a literal.
     fn tag_values(&self, class: &str, attr: &str) -> Known {
         let values: Option<BTreeSet<String>> = self
             .tags
@@ -460,8 +438,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         }
     }
 
-    /// Whether no method of the global `receiver` can create a repository: it
-    /// is a quiet builtin module or a string.
     fn quiet_receiver(&mut self, frame: &Frame, receiver: &str) -> Result<bool, DxError> {
         if QUIET_MODULES.contains(&receiver) && self.binding(&frame.rel, receiver)?.is_none() {
             return Ok(true);
@@ -472,8 +448,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         ))
     }
 
-    /// Binds the parameters of `def` to what the call passes: the files each
-    /// argument reads and its value when it is known.
     fn bind(
         &mut self,
         frame: &Frame,

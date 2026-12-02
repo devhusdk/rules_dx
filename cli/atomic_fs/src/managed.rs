@@ -225,11 +225,11 @@ mod tests {
     fn skip_without_link_privileges(result: &io::Result<()>) -> bool {
         if result.is_ok() {
             return false;
-        } // LCOV_EXCL_LINE - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_LINE - reason: hosts that refuse links, issue: 8104
+        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
         eprintln!("host refuses links; the copy path covers this case instead");
         true
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
     }
 
     #[test]
@@ -420,10 +420,10 @@ mod tests {
         std::fs::write(&probe_source, b"probe\n").expect("probe source");
         let probe_link = scratch.path().join("probe-link");
         if skip_without_link_privileges(&file_pointer(&probe_source, &probe_link)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         remove_managed(&probe_link).expect("remove probe link");
         let source = scratch.path().join("pointer.bin");
@@ -488,10 +488,10 @@ mod tests {
         std::fs::write(&outside, b"secret\n").expect("outside");
         let destination = scratch.path().join("current.toml");
         if skip_without_link_privileges(&file_pointer(&outside, &destination)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         let err = materialize_file(&source, &destination, LinkPolicy::LinkOrCopy)
             .expect_err("a managed link is never written through");
@@ -694,10 +694,10 @@ mod tests {
         std::fs::create_dir_all(&first).expect("first dir");
         let pointer = scratch.path().join("current");
         if skip_without_link_privileges(&directory_pointer(&first, &pointer)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         assert_eq!(classify(&pointer).expect("pointer"), EntryKind::Link);
         remove_managed(&pointer).expect("remove pointer");
@@ -712,10 +712,10 @@ mod tests {
         std::fs::write(&target, b"target\n").expect("target");
         let link = scratch.path().join("link");
         if skip_without_link_privileges(&create_pointer(&target, &link, PointerKind::File)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         assert_eq!(classify(&link).expect("link"), EntryKind::Link);
         assert_eq!(std::fs::read_link(&link).expect("identity"), target);
@@ -731,10 +731,10 @@ mod tests {
         std::fs::create_dir_all(&other).expect("other dir");
         let link = scratch.path().join("link");
         if skip_without_link_privileges(&directory_pointer(&target, &link)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         let file = scratch.path().join("file");
         std::fs::write(&file, b"file\n").expect("file");
@@ -778,10 +778,10 @@ mod tests {
         let links = scratch.path().join("links");
         let file_link = links.join("file");
         if skip_without_link_privileges(&replace_pointer(&first, &file_link, PointerKind::File)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         replace_pointer(&second, &file_link, PointerKind::File).expect("replace file link");
         assert_eq!(std::fs::read_link(&file_link).expect("file link"), second);
@@ -805,10 +805,10 @@ mod tests {
         std::fs::write(pointer.join("keep"), b"keep\n").expect("keep");
         let probe = links.join("probe");
         if skip_without_link_privileges(&create_pointer(&target, &probe, PointerKind::Directory)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
         }
         remove_managed(&probe).expect("drop probe");
         replace_pointer(&target, &pointer, PointerKind::Directory)

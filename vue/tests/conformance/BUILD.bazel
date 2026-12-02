@@ -1,5 +1,4 @@
 # gazelle:ignore
-# Why: gazelle adds plain javascript_test targets for pass/fail tests the suite runs itself.
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
@@ -56,6 +55,7 @@ vue_test(
 
 dx_conformance_suite(
     name = "",
+    size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
     expected = "",
@@ -79,5 +79,4 @@ dx_conformance_suite(
         "lint_rule": "vue/no-unused-vars",
         "lint_source": "LintDirty.vue",
     },
-    size = "small",
 )

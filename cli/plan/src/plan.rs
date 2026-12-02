@@ -51,12 +51,10 @@ static RUST_SETTINGS: OnceLock<bool> = OnceLock::new();
 
 static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Labels past this many bytes go to a file; Windows caps a command line at 32767 characters.
 const PATTERN_FILE_BYTES: usize = 4096;
 
 const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 
-/// Sets the directory that holds target pattern files for long label lists.
 pub fn set_pattern_dir(dir: &Path) {
     drop(PATTERN_DIR.set(dir.to_owned()));
 }
@@ -65,7 +63,6 @@ pub fn set_rules_dx_repo(workspace: &Path) {
     drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
 }
 
-/// Reads from the generated correctness layer whether dx adds the shared Rust settings.
 pub fn set_rust_settings(workspace: &Path) {
     RUST_SETTINGS
         .set(layer_sets_rust_settings(workspace, rules_dx_repo()))
@@ -100,7 +97,6 @@ pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
 }
 
 fn rust_settings() -> bool {
-    // Unset outside the dx binary, which reads it from the workspace; rules_dx itself has Rust.
     RUST_SETTINGS.get().copied().unwrap_or(true)
 }
 

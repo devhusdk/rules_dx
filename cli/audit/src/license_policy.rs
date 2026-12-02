@@ -195,8 +195,6 @@ pub struct LicenseInventory {
     pub versions: String,
     #[serde(default)]
     pub text_present: bool,
-    /// Workspace-relative path of the vendored license words; implies
-    /// `text_present`.
     #[serde(default)]
     pub text: Option<String>,
 }

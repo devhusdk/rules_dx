@@ -75,7 +75,7 @@ def digest_error(name, sha256, integrity):
     return name + ": set sha256 or integrity; an archive without a digest is not pinned"
 
 def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
-    """Downloads one archive pinned by digest from `urls`, tried in order, extracts it into `output` unless `download_as` names the file to keep, and returns the download result."""
+    """Downloads one digest-pinned archive from `urls` and returns the download result."""
     error = digest_error(rctx.name, sha256, integrity)
     if error:
         fail(error)

@@ -48,13 +48,11 @@ const ESSENTIAL: [&str; 6] = [
     "tools/dx.cmd",
 ];
 
-/// How init writes one planned file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Scaffold(FileKind),
     Launcher,
     Preset,
-    /// A file `dx generate` renders from `dx.toml`.
     Generated,
     Hooks,
     AgentsBlock,
@@ -62,14 +60,12 @@ pub(super) enum Kind {
     CopilotInstructions,
 }
 
-/// Whether apply creates missing files or only refreshes existing ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
     Create,
     Refresh,
 }
 
-/// One file init manages.
 pub(super) struct InitFile {
     pub(super) path: String,
     pub(super) content: String,
@@ -78,7 +74,6 @@ pub(super) struct InitFile {
 }
 
 impl InitFile {
-    /// What dx does to this file once you have edited it.
     pub(super) fn ownership(&self) -> Ownership {
         match self.kind {
             Kind::Scaffold(kind) => match kind {
@@ -108,7 +103,6 @@ fn provider(ci: Ci) -> dx_adopt::CiProvider {
     }
 }
 
-/// The files each agent tool owns; the one place that maps an agent to its files.
 fn agent_paths(agent: Agent) -> &'static [&'static str] {
     match agent {
         Agent::Claude => &[setup::SETTINGS, claude_md::FILE],
@@ -118,7 +112,6 @@ fn agent_paths(agent: Agent) -> &'static [&'static str] {
     }
 }
 
-/// Every file init manages, once each: scaffold files, launchers, preset, AGENTS.md, and the tool files that exist or whose agent is selected.
 pub(super) fn plan(
     root: &Path,
     module: &str,
@@ -128,7 +121,6 @@ pub(super) fn plan(
     plan_for(root, module, fresh, agents, None)
 }
 
-/// Like `plan`, with the CI provider picked by `--ci` instead of detected.
 pub(super) fn plan_for(
     root: &Path,
     module: &str,
@@ -230,7 +222,6 @@ pub(super) fn plan_for(
     Ok(files)
 }
 
-/// What `dx generate` renders for `root`; nothing while the directory does not exist yet.
 fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     if !root.is_dir() {
         return Ok(BTreeMap::new());
@@ -242,7 +233,6 @@ fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     })
 }
 
-/// Syncs `.dx` after the other writes, recording what it wrote and deleted and its warnings.
 fn sync_generated(
     root: &Path,
     prefix: &str,
@@ -268,7 +258,6 @@ fn sync_generated(
     Ok(())
 }
 
-/// Refuses when `MODULE.bazel` asks for another `rules_dx` than this dx binary.
 fn check_module_version(root: &Path) -> Result<(), DxError> {
     match dx_adopt::module_rules_dx_version(root) {
         Some(pinned)
@@ -294,7 +283,6 @@ fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
     }
 }
 
-/// Prefixes an entry's path, keeping a `removed:` marker in front.
 fn prefix_entry(prefix: &str, entry: &str) -> String {
     match entry.strip_prefix("removed:") {
         Some(path) => format!("removed:{prefix}{path}"),
@@ -310,7 +298,6 @@ fn hook_paths(files: &[InitFile]) -> Vec<&str> {
         .collect()
 }
 
-/// Fails before any write when a planned file cannot be read or written under `root`.
 pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result<(), DxError> {
     if root.exists() && !root.is_dir() {
         return Err(DxError::failure(format!(
@@ -332,9 +319,6 @@ pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result
     Ok(())
 }
 
-/// Writes the planned files under `root`, scaffold files first, then launchers, preset, hooks, AGENTS.md and CLAUDE.md.
-///
-/// Records each path with `prefix` in `applied` as it lands and each advisory in `notes`; prints nothing.
 pub(super) fn apply(
     root: &Path,
     prefix: &str,
@@ -445,7 +429,6 @@ pub(super) fn apply(
     sync_generated(root, prefix, applied, notes)
 }
 
-/// Adds the `MODULE.bazel` stanzas for the root lock files, reporting what it could not wire.
 fn wire_module(
     root: &Path,
     prefix: &str,
@@ -530,8 +513,6 @@ fn refresh(
     Ok(())
 }
 
-/// Whether `refresh` rewrites this planned file: it exists, init may overwrite it, and it is not
-/// the module or pin file, which upgrade handles itself. Keep this the one list of what refresh touches.
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
     root.join(&file.path).exists()
         && file.kind != Kind::Scaffold(FileKind::WriteOnce)
@@ -540,7 +521,6 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
         && file.path != ".dx/pins"
 }
 
-/// What a workspace lacks against what init writes.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Drift {
     pub(super) missing: Vec<String>,
@@ -549,8 +529,6 @@ pub(super) struct Drift {
     pub(super) absent: Vec<String>,
 }
 
-/// Every planned file that is missing, stale or unreadable under `root`, without writing.
-/// A missing essential file is `missing`; any other missing file is `absent`.
 pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
     let stale_launchers = dx_adopt::stale_launchers(root);
@@ -777,7 +755,6 @@ mod tests {
 
     const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
 
-    /// The `(paths, label)` of each row in the "Fixed file set" table.
     fn doc_rows() -> Vec<(Vec<String>, String)> {
         let table = INIT_DOC
             .split("## Fixed file set")
@@ -1097,7 +1074,6 @@ mod tests {
     fn old_dx_keys_in_vscode_settings_are_stale() {
         let scratch = dx_test_scratch::scratch("dx-init-owned-vscode-").unwrap();
         let root = scratch.path();
-        // Rust, not C: cc needs a licence on Windows hosts.
         std::fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
@@ -1106,9 +1082,6 @@ mod tests {
         assert_eq!(code, 0, "{err}");
         let path = root.join(".vscode/settings.json");
         let text = std::fs::read_to_string(&path).expect("read");
-        // Keep one flat dx key with an old value and drop the rest. A nested key such as
-        // evenBetterToml.schema.associations would not do: a non-object there is refused,
-        // not stale.
         let key = "rust-analyzer.check.overrideCommand";
         assert!(text.contains(key), "{text}");
         let old = serde_json::json!({key: 1, "x": 1});

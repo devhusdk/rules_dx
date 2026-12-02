@@ -62,7 +62,6 @@ pub struct EventLedger {
     aborted: BTreeMap<String, String>,
 }
 
-// Without serde_json's preserve_order, maps serialise with sorted keys.
 fn canonical(value: &Value) -> String {
     value.to_string()
 }
@@ -80,7 +79,6 @@ fn id_parts(id: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
     Some((kind.clone(), body.as_object().cloned().unwrap_or_default()))
 }
 
-// Gap ids are rare, so they are parsed back from the key instead of stored.
 fn key_parts(key: &str) -> Option<(String, Map<String, Value>)> {
     serde_json::from_str::<Value>(key)
         .ok()?

@@ -7,7 +7,7 @@
     )
 )]
 
-// LCOV_EXCL_START - reason: re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 pub mod changes;
 pub mod clap_errors;
@@ -54,4 +54,4 @@ pub use validation::{Edit, OutputError, check_correlation, check_edits, check_pa
 
 #[cfg(test)]
 mod schema_tests;
-// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

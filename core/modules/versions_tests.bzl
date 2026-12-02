@@ -75,7 +75,7 @@ def versions_contract_tests(name):
             expect_equal("pbs index covers the rules_py default releases", sorted(_PBS_INDEX.keys()), sorted(pbs_default_releases)),
             expect_equal("python module follows canonical", _MOD_PYTHON_VERSION, _PYTHON_VERSION),
             expect_equal("rules_julia default toolchain follows canonical", _RULES_JULIA_DEFAULT_VERSION, _JULIA_VERSION),
-            expect_false("rules_zig lacks the pinned Zig while //zig/private:sdk_versions.json supplies it; once it lists it, delete that file and its zig.index line and flip this to expect_true (#13964)", _ZIG_VERSION in _RULES_ZIG_TOOL_VERSIONS),
+            expect_false("rules_zig lacks the pinned Zig while //zig/private:sdk_versions.json supplies it; once it lists it, delete that file and its zig.index line and flip this to expect_true", _ZIG_VERSION in _RULES_ZIG_TOOL_VERSIONS),
             expect_equal("cuda pins.json follows canonical", _DATA["dx_cuda"]["version"], _CUDA_REDIST_VERSION),
             expect_equal("rust module follows canonical", _MOD_RUST_VERSION, _RUST_VERSION),
             expect_equal("cuda module follows canonical", _MOD_CUDA_VERSION, _CUDA_VERSION),

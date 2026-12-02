@@ -1,6 +1,6 @@
 # Releasing rules_dx
 
-This page walks you through a release, from the version bump to the Bazel Central Registry (BCR), the public index that Bazel downloads modules from. Do the steps in order. Releases are `v0.0.x` for now. The examples use `0.0.1`; put your version in its place.
+This page walks you through a release, from the version bump to the Bazel Central Registry (BCR), the public index that Bazel downloads modules from. Do the steps in order. The examples use `0.0.1`; put your version in its place.
 
 You need `gh` on `PATH`, logged in to `devhusdk/rules_dx` with rights to push tags, run workflows and publish releases.
 
@@ -94,7 +94,7 @@ When the files are uploaded, the `pins` job fills `PINS` in `main`'s `cli/prebui
 gh pr create --base main --head release/pins-v0.0.1 --fill
 ```
 
-It skips this when `main` is no longer at `0.0.1`. `rules_dx`'s own builds ignore `PINS` and build every tool from source.
+It skips this when `main` is no longer at `0.0.1`.
 
 ## 6. Publish
 

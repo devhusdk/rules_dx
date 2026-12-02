@@ -786,7 +786,6 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::net::UnixListener;
-            // sun_path holds about 108 bytes, so the socket cannot live under a long output base.
             let short = tempfile::Builder::new()
                 .prefix("dx-sock-")
                 .tempdir_in("/tmp")

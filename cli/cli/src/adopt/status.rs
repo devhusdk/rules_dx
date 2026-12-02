@@ -191,7 +191,6 @@ fn bazel_wrapper_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCh
     })
 }
 
-/// One file dx init writes, its ownership label and whether it is in step with this dx.
 fn owned_files(workspace: &std::path::Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
     let files =
         super::init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
@@ -229,7 +228,6 @@ fn owned_files(workspace: &std::path::Path) -> Result<Vec<OwnedFileEvent>, dx_er
         .collect())
 }
 
-/// The tiers in force, the root tool configs bound to `.dx`, and any `dx.toml` problem.
 struct Bindings {
     tiers: Vec<TierEvent>,
     configs: Vec<ConfigFileEvent>,
@@ -237,7 +235,6 @@ struct Bindings {
     problem: Option<dx_adopt::StatusCheck>,
 }
 
-/// The event vocabulary for a check status.
 fn severity(status: &str) -> &str {
     match status {
         "ok" => "info",
@@ -255,7 +252,6 @@ fn problem_check(name: &str, detail: String) -> dx_adopt::StatusCheck {
     }
 }
 
-/// The tools each detected, enabled family runs per capability, after `dx.toml` edits.
 fn family_tools(
     selection: &dx_config::Selection,
     detected: &std::collections::BTreeSet<String>,
@@ -327,7 +323,6 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
     let mut root_files = std::collections::BTreeSet::new();
     match std::fs::read_dir(workspace) {
         Ok(entries) => {
-            // An entry that vanished or cannot be read mid-listing is not a root file.
             root_files.extend(
                 entries.filter_map(|entry| {
                     Some(entry.ok()?.file_name().to_string_lossy().into_owned())
@@ -586,7 +581,6 @@ pub(crate) fn execute_status(
     if let Some(check) = lease_check(workspace) {
         checks.push(check);
     }
-    // An unset or non-UTF-8 variable counts as unset.
     let env_get = |name: &str| std::env::var(name).ok();
     if let Some(check) = dx_plan::slots::slots_dir(&env_get).and_then(|dir| slots_check(&dir)) {
         checks.push(check);

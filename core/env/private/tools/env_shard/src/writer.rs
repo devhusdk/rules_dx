@@ -26,12 +26,12 @@ impl ShardKind for EnvKind {
     }
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 9370, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 9370
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<EnvKind>(args)
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 9370, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 9370
 
 #[cfg(test)]
 mod tests {

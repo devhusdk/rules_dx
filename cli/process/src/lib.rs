@@ -96,14 +96,11 @@ fn legacy_marker(fs: &dyn Fs, dir: &Path) -> bool {
     fs.is_file(&dir.join("WORKSPACE")) || fs.is_file(&dir.join("WORKSPACE.bazel"))
 }
 
-/// The user's home directory: a non-empty `HOME`, else a non-empty `USERPROFILE`.
 #[must_use]
 pub fn home_dir() -> Option<PathBuf> {
     home_with(|name| std::env::var_os(name)).map(PathBuf::from)
 }
 
-// An empty HOME (`env -i HOME=`, some CI containers) counts as unset; joining onto "" would
-// turn `~/x` into a relative path.
 pub(crate) fn home_with<T: AsRef<OsStr>>(env_get: impl Fn(&str) -> Option<T>) -> Option<T> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.as_ref().is_empty());
     non_empty("HOME").or_else(|| non_empty("USERPROFILE"))
@@ -223,7 +220,7 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
                     reason,
                 })
             }
-            Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104
         }
     } else {
         match discover(&effective_start, None, &RealFs) {
@@ -233,7 +230,6 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
     }
 }
 
-/// Picks an absolute `bazel run` directory value, else `cwd`, canonicalized.
 pub fn bazel_run_dir(value: Option<&std::ffi::OsStr>, cwd: &Path) -> PathBuf {
     let dir = value
         .map(PathBuf::from)
@@ -242,7 +238,6 @@ pub fn bazel_run_dir(value: Option<&std::ffi::OsStr>, cwd: &Path) -> PathBuf {
     canonicalize_or_keep(&dir)
 }
 
-/// Names the output base behind a `bazel run` execution root (`<output_base>/execroot/<repo>`).
 pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
     if !execroot.is_absolute() {
         return None;
@@ -254,7 +249,6 @@ pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
     parent.parent().map(Path::to_path_buf)
 }
 
-/// Returns the output base of the enclosing `bazel run`, read from `BUILD_EXECROOT`.
 #[must_use]
 pub fn run_output_base() -> Option<PathBuf> {
     output_base_of_value(std::env::var_os("BUILD_EXECROOT"))
@@ -273,7 +267,6 @@ pub fn workspace_start(cwd: &Path) -> PathBuf {
     )
 }
 
-/// Returns the user's current directory, honoring `bazel run`.
 pub fn current_directory() -> std::io::Result<PathBuf> {
     Ok(bazel_run_dir(
         std::env::var_os("BUILD_WORKING_DIRECTORY").as_deref(),
@@ -293,7 +286,6 @@ pub fn is_ci() -> bool {
     is_ci_value(std::env::var("CI").ok().as_deref())
 }
 
-/// Environment variables that mark a process started by a coding agent.
 pub const AGENT_ENVS: [&str; 13] = [
     "CLAUDECODE",
     "CODEX_THREAD_ID",
@@ -310,7 +302,6 @@ pub const AGENT_ENVS: [&str; 13] = [
     "GOOSE_TERMINAL",
 ];
 
-/// Whether any agent marker is set to a non-empty value.
 #[must_use]
 pub fn is_agent(get: &dyn Fn(&str) -> Option<String>) -> bool {
     AGENT_ENVS
@@ -332,7 +323,6 @@ pub enum StartupOptionError {
     UnsupportedStartup { flag: String },
 }
 
-/// Replaces the user and password of every `scheme://user:pass@host` in `text`.
 #[must_use]
 pub fn redact_url_credentials(text: &str) -> String {
     let mut redacted = String::with_capacity(text.len());
@@ -386,18 +376,15 @@ pub fn startup_argv(startup_options: &[String]) -> Vec<String> {
     launcher_head(current(), startup_options)
 }
 
-/// The launcher and startup flags under an explicit rc policy.
 #[cfg(test)]
 #[must_use]
 pub fn startup_argv_with(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     launcher_head(policy, startup_options)
 }
 
-/// Verbs whose analysis depends on the shared dx settings.
 pub const SHARED_SETTINGS_VERBS: [&str; 6] =
     ["build", "test", "coverage", "run", "cquery", "aquery"];
 
-/// Whether `verb` must carry the shared dx settings.
 #[must_use]
 pub fn takes_shared_settings(verb: &str) -> bool {
     SHARED_SETTINGS_VERBS.contains(&verb)
@@ -407,10 +394,8 @@ pub const CLIPPY_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:clippy_output_dia
 
 pub const RUSTC_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:rustc_output_diagnostics=true";
 
-/// The settings dx adds to every build-like verb, spelled for `@rules_dx`.
 pub const BAZEL_SETTINGS: [&str; 2] = [CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG];
 
-/// The shared settings spelled with `repo`, for a `BazelHead`.
 #[must_use]
 pub fn head_settings(repo: &str) -> Vec<String> {
     BAZEL_SETTINGS
@@ -419,7 +404,6 @@ pub fn head_settings(repo: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether the correctness bazelrc text `layer` sets every shared setting spelled with `repo`.
 #[must_use]
 pub fn layer_sets_settings(layer: &str, repo: &str) -> bool {
     let lines: Vec<&str> = layer.lines().map(str::trim).collect();
@@ -445,17 +429,14 @@ fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     argv
 }
 
-/// Startup flags and per-call options that every dx Bazel call starts with.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BazelHead {
     pub startup: Vec<String>,
     pub options: Vec<String>,
-    /// Shared dx settings; added only for verbs in `SHARED_SETTINGS_VERBS`.
     pub settings: Vec<String>,
 }
 
 impl BazelHead {
-    /// The launcher, startup flags, verb, verb options, then the head options.
     #[must_use]
     pub fn argv(&self, verb: &str) -> Vec<String> {
         let mut argv = launcher_head(current(), &self.startup);
@@ -507,7 +488,6 @@ pub struct ProtectedFlag {
     pub allowed: Vec<String>,
 }
 
-/// Tells the user where to report a dx bug.
 pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx version";
 
 fn forward_usage(code: &str, flag: &str, rest: &str) -> DxError {
@@ -560,7 +540,6 @@ pub fn unsupported_command(command: impl AsRef<str>) -> DxError {
     forward_internal(&format!("{} does not support this plan", command.as_ref()))
 }
 
-/// Returns the option name of a `--name` or `--name=value` token.
 #[must_use]
 pub fn flag_name(arg: &str) -> Option<String> {
     let bare = arg.strip_prefix("--")?;
@@ -570,7 +549,6 @@ pub fn flag_name(arg: &str) -> Option<String> {
     Some(bare.split('=').next().unwrap_or("").to_owned()).filter(|name| !name.is_empty())
 }
 
-/// Bazel startup options rejected after `--`.
 pub const STARTUP_OPTIONS: &[&str] = &[
     "bazelrc",
     "home_rc",
@@ -628,14 +606,12 @@ pub fn check_protected(
     Ok(kept)
 }
 
-/// The rc policy and slot share a workflow argv is built under.
 #[derive(Debug, Clone, Copy)]
 pub struct ArgvPolicy<'a> {
     pub rc: &'a RcPolicy,
     pub share: Option<&'a LocalShare>,
 }
 
-/// Builds a workflow argv; required options follow user options so dx values win.
 #[expect(
     clippy::disallowed_methods,
     reason = "the banned wrapper delegates to its policy form"
@@ -663,7 +639,6 @@ pub fn build_workflow_argv(
     )
 }
 
-/// The workflow argv under an explicit rc policy; required options follow user options.
 pub fn build_workflow_argv_with(
     policy: ArgvPolicy<'_>,
     bazel_command: &str,
@@ -720,7 +695,6 @@ pub fn broken_pipe_code() -> i32 {
     EXIT_BROKEN_PIPE
 }
 
-/// The exit code for a run stopped by `signo`.
 #[must_use]
 pub fn interrupted_code(signo: i32) -> i32 {
     128_i32.saturating_add(signo)
@@ -743,12 +717,10 @@ pub fn stdout_io_code(error: &io::Error) -> i32 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildStatus {
     pub code: Option<i32>,
-    /// The signal that ended the child, when it died by a known signal.
     pub signal: Option<i32>,
 }
 
 impl ChildStatus {
-    /// A child that exited with `code`.
     #[must_use]
     pub fn exited(code: i32) -> Self {
         Self {
@@ -757,7 +729,6 @@ impl ChildStatus {
         }
     }
 
-    /// A child that died by `signal`; `None` or 0 means the signal is unknown.
     #[must_use]
     pub fn signalled(signal: Option<i32>) -> Self {
         Self {
@@ -800,7 +771,6 @@ pub trait Runner {
         status
     }
 
-    /// Runs one child in its own process group and stops that tree once `withdraw` holds; `None` means withdrawn.
     fn run_withdrawable(
         &self,
         argv: &[String],
@@ -814,10 +784,6 @@ pub trait Runner {
         self.run(argv, cwd, env).map(Some)
     }
 
-    /// Runs a long-lived user app that may carry the invocation's `held` handles
-    /// (for example the worktree busy lock), so a lock outlives dx while the app
-    /// or a descendant keeps the descriptor. `None` means withdrawn. The default
-    /// ignores `held`. On Windows the app runs in a kill-on-close job instead.
     fn run_app(
         &self,
         argv: &[String],
@@ -833,33 +799,28 @@ pub trait Runner {
         }
     }
 
-    /// Names the absolute path one pinned-tool variable points at.
     fn pinned_tool(&self, var: &str) -> PinnedVar {
         let _: &str = var;
         PinnedVar::Unset
     }
 
-    /// Reads the first line `path --version` prints; `None` when it cannot run.
     fn tool_version(&self, path: &Path) -> Option<String> {
         let _: &Path = path;
         None
     }
 
-    /// Reads the free bytes on the disk holding `path`; `None` when it cannot tell.
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         let _: &Path = path;
         None
     }
 }
 
-/// Free and total bytes on one disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiskSpace {
     pub free: u64,
     pub total: u64,
 }
 
-/// Reads the free and total bytes on the disk holding `path` or its nearest existing ancestor.
 #[must_use]
 pub fn disk_space(path: &Path) -> Option<DiskSpace> {
     let dir = path.ancestors().find(|ancestor| ancestor.is_dir())?;
@@ -874,19 +835,14 @@ fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {
     })
 }
 
-/// What one pinned-tool variable holds, read once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PinnedVar {
-    /// Unset or empty: the caller may fall back to its hermetic source.
     Unset,
-    /// An absolute path.
     Path(PathBuf),
-    /// Set to a non-empty value that is not absolute; never searched on `PATH`.
     NotAbsolute,
 }
 
 impl PinnedVar {
-    /// Sorts a raw variable value into its state.
     #[must_use]
     pub fn classify(value: Option<std::ffi::OsString>) -> Self {
         match value {
@@ -903,7 +859,6 @@ impl PinnedVar {
         }
     }
 
-    /// The absolute path, when there is one.
     #[must_use]
     pub fn path(self) -> Option<PathBuf> {
         match self {
@@ -913,13 +868,11 @@ impl PinnedVar {
     }
 }
 
-/// Reads one pinned-tool variable exactly once.
 #[must_use]
 pub fn pinned_env(var: &str) -> PinnedVar {
     PinnedVar::classify(std::env::var_os(var))
 }
 
-/// The GitHub token `gh` authenticates with: `GH_TOKEN`, then `GITHUB_TOKEN`, skipping empty values.
 #[must_use]
 pub fn github_token() -> Option<String> {
     github_token_from(|name| std::env::var(name).ok())
@@ -931,20 +884,14 @@ fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> 
         .find_map(|name| lookup(name).filter(|value| !value.is_empty()))
 }
 
-/// Bound for one `--version` probe; a tool that cannot answer in this time is treated as absent.
 const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Cleanup bound for a version probe that overran or was stopped.
 const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
     graceful: std::time::Duration::from_secs(1),
     forced: std::time::Duration::from_secs(1),
     drain: std::time::Duration::from_secs(1),
 };
 
-/// Reads the first line `path --version` prints with an empty environment.
-///
-/// The probe is bounded by [`VERSION_TIMEOUT`] and ends early when `stop` reports a signal.
-/// A timeout, a stop, a failure to start, or a non-zero exit all give `None`.
 pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     first_line_within(vec![path.as_os_str().to_owned(), "--version".into()], stop)
 }
@@ -978,7 +925,6 @@ fn first_line_within(
     }
 }
 
-/// Removes a directory tree, including read-only entries, and reports whether it is gone.
 #[must_use]
 pub fn remove_tree(path: &Path) -> bool {
     if std::fs::remove_dir_all(path).is_err() {
@@ -988,7 +934,6 @@ pub fn remove_tree(path: &Path) -> bool {
     !path.exists()
 }
 
-/// Runs one host query with the inherited environment and returns its stdout only when it succeeds.
 pub fn probe<I, S>(program: &str, args: I) -> Option<String>
 where
     I: IntoIterator<Item = S>,

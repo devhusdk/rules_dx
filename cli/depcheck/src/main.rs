@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use dx_ecosystems::Language;
 use dx_error::DxError;
 
-// LCOV_EXCL_START - reason: clap schema, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: clap schema, issue: 1055
 #[derive(Parser)]
 #[command(name = "depcheck")]
 struct Cli {
@@ -65,7 +65,7 @@ enum Command {
         ruby_lock: PathBuf,
     },
 }
-// LCOV_EXCL_STOP - reason: end clap schema, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end clap schema, issue: 1055
 
 fn emit(out: &str, err: &str) {
     if !out.is_empty() {
@@ -149,14 +149,14 @@ where
     }
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn main() -> std::process::ExitCode {
     match run_from(std::env::args_os()) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => error.into(),
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

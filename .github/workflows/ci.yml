@@ -15,7 +15,6 @@ permissions:
 env:
   BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-  # Git Bash must not convert Bazel labels.
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:

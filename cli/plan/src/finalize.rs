@@ -583,7 +583,7 @@ mod tests {
             Some(file_result::Change::Modification(_))
         ));
         let Some(file_result::Change::Modification(modification)) = &file.change else {
-            panic!("expected modification change"); // LCOV_EXCL_LINE - reason: unreachable arm, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+            panic!("expected modification change"); // LCOV_EXCL_LINE - reason: unreachable arm, issue: 1055
         };
         assert_eq!(modification.original_content, b"abc\n");
         assert_eq!(

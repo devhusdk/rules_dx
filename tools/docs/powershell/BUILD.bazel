@@ -49,7 +49,7 @@ rust_test(
     ],
 )
 
-# keep: Gazelle drops the pester dep
+# keep
 powershell_test(
     name = "extract_script_test",
     srcs = ["extract_script.Tests.ps1"],

@@ -1171,7 +1171,7 @@ fn run_step(
             out,
             err,
             "temporary report path is not UTF-8",
-        )); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        )); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055
     };
     if let Some(capture) = capture {
         run.collector.require_capture(index, capture);

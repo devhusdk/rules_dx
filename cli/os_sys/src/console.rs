@@ -55,7 +55,7 @@ pub(crate) mod windows {
         // SAFETY: the trampoline is a static function that lives as long as the process.
         let added = unsafe { SetConsoleCtrlHandler(Some(trampoline::<H>), 1) };
         if added == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         Ok(())
     }
@@ -64,7 +64,7 @@ pub(crate) mod windows {
         // SAFETY: a null handler with add = 0 only clears the inherited ignore flag.
         let restored = unsafe { SetConsoleCtrlHandler(None, 0) };
         if restored == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         Ok(())
     }
@@ -117,11 +117,11 @@ pub(crate) mod windows {
             if count <= list.len() {
                 list.truncate(count);
                 return list;
-                // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104
             }
             list.resize(count + 16, 0);
         }
         Vec::new()
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }

@@ -1,5 +1,3 @@
-// Generated from core/quality/tools.bzl.
-
 pub struct ToolConfig {
     pub id: &'static str,
     pub suffixes: &'static [&'static str],

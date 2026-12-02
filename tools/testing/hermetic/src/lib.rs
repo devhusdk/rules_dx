@@ -1422,7 +1422,7 @@ impl Session {
         argv
     }
 
-    // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
     /// Puts a `bazel` that runs the resolved bazelisk on dx's PATH. On Windows it is the
     /// bazelisk binary itself, since dx only finds `.exe` files there; `run_dx` passes the
     /// startup flags instead.
@@ -1673,7 +1673,7 @@ impl Session {
         })?;
         Ok(outcome)
     }
-    // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 }
 
 /// Builds the cquery expression for the non-manual targets the patterns name.
@@ -2901,7 +2901,7 @@ fn preflight_error(outcome: &Outcome) -> String {
     )
 }
 
-// LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
 /// Confirms this host can create the namespaces the qualification needs.
 ///
 /// # Errors
@@ -3567,7 +3567,7 @@ fn run_all(
     Ok(())
 }
 
-// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 
 #[cfg(test)]
 mod tests;

@@ -1,20 +1,11 @@
-//! Checks that `MODULE.bazel.lock` locks each module extension once for every host.
-
 use std::path::Path;
 
-/// Why a `MODULE.bazel.lock` failed [`check_general_only`].
 #[derive(Debug, Eq, PartialEq)]
 pub enum LockCheckError {
-    /// The lock could not be read.
     Unreadable(String),
-    /// The lock is not JSON, or an extension has an entry other than `general`.
     Invalid(String),
 }
 
-/// Fails when an extension in the lock at `path` has an entry other than `general`.
-///
-/// Bazel keys an entry by `os:<os>,arch:<arch>` when the extension declared its result
-/// host-dependent. Such a lock differs per host, so dx refuses it and names the extensions.
 pub fn check_general_only(path: &Path) -> Result<(), LockCheckError> {
     let shown = path.display();
     let text = std::fs::read_to_string(path)
@@ -30,7 +21,6 @@ pub fn check_general_only(path: &Path) -> Result<(), LockCheckError> {
     )))
 }
 
-/// Lists `<extension> (<key>)` for each extension entry whose key is not `general`.
 fn host_dependent_entries(lock: &str) -> Result<Vec<String>, serde_json::Error> {
     let lock: serde_json::Value = serde_json::from_str(lock)?;
     Ok(lock

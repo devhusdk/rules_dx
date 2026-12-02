@@ -1,5 +1,4 @@
 # gazelle:ignore
-# Why: gazelle replaces the pass/fail subject tests and fixtures with per-file targets.
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 
@@ -62,6 +61,7 @@ javascript_binary(
 
 javascript_test(
     name = "pass_subject_test",
+    size = "small",
     srcs = ["pass_test.js"],
     config = "jest.config.cjs",
     data = [
@@ -71,12 +71,12 @@ javascript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    size = "small",
     target_compatible_with = subject_compatible_with(),
 )
 
 javascript_test(
     name = "fail_subject_test",
+    size = "small",
     srcs = ["fail_test.js"],
     config = "jest.config.cjs",
     data = [
@@ -86,12 +86,12 @@ javascript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    size = "small",
     target_compatible_with = subject_compatible_with(),
 )
 
 dx_conformance_suite(
     name = "",
+    size = "small",
     binary = ":hello",
     covered_source = "greet.js",
     cross_runfile = "node",
@@ -124,5 +124,4 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
-    size = "small",
 )

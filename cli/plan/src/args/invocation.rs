@@ -12,7 +12,6 @@ pub struct AffectedHandoff {
     pub format: Vec<String>,
     pub lint: Vec<String>,
     pub writable: Option<Vec<String>>,
-    /// The tests are `dx.toml [affected] whole_repo_tests`, so the coverage minimums do not apply.
     pub whole_repo_tests: bool,
 }
 
@@ -306,7 +305,6 @@ pub struct Invocation {
     pub max_findings: Option<u32>,
     pub unsafe_fixes: bool,
     pub online: bool,
-    /// The minimums from `dx.toml [coverage]`, filled in before a coverage run. No flag sets them.
     pub coverage_minimums: dx_config::CoverageConfig,
     pub targets: Vec<String>,
     pub(super) bazel_options: Vec<String>,
@@ -401,7 +399,6 @@ impl Invocation {
         options
     }
 
-    /// Makes a build stop after analysis.
     pub fn analysis_only(&mut self) {
         self.bazel_options.push("--nobuild".to_owned());
     }

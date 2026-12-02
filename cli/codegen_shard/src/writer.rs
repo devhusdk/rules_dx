@@ -39,7 +39,7 @@ pub fn utf8_args(args: &[std::ffi::OsString]) -> Result<Vec<String>, WriterError
         .collect()
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 9370, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 9370
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
@@ -58,7 +58,7 @@ pub fn run_os_process(args: &[std::ffi::OsString]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 9370, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 9370
 
 #[cfg(test)]
 mod tests {

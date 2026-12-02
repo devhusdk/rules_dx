@@ -45,7 +45,7 @@ fn watched_parent_main() {
     }
 }
 
-// LCOV_EXCL_START - reason: runs only as the parent or child of the watch test, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: runs only as the parent or child of the watch test, issue: 8104
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn watched_main(dir: &std::path::Path) -> ! {
     if std::env::var_os(WATCH_CHILD).is_some() {
@@ -72,7 +72,7 @@ fn park_forever() -> ! {
         std::thread::park();
     }
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]

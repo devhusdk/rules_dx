@@ -56,22 +56,18 @@ cargo.annotation(
 - A consumer resolves from the Bazel Central Registry only. No version is named `<upstream version>.dx.<n>`.
 - Each patch is upstream and then in the Bazel Central Registry, or rules_dx code or an extension.
 - A patch is a `single_version_override` in the root `MODULE.bazel`. Bazel ignores an override in a non-root module, so `dx generate` copies each patch and override into the consumer's root module.
-- `rules_py` is pinned in the test harness until its release is in the Bazel Central Registry.
 
 ## Root module
 
 - No `register_toolchains` or `register_execution_platforms` call is `dev_dependency`. A test that needs another toolchain selects it with a transition.
 - A repo that only a `dev_dependency` usage brings in is named only under `tests/`, `tools/` and `examples/`. No `<lang>/tests/consumer/` names one.
-- A `dev_dependency` tag never supplies a version, url, `sha256`, SDK part or target platform that a language rule needs.
 
 ## Defaults
 
 - Every toolchain and SDK has a default version in `<lang>/pins.json`, with its urls and `sha256`.
 - The extension that declares a toolchain or SDK declares the default repos when no module sets a tag. Bazel fetches a repo only when a build needs it.
 - A consumer writes a tag only to pick another pinned version. A consumer never writes a `sha256`.
-- An SDK with optional parts declares one repo per part. A rule attribute picks the parts. No tag lists parts.
 - rules_dx registers every toolchain of every platform in the manifest `platforms`, cross targets included.
-- rules_dx registers its SDK toolchains ahead of an upstream default, and patches an upstream that names a fixed repo.
 
 ## Licenses
 

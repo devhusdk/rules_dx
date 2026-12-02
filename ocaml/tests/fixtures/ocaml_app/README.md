@@ -23,8 +23,7 @@ bazel run //ocaml/tests/fixtures/ocaml_app/cli:stockctl -- ocaml/tests/fixtures/
 The default cell compiles to bytecode and runs on the pinned `ocamlrun`.
 Pass `--@rules_dx//ocaml:emitter=sys` to build native executables.
 The same flag picks the checksum module: the native cell links the C stub in
-`checksum/native`, the bytecode cell uses `checksum/portable`, because the
-bytecode cell links no C code. Both must pass the same test vectors.
+`checksum/native`, the bytecode cell uses `checksum/portable`. Both must pass the same test vectors.
 
 ```sh
 bazel test //ocaml/tests/fixtures/ocaml_app/... --@rules_dx//ocaml:emitter=sys

@@ -22,8 +22,6 @@ fn text(out: &BTreeMap<String, Vec<u8>>, path: &str) -> String {
     String::from_utf8(out[path].clone()).expect("utf-8")
 }
 
-/// The rendered tree in one string: base files by the tier they copy, rc files without the preset
-/// every rc starts with.
 fn summary(out: &BTreeMap<String, Vec<u8>>) -> String {
     let mut lines = String::new();
     for (path, bytes) in out {

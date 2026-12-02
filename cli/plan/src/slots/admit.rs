@@ -387,8 +387,6 @@ mod tests {
             None
         }
 
-        // A real flock outlives drop in children forked by parallel tests, and each pause spent
-        // waiting on it would consume a scripted step.
         fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
             if self.locked.get() {
                 return Ok(None);

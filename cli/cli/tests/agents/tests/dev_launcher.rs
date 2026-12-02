@@ -9,9 +9,6 @@ fn state(root: &Path) -> PathBuf {
     dx_path::state::launcher_dir(root)
 }
 
-/// Bazelisk 1.29 resolves a `fork/version` pin only when the version matches
-/// `^(\d+\.\d+\.\d+)-([\w\d]+)$`; a dot in the suffix (`9.3.3-dx.1`) fails every fresh machine with
-/// "invalid version". Official pins (no suffix) are not patched releases and are exempt.
 fn bazelisk_accepts_patched_version(version: &str) -> bool {
     let Some((base, suffix)) = version.split_once('-') else {
         return false;
@@ -357,10 +354,6 @@ mod sh {
         file.set_modified(when).expect("backdate");
     }
 
-    /// Gives every file under `dir` the same mtime. One instant for the whole tree matters: the
-    /// launcher compares its inputs with `-nt` against `.dx/local/launcher/built`, which lives in
-    /// the tree too, so a per-file `now - ago` would leave whichever file read_dir visits after
-    /// `built` a few microseconds newer and trigger a rebuild, depending on the directory order.
     fn backdate_tree(dir: &Path, ago: std::time::Duration) {
         set_tree_mtime(dir, ago_from_now(ago));
     }
@@ -427,7 +420,6 @@ mod sh {
             self.root.clone()
         }
 
-        /// Writes an executable script into the stub dir, first on the launcher PATH.
         fn fake(&self, name: &str, body: &str) {
             shell_script(&self.base.join("stub").join(name), &format!("{body}\n"));
         }
@@ -522,7 +514,6 @@ mod sh {
             self.break_build_at(&self.base.join("stub/bazel"));
         }
 
-        /// Writes a bazel at `stub` whose builds fail.
         fn break_build_at(&self, stub: &Path) {
             dx_testing::executable_script(
                 stub,
@@ -530,12 +521,10 @@ mod sh {
             );
         }
 
-        /// Makes the first `times` runs of bazel `op` ("build" or "query") exit with `code`.
         fn crash(&self, op: &str, code: i32, times: usize) {
             self.crash_printing(op, code, times, "");
         }
 
-        /// Like `crash`, but each crashing run first prints `partial` without a newline.
         fn crash_printing(&self, op: &str, code: i32, times: usize, partial: &str) {
             let stub = self.base.join("stub/bazel");
             let real = self.base.join("stub/bazel.real");
@@ -1301,8 +1290,6 @@ mod sh {
 
     const LAUNCHER_FLAGS: [&str; 3] = ["--config=bb-ro", "--ui_event_filters=+info", "*"];
 
-    /// Asserts each logged call carries `LAUNCHER_FLAGS` right before the
-    /// argument that starts with `before`.
     fn assert_launcher_flags(logged: &str, before: &[&str]) {
         let calls: Vec<Vec<&str>> = logged
             .lines()
@@ -1415,8 +1402,6 @@ mod sh {
         assert_eq!(repo.builds(), 2, "the repo runs its dx in place");
     }
 
-    /// `worktree release --force` from a slot, with the inputs query
-    /// failing, must still reach the slot dx and pass its exit status through.
     #[test]
     fn a_slot_release_runs_the_slot_dx_when_the_inputs_query_fails() {
         let repo = source_repo("dx-launcher-slot-release-");
@@ -1441,10 +1426,6 @@ mod sh {
         assert!(!state(&slot).join("built").exists(), "the slot stays stale");
     }
 
-    /// Builds `<base>/<name>/execroot/_main` the way Bazel lays it out: symlinks
-    /// into `workspace`, a real `bazel-out/.../bin/cli`, `workspace/bazel-bin`
-    /// pointing at that bin directory, and the `DO_NOT_BUILD_HERE` marker.
-    /// Returns the execroot `_main` directory.
     fn execroot(base: &Path, name: &str, workspace: &Path, marker: Option<&str>) -> PathBuf {
         use std::os::unix::fs::symlink;
         let ob = base.join(name);
@@ -1700,8 +1681,6 @@ mod sh {
         assert_eq!(repo.builds(), 5, "the stamp did not move, so it is stale");
     }
 
-    /// The cquery that lists the host deps is the first half of the inputs
-    /// query, so its crash must take the same retry and fallback path.
     #[test]
     fn source_launcher_runs_the_fresh_dx_when_the_deps_cquery_fails() {
         let repo = source_repo("dx-launcher-cquery-fails-");
@@ -1811,7 +1790,6 @@ mod sh {
         cmd.stdin(std::process::Stdio::piped());
         let mut child = spawn(&mut cmd);
         let input = format!(r#"{{"tool_name":"Bash","tool_input":{{"command":"{command}"}}}}"#);
-        // stop never reads its input, so the launcher may exit before the write lands.
         match child
             .stdin
             .take()
@@ -1846,8 +1824,6 @@ mod sh {
         assert_eq!(code, Some(0), "{err}");
     }
 
-    /// Takes the stub bazel off PATH and serves it to a fake curl as the pinned Bazelisk. With
-    /// `pinned`, pin.env carries the stub's real sha256; otherwise a wrong one.
     fn bazelisk_host(name: &str, pinned: bool) -> SourceRepo {
         let repo = source_repo(name);
         let served = repo.base.join("served-bazelisk");
@@ -1906,7 +1882,6 @@ mod sh {
         assert_eq!(names, ["bazel"]);
     }
 
-    /// Re-keys the pinned sha256 of `bazelisk_host` to `key` and makes the host report `uname -s` and `uname -m`.
     fn rekey_host(repo: &SourceRepo, key: &str, kernel: &str, machine: &str) {
         let pin = repo.root().join("tools/bazelisk/pin.env");
         let text = std::fs::read_to_string(&pin).expect("pin");
@@ -2034,8 +2009,6 @@ mod sh {
         assert_eq!(std::fs::read_dir(&dir).expect("bazelisk dir").count(), 0);
     }
 
-    /// Writes release pins for the payload, with its real sha256 when `pinned`, and a fake curl
-    /// that serves the payload and logs each URL. A release archive has no .git.
     fn released(name: &str, pinned: bool) -> SourceRepo {
         let repo = source_repo(name);
         let served = repo.base.join("payload");
@@ -2271,7 +2244,6 @@ mod sh {
     fn source_launcher_runs_dx_exe_natively_under_msys() {
         let repo = source_repo("dx-launcher-msys-");
         let log = repo.base.join("calls.log");
-        // A user disk cache keeps the launcher from asking cygpath for its own.
         std::fs::write(repo.root().join(".bazelrc"), "common --disk_cache=/x\n").expect("rc");
         repo.fake("uname", "echo MINGW64_NT-10.0");
         repo.fake(
@@ -2608,7 +2580,6 @@ mod cmd {
         );
     }
 
-    /// The Windows system directory; the cmd stubs and PATHs below all start from it.
     fn system32() -> std::path::PathBuf {
         Path::new(&std::env::var("SystemRoot").expect("system root")).join("System32")
     }
@@ -2790,8 +2761,6 @@ mod cmd {
         }
     }
 
-    /// `worktree release --force` from a slot, with the inputs query
-    /// failing, must still reach the slot dx and pass its exit status through.
     #[test]
     fn cmd_a_slot_release_runs_the_slot_dx_when_the_inputs_query_fails() {
         let repo = source_repo("dx-launcher-cmd-slot-release-");
@@ -2867,8 +2836,6 @@ mod cmd {
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         touch_preset(&root);
-        // The stub dx is hostname.exe, which exits non-zero on any argument; what matters
-        // is that the launcher ran it with the same result, not that it succeeded.
         let rejects = |args: &[&str]| {
             Command::new(system_exe("hostname.exe"))
                 .args(args)
@@ -3019,8 +2986,6 @@ mod cmd {
                 })
                 .collect();
             let logged = std::fs::read_to_string(&args).expect("bazel argv");
-            // The stub logs `%*` verbatim, and an empty %DX_DC% leaves two spaces after
-            // `build`; cmd splits argv on runs of spaces, so compare words, not raw text.
             let build = logged
                 .lines()
                 .find(|line| line.starts_with("build ") || line.contains(" build "))
@@ -3074,7 +3039,6 @@ mod cmd {
             String::from_utf8_lossy(&out.stderr)
         );
         let logged = std::fs::read_to_string(&args).expect("bazel argv");
-        // The stub logs `%*` verbatim, so compare whitespace-separated words.
         let calls: Vec<Vec<&str>> = logged
             .lines()
             .map(|line| line.split_whitespace().collect())
@@ -3177,8 +3141,6 @@ mod cmd {
                 })
                 .collect();
             let logged = std::fs::read_to_string(&args).expect("bazel argv");
-            // The stub logs `%*` verbatim, and an empty %DX_DC% leaves two spaces after
-            // `build`; cmd splits argv on runs of spaces, so compare words, not raw text.
             let build = logged
                 .lines()
                 .find(|line| line.starts_with("build ") || line.contains(" build "))
@@ -3375,7 +3337,6 @@ mod cmd {
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");
     }
 
-    /// The sha256 of `file`, from the coreutils applet.
     fn sha256(file: &Path) -> String {
         let applets = dx_testing::env_files("DX_COREUTILS");
         let tool = applets
@@ -3391,8 +3352,6 @@ mod cmd {
             .to_owned()
     }
 
-    /// The PROCESSOR_ARCHITECTURE a Windows session sets for this host and the asset CPU it picks.
-    /// Bazel's test environment on x86_64 drops the variable, so the released runs set it.
     fn host_cpu() -> (&'static str, &'static str) {
         if cfg!(target_arch = "aarch64") {
             ("ARM64", "arm64")
@@ -3406,8 +3365,6 @@ mod cmd {
         format!("https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-windows-{cpu}\n")
     }
 
-    /// Writes release pins for a payload dx, with its real sha256 when `pinned`, and a fake
-    /// curl that serves the payload and logs each URL. A release archive has no .git.
     fn released(name: &str, pinned: bool) -> SourceRepo {
         let repo = source_repo(name);
         let served = repo.base.join("payload.exe");

@@ -28,22 +28,17 @@ URLs that Bazel fetches. `bazel run //julia/tests/fixtures/julia_app/third_party
 regenerates both after a change, and `resolve_test` fails when they drift.
 Nothing is fetched while the module graph is evaluated.
 
-`Preferences` is a direct dependency pinned with `=1.5.0` because the module
-annotation in `MODULE.bazel` patches that release for every hub. Resolve with
-`JULIA_LOAD_PATH=@:@stdlib` set on `pkg_resolve.jl` if `:resolve` stops at
-"Unable to locate installed package": the rules_julia driver hides the
-temporary environment from `Base.locate_package`.
+Set `JULIA_LOAD_PATH=@:@stdlib` on `pkg_resolve.jl` if `:resolve` stops at
+"Unable to locate installed package".
 
 The `julia_pkg` extension names the repository `julia_app_pkgs`, and
 `use_repo` maps it to `julia_app_deps`, so BUILD files say
-`@julia_app_deps//:OrderedCollections`. It is a `dev_dependency`: a project
-that uses rules_dx as a dependency never sees it.
+`@julia_app_deps//:OrderedCollections`. 
 
 ## Layout
 
 Each library is named after its module and keeps its source in
-`src/<Name>.jl` beside a `Project.toml` in `data`. That is the layout
-rules_julia needs to precompile a package.
+`src/<Name>.jl` beside a `Project.toml` in `data`.
 
 ## Known gaps
 

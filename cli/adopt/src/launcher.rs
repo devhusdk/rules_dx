@@ -7,13 +7,10 @@ pub const LAUNCHER_SH_REL: &str = "tools/dx";
 
 pub const LAUNCHER_CMD_REL: &str = "tools/dx.cmd";
 
-/// The wrapper Bazelisk runs instead of Bazel on Linux and macOS.
 pub const BAZEL_WRAPPER_SH_REL: &str = "tools/bazel";
 
-/// The wrapper Bazelisk runs instead of Bazel on Windows.
 pub const BAZEL_WRAPPER_BAT_REL: &str = "tools/bazel.bat";
 
-/// Every file `sync` writes, in order.
 const LAUNCHERS: [&str; 4] = [
     LAUNCHER_SH_REL,
     LAUNCHER_CMD_REL,
@@ -23,12 +20,10 @@ const LAUNCHERS: [&str; 4] = [
 
 const BAZEL_WRAPPER_SH: &str = include_str!("../templates/bazel");
 
-/// The pinned Bazelisk version and per-platform sha256 values, as `KEY=value` lines.
 const BAZELISK_PIN: &str = include_str!("../../../tools/bazelisk/pin.env");
 
 const BAZEL_WRAPPER_BAT: &str = include_str!("../templates/bazel.bat");
 
-/// Release assets the launchers can download, one sha256 pin each.
 pub const RELEASE_ASSETS: [&str; 6] = [
     "dx-linux-x86_64",
     "dx-linux-arm64",
@@ -38,21 +33,17 @@ pub const RELEASE_ASSETS: [&str; 6] = [
     "dx-windows-arm64",
 ];
 
-/// The sha256 of each release asset, stored in `.dx/pins`.
-/// An empty pin means "no verified hash": the launcher refuses to download.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LauncherPins {
     sha256: [String; 6],
 }
 
 impl LauncherPins {
-    /// All-empty pins, for a version that has no release yet.
     #[must_use]
     pub fn unreleased() -> Self {
         Self::default()
     }
 
-    /// The pin for `asset`, or `None` when `asset` is not a release asset.
     pub fn get(&self, asset: &str) -> Option<&str> {
         RELEASE_ASSETS
             .iter()
@@ -61,8 +52,6 @@ impl LauncherPins {
             .map(String::as_str)
     }
 
-    /// Parses a `dx-sha256sums.txt` manifest: exactly one `<hash>  <asset>`
-    /// line per release asset, hash as 64 lowercase hex, nothing else.
     pub fn from_sha256sums(text: &str) -> Result<Self, AdoptError> {
         let mut pins = Self::default();
         let mut seen_archives = std::collections::BTreeSet::new();
@@ -108,8 +97,6 @@ impl LauncherPins {
         Ok(pins)
     }
 
-    /// Parses `.dx/pins`: `<version> <sha256> <asset>` lines for one version, any
-    /// asset may be absent. A bare `<version>` line carries no hash.
     pub fn from_pin_lines<'a>(lines: impl Iterator<Item = &'a str>) -> Result<Self, AdoptError> {
         let mut pins = Self::default();
         let mut version = None;
@@ -145,8 +132,6 @@ impl LauncherPins {
         Ok(pins)
     }
 
-    /// One `<version> <sha256> <asset>` line per non-empty pin, in `RELEASE_ASSETS`
-    /// order; a bare `<version>` line when there is no pin.
     #[must_use]
     pub fn to_lines(&self, version: &str) -> String {
         let lines: String = RELEASE_ASSETS
@@ -163,12 +148,6 @@ impl LauncherPins {
     }
 }
 
-/// The sha256 pins for dx `version`'s release assets.
-///
-/// Read from the `cli/prebuilt/pins.bzl` in the running binary's runfiles, which under
-/// `bazel run` is the resolved module's copy, then from the embedded copy. A release binary is built from the
-/// tag, where the embedded pins are empty, so it falls back to the `dx-sha256sums.txt`
-/// that sits next to the running executable. Unreleased (empty) when neither has pins.
 pub fn release_pins(version: &str) -> Result<LauncherPins, AdoptError> {
     if let Some(text) = runfiles_pins_bzl() {
         let pins = pins_from_bzl(&text, version)?;
@@ -202,7 +181,6 @@ fn runfiles_pins_bzl() -> Option<String> {
         .and_then(|path| std::fs::read_to_string(path).ok())
 }
 
-/// Pins from `dir/dx-sha256sums.txt`; unreleased when the file is absent.
 pub fn pins_from_manifest_dir(dir: &Path) -> Result<LauncherPins, AdoptError> {
     match std::fs::read_to_string(dir.join("dx-sha256sums.txt")) {
         Ok(text) => LauncherPins::from_sha256sums(&text).map_err(|e| {
@@ -215,8 +193,6 @@ pub fn pins_from_manifest_dir(dir: &Path) -> Result<LauncherPins, AdoptError> {
     }
 }
 
-/// Reads the `"dx"` entry of `PINS` in a schema 1 `pins.bzl`, which fill_pins writes as
-/// one `"<os>_<cpu>": "<sha256>",` line per platform; the asset is `dx-<os>-<cpu>`.
 fn pins_from_bzl(text: &str, version: &str) -> Result<LauncherPins, AdoptError> {
     let mut pinned_version = None;
     let mut pins = LauncherPins::default();
@@ -265,7 +241,6 @@ fn quoted(text: &str) -> Option<&str> {
     text.trim().strip_prefix('"')?.strip_suffix('"')
 }
 
-/// The archive asset name for a raw release asset: `.zip` on Windows, `.tar.gz` elsewhere.
 fn archive_name(raw: &str) -> String {
     let suffix = if raw.contains("windows") {
         ".zip"
@@ -275,7 +250,6 @@ fn archive_name(raw: &str) -> String {
     format!("{raw}{suffix}")
 }
 
-/// The debug symbols asset for a raw release asset: `<raw>-pdb.zip` on Windows, none elsewhere.
 fn symbols_name(raw: &str) -> Option<String> {
     raw.contains("windows").then(|| format!("{raw}-pdb.zip"))
 }
@@ -809,7 +783,6 @@ pub fn render_launcher_cmd() -> String {
         .replace('\n', "\r\n")
 }
 
-/// The `pin.env` lines, each wrapped in `before` and `after`, for a launcher to define as variables.
 fn bazelisk_pin(before: &str, after: &str) -> String {
     BAZELISK_PIN
         .lines()
@@ -861,7 +834,6 @@ fn write_launcher(
     Ok(())
 }
 
-/// Writes absent or stale launchers, recording each in `applied` as it lands.
 pub fn write_launcher_files(root: &Path, applied: &mut Applied) -> Result<(), AdoptError> {
     sync(root, true, true, applied)
 }
@@ -897,7 +869,6 @@ fn is_shell(rel: &str) -> bool {
     rel == LAUNCHER_SH_REL || rel == BAZEL_WRAPPER_SH_REL
 }
 
-/// The command that runs `dx init --apply` in `root`: the launcher when it is there, else Bazel.
 #[must_use]
 pub fn init_apply_command(root: &Path) -> String {
     if root.join(LAUNCHER_SH_REL).is_file() {
@@ -907,7 +878,6 @@ pub fn init_apply_command(root: &Path) -> String {
     }
 }
 
-/// `None` when the file is absent or custom; dx-owned files are `Current` or `Stale`.
 #[must_use]
 pub fn launcher_state(root: &Path, rel: &str) -> Option<LauncherState> {
     let dest = crate::scaffold::scaffold_dest_within_root(root, rel).ok()?;
@@ -996,10 +966,8 @@ mod tests {
     }
     use crate::write_version_pins;
 
-    /// Small tests get 60s in all; one stuck launcher must fail its test well before that.
     const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-    /// Runs `cmd` and returns its exit code, stdout and untrimmed stderr.
     fn run_captured(cmd: &mut std::process::Command) -> (Option<i32>, String, String) {
         let run = dx_process::capture::run_captured(cmd, RUN_TIMEOUT).expect("launcher runs");
         (
@@ -1149,8 +1117,6 @@ mod tests {
             .find(|line| line.contains("Invoke-WebRequest"))
             .expect("download line");
         assert!(line.contains("-ProxyUseDefaultCredentials"), "{line}");
-        // Windows PowerShell 5.1 renders a progress bar that slows the download
-        // many times over, and may not offer TLS 1.2 by default.
         let (flags, _) = line.split_once("Invoke-WebRequest").expect("download call");
         for flag in [
             "$ErrorActionPreference='Stop'",
@@ -1975,7 +1941,6 @@ mod tests {
         }
 
         impl Fixture {
-            /// A second checkout of the same repo whose launcher prints `slot ARGS`.
             fn add_slot(&self, with_git: bool) -> std::path::PathBuf {
                 let slot = self.base.join("slot");
                 std::fs::create_dir_all(slot.join(".dx")).expect("slot dx");

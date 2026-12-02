@@ -89,7 +89,7 @@ rust_test(
     ],
 )
 
-# keep: tests the :env binary; Gazelle would add the dx_env crate deps
+# keep
 rust_test(
     name = "env_bin_test",
     crate = ":env",

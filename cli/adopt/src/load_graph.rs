@@ -11,7 +11,6 @@ fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxError> {
     match std::fs::read_to_string(workspace.join(rel)) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        // A package directory such as `patches/tar.bzl` is named like a Starlark file but has no text.
         Err(error) if error.kind() == std::io::ErrorKind::IsADirectory => Ok(None),
         Err(error) => Err(DxError::infra(format!("cannot read {rel}: {error}"))),
     }
@@ -715,9 +714,6 @@ impl LoadGraph<'_> {
         seen
     }
 
-    /// The files whose content can change `symbol` of `rel`: `rel` itself and,
-    /// through the loads that `symbol` reads, the files that define them. A load
-    /// that `symbol` does not read cannot change its value.
     fn symbol_closure(
         &self,
         rel: &str,
@@ -802,9 +798,6 @@ pub enum BzlImpact {
         names: BTreeSet<String>,
         packages: BTreeSet<String>,
     },
-    /// An aspect that dx runs reads the change. A command-line aspect cannot change what a rule
-    /// builds, so only commands that run aspects widen; builds and tests stay with the packages
-    /// that load the file and the users of the extension repos.
     Aspect {
         reason: String,
         names: BTreeSet<String>,
@@ -817,7 +810,6 @@ struct ExtensionClosure {
     aspect: bool,
     imports: BTreeSet<String>,
     inputs: BTreeSet<String>,
-    /// The inputs that feed a repository the whole build uses.
     global: BTreeSet<String>,
 }
 
@@ -1013,8 +1005,6 @@ struct ExtensionSlice {
     creators: Option<Vec<creators::Creator>>,
 }
 
-/// The files each extension reads and, when its implementation can be
-/// followed, which of its repository-creating calls each file feeds.
 fn extension_slices(
     graph: &LoadGraph<'_>,
     roots: &[ExtensionRoot],
@@ -1063,10 +1053,6 @@ fn extension_slices(
         .collect()
 }
 
-/// The inputs of a global extension that feed its global repositories: those
-/// read by a call whose repositories are unknown, are global, or are named by
-/// the code of a global repository. None when the repositories it makes cannot
-/// be told apart.
 fn global_inputs(
     graph: &LoadGraph<'_>,
     root: &ExtensionRoot,
@@ -1135,7 +1121,6 @@ fn global_inputs(
     }
 }
 
-/// Whether one of the strings names `repo` as `@repo` or holds a label in it.
 fn names_repo(literals: &BTreeSet<String>, repo: &str) -> bool {
     let label = format!("@{repo}//");
     literals
@@ -1299,8 +1284,6 @@ impl ImpactGraph<'_> {
         selected
     }
 
-    /// The extensions whose inputs `uses` matches, or `None` when one of them makes a repo that
-    /// every target may reach.
     fn extensions_using(
         &self,
         uses: impl Fn(&BTreeSet<String>) -> bool,

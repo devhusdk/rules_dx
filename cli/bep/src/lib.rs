@@ -1040,7 +1040,7 @@ mod tests {
         for label in ["//pkg:", "pkg/t", "not-a-label"] {
             let err =
                 testlog_path(&locations, None, label, "test.xml", IDENTITY).expect_err("must fail");
-            // LCOV_EXCL_START - reason: failure arm of a test assertion, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: failure arm of a test assertion, issue: 8104
             let BepError::MissingTestOutput {
                 label: got,
                 run,
@@ -1051,7 +1051,7 @@ mod tests {
             else {
                 panic!("want MissingTestOutput, got {err:?}");
             };
-            // LCOV_EXCL_STOP - reason: end failure arm of a test assertion, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end failure arm of a test assertion, issue: 8104
             assert_eq!(got, label);
             assert_eq!((run, shard, attempt), (1, 1, 1));
         }

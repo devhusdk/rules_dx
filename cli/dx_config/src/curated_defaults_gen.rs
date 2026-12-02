@@ -1,5 +1,3 @@
-// Generated from core/quality/curated_defaults.bzl and core/quality/tools.bzl.
-
 use crate::select::{CuratedFamily, Overlap};
 
 pub const FAMILIES: &[CuratedFamily] = &[

@@ -5,7 +5,7 @@
     clippy::string_slice
 )]
 
-// LCOV_EXCL_START - reason: re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 pub mod accounting;
 pub mod changed;
@@ -110,4 +110,4 @@ pub enum LcovError {
     #[error("{message}")]
     Io { message: String },
 }
-// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

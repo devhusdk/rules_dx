@@ -332,7 +332,7 @@ fn lock_exclusive_waiting(
                 on_wait();
                 std::thread::sleep(LOCK_POLL);
             }
-            Err(other) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+            Err(other) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
         }
     }
 }

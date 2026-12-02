@@ -3,7 +3,7 @@
 const SUBCOMMAND: &str = "ocaml_dune";
 const EXIT_USAGE: i32 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
     let mut args = std::env::args_os();
     let argv0 = args.next().unwrap_or_default();
@@ -17,4 +17,4 @@ fn main() {
     let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
     std::process::exit(ocaml_cc_driver::run_dune(&args));
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

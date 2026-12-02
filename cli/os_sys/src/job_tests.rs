@@ -13,7 +13,6 @@ fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     let offset = (12 + align - 1) & !(align - 1);
     let base = std::ptr::addr_of_mut!(info).cast::<u8>();
     // SAFETY: si_pid follows the three ints of siginfo_t, padded to pointer alignment,
-    // so base + offset stays inside info.
     let pid_field = unsafe { base.add(offset) }.cast::<i32>();
     // SAFETY: pid_field points at the aligned si_pid field of the live info.
     unsafe { pid_field.write(pid) };

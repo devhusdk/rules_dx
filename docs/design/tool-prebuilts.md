@@ -62,13 +62,6 @@ A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools w
 - A C or C++ tool that needs only the language's own C++ toolchain is built from source and never prebuilt.
 - A fixture fetches each pinned tool on each host, and a `from_source()` fixture builds it.
 
-Rule set | Tool | Source | Prebuilt
---- | --- | --- | ---
-rules_php | PHP launcher | Rust | rules_dx `dx-launcher` through `native_launcher_repos`; no `rules_php-launcher` asset
-rules_php | composer lock resolver | Rust | yes
-rules_lua | Lua launcher | C | no
-rules_qt | Qt launcher | Rust | yes
-
 ## Licences
 
 - Every redistributed asset ships the upstream licence text, and the artifact record names the licence and its source URL.
@@ -76,14 +69,6 @@ rules_qt | Qt launcher | Rust | yes
 - MPL-2.0 and BSD-3-Clause tools are redistributed unmodified.
 - GPL-3.0 and LGPL-3.0 tools are redistributed only with the exact source archive the binary was built from, published as an asset of the same release.
 - A tool built with patches publishes the patches with that source archive.
-- Haskell tools link GMP statically: Linux from Alpine (`dx-haskell-gmp-LICENSE`, `dx-haskell-gmp-source.tar.xz`, `dx-haskell-gmp-source.patch`), macOS and Windows from GHC's in-tree copy (`dx-haskell-gmp-ghc-source.tar.xz`).
-
-## Hosting
-
-The owner decides where release-built assets are hosted.
-
-- **rules_dx hosts the assets.** The release build rule applies as written. `release-tools.yml` builds them.
-- **rules_dx hosts no tool assets.** The release build rule does not exist. A core default that needs it keeps its source build and its `PENDING_TOOL_PACKAGES` entry, and a host whose source build fails is unsupported.
 
 ## Tools
 
@@ -102,20 +87,9 @@ ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | 
 core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
-- deadnix: the release carries `dx-deadnix-source.crate`.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
-- kcov: `//tools/coverage/kcov:kcov_static` builds it against musl, statically linking elfutils (with the `patches/elfutils/` patches) and zlib. `dx-kcov-source.tar.gz` holds the kcov tarball, its patches, `kcov.BUILD` and the elfutils and zlib sources. Gate it on `//tools/coverage/kcov:smoke_test` and `//tools/coverage/kcov:static_smoke_test`. elfutils, zlib and `@kcov` are rules_dx dev dependencies, so only the rules_dx root builds kcov from source. `DEV_SOURCE_FALLBACK` in `cli/prebuilt/tools.bzl` makes a consumer hub serve `@rules_dx//tools/coverage/kcov:none` on a platform with no kcov pin, and that test writes no coverage.
 - zanuda reads `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - weeder, nixfmt, hlint and ormolu on linux arm64: a static musl build with the threaded RTS segfaults on exit, so the release ships none of them and consumers build them from source (#15054).
 - hlint and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell and ships `dx-<tool>-LICENSE` from the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.
-
-## Source build inputs
-
-Tool | Toolchain | Locked packages
---- | --- | ---
-nixfmt | GHC bindist, rules_haskell | 43 from Hackage
-deadnix, selene | Rust toolchain, rules_rust | 240 crates in the shared lock
-kcov | C and C++ toolchain | elfutils and zlib from the BCR
-zanuda | OCaml compiler, dune | 35 in the duniverse

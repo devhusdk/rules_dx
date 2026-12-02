@@ -64,9 +64,6 @@ impl PortableGit {
         self.root.join("cmd").join("git.exe")
     }
 
-    /// The environment Bazel starts with: Git's bash as the shell, Git's `cmd` ahead of `PATH` and its Unix tools after it.
-    ///
-    /// The Unix tools go last so that they never hide a Windows tool of the same name, such as `link.exe`.
     pub fn bazel_env(
         &self,
         path: Option<OsString>,
@@ -83,9 +80,6 @@ impl PortableGit {
     }
 }
 
-/// Returns the PortableGit for `pin` under `cache_root`, fetching it with `download` when it is not there yet.
-///
-/// `download` writes the pinned asset to the path it is given and returns that file's SHA-256.
 pub fn ensure(
     cache_root: &Path,
     pin: &Pin,
@@ -152,7 +146,6 @@ fn install(content: &Path, root: &Path) -> Result<(), String> {
     }
 }
 
-/// Unpacks a 7-Zip self-extractor: the 7z archive starts at a signature inside the executable.
 pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     let bytes = std::fs::read(archive)
         .map_err(|error| format!("cannot read {}: {error}", archive.display()))?;
@@ -178,7 +171,6 @@ pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     Err(last)
 }
 
-/// The PortableGit for this host, fetched into the dx cache on first use.
 pub fn provision(env_get: dx_shim::protocol::EnvGet<'_>) -> Result<PortableGit, String> {
     let arch = std::env::consts::ARCH;
     let pin = pin_for(arch).ok_or_else(|| format!("no PortableGit is pinned for {arch}"))?;

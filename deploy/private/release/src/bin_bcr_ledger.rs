@@ -13,13 +13,13 @@ fn run(args: &[String]) -> (String, i32) {
     (render_ledger(&records), ledger_exit(&records))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn main() {
     let (text, code) = run(&std::env::args().collect::<Vec<_>>());
     print!("{text}");
     std::process::exit(code);
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

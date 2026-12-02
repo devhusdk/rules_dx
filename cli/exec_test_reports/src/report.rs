@@ -199,7 +199,7 @@ pub(super) fn render_report(
         | WorkflowVerb::Bench
         | WorkflowVerb::Run
         | WorkflowVerb::Fetch
-        | WorkflowVerb::Vendor => Err(dx_error::DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        | WorkflowVerb::Vendor => Err(dx_error::DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055
     }
 }
 

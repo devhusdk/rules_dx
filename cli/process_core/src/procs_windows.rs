@@ -37,7 +37,7 @@ pub fn command_lines() -> Vec<ProcessInfo> {
             continue;
         };
         let Ok(command_line) = nt::command_line(process.as_handle()) else {
-            continue; // LCOV_EXCL_LINE - reason: a process that exits while it is queried, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            continue; // LCOV_EXCL_LINE - reason: a process that exits while it is queried, issue: 8104
         };
         infos.push(ProcessInfo {
             pid: entry.pid,

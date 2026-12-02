@@ -112,15 +112,10 @@ single_version_override(
     version = "0.8.27",
 )
 
-# llvm-project sources: haskell's LLVM backend builds llc and opt from them, and
-# //patches/llvm/tests:libunwind_copy_test reads the patched libunwind.a
 llvm_project = use_extension("@llvm//extensions:llvm.bzl", "llvm")
-
-# The macOS to linux arm64 haskell cross cell runs llc for AArch64.
 llvm_project.configure(targets = ["AArch64"])
 use_repo(llvm_project, "llvm-project")
 
-# dev only: qualifies a real foreign CMake build; cmake_library stays quality-only
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0", dev_dependency = True)
 single_version_override(
     module_name = "rules_foreign_cc",
@@ -134,7 +129,6 @@ bazel_dep(name = "m4", version = "1.4.21.bcr.8", dev_dependency = True)
 bazel_dep(name = "make", version = "4.4.1.bcr.3", dev_dependency = True)
 bazel_dep(name = "pkgconf", version = "3.0.10", dev_dependency = True)
 
-# explicit drops rules_foreign_cc's system cmake fallback, so a platform without a pinned cmake fails analysis
 _foreign_cc_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools", dev_dependency = True)
 _foreign_cc_tools.explicit()
 _foreign_cc_tools.cmake(
@@ -151,8 +145,6 @@ _foreign_cc_tools.ninja(
     mode = "custom",
     target = "@ninja",
 )
-
-# On Windows the Ninja generator needs no make, m4 or pkgconfig, and ninja is the prebuilt binary.
 _foreign_cc_tools.ninja(
     mode = "binary",
     version = "1.13.2",
@@ -226,8 +218,6 @@ bazel_dep(name = "google_benchmark", version = "1.10.0")
 
 # floor: equals tested
 bazel_dep(name = "rules_python", version = "2.5.1")
-
-# host_independent.patch makes the python extension read no host, so lock_extension.patch locks it in one entry.
 single_version_override(
     module_name = "rules_python",
     patch_strip = 1,
@@ -241,9 +231,6 @@ single_version_override(
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
 bazel_dep(name = "elfutils", version = "0.195", dev_dependency = True)
-
-# musl.patch compiles libdwfl without argp, fts and GNU strerror_r on musl.
-# aarch64_config.patch sets the aarch64 Linux configure checks in lib/config.h.
 single_version_override(
     module_name = "elfutils",
     patch_strip = 1,
@@ -259,8 +246,6 @@ bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.65.0")
-
-# lazy_nogo.patch avoids fetching @io_bazel_rules_nogo; default_sdk_version.patch keeps go_sdk from reading rules_go's go.mod; pinned_sdk_index.patch keeps it from downloading the go.dev index.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
@@ -309,7 +294,6 @@ single_version_override(
 gazelle_go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 gazelle_go_deps.from_file(go_mod = "//third_party/go:go.mod")
 
-# go_deps rejects module_override in a non-root module, so the patched module is fetched here.
 go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_repository")
 
 go_repository(
@@ -489,7 +473,6 @@ single_version_override(
 # floor: equals tested
 bazel_dep(name = "grpc-java", version = "1.84.0", dev_dependency = True, repo_name = "grpc-java")
 
-# 0.8.0 needs build-tools 35 and --tool_java_language_version=17.
 # floor: equals tested; patched for key-rotation bundles
 bazel_dep(name = "rules_android", version = "0.8.1")
 single_version_override(
@@ -516,7 +499,6 @@ single_version_override(
     version = "2.4.21",
 )
 
-# needed: @rules_scala (dx_pins archive) loads @bazel_worker_api
 # floor: equals tested
 bazel_dep(name = "bazel_worker_api", version = "0.0.11")
 
@@ -696,7 +678,6 @@ osx.frameworks(names = [
 osx.libraries(names = ["libffi"])
 use_repo(osx, "macos_sdk")
 
-# Gated on the Haskell-only flag, so it must come before the general C toolchains; the generated package lists the musl rows first.
 register_toolchains("//toolchains/haskell:all")
 
 apple_cc_configure = use_extension("@apple_support//crosstool:setup.bzl", "apple_cc_configure_extension")
@@ -704,7 +685,6 @@ use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
 
 register_toolchains("@dx_cc_toolchains//:all")
 
-# A consumer-declared GCC distribution, selected only through --extra_toolchains in tests.
 gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
 gcc_toolchains.toolchain(
     name = "custom_gcc_x86_64",
@@ -768,10 +748,8 @@ register_toolchains("//toolchains/powershell:all")
 
 register_toolchains("@dx_toolchains//dx_coreutils:all")
 
-# needed: @rules_ruby (dx_pins extension) loads @bazel_features
 bazel_dep(name = "bazel_features", version = "1.56.0")
 
-# Pinned SimpleCov gems Ruby tests load under `bazel coverage`; consumers need them.
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
 
@@ -1442,8 +1420,6 @@ dx_pins.archive(
     ],
     pins = "//ocaml:pins.json",
 )
-
-# Pinned to an upstream main commit (bazel-contrib/rules_cuda#530, after v0.4.0).
 dx_pins.archive(
     name = "rules_cuda",
     dropped = [
@@ -1511,8 +1487,6 @@ dx_pins.archive(
     ],
     pins = "//powershell:pins.json",
 )
-
-# Pinned to an upstream main commit until a release has its fixes.
 dx_pins.archive(
     name = "rules_ruby",
     crlf = ["ruby/private/binary/binary.cmd.tpl"],
@@ -2098,7 +2072,6 @@ pub.from_lock(
 )
 use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")
 
-# pub_deploy's api_compat check runs this pinned dart_apitool.
 pub_tools = use_extension("//dart:extensions.bzl", "pub")
 pub_tools.from_lock(
     name = "dart_apitool_deps",
@@ -2110,7 +2083,6 @@ pub_tools.from_lock(
 )
 use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps")
 
-# needed: @rules_julia (dx_pins archive) loads @toml.bzl
 # floor: equals tested
 bazel_dep(name = "toml.bzl", version = "0.5.0")
 
@@ -2308,7 +2280,6 @@ register_toolchains(
     "//toolchains/erlang:all",
 )
 
-# needed: @rules_powershell (dx_pins extension) loads @rules_batch
 bazel_dep(name = "rules_batch", version = "0.1.1")
 
 ocaml = use_extension("//ocaml:extensions.bzl", "ocaml")
@@ -2352,8 +2323,6 @@ register_toolchains("//toolchains/fortran:all")
 
 zig_sdk = use_extension("//zig/private:rules_zig.bzl", "zig_sdk")
 zig_sdk.index(file = "@rules_zig//zig/private:versions.json")
-
-# //core/modules:versions_contract fails once rules_zig lists Zig 0.17.1; then this index goes.
 zig_sdk.index(file = "//zig/private:sdk_versions.json")
 zig_sdk.mirrors(urls = [
     "https://pkg.machengine.org/zig",
@@ -2802,7 +2771,6 @@ use_repo(
     "python_interpreters",
 )
 
-# rules_py picks wheels for rules_python's default version, so this repo's default must match its 3.12 interpreter.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
 python.toolchain(python_version = "3.12")
 
@@ -2946,7 +2914,6 @@ use_repo(
 dx_rust_toolchains = use_extension("//rust:extensions.bzl", "rust_toolchains")
 use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains", "dx_rust_toolchains", "dx_rustfmt_toolchains")
 
-# Before :all, whose gnu toolchains also match the musl platforms.
 register_toolchains("@dx_rust_musl_toolchains//:all")
 
 register_toolchains("@dx_rust_msvc_toolchains//:all")
@@ -3041,8 +3008,6 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
 )
-
-# ring's aarch64 build script needs the hermetic clang-cl as CC, which reads /Wall as -Weverything, so /WX is off.
 crate.annotation(
     crate = "ring",
     patch_args = ["-p1"],
@@ -3053,8 +3018,6 @@ crate.annotation(
     repositories = ["dx_crates"],
     version = "0.17.14",
 )
-
-# cc-rs archives objects under absolute paths; msvc_lib makes them relative.
 crate.annotation_select(
     build_script_env = {
         "AR_aarch64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
@@ -3103,8 +3066,6 @@ crate.annotation_select(
     triples = ["x86_64-pc-windows-msvc"],
     version = "0.17.14",
 )
-
-# gomod-parser 0.6.0 reads `v1.2.3// indirect` as one version; drop once a release after 0.6.0 carries baz-scm/gomod-parser#52.
 crate.annotation(
     crate = "gomod-parser",
     patch_args = ["-p1"],
@@ -3112,8 +3073,6 @@ crate.annotation(
     repositories = ["dx_crates"],
     version = "0.6.0",
 )
-
-# rmeta/rlib SVH split on windows_arm64.
 crate.annotation(
     crate = "pulldown-cmark",
     disable_pipelining = True,
@@ -3343,14 +3302,11 @@ crate.from_cargo(
 )
 use_repo(crate, "dx_crates__anyhow-1.0.104", crates = "dx_crates")
 
-# Cargo-built quality tools, kept out of the root hub so its lock does not churn.
 crate.annotation(
     crate = "deadnix",
     gen_binaries = ["deadnix"],
     repositories = ["dx_quality_crates"],
 )
-
-# cc-rs archives objects under absolute paths; msvc_lib makes them relative.
 crate.annotation_select(
     build_script_env = {
         "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",

@@ -25,12 +25,6 @@ def _qualified(tool, capability, artifact = None):
 
 SHFMT_FORMAT_REMOTE = _qualified("shfmt", "format")
 
-# A tool qualifies when its action reads only declared inputs: a pinned @dx_tools
-# binary built for the exec platform (cfg = "exec"), the staged sources and configs,
-# and the runner's hermetic env (no HOME, no host PATH, no network). A stage runs
-# remotely only when every tool in it is listed here, see dx_stage_execution_requirements.
-# PATH helpers a tool spawns must be pinned files; a stage that runs a runfiles
-# launcher not in REMOTE_QUALIFIED_LAUNCHERS stays local.
 REMOTE_QUALIFIED = [
     SHFMT_FORMAT_REMOTE,
     _qualified("actionlint", "lint"),
@@ -79,13 +73,10 @@ REMOTE_QUALIFIED = [
     _qualified("zizmor", "lint"),
 ]
 
-# Tool and capability pairs that must never run remotely, with the reason.
 LOCAL_ONLY = {
     ("lychee", "lint"): "DX_LINT_ONLINE=1 fetches every http(s) link, and a remote executor has no network",
 }
 
-# Tool and capability pairs not yet checked for remote execution. They stay local.
-# Move each one to REMOTE_QUALIFIED or LOCAL_ONLY once it is checked.
 PENDING = [
     ("ansible_lint", "lint"),
     ("avro_tools", "lint"),
@@ -283,12 +274,8 @@ def dx_is_remote_qualified(tool, capability):
             return remote_record_error(record) == ""
     return False
 
-# Runfiles launchers a remote stage may run. The runner hands each one its own
-# staged runfiles tree.
 REMOTE_QUALIFIED_LAUNCHERS = [
-    # js_binary: reads `<binary>.runfiles` or the manifest beside it.
     "asciidoctor",
-    # py_binary: the runner sets RUNFILES_DIR when no manifest is staged.
     "rst2html",
 ]
 

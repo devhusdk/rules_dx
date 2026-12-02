@@ -124,7 +124,6 @@ fn real_fs_missing_module_suggests_override() {
     let scratch = dx_test_scratch::scratch("dx-missing-").unwrap();
     let root = scratch.path().to_path_buf();
     std::fs::create_dir_all(&root).expect("dirs");
-    // On Windows the test tmpdir sits inside the execroot, below its MODULE.bazel.
     let canonical = root.canonicalize().expect("canonical root");
     let outcome = discover_real(&root, None).map_err(|err| err.to_string());
     let escaped = outcome
@@ -910,7 +909,6 @@ fn child_status_from_exit_keeps_the_code_or_the_known_signal() {
     );
 }
 
-/// A probe argv that runs the Bazel-built probe with the given flags.
 pub(crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
     let mut argv = vec![dx_testing::process_probe().to_string_lossy().into_owned()];
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
@@ -1291,7 +1289,6 @@ fn remove_tree_deletes_read_only_trees() {
     let blocked = std::fs::remove_dir_all(&plain).is_err();
     assert!(remove_tree(&tree));
     assert!(!tree.exists());
-    // As root the permission bits are ignored and `plain` is already gone.
     if blocked {
         make_writable(&plain);
     }
@@ -1497,7 +1494,6 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     assert_eq!(expand_tilde(path), path);
 }
 
-/// Links `link` to `target`, a directory link on Windows when the target is a directory.
 fn link(target: &Path, link: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, link);

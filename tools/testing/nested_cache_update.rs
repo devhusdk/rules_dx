@@ -1,18 +1,11 @@
-//! Re-records the cache sets and locks of nested tests: `bazel run //tools/testing:nested_cache_update -- <test label>...`.
-//! `-- --from <dir>...` merges the records of several hosts instead.
+//! Rewrites the URL sets in `tools/testing/nested_cache` as the union of fresh nested test records, never the committed sets:
+//! `bazel test --config=nested_record //...`, then `bazel run //tools/testing:nested_cache_update -- bazel-testlogs`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const DIR: &str = "tools/testing/nested_cache";
-
-/// Splits `//pkg:name` into its package and name.
-fn split_label(label: &str) -> Option<(&str, &str)> {
-    let rest = label.strip_prefix("//")?;
-    let (package, name) = rest.split_once(':')?;
-    (!name.is_empty() && !name.contains('/')).then_some((package, name))
-}
 
 /// Unions `<url> <digest>` lists keyed by URL with lowercase digests, dropping `file://` entries and
 /// `id-` entries whose digest is left without an https URL; one URL with two digests is an error.
@@ -55,51 +48,60 @@ fn read(path: &Path) -> Result<String, String> {
         .map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
-fn merge(workspace: &Path, dirs: &[PathBuf]) -> Result<(), String> {
-    let mut sets: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
-    let mut locks: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    for dir in dirs {
+fn record_dirs(root: &Path, found: &mut Vec<PathBuf>) {
+    if root.file_name().is_some_and(|name| name == "nested_cache") {
+        found.push(root.to_path_buf());
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    children.sort();
+    for child in children {
+        record_dirs(&child, found);
+    }
+}
+
+fn union_into(roots: &[PathBuf], out: &Path) -> Result<(), String> {
+    let mut dirs = Vec::new();
+    for root in roots {
+        if !root.is_dir() {
+            return Err(format!("{} is not a directory", root.display()));
+        }
+        record_dirs(root, &mut dirs);
+    }
+    if let Ok(written) = out.canonicalize() {
+        dirs.retain(|dir| dir.canonicalize().ok().as_ref() != Some(&written));
+    }
+    let mut sets: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for dir in &dirs {
         let entries = std::fs::read_dir(dir)
             .map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
         for entry in entries.filter_map(Result::ok) {
             let name = entry.file_name().to_string_lossy().into_owned();
             if let Some(set) = name.strip_suffix(".txt") {
-                sets.entry(set.to_string()).or_default().push(dir.clone());
-            } else if let Some(stem) = name.strip_suffix(".MODULE.bazel.lock") {
                 let path = entry.path();
-                let text = read(&path)?;
-                locks
-                    .entry(stem.to_string())
+                sets.entry(set.to_owned())
                     .or_default()
-                    .push((path.display().to_string(), text));
+                    .push((path.display().to_string(), read(&path)?));
             }
         }
     }
     if sets.is_empty() {
-        return Err("no <set>.txt in the given directories".to_owned());
+        return Err("no nested_cache/<set>.txt under the given directories".to_owned());
     }
-    let target = workspace.join(DIR);
-    let write = |name: String, text: String| -> Result<(), String> {
-        let dst = target.join(&name);
-        std::fs::write(&dst, text)
+    std::fs::create_dir_all(out)
+        .map_err(|error| format!("cannot create {}: {error}", out.display()))?;
+    for (set, lists) in sets {
+        let dst = out.join(format!("{set}.txt"));
+        std::fs::write(&dst, union_lists(&lists)?)
             .map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
-        println!("wrote {DIR}/{name}");
-        Ok(())
-    };
-    for (set, set_dirs) in sets {
-        let lists = set_dirs
-            .iter()
-            .map(|dir| {
-                let path = dir.join(format!("{set}.txt"));
-                Ok((path.display().to_string(), read(&path)?))
-            })
-            .collect::<Result<Vec<(String, String)>, String>>()?;
-        write(format!("{set}.txt"), union_lists(&lists)?)?;
-    }
-    for (stem, texts) in locks {
-        let lock =
-            dx_nested_lock::merge(&texts).map_err(|error| format!("{stem} lock: {error}"))?;
-        write(format!("{stem}.MODULE.bazel.lock"), lock)?;
+        println!("wrote {}", dst.display());
     }
     Ok(())
 }
@@ -107,60 +109,25 @@ fn merge(workspace: &Path, dirs: &[PathBuf]) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
-        .ok_or("run with `bazel run //tools/testing:nested_cache_update -- <test label>...`")?;
-    let labels: Vec<String> = std::env::args().skip(1).collect();
-    if let Some((first, rest)) = labels.split_first()
-        && first == "--from"
-    {
-        let dirs: Vec<PathBuf> = rest.iter().map(PathBuf::from).collect();
-        if dirs.is_empty() {
-            return Err("pass the directories after --from".to_owned());
+        .ok_or(
+            "run with `bazel run //tools/testing:nested_cache_update -- [--out <dir>] <dir>...`",
+        )?;
+    let mut out = workspace.join(DIR);
+    let mut roots = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--out" => out = workspace.join(args.next().ok_or("--out needs a directory")?),
+            flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
+            root => roots.push(workspace.join(root)),
         }
-        return merge(&workspace, &dirs);
     }
-    if labels.is_empty() {
-        return Err("pass the labels of the nested tests to record".to_owned());
+    if roots.is_empty() {
+        return Err(
+            "pass the directories that hold the records, such as bazel-testlogs".to_owned(),
+        );
     }
-    let parts = labels
-        .iter()
-        .map(|label| {
-            split_label(label).ok_or_else(|| format!("{label} is not a //package:name label"))
-        })
-        .collect::<Result<Vec<(&str, &str)>, String>>()?;
-    let test_command = format!(
-        "bazel test {} --config=nested_record --nocache_test_results --nozip_undeclared_test_outputs --test_tag_filters= --build_tag_filters=",
-        labels.join(" ")
-    );
-    let mut dirs = Vec::new();
-    for (package, name) in parts {
-        let testlogs = workspace.join("bazel-testlogs").join(package).join(name);
-        let recorded = recorded_dirs(&testlogs);
-        if recorded.is_empty() {
-            return Err(format!(
-                "{} recorded nothing; run `{test_command}` first",
-                testlogs.display()
-            ));
-        }
-        dirs.extend(recorded);
-    }
-    merge(&workspace, &dirs)
-}
-
-fn recorded_dirs(testlogs: &Path) -> Vec<PathBuf> {
-    let record = |dir: &Path| dir.join("test.outputs").join("nested_cache");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(testlogs)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("shard_"))
-        .map(|entry| record(&entry.path()))
-        .filter(|dir| dir.is_dir())
-        .collect();
-    dirs.sort();
-    if dirs.is_empty() && record(testlogs).is_dir() {
-        dirs.push(record(testlogs));
-    }
-    dirs
+    union_into(&roots, &out)
 }
 
 fn main() -> ExitCode {
@@ -188,37 +155,53 @@ mod tests {
     }
 
     #[test]
-    fn recorded_dirs_finds_each_shard() {
-        let root = scratch("sharded");
-        for dir in [
-            "shard_2_of_2",
-            "shard_1_of_2",
-            "shard_3_of_3/empty",
-            "test.outputs/nested_cache",
-        ] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        for shard in ["shard_1_of_2", "shard_2_of_2"] {
-            std::fs::create_dir_all(root.join(shard).join("test.outputs/nested_cache")).unwrap();
-        }
-        let dirs = recorded_dirs(&root);
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(
-            dirs,
-            [
-                root.join("shard_1_of_2/test.outputs/nested_cache"),
-                root.join("shard_2_of_2/test.outputs/nested_cache"),
-            ]
+    fn unions_every_record_under_the_roots_and_ignores_other_files() {
+        let root = scratch("roots");
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "testlogs/a/shard_1_of_2/test.outputs/nested_cache/h.txt",
+            "https://a x\n",
         );
+        write(
+            "testlogs/a/shard_2_of_2/test.outputs/nested_cache/h.txt",
+            "https://b y\n",
+        );
+        write(
+            "testlogs/a/shard_2_of_2/test.outputs/nested_cache/h.MODULE.bazel.lock",
+            "{}",
+        );
+        write("testlogs/b/test.outputs/other/h.txt", "https://ignored z\n");
+        write("host2/nested_cache/h.txt", "https://c z\n");
+        write("host2/nested_cache/apple.txt", "https://d w\n");
+        let out = root.join("out");
+        union_into(&[root.join("testlogs"), root.join("host2")], &out).unwrap();
+        let read_out = |name: &str| std::fs::read_to_string(out.join(name)).unwrap();
+        assert_eq!(read_out("h.txt"), "https://a x\nhttps://b y\nhttps://c z\n");
+        assert_eq!(read_out("apple.txt"), "https://d w\n");
+        assert!(!out.join("h.MODULE.bazel.lock").exists());
+        assert!(union_into(&[root.join("testlogs/b")], &root.join("none")).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn recorded_dirs_finds_an_unsharded_record() {
-        let root = scratch("unsharded");
-        std::fs::create_dir_all(root.join("test.outputs/nested_cache")).unwrap();
-        let dirs = recorded_dirs(&root);
+    fn drops_a_committed_url_no_fresh_record_has() {
+        let root = scratch("stale");
+        let committed = root.join("tools/testing/nested_cache");
+        let fresh = root.join("testlogs/t/test.outputs/nested_cache");
+        std::fs::create_dir_all(&committed).unwrap();
+        std::fs::create_dir_all(&fresh).unwrap();
+        std::fs::write(committed.join("h.txt"), "https://gone x\nhttps://kept y\n").unwrap();
+        std::fs::write(fresh.join("h.txt"), "https://kept y\n").unwrap();
+        union_into(&[root.join("testlogs"), root.join("tools")], &committed).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(committed.join("h.txt")).unwrap(),
+            "https://kept y\n"
+        );
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(dirs, [root.join("test.outputs/nested_cache")]);
     }
 
     #[test]

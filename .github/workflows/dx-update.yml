@@ -54,16 +54,3 @@ jobs:
           set -euo pipefail
           gh auth setup-git
           tools/dx update --pr --allow-major --automerge=all
-      - name: Re-record the nested cache sets
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --quiet origin '+refs/heads/dx-update/*:refs/remotes/origin/dx-update/*'
-          gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("dx-update/")) | "\(.number) \(.headRefName)"' |
-            while read -r number branch; do
-              if ! git diff --quiet origin/main "origin/$branch" -- MODULE.bazel; then
-                gh workflow run lock-refresh.yml --ref "$branch" -f pr="$number" -f nested=true
-              fi
-            done

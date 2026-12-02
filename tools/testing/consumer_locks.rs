@@ -1,6 +1,8 @@
 //! Records the checked-in lock of every consumer fixture that runs on this host by running the
 //! commands its tests run: `tools/dx run //tools/testing:consumer_locks -- [--out <dir>] [<name>...]`.
 //! `--check` records offline from the cache sets the tests read and fails on a lock that differs.
+//! `--from <dir>` takes the locks other hosts recorded and fails unless each one is byte-identical;
+//! `--records <dir>` takes the locks no fixture records from the nested test records under `<dir>`.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -18,6 +20,8 @@ struct Args {
     check: bool,
     out: Option<PathBuf>,
     names: Vec<String>,
+    from: Vec<PathBuf>,
+    records: Vec<PathBuf>,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -25,6 +29,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         check: false,
         out: None,
         names: Vec::new(),
+        from: Vec::new(),
+        records: Vec::new(),
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -34,12 +40,22 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 let dir = args.next().ok_or("--out needs a directory")?;
                 parsed.out = Some(PathBuf::from(dir));
             }
+            "--from" => parsed.from.push(PathBuf::from(
+                args.next().ok_or("--from needs a directory")?,
+            )),
+            "--records" => parsed.records.push(PathBuf::from(
+                args.next().ok_or("--records needs a directory")?,
+            )),
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             name => parsed.names.push(name.to_owned()),
         }
     }
     if parsed.check && parsed.out.is_some() {
         return Err("--check writes no lock; drop --out".to_owned());
+    }
+    let collects = !parsed.from.is_empty() || !parsed.records.is_empty();
+    if collects && (parsed.check || !parsed.names.is_empty()) {
+        return Err("--from and --records record nothing; drop --check and the names".to_owned());
     }
     Ok(parsed)
 }
@@ -216,11 +232,107 @@ fn record_all(
         .collect()
 }
 
+fn lock_files(root: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries =
+        std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            lock_files(&path, found)?;
+        } else if path.to_string_lossy().ends_with(LOCK_SUFFIX) {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn collect(
+    roots: &[PathBuf],
+    accept: &dyn Fn(&str) -> bool,
+) -> Result<BTreeMap<String, (PathBuf, String)>, String> {
+    let mut found = Vec::new();
+    for root in roots {
+        lock_files(root, &mut found)?;
+    }
+    let mut locks: BTreeMap<String, (PathBuf, String)> = BTreeMap::new();
+    for path in found {
+        let Some(lock) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(LOCK_SUFFIX))
+            .filter(|lock| accept(lock))
+        else {
+            continue;
+        };
+        let text = read(&path)?;
+        match locks.get(lock) {
+            Some((first, seen)) if *seen != text => {
+                return Err(format!(
+                    "{lock}: {} differs from {}, so an extension's result depends on the host",
+                    path.display(),
+                    first.display()
+                ));
+            }
+            Some(_) => {}
+            None => {
+                locks.insert(lock.to_owned(), (path, text));
+            }
+        }
+    }
+    Ok(locks)
+}
+
+fn checked_in_locks(dir: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    lock_files(dir, &mut found)?;
+    Ok(found
+        .iter()
+        .filter_map(|path| path.file_name()?.to_str()?.strip_suffix(LOCK_SUFFIX))
+        .map(str::to_owned)
+        .collect())
+}
+
+fn take(args: &Args, checked_in: &Path) -> Result<bool, String> {
+    let known = checked_in_locks(checked_in)?;
+    let pending = |lock: &str| FIXTURES.iter().all(|fixture| fixture.lock != lock);
+    let mut locks = collect(&args.from, &|lock| known.iter().any(|name| name == lock))?;
+    for (lock, record) in collect(&args.records, &|lock| {
+        pending(lock) && known.iter().any(|name| name == lock)
+    })? {
+        if locks.get(&lock).is_some_and(|(_, seen)| *seen != record.1) {
+            return Err(format!(
+                "{lock}: {} differs from the host records",
+                record.0.display()
+            ));
+        }
+        locks.insert(lock, record);
+    }
+    let out = args.out.clone().unwrap_or_else(|| checked_in.to_path_buf());
+    std::fs::create_dir_all(&out).map_err(|error| format!("{}: {error}", out.display()))?;
+    for (lock, (_, text)) in locks {
+        write(&out.join(format!("{lock}{LOCK_SUFFIX}")), &text)?;
+        println!("{lock}: taken");
+    }
+    Ok(true)
+}
+
 fn run(args: &Args) -> Result<bool, String> {
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .ok_or("BUILD_WORKSPACE_DIRECTORY is not set; run me with `tools/dx run`")?;
     let checked_in = workspace.join(LOCKS);
+    if !args.from.is_empty() || !args.records.is_empty() {
+        let in_workspace = |dirs: &[PathBuf]| dirs.iter().map(|dir| workspace.join(dir)).collect();
+        let resolved = Args {
+            from: in_workspace(&args.from),
+            records: in_workspace(&args.records),
+            out: args.out.as_ref().map(|dir| workspace.join(dir)),
+            check: false,
+            names: Vec::new(),
+        };
+        return take(&resolved, &checked_in);
+    }
     let fixtures = selected(&args.names)?;
     let locks = record_all(&fixtures, args.check.then_some(checked_in.as_path()))?;
     let out = args.out.clone().unwrap_or_else(|| checked_in.clone());
@@ -354,6 +466,54 @@ mod tests {
         assert!(parse_args(&["--out".to_owned()]).is_err());
         assert!(parse_args(&["--check".to_owned(), "--out".to_owned(), "d".to_owned()]).is_err());
         assert!(selected(&["nope".to_owned()]).is_err());
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::var_os("TEST_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join(name);
+        drop(std::fs::remove_dir_all(&root));
+        root
+    }
+
+    fn put(root: &Path, path: &str, text: &str) {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(path, text).expect("write");
+    }
+
+    #[test]
+    fn collect_takes_identical_host_locks_and_fails_on_a_host_that_differs() {
+        let root = scratch("hosts");
+        put(&root, "linux/harness.MODULE.bazel.lock", "{}\n");
+        put(&root, "macos/harness.MODULE.bazel.lock", "{}\n");
+        put(&root, "macos/other.txt", "https://a x\n");
+        let locks = collect(&[root.clone()], &|_| true).expect("identical");
+        assert_eq!(locks.keys().collect::<Vec<_>>(), ["harness"]);
+        put(&root, "windows/harness.MODULE.bazel.lock", "{ }\n");
+        let error = collect(&[root.clone()], &|_| true).expect_err("differs");
+        assert!(error.starts_with("harness: "), "{error}");
+        let skipped = collect(&[root.clone()], &|lock| lock != "harness").expect("skips");
+        assert!(skipped.is_empty());
+        std::fs::remove_dir_all(&root).expect("clean");
+    }
+
+    #[test]
+    fn parses_from_and_records() {
+        let parsed = parse_args(&[
+            "--from".to_owned(),
+            "a".to_owned(),
+            "--records".to_owned(),
+            "b".to_owned(),
+        ])
+        .expect("args");
+        assert_eq!(parsed.from, [PathBuf::from("a")]);
+        assert_eq!(parsed.records, [PathBuf::from("b")]);
+        assert!(parse_args(&["--from".to_owned()]).is_err());
+        assert!(parse_args(&["--from".to_owned(), "a".to_owned(), "harness".to_owned()]).is_err());
+        assert!(
+            parse_args(&["--records".to_owned(), "a".to_owned(), "--check".to_owned()]).is_err()
+        );
     }
 
     #[test]

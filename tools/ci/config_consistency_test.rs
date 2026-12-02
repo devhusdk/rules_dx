@@ -621,11 +621,8 @@ fn the_scalafmt_tiers_pin_the_version_the_toolchain_downloads() {
     }
 }
 
-#[test]
-fn extensions_are_locked_once_for_all_platforms() {
-    let lock: serde_json::Value = serde_json::from_str(&read_runfiles("MODULE.bazel.lock"))
-        .expect("MODULE.bazel.lock is JSON");
-    let per_platform: Vec<String> = lock["moduleExtensions"]
+fn per_platform_entries(lock: &serde_json::Value) -> Vec<String> {
+    lock["moduleExtensions"]
         .as_object()
         .into_iter()
         .flatten()
@@ -638,11 +635,43 @@ fn extensions_are_locked_once_for_all_platforms() {
                 .filter(|factors| factors.as_str() != "general")
                 .map(move |factors| format!("{extension} ({factors})"))
         })
-        .collect();
-    assert!(
-        per_platform.is_empty(),
-        "MODULE.bazel.lock should lock every extension once for all platforms, but has per-platform entries for {per_platform:?}"
+        .collect()
+}
+
+#[test]
+fn per_platform_entries_name_every_non_general_entry() {
+    let lock = serde_json::json!({"moduleExtensions": {
+        "//:a.bzl%a": {"general": {}},
+        "//:b.bzl%b": {"general": {}, "os:linux,arch:amd64": {}},
+    }});
+    assert_eq!(
+        per_platform_entries(&lock),
+        ["//:b.bzl%b (os:linux,arch:amd64)"]
     );
+}
+
+#[test]
+fn every_committed_lock_locks_each_extension_once_for_all_platforms() {
+    let mut locks = vec![(
+        "MODULE.bazel.lock".to_owned(),
+        read_runfiles("MODULE.bazel.lock"),
+    )];
+    locks.extend(dx_testing::env_files("DX_NESTED_LOCKS").iter().map(|path| {
+        (
+            dx_testing::path_text(path),
+            std::fs::read_to_string(path).expect("read the nested lock"),
+        )
+    }));
+    assert!(locks.len() > 1, "DX_NESTED_LOCKS names no nested lock");
+    for (name, text) in locks {
+        let lock: serde_json::Value =
+            serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let per_platform = per_platform_entries(&lock);
+        assert!(
+            per_platform.is_empty(),
+            "{name} should lock every extension once for all platforms, so one host records it, but has per-platform entries for {per_platform:?}"
+        );
+    }
 }
 
 #[test]
@@ -657,7 +686,7 @@ fn host_independent_extensions_have_one_general_lock_entry() {
     assert_eq!(
         keys,
         ["general"],
-        "MODULE.bazel.lock should hold one general {extension} entry; comment /lock-refresh on the pull request"
+        "MODULE.bazel.lock should hold one general {extension} entry; run `bazel mod deps --lockfile_mode=update`"
     );
 }
 
@@ -857,7 +886,7 @@ fn config_needs_doc_stanza(config: &str, rc: &str, preset: &str) -> Result<bool,
 
 const STARTER_CONFIGS: &[&str] = &["android"];
 
-const REPO_ONLY_CONFIGS: &[&str] = &["ci-cov", "rbe"];
+const REPO_ONLY_CONFIGS: &[&str] = &["ci-cov", "nested_record", "rbe"];
 
 #[test]
 fn every_workflow_bazel_config_is_defined_and_documented() {
@@ -1001,7 +1030,8 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     shared.sort();
     shared.dedup();
     assert!(
-        rc.lines().any(|line| line.trim() == "coverage:ci --config=ci-cov"),
+        rc.lines()
+            .any(|line| line.trim() == "coverage:ci --config=ci-cov"),
         ".bazelrc must apply ci-cov under coverage:ci, since CI's --config=ci reaches dx coverage"
     );
     let mut checked = 0;
@@ -1091,4 +1121,328 @@ fn bazelisk_pins_match_pin_env() {
         [sha],
         "dx.gitlab-ci.yml BAZELISK_SHA256 differs from pin.env"
     );
+}
+
+const LOCK_REFRESH: &str = ".github/workflows/lock-refresh.yml";
+
+#[test]
+fn path_filters_follow_the_github_glob_rules() {
+    let cases: &[(&[&str], &str, bool)] = &[
+        (&["MODULE.bazel"], "MODULE.bazel", true),
+        (&["MODULE.bazel"], "sub/MODULE.bazel", false),
+        (&["**/MODULE.bazel"], "MODULE.bazel", true),
+        (&["**/MODULE.bazel"], "a/b/MODULE.bazel", true),
+        (&["**/*.bzl"], "defs.bzl", true),
+        (&["**/*.bzl"], "a/b/defs.bzl", true),
+        (&["**/*.bzl"], "a/b/defs.bzl.txt", false),
+        (&["*.bzl"], "a/defs.bzl", false),
+        (&["patches/**"], "patches/go/x.patch", true),
+        (&["patches/**"], "other/patches/x.patch", false),
+        (&["**", "!docs/**"], "docs/a.md", false),
+        (&["**", "!docs/**"], "cli/a.rs", true),
+        (&["a?c"], "abc", true),
+        (&["a?c"], "a/c", false),
+    ];
+    for (patterns, path, want) in cases {
+        let patterns: Vec<String> = patterns.iter().map(|p| (*p).to_owned()).collect();
+        assert_eq!(
+            ci_workflow::path_filter_selects(&patterns, path),
+            *want,
+            "{patterns:?} {path}"
+        );
+    }
+}
+
+#[test]
+fn the_lock_refresh_runs_on_every_lock_input() {
+    let paths =
+        ci_workflow::pull_request_paths(&ci_workflow::document(LOCK_REFRESH).unwrap()).unwrap();
+    for input in [
+        ".bazelversion",
+        "MODULE.bazel",
+        "bcr_test_module/MODULE.bazel",
+        "zig/private/sdk_versions.json",
+        "patches/rules_go/lock_extension.patch",
+        "go/extensions.bzl",
+        "qt/pins.json",
+    ] {
+        assert!(
+            ci_workflow::path_filter_selects(&paths, input),
+            "{LOCK_REFRESH} on.pull_request.paths {paths:?} misses {input}, so a pull request that changes it keeps a stale lock"
+        );
+    }
+}
+
+fn shell_commands(script: &str) -> Vec<Vec<String>> {
+    let mut commands = Vec::new();
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut in_word = false;
+    let mut quote: Option<char> = None;
+    let mut depth = 0usize;
+    let mut chars = script.chars().peekable();
+    let end_word = |words: &mut Vec<String>, word: &mut String, in_word: &mut bool| {
+        if *in_word {
+            words.push(std::mem::take(word));
+            *in_word = false;
+        }
+    };
+    while let Some(ch) = chars.next() {
+        match (quote, ch) {
+            (Some(open), _) if ch == open => quote = None,
+            (Some('"'), '\\') => word.extend(chars.next()),
+            (Some(_), _) => word.push(ch),
+            (None, '\'' | '"') if depth == 0 => {
+                quote = Some(ch);
+                in_word = true;
+            }
+            (None, '\\') => match chars.next() {
+                Some('\n') | None => {}
+                Some(next) => {
+                    word.push(next);
+                    in_word = true;
+                }
+            },
+            (None, '$') if chars.peek() == Some(&'(') => {
+                depth += 1;
+                word.push(ch);
+                in_word = true;
+            }
+            (None, ')') if depth > 0 => {
+                depth -= 1;
+                word.push(ch);
+            }
+            (None, _) if depth > 0 => word.push(ch),
+            (None, '#') if !in_word => {
+                while chars.peek().is_some_and(|next| *next != '\n') {
+                    chars.next();
+                }
+            }
+            (None, ' ' | '\t') => end_word(&mut words, &mut word, &mut in_word),
+            (None, '\n' | ';' | '&' | '|' | '(' | ')') => {
+                end_word(&mut words, &mut word, &mut in_word);
+                if !words.is_empty() {
+                    commands.push(std::mem::take(&mut words));
+                }
+            }
+            (None, _) => {
+                word.push(ch);
+                in_word = true;
+            }
+        }
+    }
+    end_word(&mut words, &mut word, &mut in_word);
+    if !words.is_empty() {
+        commands.push(words);
+    }
+    for command in &mut commands {
+        let keywords = [
+            "if", "then", "else", "elif", "do", "while", "until", "!", "{", "}",
+        ];
+        let skip = command
+            .iter()
+            .take_while(|word| keywords.contains(&word.as_str()))
+            .count();
+        command.drain(..skip);
+    }
+    commands.retain(|command| !command.is_empty());
+    commands
+}
+
+fn assignment(word: &str) -> Option<(&str, &str)> {
+    let (name, value) = word.split_once('=')?;
+    let valid = !name.is_empty()
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        && !name.starts_with(|ch: char| ch.is_ascii_digit());
+    valid.then_some((name, value))
+}
+
+fn expand(text: &str, bound: &dyn Fn(&str) -> Option<String>, depth: usize) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('$') {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        let tail = tail.strip_prefix('$').unwrap_or(tail);
+        let (name, after) = match tail.strip_prefix('{') {
+            Some(braced) => match braced.split_once('}') {
+                Some((name, after)) if !name.starts_with('{') => (name, after),
+                _ => ("", tail),
+            },
+            None => {
+                let end = tail
+                    .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+                    .unwrap_or(tail.len());
+                tail.split_at(end)
+            }
+        };
+        match bound(name).filter(|_| depth < 8 && !name.is_empty()) {
+            Some(value) => out.push_str(&expand(&value, bound, depth + 1)),
+            None => {
+                out.push('$');
+                out.push_str(tail.get(..tail.len() - after.len()).unwrap_or_default());
+            }
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn push_destinations(script: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut assigned: Vec<(String, String)> = Vec::new();
+    let mut found = Vec::new();
+    for command in shell_commands(script) {
+        if command.iter().all(|word| assignment(word).is_some()) {
+            assigned.extend(
+                command
+                    .iter()
+                    .filter_map(|word| assignment(word))
+                    .map(|(name, value)| (name.to_owned(), value.to_owned())),
+            );
+            continue;
+        }
+        let mut words = command
+            .iter()
+            .map(String::as_str)
+            .skip_while(|word| assignment(word).is_some());
+        if words.next() != Some("git") {
+            continue;
+        }
+        let mut words = words.peekable();
+        while let Some(option) = words.next_if(|word| word.starts_with('-')) {
+            if option == "-C" || option == "-c" {
+                words.next();
+            }
+        }
+        if words.next() != Some("push") {
+            continue;
+        }
+        let positional: Vec<&str> = words.filter(|word| !word.starts_with('-')).collect();
+        let bound = |name: &str| {
+            assigned
+                .iter()
+                .rev()
+                .find(|(bound, _)| bound == name)
+                .map(|(_, value)| value.clone())
+                .or_else(|| env(name))
+        };
+        match positional.split_first() {
+            Some((_, refspecs)) if !refspecs.is_empty() => {
+                for refspec in refspecs {
+                    let refspec = refspec.trim_start_matches('+');
+                    let destination = refspec.split_once(':').map_or(refspec, |(_, dst)| dst);
+                    let destination = expand(destination, &bound, 0);
+                    found.push(
+                        destination
+                            .strip_prefix("refs/heads/")
+                            .unwrap_or(&destination)
+                            .to_owned(),
+                    );
+                }
+            }
+            _ => found.push("the checked-out branch".to_owned()),
+        }
+    }
+    found
+}
+
+fn targets_a_branch_of_its_own(destination: &str) -> bool {
+    let compact: String = destination
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    let pull_request_head = [
+        "${{github.head_ref}}",
+        "${{github.event.pull_request.head.ref}}",
+    ];
+    if pull_request_head.contains(&compact.as_str()) {
+        return true;
+    }
+    let literal = destination.split('$').next().unwrap_or_default();
+    literal.contains('/')
+}
+
+fn env_of(scopes: &[&serde_json::Value]) -> impl Fn(&str) -> Option<String> {
+    let scopes: Vec<serde_json::Value> = scopes.iter().map(|scope| (*scope).clone()).collect();
+    move |name: &str| {
+        scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get("env")?.get(name)?.as_str().map(str::to_owned))
+    }
+}
+
+fn pushes_to_shared_branches(document: &serde_json::Value) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut jobs = ci_workflow::jobs_of(document);
+    if let Some(runs) = document.get("runs") {
+        jobs.push(("runs", runs));
+    }
+    for (id, job) in jobs {
+        for step in ci_workflow::steps_of(job) {
+            let Some(script) = step.get("run").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let scopes = [document, job, step];
+            let env = env_of(&scopes);
+            found.extend(
+                push_destinations(script, &env)
+                    .into_iter()
+                    .filter(|destination| !targets_a_branch_of_its_own(destination))
+                    .map(|destination| format!("{id}: {destination}")),
+            );
+        }
+    }
+    found
+}
+
+#[test]
+fn push_analysis_tells_pull_request_and_own_branches_from_main() {
+    let cases = [
+        ("git push origin HEAD:refs/heads/main", false),
+        ("git push", false),
+        (
+            "git push origin \"HEAD:refs/heads/$GITHUB_REF_NAME\"",
+            false,
+        ),
+        (
+            "head=\"$(gh pr view 1 --json headRefName)\"\ngit push origin \"HEAD:refs/heads/$head\"",
+            false,
+        ),
+        (
+            "git commit -m x && git push origin \"HEAD:refs/heads/$HEAD_REF\"",
+            true,
+        ),
+        (
+            "branch=\"release/pins-$TAG\"\ngit -C . push origin \"HEAD:refs/heads/$branch\"",
+            true,
+        ),
+        ("git push --force origin HEAD:refs/heads/lock/refresh", true),
+        ("echo 'git push origin main' # git push origin main", true),
+    ];
+    for (script, own) in cases {
+        let document = serde_json::json!({"jobs": {"j": {
+            "env": {"HEAD_REF": "${{ github.event.pull_request.head.ref }}"},
+            "steps": [{"run": script}],
+        }}});
+        assert_eq!(
+            pushes_to_shared_branches(&document).is_empty(),
+            own,
+            "{script}"
+        );
+    }
+}
+
+#[test]
+fn no_workflow_pushes_to_main() {
+    for (name, document) in ci_documents() {
+        let shared = pushes_to_shared_branches(&document);
+        assert!(
+            shared.is_empty(),
+            "{name} pushes to {shared:?}; push only to the pull request branch or a branch of its own, and land on main through a pull request"
+        );
+    }
 }

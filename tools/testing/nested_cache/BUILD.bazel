@@ -24,6 +24,7 @@ filegroup(
     srcs = glob(["*.MODULE.bazel.lock"]),
     visibility = [
         "//core/modules:__pkg__",
+        "//tools/ci:__pkg__",
         "//tools/testing:__pkg__",
     ],
 )

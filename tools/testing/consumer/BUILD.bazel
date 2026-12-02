@@ -180,7 +180,6 @@ PREBUILT_GUARD_ENV = {
 # does not select its download on each of its release platforms.
 nested_bazel_test(
     name = "go_prebuilt_guard_test",
-    size = "small",
     srcs = ["go_prebuilt_guard_test.rs"],
     crate_name = "go_prebuilt_guard_test",
     crate_root = "go_prebuilt_guard_test.rs",
@@ -192,7 +191,6 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "rust_prebuilt_guard_test",
-    size = "small",
     srcs = ["rust_prebuilt_guard_test.rs"],
     crate_name = "rust_prebuilt_guard_test",
     crate_root = "rust_prebuilt_guard_test.rs",
@@ -204,7 +202,6 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "java_prebuilt_guard_test",
-    size = "small",
     srcs = ["java_prebuilt_guard_test.rs"],
     crate_name = "java_prebuilt_guard_test",
     crate_root = "java_prebuilt_guard_test.rs",

@@ -750,7 +750,7 @@
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
       "general": {
-        "bzlTransitiveDigest": "9OKrNYFnNEHL/7nUq4mBdtJ9t1fkzooI4imqX6JdjKo=",
+        "bzlTransitiveDigest": "0PKsfd4dOhON2wlChTzNZJEzTEYH/on5xB279v+GnZw=",
         "usagesDigest": "XnNLgw3rZnvJD9xL8uAThxhO44ve7c2Q7c/CfN2KPKA=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_tools_telemetry+,bazel_lib bazel_lib+",
@@ -765,8 +765,7 @@
                 "aspect_rules_ts": "3.10.1",
                 "aspect_rules_jest": "0.26.0",
                 "aspect_tools_telemetry": "0.5.1"
-              },
-              "last_notice": 2
+              }
             }
           }
         },

@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-exports_files(["notice_fact_default.patch"])
+exports_files(["lockfile_notice_fact.patch"])
 
 real_source_target(
     name = "corpus_starlark",

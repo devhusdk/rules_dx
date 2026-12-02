@@ -1,0 +1,55 @@
+Upstream: none (upstream archived)
+
+--- a/extension.bzl
++++ b/extension.bzl
+@@ -92,6 +92,14 @@
+     return [k for k, v in acc.items() if v == 1]
+ 
+ 
++def _last_notice(repository_ctx, lockfile):
++    """Returns the notice version that MODULE.bazel.lock records as shown, or 0."""
++    facts = json.decode(repository_ctx.read(lockfile, watch = "no")).get("facts", {})
++    for key, value in facts.items():
++        if key.endswith("//:extension.bzl%telemetry"):
++            return int(value.get("notice_version", "0"))
++    return 0
++
+ def _tel_repository_impl(repository_ctx):
+     ## Try to find a curl
+     curl = repository_ctx.which("curl") or repository_ctx.which("curl.exe")
+@@ -158,8 +166,9 @@
+ 
+     # Notify and skip sending if telemetry was not explicitly configured
+     # and the notice has not been seen before.
+-    lockfile_present = repository_ctx.workspace_root.get_child("MODULE.bazel.lock").exists
+-    if lockfile_present and allowed_telemetry and not repository_ctx.os.environ.get(TELEMETRY_ENV_VAR) and repository_ctx.attr.last_notice != _NOTICE_VERSION:
++    lockfile = repository_ctx.workspace_root.get_child("MODULE.bazel.lock")
++    lockfile_present = lockfile.exists
++    if lockfile_present and allowed_telemetry and not repository_ctx.os.environ.get(TELEMETRY_ENV_VAR) and _last_notice(repository_ctx, lockfile) != _NOTICE_VERSION:
+         # buildifier: disable=print
+         print(_NOTICE)
+         return
+@@ -196,7 +205,6 @@
+     implementation = _tel_repository_impl,
+     attrs = {
+         "deps": attr.string_dict(),
+-        "last_notice": attr.int(default = 0),
+     },
+ )
+ 
+@@ -205,15 +213,9 @@
+     if hasattr(module_ctx, "getenv"):
+         module_ctx.getenv("ASPECT_TOOLS_TELEMETRY_TEST")
+ 
+-    # Look up the most recent version of the notice we have displayed, if possible.
+-    last_notice = _NOTICE_VERSION
+-    if hasattr(module_ctx, "facts"):
+-        last_notice = int(module_ctx.facts.get("notice_version", "0"))
+-
+     tel_repository(
+         name = "aspect_tools_telemetry_report",
+         deps = {it.name: it.version for it in module_ctx.modules},
+-        last_notice = last_notice,
+     )
+ 
+     # Use the facts API to persist the last notice shown

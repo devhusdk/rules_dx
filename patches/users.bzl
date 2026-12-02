@@ -36,6 +36,9 @@ USER_MODULES = {
 }
 
 ROOT_ONLY_PATCHES = {
+    "aspect_tools_telemetry": [
+        "lockfile_notice_fact.patch",
+    ],
     "rules_flutter": [
         "lock_extension.patch",
         "read_repos_not_reproducible.patch",

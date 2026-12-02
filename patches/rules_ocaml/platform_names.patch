@@ -1,0 +1,55 @@
+Upstream: none (rules_dx only: platform names without '>', which shell-quoted $(location) link flags carry into the linker)
+diff -ruN a/build/_rules/ocaml_runtime.bzl b/build/_rules/ocaml_runtime.bzl
+--- a/build/_rules/ocaml_runtime.bzl
++++ b/build/_rules/ocaml_runtime.bzl
+@@ -22,7 +22,7 @@
+ ###############################
+ def _rt_in_transition_impl(settings, attr):
+     host = "@rules_ocaml//platform:ocamlc.opt"
+-    tgt  = "@rules_ocaml//platform:vm>any"
++    tgt  = "@rules_ocaml//platform:vm_any"
+     return {
+         "@rules_ocaml//toolchain": "ocamlc.opt",
+         "//command_line_option:host_platform": host,
+diff -ruN a/build/_transitions/in_transitions.bzl b/build/_transitions/in_transitions.bzl
+--- a/build/_transitions/in_transitions.bzl
++++ b/build/_transitions/in_transitions.bzl
+@@ -201,7 +201,7 @@
+             # sys will be used, which is not what we need.
+             # we need to override the default emitter
+             # to match
+-            tgt  = "@rules_ocaml//platform:vm>any"
++            tgt  = "@rules_ocaml//platform:vm_any"
+             # tgt  = "@rules_ocaml//platform:ocamlc.byte"
+             # or vm>sys
+             # tgt  = "@rules_ocaml//platform:ocamlopt.byte"
+@@ -209,7 +209,7 @@
+             host = "@rules_ocaml//platform:ocamlopt.byte"
+             # but when build emitter is sys, the default
+             # will work so we can use sys>any
+-            tgt  = "@rules_ocaml//platform:sys>any"
++            tgt  = "@rules_ocaml//platform:sys_any"
+             # tgt  = "@rules_ocaml//platform:ocamlopt.opt"
+             # or
+             # tgt  = "@rules_ocaml//platform:ocamlc.opt"
+diff -ruN a/platform/BUILD.bazel b/platform/BUILD.bazel
+--- a/platform/BUILD.bazel
++++ b/platform/BUILD.bazel
+@@ -27,7 +27,7 @@
+              "@rules_ocaml//platform/emitter:vm"
+          ])
+ ## non-compiler target platform - unconstrained emitter
+-platform(name = "sys>any",
++platform(name = "sys_any",
+          parents = ["@platforms//host"],
+          constraint_values = [
+              "@rules_ocaml//platform/arch:sys",
+@@ -42,7 +42,7 @@
+              "@rules_ocaml//platform/emitter:sys"
+          ])
+ 
+-platform(name = "vm>any",
++platform(name = "vm_any",
+          parents = ["@platforms//host"],
+          constraint_values = [
+              "@rules_ocaml//platform/arch:sys",

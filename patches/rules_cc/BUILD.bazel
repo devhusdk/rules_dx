@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "msvc_action_tmp.patch",
     "proto_info_rules_dx.patch",
-    "shared_library_link_flags_tokenize.patch",
 ])
 
 real_source_target(

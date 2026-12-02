@@ -7,7 +7,6 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `ci.yml` | pull request, merge queue, nightly, dispatch | `check`, `preflight` and the `ci` aggregate. Nightly adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`, and runs every `check` and `preflight` on every host. Nightly linux tests and coverage run in `coverage`, after the `coverage-shard` jobs fill the remote cache in parallel. |
 | `audit.yml` | daily, dispatch | Tests that need the network, clean-machine consumer qualifications, determinism shards, pin and advisory checks, issue upkeep. Owns the `network-consumer` tests. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Native evidence for a scope on chosen hosts; posts `evidence/<platform>/...` commit statuses. |
-| `lock-refresh.yml` | a pull request that changes a lock input, the `lock-refresh-all-hosts` label, nightly, or dispatch | Pushes `lock: refresh` to a same-repo pull request; nightly records every host and opens an auto-merge pull request. |
 | `dx-update.yml` | dispatch (from `audit.yml` daily) | Opens dependency update pull requests that auto-merge once CI is green. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |

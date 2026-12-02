@@ -13,6 +13,7 @@ use dx_os_sys as _;
 pub mod cache;
 pub mod compose;
 pub mod footprint;
+mod hosts;
 pub mod plain_consumer;
 pub mod plain_fixture;
 pub mod record;
@@ -39,6 +40,7 @@ pub const CACHE_SET_ENV: &str = "DX_NESTED_CACHE_SET";
 pub const LOCKS_ENV: &str = "DX_NESTED_LOCKS";
 const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 const RECORD_LOGS: &str = "record-logs";
+const RECORD_HOSTS: &str = "record-hosts";
 /// The variable naming the test's private temp directory; everything the harness writes is below it.
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 /// The `PATH` every nested command gets after the harness `bin` directory.
@@ -473,19 +475,23 @@ pub fn shim_main() -> i32 {
         eprintln!("nested bazel shim: {} names no Bazel", sidecar.display());
         return 2;
     };
-    if let Ok(record) = std::fs::read_to_string(me.with_extension("record"))
-        && let Err(error) = write_record_rc(&record)
-    {
-        eprintln!("nested bazel shim: {error}");
-        return 2;
+    if let Ok(record) = std::fs::read_to_string(me.with_extension("record")) {
+        match write_record_rc(&record) {
+            Ok(log) => analyse_on_every_host(&program, &args, &forwarded, &record, &log),
+            Err(error) => {
+                eprintln!("nested bazel shim: {error}");
+                return 2;
+            }
+        }
     }
     let mut command = Command::new(&program);
     command.args(&args);
     run_launcher(command, &program)
 }
 
-/// Writes the rc file of one call from a `.record` sidecar: the rc path, then the log directory.
-fn write_record_rc(record: &str) -> Result<(), String> {
+/// Writes the rc file of one call from a `.record` sidecar: the rc path, the log directory, then
+/// the host platform repository. Returns the log path the rc names.
+fn write_record_rc(record: &str) -> Result<PathBuf, String> {
     let mut lines = record.lines();
     let (Some(rc), Some(logs)) = (lines.next(), lines.next()) else {
         return Err("the .record sidecar needs an rc path and a log directory".to_owned());
@@ -501,7 +507,70 @@ fn write_record_rc(record: &str) -> Result<(), String> {
             "common --experimental_workspace_rules_log_file={}\n",
             slashed(&log)
         ),
-    )
+    )?;
+    Ok(log)
+}
+
+/// Claims the analysis passes of `forwarded` in the current directory and its `MODULE.bazel`;
+/// false when an earlier call of this record already ran them.
+fn first_call(log: &Path, forwarded: &[OsString]) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::env::current_dir().ok().hash(&mut hasher);
+    std::fs::read("MODULE.bazel").ok().hash(&mut hasher);
+    forwarded.hash(&mut hasher);
+    let Some(logs) = log.parent() else {
+        return true;
+    };
+    let mut claims = logs.as_os_str().to_owned();
+    claims.push("-passes");
+    let claims = PathBuf::from(claims);
+    if std::fs::create_dir_all(&claims).is_err() {
+        return true;
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(claims.join(format!("{:016x}", hasher.finish())))
+        .is_ok()
+}
+
+/// Runs the analysis passes of `hosts::passes` before the call itself, so the record lists what
+/// every host platform downloads; their output and exit codes do not reach the caller.
+fn analyse_on_every_host(
+    program: &OsString,
+    startup: &[OsString],
+    forwarded: &[OsString],
+    record: &str,
+    log: &Path,
+) {
+    let Some(repo) = record.lines().nth(2) else {
+        return;
+    };
+    let named = |platform: &str| {
+        let mut name = log.as_os_str().to_owned();
+        name.push(format!("-{platform}"));
+        slashed(Path::new(&name))
+    };
+    if !first_call(log, forwarded) {
+        return;
+    }
+    let fixed = startup.strip_suffix(forwarded).unwrap_or(startup);
+    for pass in hosts::passes(forwarded, Path::new(repo), &named) {
+        let status = Command::new(program)
+            .args(fixed)
+            .args(&pass)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        if let Err(error) = status {
+            eprintln!(
+                "nested bazel shim: cannot run {}: {error}",
+                program.to_string_lossy()
+            );
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -1108,9 +1177,17 @@ impl Server {
             let logs = server.home.join(RECORD_LOGS);
             let rc = record_rc(&server.home);
             write(&rc, "")?;
+            let hosts = server.home.join(RECORD_HOSTS);
+            write(&hosts.join("REPO.bazel"), "")?;
+            write(&hosts.join("BUILD.bazel"), &hosts::build_file())?;
             write(
                 &wrapper.with_extension("record"),
-                &format!("{}\n{}\n", rc.display(), logs.display()),
+                &format!(
+                    "{}\n{}\n{}\n",
+                    rc.display(),
+                    logs.display(),
+                    hosts.display()
+                ),
             )?;
         }
         server.reaper = spawn_reaper(
@@ -1398,13 +1475,13 @@ fn blocked_download(offline: bool, run: &Run) -> Option<String> {
     let combined = run.combined();
     if let Some(line) = combined.lines().find(|line| line.contains(STALE_LOCK)) {
         return Some(format!(
-            "{}\nthe checked-in consumer lock is stale; regenerate it with `bazel test --config=nested_record <this test's label>` and `bazel run //tools/testing:consumer_locks -- --records bazel-testlogs`",
+            "{}\nthe checked-in consumer lock is stale; re-record it with `tools/dx run //tools/testing:locks`",
             line.trim()
         ));
     }
     let line = combined.lines().find(|line| line.contains(BLOCKED))?;
     Some(format!(
-        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update -- --host <host> bazel-testlogs`",
+        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or re-record the sets with `tools/dx run //tools/testing:locks`",
         line.trim()
     ))
 }
@@ -2804,7 +2881,7 @@ mod tests {
         assert!(message.contains("SHA256SUMS"), "{message}");
         assert!(message.contains("nested_repository_cache"), "{message}");
         assert!(
-            message.contains("bazel run //tools/testing:nested_cache_update"),
+            message.contains("tools/dx run //tools/testing:locks"),
             "{message}"
         );
     }

@@ -650,6 +650,59 @@ fn per_platform_entries_name_every_non_general_entry() {
     );
 }
 
+/// The extension results and facts in `lock` that only one kind of host writes: CRLF line ends and
+/// inputs at an absolute path.
+fn host_dependent_values(lock: &serde_json::Value) -> Vec<String> {
+    fn walk(at: &str, value: &serde_json::Value, found: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => {
+                let file = text.strip_prefix("FILE:").unwrap_or_default();
+                let drive =
+                    file.as_bytes().get(1..3) == Some(b":/") || file.get(1..3) == Some(":\\");
+                if text.contains('\r') || file.starts_with('/') || drive {
+                    found.push(at.to_owned());
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    walk(at, item, found);
+                }
+            }
+            serde_json::Value::Object(fields) => {
+                for (key, item) in fields {
+                    walk(&format!("{at}/{key}"), item, found);
+                }
+            }
+            serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for field in ["moduleExtensions", "facts"] {
+        walk(field, &lock[field], &mut found);
+    }
+    found
+}
+
+#[test]
+fn host_dependent_values_name_crlf_text_and_absolute_inputs() {
+    let lock = serde_json::json!({
+        "moduleExtensions": {"//:a.bzl%a": {"general": {
+            "recordedInputs": ["FILE:@@//a.json abc", "FILE:/home/me/a.json abc", "FILE:C:/a.json abc"],
+            "generatedRepoSpecs": {"crates": {"attributes": {"contents": {"defs.bzl": "a\r\nb\n"}}}},
+        }}},
+        "facts": {"//:b.bzl%b": {"x": "unix\n"}},
+    });
+    assert_eq!(
+        host_dependent_values(&lock),
+        [
+            "moduleExtensions///:a.bzl%a/general/generatedRepoSpecs/crates/attributes/contents/defs.bzl",
+            "moduleExtensions///:a.bzl%a/general/recordedInputs",
+            "moduleExtensions///:a.bzl%a/general/recordedInputs",
+        ]
+    );
+}
+
 #[test]
 fn every_committed_lock_locks_each_extension_once_for_all_platforms() {
     let mut locks = vec![(
@@ -670,6 +723,11 @@ fn every_committed_lock_locks_each_extension_once_for_all_platforms() {
         assert!(
             per_platform.is_empty(),
             "{name} should lock every extension once for all platforms, so one host records it, but has per-platform entries for {per_platform:?}"
+        );
+        let host_dependent = host_dependent_values(&lock);
+        assert!(
+            host_dependent.is_empty(),
+            "{name} should hold the same bytes on every host, but these values depend on the host: {host_dependent:?}"
         );
     }
 }
@@ -1121,56 +1179,6 @@ fn bazelisk_pins_match_pin_env() {
         [sha],
         "dx.gitlab-ci.yml BAZELISK_SHA256 differs from pin.env"
     );
-}
-
-const LOCK_REFRESH: &str = ".github/workflows/lock-refresh.yml";
-
-#[test]
-fn path_filters_follow_the_github_glob_rules() {
-    let cases: &[(&[&str], &str, bool)] = &[
-        (&["MODULE.bazel"], "MODULE.bazel", true),
-        (&["MODULE.bazel"], "sub/MODULE.bazel", false),
-        (&["**/MODULE.bazel"], "MODULE.bazel", true),
-        (&["**/MODULE.bazel"], "a/b/MODULE.bazel", true),
-        (&["**/*.bzl"], "defs.bzl", true),
-        (&["**/*.bzl"], "a/b/defs.bzl", true),
-        (&["**/*.bzl"], "a/b/defs.bzl.txt", false),
-        (&["*.bzl"], "a/defs.bzl", false),
-        (&["patches/**"], "patches/go/x.patch", true),
-        (&["patches/**"], "other/patches/x.patch", false),
-        (&["**", "!docs/**"], "docs/a.md", false),
-        (&["**", "!docs/**"], "cli/a.rs", true),
-        (&["a?c"], "abc", true),
-        (&["a?c"], "a/c", false),
-    ];
-    for (patterns, path, want) in cases {
-        let patterns: Vec<String> = patterns.iter().map(|p| (*p).to_owned()).collect();
-        assert_eq!(
-            ci_workflow::path_filter_selects(&patterns, path),
-            *want,
-            "{patterns:?} {path}"
-        );
-    }
-}
-
-#[test]
-fn the_lock_refresh_runs_on_every_lock_input() {
-    let paths =
-        ci_workflow::pull_request_paths(&ci_workflow::document(LOCK_REFRESH).unwrap()).unwrap();
-    for input in [
-        ".bazelversion",
-        "MODULE.bazel",
-        "bcr_test_module/MODULE.bazel",
-        "zig/private/sdk_versions.json",
-        "patches/rules_go/lock_extension.patch",
-        "go/extensions.bzl",
-        "qt/pins.json",
-    ] {
-        assert!(
-            ci_workflow::path_filter_selects(&paths, input),
-            "{LOCK_REFRESH} on.pull_request.paths {paths:?} misses {input}, so a pull request that changes it keeps a stale lock"
-        );
-    }
 }
 
 fn shell_commands(script: &str) -> Vec<Vec<String>> {

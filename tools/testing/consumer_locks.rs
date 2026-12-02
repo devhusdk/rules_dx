@@ -1,7 +1,6 @@
 //! Records the checked-in lock of every consumer fixture that runs on this host by running the
 //! commands its tests run: `tools/dx run //tools/testing:consumer_locks -- [--out <dir>] [<name>...]`.
 //! `--check` records offline from the cache sets the tests read and fails on a lock that differs.
-//! `--from <dir>` takes the locks other hosts recorded and fails unless each one is byte-identical;
 //! `--records <dir>` takes the locks no fixture records from the nested test records under `<dir>`.
 
 use std::collections::BTreeMap;
@@ -20,7 +19,6 @@ struct Args {
     check: bool,
     out: Option<PathBuf>,
     names: Vec<String>,
-    from: Vec<PathBuf>,
     records: Vec<PathBuf>,
 }
 
@@ -29,7 +27,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         check: false,
         out: None,
         names: Vec::new(),
-        from: Vec::new(),
         records: Vec::new(),
     };
     let mut args = args.iter();
@@ -40,9 +37,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 let dir = args.next().ok_or("--out needs a directory")?;
                 parsed.out = Some(PathBuf::from(dir));
             }
-            "--from" => parsed.from.push(PathBuf::from(
-                args.next().ok_or("--from needs a directory")?,
-            )),
             "--records" => parsed.records.push(PathBuf::from(
                 args.next().ok_or("--records needs a directory")?,
             )),
@@ -53,9 +47,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if parsed.check && parsed.out.is_some() {
         return Err("--check writes no lock; drop --out".to_owned());
     }
-    let collects = !parsed.from.is_empty() || !parsed.records.is_empty();
-    if collects && (parsed.check || !parsed.names.is_empty()) {
-        return Err("--from and --records record nothing; drop --check and the names".to_owned());
+    if !parsed.records.is_empty() && (parsed.check || !parsed.names.is_empty()) {
+        return Err("--records records nothing; drop --check and the names".to_owned());
     }
     Ok(parsed)
 }
@@ -269,7 +262,7 @@ fn collect(
         match locks.get(lock) {
             Some((first, seen)) if *seen != text => {
                 return Err(format!(
-                    "{lock}: {} differs from {}, so an extension's result depends on the host",
+                    "{lock}: {} differs from {}, so the lock depends on the test that recorded it",
                     path.display(),
                     first.display()
                 ));
@@ -296,18 +289,9 @@ fn checked_in_locks(dir: &Path) -> Result<Vec<String>, String> {
 fn take(args: &Args, checked_in: &Path) -> Result<bool, String> {
     let known = checked_in_locks(checked_in)?;
     let pending = |lock: &str| FIXTURES.iter().all(|fixture| fixture.lock != lock);
-    let mut locks = collect(&args.from, &|lock| known.iter().any(|name| name == lock))?;
-    for (lock, record) in collect(&args.records, &|lock| {
+    let locks = collect(&args.records, &|lock| {
         pending(lock) && known.iter().any(|name| name == lock)
-    })? {
-        if locks.get(&lock).is_some_and(|(_, seen)| *seen != record.1) {
-            return Err(format!(
-                "{lock}: {} differs from the host records",
-                record.0.display()
-            ));
-        }
-        locks.insert(lock, record);
-    }
+    })?;
     let out = args.out.clone().unwrap_or_else(|| checked_in.to_path_buf());
     std::fs::create_dir_all(&out).map_err(|error| format!("{}: {error}", out.display()))?;
     for (lock, (_, text)) in locks {
@@ -322,11 +306,9 @@ fn run(args: &Args) -> Result<bool, String> {
         .map(PathBuf::from)
         .ok_or("BUILD_WORKSPACE_DIRECTORY is not set; run me with `tools/dx run`")?;
     let checked_in = workspace.join(LOCKS);
-    if !args.from.is_empty() || !args.records.is_empty() {
-        let in_workspace = |dirs: &[PathBuf]| dirs.iter().map(|dir| workspace.join(dir)).collect();
+    if !args.records.is_empty() {
         let resolved = Args {
-            from: in_workspace(&args.from),
-            records: in_workspace(&args.records),
+            records: args.records.iter().map(|dir| workspace.join(dir)).collect(),
             out: args.out.as_ref().map(|dir| workspace.join(dir)),
             check: false,
             names: Vec::new(),
@@ -359,9 +341,7 @@ fn run(args: &Args) -> Result<bool, String> {
         }
     }
     if !fresh {
-        eprintln!(
-            "re-record the stale locks with `tools/dx run //tools/testing:consumer_locks -- <name>...`"
-        );
+        eprintln!("re-record the stale locks with `tools/dx run //tools/testing:locks`");
     }
     Ok(fresh)
 }
@@ -483,14 +463,14 @@ mod tests {
     }
 
     #[test]
-    fn collect_takes_identical_host_locks_and_fails_on_a_host_that_differs() {
-        let root = scratch("hosts");
-        put(&root, "linux/harness.MODULE.bazel.lock", "{}\n");
-        put(&root, "macos/harness.MODULE.bazel.lock", "{}\n");
-        put(&root, "macos/other.txt", "https://a x\n");
+    fn collect_takes_identical_shard_locks_and_fails_on_a_shard_that_differs() {
+        let root = scratch("shards");
+        put(&root, "shard_1/harness.MODULE.bazel.lock", "{}\n");
+        put(&root, "shard_2/harness.MODULE.bazel.lock", "{}\n");
+        put(&root, "shard_2/other.txt", "https://a x\n");
         let locks = collect(&[root.clone()], &|_| true).expect("identical");
         assert_eq!(locks.keys().collect::<Vec<_>>(), ["harness"]);
-        put(&root, "windows/harness.MODULE.bazel.lock", "{ }\n");
+        put(&root, "shard_3/harness.MODULE.bazel.lock", "{ }\n");
         let error = collect(&[root.clone()], &|_| true).expect_err("differs");
         assert!(error.starts_with("harness: "), "{error}");
         let skipped = collect(&[root.clone()], &|lock| lock != "harness").expect("skips");
@@ -499,18 +479,13 @@ mod tests {
     }
 
     #[test]
-    fn parses_from_and_records() {
-        let parsed = parse_args(&[
-            "--from".to_owned(),
-            "a".to_owned(),
-            "--records".to_owned(),
-            "b".to_owned(),
-        ])
-        .expect("args");
-        assert_eq!(parsed.from, [PathBuf::from("a")]);
+    fn parses_records() {
+        let parsed = parse_args(&["--records".to_owned(), "b".to_owned()]).expect("args");
         assert_eq!(parsed.records, [PathBuf::from("b")]);
-        assert!(parse_args(&["--from".to_owned()]).is_err());
-        assert!(parse_args(&["--from".to_owned(), "a".to_owned(), "harness".to_owned()]).is_err());
+        assert!(parse_args(&["--records".to_owned()]).is_err());
+        assert!(
+            parse_args(&["--records".to_owned(), "a".to_owned(), "harness".to_owned()]).is_err()
+        );
         assert!(
             parse_args(&["--records".to_owned(), "a".to_owned(), "--check".to_owned()]).is_err()
         );

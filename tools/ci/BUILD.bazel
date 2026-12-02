@@ -41,7 +41,6 @@ rust_test(
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",
         "//.github:workflows/hosts.yml",
-        "//.github:workflows/lock-refresh.yml",
         "//.github:workflows/release.yml",
         "//.github:workflows/release-cells.yml",
         "//.github:workflows/release-consumer.yml",

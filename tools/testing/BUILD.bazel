@@ -444,6 +444,19 @@ rust_test(
     deps = [":dx_testing"],
 )
 
+rust_binary(
+    name = "locks",
+    srcs = ["locks.rs"],
+    crate_name = "locks",
+    crate_root = "locks.rs",
+)
+
+rust_test(
+    name = "locks_test",
+    size = "small",
+    crate = ":locks",
+)
+
 # keep
 rust_binary(
     name = "nested_cache_update",

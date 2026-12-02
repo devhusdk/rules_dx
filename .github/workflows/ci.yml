@@ -94,6 +94,10 @@ jobs:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
+      - name: Upload the Bazel profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-profiles
+        with:
           name: check-${{ matrix.platform }}
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() }}

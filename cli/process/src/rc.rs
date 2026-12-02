@@ -18,6 +18,7 @@ const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const PROFILE_FLAG: &str = "--profile";
+const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 
 const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
@@ -405,11 +406,14 @@ impl RcPolicy {
         {
             options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
         }
-        if let Some(dir) = &self.profile_dir
-            && !user_sets_flag(PROFILE_FLAG)
-        {
-            let trace = dir.join(profile_name(bazel_command));
-            options.push(format!("{PROFILE_FLAG}={}", trace.display()));
+        if let Some(dir) = &self.profile_dir {
+            let stem = dir.join(profile_stem(bazel_command));
+            if !user_sets_flag(PROFILE_FLAG) {
+                options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
+            }
+            if !user_sets_flag(EXECUTION_LOG_FLAG) {
+                options.push(format!("{EXECUTION_LOG_FLAG}={}.execlog.zst", stem.display()));
+            }
         }
         let Some(share) = share else {
             return options;
@@ -442,15 +446,12 @@ fn sets_flag(flag: &str, name: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
 }
 
-fn profile_name(bazel_command: &str) -> String {
+fn profile_stem(bazel_command: &str) -> String {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
     let call = PROFILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!(
-        "{millis}-{}-{call}-{bazel_command}.json.gz",
-        std::process::id()
-    )
+    format!("{millis}-{}-{call}-{bazel_command}", std::process::id())
 }
 
 fn gc_idle_delay_for(max_idle_secs: u64) -> Option<u64> {

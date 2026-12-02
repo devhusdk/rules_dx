@@ -1272,7 +1272,7 @@ fn read_only_remote_cache_turns_uploads_off() {
 }
 
 #[test]
-fn profile_dir_gives_each_build_call_its_own_trace() {
+fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
     let policy = Machine::local().env("DX_PROFILE_DIR", "/traces").policy();
     let traces: Vec<String> = ["build", "test"]
         .iter()
@@ -1290,9 +1290,30 @@ fn profile_dir_gives_each_build_call_its_own_trace() {
             .unwrap_or_default();
         assert!(name.ends_with(&format!("-{verb}.json.gz")), "{name}");
     }
-    let user = ["--profile=/mine.json".to_owned()];
+    for verb in ["build", "test"] {
+        let options = policy.verb_options(verb, None, &[]);
+        let value = |flag: &str, suffix: &str| {
+            options
+                .iter()
+                .find_map(|option| option.strip_prefix(flag)?.strip_suffix(suffix))
+                .map(str::to_owned)
+        };
+        let trace = value("--profile=", ".json.gz");
+        let log = value("--execution_log_compact_file=", ".execlog.zst");
+        assert!(trace.is_some(), "{options:?}");
+        assert_eq!(log, trace, "{options:?}");
+    }
+    let user = [
+        "--profile=/mine.json".to_owned(),
+        "--execution_log_compact_file=/mine.zst".to_owned(),
+    ];
     let options = policy.verb_options("build", None, &user);
     assert!(!options.iter().any(|option| option.starts_with("--profile")));
+    assert!(
+        !options
+            .iter()
+            .any(|option| option.starts_with("--execution_log_compact_file"))
+    );
     assert!(policy.verb_options("query", None, &[]).is_empty());
     assert_eq!(Machine::local().policy().profile_dir, None);
 }

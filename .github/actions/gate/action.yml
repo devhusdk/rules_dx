@@ -12,9 +12,6 @@ inputs:
     description: Where the coverage run writes its lcov report.
     required: false
     default: ""
-  name:
-    description: Name of this job's Bazel profiles artifact after profiles-, such as check-linux_x86_64.
-    required: true
 runs:
   using: composite
   steps:
@@ -96,28 +93,6 @@ runs:
       shell: bash
       run: |
         "${RUNNER_TEMP:-/tmp}/dx-bin/producers_bin" --test-log-tails --dx "${RUNNER_TEMP:-/tmp}/gate.json"
-    - name: Let Bazel finish writing its profiles
-      if: ${{ cancelled() && steps.check.outcome != 'skipped' }}
-      env:
-        DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
-      shell: bash
-      run: |
-        [ -d "$DX_PROFILE_DIR" ] || exit 0
-        bazel info release > /dev/null &
-        info=$!
-        while [ "$SECONDS" -lt 60 ]; do
-          kill -0 "$info" 2> /dev/null || exit 0
-          sleep 1
-        done
-        kill "$info"
-        echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
-    - name: Upload the Bazel profiles
-      if: ${{ always() && steps.check.outcome != 'skipped' }}
-      uses: ./.github/actions/upload-scanned
-      with:
-        name: profiles-${{ inputs.name }}
-        path: ${{ runner.temp }}/dx-profiles
-        overwrite: "true"
     - name: Verify the base dx compared against
       if: ${{ !cancelled() && inputs.affected == 'true' && steps.check.outcome != 'skipped' }}
       shell: bash

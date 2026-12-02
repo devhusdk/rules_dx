@@ -52,7 +52,6 @@
     "rules_foreign_cc/cmake_4_1_to_4_5.patch": {"status": "pr-open", "urls": ["https://github.com/bazel-contrib/rules_foreign_cc/pull/1619"]},
     "rules_go/default_sdk_version.patch": {"status": "pr-open", "urls": ["https://github.com/bazel-contrib/rules_go/pull/4814"]},
     "rules_go/lazy_nogo.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazel-contrib/rules_go/pull/4788"]},
-    "rules_go/pinned_sdk_index.patch": {"status": "no-pr"},
     "rules_go/root_sdk_toolchains.patch": {"status": "pr-open", "urls": ["https://github.com/bazel-contrib/rules_go/pull/4810"]},
     "rules_go/tool_binary_gomaxprocs.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazel-contrib/rules_go/pull/4817"]},
     "rules_java/defs_without_proto_aliases.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_java/commit/fa3e5acdca3f03b8260eb54bce2754f9c3f1f86b"]},

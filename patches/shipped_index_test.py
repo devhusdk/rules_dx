@@ -34,9 +34,6 @@ class ShippedIndexTest(unittest.TestCase):
         )
         self.assertNotIn("@@//", patch, "a consumer resolves @@// to itself")
 
-    def test_go_index_matches_source(self):
-        self.check("GO_PATCH", "go/private/pinned_sdk_index.bzl", "GO_SDK_INDEX")
-
     def test_pbs_index_matches_source(self):
         self.check("PY_PATCH", "py/private/interpreter/pinned_pbs_index.bzl", "PBS_INDEX")
 

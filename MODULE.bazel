@@ -253,7 +253,6 @@ single_version_override(
         "//patches/rules_go:root_sdk_toolchains.patch",
         "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:tool_binary_gomaxprocs.patch",
-        "//patches/rules_go:pinned_sdk_index.patch",
     ],
     version = "0.65.0",
 )

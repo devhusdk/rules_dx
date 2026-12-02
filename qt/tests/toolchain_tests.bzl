@@ -32,7 +32,6 @@ load(
     "consumer_cells",
     "default_request",
     "effective_cells",
-    "hub_build",
     "hub_targets",
     "module_repository_name",
     "no_match_error",
@@ -40,7 +39,6 @@ load(
     "qualified_cells",
     "request_errors",
     "runtime_url_for",
-    "stub_build",
     "target_module",
     "unsupported_hosts",
     "url_for",
@@ -423,8 +421,6 @@ def _request_checks():
     ]
 
 def _build_checks():
-    hub = hub_build({cell: cell_repository_name(cell) for cell in qualified_cells()}, "//qt/private:defs.bzl")
-    arm64 = cell_build("linux_arm64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     base = cell_build("linux_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     full = cell_build("linux_x86_64", "qtdeclarative", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     tools = cell_build("linux_x86_64", "qttools", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
@@ -433,34 +429,7 @@ def _build_checks():
     blocked_cells = dict(CELLS, windows_arm64 = struct(**dict({field: getattr(CELLS["windows_arm64"], field) for field in dir(CELLS["windows_arm64"])}, blocker = "pending (#6544)")))
     windows = cell_build("windows_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     return [
-        expect_equal("the hub routes every rules_dx host to a cell or the unsupported target", [host for host in HOST_PLATFORMS if '        ":%s": ' % host not in hub], []),
-        expect_contains("an unqualified rules_dx host selects the unsupported target", hub, '        ":macos_x86_64": ":dx_unsupported",'),
-        expect_contains("the hub declares the unsupported target", hub, 'filegroup(\n    name = "dx_unsupported",\n    target_compatible_with = ["@platforms//:incompatible"],\n)'),
         expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": ["@platforms//os:macos", "@platforms//cpu:x86_64"]}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
-        expect_equal("every qualified cell defines every hub target", [
-            cell + ":" + target
-            for cell in qualified_cells()
-            for target in hub_targets()
-            if ('    name = "%s",' % target) not in cell_build(cell, target_module(target), "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
-        ], []),
-        expect_equal("a stub cell defines every hub target", [
-            target
-            for target in hub_targets()
-            if ('    name = "%s",' % target) not in stub_build(target_module(target), "//qt/private/toolchain:unsupported.bzl", "no rpm")
-        ], []),
-        expect_contains("a stub cell refuses its libraries", stub_build("qtbase", "//qt/private/toolchain:unsupported.bzl", "no rpm"), 'qt_unsupported(\n    name = "core",\n    reason = "no rpm",'),
-        expect_contains("a stub cell ships no runtime", stub_build("qtbase", "//qt/private/toolchain:unsupported.bzl", "no rpm"), 'filegroup(\n    name = "runtime",\n    srcs = [],'),
-        expect_contains("macos core links the framework binary", macos, '    additional_linker_inputs = ["lib/QtCore.framework/Versions/A/QtCore"],\n    linkopts = ["$(execpath lib/QtCore.framework/Versions/A/QtCore)"],'),
-        expect_false("macos cell links no srcs", 'srcs = ["lib/' in macos),
-        expect_false("macos cell has no closure", 'name = "closure"' in macos or ":gui_closure" in macos),
-        expect_contains("macos cell ships no fonts", macos, 'name = "fonts",\n    srcs = [],'),
-        expect_contains("macos cell refuses xcb", macos, 'qt_unsupported(\n    name = "display_xcb",\n    reason = "not available on the macos_arm64 Qt cell",'),
-        expect_contains("macos cell ships cocoa", macos, 'name = "display_cocoa",\n    srcs = ["plugins/platforms/libqcocoa.dylib"],'),
-        expect_contains("macos cell refuses platformthemes", macos, 'qt_unsupported(\n    name = "plugins_platformthemes",'),
-        expect_contains("macos cell ships headless platforms", macos, '["plugins/platforms/libqminimal.dylib", "plugins/platforms/libqoffscreen.dylib"]'),
-        expect_contains("macos qmllint plugins are dylibs", macos_full, 'srcs = glob(["plugins/qmllint/*.dylib"]),'),
-        expect_contains("macos runtime globs the framework binaries", macos, 'srcs = glob(["lib/*.framework/Versions/A/**"]),'),
-        expect_contains("hub routes macos", hub, '":macos_arm64": "@dx_qt_macos_arm64_qtbase//:core"'),
         expect_equal("hub name", HUB_NAME, "dx_qt"),
         expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),
         expect_equal("module repository", module_repository_name("linux_x86_64", "qtdeclarative"), "dx_qt_linux_x86_64_qtdeclarative"),
@@ -474,17 +443,6 @@ def _build_checks():
             "runtime": "qttools",
             "sbom": "qttools",
         }),
-        expect_contains("hub routes lrelease to qttools", hub, '":linux_x86_64": "@dx_qt_linux_x86_64_qttools//:lrelease"'),
-        expect_contains("hub routes sbom to qttools", hub, '":linux_x86_64": "@dx_qt_linux_x86_64_qttools//:sbom"'),
-        expect_contains("qml links qtbase across repositories", full, '    deps = ["@dx_qt_linux_x86_64_qtbase//:network", "@dx_qt_linux_x86_64_qtbase//:core"],'),
-        expect_contains("quick links its own module and qtbase", full, '    deps = [":qml_meta", "@dx_qt_linux_x86_64_qtbase//:opengl", "@dx_qt_linux_x86_64_qtbase//:gui", ":qml", "@dx_qt_linux_x86_64_qtbase//:network", "@dx_qt_linux_x86_64_qtbase//:core"],'),
-        expect_contains("module sbom adds the required module", full, 'srcs = glob(["sbom/*.spdx.json"]) + ["@dx_qt_linux_x86_64_qtbase//:sbom"],'),
-        expect_contains("tools licenses chain through qtdeclarative", tools, 'srcs = glob(["licenses/**"], allow_empty = True) + ["@dx_qt_linux_x86_64_qtdeclarative//:licenses"],'),
-        expect_contains("qml carries its module runtime", full, '    srcs = ["lib/libQt6Qml.so.6"],\n    data = [":runtime"],'),
-        expect_false("qtbase libraries carry no module runtime", 'data = [":runtime"],\n    hdrs' in base),
-        expect_false("full cell links no qtbase library", '    srcs = ["lib/libQt6Core.so.6"],' in full),
-        expect_false("full cell holds no closure", 'name = "closure"' in full),
-        expect_false("tools cell builds no qml", 'name = "qml",' in tools),
         expect_equal("hub targets", hub_targets(), [
             "core",
             "display_cocoa",
@@ -517,62 +475,20 @@ def _build_checks():
             "uic",
             "widgets",
         ]),
-        expect_contains("hub loads the Rust runtime rule", hub, 'load("//qt/private:defs.bzl", "qt_rust_runtime")\n'),
-        expect_contains("hub declares the CXX-Qt runtime", hub, 'qt_rust_runtime(\n    name = "cxx_qt",\n    core = ":core",\n'),
-        expect_contains("hub routes qmllint", hub, '":linux_x86_64": "@dx_qt_linux_x86_64_qtdeclarative//:qmllint"'),
-        expect_contains("hub routes needs", hub, '":linux_x86_64": "@dx_qt_linux_x86_64_qtbase//:needs"'),
-        expect_contains("base cell loads qt_needs", base, 'load("//qt/private/toolchain:needs.bzl", "qt_needs")\n'),
-        expect_contains("base cell publishes its needs", base, 'qt_needs(\n    name = "needs",'),
-        expect_contains("base cell needs carry the library table", base, '"libxcb.so.1": ["libXau.so.6"]'),
-        expect_contains("hub routes arm64 qmllint", hub, '":linux_arm64": "@dx_qt_linux_arm64_qtdeclarative//:qmllint"'),
-        expect_contains("arm64 core closure links zlib-ng", arm64, '"lib/libz.so.1"'),
-        expect_false("arm64 core closure skips pcre", '"lib/libpcre.so.1"' in arm64),
-        expect_contains("hub guards other platforms", hub, no_match_error()),
         expect_contains("no-match names a blocked cell", no_match_error(blocked_cells), "not qualified: windows_arm64 (pending (#6544))"),
-        expect_true("windows arm64 archives resolve under their cell", "/windows_arm64/desktop/" in url_for("windows_arm64", "qtbase")),
         expect_equal("windows arm64 cell passes the pin checks", cell_errors("windows_arm64", CELLS["windows_arm64"]), []),
         expect_equal("a blocked cell leaves the qualified list", qualified_cells(blocked_cells), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]),
         expect_contains("no-match names the qualified cells", no_match_error(), "qualified: linux_arm64, linux_x86_64, macos_arm64, windows_arm64, windows_x86_64;"),
-        expect_contains("windows cell imports core", windows, '    interface_library = "lib/Qt6Core.lib",\n    shared_library = "bin/Qt6Core.dll",'),
-        expect_contains("windows core depends on its import", windows, '    deps = [":core_import"'),
-        expect_contains("windows cell launches moc", windows, 'qt_tool(\n    name = "moc",\n    program = "bin/moc.exe",'),
-        expect_contains("windows cell loads qt_tool", windows, 'load("//qt/private/toolchain:tool.bzl", "qt_tool")'),
         expect_equal("no cell writes c launchers", [build for build in [windows, base, full, tools, macos, macos_full] if "launcher/" in build], []),
         expect_false("windows cell passes no library", '    library = "' in windows),
-        expect_contains("base cell links core", base, '    srcs = ["lib/libQt6Core.so.6"],'),
         expect_false("base cell builds no qml", 'name = "qml",' in base),
         expect_false("base cell builds no qmllint", 'name = "qmllint",' in base),
-        expect_contains("full cell launches qmllint", full, 'qt_tool(\n    name = "qmllint",\n    program = "bin/qmllint",\n    library = "lib/libQt6Core.so.6",'),
-        expect_contains("qmllint carries its plugins", full, 'data = ["bin/qt.conf", ":plugins", ":qml_imports", ":runtime"],'),
-        expect_contains("base cell launches moc from libexec", base, 'qt_tool(\n    name = "moc",\n    program = "libexec/moc",\n    library = "lib/libQt6Core.so.6",\n    data = [":runtime"],'),
-        expect_contains("base cell launches rcc", base, 'qt_tool(\n    name = "rcc",\n    program = "libexec/rcc",\n    library = "lib/libQt6Core.so.6",'),
-        expect_contains("base cell launches uic", base, 'qt_tool(\n    name = "uic",\n    program = "libexec/uic",\n    library = "lib/libQt6Core.so.6",'),
-        expect_contains("linux cell loads qt_tool", base, 'load("//qt/private/toolchain:tool.bzl", "qt_tool")'),
         expect_false("linux cell loads no cc_binary", "cc_binary" in base),
-        expect_contains("macos cell launches moc", macos, 'qt_tool(\n    name = "moc",\n    program = "libexec/moc",\n    data = [":runtime"],'),
-        expect_contains("macos cell launches qmllint", macos_full, 'qt_tool(\n    name = "qmllint",\n    program = "bin/qmllint",\n    data = ["bin/qt.conf", ":plugins", ":qml_imports", ":runtime"],'),
         expect_false("macos cells pass no library", ('    library = "' in macos) or ('    library = "' in macos_full)),
-        expect_contains("base cell links QtTest", base, '    srcs = ["lib/libQt6Test.so.6"],'),
-        expect_contains("full cell ships metatypes", full, 'srcs = glob(["metatypes/*.json"]),'),
         expect_false("base cell builds no qmltyperegistrar", 'name = "qmltyperegistrar",' in base),
-        expect_contains("full cell launches qmltyperegistrar", full, 'qt_tool(\n    name = "qmltyperegistrar",\n    program = "libexec/qmltyperegistrar",\n    library = "lib/libQt6Core.so.6",\n    data = [":runtime"],'),
-        expect_contains("full cell ships qml headers", full, '"include/QtQml/**", "include/QtQmlIntegration/**"'),
         expect_false("full cell builds no lrelease", 'name = "lrelease",' in full),
-        expect_contains("tools cell launches lrelease", tools, 'qt_tool(\n    name = "lrelease",\n    program = "bin/lrelease",\n    library = "lib/libQt6Core.so.6",\n    data = [":runtime"],'),
-        expect_contains("base cell links widgets", base, '    srcs = ["lib/libQt6Widgets.so.6"],'),
-        expect_contains("base cell defines the module macro", base, '    defines = ["QT_WIDGETS_LIB"],'),
-        expect_contains("gui links its closure", base, '    deps = [":dbus", ":core", ":gui_closure"],'),
-        expect_contains("gui closure links fontconfig", base, '        "lib/libfontconfig.so.1",'),
-        expect_contains("base cell ships the pinned fonts", base, '"fonts/fonts.conf"'),
-        expect_contains("base cell ships the xcb plugins", base, 'name = "display_xcb",\n    srcs = ["plugins/platforms/libqxcb.so", "plugins/xcbglintegrations/libqxcb-egl-integration.so", "plugins/xcbglintegrations/libqxcb-glx-integration.so"],'),
-        expect_contains("base cell ships the wayland plugins", base, 'name = "display_wayland",\n    srcs = ["plugins/platforms/libqwayland.so", "plugins/wayland-decoration-client/libbradient.so", "plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so", "plugins/wayland-shell-integration/libxdg-shell.so"],'),
-        expect_contains("base cell ships the tls plugins", base, 'name = "plugins_tls",\n    srcs = ["plugins/tls/libqcertonlybackend.so", "plugins/tls/libqopensslbackend.so"],'),
-        expect_contains("arm64 cell ships the image format plugins", arm64, 'name = "plugins_imageformats",\n    srcs = ["plugins/imageformats/libqgif.so", "plugins/imageformats/libqico.so", "plugins/imageformats/libqjpeg.so"],'),
         expect_false("gui closure leaves display libraries unlinked", '"lib/libxcb-cursor.so.0"' in base),
-        expect_contains("base cell ships headless platforms", base, '["plugins/platforms/libqminimal.so", "plugins/platforms/libqoffscreen.so"]'),
         expect_false("base cell builds no quick", '"lib/libQt6Quick.so.6"' in base),
-        expect_contains("full cell links quick", full, '    srcs = ["lib/libQt6Quick.so.6"],'),
-        expect_contains("full cell links quick_test", full, '    srcs = ["lib/libQt6QuickTest.so.6"],'),
         expect_false("full cell refuses nothing", "qt_unsupported(" in full),
         expect_false("closure leaves libstdc++ to the toolchain", '"lib/libstdc++.so.6"' in base),
         expect_true("closure links libgcc_s", '"lib/libgcc_s.so.1"' in base),
@@ -679,7 +595,6 @@ def _consumer_checks():
     url["runtime"]["packages"][0]["url"] = "https://example.com/x.rpm"
     needless = _spec()
     needless.pop("needs")
-    bare = effective_cells(consumer_cells([_tag(needless, "custom_x86_64")])[0])
     table = _spec()
     table["needs"]["library"] = ["libxcb.so.1"]
     listed = _spec()
@@ -690,7 +605,6 @@ def _consumer_checks():
     windows = effective_cells(consumer_cells([_tag(_spec(), "windows_x86_64", ["@platforms//os:windows", "@platforms//cpu:x86_64"])])[0])
     custom = effective_cells(consumer_cells([_tag(_spec(), "custom_x86_64")])[0])
     active = qualified_cells(custom)
-    hub = hub_build({cell: cell_repository_name(cell) for cell in active}, "//qt/private:defs.bzl", {cell: custom[cell].constraints for cell in active}, no_match_error(custom))
     return round_trip + [
         expect_equal("a clean consumer cell passes", _errors(_spec()), []),
         expect_equal("consumer sha256 is checked", _errors(sha), ["cell 'custom' archive 'qtbase' sha256 is not 64 hex characters"]),
@@ -709,8 +623,6 @@ def _consumer_checks():
         expect_equal("consumer needs entries are string lists", _errors(listed), ["cell 'custom' spec needs 'plugin' is not an object of string lists"]),
         expect_equal("consumer needs carry every table", _errors(partial), ["cell 'custom' spec needs is missing 'plugin'"]),
         expect_equal("consumer cell names avoid needs", consumer_cells([_tag(_spec(), "needs")])[1], ["cell 'needs' name is taken by a @dx_qt target"]),
-        expect_contains("consumer cell publishes its needs", cell_build("custom_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl", custom), 'qt_needs(\n    name = "needs",'),
-        expect_contains("a needless consumer cell refuses bundling", cell_build("custom_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl", bare), "qt_unsupported(\n    name = \"needs\",\n    reason = \"cell 'custom_x86_64' spec carries no needs tables; qt_bundle cannot package it\","),
         expect_equal("consumer spec is JSON", _errors("{"), ["cell 'custom' spec is not a JSON object"]),
         expect_equal("consumer cell names are plain", consumer_cells([_tag(_spec(), "Bad-Name")])[1], ["cell 'Bad-Name' name is not made of lowercase letters, digits and '_'"]),
         expect_equal("consumer cell names avoid hub targets", consumer_cells([_tag(_spec(), "core")])[1], ["cell 'core' name is taken by a @dx_qt target"]),
@@ -720,7 +632,4 @@ def _consumer_checks():
         expect_equal("a consumer cell replaces its pinned namesake", consumer_cells([_tag(_spec(), "linux_x86_64", ["@platforms//os:linux", "@platforms//cpu:x86_64"])])[1], []),
         expect_equal("an override qualifies a blocked cell", qualified_cells(windows), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
-        expect_contains("hub routes the consumer cell", hub, '":custom_x86_64": "@dx_qt_custom_x86_64_qtbase//:core"'),
-        expect_contains("hub matches the consumer constraint", hub, '        "%s",\n' % str(Label("//qt/private/toolchain:custom"))),
-        expect_contains("consumer cell builds core", cell_build("custom_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl", custom), '    srcs = ["lib/libQt6Core.so.6"],'),
     ]

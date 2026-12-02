@@ -362,6 +362,18 @@ rust_binary(
     ],
 )
 
+rust_binary(
+    name = "bench_json_check",
+    testonly = True,
+    srcs = ["bench_json_check.rs"],
+    crate_name = "bench_json_check",
+    crate_root = "bench_json_check.rs",
+    deps = [
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
 # keep
 rust_test(
     name = "determinism_check_test",

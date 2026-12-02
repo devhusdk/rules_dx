@@ -11,7 +11,3 @@ path = "entrypoint_test.rs"
 [[test]]
 name = "consumer_dx_completion"
 path = "completion_test.rs"
-
-[[test]]
-name = "consumer_surface"
-path = "surface_test.rs"

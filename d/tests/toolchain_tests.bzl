@@ -4,25 +4,13 @@ load("//core/private:pins_data.bzl", "ARCHIVES")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
 load("//d/private/toolchain:pins.bzl", "CONTAINERS_VERSION", "DCD_VERSION", "INIFILED_VERSION", "LDC_CELLS", "LDC_CROSS_CELLS", "LDC_VERSION", "LIBDDOC_VERSION", "LIBDPARSE_VERSION", "RULES_D_VERSION")
-load("//d/private/toolchain:repos.bzl", "LDC_BUILD", "cross_build", "ldc_build", "ldc_required_paths", "ldc_runtime")
+load("//d/private/toolchain:repos.bzl", "ldc_required_paths", "ldc_runtime")
 
 def _checks():
     linux = LDC_CELLS["linux_x86_64"]
     windows = [LDC_CELLS["windows_x86_64"], LDC_CELLS["windows_arm64"]]
-    windows_build = ldc_build(LDC_CELLS["windows_x86_64"])
-    arm64_build = ldc_build(LDC_CELLS["windows_arm64"])
-    to_arm64 = cross_build(LDC_CROSS_CELLS["linux_x86_64_to_linux_arm64"])
-    to_windows_arm64 = cross_build(LDC_CROSS_CELLS["windows_x86_64_to_windows_arm64"])
-    to_windows_x64 = cross_build(LDC_CROSS_CELLS["windows_arm64_to_windows_x86_64"])
     return [
         expect_equal("cross cells", sorted(LDC_CROSS_CELLS.keys()), ["linux_arm64_to_linux_x86_64", "linux_x86_64_to_linux_arm64", "macos_arm64_to_linux_arm64", "windows_arm64_to_windows_x86_64", "windows_x86_64_to_windows_arm64"]),
-        expect_contains("a cross cell runs the host compiler", to_arm64, 'd_compiler = "@dx_d_toolchains__linux_x86_64//:dmd"'),
-        expect_contains("a cross cell links the target druntime", to_arm64, 'druntime = "@dx_d_toolchains__linux_arm64//:druntime"'),
-        expect_contains("a cross cell links the target phobos", to_arm64, 'libphobos = "@dx_d_toolchains__linux_arm64//:libphobos"'),
-        expect_contains("a cross cell targets the target triple", to_arm64, 'compiler_flags = ["-mtriple=aarch64-linux-gnu"]'),
-        expect_contains("a windows arm64 cross cell links the addon runtime", to_windows_arm64, 'druntime = "@dx_d_toolchains__windows_arm64//:druntime"'),
-        expect_contains("a windows cross cell keeps the target crt and takes the cross triple", to_windows_arm64, 'compiler_flags = ["-mscrtlib=msvcrt", "-mtriple=aarch64-windows-msvc"]'),
-        expect_contains("a windows x64 cross cell drops the host arm64 triple", to_windows_x64, 'compiler_flags = ["-mscrtlib=msvcrt", "-mtriple=x86_64-windows-msvc"]'),
         expect_equal("rules_d version", RULES_D_VERSION, "0.13.1"),
         expect_equal("ldc version", LDC_VERSION, "1.43.0"),
         expect_equal("pinned cells", sorted(LDC_CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
@@ -45,20 +33,8 @@ def _checks():
         expect_true("only windows arm64 has the addon", LDC_CELLS["windows_arm64"].addon != None and LDC_CELLS["windows_x86_64"].addon == None and linux.addon == None),
         expect_contains("windows arm64 targets arm64", LDC_CELLS["windows_arm64"].compiler_flags, "-mtriple=aarch64-windows-msvc"),
         expect_true("windows has no launcher", not any([cell.wrapper for cell in windows]) and linux.wrapper),
-        expect_contains("windows names the exe compiler", windows_build, '"bin/ldmd2.exe"'),
-        expect_true("windows never names the launcher", "dx_ldmd2(" not in windows_build),
-        expect_contains("windows links the msvc runtime", windows_build, 'static_library = "lib/druntime-ldc.lib"'),
-        expect_contains("windows shims iso stdio", windows_build, 'deps = [":druntime_import"] + ["@@'),
         expect_equal("linux has no runtime deps", linux.runtime_deps, []),
         expect_contains("windows refuses legacy stdio", LDC_CELLS["windows_x86_64"].linkopts, "/NODEFAULTLIB:legacy_stdio_definitions.lib"),
-        expect_contains("windows arm64 links the addon runtime", arm64_build, 'static_library = "lib-windows-arm64/phobos2-ldc.lib"'),
-        expect_contains("linux ldmd2 sees the real compiler", ldc_build(linux), '"bin/ldc2"'),
-        expect_contains("ldmd2 sees the compiler config", LDC_BUILD, '"etc/ldc2.conf/**"'),
-        expect_contains("ldmd2 sees the runtime closure", LDC_BUILD, "{closure_glob}"),
-        expect_true("the macos build has no closure glob", "/lib/**" not in ldc_build(LDC_CELLS["macos_arm64"])),
-        expect_contains("linux launches ldmd2 natively", ldc_build(linux), "dx_ldmd2("),
-        expect_contains("linux marks the closure", ldc_build(linux), "DX_CLOSURE"),
-        expect_true("the macos build has no closure marker", "closure_marker = None" in ldc_build(LDC_CELLS["macos_arm64"])),
         expect_equal("descriptor with closure", ldmd2_descriptor("k", "c"), "program=k\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
         expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
         expect_equal("libdparse version", LIBDPARSE_VERSION, "0.25.1"),

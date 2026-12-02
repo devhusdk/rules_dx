@@ -25,8 +25,14 @@ sh_test(
     name = "sum_bench_run_test",
     timeout = "short",
     srcs = ["run_test.sh"],
-    args = ["$(rootpath :sum_bench)"],
-    data = [":sum_bench"],
+    args = [
+        "$(rootpath :sum_bench)",
+        "$(rootpath //tools/testing:bench_json_check)",
+    ],
+    data = [
+        ":sum_bench",
+        "//tools/testing:bench_json_check",
+    ],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 

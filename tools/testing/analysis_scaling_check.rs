@@ -240,7 +240,10 @@ mod tests {
             "/b",
             Path::new("/o"),
             400,
-            &("A,B".to_owned(), Some("--repo_env=DX_QUALITY_SET=go".to_owned())),
+            &(
+                "A,B".to_owned(),
+                Some("--repo_env=DX_QUALITY_SET=go".to_owned()),
+            ),
             "measure",
             Some(Path::new("/o/p.json")),
         );
@@ -255,9 +258,18 @@ mod tests {
     #[test]
     fn the_aspects_cover_check_docs_and_sync() {
         let (aspects, repo_env) = aspects();
-        assert!(aspects.contains("core/quality:bundles.bzl%lint"), "{aspects}");
-        assert!(aspects.contains("core/quality:bundles.bzl%typecheck"), "{aspects}");
-        assert!(aspects.contains("core/quality:bundles.bzl%format"), "{aspects}");
+        assert!(
+            aspects.contains("core/quality:bundles.bzl%lint"),
+            "{aspects}"
+        );
+        assert!(
+            aspects.contains("core/quality:bundles.bzl%typecheck"),
+            "{aspects}"
+        );
+        assert!(
+            aspects.contains("core/quality:bundles.bzl%format"),
+            "{aspects}"
+        );
         assert!(!aspects.contains("real_lint_aspect"), "{aspects}");
         assert!(
             repo_env.is_some_and(|env| env.starts_with("--repo_env=DX_QUALITY_SET=")),

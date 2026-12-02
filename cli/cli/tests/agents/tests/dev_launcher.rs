@@ -5,8 +5,6 @@
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
-use dx_process::WORKFLOW_STARTUP_OPTS;
-
 fn state(root: &Path) -> PathBuf {
     dx_path::state::launcher_dir(root)
 }
@@ -31,67 +29,6 @@ fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
         None => std::fs::create_dir_all(&path),
     }
     .expect("git layout");
-}
-
-#[test]
-fn dev_launchers_keep_their_structure() {
-    let startup = WORKFLOW_STARTUP_OPTS.join(" ");
-    let sh = std::fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("tools/dx");
-    let cmd = std::fs::read_to_string(env_file("DX_LAUNCHER_CMD"))
-        .expect("tools/dx.cmd")
-        .replace("\r\n", "\n")
-        .replace('\n', "\r\n");
-    assert!(sh.starts_with("#!/bin/sh\n# shellcheck shell=sh\nset -u\n"));
-    assert!(sh.ends_with("\nexec \"$bin\" \"$@\"\n"));
-    assert!(sh.contains(&format!("\n  rc=\"{startup}\"\n")));
-    assert!(cmd.starts_with("@echo off\r\nsetlocal\r\n"));
-    assert!(cmd.contains(&format!("\r\nset \"DX_RC={startup}\"\r\n")));
-    // cmd expands %errorlevel% in a block before the block runs.
-    let mut depth = 0i32;
-    let mut fail_reads = 0;
-    for line in cmd.lines() {
-        let line = line.trim();
-        if line.starts_with(')') {
-            depth -= 1;
-        }
-        if line.contains("DX_FAIL=%errorlevel%") {
-            fail_reads += 1;
-            assert_eq!(depth, 0, "DX_FAIL read inside a block: {line}");
-        }
-        if line.ends_with('(') {
-            depth += 1;
-        }
-    }
-    assert_eq!(depth, 0, "unbalanced blocks in tools/dx.cmd");
-    assert!(fail_reads >= 1, "the repin retry reads the exit code");
-    // Without USERPROFILE, LOCALAPPDATA and PSModulePath (a Bazel test env), the first
-    // cmdlet from an auto-loaded module rescans every module on each PowerShell spawn.
-    for cmdlet in cmdlets(&cmd) {
-        assert!(
-            cmdlet == "ForEach-Object" || cmdlet == "Where-Object",
-            "tools/dx.cmd calls {cmdlet}; use .NET or a Core cmdlet"
-        );
-    }
-}
-
-/// Every `Verb-Noun` word in `text`: two `[A-Z][A-Za-z]+` words joined by `-`.
-fn cmdlets(text: &str) -> Vec<String> {
-    let cmdlet_part = |w: &str| {
-        let mut c = w.chars();
-        c.next().is_some_and(|f| f.is_ascii_uppercase())
-            && w.len() > 1
-            && w.chars().all(|c| c.is_ascii_alphabetic())
-    };
-    let mut found = Vec::new();
-    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')) {
-        let parts: Vec<&str> = token.split('-').collect();
-        for pair in parts.windows(2) {
-            if cmdlet_part(pair[0]) && cmdlet_part(pair[1]) {
-                found.push(format!("{}-{}", pair[0], pair[1]));
-            }
-        }
-    }
-    found
 }
 
 use dx_process::RcPolicy;

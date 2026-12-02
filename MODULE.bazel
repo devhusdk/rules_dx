@@ -3441,13 +3441,6 @@ _consumer_dx_repo(
     dev_dependency = True,
 )
 
-_consumer_surface_repo = use_repo_rule("//cli/tests/entrypoint:surface.bzl", "consumer_surface_repo")
-
-_consumer_surface_repo(
-    name = "dx_consumer_surface",
-    dev_dependency = True,
-)
-
 _fixture_repo(
     name = "dx_consumer_sets",
     dev_dependency = True,

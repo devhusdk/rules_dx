@@ -17,8 +17,14 @@ d_bench(
 sh_test(
     name = "parse_bench_run_test",
     srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
-    data = [":parse_bench_bin"],
+    args = [
+        "$(rootpath :parse_bench_bin)",
+        "$(rootpath //tools/testing:bench_json_check)",
+    ],
+    data = [
+        "//tools/testing:bench_json_check",
+        ":parse_bench_bin",
+    ],
     target_compatible_with = D_COMPATIBLE_WITH,
     timeout = "short",
 )

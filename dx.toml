@@ -29,6 +29,9 @@ tier = "standard"
 [families.go]
 tier = "standard"
 
+# deploy/private/image_demo has structure tests, and oci_image has no file marks to detect.
+[families.oci_image]
+
 [families.toml]
 format = ["taplo"]
 lint = ["taplo", "typos"]

@@ -412,7 +412,10 @@ impl RcPolicy {
                 options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
             }
             if !user_sets_flag(EXECUTION_LOG_FLAG) {
-                options.push(format!("{EXECUTION_LOG_FLAG}={}.execlog.zst", stem.display()));
+                options.push(format!(
+                    "{EXECUTION_LOG_FLAG}={}.execlog.zst",
+                    stem.display()
+                ));
             }
         }
         let Some(share) = share else {

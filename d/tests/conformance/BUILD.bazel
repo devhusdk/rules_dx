@@ -19,6 +19,7 @@ d_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
+    tags = ["manual"],
 )
 
 d_binary(

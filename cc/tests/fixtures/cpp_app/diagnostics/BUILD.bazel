@@ -5,7 +5,6 @@ package(default_visibility = ["//cc/tests/fixtures/cpp_app:__subpackages__"])
 
 dx_diagnostics_test(
     name = "diagnostics_test",
-    language = "clang",
     data = [
         "clean.cc",
         "lint_error.cc",
@@ -32,6 +31,7 @@ dx_diagnostics_test(
         "DX_TYPE": "$(rootpath type_error.cc)",
         "DX_UNUSED": "$(rootpath unused.cc)",
     },
+    language = "clang",
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",

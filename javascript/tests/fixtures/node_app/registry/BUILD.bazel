@@ -1,7 +1,7 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@npm_node_app//:defs.bzl", "npm_link_all_packages")
-load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
@@ -40,8 +40,8 @@ typescript_library(
     tsconfig = "tsconfig.json",
     visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"],
     deps = [
-        "//javascript/tests/fixtures/node_app:node_modules/@types/semver",
         ":node_modules/semver",
+        "//javascript/tests/fixtures/node_app:node_modules/@types/semver",
     ],
 )
 

@@ -1436,6 +1436,7 @@ dx_pins.archive(
         "//patches/rules_ocaml:hermetic_ocaml.patch",
         "//patches/rules_ocaml:native_cc_env.patch",
         "//patches/rules_ocaml:platform_alias.patch",
+        "//patches/rules_ocaml:platform_names.patch",
         "//patches/rules_ocaml:static_cc_deps.patch",
         "//patches/rules_ocaml:toolchain_type_alias.patch",
     ],
@@ -2676,6 +2677,13 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 
 # floor: equals tested
 bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
+
+single_version_override(
+    module_name = "aspect_tools_telemetry",
+    patch_strip = 1,
+    patches = ["//patches/aspect_tools_telemetry:lockfile_notice_fact.patch"],
+    version = "0.5.1",
+)
 
 # floor: equals tested
 bazel_dep(name = "rules_nodejs", version = "6.7.7")

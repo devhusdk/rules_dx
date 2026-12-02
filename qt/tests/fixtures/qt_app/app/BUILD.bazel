@@ -1,5 +1,5 @@
-load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_test")
 
 _QML_META = select({
     "@platforms//os:linux": [],

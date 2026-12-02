@@ -12,11 +12,6 @@ load(
     _crates_deploy = "crates_deploy",
     _deployment = "deployment",
     _dsym = "dsym",
-    _native_runtime = "native_runtime",
-    _pdb = "pdb",
-    _resources = "resources",
-    _sbom = "sbom",
-    _split_debug_info = "split_debug_info",
     _github_deploy = "github_deploy",
     _hackage_deploy = "hackage_deploy",
     _helm_chart_deploy = "helm_chart_deploy",
@@ -25,6 +20,7 @@ load(
     _linux_package_deploy = "linux_package_deploy",
     _luarocks_deploy = "luarocks_deploy",
     _maven_deploy = "maven_deploy",
+    _native_runtime = "native_runtime",
     _npm_deploy = "npm_deploy",
     _nuget_deploy = "nuget_deploy",
     _oci_deploy = "oci_deploy",
@@ -33,9 +29,13 @@ load(
     _octopus_deploy = "octopus_deploy",
     _opam_deploy = "opam_deploy",
     _packagist_deploy = "packagist_deploy",
+    _pdb = "pdb",
     _pub_deploy = "pub_deploy",
     _pypi_deploy = "pypi_deploy",
+    _resources = "resources",
     _rubygems_deploy = "rubygems_deploy",
+    _sbom = "sbom",
+    _split_debug_info = "split_debug_info",
 )
 load("//deploy/private:qt.bzl", _qt_bundle_runtime = "qt_bundle_runtime", _qt_consumer_archive = "qt_consumer_archive")
 load("//deploy/private/offline:offline.bzl", _offline_bundle = "offline_bundle")

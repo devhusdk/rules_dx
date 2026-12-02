@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_TOOL_ENV")
 load(":providers.bzl", "QtInfo")
-load(":text.bzl", "qt_identifier", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_relative", "qt_stem", "qt_version_parts")
+load(":text.bzl", "qt_identifier", "qt_module_path", "qt_qmldir", "qt_qrc", "qt_relative", "qt_stem", "qt_version_parts")
 load(":validate.bzl", "qt_uri_error")
 
 def _base(ctx):

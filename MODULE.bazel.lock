@@ -26,7 +26,6 @@
     "https://bcr.bazel.build/modules/aspect_rules_js/3.6.1/source.json": "e09386aa64b6b3223c0fa80563c0b1d636327b5d634d8abd33be120f1a0a6b67",
     "https://bcr.bazel.build/modules/aspect_rules_ts/3.10.1/MODULE.bazel": "035205a7834b0ed9724ed3c4790e12d1c779ef2520d72496ab234e6307715e6c",
     "https://bcr.bazel.build/modules/aspect_rules_ts/3.10.1/source.json": "d42b6560206adb5524caad2abc40ae0b5b34478dd38184a9f6ea4a5fed848cd6",
-    "https://bcr.bazel.build/modules/aspect_tools_telemetry/0.4.2/MODULE.bazel": "f31aa84151d31e98cffd43eb7217ccff5ec52bdd5f2d10db8f053aeb23342eca",
     "https://bcr.bazel.build/modules/aspect_tools_telemetry/0.5.1/MODULE.bazel": "9d94e5c22c0019995c0a3216a6abb1717dc3f35acccf4e6267a55d6df38367aa",
     "https://bcr.bazel.build/modules/aspect_tools_telemetry/0.5.1/source.json": "dbe0a75bf1f741b18c7b72dd4d205fa5a45c8c135fee15f7fdd1a2b50ba0fdde",
     "https://bcr.bazel.build/modules/autosharding/0.0.0-20260826-3a21f69/MODULE.bazel": "2822e4e9f4f3fa1f617cb624878ee6d7ad39963894d10c92b8201269b81b1a0d",
@@ -751,7 +750,7 @@
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
       "general": {
-        "bzlTransitiveDigest": "3Dz1J6jY+ftpUHn2HUY0F2dzp0hgl4KCOgVSEkpsaC0=",
+        "bzlTransitiveDigest": "jYZ5P2adkL1YhAkqVH0em3sLA+aATXWKkFfDlSzR7fI=",
         "usagesDigest": "XnNLgw3rZnvJD9xL8uAThxhO44ve7c2Q7c/CfN2KPKA=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_tools_telemetry+,bazel_lib bazel_lib+",
@@ -766,8 +765,7 @@
                 "aspect_rules_ts": "3.10.1",
                 "aspect_rules_jest": "0.26.0",
                 "aspect_tools_telemetry": "0.5.1"
-              },
-              "last_notice": 2
+              }
             }
           }
         },

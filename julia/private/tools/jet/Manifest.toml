@@ -49,7 +49,20 @@ uuid = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
 version = "1.11.0"
 
 [[deps.JET]]
-deps = ["CodeTracking", "Compiler", "InteractiveUtils", "JuliaInterpreter", "JuliaSyntax", "Libdl", "LoweredCodeUtils", "MacroTools", "PrecompileTools", "Preferences", "Revise", "Test"]
+deps = [
+  "CodeTracking",
+  "Compiler",
+  "InteractiveUtils",
+  "JuliaInterpreter",
+  "JuliaSyntax",
+  "Libdl",
+  "LoweredCodeUtils",
+  "MacroTools",
+  "PrecompileTools",
+  "Preferences",
+  "Revise",
+  "Test",
+]
 git-tree-sha1 = "0f6570c21ec27e3f9c4e6365218253b1358ac752"
 registries = "General"
 uuid = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
@@ -79,12 +92,26 @@ uuid = "76f85450-5226-5b5a-8eaa-529ad045b433"
 version = "1.11.0"
 
 [[deps.LibGit2_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "LibSSH2_jll", "Libdl", "OpenSSL_jll", "PCRE2_jll", "Zlib_jll"]
+deps = [
+  "Artifacts",
+  "CompilerSupportLibraries_jll",
+  "LibSSH2_jll",
+  "Libdl",
+  "OpenSSL_jll",
+  "PCRE2_jll",
+  "Zlib_jll",
+]
 uuid = "e37daf67-58a4-590a-8e99-b0245dd2ffc5"
 version = "1.9.7+0"
 
 [[deps.LibSSH2_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl", "OpenSSL_jll", "Zlib_jll"]
+deps = [
+  "Artifacts",
+  "CompilerSupportLibraries_jll",
+  "Libdl",
+  "OpenSSL_jll",
+  "Zlib_jll",
+]
 uuid = "29816b5a-b9ab-546f-933c-edad1886dfa8"
 version = "1.11.104+0"
 
@@ -154,7 +181,17 @@ uuid = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 version = "1.11.0"
 
 [[deps.REPL]]
-deps = ["Base64", "Dates", "FileWatching", "InteractiveUtils", "JuliaSyntaxHighlighting", "Markdown", "Sockets", "StyledStrings", "Unicode"]
+deps = [
+  "Base64",
+  "Dates",
+  "FileWatching",
+  "InteractiveUtils",
+  "JuliaSyntaxHighlighting",
+  "Markdown",
+  "Sockets",
+  "StyledStrings",
+  "Unicode",
+]
 uuid = "3fa0cd96-eef1-5676-8a61-b3b8758bbffb"
 version = "1.11.0"
 
@@ -164,17 +201,29 @@ uuid = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 version = "1.11.0"
 
 [[deps.Revise]]
-deps = ["CRC32c", "CodeTracking", "FileWatching", "JuliaInterpreter", "LibGit2", "LoweredCodeUtils", "OrderedCollections", "Preferences", "REPL", "Serialization", "UUIDs"]
+deps = [
+  "CRC32c",
+  "CodeTracking",
+  "FileWatching",
+  "JuliaInterpreter",
+  "LibGit2",
+  "LoweredCodeUtils",
+  "OrderedCollections",
+  "Preferences",
+  "REPL",
+  "Serialization",
+  "UUIDs",
+]
 git-tree-sha1 = "da47b1bd8be0a3f80073d9b8bf0c614a3c474d58"
 registries = "General"
 uuid = "295af30f-e4ad-537b-8983-00126c2a3abe"
 version = "3.18.0"
 
-    [deps.Revise.extensions]
-    DistributedExt = "Distributed"
+[deps.Revise.extensions]
+DistributedExt = "Distributed"
 
-    [deps.Revise.weakdeps]
-    Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+[deps.Revise.weakdeps]
+Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
 
 [[deps.SHA]]
 uuid = "ea8e919c-243c-51af-8825-aaa63cd721ce"

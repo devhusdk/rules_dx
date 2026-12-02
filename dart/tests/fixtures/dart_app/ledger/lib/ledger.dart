@@ -15,7 +15,11 @@ class LedgerException implements Exception {
 
 /// Parses [text] and returns the items sorted by name.
 List<Item> parseItems(String text) {
-  final lines = text.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+  final lines = text
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
   if (lines.isEmpty || lines.first != Item.header) {
     throw const LedgerException('missing or unexpected header');
   }
@@ -36,4 +40,5 @@ List<Item> parseItems(String text) {
 List<Item> loadItems(String path) => parseItems(File(path).readAsStringSync());
 
 /// The sum of every item's total, in cents.
-int totalCents(Iterable<Item> items) => items.map((item) => item.totalCents).sum;
+int totalCents(Iterable<Item> items) =>
+    items.map((item) => item.totalCents).sum;

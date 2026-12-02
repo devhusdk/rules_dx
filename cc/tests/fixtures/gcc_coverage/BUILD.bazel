@@ -45,8 +45,8 @@ cc_test(
 
 cc_gcov_fixture(
     name = "gcov_fixture",
-    tags = ["manual"],
     libraries = ["//cc/tests/fixtures/shared:greet"],
+    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
     tests = [
         ":main_test",

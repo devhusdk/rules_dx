@@ -12,10 +12,7 @@ fn is_pattern(pattern: &str) -> bool {
     let mut rest = pattern;
     if let Some(after) = rest.strip_prefix('@') {
         let after = after.strip_prefix('@').unwrap_or(after);
-        let end = after
-            .find(|c: char| !(c.is_ascii_alphanumeric() || "_.+-".contains(c)))
-            .unwrap_or(after.len());
-        rest = after.get(end..).expect("string slice within bounds");
+        rest = after.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || "_.+-".contains(c));
     }
     let Some(rest) = rest.strip_prefix("//") else {
         return false;

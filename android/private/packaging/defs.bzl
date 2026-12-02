@@ -219,7 +219,7 @@ def android_rust_apk(
             version_name = version_name,
             tags = ["manual"],
             target_compatible_with = compatible,
-        testonly = testonly,
+            testonly = testonly,
             visibility = ["//visibility:private"],
         )
     _apk_file(

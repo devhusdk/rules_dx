@@ -1,7 +1,7 @@
 type item = {
-  name : string;
-  qty : int;
-  cents : int;
+  name: string;
+  qty: int;
+  cents: int;
 }
 
 type error =

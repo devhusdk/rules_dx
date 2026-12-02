@@ -1,11 +1,11 @@
 load("@dx_rust_fixture_crates//:crates.bzl", "aliases", "all_crate_deps", "crate_deps")
-load("@rules_rust//rust:defs.bzl", "rust_lint_config")
-load("@rules_dx//deploy:defs.bzl", "archive_deploy")
-load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_bench", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
+load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
+load("@rules_dx//deploy:defs.bzl", "archive_deploy")
+load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//rust/private:probe.bzl", "dx_wrapper_cc_subject", "dx_wrapper_subject")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
+load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 
 package(
     default_testonly = True,
@@ -175,7 +175,6 @@ dx_wrapper_cc_subject(
     wrapper = ":hello_staticlib",
 )
 
-
 rust_wrapper_conformance_tests(
     name = "wrapper_conformance_tests",
     subjects = [
@@ -198,9 +197,9 @@ rust_test(
     ),
     crate = ":hello_lib",
     deps = all_crate_deps(
+        package_name = "rust/tests/fixtures/hello",
         normal = True,
         normal_dev = True,
-        package_name = "rust/tests/fixtures/hello",
     ),
 )
 
@@ -223,9 +222,9 @@ rust_test(
     crate = ":hello_lib",
     data = ["@rules_dx//cc/tests/fixtures/hello"],
     deps = all_crate_deps(
+        package_name = "rust/tests/fixtures/hello",
         normal = True,
         normal_dev = True,
-        package_name = "rust/tests/fixtures/hello",
     ),
 )
 
@@ -250,8 +249,8 @@ thin_compare_rust_tests(name = "thin_rust_test")
 
 archive_deploy(
     name = "release",
-    app = ":hello",
     testonly = True,
+    app = ":hello",
 )
 
 # keep

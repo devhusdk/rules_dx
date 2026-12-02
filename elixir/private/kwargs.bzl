@@ -1,7 +1,7 @@
-load("//elixir/private/toolchain:pins.bzl", _ELIXIR_CELLS = "ELIXIR_CELLS")
-load("//erlang/private/toolchain:pins.bzl", OTP_CELLS = "CELLS")
 load("//core:platform_support.bzl", "cells_support", "compatible_with", "lang_cells")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
+load("//elixir/private/toolchain:pins.bzl", _ELIXIR_CELLS = "ELIXIR_CELLS")
+load("//erlang/private/toolchain:pins.bzl", OTP_CELLS = "CELLS")
 
 ELIXIR_CELLS = _ELIXIR_CELLS
 

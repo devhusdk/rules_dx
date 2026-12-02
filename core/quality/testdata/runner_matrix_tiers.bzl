@@ -1,8 +1,8 @@
 """Matrix cases: every tier file is already formatted, so a format run changes nothing."""
 
+load("//core/quality/tiers:corpora.bzl", "TIER_JAVASCRIPT", "TIER_JSON", "TIER_TOML", "TIER_YAML", "tier_labels")
 load(":runner_matrix_file_family.bzl", "TFLINT_HEADER")
 load(":runner_matrix_tests.bzl", "matrix_case")
-load("//core/quality/tiers:corpora.bzl", "TIER_JAVASCRIPT", "TIER_JSON", "TIER_TOML", "TIER_YAML", "tier_labels")
 
 visibility("private")
 
@@ -102,7 +102,7 @@ def _lint_cases(tier):
             "selene",
             "//rust/private/quality/tools:selene",
             "//core/quality/tiers/selene:%s.toml" % tier,
-            platforms = _NO_PLATFORMS
+            platforms = _NO_PLATFORMS,
         ),
         _lint_case(
             "matrix_dart_lint_clean_" + tier,
@@ -123,7 +123,7 @@ def _lint_cases(tier):
             "swift_lint",
             "//swift/private/tools:swift_format",
             "//core/quality/tiers/swift_lint:%s.json" % tier,
-            platforms = _NO_PLATFORMS
+            platforms = _NO_PLATFORMS,
         ),
     ]
 
@@ -137,7 +137,7 @@ TIERS_CASES = _lint_cases("standard") + _lint_cases("strict") + [
         "//core/quality/tiers/hadolint:strict.yaml",
     ),
     _fixpoint_case("matrix_tiers_javascript_format_pass", "biome", "@dx_tools//:biome", "javascript", TIER_JAVASCRIPT, "//:biome.json"),
-    _fixpoint_case("matrix_tiers_json_format_pass", "prettier", "//javascript/private/quality/bin:prettier", "json", TIER_JSON),
+    _fixpoint_case("matrix_tiers_json_format_pass", "biome", "@dx_tools//:biome", "json", TIER_JSON, "//:biome.json"),
     _fixpoint_case("matrix_tiers_toml_format_pass", "taplo", "@dx_tools//:taplo", "toml", TIER_TOML),
     _fixpoint_case("matrix_tiers_toml_tombi_format_pass", "tombi", "@dx_tools//:tombi", "toml", TIER_TOML),
     _fixpoint_case("matrix_tiers_yaml_format_pass", "yamlfmt", "@dx_tools//:yamlfmt", "yaml", TIER_YAML),

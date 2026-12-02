@@ -3,8 +3,8 @@ use quality_adapter::zig_guard;
 
 use super::check::{CheckCall, ToolDef, in_file};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution,
-    fortran_free_form, hint_dir, parsed,
+    Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution, fortran_free_form,
+    hint_dir, parsed,
 };
 
 fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {

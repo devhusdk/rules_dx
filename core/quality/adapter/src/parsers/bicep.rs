@@ -185,7 +185,9 @@ mod tests {
         assert!(bicep_build_compile_error(error));
         let warning = b"/a.bicep(1,7) : Warning no-unused-params: Parameter \"unused\" is declared but never used.\n";
         assert!(!bicep_build_compile_error(warning));
-        assert!(!bicep_build_compile_error(b"Unhandled exception. System.IO.IOException\n"));
+        assert!(!bicep_build_compile_error(
+            b"Unhandled exception. System.IO.IOException\n"
+        ));
     }
 
     #[test]

@@ -151,8 +151,7 @@ public final class ScalacCheckTest {
           "scalacopt=-Xlint:missing-interpolator,nonlocal-return",
           "scalacopt=-Werror");
 
-  private static void guard(Path dir, String name, String body, String message)
-      throws IOException {
+  private static void guard(Path dir, String name, String body, String message) throws IOException {
     Path a = write(dir, "guards/" + name + ".scala", body);
     List<String> request = new ArrayList<>(GUARDS);
     request.add("source=" + a);

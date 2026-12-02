@@ -1,8 +1,8 @@
 """Local-first Helm chart publisher for dx deploy."""
 
+load("//core:rlocation.bzl", "rlocation_path")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load("//core:rlocation.bzl", "rlocation_path")
 load(":deployment.bzl", "deployment")
 load(":validate_helm.bzl", "helm_version_error")
 load(":validate_oci.bzl", "oci_registry_error", "oci_repository_error")

@@ -50,8 +50,8 @@ Source: dx. Native file: `.buildifier.json`.
 +++ b/core/quality/tiers/buildifier/strict.json
 @@ -1,3 +1,3 @@
  {
--  "warnings": "default"
-+  "warnings": "all"
+-	"warnings": "default"
++	"warnings": "all"
  }
 ```
 
@@ -1495,80 +1495,80 @@ Source: dx. Native file: `.stylelintrc.json, .stylelintrc*, stylelint.config.*`.
 --- a/core/quality/tiers/stylelint/strict.json
 +++ b/core/quality/tiers/stylelint/strict.json
 @@ -5,8 +5,10 @@
-     "at-rule-descriptor-value-no-unknown": true,
-     "at-rule-no-deprecated": true,
-     "at-rule-no-unknown": true,
-+    "at-rule-no-vendor-prefix": true,
-     "at-rule-prelude-no-invalid": [true, { "ignoreAtRules": ["media"] }],
-     "block-no-empty": true,
-+    "block-no-redundant-nested-style-rules": true,
-     "color-no-invalid-hex": true,
-     "comment-no-empty": true,
-     "custom-property-no-missing-var-function": true,
+ 		"at-rule-descriptor-value-no-unknown": true,
+ 		"at-rule-no-deprecated": true,
+ 		"at-rule-no-unknown": true,
++		"at-rule-no-vendor-prefix": true,
+ 		"at-rule-prelude-no-invalid": [true, { "ignoreAtRules": ["media"] }],
+ 		"block-no-empty": true,
++		"block-no-redundant-nested-style-rules": true,
+ 		"color-no-invalid-hex": true,
+ 		"comment-no-empty": true,
+ 		"custom-property-no-missing-var-function": true,
 @@ -15,15 +17,23 @@
-       true,
-       { "ignore": ["consecutive-duplicates-with-different-syntaxes"] }
-     ],
-+    "declaration-block-no-redundant-longhand-properties": true,
-     "declaration-block-no-shorthand-property-overrides": true,
-+    "declaration-no-important": true,
-     "declaration-property-value-keyword-no-deprecated": true,
-     "declaration-property-value-no-unknown": true,
-     "font-family-no-duplicate-names": true,
-     "font-family-no-missing-generic-family-keyword": true,
-     "function-calc-no-unspaced-operator": true,
-+    "function-linear-gradient-no-nonstandard-direction": true,
-+    "function-no-unknown": true,
-+    "function-url-no-scheme-relative": true,
-     "keyframe-block-no-duplicate-selectors": true,
-     "keyframe-declaration-no-important": true,
-+    "length-zero-no-unit": true,
-+    "max-nesting-depth": 2,
-     "media-feature-name-no-unknown": true,
-+    "media-feature-name-no-vendor-prefix": true,
-     "media-feature-name-value-no-unknown": true,
-     "media-query-no-invalid": true,
-     "media-type-no-deprecated": true,
+ 			true,
+ 			{ "ignore": ["consecutive-duplicates-with-different-syntaxes"] }
+ 		],
++		"declaration-block-no-redundant-longhand-properties": true,
+ 		"declaration-block-no-shorthand-property-overrides": true,
++		"declaration-no-important": true,
+ 		"declaration-property-value-keyword-no-deprecated": true,
+ 		"declaration-property-value-no-unknown": true,
+ 		"font-family-no-duplicate-names": true,
+ 		"font-family-no-missing-generic-family-keyword": true,
+ 		"function-calc-no-unspaced-operator": true,
++		"function-linear-gradient-no-nonstandard-direction": true,
++		"function-no-unknown": true,
++		"function-url-no-scheme-relative": true,
+ 		"keyframe-block-no-duplicate-selectors": true,
+ 		"keyframe-declaration-no-important": true,
++		"length-zero-no-unit": true,
++		"max-nesting-depth": 2,
+ 		"media-feature-name-no-unknown": true,
++		"media-feature-name-no-vendor-prefix": true,
+ 		"media-feature-name-value-no-unknown": true,
+ 		"media-query-no-invalid": true,
+ 		"media-type-no-deprecated": true,
 @@ -37,6 +47,9 @@
-     "no-invalid-position-at-import-rule": true,
-     "no-invalid-position-declaration": true,
-     "no-irregular-whitespace": true,
-+    "no-unknown-animations": true,
-+    "no-unknown-custom-media": true,
-+    "no-unknown-custom-properties": true,
-     "property-no-deprecated": true,
-     "property-no-unknown": [
-       true,
+ 		"no-invalid-position-at-import-rule": true,
+ 		"no-invalid-position-declaration": true,
+ 		"no-irregular-whitespace": true,
++		"no-unknown-animations": true,
++		"no-unknown-custom-media": true,
++		"no-unknown-custom-properties": true,
+ 		"property-no-deprecated": true,
+ 		"property-no-unknown": [
+ 			true,
 @@ -45,7 +58,12 @@
-         "ignoreSelectors": [":export", "/^:import/"]
-       }
-     ],
-+    "property-no-vendor-prefix": true,
-     "selector-anb-no-unmatchable": true,
-+    "selector-no-deprecated": true,
-+    "selector-no-invalid": true,
-+    "selector-no-qualifying-type": true,
-+    "selector-no-vendor-prefix": true,
-     "selector-pseudo-class-no-unknown": [
-       true,
-       {
+ 				"ignoreSelectors": [":export", "/^:import/"]
+ 			}
+ 		],
++		"property-no-vendor-prefix": true,
+ 		"selector-anb-no-unmatchable": true,
++		"selector-no-deprecated": true,
++		"selector-no-invalid": true,
++		"selector-no-qualifying-type": true,
++		"selector-no-vendor-prefix": true,
+ 		"selector-pseudo-class-no-unknown": [
+ 			true,
+ 			{
 @@ -60,13 +78,15 @@
-     ],
-     "selector-pseudo-element-no-unknown": true,
-     "selector-type-no-unknown": [true, { "ignore": ["custom-elements"] }],
-+    "shorthand-property-no-redundant-values": true,
-     "string-no-newline": [
-       true,
-       { "ignore": ["at-rule-preludes", "declaration-values"] }
-     ],
-     "syntax-string-no-invalid": true,
-     "unit-no-unknown": true,
--    "value-no-invalid": true
-+    "value-no-invalid": true,
-+    "value-no-vendor-prefix": true
-   },
-   "overrides": [
-     { "files": ["*.scss"], "customSyntax": "postcss-scss" },
+ 		],
+ 		"selector-pseudo-element-no-unknown": true,
+ 		"selector-type-no-unknown": [true, { "ignore": ["custom-elements"] }],
++		"shorthand-property-no-redundant-values": true,
+ 		"string-no-newline": [
+ 			true,
+ 			{ "ignore": ["at-rule-preludes", "declaration-values"] }
+ 		],
+ 		"syntax-string-no-invalid": true,
+ 		"unit-no-unknown": true,
+-		"value-no-invalid": true
++		"value-no-invalid": true,
++		"value-no-vendor-prefix": true
+ 	},
+ 	"overrides": [
+ 		{ "files": ["*.scss"], "customSyntax": "postcss-scss" },
 ```
 
 ### taplo
@@ -1607,15 +1607,15 @@ Source: dx. Native file: `tsconfig.json`.
 @@ -1,1 +1,11 @@
 -{ "compilerOptions": { "strict": true } }
 +{
-+  "compilerOptions": {
-+    "strict": true,
-+    "noUncheckedIndexedAccess": true,
-+    "exactOptionalPropertyTypes": true,
-+    "noFallthroughCasesInSwitch": true,
-+    "noImplicitOverride": true,
-+    "noUnusedLocals": true,
-+    "noUnusedParameters": true
-+  }
++	"compilerOptions": {
++		"strict": true,
++		"noUncheckedIndexedAccess": true,
++		"exactOptionalPropertyTypes": true,
++		"noFallthroughCasesInSwitch": true,
++		"noImplicitOverride": true,
++		"noUnusedLocals": true,
++		"noUnusedParameters": true
++	}
 +}
 ```
 

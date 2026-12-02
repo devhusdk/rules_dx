@@ -1,7 +1,6 @@
 """Analysis tests that the Swift toolchain resolved for a Linux exec and target cpu does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"

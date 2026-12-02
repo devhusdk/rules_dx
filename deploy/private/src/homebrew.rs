@@ -410,8 +410,8 @@ pub fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::*;
     use crate::resolve_runfile;
+    use crate::test_support::*;
 
     fn launch() -> HomebrewLaunch<'static> {
         HomebrewLaunch {

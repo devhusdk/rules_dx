@@ -1,10 +1,10 @@
 """Shared cell setting tests."""
 
-load("//core/private:pins_data.bzl", "PINS")
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "unknown_cells", "unsupported_constraint")
 load("//core:platform_key.bzl", "platform_constraints", "platform_key")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")

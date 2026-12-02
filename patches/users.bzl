@@ -7,6 +7,7 @@ visibility(["//patches/..."])
 USER_MODULES = {
     "aspect_bazel_lib": "aspect_bazel_lib",
     "aspect_rules_js": "rules_js",
+    "aspect_tools_telemetry": "aspect_tools_telemetry",
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
     "elfutils": "elfutils",
@@ -35,6 +36,9 @@ USER_MODULES = {
 }
 
 ROOT_ONLY_PATCHES = {
+    "aspect_tools_telemetry": [
+        "lockfile_notice_fact.patch",
+    ],
     "rules_flutter": [
         "lock_extension.patch",
         "read_repos_not_reproducible.patch",

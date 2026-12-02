@@ -20,9 +20,9 @@ ocaml_module(
     sig = ":crowbar_sig",
     struct = "src/crowbar.ml",
     deps = [
-        "@dx_ocaml_toolchains//:str",
-        "@dx_ocaml_toolchains//:unix",
         "//afl-persistent",
         "//cmdliner",
+        "@dx_ocaml_toolchains//:str",
+        "@dx_ocaml_toolchains//:unix",
     ],
 )

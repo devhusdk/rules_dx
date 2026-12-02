@@ -11,14 +11,17 @@ exports_files([
 
 cc_binary(
     name = "thrift_compiler",
-    srcs = glob([
-        "compiler/cpp/src/thrift/**/*.cc",
-        "compiler/cpp/src/thrift/**/*.cpp",
-        "compiler/cpp/src/thrift/**/*.h",
-        "compiler/cpp/src/thrift/**/*.hh",
-    ], exclude = [
-        "compiler/cpp/src/thrift/logging.cc",
-    ]),
+    srcs = glob(
+        [
+            "compiler/cpp/src/thrift/**/*.cc",
+            "compiler/cpp/src/thrift/**/*.cpp",
+            "compiler/cpp/src/thrift/**/*.h",
+            "compiler/cpp/src/thrift/**/*.hh",
+        ],
+        exclude = [
+            "compiler/cpp/src/thrift/logging.cc",
+        ],
+    ),
     copts = select({
         "@platforms//os:windows": ["/w"],
         "//conditions:default": ["-w"],
@@ -80,14 +83,14 @@ cc_library(
         "@platforms//os:windows": ["/w"],
         "//conditions:default": ["-w"],
     }),
-    linkopts = select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-lpthread"],
-    }),
     includes = [
         "cpp_config",
         "lib/cpp/src",
     ],
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-lpthread"],
+    }),
     visibility = ["//visibility:public"],
 )
 
@@ -102,12 +105,12 @@ java_library(
             "lib/java/src/main/java/org/apache/thrift/transport/THttpClient.java",
         ],
     ),
-    exports = ["@dx_thrift_slf4j//jar"],
     javacopts = [
         "-Xlint:none",
         "-nowarn",
     ],
     visibility = ["//visibility:public"],
+    exports = ["@dx_thrift_slf4j//jar"],
     deps = [
         "@dx_thrift_commons_lang3//jar",
         "@dx_thrift_slf4j//jar",

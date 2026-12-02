@@ -17,10 +17,9 @@ fn go_mod_version(go_mod: &str) -> Option<&str> {
 }
 
 fn patched_version(patch: &str) -> Option<&str> {
-    patch.lines().find_map(|line| {
-        line.strip_prefix("+    version = \"")?
-            .strip_suffix("\",")
-    })
+    patch
+        .lines()
+        .find_map(|line| line.strip_prefix("+    version = \"")?.strip_suffix("\","))
 }
 
 #[test]
@@ -30,7 +29,11 @@ fn default_sdk_version_is_the_go_mod_toolchain() {
     let go_mod = dx_testing::read_text(&go_mod_path);
     let patch = dx_testing::read_text(&patch_path);
     let want = go_mod_version(&go_mod);
-    assert!(want.is_some(), "{} names no Go version", go_mod_path.display());
+    assert!(
+        want.is_some(),
+        "{} names no Go version",
+        go_mod_path.display()
+    );
     assert_eq!(
         patched_version(&patch),
         want,

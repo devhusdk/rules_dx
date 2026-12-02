@@ -1,8 +1,8 @@
 """Credo on the pinned Elixir and OTP runtimes."""
 
 load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
-load("//core:rlocation.bzl", "runfiles_path")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
+load("//core:rlocation.bzl", "runfiles_path")
 load(":launcher.bzl", "elixir_descriptor", "launcher_key")
 
 def _credo_impl(ctx):

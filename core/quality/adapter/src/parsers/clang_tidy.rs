@@ -46,18 +46,26 @@ fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
         .find(|f| !f.starts_with('/') && path.ends_with(&format!("/{}", f.replace('\\', "/"))))
 }
 
-fn in_external_repository(path: &str) -> bool {
+/// Whether a diagnostic path lies outside the sources a user writes: an external
+/// repository, or a generated output (moc, qrc, cxx bridge headers). A header under
+/// `_virtual_includes` is a copy of a user's own header, so it stays reported.
+fn outside_user_sources(path: &str) -> bool {
     let path = path.replace('\\', "/");
-    let exec = path
-        .split_once("/execroot/")
-        .filter(|_| is_absolute(&path))
-        .and_then(|(_, rest)| rest.split_once('/'))
-        .map_or(path.as_str(), |(_, exec)| exec);
-    let exec = exec
-        .strip_prefix("bazel-out/")
-        .and_then(|rest| rest.split_once("/bin/"))
-        .map_or(exec, |(_, exec)| exec);
-    exec.starts_with("external/") || exec.starts_with("../")
+    let components: Vec<&str> = path.split('/').filter(|c| !c.is_empty()).collect();
+    // An absolute path is classified by its part below `execroot/<workspace>/`.
+    let exec = if is_absolute(&path) {
+        match components.iter().position(|c| *c == "execroot") {
+            Some(at) => components.get(at + 2..).unwrap_or_default(),
+            None => return false,
+        }
+    } else {
+        &components[..]
+    };
+    match exec {
+        ["external" | "..", ..] => true,
+        ["bazel-out", rest @ ..] => !rest.contains(&"_virtual_includes"),
+        _ => false,
+    }
 }
 
 pub fn parse_clang_tidy(
@@ -86,7 +94,7 @@ pub fn parse_clang_tidy(
                         detail: format!("compile error in an unchecked file: {line}"),
                     });
                 }
-                if in_external_repository(path) {
+                if outside_user_sources(path) {
                     continue;
                 }
                 return Err(ParseError::UnknownFile {
@@ -305,27 +313,55 @@ mod tests {
         let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, file);
-        assert!(in_external_repository("/s/execroot/_main/external/r/a.h"));
-        assert!(in_external_repository(
+        assert!(outside_user_sources("/s/execroot/_main/external/r/a.h"));
+        assert!(outside_user_sources(
             "bazel-out/k8-fastbuild/bin/external/llvm/a.h"
         ));
-        assert!(in_external_repository("../r/a.h"));
-        assert!(!in_external_repository(
+        assert!(outside_user_sources("../r/a.h"));
+        assert!(outside_user_sources(
             "bazel-out/k8-fastbuild/bin/cc/store_build.h"
         ));
-        assert!(!in_external_repository("/s/execroot/_main/cc/a.h"));
-        assert!(!in_external_repository("tools/execroot/x/external/a.h"));
-        assert!(!in_external_repository(
+        assert!(!outside_user_sources("/s/execroot/_main/cc/a.h"));
+        assert!(!outside_user_sources("tools/execroot/x/external/a.h"));
+        assert!(!outside_user_sources(
             "/s/execroot/_main/tools/execroot/x/external/a.h"
         ));
-        assert!(in_external_repository(
+        assert!(outside_user_sources(
+            "bazel-out/k8-fastbuild/bin/cc/_virtual_includes_x/a.h"
+        ));
+        assert!(outside_user_sources(
             "C:\\s\\execroot\\_main\\external\\r\\a.h"
         ));
-        let generated = "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n";
-        assert!(matches!(
-            parse_clang_tidy(generated.as_bytes(), Some(0), &[file]),
-            Err(ParseError::UnknownFile { .. })
-        ));
+    }
+
+    #[test]
+    fn clang_tidy_drops_generated_outputs_and_keeps_virtual_includes_headers() {
+        let file = "cc/store.cc";
+        for generated in [
+            "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n",
+            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/qt/app/_qt/t/moc_t.cpp:1:1: warning: w [misc-x]\n",
+        ] {
+            assert_eq!(
+                parse_clang_tidy(generated.as_bytes(), Some(0), &[file])
+                    .expect("parsed")
+                    .len(),
+                0,
+                "{generated}"
+            );
+        }
+        for unknown in [
+            "cc/other.h:1:1: warning: w [misc-x]\n",
+            "bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
+            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
+        ] {
+            assert!(
+                matches!(
+                    parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
+                    Err(ParseError::UnknownFile { .. })
+                ),
+                "{unknown}"
+            );
+        }
     }
 
     #[test]

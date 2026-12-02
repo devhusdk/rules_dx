@@ -1,6 +1,7 @@
 # gazelle:ignore
-load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -18,7 +19,10 @@ java_library(
         "Guava.java",
         "Helper.java",
     ],
-    deps = ["@maven//:com_google_guava_guava"],
+    deps = [
+        "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_guava_guava",
+    ],
 )
 
 real_source_target(

@@ -1,11 +1,12 @@
 {
-  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "tar.bzl", "windows_support"],
+  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "aspect_tools_telemetry", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "tar.bzl", "windows_support"],
   "patches": {
     "apple_support/gcov_gcno_file.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/apple_support/pull/693"]},
     "apple_support/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the apple_genrule toolchain type and registers its toolchain through //apple/private/toolchain"},
     "apple_support/toolchains_gate.patch": {"status": "dx-only", "reason": "gates toolchains behind //config:toolchains_gate"},
     "apple_support/xcode_absolute_tools.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/apple_support/pull/695"]},
     "aspect_bazel_lib/shadowed_toolchains.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazel-contrib/bazel-lib/pull/1313"]},
+    "aspect_tools_telemetry/lockfile_notice_fact.patch": {"status": "dx-only", "reason": "upstream is archived; reads the notice fact from MODULE.bazel.lock so a fresh lock matches a re-recorded one"},
     "avro-cpp/iterator.patch": {"status": "merged-upstream", "urls": ["https://github.com/apache/avro/pull/3471", "https://github.com/apache/avro/pull/3788", "https://github.com/apache/avro/pull/4076", "https://github.com/apache/avro/pull/4077"]},
     "elfutils/aarch64_config.patch": {"status": "no-pr"},
     "elfutils/musl.patch": {"status": "dx-only", "reason": "musl is unsupported upstream; elfutils takes patches by mailing list, not GitHub"},
@@ -94,7 +95,7 @@
     "rules_rust/pipelined_rmeta_path.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_rust/pull/4390"]},
     "rules_rust/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx registers the Rust toolchains through @dx_rust_toolchains"},
     "rules_rust/rust_analyzer_rustc_lib.patch": {"status": "no-pr", "urls": ["https://github.com/bazelbuild/rules_rust/issues/4485", "https://github.com/bazelbuild/rules_rust/pull/4486"]},
-    "rules_rust/rustfmt_toolchain_optional_rust.patch": {"status": "no-pr", "urls": ["https://github.com/devhusdk/rules_dx/issues/15455"]},
+    "rules_rust/rustfmt_toolchain_optional_rust.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/rules_rust/pull/4515"]},
     "rules_rust/static_archive_link_arg.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/rules_rust/pull/3993"]},
     "rules_rust/std_repository.patch": {"status": "no-pr", "urls": ["https://github.com/bazelbuild/rules_rust/issues/4490"]},
     "rules_rust/toolchain_components.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_rust/pull/4354", "https://github.com/bazelbuild/rules_rust/pull/4397"]},

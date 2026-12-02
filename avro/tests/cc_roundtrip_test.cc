@@ -39,8 +39,8 @@ int main() {
   avro::decode(*decoder, ring2);
 
   if (point2.x != 3 || point2.y != -4 || segment2.length != 7 ||
-      segment2.label != "edge" ||
-      ring2.center.x != 3 || ring2.center.y != -4 || ring2.radius != 9) {
+      segment2.label != "edge" || ring2.center.x != 3 || ring2.center.y != -4 ||
+      ring2.radius != 9) {
     std::cerr << "roundtrip mismatch\n";
     return EXIT_FAILURE;
   }

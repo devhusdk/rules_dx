@@ -1,13 +1,13 @@
 """Compiles a C# target with the SDK analyzers and records the SARIF log."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
-load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
+load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
 
 visibility("public")
 

@@ -21,9 +21,9 @@ erlang_app(
 erlang_escript_archive(
     name = "erlfmt",
     app = ":erlang_app",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
     headers = [
         "shebang",
         "{emu_args, \"+sbtu +A0 -noinput -noshell -mode minimal -escript main erlfmt\"}",
     ],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )

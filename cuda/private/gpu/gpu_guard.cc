@@ -1,8 +1,8 @@
 #include "cuda/private/gpu/gpu_guard.h"
 
 #ifdef _WIN32
-#include <windows.h>
 #include <dbghelp.h>
+#include <windows.h>
 
 #include <cstdio>
 #include <cstring>
@@ -23,8 +23,8 @@ void LoadSymbols() {
   }
   auto init = reinterpret_cast<SymInitializeFn>(
       GetProcAddress(dbghelp, "SymInitialize"));
-  auto from_addr = reinterpret_cast<SymFromAddrFn>(
-      GetProcAddress(dbghelp, "SymFromAddr"));
+  auto from_addr =
+      reinterpret_cast<SymFromAddrFn>(GetProcAddress(dbghelp, "SymFromAddr"));
   if (init == nullptr || from_addr == nullptr ||
       !init(GetCurrentProcess(), nullptr, TRUE)) {
     return;
@@ -45,9 +45,8 @@ void Symbol(void *address, char *out, size_t size) {
   symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
   symbol->MaxNameLen = 255;
   DWORD64 displacement = 0;
-  if (!g_sym_from_addr(GetCurrentProcess(),
-                       reinterpret_cast<DWORD64>(address), &displacement,
-                       symbol)) {
+  if (!g_sym_from_addr(GetCurrentProcess(), reinterpret_cast<DWORD64>(address),
+                       &displacement, symbol)) {
     return;
   }
   int n = std::snprintf(out, size, " symbol=%s+0x%llX", symbol->Name,
@@ -102,12 +101,12 @@ void Describe(EXCEPTION_POINTERS *info, char *out, size_t size) {
       context->Rcx, context->Rdx, context->R8, context->R9, context->Rsp);
 #endif
   if (info->ExceptionRecord->NumberParameters >= 2) {
-    n += std::snprintf(
-        out + n, size - n, "gpu-fault: access=%llu target=0x%llX\n",
-        static_cast<unsigned long long>(
-            info->ExceptionRecord->ExceptionInformation[0]),
-        static_cast<unsigned long long>(
-            info->ExceptionRecord->ExceptionInformation[1]));
+    n += std::snprintf(out + n, size - n,
+                       "gpu-fault: access=%llu target=0x%llX\n",
+                       static_cast<unsigned long long>(
+                           info->ExceptionRecord->ExceptionInformation[0]),
+                       static_cast<unsigned long long>(
+                           info->ExceptionRecord->ExceptionInformation[1]));
   }
   void *stack[24];
   USHORT count = CaptureStackBackTrace(0, 24, stack, nullptr);
@@ -148,7 +147,7 @@ LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
-}  // namespace
+} // namespace
 
 extern "C" void dx_gpu_install_fault_handler(void) {
   LoadSymbols();

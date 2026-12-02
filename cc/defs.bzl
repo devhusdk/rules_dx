@@ -6,8 +6,8 @@ load(
     _cc_binary = "cc_binary",
     _cc_fuzz_test = "cc_fuzz_test",
     _cc_library = "cc_library",
-    _cc_test = "cc_test",
     _cc_objc_library = "cc_objc_library",
+    _cc_test = "cc_test",
 )
 load("//tools/docs/cc:defs.bzl", _cc_doc_shard = "cc_doc_shard")
 

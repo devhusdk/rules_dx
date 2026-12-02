@@ -131,7 +131,9 @@ class HelmPinTest(unittest.TestCase):
 
 class PublishedDigestsTest(unittest.TestCase):
     def test_sha256sum_lines_name_their_assets(self):
-        published = update._published_digests("aa  a.tar.gz\nbb *dir/b.zip\n", "a.tar.gz")
+        published = update._published_digests(
+            "aa  a.tar.gz\nbb *dir/b.zip\n", "a.tar.gz"
+        )
         self.assertEqual(published, {"a.tar.gz": "aa", "b.zip": "bb"})
 
     def test_bsd_lines_name_their_assets(self):
@@ -139,7 +141,9 @@ class PublishedDigestsTest(unittest.TestCase):
         self.assertEqual(published, {"a.tar.gz": "aa"})
 
     def test_a_lone_digest_belongs_to_the_asset(self):
-        self.assertEqual(update._published_digests("AA\n", "a.tar.gz"), {"a.tar.gz": "aa"})
+        self.assertEqual(
+            update._published_digests("AA\n", "a.tar.gz"), {"a.tar.gz": "aa"}
+        )
 
 
 class CargoDenyPinTest(unittest.TestCase):

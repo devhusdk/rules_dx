@@ -358,7 +358,10 @@ fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     let copied = advisory_dir(&options, "2026-01-01");
-    assert_eq!(std::fs::read(copied.join("cargo.json")).expect("cargo"), b"[]");
+    assert_eq!(
+        std::fs::read(copied.join("cargo.json")).expect("cargo"),
+        b"[]"
+    );
     assert_eq!(
         std::fs::read(copied.join("trivy").join("db").join("metadata.json")).expect("trivy"),
         b"{}"
@@ -400,7 +403,10 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
     let raw = fetched.to_string_lossy().into_owned();
     options.advisory = Some(raw.clone());
     let error = refusal(&options, "linux", "x86_64");
-    assert!(matches!(error, BootstrapError::AdvisoryNotADay(_)), "{error:?}");
+    assert!(
+        matches!(error, BootstrapError::AdvisoryNotADay(_)),
+        "{error:?}"
+    );
     assert_eq!(
         error.to_string(),
         format!("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}")
@@ -422,6 +428,9 @@ fn a_symlink_in_advisory_data_is_refused() {
     std::os::unix::fs::symlink(fetched.join("cargo.json"), &link).expect("symlink");
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     let error = refusal(&options, "linux", "x86_64");
-    assert!(matches!(error, BootstrapError::AdvisoryEntry(_)), "{error:?}");
+    assert!(
+        matches!(error, BootstrapError::AdvisoryEntry(_)),
+        "{error:?}"
+    );
     assert!(error.to_string().ends_with("npm.json"), "{error}");
 }

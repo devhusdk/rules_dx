@@ -1,10 +1,10 @@
 """OCaml real quality aspects."""
 
-load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 TOOLS = {
     "ocaml": {

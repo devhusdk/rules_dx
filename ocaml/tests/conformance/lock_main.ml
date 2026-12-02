@@ -1,1 +1,1 @@
-let () = print_endline (Astring.String.concat ~sep:" " [ "hello"; "lock" ])
+let () = print_endline (Astring.String.concat ~sep: " " ["hello"; "lock"])

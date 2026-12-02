@@ -5,6 +5,7 @@ load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
+load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_cc_format_aspect",
@@ -28,7 +29,6 @@ load(
     "real_zig_format_aspect",
     "real_zig_lint_aspect",
 )
-load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//perl/private:defs.bzl", "PERL_COMPATIBLE_WITH")

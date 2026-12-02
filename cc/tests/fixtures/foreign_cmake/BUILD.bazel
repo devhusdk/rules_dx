@@ -272,8 +272,8 @@ unknown_generator_test(
     name = "unknown_generator_test",
     size = "small",
     expected_failure_substring = "`Bogus` is not a known generator",
-    target_under_test = ":zlib_bogus_generator",
     target_compatible_with = _LINUX_X86_64,
+    target_under_test = ":zlib_bogus_generator",
 )
 
 platform(
@@ -298,16 +298,16 @@ cmake_toolchain_probe(
 cmake_toolchain_present_test(
     name = "cmake_toolchain_present_test",
     size = "small",
-    target_under_test = ":cmake_probe",
     target_compatible_with = _LINUX_X86_64,
+    target_under_test = ":cmake_probe",
 )
 
 missing_cmake_toolchain_test(
     name = "missing_cmake_toolchain_test",
     size = "small",
     expected_failure_substring = "No toolchain found for @rules_foreign_cc//toolchains:cmake_toolchain",
-    target_under_test = ":cmake_probe_riscv64",
     target_compatible_with = _LINUX_X86_64,
+    target_under_test = ":cmake_probe_riscv64",
 )
 
 real_source_target(

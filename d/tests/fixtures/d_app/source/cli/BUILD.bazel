@@ -1,5 +1,5 @@
-load("@rules_dx//d:defs.bzl", "d_library", "d_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//d:defs.bzl", "d_library", "d_test")
 
 d_library(
     name = "cli",

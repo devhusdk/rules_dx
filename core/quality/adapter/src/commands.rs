@@ -31,7 +31,12 @@ const TAPLO_TYPECHECK_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-con
 const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
 const TAPLO_CONFIG_FLAG: &str = "-c";
-const TOMBI_REPORT_ARGS: &[&str] = &["--offline", "--diagnostics-format", "json", "--diagnostics-file"];
+const TOMBI_REPORT_ARGS: &[&str] = &[
+    "--offline",
+    "--diagnostics-format",
+    "json",
+    "--diagnostics-file",
+];
 const TOMBI_FIX_ARGS: &[&str] = &["format", "--offline"];
 const VALE_FIXED: &[&str] = &["--output=JSON", "--no-color", "--no-global", "--no-wrap"];
 const LYCHEE_FIXED: &[&str] = &[
@@ -592,7 +597,12 @@ pub fn taplo_format(
 }
 
 #[must_use]
-pub fn tombi_lint(binary: &Path, files: &[&Path], report: &Path, config_dir_rel: &str) -> Invocation {
+pub fn tombi_lint(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
     tombi_report(binary, &["lint"], files, report, config_dir_rel)
 }
 
@@ -603,7 +613,13 @@ pub fn tombi_format_check(
     report: &Path,
     config_dir_rel: &str,
 ) -> Invocation {
-    tombi_report(binary, &["format", "--check"], files, report, config_dir_rel)
+    tombi_report(
+        binary,
+        &["format", "--check"],
+        files,
+        report,
+        config_dir_rel,
+    )
 }
 
 fn tombi_report(
@@ -3413,9 +3429,10 @@ pub enum ArgTransport {
 #[must_use]
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
-        "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
-        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check"
-        | "selene" => ArgTransport::Batched,
+        "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs" | "ruff"
+        | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check" | "selene" => {
+            ArgTransport::Batched
+        }
         _ => ArgTransport::Single,
     }
 }

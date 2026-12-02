@@ -1,8 +1,8 @@
 """The swift extension: the Swift archives, rules_swift's Windows toolchain and the Swift toolchains."""
 
-load("//core/private:pins_data.bzl", "DATA", "PINS")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
+load("//core/private:pins_data.bzl", "DATA", "PINS")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_stub_build")
 
 _TOOLCHAIN_REPO = "dx_swift_toolchain_impl"

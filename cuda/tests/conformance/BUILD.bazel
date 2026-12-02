@@ -25,12 +25,14 @@ cuda_library(
     name = "format_dirty",
     srcs = ["format_dirty.cu"],
     gpu_archs = _ARCHS,
+    tags = ["manual"],
 )
 
 cuda_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.cu"],
     gpu_archs = _ARCHS,
+    tags = ["manual"],
 )
 
 cuda_binary(

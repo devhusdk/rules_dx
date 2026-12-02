@@ -1,3 +1,3 @@
 #pragma once
 
-int UpstreamAdd(int a, int b);
+int UpstreamAdd(int lhs, int rhs);

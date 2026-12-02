@@ -11,8 +11,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   const QString name = QStringLiteral("tst_tally.qml");
-  const QString source =
-      QStringLiteral("qt/tests/fixtures/qt_app/app/") + name;
+  const QString source = QStringLiteral("qt/tests/fixtures/qt_app/app/") + name;
   if (!QFile::copy(source, QDir(scratch.path()).filePath(name))) {
     return 1;
   }

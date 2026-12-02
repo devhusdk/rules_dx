@@ -27,7 +27,6 @@ kotlin_test(
     deps = [
         "//kotlin/tests/fixtures/hello:hello_lib",
         "@maven//:org_junit_jupiter_junit_jupiter_api",
-        "@maven//:org_junit_jupiter_junit_jupiter_params",
     ],  # keep
 )
 

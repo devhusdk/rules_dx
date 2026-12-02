@@ -6,7 +6,10 @@ load(":defs_tests.bzl", "owns_asciidoc_class_test")
 
 asciidoc_library(
     name = "docs",
-    srcs = ["fixtures/docs/index.adoc", "fixtures/docs/guide.asciidoc"],
+    srcs = [
+        "fixtures/docs/guide.asciidoc",
+        "fixtures/docs/index.adoc",
+    ],
 )
 
 owns_asciidoc_class_test(

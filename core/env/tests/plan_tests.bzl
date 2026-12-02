@@ -1,7 +1,6 @@
 """Unit tests for the normalized environment plans."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(
     "//core/env/private:plan.bzl",
     "DX_ENV_ADMITTED_INTEGRATIONS",
@@ -18,6 +17,7 @@ load(
     "env_plan_record_error",
     "env_plan_value_error",
 )
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _record_a():
     return env_plan_record(

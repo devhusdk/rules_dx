@@ -100,8 +100,8 @@ rust_test(
         "DX_WASI_RUNTIME": "$(rootpath @rules_dx//rust:wasmtime)",
     },
     deps = [
-        "@rules_dx//tools/testing:dx_testing",
         "@rules_dx//rust:wasi_run",
+        "@rules_dx//tools/testing:dx_testing",
     ],
 )
 

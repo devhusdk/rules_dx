@@ -1,8 +1,8 @@
 """Lua real quality aspects."""
 
-load("//lua/private:providers.bzl", "LuaInfo")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//lua/private:providers.bzl", "LuaInfo")
 
 TOOLS = {
     "luals": {

@@ -124,7 +124,7 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("julialint", &[]),
     ("keep_sorted", &[]),
     ("ktfmt", &[]),
-    ("kubeconform", &[]),
+    ("kubeconform", &["helm"]),
     ("latexindent", &[]),
     ("luals", &[]),
     ("lychee", &[]),

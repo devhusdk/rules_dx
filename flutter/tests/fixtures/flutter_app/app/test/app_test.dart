@@ -20,7 +20,9 @@ void main() {
   });
 
   testWidgets('uses the Danish translation', (tester) async {
-    await tester.pumpWidget(PartsApp(model: PartsModel(['Bolt']), locale: const Locale('da')));
+    await tester.pumpWidget(
+      PartsApp(model: PartsModel(['Bolt']), locale: const Locale('da')),
+    );
     expect(find.text('Ingen dele'), findsOneWidget);
   });
 

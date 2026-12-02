@@ -30,10 +30,7 @@ rust_binary(
     ),
     crate_name = "coverage_cells_bin",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "tools/ci/ci_coverage_cells",
-        normal = True,
-    ) + [":coverage_cells"],
+    deps = [":coverage_cells"],
 )
 
 real_source_target(

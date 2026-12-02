@@ -125,8 +125,12 @@ public final class Scala3CheckTest {
                 + "  def f: Int = 2\n");
     String log = check(List.of("source=" + a, "scalacopt=-Wunused:all"));
     expect(log.contains("\"exit\":0"), "unused code does not fail", log);
-    expect(occurrences(log, "\"severity\":\"warning\"") == 2, "one import and one private val", log);
-    expect(occurrences(log.toLowerCase(Locale.ROOT), "unused") >= 2, "both warnings mention unused", log);
+    expect(
+        occurrences(log, "\"severity\":\"warning\"") == 2, "one import and one private val", log);
+    expect(
+        occurrences(log.toLowerCase(Locale.ROOT), "unused") >= 2,
+        "both warnings mention unused",
+        log);
   }
 
   private static void guard(Path dir, String name, String body) throws IOException {

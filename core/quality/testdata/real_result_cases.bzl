@@ -314,7 +314,7 @@ REAL_RESULT_CASES = [
         "capability": "lint",
         "class": "yaml",
         "contains": ["clean.yaml"],
-        "absent": ["Fatal error", "key-duplicates"],
+        "absent": ["Fatal error", "document-start", "key-duplicates"],
         "linux_arm64": True,
         "macos_arm64": True,
         "windows_x86_64": True,

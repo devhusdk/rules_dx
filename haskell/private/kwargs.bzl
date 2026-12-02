@@ -1,6 +1,6 @@
-load("//haskell/private/toolchain:pins.bzl", "CELLS")
 load("//core:platform_support.bzl", "cells_support", "compatible_with", "lang_cells")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
+load("//haskell/private/toolchain:pins.bzl", "CELLS")
 
 HASKELL_CELLS = lang_cells("haskell")
 

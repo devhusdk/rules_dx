@@ -1,7 +1,7 @@
 """Local-first RubyGems publisher for dx deploy."""
 
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
 load("//core:rlocation.bzl", "rlocation_path")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
 load(":deployment.bzl", "deployment")
 load(":validate_rubygems.bzl", "rubygems_name_error", "rubygems_version_error")
 

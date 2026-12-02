@@ -1,12 +1,15 @@
 # gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rst:defs.bzl", "rst_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//rst:defs.bzl", "rst_library")
 load(":defs_tests.bzl", "owns_rst_class_test")
 
 rst_library(
     name = "docs",
-    srcs = ["fixtures/docs/index.rst", "fixtures/docs/guide.rest"],
+    srcs = [
+        "fixtures/docs/guide.rest",
+        "fixtures/docs/index.rst",
+    ],
 )
 
 owns_rst_class_test(

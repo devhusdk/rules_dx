@@ -1,7 +1,7 @@
 """The policy macro generated .dx/config/BUILD.bazel files call."""
 
-load("//core/quality/private:native_config_impl.bzl", "tier_base_dirs")
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
+load("//core/quality/private:native_config_impl.bzl", "tier_base_dirs")
 
 _TIERS = ["standard", "strict"]
 _SPEC_KEYS = CAPABILITIES + ["disabled", "tier"]

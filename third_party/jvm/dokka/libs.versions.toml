@@ -1,6 +1,6 @@
 excluded_artifacts = [
-    "org.jetbrains.kotlin:kotlin-stdlib",
-    "org.jetbrains.kotlin:kotlin-stdlib-common",
+  "org.jetbrains.kotlin:kotlin-stdlib",
+  "org.jetbrains.kotlin:kotlin-stdlib-common",
 ]
 
 [libraries]

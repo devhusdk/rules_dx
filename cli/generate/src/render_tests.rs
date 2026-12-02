@@ -1932,6 +1932,8 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     let image = rc(None, &["oci_image"]);
     assert!(!image.contains(&off("trivy")), "{image}");
     assert!(!image.contains(&off("container_structure_test")), "{image}");
+    let helm = rc(None, &["helm"]);
+    assert!(!helm.contains(&off("kubeconform")), "{helm}");
     let docker = rc(None, &["dockerfile"]);
     assert!(docker.contains(&off("trivy")), "{docker}");
     assert!(!docker.contains(&off("hadolint")), "{docker}");

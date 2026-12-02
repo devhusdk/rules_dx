@@ -1,6 +1,7 @@
 """Validators for the native_runtime deploy rule."""
 
 REDISTRIBUTIONS = ["app_local", "os_supplied", "build_only"]
+
 def native_runtime_error(version, source, redistribution, file_count, has_notice, provides_count = 0):
     """Returns the reason a native runtime declaration is invalid, or empty."""
     if version == "":

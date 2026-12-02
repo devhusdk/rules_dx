@@ -8,6 +8,9 @@ class CountLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(AppLocalizations.of(context)!.count(count), key: const Key('count'));
+    return Text(
+      AppLocalizations.of(context)!.count(count),
+      key: const Key('count'),
+    );
   }
 }

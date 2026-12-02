@@ -5,8 +5,8 @@ let fail msg =
 let () =
   match Ledger.parse "# stock\nlamp 4 1250\n\ncable 12 199\n" with
   | Ok items ->
-      let want = "lamp 4 x 1250 = 5000\ncable 12 x 199 = 2388\ntotal 7388" in
-      if Ledger.report items <> want then fail ("unexpected report: " ^ Ledger.report items)
+    let want = "lamp 4 x 1250 = 5000\ncable 12 x 199 = 2388\ntotal 7388" in
+    if Ledger.report items <> want then fail ("unexpected report: " ^ Ledger.report items)
   | Error _ -> fail "a well-formed ledger did not parse"
 
 let () =

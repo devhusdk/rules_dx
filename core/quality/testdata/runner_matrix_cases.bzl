@@ -1,5 +1,6 @@
 """Layer-2 matrix cases (snapshot workflow): every supported language x capability cell."""
 
+load("//core/quality/tests/testdata:runner_matrix_scala_dotnet.bzl", "SCALA_DOTNET_CASES")
 load(":real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")
 load(":runner_matrix_data.bzl", "DATA_CASES")
 load(":runner_matrix_file_family.bzl", "FILE_FAMILY_CASES")
@@ -11,7 +12,6 @@ load(":runner_matrix_markup.bzl", "MARKUP_CASES")
 load(":runner_matrix_native.bzl", "NATIVE_CASES")
 load(":runner_matrix_python.bzl", "PYTHON_CASES")
 load(":runner_matrix_rust.bzl", "RUST_CASES")
-load("//core/quality/tests/testdata:runner_matrix_scala_dotnet.bzl", "SCALA_DOTNET_CASES")
 load(":runner_matrix_structured.bzl", "STRUCTURED_CASES")
 load(":runner_matrix_tests.bzl", "runner_matrix_suite")
 load(":runner_matrix_tiers.bzl", "TIERS_CASES")

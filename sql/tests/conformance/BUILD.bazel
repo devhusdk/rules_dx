@@ -17,12 +17,14 @@ sql_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.sql"],
     dialect = "postgresql",
+    tags = ["manual"],
 )
 
 sql_library(
     name = "format_dirty",
     srcs = ["format_dirty.sql"],
     dialect = "postgresql",
+    tags = ["manual"],
 )
 
 dx_conformance_suite(

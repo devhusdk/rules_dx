@@ -1,7 +1,7 @@
 """Test that the GCC fallback stub fails with the unsupported-target message."""
 
-load("//core:failure_test.bzl", "failure_test")
 load("//cc/private/toolchain:unavailable.bzl", "GCC_UNSUPPORTED")
+load("//core:failure_test.bzl", "failure_test")
 
 def gcc_unsupported_tests(name):
     """Declares the test that the stub toolchain fails when used."""

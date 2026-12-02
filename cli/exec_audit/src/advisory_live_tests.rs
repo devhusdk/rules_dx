@@ -33,21 +33,39 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     std::fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
     std::fs::write(&stale, "[]").expect("stale");
     let base = base(&upstream);
-    let first = load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base))
-        .expect("fetched");
+    let first =
+        load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("fetched");
     assert_eq!(first.len(), 1, "{first:?}");
     assert_eq!(first[0].package, "serde");
-    assert!(workspace.join(format!(".dx/local/advisory/{TODAY}/cargo.json")).is_file());
+    assert!(
+        workspace
+            .join(format!(".dx/local/advisory/{TODAY}/cargo.json"))
+            .is_file()
+    );
     assert!(!stale.exists());
     std::fs::remove_dir_all(&upstream).expect("drop mirror");
-    let again = load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base))
-        .expect("reused");
+    let again =
+        load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("reused");
     assert_eq!(again, first);
-    let later = load_advisories(&workspace, "cargo", "cargo", "2026-01-16", true, Some(&base))
-        .expect("offline reuses the newest day");
+    let later = load_advisories(
+        &workspace,
+        "cargo",
+        "cargo",
+        "2026-01-16",
+        true,
+        Some(&base),
+    )
+    .expect("offline reuses the newest day");
     assert_eq!(later, first);
-    let refused = load_advisories(&workspace, "cargo", "cargo", "2026-01-16", false, Some(&base))
-        .expect_err("a new day fetches again");
+    let refused = load_advisories(
+        &workspace,
+        "cargo",
+        "cargo",
+        "2026-01-16",
+        false,
+        Some(&base),
+    )
+    .expect_err("a new day fetches again");
     assert_eq!(
         refused.code(),
         dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED
@@ -78,8 +96,16 @@ fn yanked_versions_are_fetched_per_missing_package() {
         git,
     ];
     let base = base(&upstream);
-    let hits = load_yanked(&workspace, "cargo", "cargo", &packages, TODAY, false, Some(&base))
-        .expect("fetched");
+    let hits = load_yanked(
+        &workspace,
+        "cargo",
+        "cargo",
+        &packages,
+        TODAY,
+        false,
+        Some(&base),
+    )
+    .expect("fetched");
     assert_eq!(hits.len(), 1, "{hits:?}");
     assert_eq!(
         (hits[0].id.as_str(), hits[0].set.as_str()),
@@ -91,11 +117,27 @@ fn yanked_versions_are_fetched_per_missing_package() {
     .expect("cached");
     assert_eq!(cached, r#"{"serde":["1.0.100"]}"#);
     std::fs::remove_dir_all(&upstream).expect("drop mirror");
-    let again = load_yanked(&workspace, "cargo", "cargo", &packages, TODAY, false, Some(&base))
-        .expect("reused");
+    let again = load_yanked(
+        &workspace,
+        "cargo",
+        "cargo",
+        &packages,
+        TODAY,
+        false,
+        Some(&base),
+    )
+    .expect("reused");
     assert_eq!(again, hits);
     let more = [LockedPackage::new("cargo", "anyhow", "1.0.0")];
-    let offline = load_yanked(&workspace, "cargo", "cargo", &more, TODAY, true, Some(&base))
-        .expect_err("offline cannot fill a gap");
+    let offline = load_yanked(
+        &workspace,
+        "cargo",
+        "cargo",
+        &more,
+        TODAY,
+        true,
+        Some(&base),
+    )
+    .expect_err("offline cannot fill a gap");
     assert_eq!(offline.code(), "offline_required");
 }

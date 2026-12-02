@@ -3,8 +3,8 @@
 load("//appimage/private:pins.bzl", "RUNTIMES", "SUPPORTED_CELLS", "TOOLS", "TOOL_BINARIES")
 load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "unsupported_build")
 load("//appimage/private:validate.bzl", "appimage_name_errors")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//core:host.bzl", "host_cell_of")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 
 def _pin_checks():
     checks = []

@@ -1,6 +1,7 @@
+load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+
 # gazelle:ignore
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 

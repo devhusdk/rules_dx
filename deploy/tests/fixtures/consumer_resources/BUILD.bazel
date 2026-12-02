@@ -1,6 +1,6 @@
-load("@rules_dx//deploy:defs.bzl", "resources")
 load("@rules_dx//core/private/testing:defs.bzl", "starlark_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//deploy:defs.bzl", "resources")
 
 package(
     default_testonly = True,
@@ -32,8 +32,6 @@ resources(
 
 starlark_test(
     name = "consumer_analysis",
-    mode = "analysis",
-    subjects = [":consumer_plain"],
     expected_observations = """subject //deploy/tests/fixtures/consumer_resources:consumer_plain
 file banner.txt
 file sprite.bin
@@ -45,6 +43,8 @@ aspect_field field_count=3
 aspect_field has_subject=True
 aspect_field subject_label=//deploy/tests/fixtures/consumer_resources:consumer_plain
 aspect_field transitive_count=0""",
+    mode = "analysis",
+    subjects = [":consumer_plain"],
 )
 
 starlark_test(

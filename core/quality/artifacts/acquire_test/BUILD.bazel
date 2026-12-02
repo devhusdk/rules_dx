@@ -1,5 +1,5 @@
-load("//python:defs.bzl", "python_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)

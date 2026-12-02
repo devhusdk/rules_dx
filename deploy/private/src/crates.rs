@@ -701,9 +701,9 @@ fn crates_api_report(
         return Ok(());
     }
     let outcome = match semver_checks {
-        Some(program) => {
-            crates_api_check(program, env, mapped, version, crate_name, baseline, crate_dir)?
-        }
+        Some(program) => crates_api_check(
+            program, env, mapped, version, crate_name, baseline, crate_dir,
+        )?,
         None => Outcome::Skipped("cargo-semver-checks is not available".to_owned()),
     };
     conclude("crates_deploy", mode, version, outcome).map_err(CratesError::ApiCheck)

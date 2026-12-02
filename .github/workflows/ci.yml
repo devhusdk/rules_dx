@@ -74,9 +74,6 @@ jobs:
         with:
           free-disk: true
           repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
-      - name: Check the crate lockfiles are current
-        if: ${{ matrix.platform == 'linux_x86_64' }}
-        uses: ./.github/actions/crate-locks
       - name: Show free disk before the gate
         if: ${{ runner.os != 'Windows' }}
         run: df -h
@@ -87,6 +84,9 @@ jobs:
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           scope: ${{ matrix.platform != 'linux_x86_64' && '//...' || '' }}
+      - name: Check the crate lockfiles are current
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        uses: ./.github/actions/crate-locks
       - name: Show free disk after the gate
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: df -h

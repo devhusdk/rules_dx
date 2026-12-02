@@ -12330,7 +12330,6 @@
         "forwards": [
           {
             "attrs": [
-              "main_class",
               "size",
               "srcs",
               "testonly",
@@ -14211,7 +14210,6 @@
         "forwards": [
           {
             "attrs": [
-              "main_class",
               "size",
               "srcs",
               "testonly",
@@ -19737,7 +19735,6 @@
         "forwards": [
           {
             "attrs": [
-              "main_class",
               "size",
               "srcs",
               "testonly",

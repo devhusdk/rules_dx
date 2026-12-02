@@ -1142,7 +1142,6 @@
     "kind": "_java_forward_test",
     "function": "java_test",
     "attrs": [
-      "main_class",
       "size",
       "srcs",
       "testonly",
@@ -1325,7 +1324,6 @@
     "kind": "_kotlin_forward_test",
     "function": "kotlin_test",
     "attrs": [
-      "main_class",
       "size",
       "srcs",
       "testonly",
@@ -1926,7 +1924,6 @@
     "kind": "_scala_forward_test",
     "function": "scala_test",
     "attrs": [
-      "main_class",
       "size",
       "srcs",
       "testonly",

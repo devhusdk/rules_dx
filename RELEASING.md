@@ -88,7 +88,7 @@ It fails when:
 
 After you fix the cause, run the workflow again with the same command.
 
-When the files are uploaded, the `pins` job fills `PINS` in `main`'s `cli/prebuilt/pins.bzl` from the attested manifests and pushes it to the `release/pins-v0.0.1` branch. With the `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY` secrets it opens the pull request as that App, so CI runs on it. Otherwise the run summary prints the command. Open it and merge it:
+When the files are uploaded, the `pins` job fills `PINS` in `main`'s `cli/prebuilt/pins.bzl` and its `cc/llvm/runtimes_prebuilt.json` from the attested manifests. It fails when the release's `cli/prebuilt/inputs.json` differs from `main`'s. It pushes them to the `release/pins-v0.0.1` branch. With the `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY` secrets it opens the pull request as that App, so CI runs on it. Otherwise the run summary prints the command. Open it and merge it:
 
 ```sh
 gh pr create --base main --head release/pins-v0.0.1 --fill

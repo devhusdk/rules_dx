@@ -915,3 +915,15 @@ fn a_stale_index_fails_unless_dropping_is_explicit() {
     .unwrap();
     assert_eq!(kept, fresh);
 }
+
+#[test]
+fn a_release_with_other_inputs_than_main_fails_to_fill() {
+    let main = r#"{"llvm_runtimes": "f00d"}"#;
+    fill_pins::same_inputs("v1.2.3", INPUTS, main).unwrap();
+    let error = fill_pins::same_inputs("v1.2.3", r#"{"llvm_runtimes": "beef"}"#, main).unwrap_err();
+    assert_eq!(
+        error,
+        "v1.2.3 built llvm_runtimes from other inputs than cli/prebuilt/inputs.json, so its prebuilts do not apply; release from a commit with these inputs"
+    );
+    assert!(fill_pins::same_inputs("v1.2.3", "{}", main).is_err());
+}

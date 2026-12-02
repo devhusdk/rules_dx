@@ -192,6 +192,26 @@ pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
     serde_json::from_str(text).map_err(|e| format!("cli/prebuilt/inputs.json: {e}"))
 }
 
+pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String> {
+    let tagged = parse_inputs(tagged)?;
+    let current = parse_inputs(current)?;
+    let differ: Vec<&str> = tagged
+        .keys()
+        .chain(current.keys())
+        .filter(|archive| tagged.get(*archive) != current.get(*archive))
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if differ.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{tag} built {} from other inputs than cli/prebuilt/inputs.json, so its prebuilts do not apply; release from a commit with these inputs",
+        differ.join(", ")
+    ))
+}
+
 pub fn render_json(value: &impl serde::Serialize) -> Result<String, String> {
     serde_json::to_string_pretty(value)
         .map(|text| text + "\n")

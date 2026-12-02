@@ -8,7 +8,7 @@ use dx_process::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--inputs PATH] [--repo OWNER/NAME] [--manifest FILE]...";
+const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--inputs PATH] [--expect-inputs PATH] [--repo OWNER/NAME] [--manifest FILE]...";
 
 fn main() -> ExitCode {
     match run() {
@@ -38,6 +38,7 @@ fn run() -> Result<String, String> {
     let mut runtimes = PathBuf::from("cc/llvm/runtimes_prebuilt.json");
     let mut inputs = PathBuf::from("cli/prebuilt/inputs.json");
     let mut check = false;
+    let mut expect_inputs = None;
     while let Some(flag) = args.next() {
         if flag == "--check" {
             check = true;
@@ -53,6 +54,7 @@ fn run() -> Result<String, String> {
             "--pins" => pins = PathBuf::from(value),
             "--runtimes" => runtimes = PathBuf::from(value),
             "--inputs" => inputs = PathBuf::from(value),
+            "--expect-inputs" => expect_inputs = Some(PathBuf::from(value)),
             "--repo" => repo = value,
             "--manifest" => manifests.push(PathBuf::from(value)),
             _ => return Err(format!("unknown flag {flag}")),
@@ -60,6 +62,9 @@ fn run() -> Result<String, String> {
     }
     if filled && !check {
         return Err("--filled only works with --check".to_owned());
+    }
+    if expect_inputs.is_some() && (check || !manifests.is_empty()) {
+        return Err("--expect-inputs only works when filling from a release".to_owned());
     }
     if !manifests.is_empty() && (check || dir.is_some()) {
         return Err("--manifest cannot be combined with --check or --dir".to_owned());
@@ -114,6 +119,9 @@ fn run() -> Result<String, String> {
         )
         .map(|()| format!("{} and {} match {tag}", pins.display(), runtimes.display()))
     } else {
+        if let Some(expected) = &expect_inputs {
+            fill_pins::same_inputs(&tag, &inputs, &fill_pins::read(expected)?)?;
+        }
         fetch(&dir)?;
         write(fill_pins::fill(&tag, &dir, &text, &inputs, &repo, verify)?)
     }

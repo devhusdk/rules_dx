@@ -114,7 +114,7 @@ jobs:
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: df -h
       - name: Upload the Bazel profiles
-        if: ${{ always() }}
+        if: ${{ always() && (github.event_name != 'pull_request' || failure()) }}
         uses: ./.github/actions/upload-profiles
         with:
           name: check-${{ matrix.platform }}

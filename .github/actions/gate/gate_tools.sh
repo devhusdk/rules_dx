@@ -79,14 +79,19 @@ fetch() {
 }
 
 build() {
-  local flags root query built
+  local flags bin_dir shown built file
   bazel_flags
-  bazel build "${flags[@]}" "${tools[@]}"
-  root="$(bazel info "${flags[@]}" execution_root)"
+  shown="$(bazel build "${flags[@]}" --show_result=100 "${tools[@]}" 2>&1 | tee /dev/stderr)"
+  bin_dir="$(bazel info "${flags[@]}" bazel-bin)"
   mkdir -p "$bin"
-  query="$(printf ' + %s' "${tools[@]}")"
-  bazel cquery "${flags[@]}" --output=files "${query# + }" | grep -E '/(gate_base_bin|dx|producers_bin)(\.exe)?$' | while read -r built; do
-    cp -L "$root/$built" "$bin/${built##*/}"
+  sed -n 's/^  bazel-bin\///p' <<<"$shown" | grep -E '(^|/)(gate_base_bin|dx|producers_bin)(\.exe)?$' | while read -r built; do
+    cp -L "$bin_dir/$built" "$bin/${built##*/}"
+  done
+  for file in "${files[@]}"; do
+    [ -f "$bin/$file" ] || [ -f "$bin/$file.exe" ] || {
+      echo "gate-tools: the build did not report $file" >&2
+      return 1
+    }
   done
 }
 

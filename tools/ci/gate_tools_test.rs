@@ -11,8 +11,11 @@ use std::process::Command;
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 echo "bazel $1" >> "$FAKE_LOG"
 case "$1" in
-info) echo "$FAKE_EXEC_ROOT" ;;
-cquery) printf 'out/gate_base_bin\nout/dx\nout/producers_bin\nout/other\n' ;;
+info) echo "$FAKE_BIN_DIR" ;;
+build)
+  printf 'Target x up-to-date:\n  bazel-bin/tools/ci/gate_base/gate_base_bin\n  bazel-bin/cli/cli/dx\n  bazel-bin/tools/ci/producers/producers_bin\n  bazel-bin/tools/ci/other/other\n' >&2
+  ;;
+cquery) exit 1 ;;
 query) printf '\npkg\n@external\n' ;;
 esac
 "#;
@@ -36,12 +39,18 @@ impl Fixture {
     fn new(name: &str) -> Self {
         let work = dx_test_scratch::scratch(name).unwrap().keep();
         let repo = work.join("repo");
-        let tools = work.join("exec/out");
+        let tools = work.join("exec");
         let fake = work.join("fake");
-        for dir in [&repo, &tools, &fake, &work.join("release")] {
+        for dir in [&repo, &fake, &work.join("release")] {
             fs::create_dir_all(dir).unwrap();
         }
-        for tool in ["gate_base_bin", "dx", "producers_bin", "other"] {
+        for tool in [
+            "tools/ci/gate_base/gate_base_bin",
+            "cli/cli/dx",
+            "tools/ci/producers/producers_bin",
+            "tools/ci/other/other",
+        ] {
+            fs::create_dir_all(tools.join(tool).parent().unwrap()).unwrap();
             executable(&tools.join(tool), "#!/bin/sh\n");
         }
         executable(&fake.join("bazel"), FAKE_BAZEL);
@@ -89,7 +98,7 @@ impl Fixture {
             )
             .env("FAKE_LOG", work.join("log"))
             .env("FAKE_RELEASE", work.join("release"))
-            .env("FAKE_EXEC_ROOT", work.join("exec"))
+            .env("FAKE_BIN_DIR", work.join("exec"))
             .output()
             .expect("run bash");
         done.status.success()
@@ -145,6 +154,7 @@ fn install_builds_from_source_when_nothing_is_published() {
     assert!(fixture.run("install"));
     assert!(fixture.installed());
     assert!(fixture.log().contains("bazel build"));
+    assert!(!fixture.log().contains("cquery"));
     assert!(!fixture.work.join("bin/other").exists());
 }
 

@@ -9,6 +9,10 @@ inputs:
     description: In the background, delete preinstalled SDKs rules_dx does not use and blank the ANDROID_* variables. A final step reads $RUNNER_TEMP/dx-free-disk and fails the job if the deletes failed. On Linux it also moves Bazel's caches to /mnt when that has more free space.
     required: false
     default: "false"
+  repository-cache:
+    description: Keep downloaded archives in a repository cache. Set "false" on a one-off runner, which then keeps only the extracted repos.
+    required: false
+    default: "true"
   remote-repo-contents-cache:
     description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
     required: false
@@ -63,6 +67,7 @@ runs:
       shell: bash
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        REPOSITORY_CACHE: ${{ inputs.repository-cache }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
@@ -81,7 +86,11 @@ runs:
           *) heap=50 memory=.33 ;;
         esac
         {
-          echo "common --repository_cache=$cache"
+          if [ "$REPOSITORY_CACHE" = true ]; then
+            echo "common --repository_cache=$cache"
+          else
+            echo "common --repository_cache="
+          fi
           echo "common --repo_contents_cache=$contents"
           if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
             echo "startup --experimental_remote_repo_contents_cache"

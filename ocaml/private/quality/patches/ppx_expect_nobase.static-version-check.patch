@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: Kakadu/ppx_expect_nobase#2
 diff --git a/ppx_expect_nobase/src/dune b/ppx_expect_nobase/src/dune
 index 85c92cc..c692797 100644
 --- a/ppx_expect_nobase/src/dune

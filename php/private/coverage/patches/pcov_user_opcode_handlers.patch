@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: crazywhalecc/static-php-cli#1329
 --- a/pcov-1.0.12/pcov.c
 +++ b/pcov-1.0.12/pcov.c
 @@ -65,7 +65,7 @@

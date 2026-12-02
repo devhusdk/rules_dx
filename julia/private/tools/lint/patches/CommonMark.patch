@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: periareon/rules_julia#70
 --- a/Project.toml
 +++ b/Project.toml
 @@ -12,14 +12,6 @@

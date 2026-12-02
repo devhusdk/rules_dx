@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: periareon/rules_julia#71, periareon/rules_julia#72
 --- a/src/MacroTools.jl
 +++ b/src/MacroTools.jl
 @@ -15,6 +15,34 @@

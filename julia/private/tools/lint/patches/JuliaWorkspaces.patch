@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: periareon/rules_julia#71, periareon/rules_julia#72
 diff --git a/shared/julia_dynamic_analysis_process_protocol.jl b/deps/shared/julia_dynamic_analysis_process_protocol.jl
 similarity index 100%
 rename from shared/julia_dynamic_analysis_process_protocol.jl

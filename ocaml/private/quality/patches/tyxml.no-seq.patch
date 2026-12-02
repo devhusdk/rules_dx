@@ -1,4 +1,4 @@
-Upstream: none (draft pending)
+Upstream: ocsigen/tyxml#393
 diff --git a/tyxml/lib/dune b/tyxml/lib/dune
 --- a/tyxml/lib/dune
 +++ b/tyxml/lib/dune

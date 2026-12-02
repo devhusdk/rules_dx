@@ -94,9 +94,6 @@ jobs:
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
-      - name: Sample free disk and stop Bazel before the disk fills
-        if: ${{ runner.os == 'Linux' }}
-        run: (while true; do df -h / >> "$RUNNER_TEMP/df.txt"; if [ "$(df --output=avail -k / | tail -n 1)" -lt 4000000 ]; then du -xsh "$HOME"/.cache/bazel/_bazel_*/* /mnt/dx/* "$RUNNER_TEMP"/* >> "$RUNNER_TEMP/df.txt" 2>&1; pkill -9 -f 'bazel|java'; fi; sleep 30; done) > /dev/null 2>&1 &
       - uses: ./.github/actions/gate
         timeout-minutes: 50
         with:
@@ -135,12 +132,6 @@ jobs:
         with:
           name: check-${{ matrix.platform }}
           path: ${{ runner.temp }}/gate.json
-      - name: Upload the free disk samples
-        if: ${{ always() }}
-        uses: ./.github/actions/upload-scanned
-        with:
-          name: df-${{ matrix.platform }}
-          path: ${{ runner.temp }}/df.txt
       - name: Upload the coverage report
         if: ${{ always() && contains(env.GATE, 'coverage') }}
         uses: ./.github/actions/upload-scanned

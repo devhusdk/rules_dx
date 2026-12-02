@@ -1303,17 +1303,21 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         assert!(trace.is_some(), "{options:?}");
         assert_eq!(log, trace, "{options:?}");
     }
-    let user = [
-        "--profile=/mine.json".to_owned(),
-        "--execution_log_compact_file=/mine.zst".to_owned(),
-    ];
-    let options = policy.verb_options("build", None, &user);
-    assert!(!options.iter().any(|option| option.starts_with("--profile")));
-    assert!(
-        !options
-            .iter()
-            .any(|option| option.starts_with("--execution_log_compact_file"))
-    );
+    for log in [
+        "--execution_log_compact_file=/mine.zst",
+        "--execution_log_json_file=/mine.json",
+        "--execution_log_binary_file=/mine.bin",
+    ] {
+        let user = ["--profile=/mine.json".to_owned(), log.to_owned()];
+        let options = policy.verb_options("build", None, &user);
+        assert!(!options.iter().any(|option| option.starts_with("--profile")));
+        assert!(
+            !options
+                .iter()
+                .any(|option| option.starts_with("--execution_log")),
+            "{log}: {options:?}"
+        );
+    }
     assert!(policy.verb_options("query", None, &[]).is_empty());
     assert_eq!(Machine::local().policy().profile_dir, None);
 }

@@ -19,6 +19,11 @@ const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
+const EXECUTION_LOG_FLAGS: [&str; 3] = [
+    EXECUTION_LOG_FLAG,
+    "--execution_log_json_file",
+    "--execution_log_binary_file",
+];
 
 const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
@@ -411,7 +416,7 @@ impl RcPolicy {
             if !user_sets_flag(PROFILE_FLAG) {
                 options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
             }
-            if !user_sets_flag(EXECUTION_LOG_FLAG) {
+            if !EXECUTION_LOG_FLAGS.into_iter().any(user_sets_flag) {
                 options.push(format!(
                     "{EXECUTION_LOG_FLAG}={}.execlog.zst",
                     stem.display()

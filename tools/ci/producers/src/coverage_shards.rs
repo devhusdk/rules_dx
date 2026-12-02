@@ -18,8 +18,8 @@ fn child<'a>(prefix: &str, package: &'a str) -> Option<&'a str> {
 
 fn pattern(prefix: &str, own_package: bool) -> String {
     match (prefix, own_package) {
-        ("", _) => "//:all".to_owned(),
-        (prefix, true) => format!("//{prefix}:all"),
+        ("", _) => "//:*".to_owned(),
+        (prefix, true) => format!("//{prefix}:*"),
         (prefix, false) => format!("//{prefix}/..."),
     }
 }
@@ -45,8 +45,6 @@ fn groups<'a>(prefix: &str, packages: &[&'a str], limit: usize, out: &mut Vec<(S
     }
 }
 
-/// Splits the test labels into at most `count` shards of whole package trees.
-/// A top-level tree with more tests than an even share splits into its subtrees.
 pub fn shards(count: usize, labels: &str) -> Vec<Vec<String>> {
     let packages: Vec<&str> = labels.lines().filter_map(package).collect();
     let count = count.max(1);
@@ -109,7 +107,7 @@ mod tests {
         let labels = "//cli/process:a_test\n//cli/plan:b_test\n//:root_test\n//cc:c_test\n";
         assert_eq!(
             shards(1, labels),
-            vec![vec!["//:all", "//cc/...", "//cli/..."]]
+            vec![vec!["//:*", "//cc/...", "//cli/..."]]
         );
     }
 
@@ -129,22 +127,47 @@ mod tests {
             shards(2, labels),
             vec![
                 vec!["//big/x/..."],
-                vec!["//big/z/...", "//big:all", "//s/..."]
+                vec!["//big/z/...", "//big:*", "//s/..."]
             ]
         );
     }
 
+    fn matches(pattern: &str, label: &str) -> bool {
+        let package = super::package(label).unwrap_or_default();
+        match (pattern.strip_suffix(":*"), pattern.strip_suffix("/...")) {
+            (Some(own), _) => own.strip_prefix("//") == Some(package),
+            (_, Some(tree)) => {
+                let tree = tree.strip_prefix("//").unwrap_or_default();
+                package == tree || package.starts_with(&format!("{tree}/"))
+            }
+            _ => false,
+        }
+    }
+
     #[test]
-    fn every_group_lands_in_exactly_one_shard() {
-        let labels: String = (0..40)
-            .map(|index| format!("//p{}/x:t{index}\n", index % 13))
+    fn every_test_lands_in_exactly_one_shard() {
+        let labels: Vec<String> = (0..60)
+            .map(|index| match index % 5 {
+                0 => format!("//:t{index}"),
+                1 => format!("//p{}:t{index}", index % 3),
+                2 => format!("//p{}/x:t{index}", index % 3),
+                3 => format!("//p0/x/y{}:t{index}", index % 4),
+                _ => format!("//q{}/z:t{index}", index % 7),
+            })
             .collect();
-        let all: Vec<String> = shards(4, &labels).into_iter().flatten().collect();
-        let mut unique = all.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(all.len(), 13);
-        assert_eq!(unique.len(), 13);
+        for count in [1, 3, 6, 20] {
+            let patterns: Vec<String> = shards(count, &labels.join("\n"))
+                .into_iter()
+                .flatten()
+                .collect();
+            for label in &labels {
+                let owners: Vec<&String> = patterns
+                    .iter()
+                    .filter(|pattern| matches(pattern, label))
+                    .collect();
+                assert_eq!(owners.len(), 1, "{count} shards, {label}: {owners:?}");
+            }
+        }
     }
 
     #[test]

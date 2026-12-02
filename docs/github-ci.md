@@ -124,7 +124,7 @@ Report artifacts:
 - They are kept 3 days.
 - They carry test output and log tails. Treat them like logs.
 - The test and build artifacts also carry `profile-<check>.json`, the `--timings` report.
-- `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` hold a Bazel JSON profile for each Bazel call inside dx. They upload even when the job is cancelled or times out; open one in `chrome://tracing` or [Perfetto](https://ui.perfetto.dev) to see where the time went.
+- `dx-profiles-checks-<platform>` and `dx-profiles-security-audit-<platform>` hold a Bazel JSON profile and a compact execution log (`.execlog.zst`) for each Bazel call inside dx. The execution log shows which actions ran and which hit the cache. They upload even when the job is cancelled or times out; open one in `chrome://tracing` or [Perfetto](https://ui.perfetto.dev) to see where the time went.
 
 On a pull request from the same repository, each platform posts a summary comment. It shows coverage, cache hit rate, wall time and critical path. Pull requests from forks get the job summary only.
 

@@ -55,7 +55,7 @@ const PYTHON_FLAGS: [Flag; 2] = [
         "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
     ),
     (
-        "common --experimental_propagate_custom_flag=@rules_dx//python/private/toolchain:python_version",
+        "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
         "Pick the same wheels for Python tools built in the exec configuration.",
     ),
 ];
@@ -867,7 +867,7 @@ mod tests {
                 "common --@rules_dx//config:toolchains=true",
                 "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
                 "common --@rules_dx//config:python_version=3.12",
-                "common --experimental_propagate_custom_flag=@rules_dx//python/private/toolchain:python_version",
+                "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
                 "common --enable_platform_specific_config",
                 "coverage --test_env=GENERATE_LLVM_LCOV=1",
                 "coverage --combined_report=lcov",

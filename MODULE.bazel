@@ -253,7 +253,6 @@ single_version_override(
         "//patches/rules_go:root_sdk_toolchains.patch",
         "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:tool_binary_gomaxprocs.patch",
-        "//patches/rules_go:settings_rules_dx.patch",
     ],
     version = "0.65.0",
 )
@@ -2615,7 +2614,6 @@ single_version_override(
         "//patches/rules_py:windows_runtime_libs.patch",
         "//patches/rules_py:native_sdist_toolchain_env.patch",
         "//patches/rules_py:pinned_pbs_index.patch",
-        "//patches/rules_py:settings_rules_dx.patch",
     ],
     version = "2.0.0-alpha.11",
 )

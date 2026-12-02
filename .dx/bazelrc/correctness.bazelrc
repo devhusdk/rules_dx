@@ -24,7 +24,7 @@ common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
 common --@rules_dx//config:python_version=3.12
 
 # Pick the same wheels for Python tools built in the exec configuration.
-common --experimental_propagate_custom_flag=@rules_dx//python/private/toolchain:python_version
+common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version
 
 # Apply the linux, macos and windows config lines on matching hosts.
 common --enable_platform_specific_config

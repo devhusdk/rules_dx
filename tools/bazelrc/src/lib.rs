@@ -270,7 +270,7 @@ const RESOURCE_FLAGS: [Flag; 12] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
@@ -310,6 +310,10 @@ const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
     (
         "common:ci --remote_max_connections=200",
         "Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.",
+    ),
+    (
+        "common:ci --remote_download_toplevel",
+        "Under --config=ci, download only the outputs the command names, not every cached intermediate.",
     ),
     (
         "common:ci-pr --noremote_upload_local_results",
@@ -909,6 +913,7 @@ mod tests {
                 "common:ci --experimental_remote_cache_eviction_retries=5",
                 "common:ci --loading_phase_threads=32",
                 "common:ci --remote_max_connections=200",
+                "common:ci --remote_download_toplevel",
                 "common:ci-pr --noremote_upload_local_results",
             ]
         );

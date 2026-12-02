@@ -29,6 +29,7 @@ single_version_override(
         "//patches/rules_rust:llvm_tools_on_demand.patch",
         "//patches/rules_rust:std_repository.patch",
         "//patches/rules_rust:registered_toolchains_lazy.patch",
+        "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
     ],
     version = "0.75.0",
 )

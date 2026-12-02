@@ -452,6 +452,7 @@ https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-win_x64.zip a91265f0f0fb
 https://dl.google.com/android/repository/android-ndk-r27-darwin.zip 2f2ef00b22fe22c1c9c78fda1b38ea7ffa6528e25eac0b70a92f8cb0093143be
 https://dl.google.com/android/repository/android-ndk-r27-linux.zip 2f17eb8bcbfdc40201c0b36e9a70826fcd2524ab7a2a235e2c71186c302da1dc
 https://dl.google.com/android/repository/android-ndk-r27-windows.zip 342ceafd7581ae26a0bd650a5e0bbcd0aa2ee15eadfd7508b3dedeb1372d7596
+https://dl.google.com/go/go1.26.7.darwin-amd64.tar.gz 92e8b34bff3c89ab16404c595669ac8cb004cc2f676dcbd1f5b87a6b8def3b47
 https://dl.google.com/go/go1.26.7.darwin-arm64.tar.gz 020a1e8224811be75163e920bc77e0926a1390a6aeea19bdcf23f74b9d749f6d
 https://dl.google.com/go/go1.26.7.linux-amd64.tar.gz ffb5f8de10c62550dfddab66b36b57030721e0a44a3218e9e1181d7b59f121ca
 https://dl.google.com/go/go1.26.7.linux-arm64.tar.gz 5a4ec883379d51ee9ce1040d5e87f8d35e20387574dd8c947feb01eabc3c1b37
@@ -841,7 +842,7 @@ https://github.com/mikefarah/yq/releases/download/v4.45.2/yq_windows_arm64.exe 5
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
 https://github.com/nlohmann/json/releases/download/v3.12.0/include.zip b8cb0ef2dd7f57f18933997c9934bb1fa962594f701cd5a8d3c2c80541559372
 https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c
-https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
+https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz 4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2
 https://github.com/periareon/rules_powershell/releases/download/0.3.1/rules_powershell-0.3.1.tar.gz 8ef875aa1dad8dc0f8f568547d2283f3d4b686b8e50374d6cdda4c5688fe6b7f
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662
 https://github.com/pybind/pybind11_bazel/releases/download/v3.0.0/pybind11_bazel-3.0.0.tar.gz 0d2f0fbd184ccd94b852943f912c3de87e5ff6325ba9c37eafe7f47930263fdc

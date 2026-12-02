@@ -278,7 +278,7 @@
     },
     "@@rules_dx+//rust:extensions.bzl%cargo": {
       "general": {
-        "bzlTransitiveDigest": "oZVADCPlH07qjmW3qto8P3EsmgoHxWaCIA6RKp3xh/Y=",
+        "bzlTransitiveDigest": "6JVTWRPFC6pMPIp0sj2reD+G6/jpqXVrkwWHi/TQoQ0=",
         "usagesDigest": "cpRXdScS2SMhzvYXkDjRfYYW/qGhJIys3kyvaObTRrY=",
         "recordedInputs": [
           "ENV:CARGO_BAZEL_DEBUG \\0",

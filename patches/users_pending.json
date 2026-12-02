@@ -29,6 +29,7 @@
     "llvm/msvc_source_directories.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/920"]},
     "llvm/prebuilt_runtimes.patch": {"status": "no-pr", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/issues/1016"]},
     "llvm/prebuilt_runtimes_toolchain.patch": {"status": "no-pr", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/issues/1016"]},
+    "llvm/profile_wasi.patch": {"status": "no-pr"},
     "llvm/runtime_config_reset.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/1000"]},
     "llvm/runtime_dx_settings_reset.patch": {"status": "dx-only", "reason": "loads the reset table from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition, so the cc toolchain no longer carries settings the runtimes do not read"},
     "llvm/runtime_exec_configuration.patch": {"status": "no-pr"},

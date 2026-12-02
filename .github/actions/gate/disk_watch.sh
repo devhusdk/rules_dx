@@ -7,7 +7,7 @@ stopped=
 while true; do
   avail="$(df --output=avail -k / | tail -n 1)"
   echo "disk-watch: $(date -u +%H:%M:%S) / has $((avail / 1048576))G free"
-  bases=("$HOME"/.cache/bazel/_bazel_*/*/external /mnt/dx/output_base/external)
+  bases=("$HOME"/.bazel/external "$HOME"/.cache/bazel/_bazel_*/*/external /mnt/dx/output_base/external)
   dirs=("$temp/dx-repository-cache" "$temp/dx-repo-contents" /mnt/dx/dx-repository-cache /mnt/dx/dx-repo-contents)
   for external in "${bases[@]}"; do
     [ -d "$external" ] && dirs+=("$external" "${external%/external}/execroot" "${external%/external}/sandbox")

@@ -30,6 +30,25 @@ jobs:
     uses: ./.github/workflows/hosts.yml
     permissions:
       contents: read
+  gate-tools:
+    name: gate-tools
+    if: ${{ github.event_name == 'push' }}
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+      - name: Publish the gate tools for these inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/actions/gate/gate_tools.sh publish
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}

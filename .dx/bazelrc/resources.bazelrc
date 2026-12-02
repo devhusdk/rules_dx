@@ -29,8 +29,8 @@ common --experimental_disk_cache_gc_max_age=14d
 # Keep the disk cache under 20 GB.
 common --experimental_disk_cache_gc_max_size=20G
 
-# Drop repository contents cache entries unused for 60 days.
-common --repo_contents_cache_gc_max_age=60d
+# Drop repository contents cache entries unused for 3 days.
+common --repo_contents_cache_gc_max_age=3d
 
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool
@@ -43,3 +43,6 @@ common:ci --local_resources=cpu=HOST_CPUS
 
 # Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.
 common:ci --disk_cache=
+
+# Under --config=ci, drop repository contents cache entries unused for 60 days.
+common:ci --repo_contents_cache_gc_max_age=60d

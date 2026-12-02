@@ -958,8 +958,10 @@ fn warn_low_disk(
     workspace: &Path,
     argv: &[String],
 ) -> Result<(), i32> {
-    let Some((path, free)) =
-        dx_plan::disk::shortage(&|p| runner.free_disk_bytes(p), workspace, argv)
+    if dx_process::is_ci() {
+        return Ok(());
+    }
+    let Some((path, free)) = dx_plan::disk::low(&|p| runner.free_disk_bytes(p), workspace, argv)
     else {
         return Ok(());
     };

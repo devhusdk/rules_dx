@@ -13,6 +13,9 @@ pub const DISK_CACHE_GC_MAX_SIZE: &str = "20G";
 
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
+pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "3d";
+
+const CONTENTS_MAX_AGE_FLAG: &str = "--repo_contents_cache_gc_max_age";
 const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
@@ -170,6 +173,7 @@ pub struct RcPolicy {
     pub local_cpu: VerbMask,
     pub local_memory: VerbMask,
     pub disk_cache_gc: bool,
+    pub contents_cache_gc: bool,
     pub gc_idle_delay_secs: Option<u64>,
     pub slot_idle_secs: Option<u64>,
     pub slot_heap_arg: Option<String>,
@@ -185,6 +189,7 @@ static HERMETIC: RcPolicy = RcPolicy {
     local_cpu: VerbMask::ALL,
     local_memory: VerbMask::ALL,
     disk_cache_gc: false,
+    contents_cache_gc: false,
     gc_idle_delay_secs: None,
     slot_idle_secs: None,
     slot_heap_arg: None,
@@ -318,6 +323,7 @@ impl RcPolicy {
                 )
             };
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
+        let contents_cache_gc = !ci && !sections::any_line_sets(&lines, &[CONTENTS_MAX_AGE_FLAG]);
         let slot_idle_secs = slot_idle_secs.filter(|secs| *secs > 0 && !ci);
         let gc_idle_delay_secs = if ci || sections::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
             None
@@ -336,6 +342,7 @@ impl RcPolicy {
             local_cpu: VerbMask::where_rc_leaves_free(&lines, "cpu"),
             local_memory: VerbMask::where_rc_leaves_free(&lines, "memory"),
             disk_cache_gc,
+            contents_cache_gc,
             gc_idle_delay_secs,
             slot_idle_secs,
             slot_heap_arg: slot_idle_secs
@@ -398,6 +405,11 @@ impl RcPolicy {
                 options.push(format!("{GC_MAX_SIZE_FLAG}={DISK_CACHE_GC_MAX_SIZE}"));
                 options.push(format!("{GC_MAX_AGE_FLAG}={DISK_CACHE_GC_MAX_AGE}"));
             }
+        }
+        if self.contents_cache_gc && !user_sets_flag(CONTENTS_MAX_AGE_FLAG) {
+            options.push(format!(
+                "{CONTENTS_MAX_AGE_FLAG}={CONTENTS_CACHE_GC_MAX_AGE}"
+            ));
         }
         if self.remote_cache_read_only
             && !user_sets_flag(UPLOAD_FLAG)

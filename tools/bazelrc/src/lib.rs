@@ -257,8 +257,8 @@ const RESOURCE_FLAGS: [Flag; 12] = [
         "Keep the disk cache under 20 GB.",
     ),
     (
-        "common --repo_contents_cache_gc_max_age=60d",
-        "Drop repository contents cache entries unused for 60 days.",
+        "common --repo_contents_cache_gc_max_age=3d",
+        "Drop repository contents cache entries unused for 3 days.",
     ),
     (
         "build --experimental_shrink_worker_pool",
@@ -321,7 +321,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 2] = [
+const CI_RESOURCE_FLAGS: [Flag; 3] = [
     (
         "common:ci --local_resources=cpu=HOST_CPUS",
         "Under --config=ci, schedule local actions on every CPU.",
@@ -329,6 +329,10 @@ const CI_RESOURCE_FLAGS: [Flag; 2] = [
     (
         "common:ci --disk_cache=",
         "Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.",
+    ),
+    (
+        "common:ci --repo_contents_cache_gc_max_age=60d",
+        "Under --config=ci, drop repository contents cache entries unused for 60 days.",
     ),
 ];
 
@@ -929,11 +933,12 @@ mod tests {
                 "startup --shutdown_on_low_sys_mem",
                 "common --experimental_disk_cache_gc_max_age=14d",
                 "common --experimental_disk_cache_gc_max_size=20G",
-                "common --repo_contents_cache_gc_max_age=60d",
+                "common --repo_contents_cache_gc_max_age=3d",
                 "build --experimental_shrink_worker_pool",
                 "build --experimental_total_worker_memory_limit_mb=4096",
                 "common:ci --local_resources=cpu=HOST_CPUS",
                 "common:ci --disk_cache=",
+                "common:ci --repo_contents_cache_gc_max_age=60d",
             ]
         );
     }
@@ -998,8 +1003,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 67);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 67);
+        assert_eq!(total, 68);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 68);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1123,7 +1128,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 67);
+        assert_eq!(flags.len(), 68);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

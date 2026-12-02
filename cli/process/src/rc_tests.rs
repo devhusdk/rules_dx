@@ -36,7 +36,15 @@ impl Machine {
         self
     }
 
+    /// The policy with the contents cache flags off, so disk cache tests see only their own flags.
     fn policy(&self) -> RcPolicy {
+        RcPolicy {
+            contents_cache_gc: false,
+            ..self.contents_policy()
+        }
+    }
+
+    fn contents_policy(&self) -> RcPolicy {
         RcPolicy::from_env(
             &|name| self.env.get(name).cloned(),
             Path::new("/ws"),
@@ -365,6 +373,7 @@ fn local_policy() -> RcPolicy {
         local_cpu: VerbMask::ALL,
         local_memory: VerbMask::ALL,
         disk_cache_gc: true,
+        contents_cache_gc: false,
         gc_idle_delay_secs: None,
         slot_idle_secs: None,
         slot_heap_arg: None,
@@ -1478,4 +1487,48 @@ fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
 fn no_slot_idle_means_no_heap_flag() {
     let policy = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(policy.slot_heap_arg, None);
+}
+
+fn contents_flag() -> String {
+    format!("--repo_contents_cache_gc_max_age={CONTENTS_CACHE_GC_MAX_AGE}")
+}
+
+#[test]
+fn a_local_run_collects_the_contents_cache() {
+    let policy = Machine::local().contents_policy();
+    assert!(policy.contents_cache_gc);
+    assert_eq!(CONTENTS_CACHE_GC_MAX_AGE, "3d");
+    let options = policy.verb_options("build", None, &[]);
+    assert_eq!(options[options.len() - 1], contents_flag());
+    assert_eq!(
+        policy.verb_options("query", None, &[]),
+        [] as [String; 0],
+        "only build verbs take the flag"
+    );
+}
+
+#[test]
+fn ci_and_hermetic_runs_leave_the_contents_cache_flag_alone() {
+    let ci = Machine::local().env("CI", "true").contents_policy();
+    assert!(!ci.contents_cache_gc);
+    assert!(!RcPolicy::hermetic().contents_cache_gc);
+    assert_eq!(ci.verb_options("build", None, &[]), [] as [String; 0]);
+}
+
+#[test]
+fn an_rc_or_argument_flag_wins_over_the_contents_cache_default() {
+    let rc = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            "common --repo_contents_cache_gc_max_age=60d\n",
+        )
+        .contents_policy();
+    assert!(!rc.contents_cache_gc);
+    let policy = Machine::local().contents_policy();
+    let user = ["--repo_contents_cache_gc_max_age=9d".to_owned()];
+    assert!(
+        !policy
+            .verb_options("build", None, &user)
+            .contains(&contents_flag())
+    );
 }

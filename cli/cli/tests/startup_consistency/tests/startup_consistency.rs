@@ -17,6 +17,7 @@ fn local() {
         local_cpu: dx_process::VerbMask::ALL,
         local_memory: dx_process::VerbMask::ALL,
         disk_cache_gc: true,
+        contents_cache_gc: false,
         gc_idle_delay_secs: None,
         slot_idle_secs: None,
         slot_heap_arg: None,

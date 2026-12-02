@@ -43,6 +43,14 @@ Each tool and host takes the first rule that applies.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
 - A core default is one alias into `@dx_tools`. Its package leaves `PENDING_TOOL_PACKAGES` in the same change.
 
+## Inputs-keyed archives
+
+- `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
+- `cli/prebuilt/inputs.json` holds each archive's fingerprint: the sha256 of the module version, its override patches, the platforms and the other declared inputs. `//cli/prebuilt:update_inputs` writes it, and its diff test fails while it is stale.
+- `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and fingerprint of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`. With `--expect-inputs cli/prebuilt/inputs.json` it fails when the release's fingerprints differ, so the release's `pins` job never pins `main` to archives its inputs do not match.
+- `//cli/prebuilt:update_inputs` fails and lists the platforms whose index entry has another fingerprint. With `--//cli/prebuilt:drop_stale_prebuilts` it drops those entries, so a changed input builds that platform from source until a release publishes a new archive.
+- A published release that an index entry names is never deleted.
+
 ## Rule-set tools
 
 A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools with `@rules_dx//rust:defs.bzl`.

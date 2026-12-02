@@ -9,17 +9,23 @@ pub const GAZELLE_MANIFEST: &str = "dx-gazelle-sha256sums.txt";
 pub const JAR_MANIFEST: &str = "dx-jar-sha256sums.txt";
 pub const HASKELL_MANIFEST: &str = "dx-haskell-sha256sums.txt";
 pub const TOOL_MANIFEST: &str = "dx-tool-sha256sums.txt";
+pub const RUNTIMES_MANIFEST: &str = "dx-runtimes-sha256sums.txt";
 pub const BUNDLE: &str = "dx-sha256sums.txt.sigstore.json";
 
-pub const MANIFESTS: [&str; 5] = [
+pub const MANIFESTS: [&str; 6] = [
     MANIFEST,
     GAZELLE_MANIFEST,
     JAR_MANIFEST,
     HASKELL_MANIFEST,
     TOOL_MANIFEST,
+    RUNTIMES_MANIFEST,
 ];
 
 pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
+
+pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
+
+pub const UPDATE_INPUTS: &str = "tools/dx run //cli/prebuilt:update_inputs";
 
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 
@@ -55,13 +61,20 @@ pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pinned {
+    pub pins_bzl: String,
+    pub runtimes: String,
+}
+
 pub fn fill(
     tag: &str,
     dir: &Path,
     pins_bzl: &str,
+    inputs: &str,
     repo: &str,
     verify: impl Fn(&Path, &Path) -> Result<(), String>,
-) -> Result<String, String> {
+) -> Result<Pinned, String> {
     check_tag(tag, pins_bzl)?;
     let bundle = dir.join(BUNDLE);
     let manifests: Vec<_> = MANIFESTS.iter().map(|name| dir.join(name)).collect();
@@ -75,7 +88,7 @@ pub fn fill(
         verify(manifest, &bundle)?;
         texts.push((manifest.display().to_string(), read(manifest)?));
     }
-    fill_from_manifests(tag, &texts, pins_bzl, repo)
+    fill_from_manifests(tag, &texts, pins_bzl, inputs, repo)
 }
 
 pub fn read(path: &Path) -> Result<String, String> {
@@ -86,21 +99,61 @@ pub fn fill_from_manifests(
     tag: &str,
     manifests: &[(String, String)],
     pins_bzl: &str,
+    inputs: &str,
     repo: &str,
-) -> Result<String, String> {
-    fill_with_registry(&parse_registry(REGISTRY)?, tag, manifests, pins_bzl, repo)
-}
-
-pub fn fill_with_registry(
-    registry: &[Entry],
-    tag: &str,
-    manifests: &[(String, String)],
-    pins_bzl: &str,
-    repo: &str,
-) -> Result<String, String> {
+) -> Result<Pinned, String> {
     check_tag(tag, pins_bzl)?;
     check_repo(repo)?;
-    let known: BTreeMap<&str, &Entry> = registry.iter().map(|e| (e.asset.as_str(), e)).collect();
+    let tools = parse_registry(REGISTRY)?;
+    let archives = parse_registry(ARCHIVES)?;
+    let hashes = manifest_hashes(&tools, &archives, manifests)?;
+    let hash_of = |entry: &Entry| {
+        hashes
+            .get(entry.asset.as_str())
+            .copied()
+            .ok_or_else(|| format!("{} has no line in the manifests", entry.asset))
+    };
+    let mut pins: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
+    for entry in &tools {
+        pins.entry(entry.tool.as_str())
+            .or_default()
+            .insert(entry.key.as_str(), hash_of(entry)?);
+    }
+    let pins_bzl = rewrite_repo(pins_bzl, repo)?;
+    let fingerprints = parse_inputs(inputs)?;
+    let mut index = Index::new();
+    for entry in &archives {
+        let fingerprint = fingerprints.get(&entry.tool).ok_or_else(|| {
+            format!(
+                "cli/prebuilt/inputs.json has no {}; run {UPDATE_INPUTS}",
+                entry.tool
+            )
+        })?;
+        let archive = Archive {
+            inputs: fingerprint.clone(),
+            sha256: hash_of(entry)?.to_owned(),
+            url: release_url(&pins_bzl, tag, &entry.asset)?,
+        };
+        if index.insert(entry.key.clone(), archive).is_some() {
+            return Err(format!("two archives name the platform {}", entry.key));
+        }
+    }
+    Ok(Pinned {
+        pins_bzl: replace_pins(&pins_bzl, &render_pins(&pins))?,
+        runtimes: render_json(&index)?,
+    })
+}
+
+fn manifest_hashes<'a>(
+    tools: &'a [Entry],
+    archives: &'a [Entry],
+    manifests: &'a [(String, String)],
+) -> Result<BTreeMap<&'a str, &'a str>, String> {
+    let known: BTreeMap<&str, &Entry> = tools
+        .iter()
+        .chain(archives)
+        .map(|e| (e.asset.as_str(), e))
+        .collect();
     let mut hashes: BTreeMap<&str, &str> = BTreeMap::new();
     for (name, text) in manifests {
         for line in text.lines() {
@@ -123,16 +176,92 @@ pub fn fill_with_registry(
             }
         }
     }
-    let mut pins: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
-    for entry in registry {
-        let hash = hashes
-            .get(entry.asset.as_str())
-            .ok_or_else(|| format!("{} has no line in the manifests", entry.asset))?;
-        pins.entry(entry.tool.as_str())
-            .or_default()
-            .insert(entry.key.as_str(), hash);
+    Ok(hashes)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Archive {
+    pub inputs: String,
+    pub sha256: String,
+    pub url: String,
+}
+
+pub type Index = BTreeMap<String, Archive>;
+
+pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
+    serde_json::from_str(text).map_err(|e| format!("cli/prebuilt/inputs.json: {e}"))
+}
+
+pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String> {
+    let tagged = parse_inputs(tagged)?;
+    let current = parse_inputs(current)?;
+    let differ: Vec<&str> = tagged
+        .keys()
+        .chain(current.keys())
+        .filter(|archive| tagged.get(*archive) != current.get(*archive))
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if differ.is_empty() {
+        return Ok(());
     }
-    replace_pins(&rewrite_repo(pins_bzl, repo)?, &render_pins(&pins))
+    Err(format!(
+        "{tag} built {} from other inputs than cli/prebuilt/inputs.json, so its prebuilts do not apply; release from a commit with these inputs",
+        differ.join(", ")
+    ))
+}
+
+pub fn render_json(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_json::to_string_pretty(value)
+        .map(|text| text + "\n")
+        .map_err(|e| e.to_string())
+}
+
+pub fn fresh_index(
+    text: &str,
+    fingerprint: &str,
+    platforms: &[&str],
+    drop: bool,
+) -> Result<Index, String> {
+    let entries: BTreeMap<String, serde_json::Value> =
+        serde_json::from_str(text).map_err(|e| format!("runtimes_prebuilt.json: {e}"))?;
+    let listed: Vec<String> = entries.keys().cloned().collect();
+    let fresh: Index = entries
+        .into_iter()
+        .filter(|(platform, _)| platforms.contains(&platform.as_str()))
+        .filter_map(|(platform, value)| {
+            serde_json::from_value::<Archive>(value)
+                .ok()
+                .filter(|archive| archive.inputs == fingerprint)
+                .map(|archive| (platform, archive))
+        })
+        .collect();
+    let stale: Vec<String> = listed
+        .into_iter()
+        .filter(|platform| !fresh.contains_key(platform))
+        .collect();
+    if !drop && !stale.is_empty() {
+        return Err(format!(
+            "the prebuilt runtimes of {} are stale and would drop to a source build",
+            stale.join(", ")
+        ));
+    }
+    Ok(fresh)
+}
+
+fn release_url(pins_bzl: &str, tag: &str, asset: &str) -> Result<String, String> {
+    let template = pins_bzl
+        .lines()
+        .find_map(|line| line.strip_prefix("URL_TEMPLATE = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .ok_or_else(|| "pins.bzl has no URL_TEMPLATE".to_owned())?;
+    let version = tag
+        .strip_prefix('v')
+        .ok_or_else(|| format!("tag {tag} has no v prefix"))?;
+    Ok(template
+        .replace("{version}", version)
+        .replace("{asset}", asset))
 }
 
 fn companion_of(asset: &str, known: &BTreeMap<&str, &Entry>) -> bool {
@@ -224,24 +353,30 @@ fn rewrite_repo(pins_bzl: &str, repo: &str) -> Result<String, String> {
 pub fn check(
     tag: &str,
     dir: &Path,
-    pins_bzl: &str,
+    current: &Pinned,
+    inputs: &str,
     repo: &str,
     filled: bool,
     fetch: impl FnOnce() -> Result<(), String>,
     verify: impl Fn(&Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    if pins_bzl.lines().any(|line| line == "PINS = {}") {
+    if current.pins_bzl.lines().any(|line| line == "PINS = {}") {
         if filled {
             return Err("pins.bzl has empty pins".to_owned());
         }
         return Ok(());
     }
     fetch()?;
-    let expected = fill(tag, dir, pins_bzl, repo, verify)?;
-    if expected != pins_bzl {
+    let expected = fill(tag, dir, &current.pins_bzl, inputs, repo, verify)?;
+    if expected.pins_bzl != current.pins_bzl {
         return Err(format!(
             "pins.bzl differs from the attested {} of {tag}",
             MANIFESTS.join(" and ")
+        ));
+    }
+    if expected.runtimes != current.runtimes {
+        return Err(format!(
+            "runtimes_prebuilt.json differs from the attested {RUNTIMES_MANIFEST} of {tag}"
         ));
     }
     Ok(())
@@ -254,4 +389,66 @@ fn declared_version(pins_bzl: &str) -> Result<String, String> {
         .and_then(|rest| rest.strip_suffix('"'))
         .map(str::to_owned)
         .ok_or_else(|| "pins.bzl has no DX_VERSION".to_owned())
+}
+
+pub struct Input {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
+pub fn fingerprint(
+    module_bazel: &str,
+    module: &str,
+    platforms: &[&str],
+    files: &[Input],
+) -> Result<String, String> {
+    let parsed = dx_module_bazel::ModuleFile::parse(module_bazel).map_err(|e| e.to_string())?;
+    let version = &parsed
+        .bazel_dep_version(module)
+        .map_err(|e| e.to_string())?
+        .value;
+    let patches = parsed
+        .single_version_override(module)
+        .map_err(|e| e.to_string())?
+        .str_list("patches");
+    let mut stream: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for patch in &patches {
+        let path = label_path(patch)?;
+        if !files.iter().any(|file| file.path == path) {
+            return Err(format!("{patch} of the {module} override is not an input"));
+        }
+    }
+    let declared = format!(
+        "bazel_dep {module} {version}\npatches {}\nplatforms {}\n",
+        patches.join(" "),
+        platforms.join(" ")
+    );
+    stream.insert(String::new(), declared.into_bytes());
+    for file in files {
+        if stream
+            .insert(file.path.clone(), file.bytes.clone())
+            .is_some()
+        {
+            return Err(format!("{} is an input twice", file.path));
+        }
+    }
+    let mut bytes = Vec::new();
+    for (path, content) in &stream {
+        bytes.extend_from_slice(path.as_bytes());
+        bytes.extend_from_slice(format!("\0{}\0", content.len()).as_bytes());
+        bytes.extend_from_slice(content);
+    }
+    Ok(dx_digest::sha256_hex(&bytes))
+}
+
+fn label_path(label: &str) -> Result<String, String> {
+    let (package, name) = label
+        .strip_prefix("//")
+        .and_then(|rest| rest.split_once(':'))
+        .ok_or_else(|| format!("{label}: expected a //package:file label"))?;
+    Ok(if package.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{package}/{name}")
+    })
 }

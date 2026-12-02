@@ -423,10 +423,10 @@ fn a_candidate_archive_builds_and_tests_a_registry_consumer() {
     let candidate = Candidate::new(VERSION, &sha).unwrap_or_else(|error| panic!("{error}"));
     let archive = scratch.join("rules_dx.tar.gz");
     stage("build source archive");
-    let built = build_source_archive(&git_dir, &candidate, &archive, None)
+    let built = build_source_archive(&git_dir, &candidate, &archive, &[])
         .unwrap_or_else(|error| panic!("{error}"));
     stage("check source archive");
-    source_archive_error(&archive, &git_dir, &candidate, None)
+    source_archive_error(&archive, &git_dir, &candidate, &[])
         .unwrap_or_else(|error| panic!("{error}"));
 
     assert_registry_consumer(&candidate, &archive, &built.integrity);

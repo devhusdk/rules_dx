@@ -348,6 +348,33 @@ def target_tools():
     """Returns the sorted names of the tools that run on the target platform."""
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])
 
+def _runtimes_platforms():
+    """The llvm names of the non-Windows hosts, each also with musl where the host has it."""
+    names = []
+    for key in HOST_PLATFORMS:
+        row = PLATFORMS[key]
+        if row["os"] == "windows":
+            continue
+        names.append(row["names"].get("llvm", row["names"]["release"]))
+        if "musl" in row["libc"]:
+            names.append(row["names"]["release"] + "_musl")
+    return sorted(names)
+
+ARCHIVES = {
+    "llvm_runtimes": struct(
+        asset = "dx-llvm-runtimes-{platform}.tar.zst",
+        platforms = _runtimes_platforms(),
+    ),
+}
+
+def archive_lines():
+    """Returns one "<archive> <platform> <asset>" line per inputs-keyed release asset, sorted, for fill_pins."""
+    return sorted([
+        "{} {} {}".format(name, platform, entry.asset.format(platform = platform))
+        for name, entry in ARCHIVES.items()
+        for platform in entry.platforms
+    ])
+
 def registry_lines():
     """Returns one "<tool> <key> <asset>" line per release asset, sorted, for fill_pins."""
     return sorted([

@@ -1,4 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
@@ -213,4 +215,11 @@ real_source_target(
         "runtime_roots_test.bzl",
     ],
     tags = ["corpus"],
+)
+
+write_file(
+    name = "layout_platforms",
+    out = "layout_platforms.txt",
+    content = PREBUILT_RUNTIMES_PLATFORMS + [""],
+    visibility = ["//cli/prebuilt:__pkg__"],
 )

@@ -29,25 +29,27 @@ TOOLS = {
     },
 }
 
+_SHARD_TOOLCHAINS = [config_common.toolchain_type(toolchain, mandatory = False) for toolchain in rust_toolchain_toolchains()]
+
 SHARD_SPECS = {
     "real_rust_format": {
         "capability": "format",
         "doc": "Additive Rust format family aspect (toolchain rustfmt).",
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_lint": {
         "capability": "lint",
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
 }
 

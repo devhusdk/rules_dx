@@ -23,7 +23,10 @@ def _foreign(os):
     return os != _HOST_OS
 
 def _perl_os(platform):
-    return [c.removeprefix("@platforms//os:") for c in platform.target_compatible_with if c.startswith("@platforms//os:")][0]
+    oses = [Label(c).name for c in platform.target_compatible_with if Label(c).package == "os"]
+    if len(oses) != 1:
+        fail("rules_perl platform %s must carry exactly one @platforms//os constraint, got %s" % (platform.name, platform.target_compatible_with))
+    return oses[0]
 
 FOREIGN_REPOS = sorted(
     [platform_resource_dir(os, cpu).repo_name for os, cpu in SUPPORTED_EXECS if _foreign(os)] +

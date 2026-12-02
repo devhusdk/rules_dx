@@ -134,17 +134,23 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
     assert!(runner.calls.borrow().is_empty());
 }
 
-fn script_resolution(harness: &Harness, base: &std::path::Path, rel: &str) {
-    let file = base.join(rel);
-    std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-    std::fs::write(&file, b"").expect("tool");
+fn script_resolution(harness: &Harness, base: &std::path::Path, rels: &[&str]) {
+    for rel in rels {
+        let file = base.join(rel);
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+        std::fs::write(&file, b"").expect("tool");
+    }
     harness
         .query
         .outputs
         .borrow_mut()
         .push(dx_plan::resolve::QueryResult {
             code: Some(0),
-            stdout: format!("{rel}\n").into_bytes(),
+            stdout: rels
+                .iter()
+                .map(|rel| format!("{rel}\n"))
+                .collect::<String>()
+                .into_bytes(),
             stderr: Vec::new(),
         });
     harness.query.script_info(&base.to_string_lossy());
@@ -156,13 +162,21 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("fallback", UV_MODULE, true);
-    script_resolution(&harness, base.path(), "external/x/uv");
-    script_resolution(&harness, base.path(), "external/x/python3");
+    script_resolution(
+        &harness,
+        base.path(),
+        &["external/x/python3", "external/x/uv"],
+    );
     let (code, out, err) = run_with(&["update"], &runner, &harness);
     assert_eq!(code, 0, "{out}{err}");
     let calls = harness.query.calls.borrow();
-    assert_eq!(calls.len(), 2, "one cquery per tool: {calls:?}");
-    assert!(calls[0].contains(&"@dx_tools//:uv".to_owned()), "{calls:?}");
+    assert_eq!(calls.len(), 1, "one cquery for both tools: {calls:?}");
+    assert!(
+        calls[0]
+            .iter()
+            .any(|arg| arg.starts_with("@dx_tools//:uv + ")),
+        "{calls:?}"
+    );
     assert!(
         !calls[0]
             .iter()
@@ -181,8 +195,11 @@ fn consumer_offline_check_disables_repository_downloads_for_resolution() {
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("offline", UV_MODULE, true);
-    script_resolution(&harness, base.path(), "external/x/uv");
-    script_resolution(&harness, base.path(), "external/x/python3");
+    script_resolution(
+        &harness,
+        base.path(),
+        &["external/x/python3", "external/x/uv"],
+    );
     let (code, out, err) = run_with(&["update", "--offline"], &runner, &harness);
     assert_eq!(code, 0, "{out}{err}");
     let calls = harness.query.calls.borrow();
@@ -221,7 +238,11 @@ fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
     runner.pinned = false;
     runner.version = Some("uv 0.1.0".to_owned());
     let harness = consumer_harness("wrong-version", UV_MODULE, true);
-    script_resolution(&harness, base.path(), "external/x/uv");
+    script_resolution(
+        &harness,
+        base.path(),
+        &["external/x/python3", "external/x/uv"],
+    );
     let (code, out, err) = run_with(&["update"], &runner, &harness);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("backend_unavailable"), "{err}");

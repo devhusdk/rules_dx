@@ -222,7 +222,10 @@ impl Runner for ScriptRunner {
         }
     }
 
-    fn tool_version(&self, _path: &Path) -> Option<String> {
-        self.version.clone()
+    fn tool_version(&self, path: &Path) -> Option<String> {
+        let interpreter = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("python"));
+        self.version.clone().filter(|_| !interpreter)
     }
 }

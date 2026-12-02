@@ -100,17 +100,25 @@ pub fn resolve_pinned(
         dx_process::PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
         dx_process::PinnedVar::Unset => {}
     }
-    let args: Vec<String> = if offline {
+    dx_tool_resolve::resolve(bazel, tool.label, &cquery_args(offline)).map_err(|error| {
+        PinnedToolError::Unresolved {
+            detail: error_detail(&error),
+        }
+    })
+}
+
+pub fn cquery_args(offline: bool) -> Vec<String> {
+    if offline {
         vec!["--repository_disable_download".to_owned()]
     } else {
         Vec::new()
-    };
-    dx_tool_resolve::resolve(bazel, tool.label, &args).map_err(|error| {
-        let text = error.to_string();
-        let prefix = format!("{}: ", dx_tool_resolve::RESOLVE_CODE);
-        let detail = text.strip_prefix(&prefix).unwrap_or(&text).to_owned();
-        PinnedToolError::Unresolved { detail }
-    })
+    }
+}
+
+pub fn error_detail(error: &dx_tool_resolve::ResolveError) -> String {
+    let text = error.to_string();
+    let prefix = format!("{}: ", dx_tool_resolve::RESOLVE_CODE);
+    text.strip_prefix(&prefix).unwrap_or(&text).to_owned()
 }
 
 #[cfg(test)]

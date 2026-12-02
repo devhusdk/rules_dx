@@ -278,19 +278,27 @@ pub fn resolve(
     validate_label(label)?;
     let stdout = bazel.cquery_files(label, cquery_args)?;
     let rel = select_artifact(&stdout, label)?;
+    resolve_artifact(bazel, label, &rel)
+}
+
+pub fn resolve_artifact(
+    bazel: &dyn Bazel,
+    label: &str,
+    rel: &str,
+) -> Result<PathBuf, ResolveError> {
     let external = rel.starts_with("external/");
     let root = if external {
         bazel.output_base()?
     } else {
         bazel.execution_root()?
     };
-    if !stays_under_root(&rel) {
+    if !stays_under_root(rel) {
         return Err(ResolveError::CqueryFailed {
             label: label.to_owned(),
             detail: format!("artifact path {rel:?} is not relative to the Bazel root"),
         });
     }
-    let path = join_under(&root, &rel);
+    let path = join_under(&root, rel);
     if !path.is_file() {
         let label = label.to_owned();
         let path = path.display().to_string();

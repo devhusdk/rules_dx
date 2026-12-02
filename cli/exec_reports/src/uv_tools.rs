@@ -1,4 +1,6 @@
-use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use crate::pinned_tool::{
+    PinnedTool, PinnedToolError, QueryBazel, cquery_args, error_detail, resolve_pinned,
+};
 
 pub fn configured_uv_closure(
     runner: &dyn dx_process::Runner,
@@ -49,21 +51,67 @@ impl<'a> UvTools<'a> {
         }
     }
 
+    fn is_pinned_uv(&self, path: &std::path::Path) -> bool {
+        self.runner.tool_version(path).is_some_and(|line| {
+            let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
+            name_and_version.join(" ") == dx_update::backend::UV_VERSION_LINE
+        })
+    }
+
+    fn resolve_together(&self) -> Option<(Resolved, Option<Resolved>)> {
+        use dx_update::backend as be;
+        let python_label = be::uv_python_label()?;
+        let unpinned = [be::UV_BIN_VAR, be::UV_PYTHON_VAR]
+            .iter()
+            .all(|var| matches!(self.runner.pinned_tool(var), dx_process::PinnedVar::Unset));
+        if !unpinned {
+            return None;
+        }
+        let both = format!("{} + {python_label}", be::UV_LABEL);
+        let failed =
+            |error: dx_tool_resolve::ResolveError| Some(((None, Some(error_detail(&error))), None));
+        let stdout = match self.bazel.cquery_files(&both, &cquery_args(self.offline)) {
+            Ok(stdout) => stdout,
+            Err(error) => return failed(error),
+        };
+        let rels: Vec<&str> = stdout
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        if rels.len() != 2 {
+            return None;
+        }
+        let mut paths = Vec::new();
+        for rel in rels {
+            match dx_tool_resolve::resolve_artifact(self.bazel, &both, rel) {
+                Ok(path) => paths.push(path),
+                Err(error) => return failed(error),
+            }
+        }
+        let Some(uv_index) = paths.iter().position(|path| self.is_pinned_uv(path)) else {
+            return Some(((None, None), None));
+        };
+        let render = |path: &std::path::Path| Some(path.to_string_lossy().into_owned());
+        let uv = paths.get(uv_index).and_then(|path| render(path));
+        let python = paths.get(1 - uv_index).and_then(|path| render(path));
+        Some(((uv, None), Some((python, None))))
+    }
+
     pub fn closure(&mut self) -> dx_update::backend::UvClosure {
         use dx_update::backend as be;
-        let runner = self.runner;
+        if self.uv.is_none()
+            && self.python.is_none()
+            && let Some((uv, python)) = self.resolve_together()
+        {
+            self.uv = Some(uv);
+            self.python = python;
+        }
         let (uv, uv_detail) = if let Some(done) = self.uv.take() {
             done
         } else {
             let (path, detail) = self.resolve(be::UV_BIN_VAR, be::UV_LABEL);
-            let path = path.filter(|path| {
-                runner
-                    .tool_version(std::path::Path::new(path))
-                    .is_some_and(|line| {
-                        let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
-                        name_and_version.join(" ") == be::UV_VERSION_LINE
-                    })
-            });
+            let path = path.filter(|path| self.is_pinned_uv(std::path::Path::new(path)));
             (path, detail)
         };
         self.uv = Some((uv.clone(), uv_detail.clone()));
@@ -104,6 +152,7 @@ mod tests {
 
     struct Calls {
         root: String,
+        both: String,
         queries: RefCell<Vec<Vec<String>>>,
         infos: RefCell<Vec<Vec<String>>>,
     }
@@ -119,12 +168,12 @@ mod tests {
     impl QueryRunner for Calls {
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.queries.borrow_mut().push(argv.to_vec());
-            let python = argv.last().map(String::as_str) == be::uv_python_label();
-            ok(if python {
-                "external/py/bin/python\n".to_owned()
-            } else {
-                "external/uv/uv\n".to_owned()
-            })
+            let stdout = match argv.last().map(String::as_str) {
+                Some(last) if Some(last) == be::uv_python_label() => "external/py/bin/python\n",
+                Some(last) if last == self.both => "external/py/bin/python\nexternal/uv/uv\n",
+                _ => "external/uv/uv\n",
+            };
+            ok(stdout.to_owned())
         }
 
         fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
@@ -136,7 +185,9 @@ mod tests {
         }
     }
 
-    struct VersionRunner;
+    struct VersionRunner {
+        pinned_python: bool,
+    }
 
     impl dx_process::Runner for VersionRunner {
         fn run(
@@ -148,13 +199,21 @@ mod tests {
             Err(io::Error::other("unexpected run"))
         }
 
-        fn tool_version(&self, _path: &Path) -> Option<String> {
-            Some(format!("{} (test)", be::UV_VERSION_LINE))
+        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+            if self.pinned_python && var == be::UV_PYTHON_VAR {
+                dx_process::PinnedVar::Path(std::path::PathBuf::from("/pinned/python"))
+            } else {
+                dx_process::PinnedVar::Unset
+            }
+        }
+
+        fn tool_version(&self, path: &Path) -> Option<String> {
+            path.ends_with("uv")
+                .then(|| format!("{} (test)", be::UV_VERSION_LINE))
         }
     }
 
-    #[test]
-    fn uv_and_python_share_one_info_process() {
+    fn closure_with(pinned_python: bool) -> (be::UvClosure, Calls) {
         let dir = dx_test_scratch::scratch("dx-uv-tools-").expect("scratch");
         for rel in ["external/uv/uv", "external/py/bin/python"] {
             let file = dir.path().join(rel);
@@ -163,14 +222,62 @@ mod tests {
         }
         let calls = Calls {
             root: dir.path().to_string_lossy().into_owned(),
+            both: format!(
+                "{} + {}",
+                be::UV_LABEL,
+                be::uv_python_label().expect("python label")
+            ),
             queries: RefCell::new(Vec::new()),
             infos: RefCell::new(Vec::new()),
         };
         let cached = CachedInfo::new(&calls);
-        let closure = configured_uv_closure(&VersionRunner, &cached, dir.path(), &[], false);
-        assert!(closure.uv.is_some(), "{:?}", closure.uv_detail);
-        assert!(closure.python.is_some(), "{:?}", closure.python_detail);
-        assert_eq!(calls.queries.borrow().len(), 2);
+        let closure = configured_uv_closure(
+            &VersionRunner { pinned_python },
+            &cached,
+            dir.path(),
+            &[],
+            false,
+        );
+        (closure, calls)
+    }
+
+    #[test]
+    fn uv_and_python_share_one_query_and_one_info_process() {
+        let (closure, calls) = closure_with(false);
+        assert!(
+            closure
+                .uv
+                .as_deref()
+                .is_some_and(|path| path.ends_with("uv")),
+            "{:?}",
+            closure.uv_detail
+        );
+        assert!(
+            closure
+                .python
+                .as_deref()
+                .is_some_and(|path| path.ends_with("python")),
+            "{:?}",
+            closure.python_detail
+        );
+        assert_eq!(calls.queries.borrow().len(), 1);
         assert_eq!(calls.infos.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_pinned_python_leaves_a_plain_uv_query() {
+        let (closure, calls) = closure_with(true);
+        assert!(closure.uv.is_some(), "{:?}", closure.uv_detail);
+        assert_eq!(closure.python.as_deref(), Some("/pinned/python"));
+        assert_eq!(calls.queries.borrow().len(), 1);
+        assert!(
+            calls
+                .queries
+                .borrow()
+                .iter()
+                .flatten()
+                .all(|arg| arg != &calls.both),
+            "uv is queried alone"
+        );
     }
 }

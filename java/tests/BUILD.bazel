@@ -2,7 +2,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "JAVA_MAJOR")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//java:defs.bzl", "java_test")
+load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
 load("//rust:defs.bzl", "rust_test")
@@ -30,7 +30,10 @@ java_test(
     srcs = ["JavacCheckTest.java"],
     main_class = "dx.quality.javac.JavacCheckTest",
     use_testrunner = False,
-    deps = ["//java/private/quality/tools/javac_check:javac_check_lib"],
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/javac_check:javac_check_lib",
+    ],
 )
 
 # keep
@@ -52,7 +55,10 @@ java_test(
     data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
     main_class = "dx.quality.kotlinc.KotlincCheckTest",
     use_testrunner = False,
-    deps = ["//java/private/quality/tools/kotlinc_check:kotlinc_check_lib"],
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/kotlinc_check:kotlinc_check_lib",
+    ],
 )
 
 scalac_toolchain_jars_rule(name = "scalac_compiler_jars")
@@ -71,7 +77,11 @@ java_test(
     data = [":scalac_compiler_jars"],
     main_class = "dx.quality.scalac.ScalacCheckTest",
     use_testrunner = False,
-    deps = ["//java/private/quality/tools/scalac_check:scalac_check_lib"],
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/scalac_check:scalac_check_lib",
+        "//java/private/quality/tools/worker",
+    ],
 )
 
 # keep
@@ -83,7 +93,10 @@ java_test(
     data = [":scala3_compiler_jars"],
     main_class = "dx.quality.scalac.Scala3CheckTest",
     use_testrunner = False,
-    deps = ["//java/private/quality/tools/scalac_check:scalac_check_lib"],
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/scalac_check:scalac_check_lib",
+    ],
 )
 
 # keep
@@ -528,4 +541,11 @@ test_suite(
         "//java/tests/fixtures/adopt_java/greet:greet_test",
         "//java/tests/fixtures/adopt_java/solo:pure_test",
     ],
+)
+
+java_library(
+    name = "tests",
+    testonly = True,
+    srcs = ["CheckTestSupport.java"],
+    visibility = ["//visibility:public"],
 )

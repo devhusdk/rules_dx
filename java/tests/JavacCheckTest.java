@@ -1,12 +1,13 @@
 package dx.quality.javac;
 
+import static dx.quality.checktest.CheckTestSupport.expect;
+import static dx.quality.checktest.CheckTestSupport.write;
+import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
+
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import javax.tools.ToolProvider;
 
 /** Self-checking test for {@link JavacCheck}; exits non-zero on the first failed expectation. */
@@ -23,22 +24,6 @@ public final class JavacCheckTest {
     srcjar(dir);
     sorted(dir);
     System.out.println("ok");
-  }
-
-  private static Path write(Path dir, String name, String body) throws IOException {
-    Path path = dir.resolve(name);
-    Path parent = path.getParent();
-    if (parent != null) {
-      Files.createDirectories(parent);
-    }
-    Files.writeString(path, body);
-    return path;
-  }
-
-  private static void expect(boolean condition, String what, String log) {
-    if (!condition) {
-      throw new AssertionError(what + "; log: " + log);
-    }
   }
 
   private static void clean(Path dir) throws IOException {
@@ -122,13 +107,7 @@ public final class JavacCheckTest {
   }
 
   private static void srcjar(Path dir) throws IOException {
-    Path jar = dir.resolve("gen.srcjar");
-    try (OutputStream out = Files.newOutputStream(jar);
-        ZipOutputStream zip = new ZipOutputStream(out)) {
-      zip.putNextEntry(new ZipEntry("p/D.java"));
-      zip.write("package p;\nclass D { void f() { missing(); } }\n".getBytes());
-      zip.closeEntry();
-    }
+    Path jar = writeSrcjar(dir, "p/D.java", "package p;\nclass D { void f() { missing(); } }\n");
     String log = JavacCheck.check(List.of("srcjar=" + jar));
     expect(log.contains("\"exit\":1"), "srcjar error exits 1", log);
     expect(log.contains("compiler.err.cant.resolve.location.args"), "srcjar error seen", log);

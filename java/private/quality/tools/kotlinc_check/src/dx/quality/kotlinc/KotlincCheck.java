@@ -1,9 +1,10 @@
 package dx.quality.kotlinc;
 
 import dx.quality.worker.CompilerLoader;
+import dx.quality.worker.Diagnostics;
+import dx.quality.worker.Diagnostics.Entry;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -11,17 +12,12 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * Runs kotlinc on a target's sources without keeping classes and renders a JSON log.
@@ -45,45 +41,6 @@ public final class KotlincCheck {
       Pattern.compile("^\\[([A-Z][A-Z0-9_]*)\\] (.*)$", Pattern.DOTALL);
 
   private KotlincCheck() {}
-
-  /** One kotlinc diagnostic as written to the log. */
-  static final class Entry {
-    final String file;
-    final long line;
-    final long column;
-    final String severity;
-    final String code;
-    final String message;
-
-    Entry(String file, long line, long column, String severity, String code, String message) {
-      this.file = file;
-      this.line = line;
-      this.column = column;
-      this.severity = severity;
-      this.code = code;
-      this.message = message;
-    }
-
-    String file() {
-      return file;
-    }
-
-    long line() {
-      return line;
-    }
-
-    long column() {
-      return column;
-    }
-
-    String code() {
-      return code;
-    }
-
-    String message() {
-      return message;
-    }
-  }
 
   /**
    * Checks the request and returns the JSON log.
@@ -155,7 +112,13 @@ public final class KotlincCheck {
       int index = 0;
       for (String srcjar : srcjars) {
         inputs.addAll(
-            extract(srcjar, Files.createDirectory(work.resolve("srcjar" + index++)), names));
+            Diagnostics.extract(
+                srcjar,
+                Files.createDirectory(work.resolve("srcjar" + index++)),
+                names,
+                ".kt",
+                ".kts",
+                ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-no-stdlib", "-no-reflect", "-d", classes.toString()));
@@ -178,15 +141,10 @@ public final class KotlincCheck {
       args.addAll(inputs);
       List<Entry> entries = new ArrayList<>();
       int exit = run(compiler, args, entries, names);
-      entries.sort(
-          Comparator.comparing(Entry::file)
-              .thenComparingLong(Entry::line)
-              .thenComparingLong(Entry::column)
-              .thenComparing(Entry::code)
-              .thenComparing(Entry::message));
-      return render(exit, entries);
+      Diagnostics.sort(entries);
+      return Diagnostics.render("kotlinc", exit, entries);
     } finally {
-      delete(work);
+      Diagnostics.delete(work);
     }
   }
 
@@ -242,7 +200,7 @@ public final class KotlincCheck {
   private static String describe(List<Entry> entries) {
     StringBuilder out = new StringBuilder();
     for (Entry e : entries) {
-      out.append(e.severity).append(' ').append(e.message).append('\n');
+      out.append(e.severity()).append(' ').append(e.message()).append('\n');
     }
     return out.toString();
   }
@@ -326,7 +284,8 @@ public final class KotlincCheck {
       } else if (severity.equals("error") && file.isEmpty() && message.contains("-Werror")) {
         code = WERROR_CODE;
       }
-      entries.add(new Entry(file, line, column, severity, code, stable(message, names)));
+      entries.add(
+          new Entry(file, line, column, severity, code, Diagnostics.stable(message, names)));
     }
   }
 
@@ -342,92 +301,5 @@ public final class KotlincCheck {
     return absolute.isAbsolute() && absolute.startsWith(cwd)
         ? cwd.relativize(absolute).toString()
         : path;
-  }
-
-  /** Replaces temp extraction paths with their stable srcjar names. */
-  private static String stable(String message, Map<String, String> names) {
-    String result = message;
-    for (Map.Entry<String, String> name : names.entrySet()) {
-      result = result.replace(name.getKey(), name.getValue());
-    }
-    return result;
-  }
-
-  static String render(int exit, List<Entry> entries) {
-    StringBuilder out = new StringBuilder();
-    out.append("{\"tool\":\"kotlinc\",\"exit\":").append(exit);
-    out.append(",\"diagnostics\":[");
-    boolean first = true;
-    for (Entry e : entries) {
-      if (!first) {
-        out.append(',');
-      }
-      first = false;
-      out.append("{\"file\":").append(quote(e.file.replace('\\', '/')));
-      out.append(",\"line\":").append(e.line);
-      out.append(",\"column\":").append(e.column);
-      out.append(",\"severity\":").append(quote(e.severity));
-      out.append(",\"code\":").append(quote(e.code));
-      out.append(",\"message\":").append(quote(e.message)).append('}');
-    }
-    return out.append("]}\n").toString();
-  }
-
-  private static String quote(String text) {
-    StringBuilder out = new StringBuilder("\"");
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c == '"') {
-        out.append("\\\"");
-      } else if (c == '\\') {
-        out.append("\\\\");
-      } else if (c == '\n') {
-        out.append("\\n");
-      } else if (c == '\r') {
-        out.append("\\r");
-      } else if (c == '\t') {
-        out.append("\\t");
-      } else if (c < 0x20) {
-        out.append(String.format("\\u%04x", (int) c));
-      } else {
-        out.append(c);
-      }
-    }
-    return out.append('"').toString();
-  }
-
-  private static List<String> extract(String srcjar, Path target, Map<String, String> names)
-      throws IOException {
-    List<String> extracted = new ArrayList<>();
-    try (ZipFile zip = new ZipFile(srcjar)) {
-      var entries = zip.entries();
-      while (entries.hasMoreElements()) {
-        ZipEntry entry = entries.nextElement();
-        String name = entry.getName();
-        if (entry.isDirectory()
-            || !(name.endsWith(".kt") || name.endsWith(".kts") || name.endsWith(".java"))) {
-          continue;
-        }
-        Path out = target.resolve(name).normalize();
-        if (!out.startsWith(target)) {
-          throw new IOException("source jar entry escapes its directory: " + name);
-        }
-        Files.createDirectories(out.getParent());
-        try (InputStream in = zip.getInputStream(entry)) {
-          Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
-        }
-        extracted.add(out.toString());
-        names.put(out.toString(), srcjar + "!/" + name);
-      }
-    }
-    return extracted;
-  }
-
-  private static void delete(Path root) throws IOException {
-    try (Stream<Path> walk = Files.walk(root)) {
-      for (Path path : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) {
-        Files.delete(path);
-      }
-    }
   }
 }

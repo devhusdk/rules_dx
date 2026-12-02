@@ -2,17 +2,16 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
+use dx_testing_image::consumer_archive::{listing, unpack};
 use std::process::Command;
 
 #[test]
 fn msvc_archive_ships_the_vc_runtime_and_runs_on_a_clean_path() {
     let archive = env_file("ARCHIVE");
-    let names: Vec<String> = archive_listing(&archive)
-        .expect("list archive")
+    let names: Vec<String> = listing(&archive)
         .into_iter()
-        .map(|(name, _, _)| name.to_lowercase())
+        .map(|name| name.to_lowercase())
         .collect();
     for want in [
         "vcruntime140.dll",
@@ -32,10 +31,8 @@ fn msvc_archive_ships_the_vc_runtime_and_runs_on_a_clean_path() {
         );
     }
 
-    let guard = dx_test_scratch::scratch("msvc-archive").unwrap();
-    let scratch = guard.path();
-    let dir = scratch.join("out");
-    archive_extract(&archive, &dir).expect("extract archive");
+    let unpacked = unpack(&archive, "msvc-archive");
+    let dir = &unpacked.dir;
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
     for prefix in ["runtime: msvc_vcruntime ", "runtime: windows_ucrt "] {
@@ -50,7 +47,7 @@ fn msvc_archive_ships_the_vc_runtime_and_runs_on_a_clean_path() {
         .env_clear()
         .env("SystemRoot", &system)
         .env("PATH", format!("{system}\\System32"))
-        .current_dir(&scratch)
+        .current_dir(&unpacked.scratch)
         .output()
         .expect("run app");
     assert!(out.status.success(), "app failed: {out:?}");

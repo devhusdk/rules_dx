@@ -66,32 +66,6 @@ consumer_archive(
 )
 
 rust_test(
-    name = "libstdcxx_archive_test",
-    size = "small",
-    testonly = True,
-    srcs = ["libstdcxx_archive_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_arm64",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "libstdcxx_archive_test",
-    crate_root = "libstdcxx_archive_test.rs",
-    data = [":hello_cxx_release"],
-    env = {"ARCHIVE": "$(rootpath :hello_cxx_release)"},
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
-        "//tools/testing:dx_testing",
-        "//tools/testing/image:dx_testing_image",
-    ],
-)
-
-rust_test(
     name = "archive_test",
     size = "small",
     testonly = True,
@@ -103,15 +77,19 @@ rust_test(
     ),
     crate_name = "archive_test",
     crate_root = "archive_test.rs",
-    data = [":hello_gcc_release"],
-    env = {"ARCHIVE": "$(rootpath :hello_gcc_release)"},
+    data = [
+        ":hello_cxx_release",
+        ":hello_gcc_release",
+    ],
+    env = {
+        "ARCHIVE_C": "$(rootpath :hello_gcc_release)",
+        "ARCHIVE_CXX": "$(rootpath :hello_cxx_release)",
+    },
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:arm64",
     ],
     deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
     ],
@@ -160,7 +138,6 @@ test_suite(
     name = "all",
     tests = [
         ":archive_test",
-        ":libstdcxx_archive_test",
         ":native_arm64_test",
     ],
 )

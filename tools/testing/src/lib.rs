@@ -364,6 +364,24 @@ pub fn env_files(var: &str) -> Vec<PathBuf> {
 }
 
 #[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
+    env_text(var)
+        .split_whitespace()
+        .find(|rel| rel.ends_with(suffix))
+        .map(resolve_runfiles)
+        .unwrap_or_else(|| panic!("{var} lists no file ending in {suffix}"))
+}
+
+/// Fails when a foreign CMake log shows the host compiler instead of the toolchain's.
+#[track_caller]
+pub fn assert_no_host_compiler(log: &str) {
+    assert!(!log.contains("/usr/bin/cc"), "host cc in the log");
+    assert!(!log.contains("/usr/bin/gcc"), "host gcc in the log");
+}
+
+#[must_use]
 pub fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }

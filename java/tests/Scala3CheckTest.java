@@ -1,15 +1,18 @@
 package dx.quality.scalac;
 
+import static dx.quality.checktest.CheckTestSupport.compilerRequest;
+import static dx.quality.checktest.CheckTestSupport.expect;
+import static dx.quality.checktest.CheckTestSupport.occurrences;
+import static dx.quality.checktest.CheckTestSupport.with;
+import static dx.quality.checktest.CheckTestSupport.write;
+import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Self-checking test for the Scala 3 frontend of {@link ScalacCheck}; exits non-zero on the first
@@ -23,16 +26,9 @@ public final class Scala3CheckTest {
   private Scala3CheckTest() {}
 
   public static void main(String[] args) throws IOException {
-    String runfiles = System.getenv("TEST_SRCDIR");
-    for (String arg : args) {
-      for (String part : arg.split(" ")) {
-        String path = Path.of(runfiles, part).toString();
-        jars.add("compiler=" + path);
-        if (part.contains("scala-library") || part.contains("scala3-library")) {
-          jars.add("classpath=" + path);
-        }
-      }
-    }
+    jars =
+        compilerRequest(
+            args, part -> part.contains("scala-library") || part.contains("scala3-library"));
     Path dir = Files.createTempDirectory("scala3_check_test");
     clean(dir);
     typeError();
@@ -48,29 +44,7 @@ public final class Scala3CheckTest {
   }
 
   private static String check(List<String> request) throws IOException {
-    List<String> all = new ArrayList<>(request);
-    all.addAll(jars);
-    return ScalacCheck.check(all);
-  }
-
-  private static Path write(Path dir, String name, String body) throws IOException {
-    Path path = dir.resolve(name);
-    Path parent = path.getParent();
-    if (parent != null) {
-      Files.createDirectories(parent);
-    }
-    Files.writeString(path, body);
-    return path;
-  }
-
-  private static void expect(boolean condition, String what, String log) {
-    if (!condition) {
-      throw new AssertionError(what + "; log: " + log);
-    }
-  }
-
-  private static int occurrences(String text, String what) {
-    return text.split(Pattern.quote(what), -1).length - 1;
+    return ScalacCheck.check(with(request, jars));
   }
 
   private static void clean(Path dir) throws IOException {
@@ -168,12 +142,7 @@ public final class Scala3CheckTest {
   }
 
   private static void srcjar(Path dir) throws IOException {
-    Path jar = dir.resolve("gen.srcjar");
-    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-      zip.putNextEntry(new ZipEntry("pkg/G.scala"));
-      zip.write("object G { val n: Int = \"s\" }\n".getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-    }
+    Path jar = writeSrcjar(dir, "pkg/G.scala", "object G { val n: Int = \"s\" }\n");
     String log = check(List.of("srcjar=" + jar));
     expect(log.contains("\"exit\":1"), "srcjar error exits 1", log);
     expect(log.contains("gen.srcjar!/pkg/G.scala"), "srcjar entry named stably", log);

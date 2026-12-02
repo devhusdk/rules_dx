@@ -1,22 +1,18 @@
 package dx.quality.scalac;
 
 import dx.quality.worker.CompilerLoader;
+import dx.quality.worker.Diagnostics;
+import dx.quality.worker.Diagnostics.Entry;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * Runs scalac on a target's sources without keeping classes and renders a JSON log.
@@ -54,45 +50,6 @@ public final class ScalacCheck {
   private static final long STACK_BYTES = 64L * 1024 * 1024;
 
   private ScalacCheck() {}
-
-  /** One scalac diagnostic as written to the log. */
-  static final class Entry {
-    final String file;
-    final long line;
-    final long column;
-    final String severity;
-    final String code;
-    final String message;
-
-    Entry(String file, long line, long column, String severity, String code, String message) {
-      this.file = file;
-      this.line = line;
-      this.column = column;
-      this.severity = severity;
-      this.code = code;
-      this.message = message;
-    }
-
-    String file() {
-      return file;
-    }
-
-    long line() {
-      return line;
-    }
-
-    long column() {
-      return column;
-    }
-
-    String code() {
-      return code;
-    }
-
-    String message() {
-      return message;
-    }
-  }
 
   /**
    * Checks the request and returns the JSON log.
@@ -160,7 +117,12 @@ public final class ScalacCheck {
       int index = 0;
       for (String srcjar : srcjars) {
         inputs.addAll(
-            extract(srcjar, Files.createDirectory(work.resolve("srcjar" + index++)), names));
+            Diagnostics.extract(
+                srcjar,
+                Files.createDirectory(work.resolve("srcjar" + index++)),
+                names,
+                ".scala",
+                ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-d", classes.toString()));
@@ -177,15 +139,10 @@ public final class ScalacCheck {
       }
       List<Entry> entries = new ArrayList<>();
       int exit = runOnBigStack(compiler, args, inputs, entries, names);
-      entries.sort(
-          Comparator.comparing(Entry::file)
-              .thenComparingLong(Entry::line)
-              .thenComparingLong(Entry::column)
-              .thenComparing(Entry::code)
-              .thenComparing(Entry::message));
-      return render(exit, entries);
+      Diagnostics.sort(entries);
+      return Diagnostics.render("scalac", exit, entries);
     } finally {
-      delete(work);
+      Diagnostics.delete(work);
     }
   }
 
@@ -312,17 +269,17 @@ public final class ScalacCheck {
   static int settle(List<Entry> entries) {
     boolean onlyDeps = true;
     for (Entry entry : entries) {
-      if (entry.severity.equals("warning")
-          && !entry.code.equals(UNUSED_DEP_CODE)
-          && !entry.code.equals(MISSING_DEP_CODE)) {
+      if (entry.severity().equals("warning")
+          && !entry.code().equals(UNUSED_DEP_CODE)
+          && !entry.code().equals(MISSING_DEP_CODE)) {
         onlyDeps = false;
       }
     }
     if (onlyDeps) {
-      entries.removeIf(entry -> entry.code.equals(WERROR_CODE));
+      entries.removeIf(entry -> entry.code().equals(WERROR_CODE));
     }
     for (Entry entry : entries) {
-      if (entry.severity.equals("error")) {
+      if (entry.severity().equals("error")) {
         return 1;
       }
     }
@@ -377,7 +334,7 @@ public final class ScalacCheck {
       }
     }
     String code = codeOf(severity, file, message);
-    entries.add(new Entry(file, line, column, severity, code, stable(message, names)));
+    entries.add(new Entry(file, line, column, severity, code, Diagnostics.stable(message, names)));
   }
 
   /** The code of a scalac diagnostic: the analyzer and -Werror messages have their own. */
@@ -402,91 +359,5 @@ public final class ScalacCheck {
   static String relative(String path) {
     String cwd = Path.of("").toAbsolutePath().toString() + File.separator;
     return path.startsWith(cwd) ? path.substring(cwd.length()) : path;
-  }
-
-  /** Replaces temp extraction paths with their stable srcjar names. */
-  static String stable(String message, Map<String, String> names) {
-    String result = message;
-    for (Map.Entry<String, String> name : names.entrySet()) {
-      result = result.replace(name.getKey(), name.getValue());
-    }
-    return result;
-  }
-
-  static String render(int exit, List<Entry> entries) {
-    StringBuilder out = new StringBuilder();
-    out.append("{\"tool\":\"scalac\",\"exit\":").append(exit);
-    out.append(",\"diagnostics\":[");
-    boolean first = true;
-    for (Entry e : entries) {
-      if (!first) {
-        out.append(',');
-      }
-      first = false;
-      out.append("{\"file\":").append(quote(e.file.replace('\\', '/')));
-      out.append(",\"line\":").append(e.line);
-      out.append(",\"column\":").append(e.column);
-      out.append(",\"severity\":").append(quote(e.severity));
-      out.append(",\"code\":").append(quote(e.code));
-      out.append(",\"message\":").append(quote(e.message)).append('}');
-    }
-    return out.append("]}\n").toString();
-  }
-
-  private static String quote(String text) {
-    StringBuilder out = new StringBuilder("\"");
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c == '"') {
-        out.append("\\\"");
-      } else if (c == '\\') {
-        out.append("\\\\");
-      } else if (c == '\n') {
-        out.append("\\n");
-      } else if (c == '\r') {
-        out.append("\\r");
-      } else if (c == '\t') {
-        out.append("\\t");
-      } else if (c < 0x20) {
-        out.append(String.format("\\u%04x", (int) c));
-      } else {
-        out.append(c);
-      }
-    }
-    return out.append('"').toString();
-  }
-
-  private static List<String> extract(String srcjar, Path target, Map<String, String> names)
-      throws IOException {
-    List<String> extracted = new ArrayList<>();
-    try (ZipFile zip = new ZipFile(srcjar)) {
-      var entries = zip.entries();
-      while (entries.hasMoreElements()) {
-        ZipEntry entry = entries.nextElement();
-        String name = entry.getName();
-        if (entry.isDirectory() || !(name.endsWith(".scala") || name.endsWith(".java"))) {
-          continue;
-        }
-        Path out = target.resolve(name).normalize();
-        if (!out.startsWith(target)) {
-          throw new IOException("source jar entry escapes its directory: " + name);
-        }
-        Files.createDirectories(out.getParent());
-        try (InputStream in = zip.getInputStream(entry)) {
-          Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
-        }
-        extracted.add(out.toString());
-        names.put(out.toString(), srcjar + "!/" + name);
-      }
-    }
-    return extracted;
-  }
-
-  private static void delete(Path root) throws IOException {
-    try (Stream<Path> walk = Files.walk(root)) {
-      for (Path path : (Iterable<Path>) walk.sorted(Comparator.reverseOrder())::iterator) {
-        Files.delete(path);
-      }
-    }
   }
 }

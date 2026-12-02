@@ -1,5 +1,7 @@
 package dx.quality.scalac;
 
+import dx.quality.worker.Diagnostics;
+import dx.quality.worker.Diagnostics.Entry;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -35,7 +37,7 @@ final class Scala3Frontend {
       ClassLoader loader,
       List<String> options,
       List<String> inputs,
-      List<ScalacCheck.Entry> entries,
+      List<Entry> entries,
       Map<String, String> names)
       throws ReflectiveOperationException {
     Class<?> reporterType = loader.loadClass("dotty.tools.dotc.interfaces.SimpleReporter");
@@ -57,7 +59,7 @@ final class Scala3Frontend {
           if (method.getName().equals("report")) {
             Object diagnostic = args[0];
             try {
-              ScalacCheck.Entry found =
+              Entry found =
                   entry(
                       diagnostic,
                       level,
@@ -87,7 +89,7 @@ final class Scala3Frontend {
         .invoke(driver.getConstructor().newInstance(), all.toArray(new String[0]), reporter, null);
   }
 
-  private static ScalacCheck.Entry entry(
+  private static Entry entry(
       Object diagnostic,
       Method level,
       Method message,
@@ -126,7 +128,6 @@ final class Scala3Frontend {
     if (severity.equals("error") && file.isEmpty() && text.contains("-Werror")) {
       code = ScalacCheck.WERROR_CODE;
     }
-    return new ScalacCheck.Entry(
-        file, lineNumber, column, severity, code, ScalacCheck.stable(text, names));
+    return new Entry(file, lineNumber, column, severity, code, Diagnostics.stable(text, names));
   }
 }

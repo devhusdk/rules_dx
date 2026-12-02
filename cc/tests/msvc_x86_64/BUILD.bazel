@@ -61,9 +61,8 @@ rust_test(
     env = {"ARCHIVE": "$(rootpath :hello_msvc_release)"},
     target_compatible_with = _WINDOWS_X64,
     deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
+        "//tools/testing/image:dx_testing_image",
     ],
 )
 

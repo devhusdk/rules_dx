@@ -2,7 +2,7 @@
 
 load("//core/modules:versions.bzl", "GO_SDK_SDKS", "GO_SDK_VERSION")
 
-visibility(["//patches/...", "//tools/testing/nested"])
+visibility(["//patches/..."])
 
 USER_MODULES = {
     "aspect_bazel_lib": "aspect_bazel_lib",
@@ -34,6 +34,19 @@ USER_MODULES = {
     "windows_support": "windows_support",
 }
 
+ROOT_ONLY_PATCHES = {
+    "rules_flutter": [
+        "lock_extension.patch",
+        "read_repos_not_reproducible.patch",
+    ],
+    "windows_support": [
+        "dx_cc_extension.patch",
+        "license_ids.patch",
+        "pins.patch",
+        "reproducible_extensions.patch",
+    ],
+}
+
 def _user_patches_rs_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".rs")
     copies = []
@@ -48,6 +61,10 @@ def _user_patches_rs_impl(ctx):
     args.add("--out", out)
     args.add("--copies", ctx.label.name)
     args.add_all(USER_MODULES.keys(), before_each = "--user")
+    args.add_all(
+        ["{}:{}".format(module, file) for module, files in ROOT_ONLY_PATCHES.items() for file in files],
+        before_each = "--root-only",
+    )
     args.add("--go-version", GO_SDK_VERSION)
     args.add_all(
         ["{},{},{}".format(platform, archive, sha) for platform, (archive, sha) in sorted(GO_SDK_SDKS.items())],

@@ -10,7 +10,7 @@
 
 use dx_adopt::user_patches::consumer_text;
 use dx_nested::Case;
-use dx_nested::compose::{built_tool_assets, rules_dx_override, write_root_patch_override};
+use dx_nested::compose::{built_tool_assets, rules_dx_override};
 use dx_release_tools::candidate::file_url;
 use dx_testing::{Run, read_text, resolve_runfiles, write_text};
 use prebuilt_guard::{bundle_tools, stub_bundle};
@@ -91,9 +91,12 @@ pub fn bazel(case: &Case, args: &[&str]) -> Run {
     case.bazel_with(args, &pairs)
 }
 
-/// The root rules_python patches the release consumers leave out. lock_extension.patch locks the python
-/// extension per host, and one release lock serves every platform.
-pub const RULES_PYTHON_SKIP: [&str; 1] = ["lock_extension.patch"];
+/// The rules_dx patches the bcr and candidate consumers leave out. rules_python's lock_extension.patch locks
+/// the python extension per host, and one release lock serves every platform.
+pub const RELEASE_PATCH_SKIP: [(&str, &str); 2] = [
+    ("apple_support", "toolchains_gate.patch"),
+    ("rules_python", "lock_extension.patch"),
+];
 
 /// The symlink line `docs/cli/commands/windows.md` has a Windows user add to `.bazelrc` or `user.bazelrc`.
 pub const WINDOWS_SYMLINKS: &str = "startup:windows --windows_enable_symlinks\n";
@@ -198,34 +201,11 @@ fn report_test_logs(case: &Case, what: &str) {
     writeln!(std::io::stderr(), "{what} consumer test logs:{heads}").expect("stderr is writable");
 }
 
-/// Gives the consumer the patch files named by `rules_py_override` and `rules_flutter_override` and the lockfile's crate patches, which resolve in the root module.
-pub fn copy_rules_py_patches(source: &std::path::Path, case: &Case) {
-    for package in [
-        "rules_py",
-        "rules_flutter",
-        "rules_rust",
-        "llvm",
-        "windows_support",
-        "ring",
-        "gomod-parser",
-    ] {
+/// Gives the consumer the crate patches the lockfile names, which resolve in the root module.
+pub fn copy_crate_patches(source: &std::path::Path, case: &Case) {
+    for package in ["ring", "gomod-parser"] {
         copy_patches(source, case, package);
     }
-}
-
-/// Repeats the root `apple_support` (without `toolchains_gate.patch`) and `rules_swift` overrides
-/// and copies their patches into `root`.
-pub fn apple_overrides(source: &std::path::Path, root: &std::path::Path) -> String {
-    [
-        ("apple_support", &["toolchains_gate.patch"][..]),
-        ("rules_swift", &[][..]),
-    ]
-    .into_iter()
-    .map(|(module, skip)| {
-        write_root_patch_override(root, source, module, skip)
-            .unwrap_or_else(|error| panic!("{error}"))
-    })
-    .collect()
 }
 
 fn copy_patches(source: &std::path::Path, case: &Case, package: &str) {
@@ -297,9 +277,7 @@ pub fn init_consumer(
             "dx init --apply writes {name} in an empty directory"
         );
     }
-    for package in ["ring", "gomod-parser"] {
-        copy_patches(source, case, package);
-    }
+    copy_crate_patches(source, case);
     let module_path = case.root().join("MODULE.bazel");
     let mut module = read_text(&module_path);
     module.push('\n');

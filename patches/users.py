@@ -80,9 +80,15 @@ def patched_modules(module_text):
     return found
 
 
-def plan(module_text, users):
+def plan(module_text, users, root_only=frozenset()):
     """Returns [(module, version, patch_strip, dev_only, [(package, file)])] for consumers, or exits on a gap or a stale entry."""
     modules = patched_modules(module_text)
+    applied = {(name, file) for name, _, _, labels, _, _ in modules for _, file in labels}
+    for name, file in sorted(set(root_only) - applied):
+        raise SystemExit(
+            "patches/users.bzl: ROOT_ONLY_PATCHES lists %s:%s, which MODULE.bazel does not apply"
+            % (name, file)
+        )
     patched = {module[0] for module in modules}
     for name in sorted(set(users) - patched):
         raise SystemExit(
@@ -100,6 +106,7 @@ def plan(module_text, users):
                 "patches/users.bzl: the %s override has patch_cmds, which consumers cannot get"
                 % name
             )
+        labels = [(package, file) for package, file in labels if (name, file) not in root_only]
         out.append((name, version, strip, dev_only, labels))
     return out
 
@@ -152,12 +159,14 @@ def main(argv):
     parser.add_argument("--out", required=True)
     parser.add_argument("--copies", required=True)
     parser.add_argument("--user", action="append", default=[])
+    parser.add_argument("--root-only", action="append", default=[])
     parser.add_argument("--go-version", required=True)
     parser.add_argument("--go-sdk", action="append", default=[])
     args = parser.parse_args(argv[1:])
     with open(args.module, encoding="utf-8") as handle:
         module_text = handle.read()
-    modules = plan(module_text, set(args.user))
+    root_only = {tuple(entry.split(":", 1)) for entry in args.root_only}
+    modules = plan(module_text, set(args.user), root_only)
     with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(rust(modules, args.copies, args.go_version, args.go_sdk))
 

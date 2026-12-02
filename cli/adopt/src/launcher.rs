@@ -1084,7 +1084,13 @@ mod tests {
         assert_eq!(cmd.lines().nth(2), Some("set \"DX_PINS=.dx\\pins\""));
         assert!(!cmd.replace("\r\n", "").contains('\n'));
         for script in [&sh, &cmd] {
-            for gone in ["@VERSION@", "@SHA256_", "VERSION=\"1", "DX_SHA256_", "@BAZELISK_PIN@"] {
+            for gone in [
+                "@VERSION@",
+                "@SHA256_",
+                "VERSION=\"1",
+                "DX_SHA256_",
+                "@BAZELISK_PIN@",
+            ] {
                 assert!(!script.contains(gone), "{gone}");
             }
         }
@@ -1096,7 +1102,10 @@ mod tests {
         let cmd = cmd().replace("\r\n", "\n");
         for line in BAZELISK_PIN.lines().filter(|line| !line.is_empty()) {
             assert!(sh.lines().any(|l| l == line), "{line}");
-            assert!(cmd.lines().any(|l| l == format!("set \"{line}\"")), "{line}");
+            assert!(
+                cmd.lines().any(|l| l == format!("set \"{line}\"")),
+                "{line}"
+            );
         }
         for key in [
             "LINUX_AMD64",
@@ -1106,7 +1115,10 @@ mod tests {
             "WINDOWS_AMD64",
             "WINDOWS_ARM64",
         ] {
-            assert!(BAZELISK_PIN.contains(&format!("BAZELISK_SHA256_{key}=")), "{key}");
+            assert!(
+                BAZELISK_PIN.contains(&format!("BAZELISK_SHA256_{key}=")),
+                "{key}"
+            );
         }
     }
 

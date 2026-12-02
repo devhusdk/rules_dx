@@ -3,10 +3,9 @@ use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
 
 use dx_nested::compose::{
-    built_tool_assets, local_rules_dx, module_body, rules_flutter_override, rules_py_override,
-    write_root_patch_override, write_root_patch_overrides, write_rules_py_patches,
+    built_tool_assets, module_body, rules_dx_from_source, write_user_patches,
 };
-use dx_nested::{Case, compose, consumer_module, harness_consumer};
+use dx_nested::{Case, harness_consumer};
 
 type Env = Vec<(&'static str, String)>;
 
@@ -362,16 +361,6 @@ probe = rule(
 )
 "#;
 
-const PINNED_BY_BARE_CC: [&str; 7] = [
-    "protobuf",
-    "rules_cc",
-    "rules_java",
-    "apple_support",
-    "rules_apple",
-    "rules_dart",
-    "rules_flutter",
-];
-
 /// # Errors
 ///
 /// Returns `Err` when `MODULE.bazel` is not in the runfiles.
@@ -401,16 +390,18 @@ fn harness() -> Result<Case, String> {
     Ok(case)
 }
 
-/// Writes a module with `deps` and `extra` but no prebuilt built from source.
+/// Rewrites the module `harness_consumer` wrote with `deps` in place of its `rules_dx` dependency,
+/// no prebuilt built from source, and `extra` appended. The rules_dx patches include stays.
 fn without_prebuilts(case: &Case, deps: &str, extra: &str) -> Result<(), String> {
-    case.write(
-        "MODULE.bazel",
-        &format!(
-            "module(name = \"consumer\")\n\n{deps}{}{}{extra}",
-            local_rules_dx(&rules_dx_root()?),
-            rules_py_override(),
-        ),
-    );
+    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    let dep = rules_dx_dep()?;
+    if !module.contains(&dep) {
+        return Err(format!("no {dep} in the consumer module:\n{module}"));
+    }
+    let module = module
+        .replace(&rules_dx_from_source("rules_dx"), "")
+        .replace(&dep, deps);
+    case.write("MODULE.bazel", &format!("{module}{extra}"));
     Ok(())
 }
 
@@ -442,26 +433,8 @@ fn guard(name: &str, build: &str) -> Result<Case, String> {
     Ok(case)
 }
 
-/// Writes the root's patch overrides of `modules` into `case` and returns their module lines.
-fn root_overrides(case: &Case, modules: &[&str]) -> Result<String, String> {
-    let rules = rules_dx_root()?;
-    let mut overrides = String::new();
-    for module in modules {
-        overrides.push_str(&write_root_patch_override(
-            case.root(),
-            &rules,
-            module,
-            &[],
-        )?);
-    }
-    Ok(overrides)
-}
-
 fn bare_cc_with(name: &str, build: &str) -> Result<Case, String> {
-    let case = guard(name, build)?;
-    let overrides = root_overrides(&case, &PINNED_BY_BARE_CC)?;
-    without_prebuilts(&case, &rules_dx_dep()?, &overrides)?;
-    Ok(case)
+    guard(name, build)
 }
 
 fn bare_cc() -> Result<Case, String> {
@@ -482,12 +455,11 @@ fn ruby_only() -> Result<Case, String> {
 fn dart_default_sdk() -> Result<Case, String> {
     let case = guard("dart_default_sdk", PROBE_TARGET)?;
     case.write("probe.bzl", DART_PROBE);
-    let overrides = root_overrides(&case, &["rules_dart"])?;
     without_prebuilts(
         &case,
         &rules_dx_dep()?,
         &format!(
-            "{overrides}bazel_dep(name = \"rules_dart\", version = \"{}\")\ndart = use_extension(\"@rules_dart//dart:extensions.bzl\", \"dart\")\ndart.toolchain(name = \"alt\", dart_version = \"3.14.1\")\ndart.use_sdk(name = \"alt\")\n",
+            "bazel_dep(name = \"rules_dart\", version = \"{}\")\ndart = use_extension(\"@rules_dart//dart:extensions.bzl\", \"dart\")\ndart.toolchain(name = \"alt\", dart_version = \"3.14.1\")\ndart.use_sdk(name = \"alt\")\n",
             dx_versions::RULES_DART_VERSION,
         ),
     )?;
@@ -560,14 +532,8 @@ fn indirect() -> Result<Case, String> {
     without_prebuilts(
         &case,
         "bazel_dep(name = \"mid\", version = \"0.0.0\")\nlocal_path_override(module_name = \"mid\", path = \"mid\")\nlocal_path_override(module_name = \"own_cc\", path = \"own_cc\")\n",
-        &rules_flutter_override(),
+        "",
     )?;
-    let rules = rules_dx_root()?;
-    case.write("patches/rules_flutter/BUILD.bazel", "");
-    for patch in compose::RULES_FLUTTER_PATCHES {
-        let rel = format!("patches/rules_flutter/{patch}.patch");
-        case.write(&rel, &dx_testing::read_text(&rules.join(&rel)));
-    }
     case.write(
         "mid/MODULE.bazel",
         &format!(
@@ -747,31 +713,13 @@ fn apple() -> Result<Case, String> {
         .get(STORED_MODULE)
         .ok_or_else(|| format!("{APPLE_PREFIX}{STORED_MODULE} is missing from the snapshot"))?;
     let source = dx_testing::rules_dx_source()?;
-    let case = Case::consumer_at("apple_consumer", &source, "");
-    write_rules_py_patches(case.root(), &source)?;
-    let mut extra = format!(
-        "{}{}{}{}{}",
-        module_body(stored),
-        rules_py_override(),
-        rules_flutter_override(),
-        write_root_patch_overrides(case.root(), &source)?,
-        built_tool_assets(&[])?,
+    let case = Case::consumer_at("apple_consumer", &source, &module_body(stored));
+    write_user_patches(case.root(), &[("apple_support", "toolchains_gate.patch")])?;
+    let composed = dx_testing::read_text(&case.root().join("MODULE.bazel"));
+    case.write(
+        "MODULE.bazel",
+        &format!("{composed}{}{}", built_tool_assets(&[])?, host_xcodes()),
     );
-    extra.push_str(&host_xcodes());
-    extra.push_str(&write_root_patch_override(
-        case.root(),
-        &source,
-        "apple_support",
-        &["toolchains_gate.patch"],
-    )?);
-    extra.push_str(&write_root_patch_override(
-        case.root(),
-        &source,
-        "rules_swift",
-        &[],
-    )?);
-    let version = dx_testing::rules_dx_version(&source)?;
-    case.write("MODULE.bazel", &consumer_module(&source, &version, &extra));
     for (rel, text) in &files {
         if rel != STORED_MODULE {
             case.write(rel, text);

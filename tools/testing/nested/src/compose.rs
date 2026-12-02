@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
+
 fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -149,100 +151,6 @@ pub fn local_override_repos(module: &str) -> Vec<String> {
         .collect()
 }
 
-/// Pins the patched `rules_py` the way the root MODULE.bazel does.
-#[must_use]
-pub fn rules_py_override() -> String {
-    root_pin("rules_py")
-}
-
-/// The patches of `//patches/rules_py` that `rules_py_override` names, without `.patch`.
-#[must_use]
-pub fn rules_py_patches() -> Vec<String> {
-    root_pin_patches("rules_py")
-}
-
-/// Pins the patched `rules_rust` the way the root MODULE.bazel does.
-#[must_use]
-pub fn rules_rust_override() -> String {
-    root_pin("rules_rust")
-}
-
-/// Pins the patched llvm the way the root MODULE.bazel does.
-#[must_use]
-pub fn llvm_override() -> String {
-    root_pin("llvm")
-}
-
-/// The root `windows_support` patches a consumer leaves out; `dx_pins.archive` applies them to `@dx_windows_support`.
-const WINDOWS_SUPPORT_ROOT_ONLY: [&str; 4] = [
-    "pins.patch",
-    "reproducible_extensions.patch",
-    "dx_cc_extension.patch",
-    "license_ids.patch",
-];
-
-/// Pins the patched `windows_support` the way the root MODULE.bazel does, without `WINDOWS_SUPPORT_ROOT_ONLY`.
-#[must_use]
-pub fn windows_support_override() -> String {
-    without_patches(&root_pin("windows_support"), &WINDOWS_SUPPORT_ROOT_ONLY)
-}
-
-/// The patches of `//patches/rules_flutter` that `rules_flutter_override` names, without `.patch`.
-pub const RULES_FLUTTER_PATCHES: [&str; 4] = [
-    "windows_golden_comparator",
-    "host_independent_extension",
-    "sdk_source_once",
-    "registered_toolchains_lazy",
-];
-
-/// The root MODULE.bazel of rules_dx.
-const ROOT_MODULE: &str = include_str!("../../../../MODULE.bazel");
-
-/// The `single_version_override` of `module` in the root MODULE.bazel or an empty string when it has none.
-fn root_pin(module: &str) -> String {
-    root_patch_override(ROOT_MODULE, module).unwrap_or_default()
-}
-
-/// The patches of `//patches/<module>` that `root_pin(module)` names, without `.patch`.
-fn root_pin_patches(module: &str) -> Vec<String> {
-    pin_patches(&root_pin(module), module)
-}
-
-/// `block` without the lines that name one of the `skip` patch files.
-fn without_patches(block: &str, skip: &[&str]) -> String {
-    block
-        .lines()
-        .filter(|line| !skip.iter().any(|file| line.contains(&format!(":{file}\""))))
-        .map(|line| format!("{line}\n"))
-        .collect()
-}
-
-/// The patches of `//patches/<module>` that `block` names outside comments, without `.patch`.
-#[must_use]
-pub fn pin_patches(block: &str, module: &str) -> Vec<String> {
-    block
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .flat_map(patch_labels)
-        .filter(|(package, _)| package == module)
-        .filter_map(|(_, file)| file.strip_suffix(".patch").map(str::to_owned))
-        .collect()
-}
-
-/// The `rules_flutter` version the root MODULE.bazel pins.
-pub const RULES_FLUTTER_VERSION: &str = "0.2.0";
-
-/// The `single_version_override` of `rules_flutter` in the root MODULE.bazel, without its root-only patches.
-#[must_use]
-pub fn rules_flutter_override() -> String {
-    let patches = RULES_FLUTTER_PATCHES
-        .map(|name| format!("        \"//patches/rules_flutter:{name}.patch\",\n"))
-        .concat();
-    format!(
-        "single_version_override(\n    module_name = \"rules_flutter\",\n    patch_strip = 1,\n    patches = [\n{patches}    ],\n    version = \"{RULES_FLUTTER_VERSION}\",\n)\n"
-    )
-}
-
 /// Drops the `module()` line and any comment or blank lines before it.
 fn without_module_line(snippet: &str) -> String {
     let mut lines = snippet.lines().peekable();
@@ -299,235 +207,64 @@ pub fn compose_module(
     };
     let body = format!("{}\n{}", setup.trim_end(), fragment.trim_end());
     Ok(format!(
-        "module(name = {})\n\n{}\n{}{}{}{}",
+        "module(name = {})\n\n{}\n{}{}",
         starlark_string(module),
         body,
         local_rules_dx(rules_dx),
         rules_dx_from_source(repo_name),
-        rules_py_override(),
-        rules_flutter_override(),
     ))
 }
 
-fn write_patches(
-    workspace: &Path,
-    rules_dx: &Path,
-    module: &str,
-    patches: &[String],
-) -> Result<(), String> {
-    let dir = workspace.join("patches").join(module);
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-    std::fs::write(dir.join("BUILD.bazel"), "")
-        .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
-    for patch in patches {
-        let name = format!("{patch}.patch");
-        copy_patch(
-            &rules_dx.join("patches").join(module).join(&name),
-            &dir.join(&name),
-        )?;
+/// Gives `workspace` the rules_dx patches as `dx generate` does, without each `(module, file)` of `skip`.
+///
+/// Returns the text of the include file it wrote.
+///
+/// # Errors
+///
+/// Returns `Err` when `skip` names a patch rules_dx does not give, the workspace MODULE.bazel has
+/// no `rules_dx` dependency, or a file cannot be written.
+pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
+    for (module, file) in skip {
+        if !MODULES.iter().any(|known| {
+            known.name == *module && known.patches.iter().any(|patch| patch.file == *file)
+        }) {
+            return Err(format!("rules_dx gives no {module} patch {file}"));
+        }
     }
-    Ok(())
+    let modules = MODULES.iter().map(|module| {
+        if !skip.iter().any(|(name, _)| *name == module.name) {
+            return module;
+        }
+        let patches: Vec<Patch> = module
+            .patches
+            .iter()
+            .filter(|patch| !skip.contains(&(module.name, patch.file)))
+            .map(|patch| Patch {
+                file: patch.file,
+                text: patch.text,
+            })
+            .collect();
+        &*Box::leak(Box::new(Module {
+            name: module.name,
+            version: module.version,
+            patch_strip: module.patch_strip,
+            opt_in: module.opt_in,
+            patches: Vec::leak(patches),
+        }))
+    });
+    let plan = plan_with(workspace, modules).map_err(|error| error.to_string())?;
+    apply(workspace, &plan).map_err(|error| error.to_string())?;
+    let include = workspace.join(USER_PATCHES_INCLUDE);
+    std::fs::read_to_string(&include).map_err(|error| {
+        format!(
+            "dx generate wrote no {}: {error}; {}",
+            include.display(),
+            plan.notes.join("; ")
+        )
+    })
 }
 
-/// Copies a rules_dx patch as `dx generate` gives it to a consumer.
-fn copy_patch(from: &Path, to: &Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(from)
-        .map_err(|err| format!("cannot read {}: {err}", from.display()))?;
-    std::fs::write(to, dx_adopt::user_patches::consumer_text(&text))
-        .map_err(|err| format!("cannot write {}: {err}", to.display()))
-}
-
-/// Writes the files `rules_rust_override` names into the consumer.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
-pub fn write_rules_rust_patches(workspace: &Path, rules_dx: &Path) -> Result<(), String> {
-    write_patches(
-        workspace,
-        rules_dx,
-        "rules_rust",
-        &root_pin_patches("rules_rust"),
-    )
-}
-
-/// Writes the files `llvm_override` names into the consumer.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
-pub fn write_llvm_patches(workspace: &Path, rules_dx: &Path) -> Result<(), String> {
-    write_patches(workspace, rules_dx, "llvm", &root_pin_patches("llvm"))
-}
-
-/// Writes the files `windows_support_override` names into the consumer.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
-pub fn write_windows_support_patches(workspace: &Path, rules_dx: &Path) -> Result<(), String> {
-    let patches = pin_patches(&windows_support_override(), "windows_support");
-    write_patches(workspace, rules_dx, "windows_support", &patches)
-}
-
-/// Writes the files `rules_py_override` and `rules_flutter_override` name into the consumer.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
-pub fn write_rules_py_patches(workspace: &Path, rules_dx: &Path) -> Result<(), String> {
-    write_patches(workspace, rules_dx, "rules_py", &rules_py_patches())?;
-    let flutter = RULES_FLUTTER_PATCHES.map(str::to_owned);
-    write_patches(workspace, rules_dx, "rules_flutter", &flutter)
-}
-
-pub const ROOT_PATCHES_LEFT_OUT: [&str; 17] = [
-    "apple_support",
-    "aspect_bazel_lib",
-    "aspect_rules_js",
-    "llvm",
-    "rules_android",
-    "rules_apple",
-    "rules_dart",
-    "rules_flutter",
-    "rules_go",
-    "rules_java",
-    "rules_kotlin",
-    "rules_oci",
-    "rules_py",
-    "rules_rust_wasm_bindgen",
-    "rules_swift",
-    "tar.bzl",
-    "windows_support",
-];
-
-fn dev_dependency(root_module: &str, module: &str) -> bool {
-    let dep = format!("bazel_dep(name = {},", starlark_string(module));
-    root_module
-        .lines()
-        .any(|line| line.starts_with(&dep) && line.contains("dev_dependency = True"))
-}
-
-fn patched_dependencies(root_module: &str) -> Vec<&str> {
-    root_module
-        .split("single_version_override(\n    module_name = \"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .filter(|module| !dev_dependency(root_module, module))
-        .filter(|module| root_patch_override(root_module, module).is_some())
-        .collect()
-}
-
-#[must_use]
-pub fn root_patched_modules(root_module: &str) -> Vec<String> {
-    patched_dependencies(root_module)
-        .into_iter()
-        .filter(|module| !ROOT_PATCHES_LEFT_OUT.contains(module))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The `single_version_override` of `module` in `root_module` when it applies `//patches/` files.
-#[must_use]
-pub fn root_patch_override(root_module: &str, module: &str) -> Option<String> {
-    let start = format!(
-        "single_version_override(\n    module_name = {},\n",
-        starlark_string(module)
-    );
-    let at = root_module.find(&start)?;
-    let len = root_module.get(at..)?.find("\n)\n")? + 3;
-    let block = root_module.get(at..at + len)?;
-    block.contains("\"//patches/").then(|| block.to_owned())
-}
-
-/// The `(package, file)` of each `"//patches/<package>:<file>"` label in `block`.
-#[must_use]
-pub fn patch_labels(block: &str) -> Vec<(String, String)> {
-    block
-        .split("\"//patches/")
-        .skip(1)
-        .filter_map(|rest| {
-            let label = rest.split('"').next()?;
-            let (package, file) = label.split_once(':')?;
-            Some((package.to_owned(), file.to_owned()))
-        })
-        .collect()
-}
-
-/// Copies the patches of each `root_patched_modules` override of `rules_dx`'s MODULE.bazel into `workspace`.
-///
-/// Returns those overrides.
-///
-/// # Errors
-///
-/// Returns `Err` when `MODULE.bazel` cannot be read or a patch cannot be copied.
-pub fn write_root_patch_overrides(workspace: &Path, rules_dx: &Path) -> Result<String, String> {
-    let root_module = read_root_module(rules_dx)?;
-    let mut overrides = String::new();
-    for module in root_patched_modules(&root_module) {
-        overrides.push_str(&copy_root_patch_override(
-            workspace,
-            rules_dx,
-            &root_module,
-            &module,
-            &[],
-        )?);
-    }
-    Ok(overrides)
-}
-
-fn read_root_module(rules_dx: &Path) -> Result<String, String> {
-    let path = rules_dx.join("MODULE.bazel");
-    std::fs::read_to_string(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
-}
-
-/// Copies the patches of `module`'s override in `rules_dx`'s MODULE.bazel, except the root-only and `skip` files, into `workspace`.
-///
-/// Returns that override without the root-only and `skip` patch lines, or an empty string when the root has none.
-///
-/// # Errors
-///
-/// Returns `Err` when `MODULE.bazel` cannot be read or a patch cannot be copied.
-pub fn write_root_patch_override(
-    workspace: &Path,
-    rules_dx: &Path,
-    module: &str,
-    skip: &[&str],
-) -> Result<String, String> {
-    copy_root_patch_override(
-        workspace,
-        rules_dx,
-        &read_root_module(rules_dx)?,
-        module,
-        skip,
-    )
-}
-
-fn copy_root_patch_override(
-    workspace: &Path,
-    rules_dx: &Path,
-    root_module: &str,
-    module: &str,
-    skip: &[&str],
-) -> Result<String, String> {
-    let Some(block) = root_patch_override(root_module, module) else {
-        return Ok(String::new());
-    };
-    let block = without_patches(&block, skip);
-    for (package, file) in patch_labels(&block) {
-        let dir = workspace.join("patches").join(&package);
-        std::fs::create_dir_all(&dir)
-            .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        std::fs::write(dir.join("BUILD.bazel"), "")
-            .map_err(|err| format!("cannot write {}: {err}", dir.display()))?;
-        copy_patch(
-            &rules_dx.join("patches").join(&package).join(&file),
-            &dir.join(&file),
-        )?;
-    }
-    Ok(block)
-}
+const USER_PATCHES_INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 
 /// The files of `<lang>/tests/consumer/` in a consumer.json snapshot, keyed by their path under it.
 ///
@@ -572,7 +309,7 @@ pub fn consumer_fixtures(
                 let body = module_body(&text);
                 let (accepts, rest): (Vec<&str>, Vec<&str>) = body
                     .lines()
-                    .filter(|line| *line != LICENSE_EXTENSION)
+                    .filter(|line| *line != LICENSE_EXTENSION && *line != RULES_DX_PATCHES_INCLUDE)
                     .partition(|line| line.starts_with(LICENSE_ACCEPT));
                 if rest.iter().any(|line| !line.trim().is_empty()) {
                     return Err(format!(
@@ -606,7 +343,7 @@ const LICENSE_ACCEPT: &str = "dx_licenses.accept(";
 const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
 
 /// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested
-/// consumer writes, and the rules_dx patches include, whose overrides it writes from the root.
+/// consumer writes.
 #[must_use]
 pub fn module_body(module: &str) -> String {
     module
@@ -616,7 +353,6 @@ pub fn module_body(module: &str) -> String {
             !line.starts_with('#')
                 && !line.starts_with("module(")
                 && !line.starts_with("bazel_dep(")
-                && line.trim_end() != RULES_DX_PATCHES_INCLUDE
         })
         .map(|line| format!("{line}\n"))
         .collect()
@@ -735,195 +471,69 @@ mod tests {
         assert_eq!(
             module,
             format!(
-                "module(name = \"hermetic_consumer\")\n\nbazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\nbazel_dep(name = \"googletest\", version = \"1.18.0\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules dx\",\n)\n{}{}{}",
+                "module(name = \"hermetic_consumer\")\n\nbazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\nbazel_dep(name = \"googletest\", version = \"1.18.0\")\nlocal_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src/rules dx\",\n)\n{}",
                 rules_dx_from_source("my_dx"),
-                rules_py_override(),
-                rules_flutter_override(),
             )
         );
     }
 
-    #[test]
-    fn module_pins_rules_py_once() {
-        let module = compose_module(SNIPPET, "m", "rules_dx", "", Path::new("/s")).unwrap();
-        assert_eq!(module.matches("module_name = \"rules_py\"").count(), 1);
-    }
+    const CONSUMER: &str =
+        "module(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
     #[test]
-    fn pin_patches_reads_labels_and_skips_comments() {
-        let block = "single_version_override(\n    module_name = \"rules_py\",\n    patches = [\n        \"//patches/rules_py:a.patch\",  # upstream: https://x/1\n        # upstream: https://x/2\n        \"//patches/rules_py:b.patch\",\n        # \"//patches/rules_py:off.patch\",\n        \"//patches/other:c.patch\",\n    ],\n)\n";
-        assert_eq!(pin_patches(block, "rules_py"), ["a", "b"]);
-    }
-
-    #[test]
-    fn rules_py_override_follows_the_root_pin() {
-        assert!(rules_py_override().starts_with("single_version_override("));
+    fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        let include =
+            write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")]).unwrap();
+        assert!(
+            include.contains("module_name = \"apple_support\""),
+            "{include}"
+        );
+        let patches = dir.path().join("third_party/rules_dx");
+        assert!(patches.join("apple_support.gcov_gcno_file.patch").is_file());
+        assert!(!patches.join("apple_support.toolchains_gate.patch").exists());
+        assert!(!patches.join("rules_flutter.lock_extension.patch").exists());
+        assert!(!patches.join("windows_support.pins.patch").exists());
+        write_user_patches(dir.path(), &[]).unwrap();
+        assert!(
+            patches
+                .join("apple_support.toolchains_gate.patch")
+                .is_file()
+        );
+        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
-            rules_py_patches().len(),
-            ROOT_MODULE.matches("\"//patches/rules_py:").count()
+            module.matches(RULES_DX_PATCHES_INCLUDE).count(),
+            1,
+            "{module}"
         );
     }
 
     #[test]
-    fn derived_pins_follow_the_root_pins() {
-        for (module, pin) in [
-            ("rules_rust", rules_rust_override()),
-            ("llvm", llvm_override()),
-            ("windows_support", windows_support_override()),
-        ] {
-            assert!(
-                root_patch_override(ROOT_MODULE, module).is_some(),
-                "{module}"
-            );
-            assert!(
-                pin.starts_with(&format!(
-                    "single_version_override(\n    module_name = \"{module}\","
-                )),
-                "{pin}"
-            );
-            assert!(!pin_patches(&pin, module).is_empty(), "{pin}");
-        }
-        assert_eq!(rules_rust_override(), root_pin("rules_rust"));
-        assert_eq!(llvm_override(), root_pin("llvm"));
-    }
-
-    #[test]
-    fn copied_patches_point_root_labels_at_rules_dx() {
+    fn user_patches_keep_the_include_a_fixture_has() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("src");
-        let workspace = dir.path().join("ws");
-        std::fs::create_dir_all(source.join("patches/m")).unwrap();
         std::fs::write(
-            source.join("patches/m/a.patch"),
-            "+ \"@@//config:toolchains_gate\"\n+ \"@@//rust/toolchain:cargo\", \"@@//\"\n",
+            dir.path().join("MODULE.bazel"),
+            format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
         )
         .unwrap();
-        std::fs::write(
-            source.join("MODULE.bazel"),
-            "single_version_override(\n    module_name = \"m\",\n    patches = [\"//patches/m:a.patch\"],\n)\n",
-        )
-        .unwrap();
-        write_root_patch_override(&workspace, &source, "m", &[]).unwrap();
+        write_user_patches(dir.path(), &[]).unwrap();
+        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
-            std::fs::read_to_string(workspace.join("patches/m/a.patch")).unwrap(),
-            "+ \"@@rules_dx+//config:toolchains_gate\"\n+ \"@@rules_dx+//rust/toolchain:cargo\", \"@@//\"\n"
+            module.matches(RULES_DX_PATCHES_INCLUDE).count(),
+            1,
+            "{module}"
         );
     }
 
     #[test]
-    fn windows_support_override_leaves_out_the_root_only_patches() {
-        let pin = windows_support_override();
-        let patches = pin_patches(&pin, "windows_support");
-        assert_eq!(
-            patches.len() + WINDOWS_SUPPORT_ROOT_ONLY.len(),
-            root_pin_patches("windows_support").len(),
-            "{pin}"
-        );
-        for file in WINDOWS_SUPPORT_ROOT_ONLY {
-            assert!(!pin.contains(file), "{pin}");
-        }
-    }
-
-    #[test]
-    fn root_patch_override_takes_the_patched_block() {
-        let root = "bazel_dep(name = \"protobuf\", version = \"36.2\")\nsingle_version_override(\n    module_name = \"protobuf\",\n    patch_strip = 1,\n    patches = [\"//patches/protobuf:no_crate_universe.patch\"],\n    version = \"36.2\",\n)\nsingle_version_override(\n    module_name = \"grpc\",\n    version = \"1.0\",\n)\n";
-        let block = root_patch_override(root, "protobuf").unwrap();
-        assert_eq!(
-            block,
-            "single_version_override(\n    module_name = \"protobuf\",\n    patch_strip = 1,\n    patches = [\"//patches/protobuf:no_crate_universe.patch\"],\n    version = \"36.2\",\n)\n"
-        );
-        assert_eq!(
-            patch_labels(&block),
-            [("protobuf".to_owned(), "no_crate_universe.patch".to_owned())]
-        );
-        assert_eq!(root_patch_override(root, "grpc"), None);
-        assert_eq!(root_patch_override(root, "absent"), None);
-    }
-
-    #[test]
-    fn root_patched_modules_are_the_patched_dependencies_not_left_out() {
-        let root = "bazel_dep(name = \"rules_new\", version = \"1\")\nbazel_dep(name = \"rules_tool\", version = \"1\", dev_dependency = True)\nbazel_dep(name = \"rules_go\", version = \"1\")\nsingle_version_override(\n    module_name = \"rules_new\",\n    patches = [\"//patches/rules_new:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_tool\",\n    patches = [\"//patches/rules_tool:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_go\",\n    patches = [\"//patches/rules_go:a.patch\"],\n)\nsingle_version_override(\n    module_name = \"rules_pinned\",\n    version = \"1\",\n)\nsingle_version_override(\n    module_name = \"rules_transitive\",\n    patches = [\"//patches/rules_transitive:a.patch\"],\n)\n";
-        assert_eq!(
-            root_patched_modules(root),
-            ["rules_new", "rules_transitive"]
-        );
-    }
-
-    #[test]
-    fn root_patched_modules_carry_the_patches_rules_dx_loads() {
-        let modules = root_patched_modules(ROOT_MODULE);
-        for module in ["rules_python", "rules_rust"] {
-            assert!(modules.iter().any(|name| name == module), "{modules:?}");
-        }
-    }
-
-    #[test]
-    fn every_left_out_module_is_a_patched_root_dependency() {
-        let patched = patched_dependencies(ROOT_MODULE);
-        for module in ROOT_PATCHES_LEFT_OUT {
-            assert!(patched.contains(&module), "{module} {patched:?}");
-        }
-    }
-
-    #[test]
-    fn root_patch_overrides_carry_the_rules_python_patches() {
+    fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("src");
-        let workspace = dir.path().join("ws");
-        std::fs::create_dir_all(source.join("patches/rules_python")).unwrap();
-        std::fs::write(
-            source.join("patches/rules_python/install_name_tool.patch"),
-            "diff",
-        )
-        .unwrap();
-        let block = "single_version_override(\n    module_name = \"rules_python\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/rules_python:install_name_tool.patch\",\n    ],\n    version = \"2.4.6\",\n)\n";
-        std::fs::write(source.join("MODULE.bazel"), block).unwrap();
-        assert_eq!(
-            write_root_patch_overrides(&workspace, &source).unwrap(),
-            block
-        );
-        assert_eq!(
-            std::fs::read_to_string(workspace.join("patches/rules_python/install_name_tool.patch"))
-                .unwrap(),
-            "diff"
-        );
-        assert!(workspace.join("patches/rules_python/BUILD.bazel").is_file());
-    }
-
-    #[test]
-    fn root_patch_override_drops_the_skipped_patches() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("src");
-        let workspace = dir.path().join("ws");
-        std::fs::create_dir_all(source.join("patches/apple_support")).unwrap();
-        std::fs::write(source.join("patches/apple_support/keep.patch"), "diff").unwrap();
-        std::fs::write(source.join("MODULE.bazel"), "single_version_override(\n    module_name = \"apple_support\",\n    patches = [\n        \"//patches/apple_support:keep.patch\",\n        \"//patches/apple_support:root.patch\",\n    ],\n)\n").unwrap();
-        assert_eq!(
-            write_root_patch_override(&workspace, &source, "apple_support", &["root.patch"])
-                .unwrap(),
-            "single_version_override(\n    module_name = \"apple_support\",\n    patches = [\n        \"//patches/apple_support:keep.patch\",\n    ],\n)\n"
-        );
-        assert!(workspace.join("patches/apple_support/keep.patch").is_file());
-        assert!(!workspace.join("patches/apple_support/root.patch").exists());
-        assert_eq!(
-            write_root_patch_override(&workspace, &source, "absent", &[]).unwrap(),
-            ""
-        );
-    }
-
-    #[test]
-    fn rules_flutter_pin_matches_the_root_module_without_its_root_only_patches() {
-        let root = without_patches(
-            &root_pin("rules_flutter"),
-            &["lock_extension.patch", "read_repos_not_reproducible.patch"],
-        );
-        assert_eq!(root, rules_flutter_override());
-    }
-
-    #[test]
-    fn module_pins_rules_flutter_once() {
-        let module = compose_module(SNIPPET, "m", "rules_dx", "", Path::new("/s")).unwrap();
-        assert_eq!(module.matches("module_name = \"rules_flutter\"").count(), 1);
+        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        let error = write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
+        assert!(error.contains("gone.patch"), "{error}");
+        std::fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
+        assert!(write_user_patches(dir.path(), &[]).is_err());
     }
 
     #[test]
@@ -1005,7 +615,7 @@ mod tests {
             "java/tests/consumer/BUILD.bazel": "j",
             "java/tests/consumer/consumer.MODULE.bazel": "module(name = \"m\")\n",
             "kotlin/tests/consumer/BUILD.bazel": "k",
-            "kotlin/tests/consumer/consumer.MODULE.bazel": "# yours\nmodule(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0\")\n"
+            "kotlin/tests/consumer/consumer.MODULE.bazel": "# yours\nmodule(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n"
         }"##;
         let files = consumer_fixtures(snapshot, &["java", "kotlin"]).expect("composes");
         assert_eq!(
@@ -1055,6 +665,9 @@ mod tests {
     #[test]
     fn module_body_drops_the_lines_the_consumer_writes() {
         let module = "# yours\nmodule(name = \"m\")\nbazel_dep(name = \"rules_dx\", version = \"0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\ngo = use_extension(\"x\", \"go\")\n";
-        assert_eq!(module_body(module), "go = use_extension(\"x\", \"go\")\n");
+        assert_eq!(
+            module_body(module),
+            "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\ngo = use_extension(\"x\", \"go\")\n"
+        );
     }
 }

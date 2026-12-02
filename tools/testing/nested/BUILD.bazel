@@ -24,7 +24,6 @@ rust_library(
         package_name = "tools/testing/dx_nested",
         normal = True,
     ),
-    compile_data = ["//:MODULE.bazel"],
     crate_name = "dx_nested",
     crate_root = "src/lib.rs",
     rustc_env_files = [":sh_rustc_env"],

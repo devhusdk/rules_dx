@@ -11,6 +11,7 @@ load(":lint_test.bzl", "lint_binary")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":platform_config_tests.bzl", "rust_platform_config_test")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
+load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 
 exports_files(["cargo-bazel-lock.json"])
@@ -36,6 +37,7 @@ real_source_target(
         "platform_config_tests.bzl",
         "rust_clippy_tests.bzl",
         "toolchain_tests.bzl",
+        "rustfmt_platform_tests.bzl",
     ],
     tags = ["corpus"],
 )
@@ -100,6 +102,11 @@ musl_toolchain_tests(
 
 rust_clippy_test_suite(
     name = "rust_clippy_tests",
+    size = "small",
+)
+
+rustfmt_platform_tests(
+    name = "rustfmt_platform",
     size = "small",
 )
 

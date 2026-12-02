@@ -1,0 +1,14 @@
+Upstream: none (pending upstream: rustfmt_toolchain never reads the Rust toolchain it requires, #15455)
+
+diff --git a/rust/private/rustfmt.bzl b/rust/private/rustfmt.bzl
+--- a/rust/private/rustfmt.bzl
++++ b/rust/private/rustfmt.bzl
+@@ -329,7 +329,7 @@
+         ),
+     },
+     toolchains = [
+-        str(Label("@rules_rust//rust:toolchain_type")),
++        config_common.toolchain_type(str(Label("@rules_rust//rust:toolchain_type")), mandatory = False),
+     ],
+ )
+ 

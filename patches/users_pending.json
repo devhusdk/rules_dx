@@ -101,6 +101,7 @@
     "rules_rust/pipelined_rmeta_path.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_rust/pull/4390"]},
     "rules_rust/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx registers the Rust toolchains through @dx_rust_toolchains"},
     "rules_rust/rust_analyzer_rustc_lib.patch": {"status": "no-pr", "urls": ["https://github.com/bazelbuild/rules_rust/issues/4485", "https://github.com/bazelbuild/rules_rust/pull/4486"]},
+    "rules_rust/rustfmt_toolchain_optional_rust.patch": {"status": "no-pr", "urls": ["https://github.com/devhusdk/rules_dx/issues/15455"]},
     "rules_rust/static_archive_link_arg.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/rules_rust/pull/3993"]},
     "rules_rust/std_repository.patch": {"status": "no-pr", "urls": ["https://github.com/bazelbuild/rules_rust/issues/4490"]},
     "rules_rust/toolchain_components.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_rust/pull/4354", "https://github.com/bazelbuild/rules_rust/pull/4397"]},

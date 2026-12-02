@@ -291,11 +291,23 @@ fn bazel_floor_reads_the_compatibility_entry() {
     );
 }
 
+/// The official Bazel version of a `.bazelversion` pin: `[fork/]<base>[-<suffix>]`.
+fn pin_base_version(pin: &str) -> &str {
+    let version = pin.trim().rsplit_once('/').map_or(pin.trim(), |(_, v)| v);
+    version.split_once('-').map_or(version, |(base, _)| base)
+}
+
+#[test]
+fn pin_base_version_strips_fork_and_suffix() {
+    assert_eq!(pin_base_version("devhusdk/9.3.3-dx1\n"), "9.3.3");
+    assert_eq!(pin_base_version("9.3.3"), "9.3.3");
+}
+
 #[test]
 fn bazel_compatibility_floor_matches_bazelversion() {
     assert_eq!(
         bazel_floor(&read_runfiles("MODULE.bazel")),
-        read_runfiles(".bazelversion").trim(),
+        pin_base_version(&read_runfiles(".bazelversion")),
         "MODULE.bazel bazel_compatibility and .bazelversion disagree"
     );
 }

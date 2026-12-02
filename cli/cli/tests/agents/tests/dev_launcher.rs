@@ -9,6 +9,36 @@ fn state(root: &Path) -> PathBuf {
     dx_path::state::launcher_dir(root)
 }
 
+/// Bazelisk 1.29 resolves a `fork/version` pin only when the version matches
+/// `^(\d+\.\d+\.\d+)-([\w\d]+)$`; a dot in the suffix (`9.3.3-dx.1`) fails every fresh machine with
+/// "invalid version". Official pins (no suffix) are not patched releases and are exempt.
+fn bazelisk_accepts_patched_version(version: &str) -> bool {
+    let Some((base, suffix)) = version.split_once('-') else {
+        return false;
+    };
+    let parts: Vec<&str> = base.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        && !suffix.is_empty()
+        && suffix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+#[test]
+fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
+    assert!(bazelisk_accepts_patched_version("9.3.3-dx1"));
+    assert!(!bazelisk_accepts_patched_version("9.3.3-dx.1"));
+    assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
+    let pin = std::fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
+    let pin = pin.trim();
+    let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
+    assert!(
+        !version.contains('-') || bazelisk_accepts_patched_version(version),
+        ".bazelversion pin {pin:?} would be rejected by Bazelisk: the version must match ^(\\d+\\.\\d+\\.\\d+)-([\\w\\d]+)$"
+    );
+}
+
 const MAIN_CHECKOUT_LAYOUTS: [(&str, Option<&str>); 4] = [
     ("objects", None),
     (
@@ -2146,7 +2176,7 @@ mod sh {
     #[test]
     fn a_fork_pin_probes_the_fork_release() {
         let repo = bazelisk_host("dx-launcher-fork-bazel-", true);
-        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.3.3-dx.1\n")
+        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.3.3-dx1\n")
             .expect("bazelversion");
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
         std::fs::create_dir_all(&dir).expect("bazelisk dir");
@@ -2163,7 +2193,7 @@ mod sh {
         assert_eq!(code, Some(1), "{err}");
         assert_eq!(
             std::fs::read_to_string(&probes).expect("probe log"),
-            "https://github.com/devhusdk/bazel/releases/download/9.3.3-dx.1/bazel-9.3.3-dx.1-linux-x86_64.sha256\n"
+            "https://github.com/devhusdk/bazel/releases/download/9.3.3-dx1/bazel-9.3.3-dx1-linux-x86_64.sha256\n"
         );
     }
 

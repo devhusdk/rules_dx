@@ -49,7 +49,7 @@ index 9d6b83e..81b4ea4 100644
      )
  
      return wrapper
-@@ -673,6 +686,16 @@ BINARY_ATTRS = dicts.add(DRIVER_ATTRS, {
+@@ -678,6 +691,16 @@ BINARY_ATTRS = dicts.add(DRIVER_ATTRS, {
          default = Label("//julia/private:entrypoint.jl"),
          allow_single_file = True,
      ),

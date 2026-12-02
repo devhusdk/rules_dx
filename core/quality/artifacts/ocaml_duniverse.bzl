@@ -296,7 +296,6 @@ PATCHES = [
     "//ocaml/private/quality:patches/bisect_ppx.2-function-cases.patch",
     "//ocaml/private/quality:patches/bisect_ppx.3-runtime-no-unix.patch",
     "//ocaml/private/quality:patches/bisect_ppx.4-driver.patch",
-    "//ocaml/private/quality:patches/cppo.no-compat-script.patch",
     "//ocaml/private/quality:patches/fmt.dune.patch",
     "//ocaml/private/quality:patches/fpath.dune.patch",
     "//ocaml/private/quality:patches/mtime.dune.patch",

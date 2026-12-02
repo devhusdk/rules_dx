@@ -1,3 +1,4 @@
+Upstream: none (draft pending)
 --- a/pcov-1.0.12/pcov.c
 +++ b/pcov-1.0.12/pcov.c
 @@ -65,7 +65,7 @@

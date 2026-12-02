@@ -1,3 +1,4 @@
+Upstream: none (rules_dx only: dune files for a topkg-only library)
 diff --git a/astring/dune-project b/astring/dune-project
 new file mode 100644
 --- /dev/null

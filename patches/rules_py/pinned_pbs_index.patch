@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: rules_dx carries the python-build-standalone index that SHA256SUMS serves)
+Upstream: aspect-build/rules_py#1708, aspect-build/rules_py#1709
 diff --git a/py/private/interpreter/extension.bzl b/py/private/interpreter/extension.bzl
 --- a/py/private/interpreter/extension.bzl
 +++ b/py/private/interpreter/extension.bzl

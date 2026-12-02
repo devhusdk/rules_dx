@@ -1,3 +1,4 @@
+Upstream: janestreet/base#172
 diff --git a/base/src/dune b/base/src/dune
 --- a/base/src/dune
 +++ b/base/src/dune

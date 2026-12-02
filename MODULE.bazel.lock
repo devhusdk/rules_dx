@@ -15265,12 +15265,12 @@
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
       "devhusdk/9.3.3-dx1": {
-        "darwin-arm64": "622cafefad01b2854f24af264f06a353cb205122306195f75b08da0048c510fd",
-        "darwin-x86_64": "40c3b500a99911819e3f233f898b3b2976f59800d236879af089bc793c57797a",
-        "linux-arm64": "d67702ed3d1ff52cfb9bd205a29323304e84db2ea9083bb284d6266fdc232ae2",
-        "linux-x86_64": "7d432447f8ce6265ec04fca7bc8af63d91d618237e7932fad49b22c5f411e01b",
-        "windows-arm64": "d1be8184c32d39eae5503c48d7f81e39f9409e489c1bd661cc8e733a62c7fadd",
-        "windows-x86_64": "addbea04fe0f7ffc79d81d30e7f03b75b3b625ae7cb203223d85554d3db8f700"
+        "darwin-arm64": "4813676dd13d1effa384748b7773a18b5cad4da95016b76699d70f00982b5a33",
+        "darwin-x86_64": "0f5c3498b8d221e72713cb25d09c0f9c0cebc01023a8cfaa3205dee6ea07465a",
+        "linux-arm64": "47fc00275ec13e4108ef10b7197cfe50384b72383ffed1ab865a4c79e16fbcb2",
+        "linux-x86_64": "6f7cd2a62d3fe1b0b73987393f96885c6916b737e9b5ec50cf1f4d75983f8a52",
+        "windows-arm64": "33a942ec5a6102d0e8c3d322931994607c3d1da1d961b4f96580078e7c4f317b",
+        "windows-x86_64": "11267e58510114a65160c77fa02f1d18d6c88f62a89fd68e6cbb0a6287e78bd6"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

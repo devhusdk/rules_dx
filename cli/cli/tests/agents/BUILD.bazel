@@ -42,6 +42,7 @@ rust_test(
     crate_name = "dev_launcher",
     crate_root = "tests/dev_launcher.rs",
     data = [
+        "//:.bazelversion",
         "//:MODULE.bazel",
         "//core/coreutils:applets",
         "//tools:bazel",
@@ -50,6 +51,7 @@ rust_test(
         "//tools/testing/process_probe",
     ],
     env = {
+        "DX_BAZELVERSION": "$(rootpath //:.bazelversion)",
         "DX_BAZEL_WRAPPER": "$(rootpath //tools:bazel)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_LAUNCHER_CMD": "$(rootpath //tools:dx.cmd)",

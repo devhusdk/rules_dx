@@ -355,7 +355,7 @@ fn site_packages(dir: PathBuf) -> PathBuf {
     dir
 }
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin shim, issue: 1055
 #[derive(Parser)]
 #[command(disable_help_flag = true)]
 struct Cli {
@@ -379,7 +379,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

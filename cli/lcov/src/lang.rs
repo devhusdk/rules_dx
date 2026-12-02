@@ -1,4 +1,3 @@
-/// Line-comment syntax the coverage gate scans.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LineComment {
     SlashSlash,
@@ -8,7 +7,6 @@ pub(crate) enum LineComment {
     ParenStar,
 }
 
-/// Extensions the gate counts executable lines for, each with its line-comment syntax.
 pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".rs", LineComment::SlashSlash),
     (".go", LineComment::SlashSlash),
@@ -53,10 +51,8 @@ pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".swift", LineComment::SlashSlash),
 ];
 
-/// Declaration stubs carry no executable lines, so the gate never counts them.
 const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 
-/// True when path ends with suffix, ignoring ASCII case, since case-insensitive filesystems keep `Main.PY`.
 pub(crate) fn has_suffix(path: &str, suffix: &str) -> bool {
     path.len()
         .checked_sub(suffix.len())
@@ -64,7 +60,6 @@ pub(crate) fn has_suffix(path: &str, suffix: &str) -> bool {
         .is_some_and(|tail| tail.eq_ignore_ascii_case(suffix.as_bytes()))
 }
 
-/// The comment syntax a covered language uses, or None when the gate does not count it.
 pub(crate) fn line_comment_syntax(path: &str) -> Option<LineComment> {
     if DECLARATION_SUFFIXES
         .iter()

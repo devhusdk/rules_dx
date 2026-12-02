@@ -24,9 +24,7 @@ pub(crate) struct AffectedPlan {
     pub(crate) format: Vec<String>,
     pub(crate) lint: Vec<String>,
     pub(crate) widened: Vec<WidenedScope>,
-    /// The changes select every target, so check runs every test.
     pub(crate) whole_repo: bool,
-    /// The `[affected] whole_repo_tests` target that replaces every test of a whole-repo plan.
     pub(crate) fallback: Option<String>,
     pub(crate) unscoped: bool,
     pub(crate) graph: Option<RuleGraph>,
@@ -599,8 +597,6 @@ fn split_tests(
     Ok(())
 }
 
-/// Replaces every test of a whole-repo plan with the configured suite. Check skips the coverage
-/// phase, because the coverage minimums measure every source and one suite cannot meet them.
 fn use_fallback(plan: &mut AffectedPlan, command: Command, suite: String) {
     if command == Command::Check {
         plan.tests = vec![suite.clone()];

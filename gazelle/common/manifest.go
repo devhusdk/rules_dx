@@ -280,7 +280,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	})
 	data, err := json.Marshal(manifest)
 	if err != nil {
-		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
 		return r.Errorf("cannot write intended manifest: %v", err)
@@ -315,7 +315,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	}
 	data, err := json.Marshal(manifest)
 	if err != nil {
-		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
 		return r.Errorf("cannot write intended manifest: %v", err)
@@ -356,7 +356,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 	file.OriginalContent = original
 	file.Edits = diffLines(original, intended)
 	if len(file.Edits) == 0 {
-		return file, false, r.Errorf("changed package %q produced no edits", rec.Rel) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return file, false, r.Errorf("changed package %q produced no edits", rec.Rel) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	return file, true, nil
 }

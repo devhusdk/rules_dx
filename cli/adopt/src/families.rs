@@ -1,13 +1,9 @@
-//! Finds the languages a workspace contains from the files in its tree.
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::AdoptError;
 
-/// The core file families of `core/quality/core_aspects.json` with the files that mean one is
-/// present: an extension with its dot, or an exact file name.
 fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
     dx_families::core_families().iter().map(|family| {
         (
@@ -17,8 +13,6 @@ fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
     })
 }
 
-/// The `dx.toml` family id of each `lang.json` quality language with the files that no other
-/// quality language lists.
 fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
     let languages = dx_families::quality_marks();
     languages
@@ -39,7 +33,6 @@ fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
         .collect()
 }
 
-/// The `[families.<id>]` ids of `dx.toml` whose files occur under `root`.
 #[must_use]
 pub fn detected_families(root: &Path) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
@@ -73,15 +66,12 @@ pub fn detected_families(root: &Path) -> BTreeSet<String> {
     found
 }
 
-/// Whether a `lang.json` `quality.file_names` entry names `name`.
 fn is_named_file(name: &str) -> bool {
     dx_families::quality_languages()
         .iter()
         .any(|language| language.file_names.iter().any(|file| file == name))
 }
 
-/// The lowercased extensions, with their dot, of the files under `root`, plus the names that
-/// `is_named_file` accepts, alone or before a dot.
 #[must_use]
 pub fn file_extensions(root: &Path) -> BTreeSet<String> {
     extensions_of(&source_files(root))
@@ -106,8 +96,6 @@ fn extensions_of(paths: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-/// The marks that select quality aspect files for the workspace at `root`: its
-/// [`file_extensions`] and a `license:<id>` mark for each license its `MODULE.bazel` accepts.
 #[must_use]
 pub fn quality_marks(root: &Path) -> BTreeSet<String> {
     with_licenses(root, file_extensions(root))
@@ -204,8 +192,6 @@ pub fn consumer_file_extensions(root: &Path) -> Option<BTreeSet<String>> {
     (!crate::module_deps::is_rules_dx_root(root)).then(|| file_extensions(root))
 }
 
-/// Whether a BUILD file under `root` calls `deployment` or a `*_deploy` macro
-/// loaded from rules_dx `deploy:defs.bzl`.
 pub(crate) fn has_deployment(root: &Path) -> bool {
     let repo = dx_module_bazel::rules_dx_repo(root);
     source_files(root).iter().any(|path| {
@@ -216,7 +202,6 @@ pub(crate) fn has_deployment(root: &Path) -> bool {
     })
 }
 
-/// Whether a BUILD source calls a deployment symbol loaded from `@<repo>//deploy:defs.bzl`.
 fn declares_deployment(text: &str, repo: &str) -> bool {
     use dx_path::label::{Label, Repo};
     dx_module_bazel::loaded_calls(text).is_ok_and(|calls| {
@@ -245,8 +230,6 @@ struct Snapshot {
     files: Vec<String>,
 }
 
-/// Lists the workspace files once for the guard's lifetime on this thread, for read-only commands
-/// that ask for them several times.
 pub struct FileSnapshot {
     previous: Option<Snapshot>,
 }
@@ -275,7 +258,6 @@ impl Snapshot {
     }
 }
 
-/// The workspace files outside `.dx` and the `.bazelignore`d directories.
 fn source_files(root: &Path) -> Vec<String> {
     let cached = SNAPSHOT.with(|slot| {
         slot.borrow()
@@ -353,7 +335,6 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// Every file path under `root`, `/`-separated, without following symlinks.
 fn walk(root: &Path) -> Vec<String> {
     let mut files = Vec::new();
     let mut pending = vec![(root.to_path_buf(), String::new())];

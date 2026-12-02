@@ -1737,8 +1737,6 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     Ok(out)
 }
 
-/// The top-level names of a Starlark file: where each loaded name comes from and
-/// which names each defined name reads.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Globals {
     pub loads: BTreeMap<String, (String, String)>,
@@ -1746,7 +1744,6 @@ pub struct Globals {
 }
 
 impl Globals {
-    /// The loads, as (module, symbol), that the value of `name` can depend on.
     pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut pending = vec![name];
@@ -1779,15 +1776,6 @@ impl Globals {
     }
 }
 
-/// Reads the top-level bindings of `source`.
-///
-/// A `def` reads every name in its parameters and body, and an assignment to
-/// plain names reads its right-hand side. Any other top-level statement is
-/// treated as defining every name it mentions. A statement that calls a function
-/// at load time can mutate any global it reaches, so every such global also
-/// reads that statement's names. Builtins that only build new values, such as
-/// `module_extension` or `attr.string`, mutate nothing unless the file binds
-/// their name itself.
 pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     let ast = parse_starlark(source)?;
     let mut globals = Globals::default();
@@ -1913,7 +1901,6 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
     });
 }
 
-/// Builtins that build a new value and never change their arguments.
 const PURE_BUILTINS: &[&str] = &[
     "Label",
     "aspect",
@@ -1927,11 +1914,8 @@ const PURE_BUILTINS: &[&str] = &[
     "tag_class",
 ];
 
-/// Builtin modules whose functions build a new value.
 const PURE_MODULES: &[&str] = &["attr"];
 
-/// The calls of a top-level statement: whether one can change its arguments,
-/// and the pure builtins it calls, which can only when the file rebinds them.
 #[derive(Default)]
 struct Calls {
     other: bool,
@@ -1950,7 +1934,6 @@ fn pure_builtin(callee: &AstExpr) -> Option<&str> {
     known.contains(&name).then_some(name)
 }
 
-/// Whether `callee` is a method of a string literal, which changes nothing.
 fn string_method(callee: &AstExpr) -> bool {
     matches!(&callee.node, ExprP::Dot(base, _) if matches!(base.node, ExprP::Literal(AstLiteral::String(_))))
 }

@@ -924,7 +924,6 @@ pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
-/// Writes the `dx.toml [coverage]` table a coverage gate reads, such as `min = 80`.
 pub(crate) fn coverage_minimums(harness: &Harness, table: &str) {
     harness.write_source(
         "dx.toml",

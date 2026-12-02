@@ -99,7 +99,7 @@ fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, ReleaseError> {
     })
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let parsed = match parse_inputs(argv) {
         Ok(parsed) => parsed,
@@ -134,7 +134,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

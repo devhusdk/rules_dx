@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 pub fn archiver(argv: &[String]) -> i32 {
     if let [name, arg] = argv
         && let Some(path) = arg.strip_prefix('@')
@@ -20,9 +20,9 @@ pub fn archiver(argv: &[String]) -> i32 {
     }
     archive_with_args(argv)
 }
-// LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 fn archive_with_args(argv: &[String]) -> i32 {
     if let [_, flag, rest @ ..] = argv
         && flag == "--members"
@@ -46,7 +46,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
             .iter()
             .map(|(name, path, executable)| (name.as_str(), path.as_path(), *executable))
             .collect();
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_members(&members, dst) {
             Ok(()) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", dst, error),
@@ -55,7 +55,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
     if let [_, flag, rest @ ..] = argv
         && flag == "--imports"
     {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let Some((dst, import_argv)) = rest.split_first().filter(|(_, args)| !args.is_empty())
         else {
             return crate::bin_usage(
@@ -64,7 +64,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
             );
         };
         let dst = Path::new(dst);
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::check_imports(import_argv) {
             Ok(()) => match std::fs::write(dst, b"") {
                 Ok(()) => 0,
@@ -79,13 +79,13 @@ fn archive_with_args(argv: &[String]) -> i32 {
     if let [_, flag, ..] = argv
         && flag == "--oci-layout"
     {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let [_, _, dst, platform, reference, image] = argv else {
             return crate::bin_usage("archiver", "--oci-layout <out> <platform> <ref> <image>");
         };
         let dst = Path::new(dst);
         let image = Path::new(image);
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_oci_layout(image, platform, reference, dst) {
             Ok(()) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", image, error),
@@ -94,7 +94,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
     if let [_, flag, ..] = argv
         && flag == "--image"
     {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let [_, _, dst, platform, entry, layer_argv @ ..] = argv else {
             return crate::bin_usage(
                 "archiver",
@@ -110,47 +110,47 @@ fn archive_with_args(argv: &[String]) -> i32 {
         let dst = Path::new(dst);
         let entrypoint: Vec<&str> = entry.split_whitespace().collect();
         let layers: Vec<&Path> = layer_argv.iter().map(Path::new).collect();
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_image(&layers, platform, &entrypoint, dst) {
             Ok(_) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", dst, error),
         };
     }
-    // LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_START - reason: argv parsing, issue: 1055
     let [_, src, dst] = argv else {
         return crate::bin_usage("archiver", "<src> <out>");
     };
     let src = Path::new(src);
     let dst = Path::new(dst);
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::archive_file(src, dst) {
         Ok(()) => 0,
         Err(error) => crate::bin_cannot("archiver", "archive", src, error),
     }
 }
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 pub fn hasher(argv: &[String]) -> i32 {
     let [_, src, dst] = argv else {
         return crate::bin_usage("hasher", "<src> <out>");
     };
     let src = Path::new(src);
     let dst = Path::new(dst);
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::hash_file(src, dst) {
         Ok(()) => 0,
         Err(error) => crate::bin_cannot("hasher", "hash", src, error),
     }
 }
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 pub fn size_checker(argv: &[String]) -> i32 {
     let budget = argv.get(1).and_then(|text| text.parse::<u64>().ok());
     let (Some(budget), Some(stamp)) = (budget, argv.get(2)) else {
         return crate::bin_usage("size_checker", "<budget_bytes> <stamp> <path>...");
     };
     let paths: Vec<PathBuf> = argv.iter().skip(3).map(PathBuf::from).collect();
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::check_files_size_budget(&paths, budget) {
         Ok(bytes) => match std::fs::write(stamp, format!("{bytes} of {budget} bytes\n")) {
             Ok(()) => 0,

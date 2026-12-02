@@ -11,10 +11,8 @@ use super::{
 use crate::args::Command;
 use crate::resolve::ResolvedScope;
 
-/// The repository environment variable that names the families of the `@dx_quality` bundles.
 pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
 
-/// The bundle aspects and the families they bundle for a set of quality commands.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bundles {
     pub providers: Vec<&'static str>,
@@ -30,10 +28,6 @@ impl Bundles {
     }
 }
 
-/// The `aspect_key` a bundle aspect has in the build events.
-///
-/// Bazel names the aspect by the generated `@dx_quality` file that defines it, not by the
-/// `rules_dx` re-export that `--aspects` names, so the key drops the re-export's package.
 #[must_use]
 pub fn bundle_event_key(label: &str) -> Option<String> {
     let rest = label.split_once("//").map_or(label, |(_, rest)| rest);
@@ -82,10 +76,6 @@ fn bundle_label(capability: &str) -> &'static str {
     }
 }
 
-/// The bundle aspect of each command that has an installed member, and the families to name.
-///
-/// A shard aspect is a `real_` aspect. The others, like `android_sdk_aspect`, only provide for the
-/// shards, and a bundle sees their providers only when they come before it on `--aspects`.
 #[must_use]
 pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
     let mut found = Bundles::default();

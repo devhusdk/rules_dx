@@ -212,7 +212,7 @@ rust_test(
     ],
 )
 
-# keep: Gazelle names this test after candidate_test.rs
+# keep
 rust_test(
     name = "candidate_identity_test",
     srcs = ["candidate_test.rs"],

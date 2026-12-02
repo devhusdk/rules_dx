@@ -3,23 +3,14 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-/// Most GiB of heap a slot server is given: its measured `//...` peak plus a quarter, rounded up.
 pub const MAX_HEAP_GIB: u64 = 18;
 
-/// GiB of heap a slot server gets when the memory is unknown; holds rules_dx's own `//...` analysis (about 6 GiB retained).
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 
-/// Servers that may grow to their heap ceiling at once; the ceiling is memory divided by this.
 pub const GROWING_SERVERS: u64 = 2;
 
-/// Memory one slot is planned to use: a server's usual working set plus its actions.
-/// The heap flag is a ceiling the JVM grows into on large builds, not a reservation. Two
-/// servers fit in memory at their ceiling, and host memory pressure holds back runs when
-/// more grow.
 pub const BYTES_PER_SLOT: u64 = 3 << 30;
 
-/// Whole GiB of heap for a slot server on a host with `memory` bytes: half of it, at most `MAX_HEAP_GIB`.
-/// Hosts of 16 GiB and more get at least 8 GiB.
 #[must_use]
 pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     let Some(bytes) = memory else {
@@ -28,7 +19,6 @@ pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     ((bytes >> 30) / GROWING_SERVERS).clamp(1, MAX_HEAP_GIB)
 }
 
-/// The one startup flag that fixes a slot server's heap; stable per host, so the server is not restarted.
 #[must_use]
 pub fn slot_heap_arg(memory: Option<u64>) -> String {
     format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory))
@@ -69,7 +59,7 @@ pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
         return Err(error);
     };
     if !file.metadata().is_ok_and(|meta| meta.is_file()) {
-        return Err(error); // LCOV_EXCL_LINE - reason: a write-protected non-file slot cannot be built portably, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        return Err(error); // LCOV_EXCL_LINE - reason: a write-protected non-file slot cannot be built portably, issue: 8104
     }
     let locked = if shared {
         file.try_lock_shared()
@@ -79,7 +69,7 @@ pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
     match locked {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(_)) => Err(error), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        Err(std::fs::TryLockError::Error(_)) => Err(error), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 8104
     }
 }
 

@@ -58,7 +58,6 @@ fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.base)
 }
 
-/// The test target `dx.toml [affected] whole_repo_tests` names, if any.
 pub fn whole_repo_tests(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.whole_repo_tests)
 }

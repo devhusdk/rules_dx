@@ -110,7 +110,7 @@ fn help(out: &mut impl std::io::Write) -> Result<(), DxError> {
         .map_err(|error| DxError::failure(format!("dx sync: cannot write help: {error}")))
 }
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run() -> Result<(), DxError> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let (workspace, staged_bin, metadata, lock_timeout) = match plan(&args) {
@@ -196,7 +196,7 @@ fn main() -> std::process::ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -217,7 +217,7 @@ mod tests {
 
     fn installed(args: &[&str]) -> Installed {
         match plan_of(args).expect("plan must accept these arguments") {
-            Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
             Plan::Install {
                 workspace,
                 staged_bin,
@@ -303,7 +303,7 @@ mod tests {
         let args = [OsString::from("--workspace"), raw.clone()];
         match plan(&args).expect("plan accepts non-UTF-8") {
             Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),
-            Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
 

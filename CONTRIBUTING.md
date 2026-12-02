@@ -151,9 +151,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    tools/dx --version
    ```
 
-   The slot gets a copy of your `user.bazelrc`, so it reads the remote cache too. The copy leaves out `startup` lines that set `--output_base`, because each slot has its own output base.
-
-   Without the remote cache, on 4 CPUs and 8 GB of memory, `worktree add` takes under 5 seconds and the slot's first `tools/dx --version` about 30 seconds. The slot's Bazel server uses about 1.0 GB of memory, and the slot adds about 0.4 GB of disk. If you skip `bazel shutdown`, the primary server stays up for 15 idle minutes and holds about 0.8 GB more.
+   The slot gets a copy of your `user.bazelrc`, so it reads the remote cache too. The copy leaves out `startup` lines that set `--output_base`.
 
 3. Run one test:
 
@@ -206,7 +204,7 @@ Then run the check:
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a floor and its tested version differ, or when a consumer `module_fragment.bazel` file pins a module above its floor. The check matters because rules_dx is never the root module in a consumer's build, so its own `single_version_override`s do not apply there and the consumer resolves the floors.
+It fails when a floor and its tested version differ, or when a consumer `module_fragment.bazel` file pins a module above its floor.
 
 ## Run the quality tests
 

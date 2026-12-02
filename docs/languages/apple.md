@@ -539,7 +539,7 @@ Building signs ad hoc only, whatever `--macos_signing_cert_name` says.
 `provisioning_profile` and `entitlements` are rejected. To sign, use
 [macOS signing and notarization](#macos-signing-and-notarization).
 `--norun_validations` skips the check as a validation, but the check
-still runs for `<name>.zip`, because it writes that file. Ship
+still runs for `<name>.zip`. Ship
 `<name>.zip`.
 
 Failures read:

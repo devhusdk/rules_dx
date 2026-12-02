@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-// LCOV_EXCL_START - reason: re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 pub mod applier;
 pub mod consensus;
@@ -18,4 +18,4 @@ pub use envelope::{
 pub use validators::{
     BLOCKED_EXTENSIONS, MAX_OPERATION_BYTES, ValidationError, validate, validate_path,
 };
-// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

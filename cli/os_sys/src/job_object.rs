@@ -52,7 +52,7 @@ impl JobObject {
             )
         };
         if applied == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         Ok(JobObject { handle })
     }
@@ -72,7 +72,7 @@ impl JobObject {
         // SAFETY: the job handle is live.
         let ended = unsafe { TerminateJobObject(self.handle.as_raw_handle(), exit_code) };
         if ended == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         Ok(())
     }
@@ -103,7 +103,7 @@ impl JobObject {
                     .take(listed.min(capacity))
                     .map(|&pid| u32::try_from(pid).map_err(io::Error::other))
                     .collect();
-                // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104
             }
             if !queried && err.raw_os_error() != Some(ERROR_MORE_DATA.cast_signed()) {
                 return Err(err);
@@ -111,7 +111,7 @@ impl JobObject {
             capacity = (assigned + 16).max(capacity * 2);
         }
         Err(io::Error::other("the job's process list kept growing"))
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 
     pub fn active_processes(&self) -> io::Result<u32> {
@@ -128,7 +128,7 @@ impl JobObject {
             )
         };
         if queried == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         Ok(info.ActiveProcesses)
     }
@@ -145,7 +145,7 @@ impl JobObject {
             )
         };
         if checked == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         if inside == 0 {
             return Ok(());
@@ -153,7 +153,7 @@ impl JobObject {
         // SAFETY: process is a live handle with PROCESS_TERMINATE access.
         let ended = unsafe { TerminateProcess(process.as_raw_handle(), 1) };
         if ended == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: the member exited before it was ended, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: the member exited before it was ended, issue: 8104
         }
         Ok(())
     }

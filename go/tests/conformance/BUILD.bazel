@@ -1,5 +1,4 @@
 # gazelle:ignore
-# Why: gazelle merges pass_test.go and fail_test.go into one go_test; the suite needs two subjects.
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 # gazelle:exclude main.go
@@ -49,17 +48,17 @@ go_binary(
 
 go_test(
     name = "pass_subject_test",
+    size = "small",
     srcs = ["pass_test.go"],
     embed = [":conformance"],
-    size = "small",
     target_compatible_with = subject_compatible_with(),
 )
 
 go_test(
     name = "fail_subject_test",
+    size = "small",
     srcs = ["fail_test.go"],
     embed = [":conformance"],
-    size = "small",
     target_compatible_with = subject_compatible_with(),
 )
 
@@ -73,6 +72,7 @@ go_binary(
 
 dx_conformance_suite(
     name = "",
+    size = "small",
     binary = ":hello",
     covered_source = "greet.go",
     expected = "hello world",
@@ -103,5 +103,4 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
-    size = "small",
 )

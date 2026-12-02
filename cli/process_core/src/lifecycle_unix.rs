@@ -91,11 +91,11 @@ pub fn spawn_streamed(
             command.process_group(0);
             dx_os_sys::host::watch_parent(command);
         }
-        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
         Group::Join(pgid) => {
             command.process_group(pgid);
         }
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         Group::Own => {
             command.process_group(0);
         }
@@ -106,7 +106,7 @@ pub fn spawn_streamed(
 
 pub fn stream_target(child: &Child, group: Group) -> i32 {
     match group {
-        Group::Join(pgid) => -pgid, // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        Group::Join(pgid) => -pgid, // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         Group::Owned | Group::Own => -child.id().cast_signed(),
     }
 }
@@ -134,6 +134,6 @@ pub fn terminal_foreground() -> bool {
     let Ok(tty) = std::fs::File::open("/dev/tty") else {
         return false;
     };
-    dx_os_sys::tty::foreground_group(&tty) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        .is_ok_and(|foreground| foreground == dx_os_sys::process::own_group()) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    dx_os_sys::tty::foreground_group(&tty) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+        .is_ok_and(|foreground| foreground == dx_os_sys::process::own_group()) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
 }

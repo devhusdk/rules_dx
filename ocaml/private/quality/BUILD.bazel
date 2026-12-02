@@ -12,7 +12,6 @@ exports_files(glob(["patches/*.patch"]) + [
     "repos.bzl",
 ])
 
-# zanuda 2.1.0 (LGPL-3.0-only), built from source; closure licenses in :zanuda_licenses.
 dx_dune_build(
     name = "zanuda",
     srcs = ["@dx_ocaml_tools_duniverse//:srcs"],

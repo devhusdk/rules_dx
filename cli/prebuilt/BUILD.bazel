@@ -57,8 +57,6 @@ guard_view_tests(
     size = "small",
 )
 
-# Set: when rules_dx is the root module, @dx_prebuilt, @dx_gazelle, @php_launcher and @qt_launcher serve guard_stub for every source-built tool.
-# Universal scope: the flag keeps its value in the exec configuration.
 bool_flag(
     name = "guard_view",
     build_setting_default = False,
@@ -72,7 +70,6 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-# A compiled stub, not a shell script, so it runs the same on every host.
 write_file(
     name = "guard_stub_src",
     out = "guard_stub.c",
@@ -88,7 +85,6 @@ cc_binary(
     visibility = ["//visibility:public"],
 )
 
-# tools.bzl as "<tool> <platform key> <asset>" lines, the registry fill_pins checks manifests against.
 write_file(
     name = "registry",
     out = "registry.txt",
@@ -155,7 +151,6 @@ write_source_files(
     files = {"inputs.json": "generated/inputs.json"},
 )
 
-# The hub targets the dx-go multicall serves, one name per line.
 write_file(
     name = "go_hub_targets",
     out = "go_hub_targets.txt",
@@ -173,7 +168,6 @@ write_file(
     ],
 )
 
-# The Python tools released as one archive each, one "<name> <launcher>" line each.
 write_file(
     name = "python_hub_targets",
     out = "python_hub_targets.txt",
@@ -184,7 +178,6 @@ write_file(
     ],
 )
 
-# The tools whose hub selects on the target platform, one name per line.
 write_file(
     name = "target_tools",
     out = "target_tools.txt",
@@ -208,7 +201,6 @@ dx_bundle_tool(
     tree = ":fixture_bundle",
 )
 
-# Runs the launcher as a build action, the way quality tools run.
 run_binary(
     name = "fixture_hello_run",
     testonly = True,

@@ -45,10 +45,10 @@ fn controlled_launch_delivers_only_the_declared_environment() {
     };
     match run(&spec).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("controlled probe must exit zero, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -66,10 +66,10 @@ fn inherited_launch_keeps_the_parent_environment() {
     };
     match run(&spec).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("inherited probe must see TEST_SRCDIR, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -89,10 +89,10 @@ fn inherited_launch_forwards_extra_entries() {
     };
     match run(&spec).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("extra entry must reach the child, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -121,10 +121,10 @@ fn exit_code_and_both_streams_round_trip() {
             assert_eq!(stdout, b"out:\0\0");
             assert_eq!(stderr, b"err:\0");
         }
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("probe must finish with code 5, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -139,10 +139,10 @@ fn signal_exit_is_distinct_from_an_exit_code() {
     );
     match run(&first).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit, Exit::Code(3)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("probe must exit 3, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
     assert_eq!(Exit::Code(0).code(), Some(0));
     assert_eq!(Exit::Signal(15).code(), None);
@@ -186,10 +186,10 @@ fn a_signaled_child_reports_its_signal() {
     );
     match run(&spec).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit, Exit::Signal(15)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("raised signal must surface, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -568,10 +568,10 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
     spec.descendants = Descendants::Owned;
     match run_within(&spec, INTERACTIVE).expect("probe runs") {
         ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("the probe must finish, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
     assert_released(&lock);
 }
@@ -611,10 +611,10 @@ fn large_output_drains_without_a_timeout() {
             assert_eq!(stdout, vec![0u8; 1_048_576]);
             assert_eq!(stderr, [] as [u8; 0]);
         }
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("megabyte must drain, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -630,10 +630,10 @@ fn output_past_the_caller_limit_reports_the_limit() {
     spec.capture = CapturePolicy { max_bytes: 16 };
     match run(&spec).expect("oversize is an outcome") {
         ChildOutcome::OutputTooLarge { limit } => assert_eq!(limit, 16),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         outcome @ (ChildOutcome::Finished { .. } | ChildOutcome::TimedOut) => {
             panic!("oversize must report the limit, got {outcome:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 
@@ -940,8 +940,8 @@ fn streamed_stderr_reaches_its_own_sink() {
         assert!(
             err.starts_with(b"to-err"),
             "{:?}",
-            // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            &err[..err.len().min(16)] // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
+            &err[..err.len().min(16)] // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         );
         assert_eq!(err.len(), b"to-err".len() + 1_048_576);
     }
@@ -1169,9 +1169,9 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
     assert_ne!(pgid, dx_os_sys::process::own_group(), "{stat}");
     if !terminal_foreground() {
         assert_eq!(pgid, pid, "{stat}");
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
     }
-    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 }
 
 #[test]
@@ -1575,7 +1575,7 @@ fn streamed_held_parent_main() {
     let Some(dir) = std::env::var_os(HELD_PARENT_ENV).map(std::path::PathBuf::from) else {
         return;
     };
-    // LCOV_EXCL_START - reason: the probe runs as a child of the held-lease test, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_START - reason: the probe runs as a child of the held-lease test, issue: 8104
     let alive = dir.join("alive.lock");
     let alive_flag = if cfg!(unix) {
         format!("--descendant-alive-lock={}", alive.display())
@@ -1602,7 +1602,7 @@ fn streamed_held_parent_main() {
     );
     spec.held = vec![held_lease(&dir.join("lease.lock"))];
     drop(run_streamed(spec, STREAM_BUDGET, &never));
-    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 }
 
 fn crash_held_parent(
@@ -1769,10 +1769,10 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     .expect("runs");
     match outcome {
         ChildOutcome::Finished { stdout, .. } => assert_eq!(stdout, b"unset"),
-        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
         other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
             panic!("unexpected outcome {other:?}")
-        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 }
 

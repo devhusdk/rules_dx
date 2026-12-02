@@ -45,7 +45,7 @@ dx_fuzz_binary = rule(
 )
 
 def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, **kwargs):
-    """Declares `<name>` as a `dx_fuzz_binary` with AddressSanitizer everywhere except Windows, where it is off and the pinned libFuzzer config is not applied. `<name>_asan` is incompatible on Windows and `<name>_noasan` everywhere else."""
+    """Declares `<name>` as a `dx_fuzz_binary` with `<name>_asan` and `<name>_noasan` variants."""
     inner_tags = [tag for tag in (tags or []) if tag != "dx-fuzz"]
     windows = select({
         Label("@platforms//os:windows"): [],

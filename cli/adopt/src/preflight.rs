@@ -1,13 +1,8 @@
-//! The read-only "init plan" for a foreign `MODULE.bazel`: what adopting `rules_dx`
-//! would conflict with, found from the declared files. No Bazel runs and nothing is written.
-
 use std::path::Path;
 
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
 use dx_path::label::repo_of;
 
-/// `rules_dx`'s own non-dev `bazel_dep` versions, the floors an override must meet.
-/// The drift test keeps this equal to `//:MODULE.bazel`.
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rust", "0.75.0"),
     ("rules_rust_wasm_bindgen", "0.75.0"),
@@ -53,7 +48,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_nodejs", "6.7.7"),
 ];
 
-/// What kind of finding it is; one plan section each.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
     OverrideConflict,
@@ -63,7 +57,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Stable id for machine output.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
@@ -75,7 +68,6 @@ impl Kind {
     }
 }
 
-/// One planned change or conflict, naming the file and line that causes it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Finding {
     pub kind: Kind,
@@ -85,13 +77,11 @@ pub struct Finding {
     pub file: String,
     pub line: usize,
     pub hint: String,
-    /// A hard finding makes `dx init` fail its check; advisory ones are only reported.
     pub hard: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Preflight {
-    /// False when there is no plan to show (no `MODULE.bazel`, or the `rules_dx` workspace).
     pub applicable: bool,
     pub findings: Vec<Finding>,
     pub notes: Vec<String>,
@@ -108,7 +98,6 @@ struct Source<'a> {
     module: &'a ModuleFile,
 }
 
-/// A full toolchain setup, for tests that need a rich snippet.
 #[cfg(test)]
 pub(crate) fn full_consumer_setup() -> String {
     format!(
@@ -123,7 +112,6 @@ pub(crate) fn full_consumer_setup() -> String {
     )
 }
 
-/// Plans against the `MODULE.bazel` under `root`, using `snippet` as what init would add.
 #[must_use]
 pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     let mut result = Preflight::default();
@@ -172,8 +160,6 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     result
 }
 
-/// An advisory finding when `root` still has a `WORKSPACE` or `WORKSPACE.bazel`, which Bazel 9
-/// does not read. Independent of `MODULE.bazel`, since adopting usually creates that file.
 #[must_use]
 pub fn workspace_finding(root: &Path) -> Option<Finding> {
     let file = ["WORKSPACE", "WORKSPACE.bazel"]
@@ -191,9 +177,6 @@ pub fn workspace_finding(root: &Path) -> Option<Finding> {
     })
 }
 
-/// Flag lines in the root `.bazelrc` (and files it imports from `%workspace%`) that repeat a
-/// line the dx preset layers own. Advisory: `dx init` will not import the layers while the
-/// root file repeats them, so the file and line are named for the user to drop.
 fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
     let owned = crate::preset_fragment::collision_lines(&crate::preset_fragment::render_all(
         &dx_module_bazel::rules_dx_repo(root),
@@ -307,7 +290,6 @@ fn eco_of(call: &dx_module_bazel::Call) -> Option<Eco> {
     }
 }
 
-/// Repos imported from a recognised extension, and the bindings by ecosystem.
 type EcoMap = Vec<(String, Eco)>;
 
 fn eco_repos(module: &ModuleFile) -> (EcoMap, EcoMap) {
@@ -337,15 +319,12 @@ fn registered_labels(module: &ModuleFile) -> Vec<(&str, usize)> {
     out
 }
 
-/// Normalised argument text of a call, without the binding name.
 fn args_text(module: &ModuleFile, call: &dx_module_bazel::Call) -> String {
     let text = module.source().get(call.span.clone()).unwrap_or_default();
     let args = text.find('(').and_then(|i| text.get(i..)).unwrap_or(text);
     args.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// True when every `rust.toolchain` tag of the user is one the snippet also carries, so
-/// the snippet would add nothing new on the extension.
 fn rust_tags_adopted(sources: &[Source], snippet: &ModuleFile) -> bool {
     let tags = |module: &ModuleFile| -> Vec<String> {
         let (_, bindings) = eco_repos(module);
@@ -368,9 +347,6 @@ fn rust_tags_adopted(sources: &[Source], snippet: &ModuleFile) -> bool {
         .all(|t| ours.contains(&t))
 }
 
-/// Toolchain registrations of the user that would compete with what the snippet adds.
-/// Measured against the merged module: snippet registrations the user already has are
-/// not "added", so an adopted repo shows nothing.
 fn toolchain_conflicts(sources: &[Source], snippet: Option<&ModuleFile>) -> Vec<Finding> {
     let mut out = Vec::new();
     let user_labels: Vec<&str> = sources
@@ -470,8 +446,6 @@ fn toolchain_conflicts(sources: &[Source], snippet: Option<&ModuleFile>) -> Vec<
     out
 }
 
-/// The plan as text: one section per kind, `none` when empty, then the next step.
-/// `apply` is the command the user runs to apply the plan.
 #[must_use]
 pub fn render_plan_text(module: &str, apply: &str, plan: &Preflight) -> String {
     let mut out = format!("init plan: {module}\n");

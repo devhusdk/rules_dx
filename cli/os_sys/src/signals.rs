@@ -60,10 +60,7 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
         .filter(move |&signo| member(&set, signo))
 }
 
-// LCOV_EXCL_START - reason: replaces the test process's own stop handlers, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-/// # Safety
-///
-/// `handler` must call only async-signal-safe functions.
+// LCOV_EXCL_START - reason: replaces the test process's own stop handlers, issue: 8104
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
@@ -82,7 +79,7 @@ pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     }
     Ok(())
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 pub fn raise_default(signo: i32) -> io::Result<()> {
     // SAFETY: SIG_DFL installs no handler code.

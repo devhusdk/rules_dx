@@ -147,10 +147,8 @@ _STARLARK_SRCS = [
     "//zig:extensions.bzl",
 ]
 
-# Public files whose upstream load closure has no visible bzl_library yet.
 _NOT_EXTRACTED = []
 
-# Upstream bzl_library targets that cover the load closure of the public files.
 _UPSTREAM_BZL = [
     "@apple_support//configs:platforms",
     "@apple_support//lib:apple_support",
@@ -297,7 +295,6 @@ _FORWARDS_PACKAGES = [
     for package in ["%s/tests/consumer" % lang] + ["%s/tests/consumer/%s" % (lang, sub) for sub in _FORWARDS_SUBPACKAGES.get(lang, [])]
 ] + ["bcr_test_module"]
 
-# Rewrites api/ and docs/supported-surface.md from the code. Run it when api_test says the public API changed.
 rust_binary(
     name = "update",
     srcs = [

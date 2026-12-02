@@ -107,7 +107,7 @@ pub fn acquire_shared_at(path: &Path, timeout: Duration) -> io::Result<SharedLea
                 }
                 std::thread::sleep(super::LOCK_POLL);
             }
-            Err(std::fs::TryLockError::Error(other)) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+            Err(std::fs::TryLockError::Error(other)) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
         }
     }
 }
@@ -122,14 +122,14 @@ pub fn try_acquire_exclusive(
     match file.try_lock() {
         Ok(()) => Ok(Some(ExclusiveLease { file })),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
 fn open_lock_file(path: &Path, create: bool) -> io::Result<File> {
     if create && let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| with_path(parent, &error))?;
-    } // LCOV_EXCL_LINE - reason: lease paths always carry a parent, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+    } // LCOV_EXCL_LINE - reason: lease paths always carry a parent, issue: 1381
     OpenOptions::new()
         .read(true)
         .write(true)
@@ -144,7 +144,7 @@ pub fn try_lock_file(path: &Path, create: bool) -> io::Result<Option<File>> {
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
@@ -153,7 +153,7 @@ pub fn try_lock_file_shared(path: &Path, create: bool) -> io::Result<Option<File
     match file.try_lock_shared() {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
@@ -162,7 +162,7 @@ pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<Exclus
     match super::lock_exclusive(&file, timeout) {
         Ok(()) => Ok(ExclusiveLease { file }),
         Err(std::fs::TryLockError::WouldBlock) => Err(busy(path)),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 2040, policy: docs/cli/commands/build-test-coverage.md
+        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 2040
     }
 }
 
@@ -422,13 +422,13 @@ mod tests {
         let ready = root.join("child-ready");
         match mode {
             "die" => {
-                // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
                 let _held = acquire_shared(root, GenerationUse::Generated, HEX_B, Duration::ZERO)
                     .expect("child acquires");
                 std::fs::write(&ready, b"ready").expect("signal ready");
                 drop(io::Read::read_to_end(&mut io::stdin(), &mut Vec::new()));
             }
-            // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
             "contend" => {
                 let verdict = match acquire_shared(
                     root,
@@ -441,17 +441,17 @@ mod tests {
                         "acquired"
                     }
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => "blocked",
-                    Err(error) => panic!("contention probe wants WouldBlock, got {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                    Err(error) => panic!("contention probe wants WouldBlock, got {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
                 };
                 std::fs::write(root.join("child-verdict"), verdict).expect("signal verdict");
             }
-            other => panic!("unknown child mode {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other => panic!("unknown child mode {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
 
     #[test]
     fn killed_holder_releases_the_generation() {
-        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
         if let Some(mode) =
             std::env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
         {
@@ -461,7 +461,7 @@ mod tests {
             child_main(&root, &mode);
             return;
         }
-        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
         let scratch = dx_test_scratch::scratch("dx-lease-crash-").unwrap();
         let root = root(scratch.path());
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn shared_acquire_fails_closed_while_cleanup_holds_exclusive() {
-        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
         if let Some(mode) =
             std::env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
         {
@@ -493,7 +493,7 @@ mod tests {
             child_main(&root, &mode);
             return;
         }
-        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
         let scratch = dx_test_scratch::scratch("dx-lease-contend-").unwrap();
         let root = root(scratch.path());

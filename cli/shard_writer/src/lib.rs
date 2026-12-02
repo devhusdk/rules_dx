@@ -75,14 +75,14 @@ fn parse_error<K: ShardKind>(error: &clap::Error, args: &[String]) -> String {
         let raw = dx_output::rejected_value(error).unwrap_or_default();
         match parse_entry_value::<K>(&raw) {
             Err(message) => message,
-            // LCOV_EXCL_START - reason: clap reports the value it rejected, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: clap reports the value it rejected, issue: 1055
             Ok(_) => dx_output::first_line(error),
-            // LCOV_EXCL_STOP - reason: end clap reports the value it rejected, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end clap reports the value it rejected, issue: 1055
         }
     } else {
-        // LCOV_EXCL_START - reason: clap kinds this command cannot raise, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: clap kinds this command cannot raise, issue: 1055
         dx_output::first_line(error)
-        // LCOV_EXCL_STOP - reason: end clap kinds this command cannot raise, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end clap kinds this command cannot raise, issue: 1055
     }
 }
 
@@ -108,7 +108,7 @@ pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
         .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", output.display())))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 pub fn run_process<K: ShardKind>(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
     match run::<K>(args) {
@@ -119,7 +119,7 @@ pub fn run_process<K: ShardKind>(args: &[String]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

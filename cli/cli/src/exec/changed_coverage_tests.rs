@@ -270,8 +270,6 @@ fn changed_line_minimum_comes_from_dx_toml() {
     assert_eq!(gate_event(&out)["result"], "fail");
 }
 
-/// Runs a coverage phase the way `--affected` hands it over, with the base it resolved from
-/// `--base` or `--since`.
 fn run_phase(harness: &Harness, base: impl Fn(&mut dx_plan::args::Invocation)) -> (i32, String) {
     let mut phase = dx_plan::args::apply_here(
         &invocation(&["coverage", "--output=json"]),

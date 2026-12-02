@@ -122,7 +122,7 @@ def _exec_constraints(cells, os_constraints, cell_constraints):
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}
 
 def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_defaults = {}, repository = None, cell_constraints = {}, served_by = {}):
-    """Returns an alias per exec_aliases target selecting the exec platform's cell, with the config_setting of each cell; served_by maps more platform keys to the pinned cell they use."""
+    """Returns an alias per exec_aliases target selecting the exec platform cell."""
     serving = {cell: cell for cell in cells} | served_by
     cells = serving.keys()
     constraints = _exec_constraints(cells, os_constraints, cell_constraints)

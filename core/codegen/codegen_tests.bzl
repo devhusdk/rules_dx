@@ -53,7 +53,7 @@ def codegen_defs_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "codegen admits the openapi/typescript pair that api_spec_codegen_shard emits (#2311)",
+                "codegen admits the openapi/typescript pair that api_spec_codegen_shard emits",
                 codegen_pair_error("openapi", "typescript"),
                 "",
             ),
@@ -73,7 +73,7 @@ def codegen_defs_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "codegen admits the flatbuffers cpp, rust and java pairs (#2316) and defers other languages",
+                "codegen admits the flatbuffers cpp, rust and java pairs and defers other languages",
                 [
                     codegen_pair_error("flatbuffers", "cpp") == "",
                     codegen_pair_error("flatbuffers", "rust") == "",
@@ -83,7 +83,7 @@ def codegen_defs_unit_tests(name):
                 [True, True, True, False],
             ),
             expect_equal(
-                "codegen admits the capnp cpp, rust and java pairs (#2316) and defers other languages",
+                "codegen admits the capnp cpp, rust and java pairs and defers other languages",
                 [
                     codegen_pair_error("capnp", "cpp") == "",
                     codegen_pair_error("capnp", "rust") == "",

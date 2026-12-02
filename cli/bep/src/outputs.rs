@@ -52,7 +52,6 @@ pub struct OutputAccount {
     pub problem: Option<String>,
 }
 
-/// A build event stream read once; group and foreign checks wait for `account`.
 #[derive(Default)]
 pub struct OutputEvents {
     sets: BTreeMap<String, RawSet>,

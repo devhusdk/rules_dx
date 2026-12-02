@@ -50,8 +50,6 @@ const QUERY_FLAGS: [&str; 8] = [
     "--",
 ];
 
-/// When rules_dx is the root module, `@dx_prebuilt` aliases its tools to their main-repo sources,
-/// so the query reads that hub too; in a consumer it selects downloaded assets and stays out.
 fn expression(workspace: &Path) -> &'static str {
     if dx_adopt::is_rules_dx_root(workspace) {
         ROOT_EXPRESSION
@@ -331,8 +329,6 @@ impl RuleGraph {
         Ok(graph)
     }
 
-    /// A rule from an external repo is never selected or followed into its own repo; only its
-    /// edges from main-repo inputs stay, so their users reach the main-repo rules that use it.
     fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
         for input in inputs.iter().filter(|input| input.starts_with("//")) {
             self.users
@@ -354,7 +350,6 @@ impl RuleGraph {
         owners
     }
 
-    /// Whether the label or pattern `scope` names at least one rule of the graph.
     pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
         self.inputs.keys().any(|rule| matches_scope(scope, rule))
     }
@@ -375,7 +370,6 @@ impl RuleGraph {
             .filter(|label| label.starts_with("@@"))
     }
 
-    /// The inputs from other repositories, by canonical or apparent name.
     pub(crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()
@@ -615,7 +609,6 @@ impl RuleGraph {
             .iter()
             .flat_map(|setting| self.seeds_for(setting))
             .collect();
-        // A rule named `all` would read back as its whole package; its readers are already here.
         self.keep(self.reach(&seeds), |rule| !is_pattern(rule))
     }
 

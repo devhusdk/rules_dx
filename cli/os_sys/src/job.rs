@@ -19,7 +19,7 @@ const MAX_CLOSE: i32 = 65536;
 static WATCHER_PARENT: AtomicI32 = AtomicI32::new(0);
 static WATCHER_REPORT: AtomicI32 = AtomicI32::new(-1);
 
-// LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
 pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
     let parent = rustix::process::getpid().as_raw_nonzero().get();
     WATCHER_PARENT.store(parent, Ordering::SeqCst);
@@ -40,7 +40,7 @@ pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
     drop(report);
     forked
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn user_sent(code: i32) -> bool {
@@ -89,7 +89,7 @@ fn report(signo: libc::c_int) {
     };
 }
 
-// LCOV_EXCL_START - reason: runs only in the forked watcher, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: runs only in the forked watcher, issue: 8104
 fn close_others(keep: i32) {
     #[cfg(target_os = "linux")]
     {
@@ -164,7 +164,7 @@ fn watch(parent: i32, report: i32) -> ! {
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[cfg(test)]
 #[path = "job_tests.rs"]

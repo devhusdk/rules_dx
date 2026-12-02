@@ -34,7 +34,6 @@ pub fn start_timeval(pid: libc::pid_t) -> Option<(i64, i64)> {
     if len < 16 {
         return None;
     }
-    // `struct timeval` on 64-bit macOS is an i64 `tv_sec` then an i32 `tv_usec` padded to 8 bytes.
     let secs = i64::from_ne_bytes(bytes.get(..8)?.try_into().ok()?);
     let micros = i64::from(i32::from_ne_bytes(bytes.get(8..12)?.try_into().ok()?));
     (secs != 0 || micros != 0).then_some((secs, micros))

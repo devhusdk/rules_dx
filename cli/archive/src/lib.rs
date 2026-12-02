@@ -252,7 +252,6 @@ impl<'a> Extraction<'a> {
                 if let Some(reason) = link_target_error(&name, &target) {
                     return Err(invalid(reason));
                 }
-                // Created after the other members, so a Windows link knows whether its target is a directory.
                 self.links.insert(key, self.pending.len());
                 self.pending.push(Link { name, target });
                 Ok(())

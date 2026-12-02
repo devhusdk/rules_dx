@@ -115,16 +115,16 @@ pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Resul
             Err(err) if err.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
                 command.creation_flags(CREATE_SUSPENDED).spawn()?
             }
-            other => other?, // LCOV_EXCL_LINE - reason: bazel test runs inside a job that forbids breakaway, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other => other?, // LCOV_EXCL_LINE - reason: bazel test runs inside a job that forbids breakaway, issue: 8104
         },
     };
     if let Err(err) = job.start(&child) {
-        // LCOV_EXCL_START - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         job.terminate();
         drop(child.kill());
         drop(child.wait());
         return Err(err);
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
     Ok(OwnedChild { child, job })
 }
@@ -145,12 +145,12 @@ pub fn spawn_streamed(
     let job = Job::create(Descendants::Owned)?;
     let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
     if let Err(err) = job.start(&child) {
-        // LCOV_EXCL_START - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         job.terminate();
         drop(child.kill());
         drop(child.wait());
         return Err(err);
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
     Ok((child, StreamTree { _job: Some(job) }))
 }

@@ -40,7 +40,6 @@ fn raw_current_dir_reads(source: &str) -> Vec<String> {
 #[test]
 fn raw_current_dir_reads_stay_out_of_cli_production_code() {
     let mut sources = Vec::new();
-    // The dx_exec_* crates hold verb code, so they are production CLI code too.
     for (dir, sentinel) in [
         ("cli/cli/src", "exec/run.rs"),
         ("cli/exec_audit/src", "lib.rs"),

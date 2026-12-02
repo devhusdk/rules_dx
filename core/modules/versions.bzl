@@ -2,7 +2,6 @@
 
 load(":lock_registry.bzl", "LOCK_REGISTRY")
 
-# Loaded from outside rules_dx (consumer fixtures, generated BUILD files or docs).
 visibility("public")
 
 RULES_RUST_VERSION = "0.75.0"
@@ -50,7 +49,6 @@ ASPECT_RULES_JEST_VERSION = "0.26.0"
 RULES_NODEJS_VERSION = "6.7.7"
 TYPESCRIPT_VERSION = "6.0.3"
 
-# dx_npm_tools and the docs component extractors load the TypeScript compiler API, which 7.x does not ship.
 TYPESCRIPT_API_VERSION = "6.0.3"
 TYPEDOC_VERSION = "0.28.20"
 VUE_COMPONENT_META_VERSION = "3.3.14"
@@ -89,7 +87,6 @@ DART_SDK_VERSION = "3.14.1"
 FLUTTER_SDK_VERSION = "3.50.0"
 JULIA_VERSION = "1.13.4"
 
-# The Julia release //julia/private/runtime builds from source.
 JULIA_RUNTIME_VERSION = JULIA_VERSION
 RULES_PERL_VERSION = "2.1.0"
 LUA_VERSION = "5.5.0"

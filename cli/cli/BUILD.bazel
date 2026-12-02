@@ -58,7 +58,6 @@ rust_library(
         package_name = "cli/dx_cli",
         normal = True,
     ),
-    # Clippy reads this config for dx_cli instead of the workspace one.
     compile_data = ["clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
@@ -208,7 +207,6 @@ rust_binary(
     }),
 )
 
-# MSVC opt links keep the PDB, remapped against X:\dx so it matches across checkouts.
 filegroup(
     name = "dx_pdb",
     srcs = [":dx"],
@@ -251,7 +249,7 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
-# keep: tests the :dx_man binary
+# keep
 rust_test(
     name = "dx_man_test",
     crate = ":dx_man",

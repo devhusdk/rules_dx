@@ -25,7 +25,7 @@ pub struct TerminalJob {
     _guard: Guard,
 }
 
-// LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
 impl TerminalJob {
     pub fn start() -> Option<TerminalJob> {
         if HELD.swap(true, Ordering::SeqCst) {
@@ -117,6 +117,6 @@ impl Drop for TerminalJob {
         drop(dx_os_sys::process::reap(self.group));
     }
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 pub use dx_os_sys::signals::allow_background_tty_writes;

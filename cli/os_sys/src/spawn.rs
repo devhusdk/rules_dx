@@ -24,7 +24,6 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
 pub fn die_with_parent(command: &mut Command, signo: i32) {
     let parent = rustix::process::getpid().as_raw_pid();
     // SAFETY: the hook and the processes it forks call only getpid, fork, waitpid, setsid,
-    // close, kqueue, kevent, kill and _exit, which are async-signal-safe, and allocate nothing.
     unsafe {
         command.pre_exec(move || {
             let child = libc::getpid();
@@ -69,7 +68,6 @@ fn exit_event(pid: libc::pid_t) -> Option<libc::kevent> {
 #[cfg(target_os = "macos")]
 fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
     // SAFETY: every call is async-signal-safe and the kevent buffers are live, writable
-    // arrays whose lengths match the counts passed.
     unsafe {
         libc::setsid();
         for fd in 0..libc::getdtablesize() {
@@ -147,7 +145,6 @@ pub fn inherit(command: &mut Command, fds: Vec<OwnedFd>) {
 
 pub fn in_terminal(command: &mut Command, tty: CString) {
     // SAFETY: the hook calls only setsid, open and ioctl, which are async-signal-safe,
-    // and opens `tty` through its existing C string without allocating.
     unsafe {
         command.pre_exec(move || {
             rustix::process::setsid()?;
@@ -171,7 +168,6 @@ pub fn ignore_signal(command: &mut Command, signo: i32) {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn record_start(command: &mut Command, file: std::fs::File, namespace: String, boot: String) {
     // SAFETY: the hook reads and writes only through stack buffers and raw descriptor calls,
-    // which are async-signal-safe.
     unsafe {
         command.pre_exec(move || {
             write_start_line(&file, &namespace, &boot);

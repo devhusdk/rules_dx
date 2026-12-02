@@ -2,7 +2,6 @@ load("@rules_dx//ocaml/private:defs.bzl", "ocaml_module", "ocaml_signature")
 
 package(default_visibility = ["//visibility:public"])
 
-# Crowbar 0.2.2 (MIT). The upstream code predates this repo's warning set, so warnings stay off here only.
 _OPTS = [
     "-w",
     "-a",

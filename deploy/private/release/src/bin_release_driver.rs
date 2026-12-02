@@ -213,7 +213,7 @@ fn live_with(
     Ok((render_ledger(&records), ledger_exit(&records)))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let tag = resolve_tag(argv).to_owned();
     let commit = resolve_commit(argv).map(str::to_owned);
@@ -256,7 +256,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

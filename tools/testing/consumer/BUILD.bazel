@@ -61,10 +61,6 @@ rust_test(
     crate = ":prebuilt_guard",
 )
 
-# Run with --bazel and --out: rules_dx as the root module with --//cli/prebuilt:guard_view analyzes the
-# host's consumer fixtures (IN_GRAPH_GUARD_LANGS, or the macOS or Windows list on those hosts), or those
-# of --langs, under the dx check and dx docs aspects and fails when they compile a rules_dx binary that
-# prebuilt_guard_allowlist.txt does not name. CI runs it on every host with no --langs.
 IN_GRAPH_GUARD_ENV = {
     "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
     "DX_IN_GRAPH_GUARD_LANGS": " ".join(IN_GRAPH_GUARD_LANGS),
@@ -174,10 +170,6 @@ PREBUILT_GUARD_ENV = {
     "DX_PREBUILT_TARGET_TOOLS": "$(rlocationpath //cli/prebuilt:target_tools)",
 }
 
-# A consumer of the GO_GUARD_LANGS, RUST_GUARD_LANGS or JAVA_GUARD_LANGS fixtures pins every registry tool of the host,
-# and every registry key of each DX_PREBUILT_TARGET_TOOLS tool, with a stub. It fails when it still
-# compiles a rules_dx binary that prebuilt_guard_allowlist.txt does not name, or when a target tool
-# does not select its download on each of its release platforms.
 nested_bazel_test(
     name = "go_prebuilt_guard_test",
     srcs = ["go_prebuilt_guard_test.rs"],

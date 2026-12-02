@@ -23,7 +23,7 @@ fn qualify_outcome(record: &CellRecord) -> (i32, String) {
     )
 }
 
-// LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386
 const CELL_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(30);
 
 struct CommandRunner;
@@ -91,7 +91,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1386, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1386
 
 #[cfg(test)]
 mod tests {

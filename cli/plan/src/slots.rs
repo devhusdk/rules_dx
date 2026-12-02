@@ -1,5 +1,3 @@
-//! Build slots shared by every dx run on the machine.
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -19,30 +17,21 @@ pub use dx_process::slot_pool::{
 };
 use dx_worktree::host::{self, Host, Server, SystemHost};
 
-/// Notice code for the one info notice a run prints while it waits for a free build slot.
 pub const WAITING_FOR_BUILD_SLOT_CODE: &str = "waiting_for_build_slot";
-/// Notice code for a build slot the run could not take and skipped.
 pub const BUILD_SLOT_SKIPPED_CODE: &str = "build_slot_skipped";
-/// Failure code for a run that waited past its limit without getting a build slot.
 pub const SLOTS_BUSY_CODE: &str = "slots_busy";
-/// Notice code for a run that turned build slots off after an error.
 pub const BUILD_SLOTS_DISABLED_CODE: &str = "build_slots_disabled";
-/// Notice code for the disk reclaim a build slot runs before a build.
 pub const DISK_LOW_CODE: &str = "disk_low";
 
-/// Seconds a `dx worktree` slot's Bazel server may sit idle before it exits; memory pressure and the reaper stop it sooner.
 pub const SLOT_MAX_IDLE_SECS: u64 = 3600;
 
-/// The `--max_idle_secs` for the server of `workspace`: short inside a `dx worktree` slot, `None` elsewhere.
 #[must_use]
 pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
     dx_worktree::lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
 }
 
-/// Sets the memory one build slot is planned to use: MiB, or a count with an `m` or `g` suffix.
 pub const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
 
-/// Reads a slot memory size in bytes; `None` for zero or anything unreadable.
 #[must_use]
 pub fn parse_slot_memory(value: &str) -> Option<u64> {
     let value = value.trim().to_ascii_lowercase();
@@ -60,14 +49,12 @@ pub fn parse_slot_memory(value: &str) -> Option<u64> {
     (bytes > 0).then_some(bytes)
 }
 
-/// Memory one local build slot is planned to use: `DX_BUILD_SLOT_MEMORY` when set and valid.
 pub fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     env_get(SLOT_MEMORY_ENV)
         .and_then(|value| parse_slot_memory(&value))
         .unwrap_or(BYTES_PER_SLOT)
 }
 
-/// `bytes` rescaled so that dividing by the default slot size counts slots of `per_slot` bytes.
 fn per_slot_scaled(bytes: u64, per_slot: u64) -> u64 {
     let scaled = u128::from(bytes) * u128::from(BYTES_PER_SLOT) / u128::from(per_slot);
     u64::try_from(scaled).unwrap_or(u64::MAX)
@@ -78,29 +65,22 @@ pub mod pressure;
 
 use pressure::{HostPressure, NoSignal, PRESSURE_WAIT, Pressure, PressurePause};
 
-/// Set once a slot is held; nested dx calls see it and take no second slot.
 pub const SLOT_ENV_VAR: &str = "DX_BUILD_SLOT";
 
-/// The held slot's CPU and memory share, as `cpu=N,memory=M`; nested dx calls reuse it.
 pub const SHARE_ENV_VAR: &str = "DX_BUILD_SHARE";
 
-/// Set by Bazel in every test action, so dx inside a test takes no slot.
 pub const BAZEL_TEST_ENV_VAR: &str = "BAZEL_TEST";
 
-/// Memory one remote-execution Bazel server plus its build is planned to use.
 pub const BYTES_PER_REMOTE_SLOT: u64 = 3 << 29;
 
-/// Fewest seconds between two extra slot grants.
 const EXTRA_SPACING: Duration = Duration::from_secs(10);
 
 const POLL: Duration = Duration::from_millis(200);
 
 const STALE: Duration = Duration::from_secs(30);
 
-/// How long a Bazel server must sit unused before a waiter may stop it; above the longest keep-warm ping interval.
 const REAP_MIN_IDLE: Duration = Duration::from_secs(120);
 
-/// A held build slot; dropping it, or exiting, frees it.
 #[derive(Debug)]
 pub struct Slot {
     _file: File,
@@ -111,7 +91,6 @@ pub struct Slot {
     token: Option<dx_process::ShareToken>,
 }
 
-/// What a slot needs to work out its share of the host from the slots held right now.
 #[derive(Debug)]
 struct ShareSizing {
     dir: PathBuf,
@@ -133,7 +112,6 @@ impl ShareSizing {
 }
 
 impl Slot {
-    /// The share this slot gets now, split over the slots held at this moment.
     #[must_use]
     pub fn share(&self) -> Option<dx_process::LocalShare> {
         self.sizing.as_ref().map(|sizing| sizing.share())
@@ -142,7 +120,6 @@ impl Slot {
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        // Clear the source before the holder goes, so no share runs against a half-removed slot.
         if let Some(token) = self.token.take() {
             dx_process::clear_share_source(token);
         }
@@ -150,21 +127,18 @@ impl Drop for Slot {
     }
 }
 
-/// A runner whose children see `DX_BUILD_SLOT=1` and the slot's share while the slot is held.
 pub struct SlotEnv<'a> {
     inner: &'a dyn dx_process::Runner,
     sizing: Option<Arc<ShareSizing>>,
 }
 
 impl SlotEnv<'_> {
-    /// The share as of this call, so a child started later sees the current split.
     fn share_env(&self) -> Option<String> {
         self.sizing.as_ref().map(|sizing| sizing.share().to_env())
     }
 }
 
 impl Slot {
-    /// Wraps `inner` so the children it starts know this slot is held.
     pub fn runner<'a>(&'a self, inner: &'a dyn dx_process::Runner) -> SlotEnv<'a> {
         SlotEnv {
             inner,
@@ -173,7 +147,6 @@ impl Slot {
     }
 }
 
-/// The caller env plus the held-slot flag and share.
 fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e str, &'e str)> {
     let mut env = env.to_vec();
     env.push((SLOT_ENV_VAR, "1"));
@@ -183,7 +156,6 @@ fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e 
     env
 }
 
-/// Reuses the parent's share in a nested dx call.
 pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
     if env_get(SLOT_ENV_VAR).is_none_or(|value| value.is_empty()) {
         return;
@@ -265,7 +237,6 @@ impl dx_process::Runner for SlotEnv<'_> {
     }
 }
 
-/// Reports whether the command starts Bazel work.
 #[must_use]
 pub fn needs_slot(command: Command) -> bool {
     matches!(
@@ -288,7 +259,6 @@ pub fn needs_slot(command: Command) -> bool {
     )
 }
 
-/// Memory kept for nested Bazel test servers; only the `rules_dx` workspace runs them.
 pub fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     if !workspace.join("cli/cli/BUILD.bazel").is_file() {
         return 0;
@@ -308,7 +278,6 @@ pub fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>
     u64::from(dx_path::nested_bazel::SERVERS).saturating_mul(BYTES_PER_NESTED_BAZEL)
 }
 
-/// Slots for remote-execution runs on a machine with `memory` bytes, `reserved` of them kept aside.
 #[must_use]
 pub fn remote_slot_count(memory: u64, reserved: u64) -> usize {
     usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_REMOTE_SLOT)
@@ -316,28 +285,19 @@ pub fn remote_slot_count(memory: u64, reserved: u64) -> usize {
         .clamp(1, MAX_SLOTS)
 }
 
-/// How many slots a gate counts, spans, and adds for remote runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sizing {
-    /// Slots a run may take.
     pub count: usize,
-    /// Slots the gate spans; those above `count` are the nested Bazel reserve.
     pub pool: usize,
-    /// Remote-only slots above the pool.
     pub extras: usize,
 }
 
 impl Sizing {
-    /// Every slot index a held count looks at: the base slots, then the remote extras.
     fn counted(&self) -> impl Iterator<Item = usize> {
         (0..self.count).chain(self.pool..self.pool + self.extras)
     }
 }
 
-/// The gate sizing for `setting` on a machine with `memory` bytes, `reserved` of them for nested Bazel.
-///
-/// `Auto` sizes from memory. `Count(n)` takes exactly `n`, keeps the reserve's width above `n`,
-/// and adds no remote extras. `Off` has no gate.
 #[must_use]
 pub fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
     match setting {
@@ -362,7 +322,6 @@ pub fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing>
     }
 }
 
-/// The build slot setting to use: the one given, else `Auto` inside a `dx worktree` slot and `Off` elsewhere.
 #[must_use]
 pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlots {
     set.unwrap_or_else(|| {
@@ -374,7 +333,6 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
-/// One slot's share of `cpus` and of `memory` bytes less `reserved`, split over `held` slots.
 #[must_use]
 pub fn local_share(cpus: u64, memory: u64, reserved: u64, held: usize) -> dx_process::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
@@ -384,7 +342,6 @@ pub fn local_share(cpus: u64, memory: u64, reserved: u64, held: usize) -> dx_pro
     }
 }
 
-/// Build slots held right now and the share a run started now would get, probing the locks read-only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShareReport {
     pub held: usize,
@@ -392,7 +349,6 @@ pub struct ShareReport {
     pub next: dx_process::LocalShare,
 }
 
-/// The held slots and the next run's share for `setting`; `None` when the gate is off or memory is unknown.
 pub fn share_report(
     workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -409,7 +365,6 @@ pub fn share_report(
     )?;
     let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
-    // `usize::MAX` is no slot, so `held` counts every held slot plus the new run.
     let with_new = held(&dir, size.counted(), usize::MAX);
     Some(ShareReport {
         held: with_new - 1,
@@ -418,7 +373,6 @@ pub fn share_report(
     })
 }
 
-/// Lists the `slot-N.lock` files in `dir` that dx cannot open, without creating or locking anything.
 #[must_use]
 pub fn unusable_slot_files(dir: &Path) -> Vec<(PathBuf, io::Error)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -451,7 +405,6 @@ fn holder_path(dir: &Path, index: usize) -> PathBuf {
     dir.join(format!("slot-{index}.holder"))
 }
 
-/// Slots in `indices` held right now, counting `own`.
 fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
     let others = indices
         .filter(|&index| index != own && slot_path(dir, index).exists())
@@ -460,7 +413,6 @@ fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
     1 + others
 }
 
-/// Names the holders of the slots in `indices`, skipping holder files a killed run left on a free slot.
 fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> String {
     let names: Vec<String> = indices
         .filter(|&index| slot_path(dir, index).exists())
@@ -481,7 +433,6 @@ fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> Str
     format!("{first}{others}{line}")
 }
 
-/// Workspaces whose servers a waiter must not stop: slot holders, live waiters, and its own.
 fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) -> Vec<PathBuf> {
     let read = |path: &Path| std::fs::read_to_string(path).ok();
     let holders = indices
@@ -523,9 +474,6 @@ fn tickets(dir: &Path) -> Vec<(u64, PathBuf)> {
         .collect()
 }
 
-/// A waiter's place in line; dropping it leaves the line. The ticket file is
-/// removed before it is unlocked, so no sweep can reuse its number while the
-/// file is still on disk.
 struct Ticket {
     number: u64,
     file: Option<File>,
@@ -533,9 +481,6 @@ struct Ticket {
 }
 
 impl Ticket {
-    /// Removes the want file, runs `between`, then removes the ticket path and
-    /// releases the lock. Does nothing once the file is gone, so a later drop
-    /// cannot remove a path a newer waiter has reused.
     fn leave(&mut self, between: impl FnOnce()) {
         if let Some(file) = self.file.take() {
             dx_atomic_fs::discard_file(want_path(&self.path));
@@ -554,8 +499,6 @@ impl Drop for Ticket {
 }
 
 impl Ticket {
-    /// Marks the ticket live, counts the live tickets ahead of it, and lists the
-    /// slot indices those tickets could use right now.
     fn ahead(&self, dir: &Path) -> (usize, Vec<Range<usize>>) {
         if let Some(file) = &self.file {
             drop(file.set_modified(SystemTime::now()));
@@ -580,9 +523,6 @@ impl Ticket {
     }
 }
 
-/// The slot indices a waiter may take, published next to its ticket so later
-/// waiters can pass it when it cannot use a free slot. A missing or unreadable
-/// record wants every index, which keeps the line strict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Want {
     base: Range<usize>,
@@ -652,8 +592,6 @@ impl Want {
             .unwrap_or_else(Self::everything)
     }
 
-    /// Whether every reserve index can take a shared lock now. The probe locks
-    /// are dropped at once.
     fn ready(&self, dir: &Path) -> bool {
         self.reserve.end < usize::MAX
             && self
@@ -667,7 +605,6 @@ fn want_path(ticket: &Path) -> PathBuf {
     ticket.with_extension("want")
 }
 
-/// The waiter's label, readable while the ticket itself is locked.
 fn label_path(ticket: &Path) -> PathBuf {
     ticket.with_extension("label")
 }
@@ -676,7 +613,6 @@ fn is_forbidden(forbidden: &[Range<usize>], index: usize) -> bool {
     forbidden.iter().any(|range| range.contains(&index))
 }
 
-/// How long ago `time` was; a time in the future counts as infinitely old.
 fn age(time: SystemTime) -> Duration {
     time.elapsed().unwrap_or(Duration::MAX)
 }
@@ -688,13 +624,11 @@ fn waiting(path: &Path) -> bool {
     fresh && matches!(dx_atomic_fs::lease::try_lock_file(path, false), Ok(None))
 }
 
-/// Takes the next ticket, sweeping tickets whose waiter is gone.
 #[cfg(test)]
 fn enqueue(dir: &Path, label: &str) -> io::Result<Ticket> {
     enqueue_wanting(dir, label, &Want::everything())
 }
 
-/// Takes the next ticket and publishes what the waiter wants beside it.
 fn enqueue_wanting(dir: &Path, label: &str, want: &Want) -> io::Result<Ticket> {
     let _lock = dx_atomic_fs::lease::acquire_exclusive_at(
         &queue_dir(dir).join("lock"),
@@ -730,7 +664,6 @@ fn enqueue_wanting(dir: &Path, label: &str, want: &Want) -> io::Result<Ticket> {
     Ok(ticket)
 }
 
-/// Removes want records whose ticket file is gone. Runs under the queue lock.
 fn sweep_orphan_wants(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(queue_dir(dir)) else {
         return;
@@ -747,16 +680,10 @@ fn sweep_orphan_wants(dir: &Path) {
     }
 }
 
-/// Takes a free slot without waiting; ignores the line of waiters.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn try_take(dir: &Path, count: usize, label: &str) -> io::Result<Option<Slot>> {
     scan(dir, 0..count, label, &|_| true).0
 }
 
-/// Takes a free slot like `try_take` and lists the slot files it could not use.
 fn scan(
     dir: &Path,
     indices: Range<usize>,
@@ -794,11 +721,6 @@ fn scan(
     }
 }
 
-/// Takes a slot in arrival order, calling `on_wait` once when it must wait; errors only when no slot file opens.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn acquire(
     dir: &Path,
     count: usize,
@@ -815,7 +737,6 @@ pub fn acquire(
     )
 }
 
-/// Takes a slot like `acquire`, calling `on_poll` before each sleep and `on_skip` for each unusable slot file.
 fn acquire_with(
     dir: &Path,
     count: usize,
@@ -840,7 +761,6 @@ fn acquire_with(
     )
 }
 
-/// Where a gate's slots sit: base `0..count`, the nested reserve, then remote-only extras.
 #[derive(Clone, Debug)]
 struct Layout {
     count: usize,
@@ -849,12 +769,10 @@ struct Layout {
 }
 
 impl Layout {
-    /// Every slot index a held count or holder list looks at.
     fn counted(&self) -> impl Iterator<Item = usize> {
         (0..self.count).chain(self.extras.clone())
     }
 
-    /// Every slot index a waiter names in its notice.
     fn named(&self) -> impl Iterator<Item = usize> {
         (0..self.reserve.end.max(self.count)).chain(self.extras.clone())
     }
@@ -864,21 +782,18 @@ fn extra_mark(dir: &Path) -> PathBuf {
     dir.join("extra-granted")
 }
 
-/// Whether an extra slot was granted within the last `EXTRA_SPACING`.
 fn extra_recent(dir: &Path) -> bool {
     std::fs::metadata(extra_mark(dir))
         .and_then(|meta| meta.modified())
         .is_ok_and(|time| age(time) < EXTRA_SPACING)
 }
 
-/// Whether any slot in `extras` is free right now.
 fn extra_free(dir: &Path, extras: Range<usize>) -> bool {
     extras
         .into_iter()
         .any(|index| matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_))))
 }
 
-/// Takes a free extra slot when the host is calm and no extra was granted just now.
 fn take_extra(
     dir: &Path,
     extras: Range<usize>,
@@ -895,12 +810,9 @@ fn take_extra(
     Some(slot)
 }
 
-/// Why a waiter is not in a slot yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WaitReason {
-    /// Every slot it may take is held.
     Held,
-    /// A slot is free but the host is under memory pressure.
     Pressure,
 }
 
@@ -913,18 +825,15 @@ impl WaitReason {
     }
 }
 
-/// What a waiter needs to decide whether memory pressure holds it back.
 struct Admission<'a> {
     pressure: Option<&'a dyn Pressure>,
     remote: bool,
     pause: PressurePause,
     now: &'a dyn Fn() -> Instant,
-    /// When to stop waiting; `None` waits for ever.
     deadline: Option<Instant>,
 }
 
 impl Admission<'static> {
-    /// No pressure source: never held back, never takes an extra.
     fn none() -> Self {
         Admission {
             pressure: None,
@@ -936,7 +845,6 @@ impl Admission<'static> {
     }
 }
 
-/// One pressure reading per poll, taken only when something needs it.
 struct Reading<'a> {
     pressure: Option<&'a dyn Pressure>,
     #[expect(
@@ -964,8 +872,6 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// Whether the waiter should skip a free base slot now: the host is under pressure, another
-/// slot is held so waiting can help, and the waiter has not already paused for the cap.
 fn base_held_back(
     dir: &Path,
     layout: &Layout,
@@ -986,9 +892,6 @@ fn base_held_back(
     admission.pause.hold_back(reading.get(), now)
 }
 
-/// One all-or-nothing try by a waiter that is not first in line. Takes shared
-/// locks on its reserve and one base or extra slot, all outside `allowed`'s
-/// refusals, and keeps nothing when any step fails.
 fn pass_ahead(
     dir: &Path,
     layout: &Layout,
@@ -1040,7 +943,6 @@ fn acquire_reserving(
     let ticket = match enqueue_wanting(dir, label, &Want::of(layout, admission.remote)) {
         Ok(ticket) => Some(ticket),
         Err(error) => {
-            // A slot directory that cannot be opened at all is reported by the caller.
             if dir.is_dir() {
                 on_skip(&queue_dir(dir), &error);
             }
@@ -1057,7 +959,6 @@ fn acquire_reserving(
             .as_ref()
             .map_or((0, Vec::new()), |ticket| ticket.ahead(dir));
         if ahead > 0 {
-            // Pass waiters ahead only through slots none of them can use now.
             let allowed = |index: usize| !is_forbidden(&forbidden, index);
             let passed = pass_ahead(
                 dir,
@@ -1141,7 +1042,6 @@ fn acquire_reserving(
     }
 }
 
-/// Carried by the `TimedOut` error of a wait that reached its deadline: who held the slots.
 #[derive(Debug)]
 struct Busy(String);
 
@@ -1153,11 +1053,9 @@ impl std::fmt::Display for Busy {
 
 impl std::error::Error for Busy {}
 
-/// Why a slot was not taken: a stop signal, or no slot freed within the wait limit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     Signal(i32),
-    /// No slot freed in time; carries who held them.
     Busy(String),
 }
 
@@ -1168,7 +1066,6 @@ fn stopped(signo: i32) -> io::Error {
     )
 }
 
-/// The one line printed while waiting.
 #[must_use]
 pub fn wait_message(holder: &str) -> String {
     format!(
@@ -1176,7 +1073,6 @@ pub fn wait_message(holder: &str) -> String {
     )
 }
 
-/// Reads `MemAvailable` from `/proc/meminfo` text, in bytes.
 #[must_use]
 pub fn parse_mem_available(text: &str) -> Option<u64> {
     let line = text
@@ -1186,7 +1082,6 @@ pub fn parse_mem_available(text: &str) -> Option<u64> {
     kib.checked_mul(1024)
 }
 
-/// Where this dx process takes its slots, fixed at startup.
 #[derive(Clone, Debug)]
 pub struct Gate {
     dir: PathBuf,
@@ -1208,7 +1103,6 @@ pub struct Gate {
     admission: Option<(PathBuf, admit::Limits)>,
 }
 
-/// The time source a gate paces its pressure pause by.
 #[derive(Clone)]
 struct Clock(Arc<dyn Fn() -> Instant + Send + Sync>);
 
@@ -1218,7 +1112,6 @@ impl std::fmt::Debug for Clock {
     }
 }
 
-/// Stops idle Bazel servers outside the kept workspaces until about `target` bytes are freed; returns how many stopped.
 #[derive(Clone)]
 #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
 struct Reaper(Arc<dyn Fn(&[PathBuf], u64) -> usize + Send + Sync>);
@@ -1229,7 +1122,6 @@ impl std::fmt::Debug for Reaper {
     }
 }
 
-/// Frees disk before a build; returns a message only when it acted or failed.
 #[derive(Clone)]
 struct Reclaimer(Arc<dyn Fn() -> Option<String> + Send + Sync>);
 
@@ -1239,7 +1131,6 @@ impl std::fmt::Debug for Reclaimer {
     }
 }
 
-/// The CPUs, memory, and nested reserve a gate splits over held slots.
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
@@ -1248,8 +1139,6 @@ struct Resources {
 }
 
 impl Gate {
-    /// A gate over `count` slots in `dir`. It reads no host pressure until
-    /// [`Gate::with_pressure`]; [`Gate::from_env`] installs the host reader.
     pub fn new(dir: PathBuf, count: usize, label: String, json: bool) -> Self {
         Gate {
             dir,
@@ -1272,7 +1161,6 @@ impl Gate {
         }
     }
 
-    /// Plans each local slot to use `bytes` of memory.
     #[must_use]
     pub fn slot_memory(self, bytes: u64) -> Self {
         Gate {
@@ -1281,13 +1169,11 @@ impl Gate {
         }
     }
 
-    /// Gives up on a slot after waiting this long; zero fails when none is free at once.
     #[must_use]
     pub fn waiting_at_most(self, wait: Option<Duration>) -> Self {
         Gate { wait, ..self }
     }
 
-    /// Runs `reap` once per wait, before the wait notice, with the workspaces to keep and the bytes to free.
     #[must_use]
     pub fn reaping(self, reap: impl Fn(&[PathBuf], u64) -> usize + Send + Sync + 'static) -> Self {
         Gate {
@@ -1296,7 +1182,6 @@ impl Gate {
         }
     }
 
-    /// Runs the reaper unless another waiter is reaping; `None` when the gate has no reaper.
     fn reap(&self, layout: &Layout) -> Option<usize> {
         let reaper = self.reaper.as_ref()?;
         if std::fs::create_dir_all(&self.dir).is_err() {
@@ -1315,7 +1200,6 @@ impl Gate {
         Some((reaper.0)(&keep, target))
     }
 
-    /// Runs `reclaim` each time a slot is taken, reporting any message it returns as a `disk_low` warning.
     #[must_use]
     pub fn reclaiming(self, reclaim: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self {
         Gate {
@@ -1324,7 +1208,6 @@ impl Gate {
         }
     }
 
-    /// Gives each taken slot a share of `cpus` and of `memory` bytes less `reserved`.
     #[must_use]
     pub fn sharing(self, cpus: u64, memory: u64, reserved: u64) -> Self {
         Gate {
@@ -1337,7 +1220,6 @@ impl Gate {
         }
     }
 
-    /// Spans `pool` slots, keeping those above `count` for nested Bazel servers.
     #[must_use]
     pub fn reserving(self, pool: usize) -> Self {
         Gate {
@@ -1346,7 +1228,6 @@ impl Gate {
         }
     }
 
-    /// Adds `extras` remote-only slots above the pool; only a `remote` gate takes them.
     #[must_use]
     pub fn extra(self, extras: usize, remote: bool) -> Self {
         Gate {
@@ -1356,7 +1237,6 @@ impl Gate {
         }
     }
 
-    /// Paces the pressure pause by `clock`.
     #[cfg(test)]
     fn with_clock(self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
         Gate {
@@ -1365,7 +1245,6 @@ impl Gate {
         }
     }
 
-    /// Reads memory pressure from `pressure` before taking a base or extra slot.
     #[must_use]
     pub fn with_pressure(self, pressure: Arc<dyn Pressure>) -> Self {
         Gate { pressure, ..self }
@@ -1379,7 +1258,6 @@ impl Gate {
         }
     }
 
-    /// The gate for this process; `None` when nested, inside a Bazel test, set `off`, or without a cache dir.
     pub fn from_env(
         workspace: &Path,
         env_get: &dyn Fn(&str) -> Option<String>,
@@ -1391,7 +1269,6 @@ impl Gate {
         Self::from_args(workspace, env_get, json, bazel_options, setting, &args)
     }
 
-    /// `from_env` with an explicit argv, which excludes argv[0].
     fn from_args(
         workspace: &Path,
         env_get: &dyn Fn(&str) -> Option<String>,
@@ -1482,11 +1359,6 @@ impl Gate {
         })
     }
 
-    /// Holds a slot for the whole process when the command starts Bazel work.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn hold(
         &self,
         command: Command,
@@ -1499,11 +1371,6 @@ impl Gate {
         self.take(command, err, events)
     }
 
-    /// Takes a slot, waiting with one notice when none is free, then reclaims disk; `Err` carries the stop signal.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn take(
         &self,
         command: Command,
@@ -1513,7 +1380,6 @@ impl Gate {
         self.take_warming(command, err, events, self.warm.clone())
     }
 
-    /// `take` with an explicit keep-warm source, ticked while waiting for a slot.
     fn take_warming<W: Warm>(
         &self,
         command: Command,
@@ -1632,8 +1498,6 @@ impl Gate {
         }
     }
 
-    /// Waits for memory to start a new server for this gate's workspace, for what is left of the wait limit after `waited`.
-    /// A remote gate starts at once: its server builds remotely, so local limits do not apply.
     fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
         let Some((workspace, limits)) = self.admission.as_ref().filter(|_| !self.remote) else {
             return Ok(());
@@ -1655,7 +1519,6 @@ impl Gate {
         )
     }
 
-    /// Runs the reclaimer, printing one line and, in JSON mode, one `disk_low` notice when it reports.
     fn reclaim(&self, command: Command, err: &mut dyn Write, events: &mut dyn Write) {
         let Some(message) = self
             .reclaimer
@@ -1675,25 +1538,21 @@ impl Gate {
     }
 }
 
-/// The worktree and startup options a waiting run pings its Bazel server with.
 #[derive(Clone, Debug)]
 struct Warmth {
     workspace: PathBuf,
     startup_options: Vec<String>,
-    /// The `--output_user_root` and `--output_base` in effect (rc files and command line).
     output_user_root: Option<PathBuf>,
     output_base: Option<PathBuf>,
     default_roots: Vec<PathBuf>,
 }
 
-/// The output roots the reaper acts on: the defaults plus the root rc files or the command line set.
 fn reap_roots(defaults: &[PathBuf], paths: &dx_process::rc::StartupPaths) -> Vec<PathBuf> {
     let mut roots = defaults.to_vec();
     roots.extend(paths.output_user_root.clone());
     roots
 }
 
-/// The Bazel startup options on a dx command line, or `None` when it does not parse.
 fn own_startup_options(args: &[OsString]) -> Option<Vec<String>> {
     let (_, tokens) = crate::args::tokenizer::selected_identity(args)?;
     tokens
@@ -1702,8 +1561,6 @@ fn own_startup_options(args: &[OsString]) -> Option<Vec<String>> {
         .collect()
 }
 
-/// How often a waiting run pings a server with this idle limit, or `None` when the
-/// server never idles out (`--max_idle_secs=0`) and needs no pings.
 fn ping_interval(max_idle_secs: Option<u64>) -> Option<Duration> {
     let idle = max_idle_secs.unwrap_or(10_800);
     if idle == 0 {
@@ -1712,7 +1569,6 @@ fn ping_interval(max_idle_secs: Option<u64>) -> Option<Duration> {
     Some(Duration::from_secs(idle / 3).clamp(Duration::from_secs(1), Duration::from_secs(60)))
 }
 
-/// Reads `--max_idle_secs` from a server's NUL-separated `cmdline` file.
 fn idle_limit(cmdline: &str) -> Option<u64> {
     cmdline
         .split(['\0', '\n'])
@@ -1729,7 +1585,6 @@ fn default_output_base(dir: &Path, root: &Path) -> bool {
             .is_some_and(|name| name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// The one running server a Bazel call from `workspace` with this `root` and `base` would reach.
 fn own_server<'a>(
     servers: &'a [Server],
     workspace: &Path,
@@ -1761,7 +1616,6 @@ fn own_server<'a>(
     found.next().is_none().then_some(first)
 }
 
-/// What keeping a server warm needs from the machine.
 trait Warm {
     type Ping;
     fn own_server(&self) -> Option<(u32, Option<u64>)>;
@@ -1772,7 +1626,6 @@ trait Warm {
 }
 
 impl Warmth {
-    /// The full command a ping runs: launcher, startup options, then a lock-free `info`.
     #[expect(
         clippy::disallowed_methods,
         reason = "the argv carries no build settings"
@@ -1818,7 +1671,6 @@ impl Warm for Warmth {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // The ping may start the server, so it gets the same environment as every other Bazel call.
         dx_process::apply_bazel_env(&mut command);
         command.spawn().ok()
     }
@@ -1844,7 +1696,6 @@ enum Warming<P> {
     },
 }
 
-/// Pings a running server on a timer so it does not shut down for idleness.
 struct KeepWarm<W: Warm> {
     warm: W,
     state: Warming<W::Ping>,
@@ -1858,7 +1709,6 @@ impl<W: Warm> KeepWarm<W> {
         }
     }
 
-    /// Finds the server on the first call, then pings it whenever a ping is due.
     fn tick(&mut self, now: Instant) {
         if matches!(self.state, Warming::Unknown) {
             self.state = match self.warm.own_server() {
@@ -1932,7 +1782,6 @@ fn write_notice(events: &mut dyn Write, event: &serde_json::Value) {
     drop(events.flush());
 }
 
-/// The wait-line tail naming stopped servers; empty when none stopped.
 fn reaped_suffix(reaped: usize) -> String {
     match reaped {
         0 => String::new(),
@@ -1954,13 +1803,11 @@ impl Drop for Restore {
     }
 }
 
-/// Runs `f` with `gate` as the source of per-phase slots.
 pub fn with_gate<R>(gate: Option<Gate>, f: impl FnOnce() -> R) -> R {
     let _restore = Restore(GATE.with(|cell| cell.replace(gate)));
     f()
 }
 
-/// Takes a per-phase slot from the installed gate; none when no gate is installed.
 fn take(
     command: Command,
     err: &mut dyn Write,
@@ -1972,7 +1819,6 @@ fn take(
     }
 }
 
-/// One phase's lazily taken slot: taken at most once, on the first need.
 pub struct Phase {
     command: Command,
     asked: bool,
@@ -1980,7 +1826,6 @@ pub struct Phase {
 }
 
 impl Phase {
-    /// Starts a phase for `command` holding nothing.
     #[must_use]
     pub fn new(command: Command) -> Self {
         Phase {
@@ -1990,11 +1835,6 @@ impl Phase {
         }
     }
 
-    /// Takes the slot on the first call with `needed`; never asks twice, even after none was granted.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn need(
         &mut self,
         needed: bool,
@@ -2008,26 +1848,22 @@ impl Phase {
         Ok(self.slot.as_ref())
     }
 
-    /// The slot held now, if any.
     #[must_use]
     pub fn slot(&self) -> Option<&Slot> {
         self.slot.as_ref()
     }
 
-    /// Frees the slot held now.
     pub fn release(&mut self) {
         self.slot = None;
     }
 }
 
-/// Writes `pending` right after the first line written through it.
 pub struct AfterFirstLine<W: Write> {
     inner: W,
     pending: Vec<u8>,
 }
 
 impl<W: Write> AfterFirstLine<W> {
-    /// Wraps `inner`, holding `pending` until the first newline.
     pub fn new(inner: W, pending: Vec<u8>) -> Self {
         AfterFirstLine { inner, pending }
     }

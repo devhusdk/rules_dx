@@ -67,7 +67,6 @@ pub fn cache_error(reader: impl BufRead) -> Option<CacheError> {
     }
 }
 
-/// Lowercased `ERROR:` messages, a bulk transfer error joined with the lines it lists.
 fn error_messages(text: &str) -> impl Iterator<Item = String> {
     let mut lines = bazel_lines(text).peekable();
     std::iter::from_fn(move || {

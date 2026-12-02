@@ -234,7 +234,6 @@ def _runner_matrix_test_impl(ctx):
 
     executable = ctx.actions.declare_file(ctx.label.name)
 
-    # Bazel stats the target of an executable symlink, which fails when the target exists only remotely.
     ctx.actions.symlink(output = executable, target_file = harness)
 
     runfiles = ctx.runfiles(
@@ -252,8 +251,6 @@ def _runner_matrix_test_impl(ctx):
     )
     runfiles = runfiles.merge(ctx.attr._runfiles_lib[DefaultInfo].default_runfiles)
 
-    # A path tool's launcher reads the runfiles tree beside its own binary,
-    # so each tool's tree is rebuilt next to the binary the test runfiles carry.
     path_tool_trees = {}
     for target in ctx.attr.path_tool_binaries:
         info = target[DefaultInfo]
@@ -409,7 +406,6 @@ _runner_matrix_test = rule(
 
 BIOME_BINARY = "@dx_tools//:biome"
 
-# Non-default platform ids, in `matrix_case_platforms` order; each is also the matrix case flag name.
 PLATFORM_FLAGS = ["linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]
 
 def compatible(flags):
@@ -551,9 +547,6 @@ def runner_matrix_suite(name, cases, extra_cases = []):
         tests.append(":" + case["name"])
     native.test_suite(name = name, tests = tests + [":" + case["name"] for case in extra_cases])
 
-    # One evidence suite per non-default platform, derived from the same flags as
-    # `matrix_case_platforms`. The CI preflight lane for a platform runs exactly its suite.
-    # An empty `tests` list would make test_suite expand to every test in the package, so fail.
     for platform in SUPPORT_PLATFORMS:
         if platform == "linux_x86_64":
             continue

@@ -235,7 +235,6 @@ pub fn cache_root(env_get: EnvGet, windows: bool) -> Result<Option<PathBuf>, Lau
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     if let Some(dir) = non_empty("DX_CACHE_DIR") {
         let dir = PathBuf::from(dir);
-        // has_root, not is_absolute: Windows calls a rooted `\cache` relative, but it does not follow the cwd.
         if !dir.has_root() {
             return Err(LaunchError::usage(format!(
                 "DX_CACHE_DIR must be an absolute path, got '{}'",

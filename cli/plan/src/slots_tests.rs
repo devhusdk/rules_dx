@@ -18,7 +18,6 @@ fn hold(
 
 const ALONE_ENV: &str = "DX_SLOT_TEST_ALONE";
 
-/// Runs `body` in a child test process so no other test touches the process share.
 fn alone(test: &str, body: impl FnOnce()) {
     if std::env::var_os(ALONE_ENV).is_some() {
         body();
@@ -49,8 +48,6 @@ fn slot_holder_helper() {
     ));
 }
 
-/// Waits until the waiter queued in `dir` has finished one whole pass begun after this call,
-/// or has left the line.
 fn another_pass<T>(dir: &Path, waiter: &std::thread::JoinHandle<T>) {
     let mut seen = SystemTime::now();
     let mut passes = 0;
@@ -284,7 +281,6 @@ fn held_extras_under_pressure_add_no_paused_suffix() {
                 .expect("extra")
         })
         .collect();
-    // Each clock read is past the cap, so the second read releases the pause.
     let start = Instant::now();
     let ticks = std::sync::atomic::AtomicU32::new(0);
     let clock = move || {
@@ -310,7 +306,6 @@ impl Pressure for Switch {
     }
 }
 
-/// A clock that starts now and moves only when told.
 fn fake_clock() -> (
     impl Fn() -> Instant + Send + Sync + 'static,
     Arc<Mutex<Duration>>,
@@ -1539,10 +1534,6 @@ fn a_free_slot_is_taken_without_waiting() {
     assert_eq!((first.index, second.index), (0, 1));
 }
 
-/// A writer that buffers everything and signals once on its first write.
-///
-/// `Gate::take` writes the wait line from `on_wait`, which `acquire_reserving` runs only after
-/// the waiter is queued and failed to take a slot, so the signal proves the waiter is in line.
 struct Announce {
     buf: Vec<u8>,
     signal: Option<std::sync::mpsc::Sender<()>>,
@@ -1579,21 +1570,17 @@ impl Write for Announce {
 
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Waits for the waiter's announcement; panics rather than hanging when it never comes.
 fn announced(rx: &std::sync::mpsc::Receiver<()>) {
     rx.recv_timeout(ANNOUNCE_TIMEOUT)
         .expect("waiter never announced a wait");
 }
 
-/// Waits for the announcement, then always drops `held`, so a missing wait fails the caller's
-/// assertions instead of hanging `hold()` forever. Returns whether the wait was announced.
 fn released_after_wait<T>(rx: &std::sync::mpsc::Receiver<()>, held: T) -> bool {
     let seen = rx.recv_timeout(ANNOUNCE_TIMEOUT).is_ok();
     drop(held);
     seen
 }
 
-/// Like `take_gate` on a thread; the receiver fires once the thread is waiting in line.
 fn spawn_take(
     gate: Gate,
 ) -> (
@@ -2353,7 +2340,6 @@ fn recording(gate: Gate, stopped: usize) -> (Gate, Reaps) {
     (gate, calls)
 }
 
-/// Makes `gate` wait behind a holder, then frees the slot; returns the wait text and JSON.
 fn wait_behind_holder(dir: &Path, gate: Gate) -> (String, String) {
     let holder = take_gate(&Gate::new(
         dir.to_path_buf(),
@@ -2844,7 +2830,6 @@ fn dropping_stops_a_running_ping() {
     assert_eq!(idle_log.borrow().stopped, 0);
 }
 
-/// Frees the holder's slot on its first ping, so a waiting `take` gets in on its next poll.
 struct ReleasingWarm {
     inner: FakeWarm,
     holder: RefCell<Option<Slot>>,

@@ -211,20 +211,20 @@ pub fn run_command_with_input(
                 std::thread::sleep(pause.min(remaining));
                 pause = (pause * 2).min(POLL_INTERVAL);
             }
-            // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
             Err(err) => {
                 wait_error = Some(err);
                 break;
-            } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         }
     }
-    // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
     if let Some(err) = wait_error {
         backend::terminate_forced(&mut owned);
         let _: Option<ExitStatus> = poll_exit(&mut owned, hard);
         return Err(err);
     }
-    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     if let Some(exit) = status {
         backend::end_owned_descendants(&mut owned);
         let stdout = collect(&stdout_rx, hard);
@@ -297,7 +297,7 @@ fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStat
                 }
                 std::thread::sleep(POLL_INTERVAL.min(until - now));
             }
-            Err(_) => return None, // LCOV_EXCL_LINE - reason: try_wait failing on a live child cannot be provoked, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            Err(_) => return None, // LCOV_EXCL_LINE - reason: try_wait failing on a live child cannot be provoked, issue: 8104
         }
     }
 }
@@ -343,7 +343,7 @@ fn collect(rx: &mpsc::Receiver<Vec<u8>>, until: Instant) -> Drain {
     match rx.recv_timeout(remaining) {
         Ok(buf) => Drain::Ready(buf),
         Err(mpsc::RecvTimeoutError::Timeout) => Drain::Late,
-        Err(mpsc::RecvTimeoutError::Disconnected) => Drain::Panicked, // LCOV_EXCL_LINE - reason: the drain thread cannot panic, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        Err(mpsc::RecvTimeoutError::Disconnected) => Drain::Panicked, // LCOV_EXCL_LINE - reason: the drain thread cannot panic, issue: 8104
     }
 }
 
@@ -451,11 +451,11 @@ pub fn console_stop_signal(event: CtrlEvent) -> Option<i32> {
     }
 }
 
-// LCOV_EXCL_START - reason: the signal handler entry records a process-wide interrupt, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: the signal handler entry records a process-wide interrupt, issue: 8104
 pub fn forward_stop(signo: i32) {
     forward_from(&FORWARDS, signo, crate::record_interrupt, backend::send);
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 fn forward_from(slots: &[Slot], signo: i32, record: fn(i32), send: fn(i32, i32)) {
     let mut targets = [0; FORWARD_SLOTS];
@@ -604,7 +604,7 @@ pub(crate) fn run_streamed_in(
     let terminal = job.is_some();
     let group = match (&job, owned) {
         (_, true) => backend::Group::Owned,
-        (Some(job), false) => backend::Group::Join(job.pgid()), // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        (Some(job), false) => backend::Group::Join(job.pgid()), // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         (None, false) => backend::Group::Own,
     };
     let own_group = matches!(group, backend::Group::Own);
@@ -650,7 +650,7 @@ pub(crate) fn run_streamed_in(
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) => {}
-            // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
             Err(err) => {
                 backend::force_stream(&mut child, target);
                 #[cfg_attr(
@@ -662,11 +662,11 @@ pub(crate) fn run_streamed_in(
                 )]
                 drop(job);
                 return Err(err);
-            } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         }
         if let Some(job) = job.as_ref() {
-            record_reported(job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            job.tend(child.id().cast_signed()); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            record_reported(job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+            job.tend(child.id().cast_signed()); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         }
         if stopped.is_none() {
             stopped = stop();
@@ -686,23 +686,23 @@ pub(crate) fn run_streamed_in(
             abandon_at = Some(after(now, cleanup.forced));
         }
         if abandon_at.is_some_and(|at| now >= at) {
-            break None; // LCOV_EXCL_LINE - reason: a child that survives SIGKILL cannot be provoked, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            break None; // LCOV_EXCL_LINE - reason: a child that survives SIGKILL cannot be provoked, issue: 8104
         }
         std::thread::sleep(POLL_INTERVAL);
     };
     if !owned {
         forwarding.clear();
         if let Some(job) = job.take() {
-            settle_reported(&job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            settle_reported(&job); // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         }
     }
     if stopped.is_none()
         && let Some(signo) = group_stop(terminal, waited.as_ref().map(exit_of))
     {
-        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
         crate::record_interrupt(signo);
         stopped = Some(signo);
-    } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+    } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     let deadline = after(Instant::now(), cleanup.drain);
     while !drained.is_empty() {
         if stopped.is_none() {
@@ -728,7 +728,6 @@ pub(crate) fn run_streamed_in(
     }
     drop(forwarding);
     drop(lease);
-    // Only the Windows tree owns a job; the drop order matters there.
     #[cfg_attr(
         not(windows),
         expect(clippy::drop_non_drop, reason = "only the Windows tree owns a job")
@@ -749,7 +748,7 @@ fn group_stop(terminal: bool, exit: Option<Exit>) -> Option<i32> {
     }
 }
 
-// LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
 fn record_reported(job: &backend::TerminalJob) {
     while let Some(signo) = job.take_reported() {
         crate::record_interrupt(signo);
@@ -762,7 +761,7 @@ fn settle_reported(job: &backend::TerminalJob) {
     }
     record_reported(job);
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 struct Tree {
     alive: fn(i32) -> bool,

@@ -114,7 +114,7 @@ pub fn run_cli(
     0
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 2321, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 2321
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     use std::io::Write;
@@ -132,7 +132,7 @@ pub fn run_process(args: &[String]) -> i32 {
     }
     code
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 2321, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 2321
 
 fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
     if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {

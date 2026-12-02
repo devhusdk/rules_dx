@@ -286,7 +286,7 @@ pub fn total_physical_memory() -> io::Result<u64> {
     // SAFETY: status is writable and its length field is set.
     let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
     if ok == 0 {
-        return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
     }
     Ok(status.ullTotalPhys)
 }
@@ -306,12 +306,12 @@ fn wide_dir(get: impl Fn(*mut u16, u32) -> u32) -> io::Result<PathBuf> {
         let len = u32::try_from(buffer.len()).map_err(io::Error::other)?;
         let written = usize::try_from(get(buffer.as_mut_ptr(), len)).map_err(io::Error::other)?;
         if written == 0 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
         if written < buffer.len() {
             buffer.truncate(written);
             return Ok(PathBuf::from(OsString::from_wide(&buffer)));
         }
-        buffer.resize(written, 0); // LCOV_EXCL_LINE - reason: the Windows directories fit in MAX_PATH, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        buffer.resize(written, 0); // LCOV_EXCL_LINE - reason: the Windows directories fit in MAX_PATH, issue: 8104
     }
 }

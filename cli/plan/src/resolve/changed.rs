@@ -1020,10 +1020,6 @@ fn lock_repos(
         .collect())
 }
 
-/// Reads registry MODULE.bazel files from the repository cache. A fresh CI
-/// runner holds only the files Bazel resolved for the head lock, so a file
-/// named only by the base lock falls back to the registry URL; without it
-/// every module bump would widen to `//...`.
 fn module_cache<'a>(
     workspace: &Path,
     startup_options: &[String],
@@ -1084,8 +1080,6 @@ enum Fallback {
     Package { scope: String, reason: String },
 }
 
-/// The scope an unowned path widens to. A scope that names no rule would select nothing, as for a
-/// path under a directory the root module ignores, so that path widens to the whole repository.
 fn unowned(
     workspace: &Path,
     graph: &RuleGraph,

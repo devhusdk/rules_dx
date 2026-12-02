@@ -1,5 +1,4 @@
 # gazelle:ignore
-# Gazelle would rewrite the hand-written quality targets and fail on their macros.
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -636,7 +635,6 @@ write_file(
     content = [],
 )
 
-# A target without rst or asciidoc sources must not pull in Node or Python.
 diff_test(
     name = "fixture_real_rust_converters_test",
     file1 = ":fixture_real_rust_converters",

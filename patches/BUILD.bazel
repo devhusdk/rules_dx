@@ -27,8 +27,6 @@ py_unittest_test(
     ],
 )
 
-# Lists patches and carries whose upstream fix is in a release. Run by the
-# patch-upstream job of .github/workflows/audit.yml, which files the result as an issue.
 py_binary(
     name = "users",
     srcs = ["users.py"],

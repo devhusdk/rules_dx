@@ -71,7 +71,7 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
         .map_err(|e| DxError::infra(format!("cannot write {}: {e}", args.output.display())))
 }
 
-// LCOV_EXCL_START - reason: process entry point that exits, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
@@ -82,7 +82,7 @@ pub fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process entry point, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process entry point, issue: 8104
 
 #[cfg(test)]
 mod tests {

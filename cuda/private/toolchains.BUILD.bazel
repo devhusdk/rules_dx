@@ -1,6 +1,3 @@
-# The cuda package of the dx_toolchains hub: one nvcc toolchain per host OS of
-# the toolkit repo. Labels resolve as in rules_dx.
-
 toolchain(
     name = "nvcc_linux",
     exec_compatible_with = ["@platforms//os:linux"],

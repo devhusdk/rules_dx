@@ -172,7 +172,6 @@ pub struct RcPolicy {
     pub disk_cache_gc: bool,
     pub gc_idle_delay_secs: Option<u64>,
     pub slot_idle_secs: Option<u64>,
-    /// The `--host_jvm_args=-Xmx` flag for a slot server; `None` outside a slot or when the user sets a heap.
     pub slot_heap_arg: Option<String>,
     pub rc_color: RcColor,
     pub remote_cache_read_only: bool,
@@ -534,7 +533,6 @@ pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<S
 
 pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
-    // has_root, not is_absolute, so a rooted `/x` still counts on Windows.
     let xdg = non_empty("XDG_CACHE_HOME").filter(|cache| Path::new(cache).has_root());
     match xdg {
         Some(cache) => Some(PathBuf::from(cache)),
@@ -676,10 +674,8 @@ fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
     sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
 }
 
-/// JVM option variables the Bazel server's JVM reads.
 const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
 
-/// Whether a startup rc line or a JVM option variable already sets a heap ceiling.
 fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<String>) -> bool {
     let in_env = JVM_OPTION_ENV
         .iter()

@@ -86,7 +86,6 @@ class ReportTest(unittest.TestCase):
                     {"event": "closed", "commit_id": None}
                 ],
                 "/repos/o/r/issues/3": {"state": "open", "pull_request": {}},
-                # Closed unmerged by the commit that landed it, as Copybara does.
                 "/repos/o/r/issues/5": {"state": "closed", "pull_request": {}},
                 "/repos/o/r/pulls/5": {"merged": False},
                 "/repos/o/r/issues/5/events?per_page=100": [
@@ -102,7 +101,6 @@ class ReportTest(unittest.TestCase):
                     },
                 ],
                 "/repos/o/r/compare/v2...c0de": {"status": "behind"},
-                # Merged, but only on a tag-only repository whose tags predate it.
                 "/repos/t/r/issues/4": {"state": "closed", "pull_request": {}},
                 "/repos/t/r/pulls/4": {
                     "merged": True,
@@ -112,12 +110,10 @@ class ReportTest(unittest.TestCase):
                 "/repos/t/r/releases?per_page=20": [],
                 "/repos/t/r/tags?per_page=20": [{"name": "0.1"}],
                 "/repos/t/r/compare/0.1...def": {"status": "ahead"},
-                # A commit pushed without a pull request, released in v2.
                 "/repos/o/r/commits/" + "1" * 40: {
                     "commit": {"committer": {"date": "2026-02-01T00:00:00Z"}}
                 },
                 "/repos/o/r/compare/v2..." + "1" * 40: {"status": "behind"},
-                # The BCR has no releases or tags: a merged pull request is published.
                 "/repos/bazelbuild/bazel-central-registry/issues/7": {
                     "state": "closed",
                     "pull_request": {},
@@ -127,7 +123,6 @@ class ReportTest(unittest.TestCase):
                     "state": "open",
                     "pull_request": {},
                 },
-                # A commit no release has yet.
                 "/repos/o/r/commits/" + "2" * 40: {
                     "commit": {"committer": {"date": "2026-04-01T00:00:00Z"}}
                 },

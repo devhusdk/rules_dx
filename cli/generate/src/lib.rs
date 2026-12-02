@@ -75,7 +75,6 @@ const GITLEAKS_STRICT: &str = include_str!("../../../core/quality/tiers/gitleaks
 
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
-/// Tools whose aspect attr reads `//config:tool_<id>`, each with the tools that also run it; the rc points the ones no selected tool runs at `//config:off_tool`.
 const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("actionlint", &[]),
     ("ansible_lint", &[]),

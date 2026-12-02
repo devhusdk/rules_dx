@@ -1,5 +1,4 @@
 # gazelle:ignore
-# Why: gazelle adds plain javascript_test targets for pass/fail tests the suite runs itself.
 load("//mdx:defs.bzl", "mdx_library", "mdx_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
 
@@ -78,6 +77,7 @@ dx_coverage_test(
 
 dx_conformance_suite(
     name = "",
+    size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
     expected = "",
@@ -101,5 +101,4 @@ dx_conformance_suite(
         "lint_rule": "broken-link",
         "lint_source": "lint_dirty.mdx",
     },
-    size = "small",
 )

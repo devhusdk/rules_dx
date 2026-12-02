@@ -91,7 +91,6 @@ fn every_language_aspect_label_is_listed_once() {
     let mut seen = std::collections::BTreeSet::new();
     for language in core_quality().iter().chain(quality_languages()) {
         for command in ["format", "lint", "typecheck"] {
-            // A helper aspect like android_sdk_aspect feeds the real aspects of several commands.
             for label in language
                 .labels(command)
                 .into_iter()
@@ -118,7 +117,6 @@ fn core_entries_ship_apart_from_the_languages() {
         "{aspectless} of {families}"
     );
     for files in core {
-        // A language may share a core file, as asciidoc shares core.bzl, without naming aspects.
         assert!(
             quality_languages()
                 .iter()

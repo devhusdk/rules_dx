@@ -37,14 +37,10 @@ _COMMIT = re.compile(r"^([\w.-]+/[\w.-]+)@([0-9a-f]{40})$")
 _FIXED = re.compile(r"^fixed upstream in (\S+)$")
 _CONSUMER_FIX = re.compile(r"Consumer fix: #(\d+)")
 _REPO = "devhusdk/rules_dx"
-# Keep in sync with _DIFF_START in tools/ci/repos.bzl.
 _DIFF_START = ("--- ", "diff ")
 
-# The newest releases (or tags, for repositories without releases) checked for
-# the merge commit. Upstream fixes that matter land in a recent release.
 _RECENT = 20
 
-# Repositories that publish a pull request when it merges, with no release or tag.
 _SHIPS_ON_MERGE = ("bazelbuild/bazel-central-registry",)
 
 
@@ -125,8 +121,6 @@ def shipped_in(api, repo, sha, merged_at):
     releases = api.get("/repos/%s/releases?per_page=%d" % (repo, _RECENT)) or []
     names = [r["tag_name"] for r in releases if not r["draft"] and not r["prerelease"]]
     if names:
-        # A release published before the merge cannot contain it; ISO 8601
-        # UTC timestamps compare as strings.
         names = [
             r["tag_name"]
             for r in releases
@@ -141,7 +135,6 @@ def shipped_in(api, repo, sha, merged_at):
         ]
     for name in names:
         compare = api.get("/repos/%s/compare/%s...%s" % (repo, name, sha))
-        # "behind" or "identical": sha is an ancestor of (or equal to) the tag.
         if compare and compare["status"] in ("behind", "identical"):
             return name
     return None
@@ -155,7 +148,6 @@ def status(api, repo, number):
     if issue["state"] == "open":
         return ("open", None)
     if "pull_request" not in issue:
-        # A closed issue: someone has to find the fix and its release.
         return ("closed", None)
     pull = api.get("/repos/%s/pulls/%d" % (repo, number))
     if pull["merged"] and repo in _SHIPS_ON_MERGE:
@@ -181,7 +173,6 @@ def commit_status(api, repo, sha):
         commit = None
     if commit is None:
         raise ValueError("%s@%s does not exist" % (repo, sha))
-    # The committer date, not the author date: a rebase keeps the author date.
     tag = shipped_in(api, repo, sha, commit["commit"]["committer"]["date"])
     return ("released", tag) if tag else ("open", None)
 
@@ -320,7 +311,6 @@ def report(api, root):
     released, closed, missing, bad = [], [], [], []
     workspace = os.path.dirname(root)
     for path in patch_files(root):
-        # Forward slashes on every host, so the issue body reads the same.
         name = os.path.relpath(path, workspace).replace(os.sep, "/")
         with open(path, encoding="utf-8") as handle:
             value = header(handle.read())
@@ -363,7 +353,6 @@ def main(argv):
             json.dump(found, handle, indent=2, sort_keys=True)
         return
     root = argv[1] if len(argv) > 1 else os.path.join(workspace, "patches")
-    # Bytes, so Windows writes LF and UTF-8 like the other runners.
     sys.stdout.buffer.write(report(GitHub(token), root).encode("utf-8"))
 
 

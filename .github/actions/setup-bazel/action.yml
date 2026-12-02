@@ -6,7 +6,7 @@ inputs:
     required: false
     default: "false"
   free-disk:
-    description: In the background, delete preinstalled SDKs rules_dx does not use and blank the ANDROID_* variables. A final step reads $RUNNER_TEMP/dx-free-disk and fails the job if the deletes failed. On Linux it also moves Bazel's caches to /mnt when that has more free space.
+    description: Free runner disk in the background; fails the job if the deletes failed. On Linux, move Bazel caches to /mnt when it has more space.
     required: false
     default: "false"
   repository-cache:
@@ -80,7 +80,6 @@ runs:
           contents="$(cygpath -m "$contents")"
           nested="$(cygpath -m "$nested")"
         fi
-        # Each nested Bazel test reserves 2560 MB: .33 of 16 GB fits two, .25 of 7 GB fits one run alone.
         case "$RUNNER_OS" in
           macOS) heap=50 memory=.25 ;;
           *) heap=50 memory=.33 ;;

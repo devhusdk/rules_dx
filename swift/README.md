@@ -67,8 +67,7 @@ swift_fuzz_test(
 ```
 
 Export `LLVMFuzzerTestOneInput` from the source with `@_cdecl`. The test
-links the libFuzzer from the Swift toolchain, because the pinned LLVM's
-libFuzzer needs libc++ and Swift binaries link libstdc++.
+links the libFuzzer from the Swift toolchain.
 
 `swift_bench` builds a `swift_binary` that times a loop with `dxBench` and
 writes `dx-bench.json` for `dx bench`. It downloads no package-benchmark.

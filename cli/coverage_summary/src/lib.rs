@@ -170,8 +170,6 @@ pub fn render(inputs: &Inputs) -> String {
         .map_or("unknown", str::trim_end)
         .to_owned();
     let events = events(&inputs.events);
-    // The coverage exit already fails on a missed changed-line minimum, so the changed-line
-    // line only explains the result; it never changes the status.
     let changed_line = inputs
         .changed_lines
         .lines()

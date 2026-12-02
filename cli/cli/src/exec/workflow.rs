@@ -25,8 +25,6 @@ pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
 }
 
-/// Runs one workflow command and reports its exit code, whether its test results are complete,
-/// and whether Bazel failed on the host (launch failure, signal, or a full disk).
 pub(crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
@@ -55,9 +53,6 @@ fn run_workflow(
     execute_checked(invocation, env, complete, host)
 }
 
-/// `dx coverage` and the coverage phase of `dx check` both take their minimums from
-/// `dx.toml [coverage]`, so the two gates cannot drift apart. A `whole_repo_tests` run
-/// checks none: its suite does not cover every source the minimums count.
 fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &std::path::Path,
@@ -336,7 +331,6 @@ fn plan_report_set(
     if results_default {
         let path = results_path(workspace);
         let local = dx_path::state::local_dir(workspace);
-        // The results report write names the path when the directory is missing.
         if let Err(error) = std::fs::create_dir_all(&local) {
             tracing::info!(%error, path = %local.display(), "cannot create the local state dir");
         }
@@ -611,7 +605,6 @@ fn finish_build(
     code
 }
 
-/// Creates `.dx/local/timings` and returns the trace file Bazel should write.
 pub(super) fn prepare_trace(
     workspace: &std::path::Path,
     run_id: &str,
@@ -630,8 +623,6 @@ pub(super) fn prepare_trace(
         .ok_or_else(|| dx_error::DxError::failure("profile path is not UTF-8"))
 }
 
-/// Reads the trace Bazel wrote and reports where the time went: text on stderr, or a notice
-/// pointing at `.dx/local/timings/report.json` in JSON.
 pub(super) fn announce_profile(
     invocation: &Invocation,
     workspace: &std::path::Path,
@@ -702,7 +693,6 @@ pub(super) fn announce_profile(
     Ok(())
 }
 
-/// Opens the build event file; the profile report leaves out what it cannot read.
 fn open_bep(bep: &std::path::Path) -> Option<std::fs::File> {
     match std::fs::File::open(bep) {
         Ok(file) => Some(file),

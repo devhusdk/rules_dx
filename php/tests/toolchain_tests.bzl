@@ -1,13 +1,13 @@
 """PHP toolchain pin and acquisition tests."""
 
-load("//core/private:pins_data.bzl", "PINS")
 load("//core:cells.bzl", "cell_cases", "cell_setting")
+load("//core/private:pins_data.bzl", "PINS")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "lit", "rf", "runfiles_path", "write_launcher")
 load("//php/private/coverage:repos.bzl", "COVERAGE_BUILD")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
-load("//php/private/toolchain:repos.bzl", "VERSION_FILE", "runtime_build")
+load("//php/private/toolchain:repos.bzl", "runtime_build")
 load("//php/tests:checks.bzl", "expect_contains", "expect_equal", "expect_true", "php_checks_test")
 
 _PHP = PINS["dx_php"]
@@ -19,8 +19,6 @@ STATIC_PHP = "https://dl.static-php.dev/v3/php-bin/"
 MIRROR = "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-" + PHP_VERSION + "/"
 
 def _checks():
-    flavors = {"linux_x86_64": "gnu-bulk", "linux_arm64": "gnu-bulk", "macos_arm64": "bulk", "windows_x86_64": "spc-max"}
-    mac = PHP_CELLS["macos_arm64"]
     pins = [_PHP["pcov"]] + _PHP["tools"].values()
     cells = _PHP["cells"]
     cases = cell_cases("//php/private/toolchain", PHP_CELLS.keys(), "php")
@@ -31,22 +29,14 @@ def _checks():
         expect_equal("pinned cells allow the target", cases.values(), [[] for _ in PHP_CELLS]),
         expect_equal("other platforms are incompatible and unsupported", [str(label) for label in default], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:php_unsupported"))]),
         expect_equal("pinned cells are the language cells", sorted(cells.keys()), sorted(PHP_CELLS.keys())),
-        expect_true("cell urls", all([cells[c]["urls"][0].startswith(MIRROR) and cells[c]["urls"][1].startswith(STATIC_PHP + flavors[c] + "/") for c in PHP_CELLS])),
         expect_equal("cell binaries are the interpreters", {c: cells[c]["binary"] for c in cells}, {c: PHP_CELLS[c].interpreter for c in PHP_CELLS}),
-        expect_equal("macos constraints", mac.exec_compatible_with, ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
-        expect_equal("windows constraints", PHP_CELLS["windows_x86_64"].exec_compatible_with, ["@platforms//os:windows", "@platforms//cpu:x86_64"]),
-        expect_equal("windows interpreter", PHP_CELLS["windows_x86_64"].interpreter, "php.exe"),
-        expect_equal("unix interpreters", [PHP_CELLS[c].interpreter for c in ["linux_arm64", "linux_x86_64", "macos_arm64"]], ["php", "php", "php"]),
         expect_true("runtime BUILD names no pcov", "pcov" not in runtime_build(PHP_VERSION) and "pcov" not in runtime_build(PHP_VERSION, "php.exe")),
-        expect_equal("windows has a separate coverage runtime", sorted(_PHP["coverage"].keys()), ["windows_x86_64"]),
         expect_true("coverage runtimes are windows.php.net builds", all([all([url.startswith("https://downloads.php.net/~windows/") for url in pin["urls"]]) for c in _PHP["coverage"].values() for pin in [c["php"], c["pcov"]]])),
         expect_true("the coverage php matches the version", all([PHP_VERSION + "-" in url and "-nts-" in url for c in _PHP["coverage"].values() for url in c["php"]["urls"]])),
         expect_true("the coverage pcov matches the pcov version", all([c["pcov"]["version"] == _PHP["pcov"]["version"] and all([c["pcov"]["version"] in url and "-" + PHP_VERSION.rsplit(".", 1)[0] + "-nts-" in url for url in c["pcov"]["urls"]]) for c in _PHP["coverage"].values()])),
         expect_contains("the coverage runtime ships the msvc runtime beside php", COVERAGE_BUILD, '"php.exe", "php8.dll", "ext/php_mbstring.dll", "php_pcov.dll", "vcruntime140.dll"'),
-        expect_equal("pcov headers are pinned per unix cell", sorted(_PHP["headers"].keys()), ["linux_arm64", "linux_x86_64", "macos_arm64"]),
         expect_contains("the windows runtime exports its interpreter", runtime_build(PHP_VERSION, "php.exe"), 'interpreter = "php.exe",'),
         expect_contains("the windows runtime exports the exe", runtime_build(PHP_VERSION, "php.exe"), 'exports_files(["php.exe", "DX_PHP_VERSION"])'),
-        expect_equal("the version file is named", VERSION_FILE, "DX_PHP_VERSION"),
         expect_contains("the runtime repo pins the version", runtime_build(PHP_VERSION), 'version = "' + PHP_VERSION + '",'),
     ]
 

@@ -1205,6 +1205,7 @@ test_suite(
     tests = [
         "//cc/tests/fixtures/hello:hello_test",
         "//cli/cli:dx_cli_test",
+        "//cli/depcheck:adopt_locks_test",
         "//cli/depcheck:repo_locks_test",
         "//cli/generate:dx_generate_test",
         "//cli/plan:dx_plan_test",

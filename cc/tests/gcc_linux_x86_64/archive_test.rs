@@ -4,8 +4,22 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
+use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
+
+fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
+    identity
+        .lines()
+        .filter_map(|line| line.strip_prefix("runtime:"))
+        .map(|rest| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            <[&str; 3]>::try_from(fields.clone()).unwrap_or_else(|_| {
+                panic!("IDENTITY runtime line is not name version kind: {fields:?}")
+            })
+        })
+        .collect()
+}
 
 #[test]
 fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
@@ -24,10 +38,11 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     archive_extract(&archive, &dir).expect("extract archive");
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
+    let runtimes = identity_runtimes(&identity);
     assert!(
-        identity
-            .lines()
-            .any(|line| line == "runtime: gcc_linux_glibc 2.28 os_supplied"),
+        runtimes
+            .iter()
+            .any(|f| f == &["gcc_linux_glibc", "2.28", "os_supplied"]),
         "IDENTITY: {identity}"
     );
 
@@ -37,11 +52,19 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     assert_eq!(meta.permissions().mode() & 0o777, 0o755);
     assert!(meta.len() > 1000, "app is {} bytes", meta.len());
 
-    let ldd = Command::new("ldd").arg(&app).output().expect("ldd");
-    let ldd = String::from_utf8_lossy(&ldd.stdout).to_string();
-    for bad in ["not found", "libstdc++", "libgcc_s", "dx_gcc"] {
-        assert!(!ldd.contains(bad), "ldd mentions {bad:?}:\n{ldd}");
+    let bytes = std::fs::read(&app).expect("read app");
+    let needed = needed_libraries(&bytes).expect("needed libraries");
+    for bad in ["libstdc++.so.6", "libgcc_s.so.1"] {
+        assert!(
+            !needed.iter().any(|lib| lib == bad),
+            "app needs {bad:?}: {needed:?}"
+        );
     }
+    let search = library_search_paths(&bytes).expect("library search paths");
+    assert!(
+        !search.iter().any(|path| path.contains("dx_gcc")),
+        "app searches the toolchain: {search:?}"
+    );
 
     let out = Command::new(&app)
         .env_clear()

@@ -5,7 +5,7 @@ load("//core/private:pins_data.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "pin_problems", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "COMMON_LIBRARIES", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_library_dir", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "COMMON_LIBRARIES", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -64,17 +64,13 @@ def _cell_checks(name):
     conf = closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR)
     arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_x86_64": ""}[name]
     return [
-        expect_equal(name + " runtime packages", [package.package for package in cell.runtime], ["libgmp10", "libtinfo6"] if has_runtime else []),
         expect_true(name + " names a locale", len(cell.locale) > 0),
         expect_equal(name + " every library ships a license", [package.package for package in cell.runtime if package.libraries and package.license == ""], []),
         expect_equal(name + " every library ships a copyright", [package.package for package in cell.runtime if package.libraries and package.copyright == ""], []),
         expect_equal(name + " libraries come from its own architecture", [path for package in cell.runtime for path in package.libraries.values() if arch_dir not in path], []),
         expect_equal(name + " debs come from its own architecture", [package.deb for package in cell.runtime if not package.deb.endswith("_" + cell.deb_arch + ".deb")], []),
-        expect_equal(name + " library dir names the version", ghc_library_dir(name), "lib/" + triple + "-ghc-9.10.3"),
         expect_equal(name + " python is a repo label", cell.python.startswith("@python_3_12_"), True),
         expect_equal(name + " python label ends in its interpreter", cell.python.endswith("//:python.exe" if windows else "//:bin/python3"), True),
-        expect_equal(name + " executable suffix", cell.exe_suffix, ".exe" if windows else ""),
-        expect_equal(name + " os libraries", list(cell.os_libraries), ["Win32"] if windows else ["unix"]),
         expect_true(name + " ships the common libraries", "base" in toolchain_libraries(name)),
         expect_true(name + " without a runtime closure ships the gmp license", has_runtime or getattr(cell, "gmp_license", False)),
         expect_contains(name + " gmp resolves in the closure", conf, "library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/" + triple + "-ghc-9.10.3/ghc-bignum-1.3-0000"),

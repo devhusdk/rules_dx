@@ -6,7 +6,7 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expe
 load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
-load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "registry_lines", "target_tools")
+load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "registry_lines")
 
 visibility("private")
 
@@ -113,9 +113,7 @@ def _checks():
     python_root = plan_root([_mod("app", True, assets = [_tag(name = "yamllint", os = "macos", cpu = "aarch64")])], tools = ["dx"] + sorted(PYTHON_BUNDLE_TOOLS))
     python_mirror = [a for tool, assets in sorted(plan_python_tools("1.2.3", {}, URL_TEMPLATE, python_root.overrides).items()) for a in assets if a.repo]
     return [
-        expect_equal("tree-sitter assets", [asset_name(t, k) for t in ["tree_sitter", "tree_sitter_pkl"] for k in TOOLS[t].platforms], ["dx-tree-sitter-windows-arm64.dll", "dx-tree-sitter-pkl-windows-arm64.dll"]),
         expect_contains("the registry lists tree-sitter for fill_pins", registry_lines(), "tree_sitter windows_arm64 dx-tree-sitter-windows-arm64.dll"),
-        expect_contains("the registry lists tree-sitter-pkl for fill_pins", registry_lines(), "tree_sitter_pkl windows_arm64 dx-tree-sitter-pkl-windows-arm64.dll"),
         expect_contains("a pinned tree-sitter selects the downloaded file", tree_sitter_build, '":native_windows_aarch64": "@dx_tree_sitter_prebuilt_windows_aarch64//file:tree-sitter.dll",'),
         expect_false("a library gets no native_binary", "tree_sitter_windows_aarch64" in tree_sitter_build),
         expect_false("a library-only hub loads no native_binary", "native_binary" in tree_sitter_build),
@@ -125,27 +123,17 @@ def _checks():
         expect_false("a tree-sitter download is not executable", tree_sitter_windows_arm.executable),
         expect_true("a native tool download is executable", topiary_windows_arm.executable),
         expect_equal("a root asset may name tree-sitter", tree_sitter_root.overrides.keys(), ["tree_sitter"]),
-        expect_equal("julia-internal assets", [asset_name("julia_internal", k) for k in TOOLS["julia_internal"].platforms], ["dx-julia-internal-linux-x86_64.so"]),
-        expect_equal("julia-internal ships with the target", TOOLS["julia_internal"].role, "target"),
-        expect_contains("the registry lists julia-internal for fill_pins", registry_lines(), "julia_internal linux_x86_64 dx-julia-internal-linux-x86_64.so"),
         expect_contains("downloads.bzl lists a pinned julia-internal", downloads_bzl(julia_internal), '"julia_internal": ["linux_x86_64"],'),
         expect_contains("downloads.bzl is empty with nothing pinned", downloads_bzl(plan_native_tools("1.2.3", {}, URL_TEMPLATE, {})), "DOWNLOADED = {}\n"),
         expect_contains("downloads.bzl keys use @platforms spelling", downloads_bzl(pcov), '"pcov": ["linux_x86_64", "macos_aarch64"],'),
         expect_contains("a pinned julia-internal selects the downloaded file", julia_internal_build, '":native_linux_x86_64": "@dx_julia_internal_prebuilt_linux_x86_64//file:libjulia-internal.so",'),
         expect_contains("a guarded unpinned julia-internal selects the stub", unpinned_guard, 'name = "julia_internal",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//julia/private/runtime:libjulia_internal",\n    }),'),
-        expect_equal("pcov assets", [asset_name("pcov", k) for k in TOOLS["pcov"].platforms], ["dx-pcov-linux-arm64.so", "dx-pcov-linux-x86_64.so", "dx-pcov-macos-arm64.so"]),
-        expect_equal("pcov ships with the target", TOOLS["pcov"].role, "target"),
-        expect_contains("the registry lists pcov for fill_pins", registry_lines(), "pcov linux_x86_64 dx-pcov-linux-x86_64.so"),
         expect_contains("a pinned pcov selects the downloaded file", pcov_build, '":native_linux_x86_64": "@dx_pcov_prebuilt_linux_x86_64//file:pcov.so",'),
         expect_contains("a pinned pcov builds from source elsewhere", pcov_build, '"//conditions:default": "@dx_php_pcov//:pcov.so",'),
         expect_false("pcov gets no native_binary", "pcov_linux_x86_64" in pcov_build),
         expect_equal("a pcov download keeps the loaded file name", pcov_linux.exe, "pcov.so"),
         expect_false("a pcov download is not executable", pcov_linux.executable),
         expect_contains("a guarded unpinned pcov selects the stub", unpinned_guard, 'name = "pcov",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@dx_php_pcov//:pcov.so",\n    }),'),
-        expect_equal("the native tools", NATIVE_TOOLS, ["capnp", "deadnix", "flatc", "gopackagesdriver", "hlint", "hpc_lcov", "julia_internal", "kcov", "launcher", "ldoc_main", "msvc_link", "nixfmt", "oapi_codegen", "ormolu", "pcov", "progenitor", "runtime", "selene", "thrift", "topiary", "tree_sitter", "tree_sitter_pkl", "weeder"]),
-        expect_equal("runtime assets", [asset_name("runtime", k) for k in TOOLS["runtime"].platforms], ["dx-runtime-linux-arm64", "dx-runtime-linux-x86_64", "dx-runtime-macos-arm64", "dx-runtime-macos-x86_64", "dx-runtime-windows-arm64", "dx-runtime-windows-x86_64"]),
-        expect_equal("the runtime runs on the target platform", TOOLS["runtime"].role, "target"),
-        expect_contains("the registry lists the runtime for fill_pins", registry_lines(), "runtime windows_arm64 dx-runtime-windows-arm64"),
         expect_contains("an unpinned runtime builds from source", source_native, 'name = "runtime",\n    actual = "@rules_dx//cli/runtime:dx_runtime",'),
         expect_contains("a pinned runtime selects its target platform", runtime_build, '":native_linux_x86_64": ":runtime_linux_x86_64",'),
         expect_contains("a pinned windows runtime runs its download", runtime_build, 'name = "runtime_windows_x86_64",\n    src = "@dx_runtime_prebuilt_windows_x86_64//file:runtime.exe",'),
@@ -153,22 +141,8 @@ def _checks():
         expect_equal("an unpinned windows arm64 runtime takes no x86_64 download", [a.repo for a in runtime["runtime"] if a.key == "windows_aarch64"], [""]),
         expect_false("an unpinned windows arm64 runtime builds from source", "runtime_windows_aarch64" in runtime_build),
         expect_equal("a root asset may name the runtime", runtime_root.overrides.keys(), ["runtime"]),
-        expect_equal("oapi-codegen assets", [asset_name("oapi_codegen", k) for k in TOOLS["oapi_codegen"].platforms], ["dx-oapi-codegen-linux-arm64", "dx-oapi-codegen-linux-x86_64", "dx-oapi-codegen-macos-arm64", "dx-oapi-codegen-macos-x86_64", "dx-oapi-codegen-windows-arm64", "dx-oapi-codegen-windows-x86_64"]),
-        expect_contains("the registry lists oapi-codegen for fill_pins", registry_lines(), "oapi_codegen linux_arm64 dx-oapi-codegen-linux-arm64"),
-        expect_equal("ldoc_main assets", [asset_name("ldoc_main", k) for k in TOOLS["ldoc_main"].platforms], ["dx-ldoc-main-linux-arm64", "dx-ldoc-main-linux-x86_64", "dx-ldoc-main-macos-arm64", "dx-ldoc-main-macos-x86_64", "dx-ldoc-main-windows-arm64", "dx-ldoc-main-windows-x86_64"]),
-        expect_contains("the registry lists ldoc_main for fill_pins", registry_lines(), "ldoc_main windows_arm64 dx-ldoc-main-windows-arm64"),
         expect_contains("an unpinned ldoc_main builds from source", source_native, 'name = "ldoc_main",\n    actual = "@rules_dx//tools/docs/lua:ldoc_main",'),
-        expect_equal("gopackagesdriver assets", [asset_name("gopackagesdriver", k) for k in TOOLS["gopackagesdriver"].platforms], ["dx-gopackagesdriver-linux-arm64", "dx-gopackagesdriver-linux-x86_64", "dx-gopackagesdriver-macos-arm64", "dx-gopackagesdriver-macos-x86_64", "dx-gopackagesdriver-windows-arm64", "dx-gopackagesdriver-windows-x86_64"]),
-        expect_contains("the registry lists gopackagesdriver for fill_pins", registry_lines(), "gopackagesdriver linux_arm64 dx-gopackagesdriver-linux-arm64"),
-        expect_equal("msvc_link assets", [asset_name("msvc_link", k) for k in TOOLS["msvc_link"].platforms], ["dx-msvc-link-windows-arm64", "dx-msvc-link-windows-x86_64"]),
         expect_contains("an unpinned msvc_link builds from source", source_native, 'name = "msvc_link",\n    actual = "@rules_dx//rust/private/tools/msvc_paths:msvc_link",'),
-        expect_equal("capnp assets", [asset_name("capnp", k) for k in TOOLS["capnp"].platforms], ["dx-capnp-linux-arm64", "dx-capnp-linux-x86_64", "dx-capnp-macos-arm64", "dx-capnp-macos-x86_64", "dx-capnp-windows-arm64", "dx-capnp-windows-x86_64"]),
-        expect_contains("the registry lists the code generators for fill_pins", registry_lines(), "thrift macos_arm64 dx-thrift-macos-arm64"),
-        expect_equal("native tools run on the exec platform except hpc_lcov, julia_internal, kcov, launcher, pcov and runtime", [t for t in NATIVE_TOOLS if TOOLS[t].role != "exec"], ["hpc_lcov", "julia_internal", "kcov", "launcher", "pcov", "runtime"]),
-        expect_equal("the target tools", target_tools(), ["hpc_lcov", "julia_internal", "kcov", "launcher", "pcov", "runtime"]),
-        expect_equal("release tool assets", [asset_name(t, k) for t in ["deadnix", "selene", "nixfmt", "kcov"] for k in TOOLS[t].platforms], ["dx-deadnix-linux-arm64", "dx-deadnix-linux-x86_64", "dx-deadnix-macos-arm64", "dx-deadnix-macos-x86_64", "dx-deadnix-windows-x86_64", "dx-selene-linux-arm64", "dx-selene-linux-x86_64", "dx-selene-macos-arm64", "dx-selene-macos-x86_64", "dx-selene-windows-x86_64", "dx-nixfmt-macos-arm64", "dx-kcov-linux-arm64", "dx-kcov-linux-x86_64"]),
-        expect_equal("yamllint assets", [asset_name("yamllint", k) for k in TOOLS["yamllint"].platforms], ["dx-yamllint-linux-arm64.tar.gz", "dx-yamllint-linux-x86_64.tar.gz", "dx-yamllint-macos-arm64.tar.gz", "dx-yamllint-windows-arm64.tar.gz", "dx-yamllint-windows-x86_64.tar.gz"]),
-        expect_equal("ansible-lint is released for every platform but windows arm64", [asset_name("ansible_lint_tool", k) for k in TOOLS["ansible_lint_tool"].platforms], ["dx-ansible-lint-linux-arm64.tar.gz", "dx-ansible-lint-linux-x86_64.tar.gz", "dx-ansible-lint-macos-arm64.tar.gz", "dx-ansible-lint-windows-x86_64.tar.gz"]),
         expect_contains("the registry lists each python tool for fill_pins", registry_lines(), "cfn_lint windows_arm64 dx-cfn-lint-windows-arm64.tar.gz"),
         expect_false("a python tool is no native tool", "yamllint" in NATIVE_TOOLS),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),

@@ -143,7 +143,6 @@ rust_test(
     size = "small",
     crate = ":consumer_network",
     data = COLD_START_LISTS + [
-        "restart_budget.json",
         "//core:extensions.bzl",
         "//core/modules:cold_start_byte_budget.json",
     ],
@@ -151,7 +150,6 @@ rust_test(
         "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
         "DX_PINS_EXTENSION": "$(rlocationpath //core:extensions.bzl)",
-        "DX_RESTART_BUDGET": "$(rlocationpath restart_budget.json)",
     },
 )
 

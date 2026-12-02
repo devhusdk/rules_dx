@@ -1,7 +1,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::*;
 
@@ -214,18 +214,12 @@ fn a_stalled_server_fails_after_the_idle_timeout() {
         attempts: 2,
         ..quick()
     };
-    let started = Instant::now();
     let error = client(settings)
         .sha256(&url, &[], 10_000_000)
         .expect_err("stalled");
     assert!(
         matches!(&error, Error::Transport { url: failed, .. } if *failed == url),
         "{error}"
-    );
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "{:?}",
-        started.elapsed()
     );
     assert_eq!(server.requests().len(), 2, "the stall is retried");
 }

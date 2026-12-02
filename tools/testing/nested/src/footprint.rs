@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -7,6 +8,59 @@ const COUNTS: [&str; 3] = ["modules", "lock_extensions", "external_repos"];
 const LOCK_HEADROOM_PERCENT: u64 = 5;
 const HEAP_HEADROOM_PERCENT: u64 = 10;
 const WARM_COUNTS: [&str; 2] = ["registered_toolchains", "configurations"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BudgetProblem {
+    Unset {
+        name: String,
+    },
+    Above {
+        name: String,
+        value: u64,
+        limit: u64,
+        headroom_percent: u64,
+    },
+    NotAnObject,
+}
+
+impl fmt::Display for BudgetProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unset { name } => write!(f, "{name}: no budget is set"),
+            Self::Above {
+                name,
+                value,
+                limit,
+                headroom_percent: 0,
+            } => write!(f, "{name}: {value} is above the budget {limit}"),
+            Self::Above {
+                name,
+                value,
+                limit,
+                headroom_percent,
+            } => write!(
+                f,
+                "{name}: {value} is above the budget {limit} plus {headroom_percent}%"
+            ),
+            Self::NotAnObject => write!(f, "footprint budget is not a JSON object"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BudgetError {
+    pub problems: Vec<BudgetProblem>,
+    pub measured: Value,
+}
+
+impl fmt::Display for BudgetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for problem in &self.problems {
+            writeln!(f, "{problem}")?;
+        }
+        write!(f, "measured: {}", self.measured)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Footprint {
@@ -58,11 +112,12 @@ pub fn measure_lock(lock_text: &str) -> Result<Footprint, String> {
     })
 }
 
-pub fn check_lock_budget(measured: &Footprint, budget: &Value) -> Result<(), String> {
+pub fn check_lock_budget(measured: &Footprint, budget: &Value) -> Result<(), BudgetError> {
     let mut lock_only = budget.clone();
-    let fields = lock_only
-        .as_object_mut()
-        .ok_or_else(|| "footprint budget is not a JSON object".to_owned())?;
+    let fields = lock_only.as_object_mut().ok_or_else(|| BudgetError {
+        problems: vec![BudgetProblem::NotAnObject],
+        measured: measured.to_json(),
+    })?;
     for name in ["modules", "external_repos"] {
         fields.insert(name.to_owned(), json!(0));
     }
@@ -175,7 +230,7 @@ fn heap_bytes(text: &str) -> Result<u64, String> {
         .map_err(|error| format!("used-heap-size-after-gc {text}: {error}"))
 }
 
-pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), String> {
+pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), BudgetError> {
     let mut problems = Vec::new();
     for name in WARM_COUNTS {
         problems.extend(count_problem(name, measured.count(name), budget.get(name)));
@@ -190,7 +245,9 @@ pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), String> 
         .get("toolchains_by_source")
         .and_then(Value::as_object)
     {
-        None => problems.push("toolchains_by_source: no budget is set".to_owned()),
+        None => problems.push(BudgetProblem::Unset {
+            name: "toolchains_by_source".to_owned(),
+        }),
         Some(limits) => {
             let sources: BTreeSet<&str> = limits
                 .keys()
@@ -215,39 +272,48 @@ pub fn check_warm_budget(measured: &Warm, budget: &Value) -> Result<(), String> 
     if problems.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "{}\nmeasured: {}",
-            problems.join("\n"),
-            measured.to_json()
-        ))
+        Err(BudgetError {
+            problems,
+            measured: measured.to_json(),
+        })
     }
 }
 
-fn count_problem(name: &str, value: u64, limit: Option<&Value>) -> Option<String> {
+fn count_problem(name: &str, value: u64, limit: Option<&Value>) -> Option<BudgetProblem> {
     match limit.and_then(Value::as_u64) {
-        None => Some(format!("{name}: no budget is set")),
+        None => Some(BudgetProblem::Unset {
+            name: name.to_owned(),
+        }),
         Some(limit) => compare(name, value, limit),
     }
 }
 
-fn headroom_problem(name: &str, value: u64, limit: Option<&Value>, percent: u64) -> Option<String> {
+fn headroom_problem(
+    name: &str,
+    value: u64,
+    limit: Option<&Value>,
+    percent: u64,
+) -> Option<BudgetProblem> {
     let Some(limit) = limit.and_then(Value::as_u64) else {
-        return Some(format!("{name}: no budget is set"));
+        return Some(BudgetProblem::Unset {
+            name: name.to_owned(),
+        });
     };
-    (value > limit + limit * percent / 100)
-        .then(|| format!("{name}: {value} is above the budget {limit} plus {percent}%"))
+    (value > limit + limit * percent / 100).then(|| BudgetProblem::Above {
+        name: name.to_owned(),
+        value,
+        limit,
+        headroom_percent: percent,
+    })
 }
 
-fn compare(name: &str, value: u64, limit: u64) -> Option<String> {
-    if value > limit {
-        Some(format!("{name}: {value} is above the budget {limit}"))
-    } else if value < limit {
-        Some(format!(
-            "{name}: {value} is below the budget, lower the budget to {value}"
-        ))
-    } else {
-        None
-    }
+fn compare(name: &str, value: u64, limit: u64) -> Option<BudgetProblem> {
+    (value > limit).then(|| BudgetProblem::Above {
+        name: name.to_owned(),
+        value,
+        limit,
+        headroom_percent: 0,
+    })
 }
 
 fn count_modules(graph: &str) -> Result<u64, String> {
@@ -298,8 +364,7 @@ fn count_repos(external_dir: &Path) -> Result<u64, String> {
     Ok(repos)
 }
 
-pub fn check_budget(measured: &Footprint, budget: &Value) -> Result<(), String> {
-    let report = |problem: String| format!("{problem}\nmeasured: {}", measured.to_json());
+pub fn check_budget(measured: &Footprint, budget: &Value) -> Result<(), BudgetError> {
     let mut problems = Vec::new();
     for name in COUNTS {
         problems.extend(count_problem(name, measured.count(name), budget.get(name)));
@@ -313,13 +378,25 @@ pub fn check_budget(measured: &Footprint, budget: &Value) -> Result<(), String> 
     if problems.is_empty() {
         Ok(())
     } else {
-        Err(report(problems.join("\n")))
+        Err(BudgetError {
+            problems,
+            measured: measured.to_json(),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn above(name: &str, value: u64, limit: u64) -> BudgetProblem {
+        BudgetProblem::Above {
+            name: name.to_owned(),
+            value,
+            limit,
+            headroom_percent: 0,
+        }
+    }
 
     fn footprint() -> Footprint {
         Footprint {
@@ -359,9 +436,9 @@ mod tests {
         assert_eq!(measured.lock_extensions, 1);
         let budget = json!({"lock_bytes": lock.len(), "lock_extensions": 1});
         assert_eq!(check_lock_budget(&measured, &budget), Ok(()));
-        let low = json!({"lock_bytes": lock.len(), "lock_extensions": 2});
-        let error = check_lock_budget(&measured, &low).expect_err("below");
-        assert!(error.contains("lower the budget to 1"), "{error}");
+        let low = json!({"lock_bytes": lock.len(), "lock_extensions": 0});
+        let error = check_lock_budget(&measured, &low).expect_err("above");
+        assert_eq!(error.problems, [above("lock_extensions", 1, 0)]);
     }
 
     #[test]
@@ -385,19 +462,15 @@ mod tests {
         let mut measured = footprint();
         measured.modules = 11;
         let error = check_budget(&measured, &budget()).expect_err("above");
-        assert!(
-            error.contains("modules: 11 is above the budget 10"),
-            "{error}"
-        );
-        assert!(error.contains("\"external_repos\":20"), "{error}");
+        assert_eq!(error.problems, [above("modules", 11, 10)]);
+        assert_eq!(error.measured, measured.to_json());
     }
 
     #[test]
-    fn a_count_below_the_budget_asks_to_lower_it() {
+    fn a_count_below_the_budget_passes() {
         let mut measured = footprint();
         measured.external_repos = 18;
-        let error = check_budget(&measured, &budget()).expect_err("below");
-        assert!(error.contains("lower the budget to 18"), "{error}");
+        assert_eq!(check_budget(&measured, &budget()), Ok(()));
     }
 
     #[test]
@@ -416,8 +489,19 @@ mod tests {
         let unset = json!({"modules": null, "lock_bytes": null,
             "lock_extensions": null, "external_repos": null});
         let error = check_budget(&footprint(), &unset).expect_err("unset");
-        assert!(error.contains("no budget is set"), "{error}");
-        assert!(error.contains("\"modules\":10"), "{error}");
+        let unset_names: BTreeSet<&str> = error
+            .problems
+            .iter()
+            .filter_map(|problem| match problem {
+                BudgetProblem::Unset { name } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            unset_names,
+            BTreeSet::from(["modules", "lock_bytes", "lock_extensions", "external_repos"])
+        );
+        assert_eq!(error.measured, footprint().to_json());
     }
 
     #[test]
@@ -503,40 +587,47 @@ RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabe
         assert_eq!(check_warm_budget(&warm(), &budget), Ok(()));
         budget["heap_bytes"] = json!(370_000_000);
         let error = check_warm_budget(&warm(), &budget).expect_err("heap");
-        assert!(error.contains("heap_bytes: 412000000 is above"), "{error}");
+        assert_eq!(
+            error.problems,
+            [BudgetProblem::Above {
+                name: "heap_bytes".to_owned(),
+                value: 412_000_000,
+                limit: 370_000_000,
+                headroom_percent: HEAP_HEADROOM_PERCENT,
+            }]
+        );
     }
 
     #[test]
-    fn a_new_gone_or_grown_toolchain_source_is_reported() {
+    fn a_new_or_grown_toolchain_source_is_reported() {
         let mut budget = warm_budget();
         budget["registered_toolchains"] = json!(6);
         budget["toolchains_by_source"] =
             json!({"_main": 1, "platforms": 1, "rules_java++toolchains": 1, "rules_go+": 1});
         let error = check_warm_budget(&warm(), &budget).expect_err("sources");
-        for expected in [
-            "registered_toolchains: 5 is below the budget, lower the budget to 5",
-            "toolchains_by_source rules_dx+: 1 is above the budget 0",
-            "toolchains_by_source rules_go+: 0 is below the budget, lower the budget to 0",
-            "toolchains_by_source rules_java++toolchains: 2 is above the budget 1",
-            "\"configurations\":3",
-        ] {
-            assert!(error.contains(expected), "{expected}: {error}");
-        }
+        assert_eq!(
+            error.problems,
+            [
+                above("toolchains_by_source rules_dx+", 1, 0),
+                above("toolchains_by_source rules_java++toolchains", 2, 1),
+            ]
+        );
+        assert_eq!(error.measured, warm().to_json());
     }
 
     #[test]
     fn an_unset_warm_budget_never_passes() {
         let error = check_warm_budget(&warm(), &json!({})).expect_err("unset");
-        for name in [
+        let unset: Vec<BudgetProblem> = [
             "registered_toolchains",
             "configurations",
             "heap_bytes",
             "toolchains_by_source",
-        ] {
-            assert!(
-                error.contains(&format!("{name}: no budget is set")),
-                "{error}"
-            );
-        }
+        ]
+        .map(|name| BudgetProblem::Unset {
+            name: name.to_owned(),
+        })
+        .into();
+        assert_eq!(error.problems, unset);
     }
 }

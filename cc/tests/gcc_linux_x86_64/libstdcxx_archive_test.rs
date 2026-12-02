@@ -4,7 +4,21 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
+use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::process::Command;
+
+fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
+    identity
+        .lines()
+        .filter_map(|line| line.strip_prefix("runtime:"))
+        .map(|rest| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            <[&str; 3]>::try_from(fields.clone()).unwrap_or_else(|_| {
+                panic!("IDENTITY runtime line is not name version kind: {fields:?}")
+            })
+        })
+        .collect()
+}
 
 #[test]
 fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
@@ -33,29 +47,39 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
     archive_extract(&archive, &dir).expect("extract archive");
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
-    for want in [
-        "runtime: gcc_linux_glibc 2.28 os_supplied",
-        "runtime: gcc_linux_libstdcxx 16.2.0 app_local",
-    ] {
-        assert!(
-            identity.lines().any(|line| line == want),
-            "IDENTITY: {identity}"
-        );
-    }
+    let runtimes = identity_runtimes(&identity);
+    assert!(
+        runtimes
+            .iter()
+            .any(|f| f == &["gcc_linux_glibc", "2.28", "os_supplied"]),
+        "IDENTITY: {identity}"
+    );
+    assert!(
+        runtimes
+            .iter()
+            .any(|f| f[0] == "gcc_linux_libstdcxx" && f[2] == "app_local"),
+        "IDENTITY: {identity}"
+    );
 
     let app = dir.join("hello_cxx_gcc");
-    let ldd = Command::new("ldd").arg(&app).output().expect("ldd");
-    let ldd = String::from_utf8_lossy(&ldd.stdout).to_string();
+    let bytes = std::fs::read(&app).expect("read app");
+    let needed = needed_libraries(&bytes).expect("needed libraries");
     for lib in ["libstdc++.so.6", "libgcc_s.so.1"] {
-        let line = ldd
-            .lines()
-            .find(|l| l.trim_start().starts_with(lib))
-            .unwrap_or_else(|| panic!("ldd does not list {lib}:\n{ldd}"));
-        let want = format!("=> {}/{lib}", dir.display());
-        assert!(line.contains(&want), "{lib} not from the archive:\n{ldd}");
+        assert!(
+            needed.iter().any(|name| name == lib),
+            "app does not need {lib}: {needed:?}"
+        );
+        assert!(dir.join(lib).is_file(), "{lib} is not in the archive");
     }
-    assert!(!ldd.contains("not found"), "ldd:\n{ldd}");
-    assert!(!ldd.contains("dx_gcc"), "ldd:\n{ldd}");
+    let search = library_search_paths(&bytes).expect("library search paths");
+    assert!(
+        search.iter().any(|path| path == "$ORIGIN"),
+        "app does not load from its own directory: {search:?}"
+    );
+    assert!(
+        !search.iter().any(|path| path.contains("dx_gcc")),
+        "app searches the toolchain: {search:?}"
+    );
 
     let out = Command::new(&app)
         .env_clear()

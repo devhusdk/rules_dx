@@ -431,12 +431,9 @@ fn pe_imports(bytes: &[u8]) -> Result<Vec<String>, String> {
     Ok(needed)
 }
 
-pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
-    if is_pe_image(bytes) {
-        return pe_imports(bytes);
-    }
+fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
     let sections = elf_sections(bytes)?;
-    let mut needed = Vec::new();
+    let mut found = Vec::new();
     for section in sections.iter().filter(|s| s.kind == 6) {
         let strings = sections
             .get(to_usize(u64::from(section.link))?)
@@ -449,12 +446,28 @@ pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
             if tag == 0 {
                 break;
             }
-            if tag == 1 {
-                needed.push(c_string(strings, to_usize(u64_at(chunk, 8)?)?)?);
+            if tags.contains(&tag) {
+                found.push(c_string(strings, to_usize(u64_at(chunk, 8)?)?)?);
             }
         }
     }
-    Ok(needed)
+    Ok(found)
+}
+
+pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
+    if is_pe_image(bytes) {
+        return pe_imports(bytes);
+    }
+    dynamic_strings(bytes, &[1])
+}
+
+pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let joined = dynamic_strings(bytes, &[15, 29])?;
+    Ok(joined
+        .iter()
+        .flat_map(|paths| paths.split(':'))
+        .map(str::to_string)
+        .collect())
 }
 
 #[cfg(test)]
@@ -671,6 +684,21 @@ mod tests {
         assert_eq!(
             needed_libraries(&binary).unwrap(),
             vec!["libc.so.6", "libcudart.so.13"]
+        );
+    }
+
+    #[test]
+    fn fatbin_library_search_paths_reads_rpath_and_runpath() {
+        let strings = b"\0libc.so.6\0$ORIGIN:/opt/lib\0".to_vec();
+        let mut dynamic = Vec::new();
+        for (tag, value) in [(1u64, 1u64), (29, 11), (0, 0)] {
+            dynamic.extend(tag.to_le_bytes());
+            dynamic.extend(value.to_le_bytes());
+        }
+        let binary = elf(&[(".dynstr", 3, 0, strings), (".dynamic", 6, 1, dynamic)]);
+        assert_eq!(
+            library_search_paths(&binary).unwrap(),
+            vec!["$ORIGIN", "/opt/lib"]
         );
     }
 

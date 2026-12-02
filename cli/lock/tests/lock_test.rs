@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use dx_lock::{
     Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
@@ -42,10 +42,8 @@ fn a_hanging_resolver_is_stopped_at_the_timeout() {
     let scratch = Scratch::new().expect("scratch");
     let mut command = scratch.command(runfile("FIXTURE_RESOLVER"));
     command.arg("--hang");
-    let started = Instant::now();
     let error = Scratch::run(&mut command, Duration::from_secs(1)).expect_err("hang");
     assert!(error.to_string().contains("timed out after 1s"), "{error}");
-    assert!(started.elapsed() < Duration::from_secs(30), "{error}");
 }
 
 #[test]

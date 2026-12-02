@@ -750,7 +750,7 @@
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
       "general": {
-        "bzlTransitiveDigest": "0PKsfd4dOhON2wlChTzNZJEzTEYH/on5xB279v+GnZw=",
+        "bzlTransitiveDigest": "jYZ5P2adkL1YhAkqVH0em3sLA+aATXWKkFfDlSzR7fI=",
         "usagesDigest": "XnNLgw3rZnvJD9xL8uAThxhO44ve7c2Q7c/CfN2KPKA=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_tools_telemetry+,bazel_lib bazel_lib+",

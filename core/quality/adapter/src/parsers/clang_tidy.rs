@@ -46,16 +46,26 @@ fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
         .find(|f| !f.starts_with('/') && path.ends_with(&format!("/{}", f.replace('\\', "/"))))
 }
 
+/// Whether a diagnostic path lies outside the sources a user writes: an external
+/// repository, or a generated output (moc, qrc, cxx bridge headers). A header under
+/// `_virtual_includes` is a copy of a user's own header, so it stays reported.
 fn outside_user_sources(path: &str) -> bool {
     let path = path.replace('\\', "/");
-    let exec = path
-        .split_once("/execroot/")
-        .filter(|_| is_absolute(&path))
-        .and_then(|(_, rest)| rest.split_once('/'))
-        .map_or(path.as_str(), |(_, exec)| exec);
-    (exec.starts_with("bazel-out/") && !exec.contains("/_virtual_includes/"))
-        || exec.starts_with("external/")
-        || exec.starts_with("../")
+    let components: Vec<&str> = path.split('/').filter(|c| !c.is_empty()).collect();
+    // An absolute path is classified by its part below `execroot/<workspace>/`.
+    let exec = if is_absolute(&path) {
+        match components.iter().position(|c| *c == "execroot") {
+            Some(at) => components.get(at + 2..).unwrap_or_default(),
+            None => return false,
+        }
+    } else {
+        &components[..]
+    };
+    match exec {
+        ["external" | "..", ..] => true,
+        ["bazel-out", rest @ ..] => !rest.contains(&"_virtual_includes"),
+        _ => false,
+    }
 }
 
 pub fn parse_clang_tidy(
@@ -295,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn clang_tidy_drops_warnings_located_in_external_or_generated_headers() {
+    fn clang_tidy_drops_warnings_located_in_external_repositories() {
         let file = "thrift/tests/cc_roundtrip_test.cc";
         let log = format!(
             "external/+dx_pins+dx_thrift/lib/cpp/src/thrift/protocol/TBinaryProtocol.tcc:23:10: warning: circular header file dependency detected while including 'TBinaryProtocol.h', please check the include path [misc-header-include-cycle]\n   23 | #include <thrift/protocol/TBinaryProtocol.h>\n      |          ^\n/s/execroot/_main/{file}:5:10: note: 'TBinaryProtocol.h' included from here\n/s/execroot/_main/{file}:25:19: warning: variable name 'in' is too short, expected at least 3 characters [readability-identifier-length]\n"
@@ -317,23 +327,40 @@ mod tests {
             "/s/execroot/_main/tools/execroot/x/external/a.h"
         ));
         assert!(outside_user_sources(
+            "bazel-out/k8-fastbuild/bin/cc/_virtual_includes_x/a.h"
+        ));
+        assert!(outside_user_sources(
             "C:\\s\\execroot\\_main\\external\\r\\a.h"
         ));
-        let generated = "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n";
-        assert_eq!(
-            parse_clang_tidy(generated.as_bytes(), Some(0), &[file])
-                .expect("parsed")
-                .len(),
-            0
-        );
+    }
+
+    #[test]
+    fn clang_tidy_drops_generated_outputs_and_keeps_virtual_includes_headers() {
+        let file = "cc/store.cc";
+        for generated in [
+            "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n",
+            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/qt/app/_qt/t/moc_t.cpp:1:1: warning: w [misc-x]\n",
+        ] {
+            assert_eq!(
+                parse_clang_tidy(generated.as_bytes(), Some(0), &[file])
+                    .expect("parsed")
+                    .len(),
+                0,
+                "{generated}"
+            );
+        }
         for unknown in [
             "cc/other.h:1:1: warning: w [misc-x]\n",
             "bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
+            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
         ] {
-            assert!(matches!(
-                parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
-                Err(ParseError::UnknownFile { .. })
-            ));
+            assert!(
+                matches!(
+                    parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
+                    Err(ParseError::UnknownFile { .. })
+                ),
+                "{unknown}"
+            );
         }
     }
 

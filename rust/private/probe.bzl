@@ -30,6 +30,20 @@ def _render_direct_sources(info):
         return "(none)"
     return ";".join(parts)
 
+# Canonical name of the module that loads this file: "" as the root module, "rules_dx" as a dependency.
+_DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
+
+def _pinned(file):
+    """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx rust_toolchains extension created.
+
+    Extension repos are named `<module>+<extension>+<repo>`, so the decision reads the owner's repo name fields, not its path.
+    """
+    parts = file.owner.repo_name.split("+")
+    if len(parts) != 3:
+        return False
+    module, extension = parts[0], parts[1]
+    return module == "rules_rust" or (module == _DX_MODULE and extension == "rust_toolchains")
+
 def _tool(ctx, name):
     return getattr(ctx.toolchains[_TOOLS[name]], name, None)
 
@@ -64,7 +78,7 @@ def _wrapper_fields(ctx, crate, ucrate):
     ucrate_srcs = sorted([f.path for f in ucrate.srcs.to_list()])
 
     tool_paths = [_tool(ctx, name) for name in ["rustc", "cargo", "rustfmt", "clippy_driver"]]
-    pinned = [t != None and ("rules_rust" in t.path or "rust_toolchains+" in t.path) for t in tool_paths]
+    pinned = [t != None and _pinned(t) for t in tool_paths]
 
     return {
         "cargo_tool": _toolchain_file(ctx, "cargo"),

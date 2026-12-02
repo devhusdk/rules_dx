@@ -683,7 +683,7 @@
     },
     "@@rules_rust+//crate_universe/private:internal_extensions.bzl%cu_nr": {
       "general": {
-        "bzlTransitiveDigest": "E2wgNiC7JCevOQAKgFqjJEWwPdR1FyMcQK2dJnt+YmE=",
+        "bzlTransitiveDigest": "NYEzfE9R5wdoWpxveTqrNVFp6PcFtnjOmEv+S20fTWQ=",
         "usagesDigest": "/bGmDj4Nr856OGWTjcSOPnxG0gSTFtYse380wG1a98A=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",

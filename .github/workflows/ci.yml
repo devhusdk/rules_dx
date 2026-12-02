@@ -319,7 +319,7 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: hosts,check,preflight
-          skippable: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || 'all' }}
+          skippable: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'all' || '' }}
   report:
     name: report
     needs: [ci]

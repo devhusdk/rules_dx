@@ -34,20 +34,14 @@ fn server(root: &str) -> Vec<u8> {
 fn bash_the_running_server_detected_is_unset() {
     let vars = [("BAZEL_SH", DETECTED), ("BUILD_EXECROOT", EXECROOT)];
     let cmdline = server(DETECTED);
-    assert_eq!(
-        run_with_server(&vars, Some(&cmdline)),
-        Some(BazelSh::Unset)
-    );
+    assert_eq!(run_with_server(&vars, Some(&cmdline)), Some(BazelSh::Unset));
 }
 
 #[test]
 fn bash_the_running_server_read_from_bazel_sh_is_kept() {
     let vars = [("BAZEL_SH", DETECTED), ("BUILD_EXECROOT", EXECROOT)];
     let cmdline = server("C:/Program Files/Git/usr/bin/bash.exe");
-    assert_eq!(
-        run_with_server(&vars, Some(&cmdline)),
-        Some(BazelSh::Keep)
-    );
+    assert_eq!(run_with_server(&vars, Some(&cmdline)), Some(BazelSh::Keep));
     let forward = [
         ("BAZEL_SH", "C:/Program Files/Git/usr/bin/bash.exe"),
         ("BUILD_EXECROOT", EXECROOT),

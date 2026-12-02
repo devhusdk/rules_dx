@@ -518,6 +518,7 @@ filegroup(
         "//cli/plan:module_srcs",
         "//cli/prebuilt:module_srcs",
         "//cli/process:module_srcs",
+        "//cli/process_core:module_srcs",
         "//cli/release_tree:module_srcs",
         "//cli/roots:module_srcs",
         "//cli/runtime:module_srcs",

@@ -12,27 +12,13 @@ rust_library(
     name = "dx_process",
     srcs = [
         "src/bazel_sh.rs",
-        "src/capture.rs",
-        "src/groups.rs",
         "src/lib.rs",
-        "src/lifecycle.rs",
         "src/rc.rs",
         "src/rc_sections.rs",
         "src/runner.rs",
-        "src/shell.rs",
         "src/slot_pool.rs",
         "src/stderr_tail.rs",
-    ] + select({
-        "@platforms//os:windows": [
-            "src/lifecycle_windows.rs",
-            "src/procs_windows.rs",
-        ],
-        "//conditions:default": [
-            "src/lifecycle_unix.rs",
-            "src/procs.rs",
-            "src/terminal.rs",
-        ],
-    }),  # keep: Gazelle cannot express the per-OS srcs
+    ],
     aliases = aliases(
         package_name = "cli/dx_process",
         normal = True,
@@ -47,6 +33,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/os_sys:dx_os_sys",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -56,37 +43,18 @@ rust_test(
     srcs = [
         "src/bazel_sh.rs",
         "src/bazel_sh_tests.rs",
-        "src/capture.rs",
-        "src/capture_tests.rs",
-        "src/groups.rs",
-        "src/groups_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
-        "src/lifecycle.rs",
-        "src/lifecycle_tests.rs",
-        "src/procs_tests.rs",
         "src/rc.rs",
         "src/rc_sections.rs",
         "src/rc_sections_tests.rs",
         "src/rc_tests.rs",
         "src/runner.rs",
         "src/runner_tests.rs",
-        "src/shell.rs",
-        "src/shell_tests.rs",
         "src/slot_pool.rs",
         "src/slot_pool_tests.rs",
         "src/stderr_tail.rs",
-    ] + select({
-        "@platforms//os:windows": [
-            "src/lifecycle_windows.rs",
-            "src/procs_windows.rs",
-        ],
-        "//conditions:default": [
-            "src/lifecycle_unix.rs",
-            "src/procs.rs",
-            "src/terminal.rs",
-        ],
-    }),  # keep: Gazelle cannot express the per-OS srcs
+    ],
     aliases = aliases(
         package_name = "cli/dx_process",
         normal = True,
@@ -109,6 +77,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/os_sys:dx_os_sys",
+        "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",

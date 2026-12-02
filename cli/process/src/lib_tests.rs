@@ -820,33 +820,6 @@ fn dx_exit_codes_are_frozen() {
     assert_eq!(pre_exec_code(), 2);
 }
 
-fn arena_defaults(vars: &[(&str, &str)], linux: bool) -> Vec<(&'static str, &'static str)> {
-    let get = |name: &str| {
-        vars.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| std::ffi::OsString::from(value))
-    };
-    bazel_env_defaults(&get, linux)
-}
-
-#[test]
-fn bazel_env_defaults_mark_the_child_and_set_arena_max_only_when_free() {
-    let child = ("DX_BAZEL_CHILD", "1");
-    let default = vec![child, ("MALLOC_ARENA_MAX", "2")];
-    assert_eq!(arena_defaults(&[], true), default);
-    assert_eq!(arena_defaults(&[("MALLOC_ARENA_MAX", "8")], true), [child]);
-    assert_eq!(arena_defaults(&[("MALLOC_ARENA_MAX", "")], true), [child]);
-    assert_eq!(
-        arena_defaults(&[("GLIBC_TUNABLES", "glibc.malloc.arena_max=4")], true),
-        [child]
-    );
-    assert_eq!(
-        arena_defaults(&[("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")], true),
-        default
-    );
-    assert_eq!(arena_defaults(&[], false), [child]);
-}
-
 #[test]
 fn ci_gate_matrix_is_single_sourced() {
     for ci in ["true", "TRUE", "True", "1", "yes", "YES"] {
@@ -973,19 +946,7 @@ fn pinned_var_classifies_values() {
 }
 
 #[test]
-fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
-    assert_eq!(interrupted(), None);
-    #[cfg(windows)]
-    {
-        use crate::lifecycle::test_exports::RecordStop;
-        use dx_os_sys::console::{CtrlEvent, CtrlHandler};
-        assert!(!RecordStop::handle(CtrlEvent::Close));
-        assert_eq!(interrupted(), None);
-        assert!(RecordStop::handle(CtrlEvent::C));
-        assert_eq!(interrupted(), Some(2));
-    }
-    record_interrupt(2);
-    assert_eq!(interrupted(), Some(2));
+fn a_stop_signal_maps_to_its_exit_code() {
     assert_eq!(interrupted_code(2), 130);
     assert_eq!(interrupted_code(15), 143);
 }
@@ -1547,35 +1508,6 @@ fn link(target: &Path, link: &Path) -> std::io::Result<()> {
     };
 }
 
-#[test]
-fn make_writable_clears_read_only_entries_but_not_through_links() {
-    let scratch = dx_test_scratch::scratch("dx-writable-tree-").unwrap();
-    let tree = scratch.path().join("tree");
-    let outside = scratch.path().join("outside.txt");
-    std::fs::create_dir_all(&tree).expect("tree");
-    let read_only = |path: &Path| {
-        std::fs::metadata(path)
-            .expect("entry")
-            .permissions()
-            .readonly()
-    };
-    let set_read_only = |path: &Path| {
-        std::fs::write(path, "x").expect("file");
-        let mut permissions = std::fs::metadata(path).expect("file").permissions();
-        permissions.set_readonly(true);
-        std::fs::set_permissions(path, permissions).expect("read-only");
-    };
-    set_read_only(&tree.join("f"));
-    set_read_only(&outside);
-    link(&outside, &tree.join("link")).expect("link");
-    make_writable(&tree);
-    assert!(!read_only(&tree.join("f")));
-    assert!(read_only(&outside), "a link target keeps its mode");
-    make_writable(&outside);
-    assert!(remove_tree(&tree));
-    scratch.close().expect("cleanup");
-}
-
 #[cfg(windows)]
 #[test]
 fn disk_space_of_a_missing_directory_is_none() {
@@ -1595,12 +1527,6 @@ fn workspace_start_and_run_output_base_read_the_environment() {
 #[test]
 fn pinned_env_reads_an_unset_variable() {
     assert_eq!(pinned_env("DX_PROCESS_TEST_NEVER_SET"), PinnedVar::Unset);
-}
-
-#[test]
-fn make_writable_ignores_a_missing_path() {
-    let scratch = dx_test_scratch::scratch("dx-writable-missing-").unwrap();
-    make_writable(&scratch.path().join("absent"));
 }
 
 #[test]
@@ -1642,48 +1568,6 @@ fn constructors_carry_the_documented_error_kind() {
     assert_eq!(invalid_required_option("x").kind(), ErrorKind::Failure);
     assert_eq!(invalid_setting("x").kind(), ErrorKind::Failure);
     assert_eq!(unsupported_command("x").kind(), ErrorKind::Failure);
-}
-
-#[test]
-fn bazel_env_changes_reach_only_bazel_and_yield_to_the_caller() {
-    let changes = [
-        ("MALLOC_ARENA_MAX", EnvChange::Set(OsString::from("2"))),
-        ("BAZEL_SH", EnvChange::Remove),
-    ];
-    let envs = |command: &Command| -> Vec<(OsString, Option<OsString>)> {
-        command
-            .get_envs()
-            .map(|(key, value)| (key.to_owned(), value.map(OsStr::to_owned)))
-            .collect()
-    };
-    let mut bazel = Command::new(launcher_argv0());
-    apply_env_changes(&mut bazel, &changes);
-    assert_eq!(
-        envs(&bazel),
-        [
-            (OsString::from("BAZEL_SH"), None),
-            (
-                OsString::from("MALLOC_ARENA_MAX"),
-                Some(OsString::from("2"))
-            ),
-        ]
-    );
-    let mut chosen = Command::new(launcher_argv0());
-    chosen.env("MALLOC_ARENA_MAX", "8");
-    apply_env_changes(&mut chosen, &changes);
-    assert_eq!(
-        envs(&chosen),
-        [
-            (OsString::from("BAZEL_SH"), None),
-            (
-                OsString::from("MALLOC_ARENA_MAX"),
-                Some(OsString::from("8"))
-            ),
-        ]
-    );
-    let mut git = Command::new("./git");
-    apply_env_changes(&mut git, &changes);
-    assert_eq!(envs(&git), []);
 }
 
 #[test]

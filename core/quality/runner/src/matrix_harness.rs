@@ -414,7 +414,7 @@ pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOut
     let mut command = Command::new(program);
     command.args(argv);
     let output =
-        dx_process::capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
+        dx_process_core::capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
             HarnessError::RunnerFailed {
                 detail: format!("cannot launch {role} {}: {error}", program.display()),
             }

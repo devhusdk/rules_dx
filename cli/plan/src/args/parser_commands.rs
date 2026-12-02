@@ -965,7 +965,7 @@ fn fetch_takes_scopes_affected_and_an_optional_vendor_dir() {
             .expect("release")
             .release
     );
-    for option in ["--report=junit=r.xml", "--timings", "--no-retry"] {
+    for option in ["--report=junit=r.xml", "--timings"] {
         assert_eq!(
             parse(&strings(&["fetch", option])),
             Err(ArgsError::UnsupportedOption {
@@ -1209,19 +1209,6 @@ fn timings_parses_on_build_test_coverage_and_run() {
         assert!(!parse(&strings(&[command])).expect(command).timings);
     }
     assert!(parse(&strings(&["lint", "--timings"])).is_err());
-}
-
-#[test]
-fn no_retry_parses_on_build_test_coverage_and_check() {
-    for command in ["build", "test", "coverage", "check"] {
-        assert!(
-            parse(&strings(&[command, "--no-retry"]))
-                .expect(command)
-                .no_retry
-        );
-        assert!(!parse(&strings(&[command])).expect(command).no_retry);
-    }
-    assert!(parse(&strings(&["lint", "--no-retry"])).is_err());
 }
 
 #[test]

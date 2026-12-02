@@ -163,7 +163,6 @@ pub(crate) struct Flags {
     pub(crate) capabilities: bool,
     pub(crate) files: bool,
     pub(crate) timings: bool,
-    pub(crate) no_retry: bool,
     pub(crate) coverage: bool,
     pub(crate) budget: Option<String>,
     pub(crate) jobs: Option<u16>,
@@ -832,14 +831,6 @@ composite_group! {
 }
 
 flag_group! {
-    /// Do not rerun Bazel after a remote cache error.
-    NoRetryFlag, {
-        #[arg(long = "no-retry", overrides_with = "no_retry")]
-        no_retry: bool,
-    }
-}
-
-flag_group! {
     /// With --affected, run the tests that take coverage under coverage.
     CoverageFlag, {
         #[arg(long, overrides_with = "coverage")]
@@ -1097,7 +1088,6 @@ command_args! {
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
         timings: TimingsFlag,
-        no_retry: NoRetryFlag,
         report: ReportFlag,
         here: HereFlag,
         affected: AffectedFlag,
@@ -1109,7 +1099,6 @@ command_args! {
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
         timings: TimingsFlag,
-        no_retry: NoRetryFlag,
         report: ReportFlag,
         here: HereFlag,
         affected: AffectedFlag,
@@ -1120,7 +1109,6 @@ command_args! {
         output: OutputFlag,
         fail_on: FailOnFlag,
         timings: TimingsFlag,
-        no_retry: NoRetryFlag,
         report: ReportFlag,
         here: HereFlag,
         affected: AffectedFlag,
@@ -1154,7 +1142,6 @@ command_args! {
         apply: ApplyFlag,
         unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
-        no_retry: NoRetryFlag,
         report: ReportFlag,
         here: HereFlag,
         affected: AffectedFlag,

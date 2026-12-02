@@ -54,35 +54,6 @@ pub fn restartable(code: Option<i32>, evidence: Evidence<'_>) -> bool {
     }
 }
 
-pub const CACHE_OFF_FLAGS: [&str; 2] = ["--remote_cache=", "--noremote_accept_cached"];
-
-const CACHE_COMMANDS: [&str; 3] = ["build", "test", "coverage"];
-
-fn cache_command(argv: &[String]) -> Option<(&[String], &[String])> {
-    if !is_bazel(argv) {
-        return None;
-    }
-    let command = argv.iter().skip(1).position(|arg| !arg.starts_with('-'))? + 1;
-    let (head, rest) = argv.split_at_checked(command)?;
-    CACHE_COMMANDS
-        .contains(&rest.first()?.as_str())
-        .then_some((head, rest))
-}
-
-pub fn cache_off_argv(argv: &[String]) -> Option<Vec<String>> {
-    let (head, rest) = cache_command(argv)?;
-    let end = rest
-        .iter()
-        .position(|arg| arg == "--")
-        .unwrap_or(rest.len());
-    let (kept, tail) = rest.split_at_checked(end)?;
-    let mut off = head.to_vec();
-    off.extend_from_slice(kept);
-    off.extend(CACHE_OFF_FLAGS.map(String::from));
-    off.extend_from_slice(tail);
-    Some(off)
-}
-
 fn is_bazel(argv: &[String]) -> bool {
     argv.first()
         .is_some_and(|arg0| arg0 == dx_process::launcher_argv0())
@@ -137,8 +108,6 @@ impl Policy {
 pub struct RestartingRunner<R> {
     inner: R,
     policy: Policy,
-    cache_retry: bool,
-    cache_retries: Cell<u32>,
 }
 
 impl<R: Runner> RestartingRunner<R> {
@@ -146,42 +115,12 @@ impl<R: Runner> RestartingRunner<R> {
         RestartingRunner {
             inner,
             policy: Policy::real(),
-            cache_retry: false,
-            cache_retries: Cell::new(0),
         }
-    }
-
-    #[must_use]
-    pub fn with_cache_retry(mut self, on: bool) -> Self {
-        self.cache_retry = on;
-        self
-    }
-
-    pub fn cache_retries(&self) -> u32 {
-        self.cache_retries.get()
     }
 
     #[cfg(test)]
     fn with_policy(inner: R, policy: Policy) -> Self {
-        RestartingRunner {
-            inner,
-            policy,
-            cache_retry: true,
-            cache_retries: Cell::new(0),
-        }
-    }
-
-    fn cache_failed(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        status: &ChildStatus,
-    ) -> bool {
-        if !self.cache_retry || status.code.is_none_or(|code| code == 0) || (self.policy.stop)() {
-            return false;
-        }
-        bep_path_of(argv)
-            .is_some_and(|path| dx_bep::stream_has_cache_error(&cwd.join(path)).unwrap_or(false))
+        RestartingRunner { inner, policy }
     }
 
     fn evidence(argv: &[String], cwd: &Path) -> Evidence<'static> {
@@ -205,10 +144,8 @@ impl<R: Runner> RestartingRunner<R> {
         call: &dyn Fn(&[String]) -> io::Result<Option<ChildStatus>>,
     ) -> io::Result<Option<ChildStatus>> {
         let mut restarts = 0;
-        let mut current = argv.to_vec();
-        let mut reran = false;
         loop {
-            let Some(status) = call(&current)? else {
+            let Some(status) = call(argv)? else {
                 return Ok(None);
             };
             let restart = restarts < MAX_RESTARTS
@@ -216,12 +153,7 @@ impl<R: Runner> RestartingRunner<R> {
                 && status.code == Some(RESTART_EXIT)
                 && !(self.policy.stop)()
                 && restartable(status.code, Self::evidence(argv, cwd));
-            let rerun = if restart || reran || !self.cache_failed(argv, cwd, &status) {
-                None
-            } else {
-                cache_off_argv(argv)
-            };
-            if !restart && rerun.is_none() {
+            if !restart {
                 return Ok(Some(status));
             }
             if withdraw() {
@@ -230,33 +162,14 @@ impl<R: Runner> RestartingRunner<R> {
             if let Some(path) = bep_path_of(argv) {
                 dx_atomic_fs::discard_file(cwd.join(path));
             }
-            match rerun {
-                Some(off) => {
-                    self.note_rerun(
-                        "bazel reported a remote cache error; running once more without the remote cache",
-                    );
-                    current = off;
-                    reran = true;
-                }
-                None => {
-                    restarts += 1;
-                    if !self.policy.pause(RESTART_EXIT, restarts) {
-                        return Ok(Some(status));
-                    }
-                }
+            restarts += 1;
+            if !self.policy.pause(RESTART_EXIT, restarts) {
+                return Ok(Some(status));
             }
             if withdraw() {
                 return Ok(None);
             }
         }
-    }
-
-    fn note_rerun(&self, why: &str) {
-        self.cache_retries.set(self.cache_retries.get() + 1);
-        dx_output::write_stderr(
-            &mut *self.policy.notice.borrow_mut(),
-            format_args!("dx: notice: {why}\n"),
-        );
     }
 }
 
@@ -665,124 +578,6 @@ mod tests {
             calls: Cell::new(0),
         };
         RestartingQueryRunner::with_policy(fake, policy(s.stop.clone(), s.out.clone()))
-    }
-
-    fn strs(words: &[&str]) -> Vec<String> {
-        words.iter().map(ToString::to_string).collect()
-    }
-
-    #[test]
-    fn cache_off_argv_inserts_before_the_end_of_options() {
-        let launcher = dx_process::launcher_argv0();
-        let with = |tail: &[&str]| {
-            let mut argv = vec![launcher.to_owned()];
-            argv.extend(tail.iter().map(ToString::to_string));
-            argv
-        };
-        assert_eq!(
-            cache_off_argv(&with(&["--output_base=/x", "test", "--k", "--", "//a:b"])),
-            Some(with(&[
-                "--output_base=/x",
-                "test",
-                "--k",
-                "--remote_cache=",
-                "--noremote_accept_cached",
-                "--",
-                "//a:b"
-            ]))
-        );
-        assert!(cache_off_argv(&with(&["coverage"])).is_some());
-        assert!(cache_off_argv(&with(&["query", "//..."])).is_none());
-        assert!(cache_off_argv(&with(&["run", "//a:b"])).is_none());
-        assert!(cache_off_argv(&strs(&["git", "build"])).is_none());
-        assert!(cache_off_argv(&with(&[])).is_none());
-    }
-
-    struct Cache {
-        calls: RefCell<Vec<Vec<String>>>,
-        codes: RefCell<VecDeque<i32>>,
-        stderr: &'static str,
-        bep: PathBuf,
-    }
-
-    impl Runner for Cache {
-        fn run(&self, argv: &[String], _: &Path, _: &[(&str, &str)]) -> io::Result<ChildStatus> {
-            let fresh = self.calls.borrow().is_empty();
-            self.calls.borrow_mut().push(argv.to_vec());
-            if bep_path_of(argv).is_none() {
-                return Ok(ChildStatus::exited(0));
-            }
-            if !fresh && self.bep.exists() {
-                return Err(io::Error::other("stale stream"));
-            }
-            let text = if fresh { self.stderr } else { "" };
-            let event = serde_json::json!({"id": {"progress": {}}, "progress": {"stderr": text}});
-            std::fs::write(&self.bep, format!("{event}\n"))?;
-            let code = self.codes.borrow_mut().pop_front().unwrap_or(0);
-            Ok(ChildStatus::exited(code))
-        }
-    }
-
-    fn cache_runner(s: &Setup, codes: &[i32], stderr: &'static str) -> RestartingRunner<Cache> {
-        let fake = Cache {
-            calls: RefCell::default(),
-            codes: RefCell::new(codes.iter().copied().collect()),
-            stderr,
-            bep: s.dir.path().join("bep.json"),
-        };
-        RestartingRunner::with_policy(fake, policy(s.stop.clone(), s.out.clone()))
-    }
-
-    fn bazel_build() -> Vec<String> {
-        argv(dx_process::launcher_argv0(), true)
-    }
-
-    #[test]
-    fn a_remote_cache_error_runs_once_more_without_the_cache() {
-        let s = setup();
-        let r = cache_runner(&s, &[1, 0], "ERROR: Remote Cache: connection refused\n");
-        let status = r.run(&bazel_build(), s.dir.path(), &[]).unwrap();
-        assert_eq!(status.code, Some(0));
-        let calls = r.inner.calls.borrow();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0], bazel_build());
-        assert!(calls[1].ends_with(&strs(&CACHE_OFF_FLAGS)));
-        assert_eq!(r.cache_retries(), 1);
-        let text = String::from_utf8(s.out.borrow().clone()).unwrap();
-        assert!(text.contains("without the remote cache"), "{text}");
-    }
-
-    #[test]
-    fn the_cache_retry_happens_once() {
-        let s = setup();
-        let r = cache_runner(&s, &[1, 1, 0], "ERROR: Remote Cache: down\n");
-        let status = r.run(&bazel_build(), s.dir.path(), &[]).unwrap();
-        assert_eq!(status.code, Some(1));
-        assert_eq!(r.inner.calls.borrow().len(), 2);
-    }
-
-    #[test]
-    fn no_cache_retry_without_a_cache_error_a_failure_or_the_opt_in() {
-        let s = setup();
-        let r = cache_runner(&s, &[1, 0], "ERROR: Compiling x failed\n");
-        assert_eq!(
-            r.run(&bazel_build(), s.dir.path(), &[]).unwrap().code,
-            Some(1)
-        );
-        assert_eq!(r.inner.calls.borrow().len(), 1);
-        let r = cache_runner(&s, &[0], "ERROR: Remote Cache: down\n");
-        assert_eq!(
-            r.run(&bazel_build(), s.dir.path(), &[]).unwrap().code,
-            Some(0)
-        );
-        assert_eq!(r.inner.calls.borrow().len(), 1);
-        let r = cache_runner(&s, &[1, 0], "ERROR: Remote Cache: down\n").with_cache_retry(false);
-        assert_eq!(
-            r.run(&bazel_build(), s.dir.path(), &[]).unwrap().code,
-            Some(1)
-        );
-        assert_eq!(r.inner.calls.borrow().len(), 1);
-        assert_eq!(r.cache_retries(), 0);
     }
 
     #[test]

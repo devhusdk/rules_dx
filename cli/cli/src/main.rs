@@ -8,7 +8,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use dx_cli::{ActionTally, Env, execute, print_actions, print_cache_retries};
+use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_exec_core::bazel_restart::{RestartingQueryRunner, RestartingRunner};
 use dx_exec_core::common::flush_out;
 use dx_output::{OutputMode, write_stderr};
@@ -520,16 +520,6 @@ fn build_gate(
     .map(|gate| gate.waiting_at_most(invocation.build_slots_wait))
 }
 
-fn retries_cache(invocation: &dx_plan::args::Invocation) -> bool {
-    matches!(
-        invocation.command,
-        dx_plan::args::Command::Build
-            | dx_plan::args::Command::Test
-            | dx_plan::args::Command::Coverage
-            | dx_plan::args::Command::Check
-    ) && !invocation.no_retry
-}
-
 fn remove_run_dir(temp_dir: dx_plan::plan::run_temp::RunTempDir) {
     let temp_display = temp_dir.path().display().to_string();
     if let Err(error) = temp_dir.close() {
@@ -596,10 +586,8 @@ fn run() -> i32 {
     }
     dx_plan::plan::remove_stale_run_dirs(&temp_base);
     let reaped = dx_process::groups::reap_orphans();
-    let cache_retry = retries_cache(&invocation);
     let runner =
-        RestartingRunner::new(dx_process::BinaryRunner::new(inherit_stdout, die_by_signal))
-            .with_cache_retry(cache_retry);
+        RestartingRunner::new(dx_process::BinaryRunner::new(inherit_stdout, die_by_signal));
     let bazel_query_runner = RestartingQueryRunner::new(BinaryQueryRunner {
         runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
     });
@@ -658,7 +646,6 @@ fn run() -> i32 {
         )
     });
     print_actions(invocation.output, &actions, &mut err);
-    print_cache_retries(invocation.output, runner.cache_retries(), &mut err);
     remove_run_dir(temp_dir);
     code
 }

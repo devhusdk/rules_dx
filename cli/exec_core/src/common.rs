@@ -408,15 +408,6 @@ pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Writ
     }
 }
 
-pub fn print_cache_retries(output: OutputMode, retries: u32, err: &mut dyn Write) {
-    if retries > 0 && dx_output::dx_text_visible(&output) {
-        dx_output::write_stderr(
-            err,
-            format_args!("dx: {retries} Bazel call(s) ran again after a remote cache error\n"),
-        );
-    }
-}
-
 fn actions_line(counts: &ActionCounts) -> String {
     let cached = counts.cached();
     format!(

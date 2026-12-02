@@ -1000,12 +1000,6 @@
         {
           "aliases": [],
           "defaults": [],
-          "name": "--no-retry",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
           "name": "--offline",
           "values": []
         },
@@ -1142,12 +1136,6 @@
           "aliases": [],
           "defaults": [],
           "name": "--here",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--no-retry",
           "values": []
         },
         {
@@ -1293,12 +1281,6 @@
           "aliases": [],
           "defaults": [],
           "name": "--here",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--no-retry",
           "values": []
         },
         {
@@ -1799,12 +1781,6 @@
           "aliases": [],
           "defaults": [],
           "name": "--max-findings",
-          "values": []
-        },
-        {
-          "aliases": [],
-          "defaults": [],
-          "name": "--no-retry",
           "values": []
         },
         {

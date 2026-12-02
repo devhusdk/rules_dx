@@ -90,7 +90,6 @@ dx run --release //app -- --port 8080
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |
 | `--timings` | all four | Print where build time went. For `run`, it reports on the build step. |
-| `--no-retry` | `build`, `test`, `coverage` | Do not run Bazel again after a remote cache error. |
 | `--fail-on info\|warning\|error` | `coverage` | Fail on findings of this severity or worse. Default `warning`. |
 | `--bazel-option <token>` | `run` | Pass one Bazel option to the build and the run. Repeatable. |
 | `--report <kind>=<path>` | `build`, `test`, `coverage` | Write a report. Repeatable. `-` is stdout. |

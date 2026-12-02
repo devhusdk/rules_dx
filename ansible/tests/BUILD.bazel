@@ -3,6 +3,7 @@
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "yamlfmt_config")
 load("//rust:defs.bzl", "rust_test")
 load(":defs_tests.bzl", "mixed_split_test", "plain_yaml_test")
 load(":layout_tests.bzl", "layout_unit_tests")
@@ -16,12 +17,18 @@ exports_files(
     visibility = ["//ansible/tests/conformance:__pkg__"],
 )
 
+yamlfmt_config(
+    name = "yamlfmt_document_start",
+    src = "fixtures/plain/yamlfmt.yaml",
+)
+
 ansible_library(
     name = "mixed",
     srcs = [
         "fixtures/plain/data.yml",
         "fixtures/roles/web/tasks/main.yml",
     ],
+    aspect_hints = [":yamlfmt_document_start"],
 )
 
 mixed_split_test(
@@ -33,6 +40,7 @@ mixed_split_test(
 ansible_library(
     name = "plain",
     srcs = ["fixtures/plain/data.yml"],
+    aspect_hints = [":yamlfmt_document_start"],
 )
 
 plain_yaml_test(
@@ -44,6 +52,7 @@ plain_yaml_test(
 ansible_library(
     name = "bad_playbook",
     srcs = ["fixtures/plain/data.yml"],
+    aspect_hints = [":yamlfmt_document_start"],
     playbooks = ["fixtures/unlisted/site.yml"],
     tags = ["manual"],
 )

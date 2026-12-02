@@ -54,6 +54,7 @@ single_version_override(
     patches = [
         "//patches/rules_cc:msvc_action_tmp.patch",
         "//patches/rules_cc:proto_info_rules_dx.patch",
+        "//patches/rules_cc:shared_library_link_flags_tokenize.patch",
     ],
     version = "0.2.28",
 )

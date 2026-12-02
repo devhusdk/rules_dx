@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: DO_NOT_TRACK hides the notice, and a missing fact made a fresh MODULE.bazel.lock record last_notice 0 instead of 2)
+Upstream: pending: /tmp/claude-1000/-home-trapsterdk-code-rules-dx/15e80bc3-ceba-419e-91fd-45b1ede47822/scratchpad/upstream-drafts/tools_telemetry-notice-fact-lockfile.md
 
 --- a/extension.bzl
 +++ b/extension.bzl

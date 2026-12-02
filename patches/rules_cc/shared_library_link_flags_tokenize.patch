@@ -1,0 +1,13 @@
+Upstream: pending: /tmp/claude-1000/-home-trapsterdk-code-rules-dx/15e80bc3-ceba-419e-91fd-45b1ede47822/scratchpad/upstream-drafts/rules_cc-shared-library-link-flags-tokenize.md
+
+--- a/cc/private/rules_impl/cc_shared_library_impl.bzl
++++ b/cc/private/rules_impl/cc_shared_library_impl.bzl
+@@ -659,7 +659,7 @@
+ 
+     user_link_flags = []
+     for user_link_flag in ctx.attr.user_link_flags:
+-        user_link_flags.append(ctx.expand_location(user_link_flag, targets = ctx.attr.additional_linker_inputs))
++        cc_helper.tokenize(user_link_flags, ctx.expand_location(user_link_flag, targets = ctx.attr.additional_linker_inputs))
+ 
+     main_output = None
+     if ctx.attr.shared_lib_name:

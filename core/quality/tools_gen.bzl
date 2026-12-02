@@ -68,7 +68,6 @@ def _strs(values):
     return values
 
 def _array_lines(items):
-    # rustfmt packs an array of items no wider than 10 columns into rows of up to 100 columns.
     if any([len(item) > 10 for item in items]):
         return ["            %s,\n" % item for item in items]
     lines = []

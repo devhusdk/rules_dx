@@ -53,7 +53,9 @@ fn outside_user_sources(path: &str) -> bool {
         .filter(|_| is_absolute(&path))
         .and_then(|(_, rest)| rest.split_once('/'))
         .map_or(path.as_str(), |(_, exec)| exec);
-    exec.starts_with("bazel-out/") || exec.starts_with("external/") || exec.starts_with("../")
+    (exec.starts_with("bazel-out/") && !exec.contains("/_virtual_includes/"))
+        || exec.starts_with("external/")
+        || exec.starts_with("../")
 }
 
 pub fn parse_clang_tidy(
@@ -324,11 +326,15 @@ mod tests {
                 .len(),
             0
         );
-        let unknown = "cc/other.h:1:1: warning: w [misc-x]\n";
-        assert!(matches!(
-            parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
-            Err(ParseError::UnknownFile { .. })
-        ));
+        for unknown in [
+            "cc/other.h:1:1: warning: w [misc-x]\n",
+            "bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
+        ] {
+            assert!(matches!(
+                parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
+                Err(ParseError::UnknownFile { .. })
+            ));
+        }
     }
 
     #[test]

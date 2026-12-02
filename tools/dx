@@ -490,19 +490,6 @@ retry_crash() {
   sleep "${DX_RESTART_WAIT:-2}"
   "$@" && return 0 || return $?
 }
-# Bazel exits 39 when blobs an action needs are gone. A common cause is a stale action cache: something deleted
-# bazel-out while the server was down (a disk cleaner, say), and the action cache still lists outputs that only ever
-# lived in the remote cache. Bazel then neither reruns their actions nor recreates their directories, so planting a
-# symlink output such as with_cfg's tool binaries fails with "No such file or directory" on every build. Drop the
-# action cache and build once more, as dx does for its own commands (DropActionCache in
-# cli/exec_core/src/bazel_restart.rs). Only this checkout's output base is touched.
-drop_action_cache() {
-  # shellcheck disable=SC2086 # rc is an option list that must split
-  ob=$(cd "$root" && bazel $rc info output_base 2>/dev/null) && [ -n "$ob" ] || return 1
-  # shellcheck disable=SC2086 # rc is an option list that must split
-  (cd "$root" && bazel $rc shutdown >/dev/null 2>&1) || return 1
-  rm -rf "$ob/action_cache"
-}
 # DX_LAUNCHER_BAZEL_FLAGS changes how dx is built, not what is built, so changing it never makes dx stale. Its flags
 # come after the launcher's own, so they override them; set -f keeps them from globbing.
 build_dx() {
@@ -584,9 +571,6 @@ if stale; then
   retry_crash build_dx || build_ec=$?
   if [ "$build_ec" = 0 ]; then
     built=1
-  elif [ "$build_ec" = 39 ] && drop_action_cache; then
-    echo "dx: Bazel lost outputs the build needs (exit 39); dropped its action cache, building //cli/cli:dx again" >&2
-    if build_dx; then built=1; fi
   elif wants_cargo_repin "$@"; then
     echo "dx: //cli/cli:dx does not build; repinning the Cargo lock (CARGO_BAZEL_REPIN=1) and building it again" >&2
     # Keep in sync with the SetId::Cargo plan env in cli/update/src/backend.rs.

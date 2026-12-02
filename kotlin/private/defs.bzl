@@ -7,7 +7,7 @@ load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//java/private:coverage.bzl", "DX_JVM_TEST_RUNNER", "dx_jvm_test_coverage")
+load("//java/private:coverage.bzl", "dx_jvm_test_coverage")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
@@ -61,10 +61,7 @@ _kotlin_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[JavaInfo]],
-        extra_attrs = dict(
-            dx_lcov_merger_attr(),
-            main_class = attr.string(default = DX_JVM_TEST_RUNNER),
-        ),
+        extra_attrs = dx_lcov_merger_attr(),
         optional_providers = [JavaInfo],
         coverage_providers = dx_jvm_test_coverage,
         runtime = "mandatory",
@@ -120,7 +117,6 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
     upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
     if upstream_kwargs.get("test_class") in (None, "") and upstream_kwargs.get("main_class") in (None, ""):
         fail("kotlin_test //{}:{}: cannot infer test_class from srcs; set test_class.".format(package, name))
-    forward_main_class = upstream_kwargs.get("main_class") or DX_JVM_TEST_RUNNER
     if upstream_kwargs.get("main_class") in (None, ""):
         upstream_kwargs = dict(upstream_kwargs, main_class = select(kotlin_test_main_class(upstream_kwargs["test_class"])))
     dx_wrap_test(
@@ -130,7 +126,6 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = upstream_kwargs,
-        extra_forward_kwargs = {"main_class": forward_main_class},
         **dx_without_warnings_attr(kwargs)
     )
 

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
+pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
+
 pub const PRESET_DX_VERSION: &str = "0.0.0";
 
 pub const CONSUMER_DIR: &str = ".dx/bazelrc";
@@ -13,6 +15,11 @@ pub const CONSUMER_DIR: &str = ".dx/bazelrc";
 pub const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
 
 type Flag = (&'static str, &'static str);
+
+const PATCHED_BAZEL_FLAGS: [Flag; 1] = [(
+    "common --rules_dx_requires_patched_bazel",
+    "Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.",
+)];
 
 const UPSTREAM_FLAGS: [Flag; 3] = [
     (
@@ -354,6 +361,7 @@ impl Layer {
     fn groups(self) -> &'static [&'static [Flag]] {
         match self {
             Layer::Correctness => &[
+                &PATCHED_BAZEL_FLAGS,
                 &UPSTREAM_FLAGS,
                 &TOOLCHAIN_FLAGS,
                 &PYTHON_FLAGS,
@@ -838,6 +846,7 @@ mod tests {
         assert_eq!(
             flag_sequence(&render_layer(Layer::Correctness, DEFAULT_REPO)),
             [
+                "common --rules_dx_requires_patched_bazel",
                 "build --verbose_failures",
                 "test --test_output=errors",
                 "test --test_verbose_timeout_warnings",
@@ -977,8 +986,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 65);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 65);
+        assert_eq!(total, 66);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 66);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1102,7 +1111,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 65);
+        assert_eq!(flags.len(), 66);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

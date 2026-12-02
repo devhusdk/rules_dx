@@ -45,10 +45,7 @@ _java_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[JavaInfo]],
-        extra_attrs = dict(
-            dx_lcov_merger_attr(),
-            main_class = attr.string(default = DX_JVM_TEST_RUNNER),
-        ),
+        extra_attrs = dx_lcov_merger_attr(),
         optional_providers = [JavaInfo],
         coverage_providers = dx_jvm_test_coverage,
         runtime = "mandatory",
@@ -109,7 +106,6 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = upstream_kwargs,
-        extra_forward_kwargs = {"main_class": main_class},
         **dx_without_warnings_attr(kwargs)
     )
 
@@ -121,7 +117,6 @@ def java_jmh_test(name, *, runtime_deps, **kwargs):
         _java_forward_test,
         [],
         upstream_kwargs = dict(kwargs, main_class = _JMH_MAIN, use_testrunner = False, runtime_deps = runtime_deps),
-        extra_forward_kwargs = {"main_class": _JMH_MAIN},
         quality_srcs = [],
         **kwargs
     )

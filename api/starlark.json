@@ -5252,12 +5252,6 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "crlf",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "dropped",
                 "type": "STRING_LIST"
               },

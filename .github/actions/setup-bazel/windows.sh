@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${GITHUB_ENV:?}"
 mounts="${DX_WINDOWS_MOUNTS:-}"
-if [ -z "${BAZEL_SH:-}" ] && [ -x /usr/bin/bash.exe ]; then
-  echo "BAZEL_SH=$(cygpath -m /usr/bin/bash.exe)" >> "$GITHUB_ENV"
-fi
 for dir in c/bz c/_bazel d/bz d/_bazel; do
   dir="$mounts/$dir"
   [ -d "$mounts/${dir:${#mounts}+1:1}" ] || continue

@@ -64,10 +64,6 @@ hub_repo = repository_rule(
     },
 )
 
-def crlf_text(text):
-    """Returns text with every line ending as CRLF."""
-    return text.replace("\r\n", "\n").replace("\n", "\r\n")
-
 def digest_error(name, sha256, integrity):
     """Returns the error for an archive pinned by neither sha256 nor integrity, or ""."""
     if sha256 or integrity:
@@ -118,10 +114,6 @@ def _pinned_archive_impl(rctx):
         rctx.file(path, rctx.read(label))
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
-    for path in rctx.attr.crlf:
-        if not rctx.path(path).exists:
-            fail("{} archive does not ship {} to convert to CRLF".format(rctx.name, path))
-        rctx.file(path, crlf_text(rctx.read(path)), executable = False)
     if rctx.attr.bzl_srcs:
         _write_bzl_srcs(rctx)
     return rctx.repo_metadata(reproducible = True)
@@ -148,7 +140,6 @@ pinned_archive = repository_rule(
         "build_file": attr.label(allow_single_file = True, doc = "BUILD file written at the repository root, read here so the extension records no file; {version} is replaced by build_version."),
         "build_version": attr.string(doc = "Version that replaces {version} in build_file."),
         "bzl_srcs": attr.bool(doc = "Adds a public dx_bzl_srcs filegroup of the Starlark files to each package; the root one holds them all."),
-        "crlf": attr.string_list(doc = "Paths rewritten with CRLF line endings after patching."),
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "dropped": attr.string_list(doc = "Paths deleted after extraction."),
         "executable": attr.bool(doc = "Marks the file named by download_as executable."),

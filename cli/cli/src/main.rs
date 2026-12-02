@@ -281,17 +281,17 @@ fn run_as_tool() -> Option<i32> {
 }
 // LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
-fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) -> Option<i32> {
+fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) {
     use dx_process::EnvChange;
-    use dx_process::bazel_sh::{BazelSh, explicit_bazel_sh, resolve_bazel_sh};
+    use dx_process::bazel_sh::{BazelSh, explicit_bazel_sh};
     if !(cfg!(windows) && dx_plan::args::help::runs_bazel(invocation.command)) {
-        return None;
+        return;
     }
     let get = |name: &str| std::env::var_os(name);
-    let exists = |path: &Path| path.is_file();
     let read = |path: &Path| std::fs::read(path).ok();
-    let choice = match explicit_bazel_sh(&get, &read) {
-        Some(choice) => Ok(choice),
+    match explicit_bazel_sh(&get, &read) {
+        Some(BazelSh::Unset) => dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]),
+        Some(BazelSh::Keep) => {}
         None => match dx_cli::portable_git::provision(&get).and_then(|git| {
             let env = git.bazel_env(get("PATH"))?;
             Ok((git, env))
@@ -299,37 +299,13 @@ fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) -> Option<i32> {
             Ok((git, env)) => {
                 dx_process::capture::init_git_program(git.git());
                 dx_process::init_bazel_env(env);
-                return None;
             }
-            Err(message) => {
-                write_stderr(
-                    &mut io::stderr(),
-                    format_args!(
-                        "dx: warning: cannot provide PortableGit ({message}); using Git for Windows from PATH\n"
-                    ),
-                );
-                resolve_bazel_sh(&get, &exists, &read)
-            }
+            Err(message) => write_stderr(
+                &mut io::stderr(),
+                format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
+            ),
         },
-    };
-    match choice {
-        Ok(BazelSh::Set(bash)) => {
-            dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Set(bash.into_os_string()))]);
-        }
-        Ok(BazelSh::Unset) => dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]),
-        Ok(BazelSh::Keep) => {}
-        Err(error) => {
-            let message = error.to_string();
-            return Some(startup_failure(
-                &format!("dx: {message}"),
-                "wsl_bash",
-                &message,
-                pre_exec_code(),
-                invocation.output == OutputMode::Json,
-            ));
-        }
     }
-    None
 }
 
 fn resolve_workspace(
@@ -490,7 +466,8 @@ fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
             invocation.output == OutputMode::Json,
         ));
     }
-    apply_bazel_sh(invocation)
+    apply_bazel_sh(invocation);
+    None
 }
 
 fn current_dir_or_fail(invocation: &dx_plan::args::Invocation) -> Result<std::path::PathBuf, i32> {

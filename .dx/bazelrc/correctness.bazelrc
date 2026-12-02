@@ -2,6 +2,9 @@
 # Regenerate: `tools/dx init --apply`.
 # Layer correctness: flags that change what a build or test produces.
 
+# Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.
+common --rules_dx_requires_patched_bazel
+
 # Print the full command line of a failed action.
 build --verbose_failures
 

@@ -100,14 +100,25 @@ fn on_path(names: &[&str], path: Option<std::ffi::OsString>) -> Option<String> {
 
 pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = dx_preset::PRESET_BAZEL_VERSION;
+    let pin = pin.trim();
+    let (fork, release) = match pin.strip_prefix("devhusdk/") {
+        Some(release) => (true, release),
+        None => (false, pin),
+    };
+    let base = release.split('-').next().unwrap_or(release);
     let (pinned, target) = (
-        dx_semver::Version::parse(pin).ok()?,
+        dx_semver::Version::parse(base).ok()?,
         dx_semver::Version::parse(preset).ok()?,
     );
-    (pinned < target).then(|| {
+    if pinned < target {
+        return Some(format!(
+            "bazel {pin} is older than {preset}, which the dx preset targets; raise .bazelversion"
+        ));
+    }
+    let patched = dx_preset::PRESET_BAZEL_PIN;
+    (!fork).then(|| {
         format!(
-            "bazel {} is older than {preset}, which the dx preset targets; raise .bazelversion",
-            pin.trim()
+            "bazel {pin} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
         )
     })
 }
@@ -640,16 +651,17 @@ mod tests {
     #[test]
     fn old_pin_note_reads_bazel_versions_leniently() {
         let preset = dx_preset::PRESET_BAZEL_VERSION;
-        assert_eq!(super::old_pin_note(preset), None);
-        assert_eq!(super::old_pin_note(&format!("{preset}\n")), None);
-        if let Some(short) = preset.strip_suffix(".0") {
-            assert_eq!(super::old_pin_note(short), None, "{short}");
-        }
+        let patched = dx_preset::PRESET_BAZEL_PIN;
+        assert_eq!(super::old_pin_note(patched), None);
+        assert_eq!(super::old_pin_note(&format!("{patched}\n")), None);
+        let stock = super::old_pin_note(preset).unwrap_or_default();
+        assert!(stock.contains(patched), "{stock}");
         let rc = format!("{preset}rc1");
         let note = super::old_pin_note(&rc).unwrap_or_default();
         assert!(note.contains("older than"), "{rc}: {note}");
         assert!(super::old_pin_note("0.29").is_some());
-        assert_eq!(super::old_pin_note("999.0"), None);
+        let old_fork = super::old_pin_note("devhusdk/0.29.0-dx1").unwrap_or_default();
+        assert!(old_fork.contains("older than"), "{old_fork}");
         for pin in ["latest", "8.x", "fork/8.4.0"] {
             assert_eq!(super::old_pin_note(pin), None, "{pin}");
         }

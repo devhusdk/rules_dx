@@ -11,8 +11,6 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
-_SCALA_TEST_RUNNER = "io.bazel.rulesscala.scala_test.Runner"
-
 _DX_SCALA_LIBRARY_PROVIDES = [
     JavaInfo,
     DefaultInfo,
@@ -49,10 +47,7 @@ _scala_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[JavaInfo]],
-        extra_attrs = dict(
-            dx_lcov_merger_attr(),
-            main_class = attr.string(default = _SCALA_TEST_RUNNER),
-        ),
+        extra_attrs = dx_lcov_merger_attr(),
         optional_providers = [JavaInfo],
         quiet_providers = [SemanticdbInfo],
         coverage_providers = dx_jvm_test_coverage,
@@ -78,7 +73,6 @@ def scala_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs),
-        extra_forward_kwargs = {"main_class": kwargs.get("main_class") or _SCALA_TEST_RUNNER},
         **dx_without_warnings_attr(kwargs)
     )
 

@@ -119,6 +119,16 @@ fn init_in_an_empty_dir() {
     ] {
         assert!(!root.join(file).exists(), "init wrote {file}");
     }
+    assert!(
+        read(&root.join(".bazelversion")).starts_with("devhusdk/"),
+        "a fresh consumer pins the patched Bazel"
+    );
+    assert!(
+        read(&root.join(".dx/bazelrc/correctness.bazelrc"))
+            .lines()
+            .any(|line| line == "common --rules_dx_requires_patched_bazel"),
+        "the correctness layer requires the patched Bazel"
+    );
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0, "{}", check.stderr);
     let before = snapshot(&root);

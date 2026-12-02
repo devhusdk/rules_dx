@@ -19,7 +19,6 @@
     "grpc/upb_reflection_cc.patch": {"status": "dx-only", "reason": "needs protobuf 37; grpc master pins protobuf 35.1 where the target does not apply"},
     "llvm/clang_cl_profile_no_mingw.patch": {"status": "merged-upstream", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/970"]},
     "llvm/internal_symbolizer_linkmode.patch": {"status": "merged-upstream", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/1010"]},
-    "llvm/libunwind_copy.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/bazel/pull/32453"]},
     "llvm/lse_atomic_sources.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/922"]},
     "llvm/macos_sdk_resolve_symlinks.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/932"]},
     "llvm/mingw_coff_no_timestamp.patch": {"status": "merged-upstream", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/1012"]},

@@ -9,16 +9,6 @@ load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test")
 
 rust_test(
-    name = "libunwind_copy_test",
-    size = "small",
-    srcs = ["libunwind_copy_test.rs"],
-    data = ["@llvm-project//libunwind:libunwind.static.gnu_link_name"],
-    env = {"DX_LIBUNWIND": "$(rootpath @llvm-project//libunwind:libunwind.static.gnu_link_name)"},
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
     name = "msvc_source_directories_test",
     size = "small",
     srcs = ["msvc_source_directories_test.rs"],

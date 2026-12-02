@@ -750,44 +750,6 @@ mod sh {
         assert_eq!(repo.builds(), 3, "one build before, two after");
     }
 
-    const LOST_NOTICE: &str = "dx: Bazel lost outputs the build needs (exit 39); dropped its action cache, building //cli/cli:dx again\n";
-
-    #[test]
-    fn source_launcher_drops_the_action_cache_when_bazel_lost_outputs() {
-        let repo = source_repo("dx-launcher-lost-outputs-");
-        let action_cache = repo.base.join("output_base/action_cache");
-        std::fs::create_dir_all(&action_cache).expect("action cache");
-        std::fs::write(action_cache.join("action_cache.blaze"), "").expect("entry");
-        repo.crash("build", 39, 1);
-        let (exit, out, err) = repo.run();
-        assert_eq!((exit, out.as_str()), (Some(0), "ran status\n"), "{err}");
-        assert!(err.contains(LOST_NOTICE), "{err}");
-        assert!(!action_cache.exists(), "the action cache is dropped");
-        assert!(
-            repo.base.join("output_base").is_dir(),
-            "only the action cache"
-        );
-        let calls = std::fs::read_to_string(repo.base.join("calls")).expect("calls");
-        assert_eq!(
-            calls, "build\nshutdown\nbuild\n",
-            "shut down before the drop"
-        );
-    }
-
-    #[test]
-    fn source_launcher_drops_the_action_cache_once() {
-        let repo = source_repo("dx-launcher-lost-outputs-twice-");
-        repo.crash("build", 39, 10);
-        let (exit, out, err) = repo.run();
-        assert_eq!((exit, out.as_str()), (Some(1), ""), "{err}");
-        assert_eq!(err.matches(LOST_NOTICE).count(), 1, "{err}");
-        assert!(
-            err.contains("dx: bazel build //cli/cli:dx failed\n"),
-            "{err}"
-        );
-        assert_eq!(repo.builds(), 2);
-    }
-
     #[test]
     fn source_launcher_queries_again_after_a_server_crash() {
         let repo = source_repo("dx-launcher-query-crash-");

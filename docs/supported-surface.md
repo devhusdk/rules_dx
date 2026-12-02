@@ -2566,7 +2566,6 @@ Tag `dx_pins.archive`:
 | --- | --- | --- | --- |
 | `build` | `label` | no | `None` |
 | `bzl_srcs` | `boolean` | no | `False` |
-| `crlf` | `string_list` | no | `[]` |
 | `dropped` | `string_list` | no | `[]` |
 | `files` | `label_dict_unary` | no | `{}` |
 | `key` | `string` | no | `""` |

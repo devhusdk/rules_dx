@@ -83,33 +83,6 @@ pub fn cache_off_argv(argv: &[String]) -> Option<Vec<String>> {
     Some(off)
 }
 
-fn shutdown_argv(argv: &[String]) -> Option<Vec<String>> {
-    let (head, _) = cache_command(argv)?;
-    let mut shutdown = head.to_vec();
-    shutdown.push("shutdown".to_owned());
-    Some(shutdown)
-}
-
-enum Rerun {
-    CacheOff(Vec<String>),
-    DropActionCache {
-        shutdown: Vec<String>,
-        action_cache: PathBuf,
-    },
-}
-
-impl Rerun {
-    fn for_error(argv: &[String], error: &dx_bep::CacheError) -> Option<Self> {
-        match error {
-            dx_bep::CacheError::Remote => cache_off_argv(argv).map(Rerun::CacheOff),
-            dx_bep::CacheError::LostOutputs { exec_root } => Some(Rerun::DropActionCache {
-                shutdown: shutdown_argv(argv)?,
-                action_cache: dx_process::output_base_of_execroot(exec_root)?.join("action_cache"),
-            }),
-        }
-    }
-}
-
 fn is_bazel(argv: &[String]) -> bool {
     argv.first()
         .is_some_and(|arg0| arg0 == dx_process::launcher_argv0())
@@ -198,17 +171,17 @@ impl<R: Runner> RestartingRunner<R> {
         }
     }
 
-    fn cache_error(
+    fn cache_failed(
         &self,
         argv: &[String],
         cwd: &Path,
         status: &ChildStatus,
-    ) -> Option<dx_bep::CacheError> {
+    ) -> bool {
         if !self.cache_retry || status.code.is_none_or(|code| code == 0) || (self.policy.stop)() {
-            return None;
+            return false;
         }
-        let path = bep_path_of(argv)?;
-        dx_bep::stream_cache_error(&cwd.join(path)).ok().flatten()
+        bep_path_of(argv)
+            .is_some_and(|path| dx_bep::stream_has_cache_error(&cwd.join(path)).unwrap_or(false))
     }
 
     fn evidence(argv: &[String], cwd: &Path) -> Evidence<'static> {
@@ -243,11 +216,10 @@ impl<R: Runner> RestartingRunner<R> {
                 && status.code == Some(RESTART_EXIT)
                 && !(self.policy.stop)()
                 && restartable(status.code, Self::evidence(argv, cwd));
-            let rerun = if restart || reran {
+            let rerun = if restart || reran || !self.cache_failed(argv, cwd, &status) {
                 None
             } else {
-                self.cache_error(argv, cwd, &status)
-                    .and_then(|error| Rerun::for_error(argv, &error))
+                cache_off_argv(argv)
             };
             if !restart && rerun.is_none() {
                 return Ok(Some(status));
@@ -259,27 +231,11 @@ impl<R: Runner> RestartingRunner<R> {
                 dx_atomic_fs::discard_file(cwd.join(path));
             }
             match rerun {
-                Some(Rerun::CacheOff(off)) => {
+                Some(off) => {
                     self.note_rerun(
                         "bazel reported a remote cache error; running once more without the remote cache",
                     );
                     current = off;
-                    reran = true;
-                }
-                Some(Rerun::DropActionCache {
-                    shutdown,
-                    action_cache,
-                }) => {
-                    let Some(stopped) = call(&shutdown)? else {
-                        return Ok(None);
-                    };
-                    if stopped.code != Some(0) || !dx_process::remove_tree(&action_cache) {
-                        return Ok(Some(status));
-                    }
-                    self.note_rerun(
-                        "bazel's action cache lists outputs that are gone from the output tree; dropped the action cache, running once more",
-                    );
-                    current = argv.to_vec();
                     reran = true;
                 }
                 None => {
@@ -746,7 +702,6 @@ mod tests {
         calls: RefCell<Vec<Vec<String>>>,
         codes: RefCell<VecDeque<i32>>,
         stderr: &'static str,
-        events: String,
         bep: PathBuf,
     }
 
@@ -760,13 +715,9 @@ mod tests {
             if !fresh && self.bep.exists() {
                 return Err(io::Error::other("stale stream"));
             }
-            let (text, events) = if fresh {
-                (self.stderr, self.events.as_str())
-            } else {
-                ("", "")
-            };
+            let text = if fresh { self.stderr } else { "" };
             let event = serde_json::json!({"id": {"progress": {}}, "progress": {"stderr": text}});
-            std::fs::write(&self.bep, format!("{events}{event}\n"))?;
+            std::fs::write(&self.bep, format!("{event}\n"))?;
             let code = self.codes.borrow_mut().pop_front().unwrap_or(0);
             Ok(ChildStatus::exited(code))
         }
@@ -777,7 +728,6 @@ mod tests {
             calls: RefCell::default(),
             codes: RefCell::new(codes.iter().copied().collect()),
             stderr,
-            events: String::new(),
             bep: s.dir.path().join("bep.json"),
         };
         RestartingRunner::with_policy(fake, policy(s.stop.clone(), s.out.clone()))
@@ -800,41 +750,6 @@ mod tests {
         assert_eq!(r.cache_retries(), 1);
         let text = String::from_utf8(s.out.borrow().clone()).unwrap();
         assert!(text.contains("without the remote cache"), "{text}");
-    }
-
-    #[test]
-    fn lost_outputs_drop_the_action_cache_and_run_once_more_with_the_remote_cache() {
-        let s = setup();
-        let output_base = s.dir.path().join("ob");
-        let action_cache = output_base.join("action_cache");
-        std::fs::create_dir_all(&action_cache).unwrap();
-        std::fs::write(action_cache.join("action_cache_v20.blaze"), "stale").unwrap();
-        let mut r = cache_runner(
-            &s,
-            &[39, 0],
-            "ERROR: /w/BUILD:1:1: Compiling a.c failed: Failed to fetch blobs because of a remote cache error.: /ob/execroot/_main/bazel-out/bin/tool (No such file or directory)\n",
-        );
-        let workspace = serde_json::json!({
-            "id": {"workspace": {}},
-            "workspaceInfo": {"localExecRoot": output_base.join("execroot").join("_main")},
-        });
-        r.inner.events = format!("{workspace}\n");
-        let status = r.run(&bazel_build(), s.dir.path(), &[]).unwrap();
-        assert_eq!(status.code, Some(0));
-        let calls = r.inner.calls.borrow();
-        let launcher = dx_process::launcher_argv0().to_owned();
-        assert_eq!(
-            *calls,
-            vec![
-                bazel_build(),
-                vec![launcher, "shutdown".to_owned()],
-                bazel_build()
-            ]
-        );
-        assert!(!action_cache.exists());
-        assert_eq!(r.cache_retries(), 1);
-        let text = String::from_utf8(s.out.borrow().clone()).unwrap();
-        assert!(text.contains("dropped the action cache"), "{text}");
     }
 
     #[test]

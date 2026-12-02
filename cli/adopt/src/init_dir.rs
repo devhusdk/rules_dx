@@ -6,7 +6,7 @@ use crate::scaffold::{FileKind, ScaffoldFile, with_header};
 
 pub const DEFAULT_INIT_MODULE: &str = "my_project";
 
-pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_VERSION;
+pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_PIN;
 
 fn segment_reason(segment: &str) -> Option<String> {
     if segment.is_empty() || segment == "." || segment == ".." {

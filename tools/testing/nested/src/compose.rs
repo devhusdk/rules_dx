@@ -7,7 +7,9 @@ fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn local_rules_dx(rules_dx: &Path) -> String {
+/// Overrides `rules_dx` with the checkout at `rules_dx`.
+#[must_use]
+pub fn local_rules_dx(rules_dx: &Path) -> String {
     format!(
         "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
         starlark_string(&rules_dx.to_string_lossy()),

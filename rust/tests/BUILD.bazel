@@ -6,6 +6,7 @@ load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
 load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test")
 load(":cross_link_tests.bzl", "cross_link_tests")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
+load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":lint_test.bzl", "lint_binary")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":platform_config_tests.bzl", "rust_platform_config_test")
@@ -13,6 +14,10 @@ load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 
 exports_files(["cargo-bazel-lock.json"])
+
+toolchain_identity_subject(
+    name = "identity_under_test",
+)
 
 exports_files(["defs_tests.bzl"])
 
@@ -25,6 +30,7 @@ real_source_target(
         "crate_build_script_tests.bzl",
         "cross_link_tests.bzl",
         "defs_tests.bzl",
+        "identity_subject.bzl",
         "lint_test.bzl",
         "musl_toolchain_tests.bzl",
         "platform_config_tests.bzl",

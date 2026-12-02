@@ -494,7 +494,6 @@ mod tests {
                   "yaml": {"lint": ["yamllint"], "format": [], "typecheck": []}},
       "support": [{"family": "yaml", "capability": "lint", "tool": "yamllint", "platforms": ["linux_x86_64"]}],
       "tool_not_applicable": {"yaml": {"lint": {"yamllint": {"macos_arm64": "no build"}}}},
-      "deferred_families": [],
       "not_applicable": {"typecheck": {"yaml": "data format"}},
       "not_languages": []
     }"#;

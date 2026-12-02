@@ -95,6 +95,8 @@ common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader_local_fallback
 common:ci --experimental_repository_downloader_retries=5
+# A pipe falls back to the second Go proxy on any error, so one proxy.golang.org timeout does not fail a go_deps fetch; go.sum still pins every module hash.
+common:ci --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 # Instrument only bazel coverage, with or without --config=ci, so the plain builds before it share no instrumented options.

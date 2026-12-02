@@ -5,50 +5,22 @@
 )]
 
 mod blocker_refs;
-mod evidence;
 mod evidence_inputs;
 mod release_cell;
-mod table;
 mod test_log_tails;
 mod upgrade_e2e;
 
-use dx_binfmt::producers;
-use std::collections::BTreeMap;
-
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
-        Some(("--evidence", rest)) => return evidence::append(rest),
-        Some(("--evidence-inputs", rest)) => return evidence_inputs::check(rest),
-        Some(("--table", rest)) => return table::print(rest),
-        Some(("--test-log-tails", rest)) => return test_log_tails::print(rest),
-        _ => {}
+    let Some((mode, rest)) = args.split_first() else {
+        return Err("expected a mode flag".to_owned());
+    };
+    match mode.as_str() {
+        "--evidence-inputs" => evidence_inputs::check(rest),
+        "--test-log-tails" => test_log_tails::print(rest),
+        "--blocker-refs" => blocker_refs::print(rest),
+        "--upgrade-e2e" => upgrade_e2e::e2e(rest),
+        "--release-cell" => release_cell::cell(rest),
+        other => Err(format!("unknown mode {other}")),
     }
-    if let Some(("--blocker-refs", rest)) =
-        args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
-    {
-        return blocker_refs::print(rest);
-    }
-    if let Some(("--upgrade-e2e", rest)) =
-        args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
-    {
-        return upgrade_e2e::e2e(rest);
-    }
-    if let Some(("--release-cell", rest)) =
-        args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
-    {
-        return release_cell::cell(rest);
-    }
-    let mut found = BTreeMap::new();
-    for path in args {
-        let producers = std::fs::read(&path)
-            .map(|bytes| producers(&bytes))
-            .unwrap_or_default();
-        found.insert(path, producers);
-    }
-    println!(
-        "{}",
-        serde_json::to_string(&found).map_err(|error| error.to_string())?
-    );
-    Ok(())
 }

@@ -219,7 +219,9 @@ impl QueryFailure {
     pub fn launch(error: &io::Error) -> Self {
         let mut detail = error.to_string();
         if error.kind() == io::ErrorKind::NotFound {
-            detail.push_str("; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status");
+            detail.push_str(
+                "; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status",
+            );
         }
         QueryFailure::Launch { detail }
     }

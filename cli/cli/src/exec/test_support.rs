@@ -211,6 +211,15 @@ impl QueryRunner for ScriptQuery {
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
+            if argv.iter().any(|arg| {
+                arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
+            }) {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stdout: Vec::new(),
+                    stderr: Vec::new(),
+                });
+            }
             return Err(io::Error::other("unscripted query"));
         }
         Ok(outputs.remove(0))

@@ -1,5 +1,5 @@
 //! Re-records the cache sets and locks of nested tests: `bazel run //tools/testing:nested_cache_update -- <test label>...`.
-//! `-- --from <dir>...` merges the records of several hosts instead; their locks must be equal.
+//! `-- --from <dir>...` merges the records of several hosts instead.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,55 +50,6 @@ fn union_lists(lists: &[(String, String)]) -> Result<String, String> {
     Ok(text)
 }
 
-type Json = serde_json::Map<String, serde_json::Value>;
-
-/// Rewrites raw and JSON-escaped CRLF line endings to LF.
-fn lf(text: &str) -> String {
-    // Windows locks carry CRLF inside generated file contents, both raw and as `\r\n` escapes.
-    text.replace("\r\n", "\n").replace("\\r\\n", "\\n")
-}
-
-fn parse_lock(origin: &str, text: &str) -> Result<Json, String> {
-    match serde_json::from_str(text) {
-        Ok(serde_json::Value::Object(lock)) => Ok(lock),
-        Ok(_) => Err(format!("{origin} is not a JSON object")),
-        Err(error) => Err(format!("{origin}: {error}")),
-    }
-}
-
-/// Names the first path where `ours` and `theirs` differ, or `None` when they are equal.
-fn first_difference(ours: &Json, theirs: &Json) -> Option<String> {
-    let key = ours
-        .keys()
-        .chain(theirs.keys())
-        .find(|key| ours.get(*key) != theirs.get(*key))?;
-    Some(match (ours.get(key), theirs.get(key)) {
-        (Some(serde_json::Value::Object(ours)), Some(serde_json::Value::Object(theirs))) => {
-            first_difference(ours, theirs)
-                .map_or_else(|| key.clone(), |inner| format!("{key} {inner}"))
-        }
-        _ => key.clone(),
-    })
-}
-
-/// Returns the one lock every host recorded, with LF line endings.
-fn merge_locks(locks: &[(String, String)]) -> Result<String, String> {
-    let locks: Vec<(String, String)> = locks
-        .iter()
-        .map(|(origin, text)| (origin.clone(), lf(text)))
-        .collect();
-    let (first_origin, first) = locks.first().ok_or("no lock to merge")?;
-    let base = parse_lock(first_origin, first)?;
-    for (origin, text) in locks.iter().skip(1) {
-        if let Some(path) = first_difference(&base, &parse_lock(origin, text)?) {
-            return Err(format!(
-                "{origin} differs from {first_origin} at {path}; every host must record the same lock"
-            ));
-        }
-    }
-    Ok(first.clone())
-}
-
 fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))
@@ -146,7 +97,8 @@ fn merge(workspace: &Path, dirs: &[PathBuf]) -> Result<(), String> {
         write(format!("{set}.txt"), union_lists(&lists)?)?;
     }
     for (stem, texts) in locks {
-        let lock = merge_locks(&texts).map_err(|error| format!("{stem} lock: {error}"))?;
+        let lock =
+            dx_nested_lock::merge(&texts).map_err(|error| format!("{stem} lock: {error}"))?;
         write(format!("{stem}.MODULE.bazel.lock"), lock)?;
     }
     Ok(())
@@ -305,54 +257,5 @@ mod tests {
     fn union_fails_on_sha256_conflict() {
         let error = union_lists(&[list("https://a one\n"), list("https://a two\n")]).unwrap_err();
         assert!(error.contains("https://a"), "{error}");
-    }
-
-    /// A lock as Bazel writes it, with the extension `@@py//:x.bzl%python` keyed by `factors`.
-    fn lock(factors: &str, digest: &str) -> String {
-        format!(
-            "{{\n  \"lockFileVersion\": 26,\n  \"moduleExtensions\": {{\n    \"@@py//:x.bzl%python\": {{\n      \"{factors}\": {{\n        \"d\": \"{digest}\"\n      }}\n    }}\n  }}\n}}\n"
-        )
-    }
-
-    #[test]
-    fn lock_merge_keeps_identical_locks() {
-        let lock = lock("general", "d");
-        assert_eq!(merge_locks(&[list(&lock), list(&lock)]).unwrap(), lock);
-    }
-
-    #[test]
-    fn lock_merge_fails_when_locks_differ() {
-        assert!(merge_locks(&[list("{}"), list("{\"a\":1}")]).is_err());
-        let error =
-            merge_locks(&[list(&lock("general", "a")), list(&lock("general", "b"))]).unwrap_err();
-        assert!(
-            error.contains("moduleExtensions @@py//:x.bzl%python general d"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn lock_merge_fails_on_per_host_entries() {
-        let error = merge_locks(&[
-            list(&lock("os:linux,arch:amd64", "d")),
-            list(&lock("os:osx,arch:aarch64", "d")),
-        ])
-        .unwrap_err();
-        assert!(error.contains("os:linux,arch:amd64"), "{error}");
-    }
-
-    #[test]
-    fn lock_merges_crlf_only_difference_as_lf() {
-        let unix = "{\n  \"f\": \"a\\nb\\n\"\n}\n";
-        let windows = "{\r\n  \"f\": \"a\\r\\nb\\r\\n\"\r\n}\r\n";
-        assert_eq!(merge_locks(&[list(windows), list(unix)]).unwrap(), unix);
-        assert_eq!(merge_locks(&[list(unix), list(windows)]).unwrap(), unix);
-    }
-
-    #[test]
-    fn lock_fails_on_real_difference_beside_crlf() {
-        let unix = "{\n  \"f\": \"a\\nb\\n\"\n}\n";
-        let windows = "{\r\n  \"f\": \"a\\r\\nc\\r\\n\"\r\n}\r\n";
-        assert!(merge_locks(&[list(unix), list(windows)]).is_err());
     }
 }

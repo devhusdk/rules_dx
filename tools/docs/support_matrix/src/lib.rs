@@ -225,7 +225,6 @@ pub struct Facts {
     pub conformance: Conformance,
     pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     pub support: Vec<Support>,
-    pub deferred_families: Vec<String>,
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
@@ -598,7 +597,7 @@ mod tests {
                 {"name": "go", "title": "Go", "section": "languages", "families": [],
                  "workflows": []}
               ],
-              "quality": {}, "support": [], "deferred_families": [],
+              "quality": {}, "support": [],
               "platform_not_applicable": {"hs": {"b": "no bindist"}, "go": {"a": "x"}},
               "unsupported_constraints": {"hs": "//core/platforms:haskell_unsupported"},
               "not_languages": []

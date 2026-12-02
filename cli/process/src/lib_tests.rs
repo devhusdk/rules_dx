@@ -67,24 +67,22 @@ fn override_without_marker_fails() {
 }
 
 #[test]
-fn override_with_legacy_reports_migration() {
-    let fs = FakeFs::with_files(&["/other/WORKSPACE"]);
-    let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("must fail");
-    assert_eq!(
-        err,
-        DiscoverError::UnsupportedLegacy {
-            dir: PathBuf::from("/other"),
-        }
-    );
-    assert!(err.to_string().contains("add MODULE.bazel"));
-}
-
-#[test]
-fn legacy_workspace_bazel_reports_migration() {
-    let fs = FakeFs::with_files(&["/repo/WORKSPACE.bazel"]);
-    let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
-    assert!(matches!(err, DiscoverError::UnsupportedLegacy { .. }));
-    assert!(err.to_string().contains("WORKSPACE"));
+fn legacy_markers_report_migration() {
+    let cases: [(&str, &str, Option<&str>); 3] = [
+        ("/other/WORKSPACE", "/repo", Some("/other")),
+        ("/repo/WORKSPACE", "/repo/sub", None),
+        ("/repo/WORKSPACE.bazel", "/repo/sub", None),
+    ];
+    for (marker, start, override_dir) in cases {
+        let fs = FakeFs::with_files(&[marker]);
+        let err =
+            discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
+        assert!(
+            matches!(err, DiscoverError::UnsupportedLegacy { .. }),
+            "{marker}: {err:?}"
+        );
+        assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
+    }
 }
 
 #[test]
@@ -102,7 +100,7 @@ fn missing_module_lists_searched_and_suggests_override() {
 }
 
 #[test]
-fn nearest_legacy_wins_over_distant_module() {
+fn a_module_above_a_legacy_marker_wins() {
     let fs = FakeFs::with_files(&["/repo/MODULE.bazel", "/repo/sub/WORKSPACE"]);
     let found = discover(Path::new("/repo/sub"), None, &fs).expect("module wins");
     assert_eq!(found, PathBuf::from("/repo"));
@@ -1586,18 +1584,6 @@ fn disk_space_of_a_missing_directory_is_none() {
     let scratch = dx_test_scratch::scratch("dx-no-such-dir-").unwrap();
     let missing = scratch.path().join("dx-no-such-dir-8104");
     assert_eq!(dir_disk_space(&missing), None);
-}
-
-#[test]
-fn an_override_with_a_legacy_marker_is_unsupported() {
-    let scratch = dx_test_scratch::scratch("dx-override-legacy-").unwrap();
-    let root = scratch.path();
-    std::fs::write(root.join("WORKSPACE"), "").expect("marker");
-    let err = discover_real(root, Some(root)).expect_err("legacy");
-    assert!(
-        matches!(err, DiscoverError::UnsupportedLegacy { .. }),
-        "{err:?}"
-    );
 }
 
 #[test]

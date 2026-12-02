@@ -64,9 +64,9 @@ QSet<QString> MappedObjects() {
   QSet<QString> paths;
   std::vector<HMODULE> modules(1024);
   DWORD needed = 0;
-  if (!K32EnumProcessModules(GetCurrentProcess(), modules.data(),
-                             static_cast<DWORD>(modules.size() * sizeof(HMODULE)),
-                             &needed)) {
+  if (!K32EnumProcessModules(
+          GetCurrentProcess(), modules.data(),
+          static_cast<DWORD>(modules.size() * sizeof(HMODULE)), &needed)) {
     return paths;
   }
   const size_t count =
@@ -297,7 +297,7 @@ void exitOnFatal(QtMsgType type, const QMessageLogContext &context,
     _exit(1);
   }
 }
-}  // namespace
+} // namespace
 #endif
 
 int main(int argc, char **argv) {

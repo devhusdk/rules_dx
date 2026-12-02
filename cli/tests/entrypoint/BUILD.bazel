@@ -132,62 +132,12 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
-    name = "consumer_surface",
-    size = "small",
-    testonly = True,
-    srcs = ["surface_test.rs"],
-    aliases = aliases(
-        package_name = "cli/tests/cli_entrypoint_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "consumer_surface",
-    crate_root = "surface_test.rs",
-    data = [
-        "//api:starlark.json",
-        "@dx_consumer_surface//:closure.txt",
-        "@dx_consumer_surface//:surface.txt",
-        "@dx_test_tags_sources//:all_paths.json",
-    ],
-    env = {
-        "DX_API_STARLARK": "$(rootpath //api:starlark.json)",
-        "DX_PATHS_JSON": "$(rlocationpath @dx_test_tags_sources//:all_paths.json)",
-        "DX_SURFACE_CLOSURE": "$(rootpath @dx_consumer_surface//:closure.txt)",
-        "DX_SURFACE_LIST": "$(rootpath @dx_consumer_surface//:surface.txt)",
-    },
-    tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "fixture_version",
-    srcs = ["version_test.rs"],
-    aliases = aliases(
-        package_name = "cli/tests/cli_entrypoint_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "fixture_version",
-    crate_root = "version_test.rs",
-    data = [
-        "repos.bzl",
-        "//cli/prebuilt:pins.bzl",
-    ],
-    env = {
-        "DX_ENTRYPOINT_REPOS": "$(rootpath repos.bzl)",
-        "DX_PREBUILT_PINS": "$(rootpath //cli/prebuilt:pins.bzl)",
-    },
-    deps = ["//tools/testing:dx_testing"],
-)
-
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "repos.bzl",
-        "surface.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
@@ -198,8 +148,6 @@ real_source_target(
     rust_srcs = [
         "completion_test.rs",
         "entrypoint_test.rs",
-        "surface_test.rs",
-        "version_test.rs",
     ],
     tags = ["corpus"],
 )

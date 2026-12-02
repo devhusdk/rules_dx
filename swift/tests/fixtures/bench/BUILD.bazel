@@ -24,8 +24,14 @@ sh_test(
     name = "parse_bench_run_test",
     timeout = "short",
     srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
-    data = [":parse_bench_bin"],
+    args = [
+        "$(rootpath :parse_bench_bin)",
+        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
+    ],
+    data = [
+        ":parse_bench_bin",
+        "@rules_dx//tools/testing:bench_json_check",
+    ],
     target_compatible_with = _NATIVE,
 )
 

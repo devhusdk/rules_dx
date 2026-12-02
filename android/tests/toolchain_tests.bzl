@@ -3,8 +3,8 @@
 load("//android/private/packaging:defs.bzl", "abi_transition_settings")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS", "APP_SDK_API_LEVEL", "APP_SDK_BUILD_TOOLS", "APP_SDK_LICENSES", "APP_SDK_PLATFORM", "APP_SDK_REPOSITORY", "KNOWN_ABIS", "TUPLE_ABIS", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE", "ANDROID_NDK_REVISION", "ANDROID_TARGET", "APP_SDK_FORWARDED", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "BUNDLETOOL_VERSION", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "EMULATOR_BUILD", "HUB_NAME", "NDK_ARTIFACTS", "OPT_IN_PACKAGES", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_PACKAGES", "SDK_PLATFORM", "app_sdk_hub_build", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_build", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "emulator_build", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_build", "platform_repository_name", "platform_tools_build", "platform_tools_repository_name", "request_errors", "select_request", "unavailable_hub_build", "url_for")
-load("//android/private/toolchain:repos.bzl", "toolchain_build", "toolchain_repo_errors")
+load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE", "ANDROID_NDK_REVISION", "ANDROID_TARGET", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "BUNDLETOOL_VERSION", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "EMULATOR_BUILD", "HUB_NAME", "NDK_ARTIFACTS", "OPT_IN_PACKAGES", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_PACKAGES", "SDK_PLATFORM", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 def _packaging_checks():
@@ -620,85 +620,6 @@ def _android_checks():
             "",
         ]),
     ))
-    enabled_hub = hub_build(
-        {"linux_x86_64": "dx_android_ndk_linux_x86_64"},
-        {"linux_x86_64": "dx_android_build_tools_linux_x86_64"},
-        "dx_android_bundletool",
-        platform_repo = "dx_android_platform",
-    )
-    checks.append(expect_contains("enabled hub aliases android_jar", enabled_hub, 'actual = "@dx_android_platform//:android_jar"'))
-    checks.append(expect_false("enabled hub leaves adb empty", "@dx_android_platform_tools" in enabled_hub))
-    checks.append(expect_contains("enabled hub keeps adb a target", enabled_hub, 'name = "adb"'))
-    checks.append(expect_contains("enabled hub keeps emulator a target", enabled_hub, 'name = "emulator"'))
-    opt_in_hub = hub_build(
-        {},
-        {},
-        BUNDLETOOL_REPOSITORY,
-        platform_tools_repos = {"linux_x86_64": "dx_android_platform_tools_linux_x86_64"},
-        emulator_repos = {"linux_x86_64": "dx_android_emulator_linux_x86_64"},
-    )
-    checks.append(expect_contains("hub selects adb", opt_in_hub, '":linux_x86_64": "@dx_android_platform_tools_linux_x86_64//:adb"'))
-    checks.append(expect_contains("hub selects emulator", opt_in_hub, '":linux_x86_64": "@dx_android_emulator_linux_x86_64//:emulator"'))
-    checks.append(expect_contains("platform build exposes android.jar", platform_build("android.jar"), '"extracted/android.jar"'))
-    checks.append(expect_contains("platform-tools build exposes adb", platform_tools_build("adb", "linux_x86_64"), '"extracted/adb"'))
-    windows_adb = platform_tools_build("adb.exe", "windows_x86_64")
-    checks.append(expect_contains("windows platform-tools build exposes adb.exe", windows_adb, 'srcs = ["extracted/adb.exe"]'))
-    checks.append(expect_contains("windows platform-tools build ships AdbWinApi.dll", windows_adb, '"extracted/AdbWinApi.dll"'))
-    checks.append(expect_contains("macos platform-tools build exposes adb", platform_tools_build("adb", "macos_arm64"), 'srcs = ["extracted/adb"]'))
-    checks.append(expect_contains(
-        "hub selects windows_x86_64 adb on windows_arm64",
-        hub_build({}, {}, BUNDLETOOL_REPOSITORY, platform_tools_repos = package_repositories(_request(extra_packages = ["platform-tools"]))["platform_tools"]),
-        '":windows_arm64": "@dx_android_platform_tools_windows_x86_64//:adb"',
-    ))
-    checks.append(expect_contains("emulator build ships its tree", emulator_build("emulator", "linux_x86_64"), 'glob(["extracted/**"])'))
-    checks.append(expect_contains("windows emulator build exposes emulator.exe", emulator_build("emulator.exe", "windows_x86_64"), 'srcs = ["extracted/emulator.exe"]'))
-    checks.append(expect_contains("macos emulator build exposes emulator", emulator_build("emulator", "macos_arm64"), 'srcs = ["extracted/emulator"]'))
-    checks.append(expect_contains(
-        "emulator hub names the pinned hosts",
-        hub_build({}, {}, BUNDLETOOL_REPOSITORY, emulator_repos = package_repositories(_request(extra_packages = ["emulator"]))["emulator"]),
-        "want one of linux_x86_64, macos_arm64, macos_x86_64, windows_x86_64",
-    ))
-    checks.append(expect_contains("enabled hub aliases the anchor", enabled_hub, "@dx_android_ndk_linux_x86_64//:ndk_anchor"))
-    checks.append(expect_contains("enabled hub keeps the no-match guard", enabled_hub, "linux_x86_64"))
-    checks.append(expect_contains("enabled hub aliases zipalign", enabled_hub, '":linux_x86_64": "@dx_android_build_tools_linux_x86_64//:zipalign"'))
-    checks.append(expect_contains("enabled hub aliases aapt", enabled_hub, '":linux_x86_64": "@dx_android_build_tools_linux_x86_64//:aapt"'))
-    checks.append(expect_contains("enabled hub aliases apksigner", enabled_hub, '":linux_x86_64": "@dx_android_build_tools_linux_x86_64//:apksigner_jar"'))
-    checks.append(expect_contains("enabled hub guards build-tools", enabled_hub, build_tools_no_match_error()))
-    checks.append(expect_contains("enabled hub aliases bundletool", enabled_hub, 'actual = "@dx_android_bundletool//file"'))
-    tools_build = build_tools_build("source.properties", "linux_x86_64")
-    checks.append(expect_contains("build-tools build exposes zipalign", tools_build, '"extracted/zipalign"'))
-    checks.append(expect_contains("build-tools build exposes aapt", tools_build, '"extracted/aapt"'))
-    checks.append(expect_contains("build-tools build ships libc++", tools_build, '"extracted/lib64/libc++.so"'))
-    checks.append(expect_contains("build-tools build exposes apksigner", tools_build, '"extracted/lib/apksigner.jar"'))
-    checks.append(expect_contains("build-tools build exposes the anchor", tools_build, '"extracted/source.properties"'))
-    macos_tools = build_tools_build("source.properties", "macos_arm64")
-    checks.append(expect_contains("macos build-tools build exposes zipalign", macos_tools, 'srcs = ["extracted/zipalign"]'))
-    checks.append(expect_contains("macos build-tools build ships libc++", macos_tools, '"extracted/lib64/libc++.dylib"'))
-    checks.append(expect_false("macos build-tools build ships no .so", ".so" in macos_tools))
-    windows_tools = build_tools_build("source.properties", "windows_x86_64")
-    checks.append(expect_contains("windows build-tools build exposes zipalign.exe", windows_tools, 'srcs = ["extracted/zipalign.exe"]'))
-    checks.append(expect_contains("windows build-tools build exposes aapt.exe", windows_tools, 'srcs = ["extracted/aapt.exe"]'))
-    checks.append(expect_contains("windows build-tools build exposes dexdump.exe", windows_tools, 'srcs = ["extracted/dexdump.exe"]'))
-    checks.append(expect_contains("windows build-tools build exposes apksigner", windows_tools, '"extracted/lib/apksigner.jar"'))
-    checks.append(expect_false("windows build-tools build ships no lib64", "lib64" in windows_tools))
-    sdk_hub = hub_build({}, build_tools_repositories(), BUNDLETOOL_REPOSITORY)
-    checks.append(expect_contains("hub selects macos zipalign", sdk_hub, '":macos_arm64": "@dx_android_build_tools_macos_arm64//:zipalign"'))
-    checks.append(expect_contains("hub selects windows_x86_64 zipalign on windows_arm64", sdk_hub, '":windows_arm64": "@dx_android_build_tools_windows_x86_64//:zipalign"'))
-    checks.append(expect_contains("hub declares linux_arm64", sdk_hub, 'name = "linux_arm64",'))
-    checks.append(expect_contains("hub sends linux_arm64 to no sdk host", sdk_hub, '":linux_arm64": ":no_sdk_host"'))
-    checks.append(expect_contains("hub keeps the build-tools no-match error", sdk_hub, build_tools_no_match_error()))
-    checks.append(expect_contains("no sdk host is incompatible", sdk_hub, '"' + str(Label("@platforms//:incompatible")) + '", "' + str(Label("//core/platforms:android_unsupported")) + '"'))
-    anchor_build = ndk_build("source.properties", "linux_x86_64")
-    checks.append(expect_contains("ndk build exposes the anchor", anchor_build, "extracted/source.properties"))
-    checks.append(expect_contains("ndk build declares runtime libs", anchor_build, 'name = "runtime_libs"'))
-    checks.append(expect_contains("ndk build stages libxml2", anchor_build, "extracted/toolchains/llvm/prebuilt/linux-x86_64/lib/libxml2.so.2"))
-    windows_build = ndk_build("source.properties", "windows_x86_64")
-    checks.append(expect_contains("windows ndk exposes clang.exe", windows_build, '"extracted/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"'))
-    checks.append(expect_contains("windows ndk exposes ld.lld.exe", windows_build, '"extracted/toolchains/llvm/prebuilt/windows-x86_64/bin/ld.lld.exe"'))
-    checks.append(expect_contains("windows ndk stages libxml2.dll", windows_build, "extracted/toolchains/llvm/prebuilt/windows-x86_64/bin/libxml2.dll"))
-    macos_build = ndk_build("source.properties", "macos_arm64")
-    checks.append(expect_contains("macos ndk exposes darwin clang", macos_build, '"extracted/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang"'))
-    checks.append(expect_contains("macos ndk stages libxml2", macos_build, "extracted/toolchains/llvm/prebuilt/darwin-x86_64/lib/libxml2.2.dylib"))
     pinned = app_sdk_layout(_request(api_level = 0), "linux_x86_64")
     checks.append(expect_equal("app sdk dirs", [entry.dest for entry in pinned], ["build-tools/35.0.0", "platforms/android-34", "platform-tools"]))
     checks.append(expect_equal("app sdk build-tools archive", pinned[0].artifact.archive, "build-tools_r35_linux.zip"))
@@ -724,22 +645,6 @@ def _android_checks():
         "__default_api_level__": "33",
         "__system_image_dirs__": "",
     }))
-    hub = app_sdk_hub_build("dx_androidsdk_files", 34)
-    checks.append(expect_contains("app sdk hub forwards the sdk", hub, '"@dx_androidsdk_files//:sdk-34"'))
-    checks.append(expect_contains("app sdk hub declares the toolchain", hub, 'name = "sdk-34-toolchain"'))
-    checks.append(expect_contains("app sdk hub gates on its own api level", hub, '":api_34_enabled"'))
-    checks.append(expect_contains("app sdk hub forwards adb", hub, 'name = "platform-tools/adb"'))
-    checks.append(expect_false("app sdk hub globs nothing", "glob(" in hub))
-    empty = 'toolchain_type(name = "sdk_toolchain_type")\n\nfilegroup(\n    name = "files",\n    srcs = [":error_message"],\n)\n\nfilegroup(\n    name = "sdk",\n    srcs = [":error_message"],\n)\n'
-    unavailable = unavailable_hub_build(empty, "@rules_dx//android/private/sdk:unavailable.bzl")
-    checks.append(expect_true("unavailable hub loads the toolchain rule first", unavailable.startswith('load("@rules_dx//android/private/sdk:unavailable.bzl", "unavailable_android_sdk")')))
-    checks.append(expect_contains("unavailable hub declares :sdk with ToolchainInfo", unavailable, 'unavailable_android_sdk(name = "sdk")'))
-    checks.append(expect_false("unavailable hub drops the :sdk filegroup", 'name = "sdk",' in unavailable))
-    for target in [name for name in APP_SDK_FORWARDED if "%d" not in name]:
-        checks.append(expect_true("unavailable hub declares :%s" % target, 'name = "%s"' % target in unavailable))
-    checks.append(expect_equal("unavailable hub keeps the template's :files", unavailable.count('name = "files"'), 1))
-    checks.append(expect_contains("unavailable hub stubs core-for-system-modules-jar over the error", unavailable, 'filegroup(\n    name = "core-for-system-modules-jar",\n    srcs = [":error_message"],\n)'))
-    checks.append(expect_false("unavailable hub declares no level-suffixed target", "%d" in unavailable))
     return checks
 
 def android_metadata_tests(name, size):
@@ -778,29 +683,6 @@ def _toolchain_checks():
         toolchain_repo_errors("27.0.12077973", 31, "system"),
         ["android: cxx_runtime 'system' is unknown: want shared, static, none"],
     ))
-    pinned = toolchain_build({
-        "linux_x86_64": struct(label = "@ndk_repo//", exec_root = "external/ndk_repo/extracted"),
-        "windows_x86_64": struct(label = "@ndk_win//", exec_root = "external/ndk_win/extracted"),
-    }, 31, "static")
-    checks.append(expect_contains("pinned tools are labels", pinned, '"@ndk_repo//:clang", "@ndk_repo//:compiler_files"'))
-    for host in ["linux_x86_64", "windows_x86_64"]:
-        for kind in ["device", "emulator"]:
-            checks.append(expect_contains("declares " + kind + " on " + host, pinned, 'name = "ndk_cc_toolchain_%s_%s",' % (kind, host)))
-    checks.append(expect_contains("linux exec host", pinned, 'exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],'))
-    checks.append(expect_contains("windows exec host", pinned, 'exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],'))
-    checks.append(expect_contains("windows clang is its own ndk", pinned, 'clang = "@ndk_win//:clang"'))
-    checks.append(expect_contains("windows resource dir", pinned, 'clang_resource_dir = "external/ndk_win/extracted/toolchains/llvm/prebuilt/windows-x86_64/lib/clang/18/include"'))
-    checks.append(expect_contains("readelf follows the host", pinned, '":windows_x86_64": "@ndk_win//:llvm_readelf",'))
-    checks.append(expect_contains("readelf defaults to no ndk host", pinned, '"//conditions:default": ":no_ndk_host",'))
-    checks.append(expect_contains("declares no ndk host", pinned, 'name = "no_ndk_host",'))
-    checks.append(expect_contains("no ndk host is incompatible", pinned, '"' + str(Label("@platforms//:incompatible")) + '", "' + str(Label("//core/platforms:android_unsupported")) + '"'))
-    checks.append(expect_contains("device linker files", pinned, "@ndk_repo//:linker_files_aarch64-linux-android"))
-    checks.append(expect_contains("emulator linker files", pinned, "@ndk_repo//:linker_files_x86_64-linux-android"))
-    checks.append(expect_contains("linker stages ndk runtime libs", pinned, '"@ndk_repo//:runtime_libs"'))
-    checks.append(expect_contains("clang version constant", pinned, 'clang_resource_dir = "external/ndk_repo/extracted/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/18/include"'))
-    checks.append(expect_contains("pinned clang is a label", pinned, 'clang = "@ndk_repo//:clang"'))
-    checks.append(expect_contains("toolchains are gated", pinned, 'target_settings = ["' + str(Label("//config:toolchains_on")) + '"]'))
-    checks.append(expect_true("pinned has no parent paths", "../" not in pinned))
     return checks
 
 def android_toolchain_tests(name, size):

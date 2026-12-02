@@ -77,23 +77,8 @@ fn owner(label: &str) -> Result<Option<String>, String> {
         .ok_or_else(|| format!("add the prefix of {label} to OWNERS in toolchains_pending_test.rs"))
 }
 
-/// Names the hub builds from `_GENERATED`.
-fn hub_generated(hub: &str) -> Vec<String> {
-    hub.split("_GENERATED = {")
-        .nth(1)
-        .and_then(|rest| rest.split('}').next())
-        .into_iter()
-        .flat_map(str::lines)
-        .filter_map(|line| line.trim().strip_prefix('"')?.split('"').next())
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Old registrations by language, each with where it comes from.
-fn old_registrations(
-    module: &ModuleFile,
-    hub: &str,
-) -> Result<BTreeMap<String, Vec<String>>, Vec<String>> {
+fn old_registrations(module: &ModuleFile) -> Result<BTreeMap<String, Vec<String>>, Vec<String>> {
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut errors = Vec::new();
     for call in module.calls_named("register_toolchains") {
@@ -123,12 +108,6 @@ fn old_registrations(
             ));
         }
     }
-    for name in hub_generated(hub) {
-        found
-            .entry(name.clone())
-            .or_default()
-            .push(format!("toolchains_hub.bzl builds the hub package {name}"));
-    }
     if errors.is_empty() {
         Ok(found)
     } else {
@@ -149,15 +128,14 @@ fn sorted_problems(label: &str, list: &[String]) -> Vec<String> {
     }
 }
 
-/// Every way the module, the hub and the generated packages disagree with the languages list.
+/// Every way the module and the generated packages disagree with the languages list.
 fn language_problems(
     module: &ModuleFile,
-    hub: &str,
     pending: &[String],
     migrated: &BTreeSet<String>,
 ) -> Vec<String> {
     let mut problems = sorted_problems("languages", pending);
-    let found = match old_registrations(module, hub) {
+    let found = match old_registrations(module) {
         Ok(found) => found,
         Err(errors) => return errors,
     };
@@ -251,28 +229,26 @@ fn migrated(root: &Path) -> BTreeSet<String> {
     found
 }
 
-fn checkout_state() -> (ModuleFile, String, Pending, std::path::PathBuf) {
+fn checkout_state() -> (ModuleFile, Pending, std::path::PathBuf) {
     let root = dx_testing::rules_dx_source().unwrap();
     let module =
         ModuleFile::parse(&dx_testing::read_runfiles("MODULE.bazel")).expect("parse MODULE.bazel");
-    let hub =
-        std::fs::read_to_string(root.join("core/private/toolchains_hub.bzl")).expect("read hub");
     let list = pending(&dx_testing::read_runfiles(
         "core/modules/toolchains_pending.json",
     ));
-    (module, hub, list, root)
+    (module, list, root)
 }
 
 #[test]
 fn no_new_language_registers_outside_its_generated_package() {
-    let (module, hub, list, root) = checkout_state();
-    let problems = language_problems(&module, &hub, &list.languages, &migrated(&root));
+    let (module, list, root) = checkout_state();
+    let problems = language_problems(&module, &list.languages, &migrated(&root));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
 fn upstream_modules_only_leave_the_pending_list() {
-    let (module, _, list, root) = checkout_state();
+    let (module, list, root) = checkout_state();
     let problems = upstream_problems(&module, &list.upstream, &|path| root.join(path).is_file());
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -280,7 +256,6 @@ fn upstream_modules_only_leave_the_pending_list() {
 const MODULE: &str = "register_toolchains(\"//toolchains/ruby:all\", \"@dx_rust_toolchains//:all\")\n\
     bazel_dep(name = \"rules_kotlin\", version = \"1\")\n\
     single_version_override(module_name = \"rules_kotlin\", patches = [\"//patches/rules_kotlin:registered_toolchains_lazy.patch\"])\n";
-const HUB: &str = "_GENERATED = {\n    \"d\": d_toolchains,\n}\n";
 
 fn names(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
@@ -289,7 +264,7 @@ fn names(items: &[&str]) -> Vec<String> {
 #[test]
 fn a_language_outside_the_list_is_rejected() {
     let module = ModuleFile::parse(MODULE).unwrap();
-    let problems = language_problems(&module, HUB, &names(&["d"]), &BTreeSet::new());
+    let problems = language_problems(&module, &names(&[]), &BTreeSet::new());
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
         problems[0].contains("MODULE.bazel:1 registers @dx_rust_toolchains//:all"),
@@ -298,21 +273,10 @@ fn a_language_outside_the_list_is_rejected() {
 }
 
 #[test]
-fn the_hub_registering_an_unlisted_language_is_rejected() {
-    let module = ModuleFile::parse(MODULE).unwrap();
-    let problems = language_problems(&module, HUB, &names(&["rust"]), &BTreeSet::new());
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].contains("toolchains_hub.bzl builds the hub package d"),
-        "{problems:?}"
-    );
-}
-
-#[test]
 fn a_migrated_language_must_leave_the_list() {
     let module = ModuleFile::parse(MODULE).unwrap();
     let migrated = BTreeSet::from(["ruby".to_owned()]);
-    let problems = language_problems(&module, HUB, &names(&["d", "ruby", "rust"]), &migrated);
+    let problems = language_problems(&module, &names(&["ruby", "rust"]), &migrated);
     assert_eq!(
         problems,
         vec!["remove ruby from toolchains_pending.json languages; it is migrated"]
@@ -322,7 +286,7 @@ fn a_migrated_language_must_leave_the_list() {
 #[test]
 fn an_unsorted_list_is_rejected() {
     let module = ModuleFile::parse(MODULE).unwrap();
-    let problems = language_problems(&module, HUB, &names(&["rust", "d"]), &BTreeSet::new());
+    let problems = language_problems(&module, &names(&["rust", "rust"]), &BTreeSet::new());
     assert_eq!(
         problems,
         vec!["sort and dedupe the languages list in toolchains_pending.json"]

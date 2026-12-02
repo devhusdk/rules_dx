@@ -20,8 +20,10 @@ sh_test(
     args = [
         "$(rootpath @rules_dx//zig/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",
+        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
     ],
     data = [
+        "@rules_dx//tools/testing:bench_json_check",
         ":parse_bench_bin",
         "@rules_dx//zig/private:bench_run.sh",
     ],

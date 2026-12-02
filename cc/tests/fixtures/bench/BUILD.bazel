@@ -15,8 +15,12 @@ cc_bench(
 sh_test(
     name = "parse_bench_run_test",
     srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
+    args = [
+        "$(rootpath :parse_bench_bin)",
+        "$(rootpath //tools/testing:bench_json_check)",
+    ],
     data = [
+        "//tools/testing:bench_json_check",
         ":parse_bench_bin",
         "//cc/private:bench_run.sh",
     ],

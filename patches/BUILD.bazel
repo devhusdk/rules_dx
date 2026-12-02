@@ -57,11 +57,9 @@ py_unittest_test(
     srcs = ["shipped_index_test.py"],
     data = [
         "//core/modules:toolchain_indexes.bzl",
-        "//patches/rules_go:pinned_sdk_index.patch",
         "//patches/rules_py:pinned_pbs_index.patch",
     ],
     env = {
-        "GO_PATCH": "$(rootpath //patches/rules_go:pinned_sdk_index.patch)",
         "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
         "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },

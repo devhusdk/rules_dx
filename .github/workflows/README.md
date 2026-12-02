@@ -19,7 +19,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |
 
-`.github/rulesets/main.json` requires one check on main: `ci`. On pull requests and in the merge queue `ci` needs `hosts`, `check` and `preflight`; `check` does not wait for `hosts`, and in the merge queue its first step requires the evidence statuses to be green; nightly and on dispatch it needs every other job too. The `.github/actions/needs-gate` action derives that from `toJSON(needs)`.
+`.github/rulesets/main.json` requires one check on main: `ci`. On pull requests and in the merge queue `hosts` is skipped, `ci` needs `check`, `lock` and `preflight`, and neither `check` nor `preflight` waits for it. In the merge queue the `check` first step requires the evidence statuses to be green; nightly and on dispatch it needs every other job too. The `.github/actions/needs-gate` action derives that from `toJSON(needs)`.
 
 Land a pull request with `gh pr merge <n> --squash --auto`. It joins the merge queue and merges once `ci` passes on the queued commit. Never use `--admin`.
 

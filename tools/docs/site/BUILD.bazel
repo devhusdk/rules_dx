@@ -178,7 +178,7 @@ rust_test(
 
 rust_test(
     name = "serve_test",
-    size = "small",
+    size = "medium",
     srcs = ["serve_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/site_tests",

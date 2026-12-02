@@ -3,7 +3,7 @@
 load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
@@ -821,6 +821,16 @@ def wrapper_resource_tags_tests(name):
                 "nested Bazel tests keep 2 cpus and 2560 MB through the test wrapper",
                 [t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")],
                 ["resources:cpu:2", "resources:memory:2560", "resources:nested_bazel:1"],
+            ),
+            expect_equal(
+                "nested Bazel tests default to size large",
+                nested_bazel_size("t"),
+                "large",
+            ),
+            expect_equal(
+                "nested Bazel tests may ask for enormous",
+                [nested_bazel_size("t", "large"), nested_bazel_size("t", "enormous")],
+                ["large", "enormous"],
             ),
             expect_equal(
                 "bundler actions grow on macOS",

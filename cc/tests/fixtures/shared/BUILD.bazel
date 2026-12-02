@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:defs.bzl", "cc_shared_library")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -28,6 +29,28 @@ cc_test(
     name = "shared_test",
     srcs = ["shared_test.cc"],
     dynamic_deps = [":greet_shared"],
+    deps = [":greet_api"],
+)
+
+write_file(
+    name = "version_script",
+    out = "greet>exports.lds",
+    content = ["{ global: *; };"],
+)
+
+cc_shared_library(
+    name = "greet_versioned_shared",
+    additional_linker_inputs = [":greet>exports.lds"],
+    target_compatible_with = ["@platforms//os:linux"],
+    user_link_flags = ["-Wl,--version-script=$(location :greet>exports.lds)"],
+    deps = [":greet"],
+)
+
+cc_test(
+    name = "versioned_shared_test",
+    srcs = ["shared_test.cc"],
+    dynamic_deps = [":greet_versioned_shared"],
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [":greet_api"],
 )
 

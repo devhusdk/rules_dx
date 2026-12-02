@@ -1,4 +1,4 @@
-Upstream: pending: /tmp/claude-1000/-home-trapsterdk-code-rules-dx/15e80bc3-ceba-419e-91fd-45b1ede47822/scratchpad/upstream-drafts/rules_cc-shared-library-link-flags-tokenize.md
+Upstream: none (pending upstream: cc_shared_library keeps shell quotes from expanded user_link_flags)
 
 --- a/cc/private/rules_impl/cc_shared_library_impl.bzl
 +++ b/cc/private/rules_impl/cc_shared_library_impl.bzl

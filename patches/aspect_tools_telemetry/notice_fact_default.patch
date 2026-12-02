@@ -1,4 +1,4 @@
-Upstream: pending: /tmp/claude-1000/-home-trapsterdk-code-rules-dx/15e80bc3-ceba-419e-91fd-45b1ede47822/scratchpad/upstream-drafts/tools_telemetry-notice-fact-lockfile.md
+Upstream: none (pending upstream: a fresh MODULE.bazel.lock records last_notice 0, a re-record 2)
 
 --- a/extension.bzl
 +++ b/extension.bzl

@@ -263,6 +263,38 @@ fn one_check_line_runs_the_quality_phases_in_one_dx_check() {
     assert!(check.passthrough);
 }
 
+/// The single-quoted JSON literals of a `${{ fromJSON(...) }}` expression.
+fn quoted_json(expression: &str) -> Vec<Value> {
+    expression
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|literal| serde_json::from_str(literal).ok())
+        .collect()
+}
+
+fn runner_table_matches(literal: &Value) -> bool {
+    let Some(map) = literal.as_object() else {
+        return false;
+    };
+    let table = hosts();
+    map.len() == table.len()
+        && table
+            .iter()
+            .all(|(platform, runner)| map.get(*platform).and_then(Value::as_str) == Some(*runner))
+}
+
+fn lists_every_host(literal: &Value) -> bool {
+    let listed: Vec<&str> = literal
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let table = hosts();
+    listed.len() == table.len() && table.iter().all(|(name, _)| listed.contains(name))
+}
+
 /// Why a workflow does not take its hosts from `hosts.txt`, one line per job that copies them.
 fn host_copies(path: &str, text: &str) -> Vec<String> {
     let document = ci_workflow::parse(path, text).unwrap();
@@ -279,8 +311,15 @@ fn host_copies(path: &str, text: &str) -> Vec<String> {
         let runs_on = job["runs-on"].as_str().unwrap_or_default();
         if runs_on.contains("matrix.platform")
             && !runs_on.contains(".outputs.runners)[matrix.platform]")
+            && !quoted_json(runs_on).iter().any(runner_table_matches)
         {
             problems.push(format!("{path} job {id} maps platforms to runners itself"));
+        }
+        let quoted = quoted_json(matrix["platform"].as_str().unwrap_or_default());
+        if !quoted.is_empty() && !quoted.iter().any(lists_every_host) {
+            problems.push(format!(
+                "{path} job {id} lists platforms but not every host"
+            ));
         }
     }
     problems

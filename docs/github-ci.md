@@ -176,7 +176,6 @@ The workflows write a credential helper that reads the key from the environment 
 - a circuit breaker: once remote cache calls keep failing, Bazel stops calling the cache for the rest of the command and builds and fetches locally
 - all CPUs, `--jobs=64`, `--loading_phase_threads=32` and `--remote_max_connections=200`
 - `--nobuild_runfile_links`
-- `--remote_download_toplevel`, so a build downloads only the outputs of its targets
 - an up-to-date `MODULE.bazel.lock`
 - no uploads from pull requests
 

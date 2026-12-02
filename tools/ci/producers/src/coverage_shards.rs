@@ -51,7 +51,12 @@ pub fn shards(count: usize, labels: &str) -> Vec<Vec<String>> {
     let packages: Vec<&str> = labels.lines().filter_map(package).collect();
     let count = count.max(1);
     let mut sized = Vec::new();
-    groups("", &packages, packages.len().div_ceil(count).max(1), &mut sized);
+    groups(
+        "",
+        &packages,
+        packages.len().div_ceil(count).max(1),
+        &mut sized,
+    );
     sized.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
     let mut bins: Vec<(usize, Vec<String>)> = vec![(0, Vec::new()); count];
     for (pattern, size) in sized {
@@ -74,7 +79,9 @@ pub fn print(args: &[String]) -> Result<(), String> {
     let [count] = args else {
         return Err(usage());
     };
-    let count: usize = count.parse().map_err(|_| usage())?;
+    let count: usize = count
+        .parse()
+        .map_err(|error| format!("{}: {error}", usage()))?;
     let mut labels = String::new();
     std::io::stdin()
         .read_to_string(&mut labels)
@@ -120,7 +127,10 @@ mod tests {
         let labels = "//big:t\n//big/x:1\n//big/x:2\n//big/x/y:3\n//big/z:4\n//s:1\n";
         assert_eq!(
             shards(2, labels),
-            vec![vec!["//big/x/..."], vec!["//big/z/...", "//big:all", "//s/..."]]
+            vec![
+                vec!["//big/x/..."],
+                vec!["//big/z/...", "//big:all", "//s/..."]
+            ]
         );
     }
 

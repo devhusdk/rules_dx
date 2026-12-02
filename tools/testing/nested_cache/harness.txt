@@ -473,7 +473,6 @@ https://bcr.bazel.build/modules/zstd/1.5.7.bcr.1/source.json aa95e0b5aac9d80195b
 https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-linux_aarch64.tar.gz ae04e25b16116ddd0f72cb387742d5122bb29c4b94f0fed08ff2bccc395f9daa
 https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-linux_x64.tar.gz e476f5c98952cb365ca77a814dbe3c74341e71ae76d1a87d1c0a69c7d2b1b2d0
 https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-macosx_aarch64.tar.gz c422f22713510992c764a7d577ae4f5add223529ab356993f38f8df2d4b247bd
-https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-macosx_x64.tar.gz 63273c6b9e2d9b250a0009ffdaa6d9f27af6ba98772516c391276106fb9f2820
 https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-win_aarch64.zip 2e8468229aea447152343fff87dbebe5c339e1fbab143a8f227f6b2f388c0a8c
 https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-win_x64.zip a91265f0f0fb40155befe8f1cae7d1a0ae2ab4b7760f52733160d206637b50d1
 https://github.com/aran/rules_dart/releases/download/v0.10.0/rules_dart-v0.10.0.tar.gz 77a96405ce66f14a4c1db7cf06773d4503c194c8adc47356a27dc531a74fd1e0
@@ -482,7 +481,6 @@ https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/bazel-lib-v3.8.0.tar.gz 2a5ab58b8c021f10ce81d354e66ec4822b01188a2fa6c57be15c7381f8911ced
-https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-darwin_amd64 3c842f643d1d11224f4aae86047800543ab18ab5363c2d7c02a2861c58fcf2cc
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-darwin_arm64 2ddc87a46a598c683980ec7e3392ed91d068bb908641ebfb89839e891a12d373
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-linux_amd64 6ff0d05eaac9ab11c5c7dabc2c3950675c1a57b4fc00789a1bf79fd63fe7f9c3
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-linux_arm64 4a54628dab364e48323c6d0d48883abca7a43b26a6b6ad313cc6c50f8e9b6cd0
@@ -496,7 +494,6 @@ https://github.com/bazel-contrib/bazel_features/releases/download/v1.56.0/bazel_
 https://github.com/bazel-contrib/jq.bzl/releases/download/v0.4.0/jq.bzl-v0.4.0.tar.gz 21617eb71fb775a748ef5639131ab943ef39946bd2a4ce96ea60b03f985db0c5
 https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.arm64_darwin.tar.gz 690e1eb8bb715a136029a62a60de50d5b463e275666a81246ca09a1e8f8ac1c2
 https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.arm64_linux.tar.gz e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566
-https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.x86_64_darwin.tar.gz 4927c3f886fd89e37bcec36cc7f9f4b0367c6f81381912a0327aafa916971778
 https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.x86_64_linux.tar.gz 885185fabbc01bf695550d7375e610ae85084f5340474c837e5d00ec6c6cc234
 https://github.com/bazel-contrib/rules_go/releases/download/v0.65.0/rules_go-v0.65.0.zip d4a6e93dc63944172bc3b915a11bfa8d7391c9f1fdc11d7e43724f497617f0e5
 https://github.com/bazel-contrib/rules_kotlin/releases/download/v2.4.21/rules_kotlin-v2.4.21.tar.gz aa3255452dbe9b52da2ba7787f0865f107805885109f39c3d5bafc21a521bcb6
@@ -525,14 +522,12 @@ https://github.com/cerisier/glibc-headers/releases/download/2.28-20250512/x86_64
 https://github.com/cerisier/kernel-headers/releases/download/4.19.325-20250511/4.19.325-arm64.tar.zst cf53102c75cf2bdc94c6302fc066806b15dddb4f4c400edef7fc3b7566e64d6b
 https://github.com/cerisier/kernel-headers/releases/download/4.19.325-20250511/4.19.325-x86.tar.zst 55b232aa55b9f4aedbed6a743db0a2b7f4e92bb07b3ffeeb614e9dda30d34851
 https://github.com/fmeum/with_cfg.bzl/releases/download/v0.12.0/with_cfg.bzl-v0.12.0.tar.gz 23c39c6dfca14dbd1607025c736c8bf4843f31958c0a87fbdb2c7d206585fea4
-https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_darwin_amd64 088ca0f5a655c47fdb3706a599fbd45ab49636bf05eaab3af7df0cafe166168d
 https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_darwin_arm64 f78ae63e48f58be8e88bb1e44ab165503b8bdc7374cebdeb7fa9327629c88907
 https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_linux_amd64 ae24dbc3ecf6ad628c2fdd205a52347fd4446589e750469766669e25cb80e22b
 https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_linux_arm64 673897c180d9c27770fad1e55914653a6da85fc1f6500df3d768c32916ab8747
 https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_windows_arm64.exe 8a8b94df9bca7ce3f1b47a5bdb507627e4a0dcb8e9d429a37fe37e5aa729208b
 https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_windows_x86_64.exe 550fc86489a24c0774d3cafbe326c1da01f374521154e9f0b9b77332b48e8b46
 https://github.com/hermeticbuild/hermetic-launcher/releases/download/v0.0.17/hermetic_launcher-v0.0.17.tar.gz 770951bf4bd5eb407571d3a21bbf002f1c6598e362fb233d03fdbb989df8ff61
-https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-darwin-amd64.tar.zst f2dc6efffbd3a51abbbdf0af456d77d19ed68cd830ee6724f97d94116a8b5738
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-darwin-arm64.tar.zst 9175b0361a9838c9edac2fab86fd44fa566faee2a98c1efaa72b3c7c49f890a4
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-linux-amd64-musl.tar.zst 08472d6a8e871bb38a425a233dbe974e125e138903a80a3255d12cd6ad137120
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-linux-arm64-musl.tar.zst 68f608af6b304dde6da11d3ba64720f372c91cb8e4b93c2edae48ff03bad3d1e
@@ -555,13 +550,11 @@ https://github.com/scottpledger/yaml.bzl/releases/download/v0.1.2/yaml.bzl-v0.1.
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz 7caea447564405b3eb50cce2a89d314df07d1b7a67090dc4cc7c82eba7014052
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-pc-windows-msvc.zip 3ee5621c16ccb290ac3a419613afc14879f1e81db7cdb21a0034e32c71eec565
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-unknown-linux-musl.tar.gz 614a0224ea49f85020cfc30ca980599965fa8501131f9588db4fa41c125a7805
-https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-apple-darwin.tar.gz a845b274f91c23b779f097e15045f4bf7cbcf99d6e62e6878d9db816e6887586
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-pc-windows-msvc.zip 45d6760c136ef42cdba1e2dbb492b0858be98099d6c7fb3e300a3adcfbc54cfe
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-unknown-linux-musl.tar.gz 9b555b01457279bcc3e46753f0ef324fd3d02a0535111200a4632d1297263b54
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-apple-darwin.tar.gz ed6918fa7dd51136339b963e41879ebffbf4da9335e501936adfce9048c2f2f7
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-pc-windows-msvc.zip c792e3949a6a3d91f944b765aab6f0b62cf213e886b347dbb81c66d7e0499d04
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-unknown-linux-musl.tar.gz c30d2fff663fa707f2682fc49e6fd4521b05f118eeb3852b92dd54fd9daf6baf
-https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-x86_64-apple-darwin.tar.gz 5ec809519e981b32f4730a6aaccf06f18ce7f36f53fc3bc2342cc1f5777c02af
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-x86_64-pc-windows-gnu.zip 3f84876d20b86e2b13ce4cca7d5fe220bc7773b92a3df844e70c2c9b590357d6
 https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-x86_64-unknown-linux-musl.tar.gz 7fffbe9c835054f1143a5f2a68ef478efb427417163e0410c26c901da15647e5
 https://repo.msys2.org/msys/x86_64/make-4.4.1-3-x86_64.pkg.tar.zst af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d

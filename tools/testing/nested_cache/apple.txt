@@ -341,9 +341,7 @@ https://github.com/abseil/abseil-cpp/releases/download/20250814.1/abseil-cpp-202
 https://github.com/aran/rules_dart/releases/download/v0.10.0/rules_dart-v0.10.0.tar.gz 77a96405ce66f14a4c1db7cf06773d4503c194c8adc47356a27dc531a74fd1e0
 https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz 4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-apple-darwin-install_only.tar.gz 2c01f29e9e4ddbd57e0319fedecf1f3e222558fce394a3ed4e39d0f750c11988
-https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-apple-darwin-install_only.tar.gz 8ad52a15de26e67d53f5c14f338433c59d5a2711852adc59043a20ec8da71a52
 https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-aarch64-apple-darwin-install_only.tar.gz 30a18bcb9ab75e485b4bf4e5d783dde165571e7e42c56dff47a2d2c5345183a4
-https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz 01cedae5d4a66ac570e13cb35fa570d0e79ba8e9affd4518a5d85b6c2b98ff10
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c
 https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/bazel-lib-v3.8.0.tar.gz 2a5ab58b8c021f10ce81d354e66ec4822b01188a2fa6c57be15c7381f8911ced
@@ -378,8 +376,6 @@ https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf
 https://static.crates.io/crates/tinyjson/tinyjson-2.5.1.crate 9ab95735ea2c8fd51154d01e39cf13912a78071c2d89abc49a7ef102a7dd725a
 https://static.rust-lang.org/dist/rust-std-1.99.1-aarch64-apple-darwin.tar.xz fe79d6ab5a0321de26463999d8c112b8ad3eafbcbcf822d66a2300b45dde1031
 https://static.rust-lang.org/dist/rust-std-1.99.1-aarch64-apple-ios-sim.tar.xz 9780e3b33bb4aad552b2288de1aa65dff4feba66f51b77a4a6b2c52bfd455a28
-https://static.rust-lang.org/dist/rust-std-1.99.1-x86_64-apple-darwin.tar.xz 484d5b88b424ddd29df196e1eb9420c8335bb5fac90a3c37140253345a8c65c4
 https://static.rust-lang.org/dist/rustc-1.99.1-aarch64-apple-darwin.tar.xz 23948a0a9c162fd2952defb3fb0462c44e8fcfd1a4ab8a274a1e1bdb2cf810a3
-https://static.rust-lang.org/dist/rustc-1.99.1-x86_64-apple-darwin.tar.xz 203feef2c2165d7dda1f30ccf75590f72a6abc52ce259ed1c418de84a6887698
 id-bbea0fabfdbf037ddf6765848ce5875c610f16b7cd81c9c19c67665f0a3aca54 28c1ffa39d99e74ed70623899b207b41f79214c498c603915aef55972a851a15
 id-cd1d1dc5b23fba0907e4a8835a29837ddc4822bcd3717aa6312779144296b319 8d0ecfb7abd2c47a3b253f8f20ad76b4932f7f99c8f314951823d7b63a61d78d

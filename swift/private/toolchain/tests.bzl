@@ -6,7 +6,7 @@ load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_do
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":extensions.bzl", "swift_toolchain_build")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_windows_stub_build")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
 
 def _link_flags(cc_info):
     return [
@@ -140,6 +140,7 @@ def _linux_stub_checks():
         stub = swift_linux_stub_build(cpu)
         checks.append(expect_true("stub {} has no sysroot repo".format(cpu), "sysroot_linux" not in stub))
         checks.append(expect_equal("stub {} missing paths".format(cpu), [p for p in _stub_paths(cpu) if repr(p) not in stub], []))
+        checks.append(expect_equal("stub {} dynamic runtime has non-library files".format(cpu), [p for p in swift_linux_stub_filegroups(cpu)["linux_dynamic_runtime"] if ".so" not in p.split("/")[-1]], []))
         checks.append(expect_equal("stub {} missing filegroups".format(cpu), [n for n in _STUB_FILEGROUPS if repr(n) not in stub], []))
     return checks
 

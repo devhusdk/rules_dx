@@ -32,6 +32,7 @@ runs:
         bazel cquery "$@" --output=files "${query# + }" | grep -E '/(gate_base_bin|dx|producers_bin)(\.exe)?$' | while read -r built; do
           cp -L "$root/$built" "$bin/${built##*/}"
         done
+        echo "gate tools built in ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
     - name: Pin the affected base
       if: ${{ inputs.affected == 'true' }}
       env:

@@ -530,7 +530,9 @@ fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
         .unwrap_or_else(|error| panic!("write MODULE.bazel: {error}"));
     let run = case.bazel(&["version"]);
     assert!(run.status.success(), "{}", run.combined());
-    let label = format!("Build label: {}", version.trim());
+    let pin = version.trim();
+    let tag = pin.rsplit_once('/').map_or(pin, |(_, tag)| tag);
+    let label = format!("Build label: {}", tag.replacen('-', " ", 1));
     assert!(
         run.stdout.lines().any(|line| line.trim() == label),
         "{}",

@@ -2,45 +2,45 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("//python/tests:sdist_cargo_vendor.bzl", _sdist_cargo_vendor = "sdist_cargo_vendor")
+load("//tools/bazelisk:release.bzl", "bazel_release")
 load(":nested_repository_cache.bzl", "digest_integrity", "nested_cache_file", "nested_repository_cache_set", "parse_cache_list")
 
 _PLATFORMS = ["darwin-arm64", "darwin-x86_64", "linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64"]
 
-_RELEASE = "https://github.com/bazelbuild/bazel/releases/download/{v}/bazel-{v}-{p}{s}"
-
 def _suffix(platform):
     return ".exe" if platform.startswith("windows-") else ""
 
-def _fetch_shas(mctx, version):
+def _fetch_shas(mctx, release):
     shas = {}
     for platform in _PLATFORMS:
         path = "sha256_" + platform
         mctx.download(
-            url = _RELEASE.format(v = version, p = platform, s = _suffix(platform)) + ".sha256",
+            url = "{}-{}{}.sha256".format(release.url, platform, _suffix(platform)),
             output = path,
         )
         sha256 = mctx.read(path).strip().split(" ")[0]
         valid = len(sha256) == 64 and all([c in "0123456789abcdef" for c in sha256.elems()])
         if not valid:
-            fail("bad sha256 for bazel {} {}: {}".format(version, platform, sha256))
+            fail("bad sha256 for bazel {} {}: {}".format(release.version, platform, sha256))
         shas[platform] = sha256
     return shas
 
 def _nested_bazel_impl(mctx):
     """Declares one pinned Bazel binary per platform."""
-    version = mctx.read(Label("//:.bazelversion")).strip()
-    shas = mctx.facts.get(version)
+    pin = mctx.read(Label("//:.bazelversion")).strip()
+    release = bazel_release(pin)
+    shas = mctx.facts.get(pin)
     if not shas or not all([p in shas for p in _PLATFORMS]):
-        shas = _fetch_shas(mctx, version)
+        shas = _fetch_shas(mctx, release)
     for platform in _PLATFORMS:
         http_file(
             name = "nested_bazel_" + platform.replace("-", "_"),
             downloaded_file_path = "bazel" + _suffix(platform),
             executable = True,
             sha256 = shas[platform],
-            urls = [_RELEASE.format(v = version, p = platform, s = _suffix(platform))],
+            urls = ["{}-{}{}".format(release.url, platform, _suffix(platform))],
         )
-    return mctx.extension_metadata(reproducible = True, facts = {version: shas})
+    return mctx.extension_metadata(reproducible = True, facts = {pin: shas})
 
 nested_bazel = module_extension(
     implementation = _nested_bazel_impl,

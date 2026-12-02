@@ -204,12 +204,20 @@ download_bazelisk() {
     return 1
   }
 }
+bazel_pin() {
+  bz_ver=${USE_BAZEL_VERSION:-}
+  if [ -z "$bz_ver" ] && [ -r "$root/.bazelversion" ]; then IFS= read -r bz_ver <"$root/.bazelversion" || :; fi
+  bz_ver=${bz_ver%"$(printf '\r')"}
+  bz_fork=bazelbuild
+  case $bz_ver in */*) bz_fork=${bz_ver%%/*} bz_ver=${bz_ver#*/} ;; *) ;; esac
+}
 if ! command -v bazel >/dev/null 2>&1 && bazelisk_pin; then
   if [ -x "$bz_dir/$bz_name" ] || download_bazelisk; then
     PATH=$bz_dir:$PATH
     bz_bazel_arch=$bz_arch
     case $bz_arch in *amd64*) bz_bazel_arch=${bz_arch%amd64*}x86_64${bz_arch#*amd64} ;; *) ;; esac
-    BAZELISK_BASE_URL=${BAZELISK_BASE_URL:-https://github.com/bazelbuild/bazel/releases/download}
+    bazel_pin
+    BAZELISK_BASE_URL=${BAZELISK_BASE_URL:-https://github.com/$bz_fork/bazel/releases/download}
     export PATH BAZELISK_BASE_URL
   fi
 fi
@@ -274,9 +282,6 @@ reachable() {
 # BAZELISK_BASE_URL. Sets bz_base_host.
 bazel_reachable() {
   [ -n "${bz_bazel_arch:-}" ] || return 0
-  bz_ver=${USE_BAZEL_VERSION:-}
-  if [ -z "$bz_ver" ] && [ -r "$root/.bazelversion" ]; then IFS= read -r bz_ver <"$root/.bazelversion" || :; fi
-  bz_ver=${bz_ver%"$(printf '\r')"}
   [ -n "$bz_ver" ] || return 0
   bz_base_host=${BAZELISK_BASE_URL#*://}
   bz_base_host=${bz_base_host%%/*}

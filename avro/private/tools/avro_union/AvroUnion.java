@@ -13,7 +13,10 @@ import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
 
-/** Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl imports resolve from the working directory. */
+/**
+ * Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl
+ * imports resolve from the working directory.
+ */
 public final class AvroUnion {
   private AvroUnion() {}
 
@@ -50,7 +53,8 @@ public final class AvroUnion {
   private static Map<String, Schema> parse(Path in, Map<String, Schema> known) throws IOException {
     if (in.toString().endsWith(".avdl")) {
       return new IdlReader()
-          .parse(Paths.get("").toAbsolutePath().toUri(), Files.readString(in, StandardCharsets.UTF_8))
+          .parse(
+              Paths.get("").toAbsolutePath().toUri(), Files.readString(in, StandardCharsets.UTF_8))
           .getNamedSchemas();
     }
     Schema.Parser parser = new Schema.Parser();

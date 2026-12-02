@@ -1,5 +1,5 @@
-load("//qt:defs.bzl", "qt_qml_module")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_qml_module")
 
 qt_qml_module(
     name = "tally",

@@ -7,11 +7,13 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
 java_library(
     name = "kept_helper",
     srcs = ["KeptHelper.java"],
+    tags = ["manual"],
 )
 
 java_library(
     name = "dropped_helper",
     srcs = ["DroppedHelper.java"],
+    tags = ["manual"],
 )
 
 java_library(
@@ -21,16 +23,19 @@ java_library(
         ":kept_helper",
         "//core/quality/testdata/jvm_owned:dropped_helper",
     ],
+    tags = ["manual"],
 )
 
 kotlin_library(
     name = "kt_kept_helper",
     srcs = ["KtKeptHelper.kt"],
+    tags = ["manual"],
 )
 
 kotlin_library(
     name = "kt_dropped_helper",
     srcs = ["KtDroppedHelper.kt"],
+    tags = ["manual"],
 )
 
 kotlin_library(
@@ -40,28 +45,33 @@ kotlin_library(
         ":kt_kept_helper",
         ":kt_dropped_helper",
     ],
+    tags = ["manual"],
 )
 
 kotlin_library(
     name = "kt_wrapper",
     srcs = ["KtWrapper.kt"],
     deps = [":kt_kept_helper"],
+    tags = ["manual"],
 )
 
 kotlin_library(
     name = "kotlin_missing_dep",
     srcs = ["KotlinMissingDep.kt"],
     deps = [":kt_wrapper"],
+    tags = ["manual"],
 )
 
 scala_library(
     name = "sc_kept_helper",
     srcs = ["ScKeptHelper.scala"],
+    tags = ["manual"],
 )
 
 scala_library(
     name = "sc_dropped_helper",
     srcs = ["ScDroppedHelper.scala"],
+    tags = ["manual"],
 )
 
 scala_library(
@@ -72,6 +82,7 @@ scala_library(
         ":sc_kept_helper",
         ":sc_dropped_helper",
     ],
+    tags = ["manual"],
 )
 
 scala_library(
@@ -79,6 +90,7 @@ scala_library(
     srcs = ["ScWrapper.scala"],
     unused_dependency_checker_mode = "off",
     deps = [":sc_kept_helper"],
+    tags = ["manual"],
 )
 
 scala_library(
@@ -93,4 +105,5 @@ scala_library(
     name = "scala_unused_silenced",
     srcs = ["ScalaUnusedSilenced.scala"],
     scalacopts = ["-Wconf:cat=unused:s"],
+    tags = ["manual"],
 )

@@ -2,8 +2,8 @@
 
 (** A shape with its measurements. *)
 type t =
-  | Circle of float  (** A circle with its radius. *)
-  | Rect of float * float  (** A rectangle with width and height. *)
+  | Circle of float (** A circle with its radius. *)
+  | Rect of float * float (** A rectangle with width and height. *)
 
 val area : t -> float
 (** [area shape] is the surface of [shape]. *)

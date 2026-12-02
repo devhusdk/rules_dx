@@ -42,5 +42,7 @@ defineExpose({ focus, clicks });
 </script>
 
 <template>
-  <button :disabled="props.disabled" @click="focus"><slot :label="props.label" /></button>
+  <button :disabled="props.disabled" @click="focus">
+    <slot :label="props.label" />
+  </button>
 </template>

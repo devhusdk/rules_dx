@@ -161,8 +161,8 @@ Verdict CheckDevice(const Probe &probe, const Declared &declared) {
   if (Rank(probe.cc_major, probe.cc_minor) != Rank(major, minor)) {
     return {Status::kFail,
             "device compute capability " + std::to_string(probe.cc_major) +
-                "." + std::to_string(probe.cc_minor) +
-                " is not the declared " + declared.device_compute_capability};
+                "." + std::to_string(probe.cc_minor) + " is not the declared " +
+                declared.device_compute_capability};
   }
   ParseVersion(declared.device_driver, &major, &minor);
   if (EncodedRank(probe.driver) != Rank(major, minor)) {

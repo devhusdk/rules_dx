@@ -140,7 +140,6 @@ common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_jsonnetfmt=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_julia_format=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_kubeconform=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_latexindent=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_luals=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_mbake=@rules_dx//config:off_tool

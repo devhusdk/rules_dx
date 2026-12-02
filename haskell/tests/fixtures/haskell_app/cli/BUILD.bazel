@@ -3,8 +3,8 @@ load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskel
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = [
-    "//haskell/tests/fixtures/haskell_app:__subpackages__",
     "//core/quality:__pkg__",
+    "//haskell/tests/fixtures/haskell_app:__subpackages__",
 ])
 
 exports_files(

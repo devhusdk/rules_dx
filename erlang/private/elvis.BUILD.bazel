@@ -16,9 +16,9 @@ erlang_app(
 erlang_escript_archive(
     name = "elvis",
     app = ":erlang_app",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
     headers = [
         "shebang",
         "{emu_args, \"+sbtu +A0 -noinput -noshell -mode minimal -escript main elvis\"}",
     ],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )

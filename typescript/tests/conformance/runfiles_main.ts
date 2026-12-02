@@ -6,4 +6,9 @@ declare const process: {
 	env: Record<string, string | undefined>;
 };
 
-console.log(readFileSync(`${process.env.JS_BINARY__RUNFILES}/${process.argv[2]}`, "utf8").trim());
+console.log(
+	readFileSync(
+		`${process.env.JS_BINARY__RUNFILES}/${process.argv[2]}`,
+		"utf8",
+	).trim(),
+);

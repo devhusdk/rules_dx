@@ -54,4 +54,3 @@ def ndk_prebuilt_dir():
 def sysroot_api_dir(triple, api_level):
     """Returns the sysroot library directory for one triple and API level."""
     return "sysroot/usr/lib/" + triple + "/" + str(effective_api_level(api_level))
-

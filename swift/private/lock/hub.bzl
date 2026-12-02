@@ -44,7 +44,7 @@ def build_file(package):
                 "cc_library(",
                 '    name = "%s",' % name,
                 "    srcs = %s + glob([%s])," % (_list(target["srcs"]), ", ".join(private)),
-                '    hdrs = glob([%s]),' % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
+                "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
                 "    defines = %s," % _list(defines),
                 "    includes = %s," % _list([include] + header_paths),
                 "    deps = %s," % _list(deps),

@@ -209,19 +209,14 @@ def _gcc_toolchain_impl(rctx):
         cc_toolchain_config_bzl = str(Label("//cc/private/toolchain/gcc_repo:cc_toolchain_config.bzl")),
         binary_prefix = binary_prefix,
         include_prefix = include_prefix,
-
         cxx_builtin_include_directories = _format_builtins(builtin_include_directories),
-
         extra_cflags = _format_flags(extra_cflags),
         extra_cxxflags = _format_flags(extra_cxxflags),
         extra_ldflags = _format_flags(extra_ldflags),
         extra_asmflags = _format_flags(extra_asmflags),
-
         extra_enabled_features = [str(feature_label) for feature_label in rctx.attr.extra_enabled_features],
         extra_known_features = [str(feature_label) for feature_label in rctx.attr.extra_known_features],
-
         path_env = path_env,
-
         supports_param_files = 1 if rctx.attr.supports_param_files else 0,
         target_libc = rctx.attr.target_libc,
         target_system_name = "{}-linux-gnu".format(rctx.attr.target_arch),

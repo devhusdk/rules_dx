@@ -46,18 +46,14 @@ fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
         .find(|f| !f.starts_with('/') && path.ends_with(&format!("/{}", f.replace('\\', "/"))))
 }
 
-fn in_external_repository(path: &str) -> bool {
+fn outside_user_sources(path: &str) -> bool {
     let path = path.replace('\\', "/");
     let exec = path
         .split_once("/execroot/")
         .filter(|_| is_absolute(&path))
         .and_then(|(_, rest)| rest.split_once('/'))
         .map_or(path.as_str(), |(_, exec)| exec);
-    let exec = exec
-        .strip_prefix("bazel-out/")
-        .and_then(|rest| rest.split_once("/bin/"))
-        .map_or(exec, |(_, exec)| exec);
-    exec.starts_with("external/") || exec.starts_with("../")
+    exec.starts_with("bazel-out/") || exec.starts_with("external/") || exec.starts_with("../")
 }
 
 pub fn parse_clang_tidy(
@@ -86,7 +82,7 @@ pub fn parse_clang_tidy(
                         detail: format!("compile error in an unchecked file: {line}"),
                     });
                 }
-                if in_external_repository(path) {
+                if outside_user_sources(path) {
                     continue;
                 }
                 return Err(ParseError::UnknownFile {
@@ -297,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn clang_tidy_drops_warnings_located_in_external_repositories() {
+    fn clang_tidy_drops_warnings_located_in_external_or_generated_headers() {
         let file = "thrift/tests/cc_roundtrip_test.cc";
         let log = format!(
             "external/+dx_pins+dx_thrift/lib/cpp/src/thrift/protocol/TBinaryProtocol.tcc:23:10: warning: circular header file dependency detected while including 'TBinaryProtocol.h', please check the include path [misc-header-include-cycle]\n   23 | #include <thrift/protocol/TBinaryProtocol.h>\n      |          ^\n/s/execroot/_main/{file}:5:10: note: 'TBinaryProtocol.h' included from here\n/s/execroot/_main/{file}:25:19: warning: variable name 'in' is too short, expected at least 3 characters [readability-identifier-length]\n"
@@ -305,25 +301,32 @@ mod tests {
         let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, file);
-        assert!(in_external_repository("/s/execroot/_main/external/r/a.h"));
-        assert!(in_external_repository(
+        assert!(outside_user_sources("/s/execroot/_main/external/r/a.h"));
+        assert!(outside_user_sources(
             "bazel-out/k8-fastbuild/bin/external/llvm/a.h"
         ));
-        assert!(in_external_repository("../r/a.h"));
-        assert!(!in_external_repository(
+        assert!(outside_user_sources("../r/a.h"));
+        assert!(outside_user_sources(
             "bazel-out/k8-fastbuild/bin/cc/store_build.h"
         ));
-        assert!(!in_external_repository("/s/execroot/_main/cc/a.h"));
-        assert!(!in_external_repository("tools/execroot/x/external/a.h"));
-        assert!(!in_external_repository(
+        assert!(!outside_user_sources("/s/execroot/_main/cc/a.h"));
+        assert!(!outside_user_sources("tools/execroot/x/external/a.h"));
+        assert!(!outside_user_sources(
             "/s/execroot/_main/tools/execroot/x/external/a.h"
         ));
-        assert!(in_external_repository(
+        assert!(outside_user_sources(
             "C:\\s\\execroot\\_main\\external\\r\\a.h"
         ));
         let generated = "bazel-out/k8-fastbuild/bin/cc/store_build.h:1:1: warning: w [misc-x]\n";
+        assert_eq!(
+            parse_clang_tidy(generated.as_bytes(), Some(0), &[file])
+                .expect("parsed")
+                .len(),
+            0
+        );
+        let unknown = "cc/other.h:1:1: warning: w [misc-x]\n";
         assert!(matches!(
-            parse_clang_tidy(generated.as_bytes(), Some(0), &[file]),
+            parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
             Err(ParseError::UnknownFile { .. })
         ));
     }

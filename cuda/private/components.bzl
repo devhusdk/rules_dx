@@ -1,9 +1,9 @@
 """Pinned CUDA library components (cuBLAS, cuFFT, cuRAND)."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cuda/private/toolchain:check.bzl", "component_errors")
 load("//core:wrapper.bzl", "dx_preserved_providers")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//cuda/private/toolchain:check.bzl", "component_errors")
 
 def _library_paths(cc_info):
     paths = [f.path for f in cc_info.compilation_context.headers.to_list()]

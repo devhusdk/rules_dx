@@ -73,6 +73,8 @@ scala_test(
         ":core",
         "@maven//:org_scalactic_scalactic_2_13",
         "@maven//:org_scalatest_scalatest_flatspec_2_13",
+        "@maven//:org_scalatest_scalatest_compatible",
+        "@maven//:org_scalatest_scalatest_core_2_13",
     ],
 )
 

@@ -18,11 +18,11 @@ import java.util.Map;
 /**
  * Shared entry point of the JVM check drivers, as a one-shot command or a Bazel persistent worker.
  *
- * <p>One-shot: {@code tool @params}. Worker: Bazel starts {@code tool --persistent_worker} and sends
- * JSON {@code WorkRequest}s on stdin whose {@code arguments} are the params file lines (Bazel expands
- * the trailing {@code @params} into the request). The actions declare a singleplex worker, so
- * requests arrive one at a time and, under {@code --worker_sandboxing}, the working directory is the
- * worker's sandbox.
+ * <p>One-shot: {@code tool @params}. Worker: Bazel starts {@code tool --persistent_worker} and
+ * sends JSON {@code WorkRequest}s on stdin whose {@code arguments} are the params file lines (Bazel
+ * expands the trailing {@code @params} into the request). The actions declare a singleplex worker,
+ * so requests arrive one at a time and, under {@code --worker_sandboxing}, the working directory is
+ * the worker's sandbox.
  *
  * <p>Each request is a list of {@code key=value} lines with exactly one {@code output=PATH}; the
  * check's rendered log is written there. A check's own failure is a non-zero exit (one-shot) or a

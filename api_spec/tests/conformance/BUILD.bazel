@@ -17,12 +17,14 @@ proto_library(
     name = "lint_dirty",
     srcs = ["proto/dirty/lint_dirty.proto"],
     strip_import_prefix = "proto",
+    tags = ["manual"],
 )
 
 proto_library(
     name = "format_dirty",
     srcs = ["proto/conformance/v1/format_dirty.proto"],
     strip_import_prefix = "proto",
+    tags = ["manual"],
 )
 
 dx_conformance_suite(

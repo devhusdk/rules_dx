@@ -4,6 +4,11 @@ load("//flutter:defs.bzl", "flutter_library", "flutter_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
 dart_package_metadata(
     name = "conformance-metadata",
     package_name = "conformance",
@@ -17,11 +22,6 @@ dart_package_metadata(
 dart_package_metadata(
     name = "conformance_format_dirty-metadata",
     package_name = "conformance_format_dirty",
-)
-
-package(
-    default_testonly = True,
-    default_visibility = ["//:__subpackages__"],
 )
 
 flutter_library(

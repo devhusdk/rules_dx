@@ -135,8 +135,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let report = scratch.root().join(TOMBI_REPORT_REL);
             if let Some(dir) = report.parent() {
-                std::fs::create_dir_all(dir)
-                    .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
+                std::fs::create_dir_all(dir).map_err(|err| {
+                    execution(tool_id, format!("create {}: {err}", dir.display()))
+                })?;
             }
             let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
             let invocation = if call.capability == "format" {

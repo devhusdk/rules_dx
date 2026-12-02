@@ -17,6 +17,7 @@ ansible_library(
     name = "format_dirty",
     srcs = ["format_dirty.yml"],
     playbooks = ["format_dirty.yml"],
+    tags = ["manual"],
 )
 
 ansible_library(

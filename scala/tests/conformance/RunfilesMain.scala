@@ -6,6 +6,11 @@ import java.nio.file.{Files, Paths}
 object RunfilesMain {
   def main(args: Array[String]): Unit = {
     val runfiles = Runfiles.preload().withSourceRepository("")
-    print(new String(Files.readAllBytes(Paths.get(runfiles.rlocation(args(0)))), "UTF-8"))
+    print(
+      new String(
+        Files.readAllBytes(Paths.get(runfiles.rlocation(args(0)))),
+        "UTF-8"
+      )
+    )
   }
 }

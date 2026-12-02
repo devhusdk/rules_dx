@@ -6,8 +6,7 @@ use quality_adapter::launch::ResolvedTool;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_tier_base,
-    write_all,
+    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_tier_base, write_all,
 };
 
 #[cfg(test)]

@@ -1,11 +1,12 @@
 {
-  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "tar.bzl", "windows_support"],
+  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "aspect_tools_telemetry", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "tar.bzl", "windows_support"],
   "patches": {
     "apple_support/gcov_gcno_file.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/apple_support/pull/693"]},
     "apple_support/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the apple_genrule toolchain type and registers its toolchain through //apple/private/toolchain"},
     "apple_support/toolchains_gate.patch": {"status": "dx-only", "reason": "gates toolchains behind //config:toolchains_gate"},
     "apple_support/xcode_absolute_tools.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/apple_support/pull/695"]},
     "aspect_bazel_lib/shadowed_toolchains.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazel-contrib/bazel-lib/pull/1313"]},
+    "aspect_tools_telemetry/notice_fact_default.patch": {"status": "dx-only", "reason": "rules_dx sets DO_NOT_TRACK, and the default makes a fresh MODULE.bazel.lock record match the committed one"},
     "avro-cpp/iterator.patch": {"status": "merged-upstream", "urls": ["https://github.com/apache/avro/pull/3471", "https://github.com/apache/avro/pull/3788", "https://github.com/apache/avro/pull/4076", "https://github.com/apache/avro/pull/4077"]},
     "elfutils/aarch64_config.patch": {"status": "no-pr"},
     "elfutils/musl.patch": {"status": "dx-only", "reason": "musl is unsupported upstream; elfutils takes patches by mailing list, not GitHub"},

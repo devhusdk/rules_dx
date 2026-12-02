@@ -1,8 +1,8 @@
 r"""Platform-correct launchers for the generated JavaScript tool binaries."""
 
 load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
-load("//core/quality/artifacts:platforms.bzl", "execution_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
+load("//core/quality/artifacts:platforms.bzl", "execution_is_windows")
 
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
 

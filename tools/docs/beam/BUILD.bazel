@@ -25,6 +25,7 @@ write_file(
     ],
 )
 
+# keep
 kotlin_library(
     name = "not_beam",
     testonly = True,

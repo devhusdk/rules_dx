@@ -1,10 +1,10 @@
 """BCR submission tooling for rules_dx."""
 
-load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
-load("//deploy/private:config.bzl", "deploy_config")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//deploy/private:config.bzl", "deploy_config")
 load("//deploy/private:deployment.bzl", "deployment")
 load("//deploy/private:validate.bzl", "genrule_arg")
+load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 
 def bcr_source_error(module_name, version):
     """Validates the BCR module name + version pair."""

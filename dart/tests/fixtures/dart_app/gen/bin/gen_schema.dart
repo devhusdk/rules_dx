@@ -9,7 +9,8 @@ void main(List<String> arguments) {
     stderr.writeln('usage: gen_schema SCHEMA_JSON OUTPUT');
     exit(2);
   }
-  final schema = jsonDecode(File(arguments[0]).readAsStringSync()) as Map<String, Object?>;
+  final schema =
+      jsonDecode(File(arguments[0]).readAsStringSync()) as Map<String, Object?>;
   final version = schema['version'] as int;
   final fields = (schema['fields'] as List<Object?>).cast<String>();
   final quoted = fields.map((field) => "'$field'").join(', ');

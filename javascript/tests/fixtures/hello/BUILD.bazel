@@ -1,6 +1,6 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//javascript/tests:defs_tests.bzl", "javascript_run_environment_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -14,19 +14,19 @@ javascript_library(
 
 javascript_test(
     name = "plain_test",
-    runner = "node",
     srcs = ["plain_test.js"],
     data = [":hello_lib"],
     main = "plain_test.js",
+    runner = "node",
 )
 
 javascript_test(
     name = "env_forward_test",
-    runner = "node",
     srcs = ["plain_test.js"],
-    main = "plain_test.js",
     data = [":hello_lib"],
     env = {"FOO": "1"},
+    main = "plain_test.js",
+    runner = "node",
 )
 
 real_source_target(

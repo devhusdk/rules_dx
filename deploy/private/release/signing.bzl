@@ -1,10 +1,10 @@
 """Signing and attestation selection for releases."""
 
-load("//core/private:pins_data.bzl", "DATA")
-load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
-load("//deploy/private:config.bzl", "deploy_config")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core/private:pins_data.bzl", "DATA")
+load("//deploy/private:config.bzl", "deploy_config")
 load("//deploy/private:deployment.bzl", "deployment")
+load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 
 SIGNING_TRUST_ROOT = "https://tuf-repo-cdn.sigstore.dev"
 SIGNING_ISSUER = "https://token.actions.githubusercontent.com"

@@ -5,7 +5,10 @@ package(default_visibility = ["//cc/tests/fixtures/c_app:__subpackages__"])
 
 dx_diagnostics_test(
     name = "diagnostics_test",
-    language = "clang",
+    args = [
+        "--skip",
+        "strict_profile_reports_modernize_and_standard_does_not",
+    ],
     data = [
         "clean.c",
         "lint_error.c",
@@ -16,7 +19,6 @@ dx_diagnostics_test(
         "@llvm//tools:clang",
         "@llvm//tools:clang-tidy",
     ],
-    args = ["--skip", "strict_profile_reports_modernize_and_standard_does_not"],
     env = {
         "DX_CLANG": "$(rootpath @llvm//tools:clang)",
         "DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)",
@@ -28,6 +30,7 @@ dx_diagnostics_test(
         "DX_TYPE": "$(rootpath type_error.c)",
         "DX_UNUSED": "$(rootpath unused.c)",
     },
+    language = "clang",
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",

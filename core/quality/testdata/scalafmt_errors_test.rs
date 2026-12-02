@@ -10,10 +10,21 @@ fn parse_and_config_errors_have_distinct_exit_codes() {
     let work = scratch_dir("scalafmt_errors");
     let broken = work.join("Broken.scala");
     let fine = work.join("Fine.scala");
-    write(&broken, "package fixtures.scalafmt\n\nobject Sample {\n  def greet = (\n}\n");
-    write(&fine, "package fixtures.scalafmt\n\nobject Sample {\n  def greet = 1\n}\n");
+    write(
+        &broken,
+        "package fixtures.scalafmt\n\nobject Sample {\n  def greet = (\n}\n",
+    );
+    write(
+        &fine,
+        "package fixtures.scalafmt\n\nobject Sample {\n  def greet = 1\n}\n",
+    );
 
-    let parse = run(&scalafmt, &["--config", &good, "--list", &path_text(&broken)], &[]).expect("run scalafmt");
+    let parse = run(
+        &scalafmt,
+        &["--config", &good, "--list", &path_text(&broken)],
+        &[],
+    )
+    .expect("run scalafmt");
     assert!(
         parse.status.code() == Some(2) && parse.stderr.contains("Broken.scala:5: error"),
         "parse error exited {:?}, expected 2 naming Broken.scala\n{}",
@@ -21,7 +32,12 @@ fn parse_and_config_errors_have_distinct_exit_codes() {
         parse.stderr
     );
 
-    let config = run(&scalafmt, &["--config", &bad, "--list", &path_text(&fine)], &[]).expect("run scalafmt");
+    let config = run(
+        &scalafmt,
+        &["--config", &bad, "--list", &path_text(&fine)],
+        &[],
+    )
+    .expect("run scalafmt");
     assert!(
         config.status.code() == Some(8) && config.stderr.contains("noSuchOption"),
         "config error exited {:?}, expected 8 naming noSuchOption\n{}",

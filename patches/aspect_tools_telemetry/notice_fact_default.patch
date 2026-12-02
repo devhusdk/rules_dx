@@ -1,0 +1,13 @@
+Upstream: none (rules_dx only: DO_NOT_TRACK hides the notice, and a missing fact made a fresh MODULE.bazel.lock record last_notice 0 instead of 2)
+
+--- a/extension.bzl
++++ b/extension.bzl
+@@ -208,7 +208,7 @@
+     # Look up the most recent version of the notice we have displayed, if possible.
+     last_notice = _NOTICE_VERSION
+     if hasattr(module_ctx, "facts"):
+-        last_notice = int(module_ctx.facts.get("notice_version", "0"))
++        last_notice = int(module_ctx.facts.get("notice_version", str(_NOTICE_VERSION)))
+ 
+     tel_repository(
+         name = "aspect_tools_telemetry_report",

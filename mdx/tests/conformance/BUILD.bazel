@@ -16,11 +16,13 @@ mdx_library(
 mdx_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.mdx"],
+    tags = ["manual"],
 )
 
 mdx_library(
     name = "format_dirty",
     srcs = ["format_dirty.mdx"],
+    tags = ["manual"],
 )
 
 mdx_test(

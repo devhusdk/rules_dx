@@ -1,7 +1,7 @@
 type item = {
-  name : string;
-  qty : int;
-  cents : int;
+  name: string;
+  qty: int;
+  cents: int;
 }
 
 type error =
@@ -13,23 +13,25 @@ let limit = 1000
 let parse_line number line =
   match Tokens.tokens_of_string line with
   | Error msg -> Error (Malformed (number, msg))
-  | Ok [ Tokens.Name name; Tokens.Number qty; Tokens.Number cents ] ->
-      if qty > limit then Error (Over_limit name) else Ok { name; qty; cents }
+  | Ok [Tokens.Name name; Tokens.Number qty; Tokens.Number cents] ->
+    if qty > limit then Error (Over_limit name) else Ok {name; qty; cents}
   | Ok _ -> Error (Malformed (number, "expected NAME QTY CENTS"))
 
 let skipped line =
   let line = String.trim line in
-  line = "" || Astring.String.is_prefix ~affix:"#" line
+  line = "" || Astring.String.is_prefix ~affix: "#" line
 
 let parse text =
-  let lines = Astring.String.cuts ~sep:"\n" text in
+  let lines = Astring.String.cuts ~sep: "\n" text in
   let rec loop number acc = function
     | [] -> Ok (List.rev acc)
     | line :: rest when skipped line -> loop (number + 1) acc rest
-    | line :: rest -> (
+    | line :: rest ->
+      (
         match parse_line number line with
         | Ok item -> loop (number + 1) (item :: acc) rest
-        | Error _ as e -> e)
+        | Error _ as e -> e
+      )
   in
   loop 1 [] lines
 
@@ -42,4 +44,4 @@ let report items =
       items
   in
   let total = List.fold_left (fun acc i -> acc + line_total i) 0 items in
-  String.concat "\n" (lines @ [ Printf.sprintf "total %d" total ])
+  String.concat "\n" (lines @ [Printf.sprintf "total %d" total])

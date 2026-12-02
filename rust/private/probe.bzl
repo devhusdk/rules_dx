@@ -64,7 +64,7 @@ def _wrapper_fields(ctx, crate, ucrate):
     ucrate_srcs = sorted([f.path for f in ucrate.srcs.to_list()])
 
     tool_paths = [_tool(ctx, name) for name in ["rustc", "cargo", "rustfmt", "clippy_driver"]]
-    pinned = [t != None and "rules_rust" in t.path for t in tool_paths]
+    pinned = [t != None and ("rules_rust" in t.path or "rust_toolchains+" in t.path) for t in tool_paths]
 
     return {
         "cargo_tool": _toolchain_file(ctx, "cargo"),

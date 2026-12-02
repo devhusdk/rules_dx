@@ -89,5 +89,6 @@ kubernetes_library(
     name = "dirty",
     srcs = ["fixtures/manifests/dirty.yaml"],
     aspect_hints = [":dirty_schemas"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )

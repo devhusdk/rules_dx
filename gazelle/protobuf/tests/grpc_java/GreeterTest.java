@@ -21,7 +21,11 @@ public class GreeterTest {
   @Test
   public void sayHello() throws Exception {
     Server server =
-        InProcessServerBuilder.forName("greeter").directExecutor().addService(new Impl()).build().start();
+        InProcessServerBuilder.forName("greeter")
+            .directExecutor()
+            .addService(new Impl())
+            .build()
+            .start();
     ManagedChannel channel = InProcessChannelBuilder.forName("greeter").directExecutor().build();
     try {
       HelloReply reply =

@@ -1,11 +1,6 @@
 """Public FlatBuffers API."""
 
 load(
-    "//flatbuffers/private:defs.bzl",
-    _FlatBuffersInfo = "FlatBuffersInfo",
-    _flatbuffers_library = "flatbuffers_library",
-)
-load(
     "//flatbuffers/private:codegen.bzl",
     _flatbuffers_cc_library = "flatbuffers_cc_library",
     _flatbuffers_java_library = "flatbuffers_java_library",
@@ -14,6 +9,11 @@ load(
 load(
     "//flatbuffers/private:conform.bzl",
     _flatbuffers_conform_test = "flatbuffers_conform_test",
+)
+load(
+    "//flatbuffers/private:defs.bzl",
+    _FlatBuffersInfo = "FlatBuffersInfo",
+    _flatbuffers_library = "flatbuffers_library",
 )
 
 FlatBuffersInfo = _FlatBuffersInfo

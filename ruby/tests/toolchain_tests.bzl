@@ -1,9 +1,9 @@
 """Ruby toolchain pin, host, line-ending and contract tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private:pins_data.bzl", "PINS")
 load("@rules_ruby//ruby/private:download.bzl", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"

@@ -420,11 +420,7 @@ fn previous_release(
     gh: &Path,
     workspace: Option<std::ffi::OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
-    let mut cmd = scrubbed_command(
-        gh,
-        &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
-        &[],
-    );
+    let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
     cmd.args([
         "release",
         "view",
@@ -785,11 +781,7 @@ pub fn github_main_checked(
             }
             None => Vec::new(),
         };
-        let mut cmd = scrubbed_command(
-            gh,
-            &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
-            &[],
-        );
+        let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
         cmd.arg("release").arg("create").arg(tag);
         for bundle in &bundles {
             match std::path::absolute(bundle) {
@@ -1215,15 +1207,12 @@ mod tests {
             return;
         }
         let scratch = scratch_dir();
-        let lines = with_env(
-            &[("BUILD_WORKSPACE_DIRECTORY", None)],
-            || {
-                previous_release_lines(
-                    Some(&scratch.path().join("missing-gh")),
-                    &["app.tar.gz".to_owned()],
-                )
-            },
-        );
+        let lines = with_env(&[("BUILD_WORKSPACE_DIRECTORY", None)], || {
+            previous_release_lines(
+                Some(&scratch.path().join("missing-gh")),
+                &["app.tar.gz".to_owned()],
+            )
+        });
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
             lines[0].starts_with("  previous release: unavailable ("),

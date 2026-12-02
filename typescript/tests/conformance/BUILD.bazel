@@ -20,6 +20,7 @@ typescript_library(
     srcs = ["lint_dirty.ts"],
     declaration = True,
     tsconfig = "tsconfig.json",
+    tags = ["manual"],
 )
 
 typescript_library(
@@ -27,6 +28,7 @@ typescript_library(
     srcs = ["format_dirty.ts"],
     declaration = True,
     tsconfig = "tsconfig.json",
+    tags = ["manual"],
 )
 
 typescript_binary(

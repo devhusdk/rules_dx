@@ -13,7 +13,8 @@ PyObject *Greet(PyObject *, PyObject *) {
   std::memcpy(buffer, kGreeting, size);
 #ifdef _MSC_VER
   try {
-    if (size != 0) throw static_cast<int>(size);
+    if (size != 0)
+      throw static_cast<int>(size);
   } catch (int) {
   }
 #endif

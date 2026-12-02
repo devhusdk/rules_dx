@@ -1,6 +1,7 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
 # gazelle:ignore
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
 

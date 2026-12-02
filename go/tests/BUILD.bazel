@@ -26,7 +26,10 @@ cgo_toolchain_tests(name = "cgo_toolchain_test")
         file1 = "//core/quality/tiers/gopls:gopls_%s.json" % tier,
         file2 = "//go/private/quality/gopls_tier:gen_%s" % tier,
     )
-    for tier in ["standard", "strict"]
+    for tier in [
+        "standard",
+        "strict",
+    ]
 ]
 
 ide_acquisition_test(

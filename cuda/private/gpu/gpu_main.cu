@@ -12,17 +12,17 @@
 
 namespace {
 
-std::vector<dx_gpu::Check>& Checks() {
+std::vector<dx_gpu::Check> &Checks() {
   static std::vector<dx_gpu::Check> checks;
   return checks;
 }
 
-std::string Env(const char* name) {
-  const char* value = std::getenv(name);
+std::string Env(const char *name) {
+  const char *value = std::getenv(name);
   return value != nullptr ? value : "";
 }
 
-bool Failed(cudaError_t status, const char* call, dx_gpu::Probe* probe) {
+bool Failed(cudaError_t status, const char *call, dx_gpu::Probe *probe) {
   if (status == cudaSuccess) {
     return false;
   }
@@ -32,15 +32,15 @@ bool Failed(cudaError_t status, const char* call, dx_gpu::Probe* probe) {
 }
 
 struct Versions {
-  const char* call;
+  const char *call;
   cudaError_t status;
   int runtime;
   int driver;
   int device_count;
 };
 
-void ReadVersions(void* ctx) {
-  Versions* v = static_cast<Versions*>(ctx);
+void ReadVersions(void *ctx) {
+  Versions *v = static_cast<Versions *>(ctx);
   v->call = "cudaRuntimeGetVersion";
   cudaError_t rs = cudaRuntimeGetVersion(&v->runtime);
   v->runtime =
@@ -54,7 +54,7 @@ void ReadVersions(void* ctx) {
   v->status = cudaGetDeviceCount(&v->device_count);
 }
 
-void ProbeDevice(dx_gpu::Probe* probe) {
+void ProbeDevice(dx_gpu::Probe *probe) {
   Versions v{"", cudaSuccess, probe->runtime, probe->driver,
              probe->device_count};
   unsigned long code = dx_gpu_guarded(&ReadVersions, &v);
@@ -81,13 +81,13 @@ void ProbeDevice(dx_gpu::Probe* probe) {
   probe->memory_bytes = props.totalGlobalMem;
 }
 
-bool WriteFacts(const std::string& json) {
+bool WriteFacts(const std::string &json) {
   std::string dir = Env("TEST_UNDECLARED_OUTPUTS_DIR");
   if (dir.empty()) {
     return true;
   }
   std::string path = dir + "/gpu_facts.json";
-  std::FILE* file = std::fopen(path.c_str(), "w");
+  std::FILE *file = std::fopen(path.c_str(), "w");
   if (file == nullptr) {
     return false;
   }
@@ -95,10 +95,10 @@ bool WriteFacts(const std::string& json) {
   return std::fclose(file) == 0 && ok;
 }
 
-}  // namespace
+} // namespace
 
-extern "C" bool dx_gpu_check(const char* name, const float* want,
-                             const float* got, int n, double abs_tol,
+extern "C" bool dx_gpu_check(const char *name, const float *want,
+                             const float *got, int n, double abs_tol,
                              double rel_tol) {
   dx_gpu::Check check = dx_gpu::Compare(name, want, got, n, abs_tol, rel_tol);
   Checks().push_back(check);
@@ -107,10 +107,9 @@ extern "C" bool dx_gpu_check(const char* name, const float* want,
 
 int main() {
   dx_gpu_install_fault_handler();
-  dx_gpu::Declared declared{Env("DX_GPU_MIN_CC"), Env("DX_GPU_MIN_DRIVER"),
-                            Env("DX_GPU_RUNTIME"),
-                            dx_gpu_device_compute_capability(),
-                            dx_gpu_device_driver()};
+  dx_gpu::Declared declared{
+      Env("DX_GPU_MIN_CC"), Env("DX_GPU_MIN_DRIVER"), Env("DX_GPU_RUNTIME"),
+      dx_gpu_device_compute_capability(), dx_gpu_device_driver()};
   dx_gpu::Probe probe;
   if (dx_gpu::DeclaredError(declared).empty()) {
     ProbeDevice(&probe);

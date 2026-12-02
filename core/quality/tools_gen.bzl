@@ -67,12 +67,25 @@ def _str(value):
 def _strs(values):
     return values
 
+def _array_lines(items):
+    # rustfmt packs an array of items no wider than 10 columns into rows of up to 100 columns.
+    if any([len(item) > 10 for item in items]):
+        return ["            %s,\n" % item for item in items]
+    lines = []
+    line = ""
+    for item in items:
+        if line and len(line) + len(item) + 2 > 100:
+            lines.append(line + "\n")
+            line = ""
+        line = line + " " + item + "," if line else "            " + item + ","
+    return lines + [line + "\n"]
+
 def _field(name, value):
     if type(value) == "list":
         line = "        %s: &[%s],\n" % (name, ", ".join([_str(item) for item in value]))
         if len(line) <= 101:
             return line
-        return "        %s: &[\n%s        ],\n" % (name, "".join(["            %s,\n" % _str(item) for item in value]))
+        return "        %s: &[\n%s        ],\n" % (name, "".join(_array_lines([_str(item) for item in value])))
     line = "        %s: %s,\n" % (name, value)
     if len(line) <= 101 or value.startswith('"'):
         return line

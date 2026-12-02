@@ -12,7 +12,10 @@ class PartsModel extends ChangeNotifier {
 
   int get count => _parts.length;
 
-  Map<String, int> get totals => _parts.groupFoldBy<String, int>((part) => part, (total, _) => (total ?? 0) + 1);
+  Map<String, int> get totals => _parts.groupFoldBy<String, int>(
+    (part) => part,
+    (total, _) => (total ?? 0) + 1,
+  );
 
   void add() {
     if (_catalog.isEmpty) {

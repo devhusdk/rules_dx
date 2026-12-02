@@ -7,6 +7,7 @@ visibility(["//patches/..."])
 USER_MODULES = {
     "aspect_bazel_lib": "aspect_bazel_lib",
     "aspect_rules_js": "rules_js",
+    "aspect_tools_telemetry": "aspect_tools_telemetry",
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
     "elfutils": "elfutils",

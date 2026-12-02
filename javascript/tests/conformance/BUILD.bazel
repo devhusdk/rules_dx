@@ -16,11 +16,13 @@ javascript_library(
 javascript_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.js"],
+    tags = ["manual"],
 )
 
 javascript_library(
     name = "format_dirty",
     srcs = ["format_dirty.js"],
+    tags = ["manual"],
 )
 
 javascript_library(

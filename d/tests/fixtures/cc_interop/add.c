@@ -1,3 +1,1 @@
-int cc_add(int a, int b) {
-    return a + b;
-}
+int cc_add(int a, int b) { return a + b; }

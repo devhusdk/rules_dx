@@ -1,18 +1,18 @@
 """Public Cap'n Proto API."""
 
 load(
-    "//capnproto/private:providers.bzl",
-    _CapnpInfo = "CapnprotoInfo",
+    "//capnproto/private:codegen.bzl",
+    _capnproto_cc_library = "capnproto_cc_library",
+    _capnproto_java_library = "capnproto_java_library",
+    _capnproto_rust_library = "capnproto_rust_library",
 )
 load(
     "//capnproto/private:defs.bzl",
     _capnproto_library = "capnproto_library",
 )
 load(
-    "//capnproto/private:codegen.bzl",
-    _capnproto_cc_library = "capnproto_cc_library",
-    _capnproto_java_library = "capnproto_java_library",
-    _capnproto_rust_library = "capnproto_rust_library",
+    "//capnproto/private:providers.bzl",
+    _CapnpInfo = "CapnprotoInfo",
 )
 
 CapnprotoInfo = _CapnpInfo

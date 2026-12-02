@@ -59,7 +59,15 @@ final class Scala3Frontend {
             try {
               ScalacCheck.Entry found =
                   entry(
-                      diagnostic, level, message, position, line, point, source, path, content,
+                      diagnostic,
+                      level,
+                      message,
+                      position,
+                      line,
+                      point,
+                      source,
+                      path,
+                      content,
                       names);
               if (!SUMMARY.matcher(found.message()).matches()) {
                 entries.add(found);
@@ -70,8 +78,7 @@ final class Scala3Frontend {
           }
           return null;
         };
-    Object reporter =
-        Proxy.newProxyInstance(loader, new Class<?>[] {reporterType}, handler);
+    Object reporter = Proxy.newProxyInstance(loader, new Class<?>[] {reporterType}, handler);
     List<String> all = new ArrayList<>(options);
     all.addAll(inputs);
     Class<?> driver = loader.loadClass("dotty.tools.dotc.Driver");

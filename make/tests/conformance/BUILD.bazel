@@ -15,11 +15,13 @@ make_library(
 make_library(
     name = "lint_dirty",
     srcs = ["lint_dirty/Makefile"],
+    tags = ["manual"],
 )
 
 make_library(
     name = "format_dirty",
     srcs = ["format_dirty/Makefile"],
+    tags = ["manual"],
 )
 
 dx_conformance_suite(

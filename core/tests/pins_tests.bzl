@@ -1,8 +1,8 @@
 """The checks every pins.json shares."""
 
-load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core:repo.bzl", "ARCHIVE_TYPES")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
+load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 def _archive(pin):

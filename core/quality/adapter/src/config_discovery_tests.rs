@@ -172,7 +172,10 @@ fn table_tail() -> Vec<(&'static str, How)> {
             NoAutoConfig(|b, f| taplo_lint(b, &[f], None), "--no-auto-config"),
         ),
         ("tflint", Arg(|b, f, c| tflint_check(b, "src", &[f], c))),
-        ("tombi", Staged("tombi.toml staged in the config dir it runs from")),
+        (
+            "tombi",
+            Staged("tombi.toml staged in the config dir it runs from"),
+        ),
         ("trivy_config", Staged("config staged in the cache dir")),
         ("tsc", Staged("tsconfig staged at the scratch root")),
         ("ty", Arg(|b, f, c| ty_check(b, &[f], &[], Some(c)))),

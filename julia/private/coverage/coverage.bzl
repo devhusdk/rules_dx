@@ -38,7 +38,6 @@ def dx_julia_coverage_attrs():
         ),
     }
 
-
 def dx_julia_test_coverage(ctx, upstream):
     """Returns coverage providers that run the upstream Julia test and write LCOV."""
     upstream_exe = upstream[DefaultInfo].files_to_run.executable

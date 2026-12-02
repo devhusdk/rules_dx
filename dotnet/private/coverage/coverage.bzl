@@ -1,9 +1,9 @@
 """Coverlet coverage for .NET test forwarders."""
 
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 
 DxDotnetCoverageInfo = provider(
     doc = "Instrumented first-party .NET assemblies under one target.",
@@ -56,7 +56,6 @@ def dx_dotnet_coverage_attrs():
             cfg = no_coverage_transition,
         ),
     }
-
 
 def dx_dotnet_test_coverage(ctx, upstream):
     """Returns coverage providers that run the upstream .NET test under coverlet."""

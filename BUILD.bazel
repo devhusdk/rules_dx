@@ -836,6 +836,7 @@ filegroup(
         "//patches:module_srcs",
         "//patches/apple_support:module_srcs",
         "//patches/aspect_bazel_lib:module_srcs",
+        "//patches/aspect_tools_telemetry:module_srcs",
         "//patches/avro-cpp:module_srcs",
         "//patches/capnproto:module_srcs",
         "//patches/elfutils:module_srcs",

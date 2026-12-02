@@ -34,7 +34,10 @@ fn tombi_fake(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_tombi_env(cwd, env);
-    assert!(argv.iter().any(|arg| arg == "--offline"), "tombi never fetches");
+    assert!(
+        argv.iter().any(|arg| arg == "--offline"),
+        "tombi never fetches"
+    );
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("checked file is materialized");
     let command = argv[1].to_string_lossy().into_owned();

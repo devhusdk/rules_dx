@@ -1,9 +1,8 @@
 package clean_test
 
 import (
-	"testing"
-
 	"rules_dx/go/tests/fixtures/gotype/clean"
+	"testing"
 )
 
 func TestGreeting(t *testing.T) {

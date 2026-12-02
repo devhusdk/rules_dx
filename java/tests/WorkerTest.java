@@ -36,7 +36,10 @@ public final class WorkerTest {
 
     Map<?, ?> ok = (Map<?, ?>) Json.read(new java.io.StringReader(responses[0]));
     expect(Long.valueOf(0).equals(ok.get("exitCode")), "first request succeeds", responses[0]);
-    expect(("printed" + System.lineSeparator()).equals(ok.get("output")), "stdout goes to the response", responses[0]);
+    expect(
+        ("printed" + System.lineSeparator()).equals(ok.get("output")),
+        "stdout goes to the response",
+        responses[0]);
     expect(
         "source=a \"b\"\u00e9".equals(Files.readString(first)),
         "log written to output=",

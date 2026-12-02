@@ -1,8 +1,8 @@
 """Julia real quality aspects."""
 
+load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 

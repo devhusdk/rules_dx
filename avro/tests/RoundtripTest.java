@@ -34,7 +34,9 @@ public final class RoundtripTest {
     ringEncoder.flush();
     BinaryDecoder ringDecoder = DecoderFactory.get().binaryDecoder(ringOut.toByteArray(), null);
     Ring ringRead = new SpecificDatumReader<Ring>(Ring.class).read(null, ringDecoder);
-    if (ringRead.getCenter().getX() != 3 || ringRead.getCenter().getY() != -4 || ringRead.getRadius() != 9) {
+    if (ringRead.getCenter().getX() != 3
+        || ringRead.getCenter().getY() != -4
+        || ringRead.getRadius() != 9) {
       throw new AssertionError("avdl import mismatch");
     }
   }

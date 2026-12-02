@@ -12,7 +12,7 @@ extern "C" {
 
 /** Kind of a shape. */
 typedef enum shape_kind {
-  SHAPE_CIRCLE, /**< A circle. */
+  SHAPE_CIRCLE,    /**< A circle. */
   SHAPE_SQUARE = 2 /**< A square. */
 } shape_kind;
 
@@ -46,9 +46,10 @@ public:
   virtual double area() const = 0;
   /** Name. */
   int id;
+
 private:
   int hidden;
 };
-}
+} // namespace geo
 #endif
 #endif

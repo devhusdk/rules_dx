@@ -322,7 +322,11 @@ mod tests {
             .expect("cache");
         assert!(installed(&next));
         assert!(!first.exists(), "the older day is pruned");
-        assert!(!root.join(".dx/local/advisory/2026-11-06/trivy.part").exists());
+        assert!(
+            !root
+                .join(".dx/local/advisory/2026-11-06/trivy.part")
+                .exists()
+        );
     }
 
     #[test]
@@ -345,7 +349,9 @@ mod tests {
         let error = trivy_cache(Some(dir.path()), "2026-11-06", false, &|_| Ok(()))
             .expect_err("empty download");
         assert!(error.to_string().contains("db/metadata.json"), "{error}");
-        assert!(!installed(&dir.path().join(".dx/local/advisory/2026-11-06/trivy")));
+        assert!(!installed(
+            &dir.path().join(".dx/local/advisory/2026-11-06/trivy")
+        ));
     }
 
     #[test]
@@ -359,7 +365,10 @@ mod tests {
     #[test]
     fn the_download_fetches_only_the_vulnerability_database() {
         let args = trivy_download_args(Path::new("/c"));
-        assert_eq!(args[..2], [OsString::from("image"), "--download-db-only".into()]);
+        assert_eq!(
+            args[..2],
+            [OsString::from("image"), "--download-db-only".into()]
+        );
         assert_eq!(args.last(), Some(&OsString::from("/c")));
     }
 

@@ -38,8 +38,14 @@ js_library(
         kind = kind,
         target = ":" + case,
     )
-    for case in ["tier", "loose"]
-    for kind in ["stdout", "exit"]
+    for case in [
+        "tier",
+        "loose",
+    ]
+    for kind in [
+        "stdout",
+        "exit",
+    ]
 ]
 
 [
@@ -49,28 +55,40 @@ js_library(
         kind = kind,
         target = ":mixed",
     )
-    for index, checker in enumerate(["vue", "mdx"])
-    for kind in ["stdout", "exit"]
+    for index, checker in enumerate([
+        "vue",
+        "mdx",
+    ])
+    for kind in [
+        "stdout",
+        "exit",
+    ]
 ]
 
 [
     diff_test(
         name = "%s_exit_test" % case,
+        size = "small",
         file1 = "%s.exit.expected" % case,
         file2 = ":%s_exit_report" % case,
-        size = "small",
     )
-    for case in ["tier", "loose"]
+    for case in [
+        "tier",
+        "loose",
+    ]
 ]
 
 [
     diff_test(
         name = "mixed_%s_exit_test" % checker,
+        size = "small",
         file1 = "mixed.exit.expected",
         file2 = ":mixed_%s_exit_report" % checker,
-        size = "small",
     )
-    for checker in ["vue", "mdx"]
+    for checker in [
+        "vue",
+        "mdx",
+    ]
 ]
 
 [
@@ -83,28 +101,31 @@ js_library(
         expected = "%s.stdout.expected" % case,
         report = ":%s_stdout_report" % case,
     )
-    for case in ["tier", "loose"]
+    for case in [
+        "tier",
+        "loose",
+    ]
 ]
 
 tsc_stdout_test(
     name = "mixed_vue_stdout_test",
+    size = "small",
     diagnostics = """bad.vue(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.vue(4,28): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 """,
     expected = "mixed.stdout.expected",
     report = ":mixed_vue_stdout_report",
-    size = "small",
 )
 
 tsc_stdout_test(
     name = "mixed_mdx_stdout_test",
+    size = "small",
     diagnostics = """page.mdx(1,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 page.mdx(3,27): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 page.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 """,
     expected = "mixed.stdout.expected",
     report = ":mixed_mdx_stdout_report",
-    size = "small",
 )
 
 real_source_target(

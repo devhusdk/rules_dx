@@ -751,13 +751,13 @@ fn quality_members_bzl(
 ) -> Result<String, String> {
     let mut members: BTreeMap<String, QualityMember> = BTreeMap::new();
     for member in quality_rows(manifests, core)? {
-        if let Some(other) = members.get(&member.id) {
-            if (&other.bzl, &other.member) != (&member.bzl, &member.member) {
-                return Err(format!(
-                    "quality family {} names both {} and {}",
-                    member.id, other.bzl, member.bzl
-                ));
-            }
+        if let Some(other) = members.get(&member.id)
+            && (&other.bzl, &other.member) != (&member.bzl, &member.member)
+        {
+            return Err(format!(
+                "quality family {} names both {} and {}",
+                member.id, other.bzl, member.bzl
+            ));
         }
         members.insert(member.id.clone(), member);
     }
@@ -910,14 +910,13 @@ fn toolchain_target(
     for (axis, value) in axes {
         target = target.replace(&format!("{{{axis}}}"), value);
     }
-    if platform.is_some() || !axes.is_empty() {
-        if let Some(open) = target.find('{') {
-            let rest = &target[open..];
-            let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
-            return Err(format!(
-                "{slug}: target {template} uses {placeholder}}} which is not in its os, cpu, names or variants"
-            ));
-        }
+    if (platform.is_some() || !axes.is_empty())
+        && let Some((_, rest)) = target.split_once('{')
+    {
+        let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
+        return Err(format!(
+            "{slug}: target {template} uses {{{placeholder}}} which is not in its os, cpu, names or variants"
+        ));
     }
     Ok(target)
 }
@@ -1071,9 +1070,12 @@ fn toolchain_kind(
         cross,
         libc: string_list(&spec["libc"], "toolchains libc")?,
         axes,
-        os_constraints: constraint_map(&spec["constraints"]["os"], "toolchains os constraints")?,
+        os_constraints: constraint_map(
+            spec["constraints"].get("os").unwrap_or(&Value::Null),
+            "toolchains os constraints",
+        )?,
         platform_constraints: constraint_map(
-            &spec["constraints"]["platform"],
+            spec["constraints"].get("platform").unwrap_or(&Value::Null),
             "toolchains platform constraints",
         )?,
     };
@@ -1217,8 +1219,13 @@ fn kind_rows(
                 let mut target_list =
                     string_list(&target_row["constraints"], "platform constraints")?;
                 if let Some(libc) = cell.libc {
-                    let labels =
-                        string_list(&target_row["libc"][libc]["constraints"], "libc constraints")?;
+                    let labels = string_list(
+                        target_row["libc"]
+                            .get(libc)
+                            .and_then(|row| row.get("constraints"))
+                            .unwrap_or(&Value::Null),
+                        "libc constraints",
+                    )?;
                     push_unique(&mut target_list, &labels);
                 }
                 exec = has_exec
@@ -1312,7 +1319,7 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
     let mut kinds = vec![toolchain_kind(lang, spec, None, None)?];
     for extra in spec["extra"].as_array().into_iter().flatten() {
         let name = str_at(&extra["name"], "toolchains extra name")?;
-        kinds.push(toolchain_kind(lang, extra, Some(name), Some(&kinds[0]))?);
+        kinds.push(toolchain_kind(lang, extra, Some(name), kinds.first())?);
     }
     let mut rows = Vec::new();
     for kind in &kinds {
@@ -1331,8 +1338,11 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         row.name = format!("r{:02}_{}", 99 - depth(row).min(99), row.name);
     }
     rows.sort_by(|a, b| a.name.cmp(&b.name));
-    if let Some(pair) = rows.windows(2).find(|pair| pair[0].name == pair[1].name) {
-        return Err(format!("{lang}: two toolchains are named {}", pair[0].name));
+    if let Some(name) = rows.windows(2).find_map(|pair| match pair {
+        [a, b] if a.name == b.name => Some(&a.name),
+        _ => None,
+    }) {
+        return Err(format!("{lang}: two toolchains are named {name}"));
     }
     let mut text = format!(
         "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
@@ -1361,7 +1371,7 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
 }
 
 fn label_list(text: &mut String, attr: &str, labels: &[String]) -> Result<(), String> {
-    write!(text, "    {attr} = [\n").map_err(|e| e.to_string())?;
+    writeln!(text, "    {attr} = [").map_err(|e| e.to_string())?;
     for label in labels {
         writeln!(text, "        \"{label}\",").map_err(|e| e.to_string())?;
     }
@@ -1474,8 +1484,10 @@ fn render(
                 platforms_rs(&table)
             }
         }
-        _ if kind.starts_with(TOOLCHAINS_PREFIX) => {
-            let lang = &kind[TOOLCHAINS_PREFIX.len()..];
+        _ => {
+            let Some(lang) = kind.strip_prefix(TOOLCHAINS_PREFIX) else {
+                return Err(format!("{kind}: not an output"));
+            };
             let manifest = manifests
                 .get(lang)
                 .ok_or_else(|| format!("{kind}: no lang.json for {lang}"))?;
@@ -1486,7 +1498,6 @@ fn render(
             )?;
             toolchains_build(lang, manifest, &table)
         }
-        _ => Err(format!("{kind}: not an output")),
     }
 }
 

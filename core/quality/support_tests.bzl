@@ -1,7 +1,7 @@
 """Unit tests for explicit tool support records."""
 
-load("//core/private:pins_data.bzl", "DATA")
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
+load("//core/private:pins_data.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")

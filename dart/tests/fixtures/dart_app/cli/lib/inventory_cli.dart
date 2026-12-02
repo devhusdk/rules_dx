@@ -12,7 +12,12 @@ const int exitUsage = 2;
 const int exitUnknownItem = 4;
 
 /// Runs the CLI over the CSV at [csvPath]. Output goes through [out] and [err].
-int run(List<String> arguments, String csvPath, void Function(String) out, void Function(String) err) {
+int run(
+  List<String> arguments,
+  String csvPath,
+  void Function(String) out,
+  void Function(String) err,
+) {
   final ArgResults results;
   try {
     results = ArgParser().parse(arguments);

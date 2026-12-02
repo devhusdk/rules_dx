@@ -9,17 +9,64 @@ _OPTS = [
 ]
 
 _MODULES = {
-    "arg": ["base", "def", "manpage", "msg", "term", "trie"],
+    "arg": [
+        "base",
+        "def",
+        "manpage",
+        "msg",
+        "term",
+        "trie",
+    ],
     "base": [],
-    "cline": ["base", "def", "msg", "trie"],
-    "cmd": ["base", "def", "manpage", "term", "trie"],
-    "completion": ["base", "def", "term"],
-    "def": ["base", "manpage"],
-    "docgen": ["def", "manpage"],
-    "eval": ["arg", "base", "cline", "cmd", "completion", "def", "docgen", "manpage", "msg", "term", "trie"],
+    "cline": [
+        "base",
+        "def",
+        "msg",
+        "trie",
+    ],
+    "cmd": [
+        "base",
+        "def",
+        "manpage",
+        "term",
+        "trie",
+    ],
+    "completion": [
+        "base",
+        "def",
+        "term",
+    ],
+    "def": [
+        "base",
+        "manpage",
+    ],
+    "docgen": [
+        "def",
+        "manpage",
+    ],
+    "eval": [
+        "arg",
+        "base",
+        "cline",
+        "cmd",
+        "completion",
+        "def",
+        "docgen",
+        "manpage",
+        "msg",
+        "term",
+        "trie",
+    ],
     "manpage": ["base"],
-    "msg": ["base", "def", "docgen"],
-    "term": ["def", "manpage"],
+    "msg": [
+        "base",
+        "def",
+        "docgen",
+    ],
+    "term": [
+        "def",
+        "manpage",
+    ],
     "trie": [],
 }
 

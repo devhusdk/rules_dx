@@ -45,6 +45,8 @@ scala_test(
         ":hello_lib",
         "@maven//:org_scalactic_scalactic_2_13",
         "@maven//:org_scalatest_scalatest_flatspec_2_13",
+        "@maven//:org_scalatest_scalatest_compatible",
+        "@maven//:org_scalatest_scalatest_core_2_13",
     ],
 )
 

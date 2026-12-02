@@ -1,6 +1,6 @@
+load("//astro:defs.bzl", "astro_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
-load("//astro:defs.bzl", "astro_library")
 
 package(
     default_testonly = True,
@@ -8,20 +8,11 @@ package(
 )
 
 tsc_framework_cases(
-    library_rule = astro_library,
-    lib = "lib.js",
     srcs = {
         "bad": "bad.astro",
         "broken": "broken.astro",
         "clean": "clean.astro",
     },
-    exit_expected = {
-        "bad": "bad.exit.expected",
-        "broken": "broken.exit.expected",
-        "clean": "clean.exit.expected",
-    },
-    stdout_expected = {"clean": "clean.stdout.expected"},
-    deps = ["//:node_modules/astro"],
     diagnostics = {
         "bad": """bad.astro(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.astro(4,28): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
@@ -30,6 +21,15 @@ bad.astro(4,28): error TS2345: Argument of type 'string' is not assignable to pa
 broken.astro(6,1): error astro/astro: Expected a closing tag but instead found the end of the file.
 """,
     },
+    exit_expected = {
+        "bad": "bad.exit.expected",
+        "broken": "broken.exit.expected",
+        "clean": "clean.exit.expected",
+    },
+    lib = "lib.js",
+    library_rule = astro_library,
+    stdout_expected = {"clean": "clean.stdout.expected"},
+    deps = ["//:node_modules/astro"],
 )
 
 real_source_target(

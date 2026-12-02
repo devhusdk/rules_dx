@@ -18,12 +18,14 @@ vue_library(
     name = "lint_dirty",
     srcs = ["LintDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
+    tags = ["manual"],
 )
 
 vue_library(
     name = "format_dirty",
     srcs = ["FormatDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
+    tags = ["manual"],
 )
 
 vue_test(

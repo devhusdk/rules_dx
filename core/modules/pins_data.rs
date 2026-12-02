@@ -45,7 +45,7 @@ fn literal(out: &mut String, value: &Value, depth: usize) -> Result<(), String> 
                 literal(out, item, depth + 1)?;
                 out.push_str(",\n");
             }
-            let _ = write!(out, "{outer}]");
+            write!(out, "{outer}]").map_err(|e| e.to_string())?;
         }
         Value::Object(map) if map.is_empty() => out.push_str("{}"),
         Value::Object(map) => {
@@ -53,11 +53,11 @@ fn literal(out: &mut String, value: &Value, depth: usize) -> Result<(), String> 
             let mut keys: Vec<_> = map.iter().collect();
             keys.sort_by_key(|(key, _)| key.as_str());
             for (key, item) in keys {
-                let _ = write!(out, "{inner}{}: ", quote(key)?);
+                write!(out, "{inner}{}: ", quote(key)?).map_err(|e| e.to_string())?;
                 literal(out, item, depth + 1)?;
                 out.push_str(",\n");
             }
-            let _ = write!(out, "{outer}}}");
+            write!(out, "{outer}}}").map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -120,17 +120,18 @@ fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables
         if table.insert(name.clone(), value).is_some() {
             return Err(format!("dx_pins.{kind} {name} is declared twice"));
         }
-        if kind == "pin" && call.arg("build").is_some() {
-            if let Some(toolchain_type) = call.str("toolchain_type") {
-                let compatible_with = call.str("compatible_with").unwrap_or("exec");
-                tables.toolchains.insert(
-                    name,
-                    serde_json::json!({
-                        "compatible_with": compatible_with,
-                        "toolchain_type": toolchain_type,
-                    }),
-                );
-            }
+        if kind == "pin"
+            && call.arg("build").is_some()
+            && let Some(toolchain_type) = call.str("toolchain_type")
+        {
+            let compatible_with = call.str("compatible_with").unwrap_or("exec");
+            tables.toolchains.insert(
+                name,
+                serde_json::json!({
+                    "compatible_with": compatible_with,
+                    "toolchain_type": toolchain_type,
+                }),
+            );
         }
     }
     Ok(tables)
@@ -145,7 +146,8 @@ fn render(tables: &Tables) -> Result<String, String> {
         ("TOOLCHAINS", &tables.toolchains),
     ] {
         let object = Value::Object(table.clone().into_iter().collect());
-        let _ = write!(out, "\n# buildifier: disable=attr-licenses\n{name} = ");
+        write!(out, "\n# buildifier: disable=attr-licenses\n{name} = ")
+            .map_err(|e| e.to_string())?;
         literal(&mut out, &object, 0)?;
         out.push('\n');
     }
@@ -208,7 +210,11 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert!(text.contains("PINS = {\n    \"dx_tool\": {\n"));
         assert!(text.contains("DATA = {\n    \"dx_data\": {\n"));
         assert!(text.contains("ARCHIVES = {\n    \"dx_arch\": {\n        \"n\": 2,\n"));
-        assert!(text.contains("\"compatible_with\": \"exec\",\n        \"toolchain_type\": \"//a:type\""));
+        assert!(
+            text.contains(
+                "\"compatible_with\": \"exec\",\n        \"toolchain_type\": \"//a:type\""
+            )
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
 load("//mdx:defs.bzl", "mdx_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
 
 package(
     default_testonly = True,
@@ -8,20 +8,11 @@ package(
 )
 
 tsc_framework_cases(
-    library_rule = mdx_library,
-    lib = "lib.js",
     srcs = {
         "bad": "bad.mdx",
         "broken": "broken.mdx",
         "clean": "clean.mdx",
     },
-    exit_expected = {
-        "bad": "bad.exit.expected",
-        "broken": "broken.exit.expected",
-        "clean": "clean.exit.expected",
-    },
-    stdout_expected = {"clean": "clean.stdout.expected"},
-    deps = [],
     diagnostics = {
         "bad": """bad.mdx(1,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.mdx(3,27): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
@@ -30,6 +21,15 @@ bad.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to para
         "broken": """broken.mdx(1,18): error mdx/acorn: Could not parse import/exports with acorn
 """,
     },
+    exit_expected = {
+        "bad": "bad.exit.expected",
+        "broken": "broken.exit.expected",
+        "clean": "clean.exit.expected",
+    },
+    lib = "lib.js",
+    library_rule = mdx_library,
+    stdout_expected = {"clean": "clean.stdout.expected"},
+    deps = [],
 )
 
 real_source_target(

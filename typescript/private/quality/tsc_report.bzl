@@ -57,6 +57,7 @@ def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected 
             name = case,
             srcs = [src],
             deps = [":lib"] + deps,
+            tags = ["manual"] if case in diagnostics else [],
             testonly = True,
         )
         for kind in ["stdout", "exit"]:

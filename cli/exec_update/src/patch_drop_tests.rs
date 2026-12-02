@@ -100,10 +100,7 @@ fn dropping_the_last_patch_takes_the_module_off_the_users_lists() {
     checked.expect("checked");
     drops.drop_fixed(root, &bumped).expect("drops");
     assert!(!read(root, "MODULE.bazel").contains("patches"));
-    assert_eq!(
-        read(root, patch_fix::USERS),
-        "USER_MODULES = {}\n"
-    );
+    assert_eq!(read(root, patch_fix::USERS), "USER_MODULES = {}\n");
 }
 
 #[test]

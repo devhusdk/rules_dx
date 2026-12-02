@@ -1,12 +1,12 @@
 """Dart real quality aspects."""
 
-load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//dart/private:dart_config.bzl", "DartConfigInfo")
-load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
+load("//dart/private:dart_config.bzl", "DartConfigInfo")
+load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
 TOOLS = {
     "dart": {
@@ -33,7 +33,8 @@ SHARD_SPECS = {
         "capability": "typecheck",
         "doc": "Additive Dart typecheck family aspect (dart analyze).",
         "shard": "dart",
-    },}
+    },
+}
 
 _DART_PACKAGE_CONFIG_REL = ".dart_tool/package_config.json"
 _DART_OPTIONS_REL = "analysis_options.yaml"

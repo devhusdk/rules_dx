@@ -14,8 +14,8 @@ filegroup(
     name = "files",
     srcs = glob(["*"]),
     visibility = [
-        "//core/quality/tests/fixtures/prose-docs:__pkg__",
         "//core/quality/tests:__pkg__",
+        "//core/quality/tests/fixtures/prose-docs:__pkg__",
     ],
 )
 

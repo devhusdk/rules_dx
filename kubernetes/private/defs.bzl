@@ -1,7 +1,7 @@
 """Kubernetes manifest ownership and schema staging for dx lint."""
 
-load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 
 def _version_error(version):
     parts = version.split(".")

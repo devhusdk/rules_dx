@@ -24,7 +24,6 @@ alias(
 
 dx_diagnostics_test(
     name = "diagnostics_test",
-    language = "node",
     data = [
         "clean.ts",
         "isolated_declarations.ts",
@@ -53,6 +52,7 @@ dx_diagnostics_test(
         "DX_TSC": "$(rootpath @npm_typescript//:tsc)",
         "DX_TYPE": "$(rootpath type_error.ts)",
     },
+    language = "node",
 )
 
 dx_format_test(

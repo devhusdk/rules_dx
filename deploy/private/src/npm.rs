@@ -1863,7 +1863,15 @@ mod tests {
                     Some("https://ci.example/token"),
                 ),
             ],
-            || npm_run_publish(&npm, Path::new("npm-cli.js"), "registry.npmjs.org", "sekret", &args),
+            || {
+                npm_run_publish(
+                    &npm,
+                    Path::new("npm-cli.js"),
+                    "registry.npmjs.org",
+                    "sekret",
+                    &args,
+                )
+            },
         );
         assert_eq!(code, 0);
         let seen = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
@@ -1889,7 +1897,16 @@ mod tests {
         let scratch = scratch_dir();
         let npm = fake_npm(scratch.path(), 0);
         for token in ["tok\nregistry=https://evil.invalid/", "tok en", "tok\r"] {
-            assert_eq!(npm_run_publish(&npm, Path::new("npm-cli.js"), "registry.npmjs.org", token, &[]), 1);
+            assert_eq!(
+                npm_run_publish(
+                    &npm,
+                    Path::new("npm-cli.js"),
+                    "registry.npmjs.org",
+                    token,
+                    &[]
+                ),
+                1
+            );
             assert!(
                 !scratch.path().join("args.txt").exists(),
                 "{token:?} ran npm"
@@ -1909,11 +1926,23 @@ mod tests {
             "required",
         );
         let refused = fake_npm(scratch.path(), 1);
-        assert_eq!(npm_run_publish(&refused, Path::new("npm-cli.js"), "r", "tok", &args), 1);
-        let failed = fake_npm(scratch.path(), 7);
-        assert_eq!(npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args), 7);
         assert_eq!(
-            npm_run_publish(&scratch.path().join("absent"), Path::new("npm-cli.js"), "r", "tok", &args),
+            npm_run_publish(&refused, Path::new("npm-cli.js"), "r", "tok", &args),
+            1
+        );
+        let failed = fake_npm(scratch.path(), 7);
+        assert_eq!(
+            npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
+            7
+        );
+        assert_eq!(
+            npm_run_publish(
+                &scratch.path().join("absent"),
+                Path::new("npm-cli.js"),
+                "r",
+                "tok",
+                &args
+            ),
             1
         );
     }

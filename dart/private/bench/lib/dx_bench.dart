@@ -20,5 +20,7 @@ void runBenchmarks(List<BenchmarkBase> benchmarks) {
   if (dir == null) {
     throw StateError('TEST_UNDECLARED_OUTPUTS_DIR is not set');
   }
-  File('$dir/dx-bench.json').writeAsStringSync(jsonEncode({'schema': 'dx-bench/v1', 'results': results}));
+  File('$dir/dx-bench.json').writeAsStringSync(
+    jsonEncode({'schema': 'dx-bench/v1', 'results': results}),
+  );
 }

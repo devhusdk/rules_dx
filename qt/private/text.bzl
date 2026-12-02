@@ -1,6 +1,5 @@
 """Pure text builders for QML modules, qrc files and package paths."""
 
-
 _PUNCTUATION = " !\"#$%&'()*+,.:;<=>?@[\\]^`{|}~"
 
 def qt_identifier(label):

@@ -8,7 +8,8 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 
 #[must_use]
 pub fn usage() -> String {
-    "usage: bootstrap-offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]".to_string()
+    "usage: bootstrap-offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]"
+        .to_string()
 }
 
 #[derive(Debug)]
@@ -189,7 +190,8 @@ pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
         if matches!(
             flag,
             "--bundle" | "--advisory" | "--install-dir" | "--workspace"
-        ) && args.len() < index + 2 {
+        ) && args.len() < index + 2
+        {
             return Err(BootstrapError::FlagNeedsDir(flag.to_string()));
         }
         match flag {

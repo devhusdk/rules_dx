@@ -51,6 +51,7 @@ runs:
       run: |
         # shellcheck disable=SC2086
         set -- --lockfile_mode=error --notrack_incremental_state --nokeep_state_after_build $BAZEL_CONFIG $BB_ARGS
+        [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         read -ra COMMAND <<<"$COMMAND_LINE"
@@ -78,6 +79,7 @@ runs:
       run: |
         # shellcheck disable=SC2086
         set -- --lockfile_mode=error --notrack_incremental_state --nokeep_state_after_build $BAZEL_CONFIG $BB_ARGS
+        [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         if [[ " $COMMAND_LINE " != *" --coverage "* || -z "$LCOV" ]]; then

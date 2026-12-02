@@ -89,6 +89,7 @@ jobs:
         if: ${{ matrix.platform == 'linux_x86_64' }}
         uses: ./.github/actions/crate-locks
       - uses: ./.github/actions/gate
+        timeout-minutes: 50
         with:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}

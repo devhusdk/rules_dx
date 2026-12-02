@@ -1,0 +1,7 @@
+https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-macosx_aarch64.tar.gz c422f22713510992c764a7d577ae4f5add223529ab356993f38f8df2d4b247bd
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-darwin_arm64 2ddc87a46a598c683980ec7e3392ed91d068bb908641ebfb89839e891a12d373
+https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.arm64_darwin.tar.gz 690e1eb8bb715a136029a62a60de50d5b463e275666a81246ca09a1e8f8ac1c2
+https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_darwin_arm64 f78ae63e48f58be8e88bb1e44ab165503b8bdc7374cebdeb7fa9327629c88907
+https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-darwin-arm64.tar.zst 9175b0361a9838c9edac2fab86fd44fa566faee2a98c1efaa72b3c7c49f890a4
+https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz 7caea447564405b3eb50cce2a89d314df07d1b7a67090dc4cc7c82eba7014052
+https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-apple-darwin.tar.gz ed6918fa7dd51136339b963e41879ebffbf4da9335e501936adfce9048c2f2f7

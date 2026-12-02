@@ -1,0 +1,8 @@
+https://github.com/bazelbuild/rules_rust/releases/download/0.75.0/cargo-bazel-x86_64-apple-darwin 4de19253e8f8a0df985fed7f2393d0230c910d260df4c8388a9cf214e5318d3d
+https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-darwin-amd64.tar.zst f2dc6efffbd3a51abbbdf0af456d77d19ed68cd830ee6724f97d94116a8b5738
+https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-apple-darwin.tar.gz a845b274f91c23b779f097e15045f4bf7cbcf99d6e62e6878d9db816e6887586
+https://static.rust-lang.org/dist/cargo-1.99.1-x86_64-apple-darwin.tar.xz 6636dabcec164909d1c6eb9e2c596148787c84f7d3a02ff68a141569077f80b5
+https://static.rust-lang.org/dist/clippy-1.99.1-x86_64-apple-darwin.tar.xz b5810174b696eaa05dd4ffd5b24c40a33c6d4bccc05fb72264006b7bfefb8c5d
+https://static.rust-lang.org/dist/llvm-tools-1.99.1-x86_64-apple-darwin.tar.xz 3112e92b03b1cca4264a30ca602948d31976cd45db7de2bc7900efa25a39a045
+https://static.rust-lang.org/dist/rust-std-1.99.1-x86_64-apple-darwin.tar.xz 484d5b88b424ddd29df196e1eb9420c8335bb5fac90a3c37140253345a8c65c4
+https://static.rust-lang.org/dist/rustc-1.99.1-x86_64-apple-darwin.tar.xz 203feef2c2165d7dda1f30ccf75590f72a6abc52ce259ed1c418de84a6887698

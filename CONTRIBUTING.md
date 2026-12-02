@@ -78,7 +78,7 @@ A second run for the same platform, task and scope on one commit replaces the st
 
 ## Refresh the locks on a pull request
 
-A pull request from a branch in this repository that changes a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` gets a `lock-refresh` run on Linux. It pushes `MODULE.bazel.lock` first in its own `lock: refresh` commit, then the nested test locks and the nested cache sets in a second one. Each set is rewritten from the fresh records, so a URL no test downloads any more drops out. The `lock` job in `ci.yml` fails while `MODULE.bazel.lock` is stale, and passes on the refresh commit.
+A pull request from a branch in this repository that changes a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` gets a `lock-refresh` run on Linux. It pushes `MODULE.bazel.lock` first in its own `lock: refresh` commit, then the nested test locks and the nested cache sets in a second one. It replaces only the `linux_x86_64` record under `tools/testing/nested_cache/records`, and each set is the union of every host's record. A URL drops out once the host that fetched it re-records without it. The `lock` job in `ci.yml` fails while `MODULE.bazel.lock` is stale, and passes on the refresh commit.
 
 Add the `lock-refresh-all-hosts` label to record on every CI host instead and push the merged result to the branch. Use it when a change reaches URLs that only macOS or Windows download.
 
@@ -87,12 +87,12 @@ A pull request from a fork cannot be pushed to. A maintainer checks it out with 
 ```bash
 bazel mod deps --lockfile_mode=update
 bazel test --config=nested_record //...
-bazel run //tools/testing:nested_cache_update -- bazel-testlogs
+bazel run //tools/testing:nested_cache_update -- --host linux_x86_64 bazel-testlogs
 bazel run //tools/testing:consumer_locks -- --records bazel-testlogs
 bazel run //tools/testing:consumer_locks
 ```
 
-Each night `lock-refresh` records on every CI host, fails when a host records a lock with other bytes than Linux, rewrites the URL sets from the records of all hosts, and opens a `lock: refresh` pull request that merges once green. Nothing pushes to `main`.
+Each night `lock-refresh` records on every CI host, fails when a host records a lock with other bytes than Linux, replaces every host's record, and opens a `lock: refresh` pull request that merges once green. Nothing pushes to `main`.
 
 ## Use the remote cache
 

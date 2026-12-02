@@ -1404,7 +1404,7 @@ fn blocked_download(offline: bool, run: &Run) -> Option<String> {
     }
     let line = combined.lines().find(|line| line.contains(BLOCKED))?;
     Some(format!(
-        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update -- bazel-testlogs tools/testing/nested_cache`",
+        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update -- --host <host> bazel-testlogs`",
         line.trim()
     ))
 }

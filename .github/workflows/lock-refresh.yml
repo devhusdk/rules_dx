@@ -136,7 +136,7 @@ jobs:
           set -- --lockfile_mode=update $BAZEL_CONFIG $BB_ARGS
           bazel test "$@" --config=nested_record --test_output=errors "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" //...
       - name: Rewrite the nested cache sets from the records
-        run: bazel run --noshow_progress //tools/testing:nested_cache_update -- bazel-testlogs
+        run: bazel run --noshow_progress //tools/testing:nested_cache_update -- --host linux_x86_64 bazel-testlogs
       - name: Take the locks no fixture records
         run: bazel run --noshow_progress //tools/testing:consumer_locks -- --records bazel-testlogs
       - name: Record the consumer fixture locks
@@ -149,6 +149,7 @@ jobs:
           name: nested-locks
           path: |
             tools/testing/nested_cache/*.txt
+            tools/testing/nested_cache/records/*/*.txt
             tools/testing/nested_cache/*.MODULE.bazel.lock
           if-no-files-found: error
 
@@ -289,7 +290,7 @@ jobs:
       - name: Take the host locks, failing on a host whose bytes differ
         run: bazel run --noshow_progress //tools/testing:consumer_locks -- --from "$RUNNER_TEMP/hosts"
       - name: Rewrite the nested cache sets from the host records
-        run: bazel run --noshow_progress //tools/testing:nested_cache_update -- "$RUNNER_TEMP/hosts"
+        run: bazel run --noshow_progress //tools/testing:nested_cache_update -- --hosts "$RUNNER_TEMP/hosts"
       - name: Repin the crate lockfiles
         if: inputs.crates
         env:
@@ -302,6 +303,7 @@ jobs:
           path: |
             MODULE.bazel.lock
             tools/testing/nested_cache/*.txt
+            tools/testing/nested_cache/records/*/*.txt
             tools/testing/nested_cache/*.MODULE.bazel.lock
             third_party/jvm/rules_android_maven_install.json
             **/cargo-bazel-lock.json

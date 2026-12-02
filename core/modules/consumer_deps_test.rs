@@ -668,7 +668,7 @@ fn nested_extension_drift(root_json: &str, lock_name: &str, lock_json: &str) -> 
         );
         if !stale.is_empty() {
             problems.push(format!(
-                "nested cache set {set}: {id} is stale against MODULE.bazel.lock ({}); a same-repo pull request re-records it through lock-refresh.yml, or run `bazel test --config=nested_record //...` and `bazel run //tools/testing:nested_cache_update -- bazel-testlogs tools/testing/nested_cache`",
+                "nested cache set {set}: {id} is stale against MODULE.bazel.lock ({}); a same-repo pull request re-records it through lock-refresh.yml, or run `bazel test --config=nested_record //...` and `bazel run //tools/testing:nested_cache_update -- --host <host> bazel-testlogs`",
                 stale.join(", ")
             ));
         }

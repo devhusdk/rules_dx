@@ -1,11 +1,12 @@
-//! Rewrites the URL sets in `tools/testing/nested_cache` as the union of fresh nested test records, never the committed sets:
-//! `bazel test --config=nested_record //...`, then `bazel run //tools/testing:nested_cache_update -- bazel-testlogs`.
+//! Replaces one host's record under `tools/testing/nested_cache/records` and rewrites each set as the union of all host records:
+//! `bazel test --config=nested_record //...`, then `bazel run //tools/testing:nested_cache_update -- --host linux_x86_64 bazel-testlogs`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const DIR: &str = "tools/testing/nested_cache";
+const RECORDS: &str = "records";
 
 /// Unions `<url> <digest>` lists keyed by URL with lowercase digests, dropping `file://` entries and
 /// `id-` entries whose digest is left without an https URL; one URL with two digests is an error.
@@ -67,7 +68,7 @@ fn record_dirs(root: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn union_into(roots: &[PathBuf], out: &Path) -> Result<(), String> {
+fn find_records(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut dirs = Vec::new();
     for root in roots {
         if !root.is_dir() {
@@ -75,11 +76,12 @@ fn union_into(roots: &[PathBuf], out: &Path) -> Result<(), String> {
         }
         record_dirs(root, &mut dirs);
     }
-    if let Ok(written) = out.canonicalize() {
-        dirs.retain(|dir| dir.canonicalize().ok().as_ref() != Some(&written));
-    }
+    Ok(dirs)
+}
+
+fn union_into(dirs: &[PathBuf], out: &Path) -> Result<(), String> {
     let mut sets: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    for dir in &dirs {
+    for dir in dirs {
         let entries = std::fs::read_dir(dir)
             .map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
         for entry in entries.filter_map(Result::ok) {
@@ -106,28 +108,76 @@ fn union_into(roots: &[PathBuf], out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Replaces the record of each `(host, roots)` under `<dir>/records/<host>`, keeping the other hosts'
+/// records, then rewrites every `<dir>/<set>.txt` from all host records.
+fn record_hosts(hosts: &[(String, Vec<PathBuf>)], dir: &Path) -> Result<(), String> {
+    for (host, roots) in hosts {
+        let record = dir.join(RECORDS).join(host);
+        let found = find_records(roots)?;
+        if record.exists() {
+            std::fs::remove_dir_all(&record)
+                .map_err(|error| format!("cannot remove {}: {error}", record.display()))?;
+        }
+        union_into(&found, &record).map_err(|error| format!("{host}: {error}"))?;
+    }
+    let mut records: Vec<PathBuf> = std::fs::read_dir(dir.join(RECORDS))
+        .map_err(|error| format!("cannot read {}: {error}", dir.join(RECORDS).display()))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    records.sort();
+    union_into(&records, dir)
+}
+
+/// Maps each `record-<host>` artifact directory under `dir` to that host.
+fn host_artifacts(dir: &Path) -> Result<Vec<(String, Vec<PathBuf>)>, String> {
+    let mut hosts = Vec::new();
+    for entry in std::fs::read_dir(dir)
+        .map_err(|error| format!("cannot read {}: {error}", dir.display()))?
+        .filter_map(Result::ok)
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let host = name.strip_prefix("record-").ok_or_else(|| {
+            format!(
+                "{name} under {} is not a record-<host> artifact",
+                dir.display()
+            )
+        })?;
+        hosts.push((host.to_owned(), vec![entry.path()]));
+    }
+    hosts.sort();
+    Ok(hosts)
+}
+
 fn run() -> Result<(), String> {
+    let usage = "run with `bazel run //tools/testing:nested_cache_update -- --host <host> <dir>...`, `-- --hosts <dir>` or `-- --out <dir> <dir>...`";
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
-        .ok_or(
-            "run with `bazel run //tools/testing:nested_cache_update -- [--out <dir>] <dir>...`",
-        )?;
-    let mut out = workspace.join(DIR);
+        .ok_or(usage)?;
+    let (mut out, mut host, mut hosts) = (None, None, None);
     let mut roots = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--out" => out = workspace.join(args.next().ok_or("--out needs a directory")?),
+            "--out" => out = Some(workspace.join(args.next().ok_or("--out needs a directory")?)),
+            "--host" => host = Some(args.next().ok_or("--host needs a host")?),
+            "--hosts" => {
+                hosts = Some(workspace.join(args.next().ok_or("--hosts needs a directory")?))
+            }
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             root => roots.push(workspace.join(root)),
         }
     }
-    if roots.is_empty() {
-        return Err(
-            "pass the directories that hold the records, such as bazel-testlogs".to_owned(),
-        );
+    let dir = workspace.join(DIR);
+    match (out, host, hosts) {
+        (Some(out), None, None) if !roots.is_empty() => union_into(&find_records(&roots)?, &out),
+        (None, Some(host), None) if !roots.is_empty() => record_hosts(&[(host, roots)], &dir),
+        (None, None, Some(hosts)) if roots.is_empty() => {
+            record_hosts(&host_artifacts(&hosts)?, &dir)
+        }
+        _ => Err(usage.to_owned()),
     }
-    union_into(&roots, &out)
 }
 
 fn main() -> ExitCode {
@@ -178,29 +228,58 @@ mod tests {
         write("host2/nested_cache/h.txt", "https://c z\n");
         write("host2/nested_cache/apple.txt", "https://d w\n");
         let out = root.join("out");
-        union_into(&[root.join("testlogs"), root.join("host2")], &out).unwrap();
+        let found = find_records(&[root.join("testlogs"), root.join("host2")]).unwrap();
+        union_into(&found, &out).unwrap();
         let read_out = |name: &str| std::fs::read_to_string(out.join(name)).unwrap();
         assert_eq!(read_out("h.txt"), "https://a x\nhttps://b y\nhttps://c z\n");
         assert_eq!(read_out("apple.txt"), "https://d w\n");
         assert!(!out.join("h.MODULE.bazel.lock").exists());
-        assert!(union_into(&[root.join("testlogs/b")], &root.join("none")).is_err());
+        let none = find_records(&[root.join("testlogs/b")]).unwrap();
+        assert!(union_into(&none, &root.join("none")).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    fn drops_a_committed_url_no_fresh_record_has() {
-        let root = scratch("stale");
-        let committed = root.join("tools/testing/nested_cache");
-        let fresh = root.join("testlogs/t/test.outputs/nested_cache");
-        std::fs::create_dir_all(&committed).unwrap();
-        std::fs::create_dir_all(&fresh).unwrap();
-        std::fs::write(committed.join("h.txt"), "https://gone x\nhttps://kept y\n").unwrap();
-        std::fs::write(fresh.join("h.txt"), "https://kept y\n").unwrap();
-        union_into(&[root.join("testlogs"), root.join("tools")], &committed).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(committed.join("h.txt")).unwrap(),
-            "https://kept y\n"
+    fn a_host_refresh_keeps_the_other_hosts_urls_and_drops_its_own_dead_ones() {
+        let root = scratch("hosts");
+        let dir = root.join("tools/testing/nested_cache");
+        let write = |path: PathBuf, text: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            dir.join("records/linux_x86_64/h.txt"),
+            "https://gone x\nhttps://kept y\n",
         );
+        write(dir.join("records/macos_arm64/h.txt"), "https://mac z\n");
+        write(
+            dir.join("h.txt"),
+            "https://gone x\nhttps://kept y\nhttps://mac z\n",
+        );
+        write(
+            root.join("testlogs/t/test.outputs/nested_cache/h.txt"),
+            "https://kept y\n",
+        );
+        record_hosts(
+            &[("linux_x86_64".to_owned(), vec![root.join("testlogs")])],
+            &dir,
+        )
+        .unwrap();
+        let read_set = |path: &str| std::fs::read_to_string(dir.join(path)).unwrap();
+        assert_eq!(read_set("h.txt"), "https://kept y\nhttps://mac z\n");
+        assert_eq!(read_set("records/linux_x86_64/h.txt"), "https://kept y\n");
+        assert_eq!(read_set("records/macos_arm64/h.txt"), "https://mac z\n");
+
+        write(
+            root.join("hosts/record-macos_arm64/nested_cache/h.txt"),
+            "https://kept y\n",
+        );
+        write(
+            root.join("hosts/record-linux_x86_64/nested_cache/h.txt"),
+            "https://kept y\n",
+        );
+        record_hosts(&host_artifacts(&root.join("hosts")).unwrap(), &dir).unwrap();
+        assert_eq!(read_set("h.txt"), "https://kept y\n");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

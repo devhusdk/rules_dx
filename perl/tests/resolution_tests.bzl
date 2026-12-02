@@ -6,10 +6,10 @@ load("//core/modules:platforms.bzl", "PLATFORMS")
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
 
-_Resolved = provider(doc = "The Perl toolchains a platform resolves to.", fields = {"exec": "Interpreter path of the exec toolchain.", "target": "Interpreter path of the target toolchain."})
+_ResolvedInfo = provider(doc = "The Perl toolchains a platform resolves to.", fields = {"exec": "Interpreter path of the exec toolchain.", "target": "Interpreter path of the target toolchain."})
 
 def _resolved_impl(ctx):
-    return [_Resolved(
+    return [_ResolvedInfo(
         exec = ctx.toolchains[_EXEC_TYPE].perl_runtime.interpreter.path,
         target = ctx.toolchains[_TARGET_TYPE].perl_runtime.interpreter.path,
     )]
@@ -20,7 +20,7 @@ _resolved = rule(
     toolchains = [_EXEC_TYPE, _TARGET_TYPE],
 )
 
-def _at_platform_impl(settings, attr):
+def _at_platform_impl(_settings, attr):
     return {
         "//command_line_option:extra_execution_platforms": [attr.platform],
         "//command_line_option:platforms": [attr.platform],
@@ -42,7 +42,7 @@ _at_platform_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_Resolved]]
+    return [ctx.attr.resolved[0][_ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
@@ -50,7 +50,7 @@ _forward = rule(
     attrs = {
         "distribution": attr.string(mandatory = True, doc = "Value of the distribution flag."),
         "platform": attr.string(mandatory = True, doc = "Label of the target and execution platform."),
-        "resolved": attr.label(cfg = _at_platform_transition, providers = [_Resolved], mandatory = True, doc = "The resolved rule."),
+        "resolved": attr.label(cfg = _at_platform_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "xs": attr.bool(mandatory = True, doc = "Value of the xs flag."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
@@ -58,7 +58,7 @@ _forward = rule(
 
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
-    resolved = analysistest.target_under_test(env)[_Resolved]
+    resolved = analysistest.target_under_test(env)[_ResolvedInfo]
     want = "/+perl_repositories+perl_" + ctx.attr.want + "/"
     asserts.true(env, want in resolved.exec, "exec " + resolved.exec + " is not in " + want)
     asserts.true(env, want in resolved.target, "target " + resolved.target + " is not in " + want)
@@ -79,7 +79,12 @@ _CASES = [
 ]
 
 def perl_resolution_tests(name, size):
-    """Declares one test per platform, distribution and xs setting that checks the Perl toolchains it resolves to."""
+    """Declares one test per platform, distribution and xs setting that checks the Perl toolchains it resolves to.
+
+    Args:
+      name: Prefix of the declared targets and name of the test suite.
+      size: Size of each test.
+    """
     _resolved(name = name + "_resolved", tags = ["manual"])
     tests = []
     for platform, distribution, xs, want in _CASES:

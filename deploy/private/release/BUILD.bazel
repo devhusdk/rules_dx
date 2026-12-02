@@ -622,6 +622,10 @@ notice_bundle(
         name = "cosign_" + key + "_bin",
         binary = "@cosign_" + key + "//file",
         sha256 = pin["sha256"],
+        target_compatible_with = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
         visibility = ["//visibility:public"],
     )
     for key, pin in SIGNING_COSIGN_PLATFORMS.items()

@@ -8,6 +8,14 @@ load("@llvm//toolchain/args:resource_directory_args.bzl", "resource_directory_ar
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 
+def _compatible(exec_os, exec_cpu):
+    """Windows targets and the exec platform of the tools, so other hosts skip the tool repos."""
+    return select({
+        "@llvm//platforms/config:%s_%s" % (exec_os, exec_cpu): [],
+        "@platforms//os:windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    })
+
 def _tool_map(prefix, exec_os, exec_cpu):
     suffix = ".exe" if exec_os == "windows" else ""
     resource_dir = platform_resource_dir(exec_os, exec_cpu)
@@ -17,6 +25,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
 
     cc_tool(
         name = prefix + "_clang_cl",
+        target_compatible_with = _compatible(exec_os, exec_cpu),
         src = binary("clang-cl"),
         data = [
             resource_dir,
@@ -35,12 +44,14 @@ def _tool_map(prefix, exec_os, exec_cpu):
 
     cc_tool(
         name = prefix + "_llvm_lib",
+        target_compatible_with = _compatible(exec_os, exec_cpu),
         src = binary("llvm-lib"),
         env = {"LIB": "__hermetic_llvm_empty_lib__"},
     )
 
     cc_tool(
         name = prefix + "_llvm_strip",
+        target_compatible_with = _compatible(exec_os, exec_cpu),
         src = binary("llvm-strip"),
         data = select({
             "@llvm//toolchain:runtimes_all": ["@llvm//tools/internal:static-library-validator"],
@@ -50,6 +61,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
 
     cc_tool(
         name = prefix + "_def_file_generator",
+        target_compatible_with = _compatible(exec_os, exec_cpu),
         src = "@llvm//tools/def_file_generator",
         data = [binary("llvm-nm")],
         env = {"LLVM_NM": "{llvm_nm}"},
@@ -58,6 +70,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
 
     cc_tool(
         name = prefix + "_static_library_validator",
+        target_compatible_with = _compatible(exec_os, exec_cpu),
         src = "@llvm//tools/internal:static-library-validator",
         data = [binary("c++filt"), binary("llvm-nm")],
         env = {
@@ -118,8 +131,12 @@ def _tool_map(prefix, exec_os, exec_cpu):
     )
     return ":" + prefix + "_tools"
 
-def clang_cl_toolchains():
-    """Declares one clang-cl cc_toolchain per LLVM execution platform for MSVC targets."""
+def clang_cl_toolchains(name):
+    """Declares one clang-cl cc_toolchain per LLVM execution platform for MSVC targets.
+
+    Args:
+      name: Unused; each target is named after its execution platform.
+    """
     for (exec_os, exec_cpu) in MSVC_TARGET_STAGE0_SUPPORTED_EXECS:
         prefix = exec_os + "_" + exec_cpu
         case_overlays = [] if exec_os == "windows" else [":case_overlays"]
@@ -129,20 +146,31 @@ def clang_cl_toolchains():
             ":link_lib_env",
         ] + case_overlays
 
+        native.alias(
+            name = prefix + "_compile_resource_directory",
+            actual = platform_resource_dir(exec_os, exec_cpu),
+            target_compatible_with = _compatible(exec_os, exec_cpu),
+        )
         merged_resource_directory(
             name = prefix + "_resource_directory",
-            parent = platform_resource_dir(exec_os, exec_cpu),
+            parent = ":" + prefix + "_compile_resource_directory",
             srcs = ["@llvm//runtimes:resource_directory"],
         )
         resource_directory_args(
             name = prefix + "_resource_directory_args",
-            compile_directory = platform_resource_dir(exec_os, exec_cpu),
+            compile_directory = ":" + prefix + "_compile_resource_directory",
             link_directory = ":" + prefix + "_resource_directory",
         )
 
         native.alias(
             name = prefix + "_llvm_tools",
             actual = platform_cc_tool_map(exec_os, exec_cpu),
+            target_compatible_with = _compatible(exec_os, exec_cpu),
+        )
+        native.alias(
+            name = prefix + "_module_map",
+            actual = platform_module_map(exec_os, exec_cpu),
+            target_compatible_with = _compatible(exec_os, exec_cpu),
         )
 
         cc_toolchain(
@@ -151,11 +179,11 @@ def clang_cl_toolchains():
                 "@llvm//constraints/windows/abi:msvc": _tool_map(prefix, exec_os, exec_cpu),
                 "//conditions:default": ":" + prefix + "_llvm_tools",
             }),
-            module_map = platform_module_map(exec_os, exec_cpu),
+            module_map = ":" + prefix + "_module_map",
             supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
             extra_args = [":" + prefix + "_resource_directory_args"] + select({
-                "@llvm//platforms/config:windows_x86_64_msvc": msvc_args,
                 "@llvm//platforms/config:windows_aarch64_msvc": msvc_args,
+                "@llvm//platforms/config:windows_x86_64_msvc": msvc_args,
                 "//conditions:default": [],
             }),
         )

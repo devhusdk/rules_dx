@@ -7,11 +7,11 @@ _TYPE = str(Label("//d:toolchain_type"))
 
 _MSVC = "@llvm//constraints/windows/abi:msvc"
 
-_Resolved = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})
+_ResolvedInfo = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})
 
 def _resolved_impl(ctx):
     info = ctx.toolchains[_TYPE].d_toolchain_info
-    return [_Resolved(compiler = str(info.d_compiler.label), druntime = str(info.druntime.label))]
+    return [_ResolvedInfo(compiler = str(info.d_compiler.label), druntime = str(info.druntime.label))]
 
 _resolved = rule(
     implementation = _resolved_impl,
@@ -19,7 +19,7 @@ _resolved = rule(
     toolchains = [_TYPE],
 )
 
-def _at_pair_impl(settings, attr):
+def _at_pair_impl(_settings, attr):
     return {
         "//command_line_option:extra_execution_platforms": [attr.exec_platform],
         "//command_line_option:platforms": [attr.platform],
@@ -37,7 +37,7 @@ _at_pair_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_Resolved]]
+    return [ctx.attr.resolved[0][_ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
@@ -45,14 +45,14 @@ _forward = rule(
     attrs = {
         "exec_platform": attr.string(mandatory = True, doc = "Label of the execution platform."),
         "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_pair_transition, providers = [_Resolved], mandatory = True, doc = "The resolved rule."),
+        "resolved": attr.label(cfg = _at_pair_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
 )
 
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
-    resolved = analysistest.target_under_test(env)[_Resolved]
+    resolved = analysistest.target_under_test(env)[_ResolvedInfo]
     asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.exec_cell + "//:dmd")), resolved.compiler)
     asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.target_cell + "//:druntime")), resolved.druntime)
     return analysistest.end(env)
@@ -79,7 +79,12 @@ def _constraints(platform):
     return PLATFORMS[platform]["constraints"] + ([_MSVC] if PLATFORMS[platform]["os"] == "windows" else [])
 
 def d_resolution_tests(name, size):
-    """Declares one test per D exec and target cell that checks the toolchain it resolves to."""
+    """Declares one test per D exec and target cell that checks the toolchain it resolves to.
+
+    Args:
+      name: Prefix of the declared targets and name of the test suite.
+      size: Size of each test.
+    """
     _resolved(name = name + "_resolved", tags = ["manual"])
     tests = []
     for exec_platform, platform in _CASES:

@@ -155,6 +155,7 @@ alias(
         "@llvm//toolchain/features/msvc:static_crt_config": "@dx_msvc//:msvc_static_libraries",
         "//conditions:default": "@dx_msvc//:msvc_dynamic_libraries",
     }),
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 config_setting(
@@ -199,11 +200,13 @@ case_insensitive_vfs_overlay(
         "@dx_msvc//:winsdk_um_include",
         "@dx_msvc//:winsdk_winrt_include",
     ],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 case_insensitive_vfs_overlay(
     name = "msvcstl_header_case_overlay",
     roots = ["@dx_msvc//:msvc_include"],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 case_insensitive_vfs_overlay(
@@ -212,6 +215,7 @@ case_insensitive_vfs_overlay(
         "@dx_msvc//:winsdk_ucrt_lib",
         "@dx_msvc//:winsdk_um_lib",
     ],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 cc_args(
@@ -234,6 +238,7 @@ cc_args(
     ]],
     data = sorted(_SDK_INCLUDES.values()),
     format = _SDK_INCLUDES,
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 cc_args(
@@ -283,6 +288,7 @@ cc_args(
         ],
         data = [directory],
         format = {"directory": directory},
+        target_compatible_with = ["@platforms//os:windows"],
     )
     for name, directory in {
         "com_support": "@dx_msvc//:msvc_com_libraries",
@@ -383,7 +389,7 @@ cc_args_list(
     }),
 )
 
-clang_cl_toolchains()
+clang_cl_toolchains(name = "clang_cl_toolchains")
 
 filegroup(
     name = "module_srcs",

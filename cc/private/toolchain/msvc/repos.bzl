@@ -6,6 +6,8 @@ load("//core:license.bzl", "accepted", "unaccepted")
 load(":layout.bzl", "SUPPORTED_CELLS")
 
 HUB_NAME = "dx_msvc"
+RUNTIME_NAME = "dx_msvc_runtime"
+SDK_NAME = "dx_windows_sdk"
 LICENSE = "visual-studio-build-tools"
 LICENSE_URL = "https://visualstudio.microsoft.com/license-terms/"
 

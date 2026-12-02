@@ -1,11 +1,17 @@
 name: ci
 
+# Two tiers. A pull request runs only the affected Linux checks. Everything else runs after the merge
+# on push to main (pull requests land by admin squash, so the merge queue cannot be relied on), in the
+# merge queue when it is used, and nightly.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
   merge_group:
     types: [checks_requested]
   schedule:
+    # 02:41 UTC is 03:41 or 04:41 in Europe/Copenhagen, outside working hours.
     - cron: "41 2 * * *"
   workflow_dispatch:
 
@@ -18,7 +24,7 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && format('push-{0}', github.sha) || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -37,11 +43,12 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["linux_x86_64"]' || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
-      GATE: ${{ matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
+      GATE: ${{ github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && 'check --coverage' || 'check' }}
     permissions:
       contents: read
       statuses: read
@@ -82,10 +89,11 @@ jobs:
         with:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+          skip-nested: ${{ github.event_name == 'pull_request' }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
           scope: ${{ matrix.platform != 'linux_x86_64' && '//...' || '' }}
       - name: Check the crate lockfiles are current
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         uses: ./.github/actions/crate-locks
       - name: Show free disk after the gate
         if: ${{ !cancelled() && runner.os != 'Windows' }}
@@ -96,11 +104,11 @@ jobs:
         with:
           name: check-${{ matrix.platform }}
       - name: Check the locks are current
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         run: read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS" && DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check -- "${remote[@]}"
       - name: Check the apple lock is current
         if: ${{ !cancelled() && startsWith(matrix.platform, 'macos') }}
-        run: read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS" && DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check apple -- "${remote[@]}" || { echo "::error::apple.MODULE.bazel.lock is stale; regenerate it on a Mac with tools/dx run //tools/testing:locks"; exit 1; }
+        run: read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"; DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check apple -- "${remote[@]}" || { echo "::error::apple.MODULE.bazel.lock is stale; regenerate it on a Mac with tools/dx run //tools/testing:locks"; exit 1; }
       - name: Check MODULE.bazel is tidy
         if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         run: |
@@ -112,19 +120,19 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         run: bazel shutdown
       - name: Check generated files across the repo
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           "$RUNNER_TEMP/dx-bin/dx" generate -- "$@" < /dev/null
       - name: Check api/forwards.json against the consumer fixtures
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
           bazel run "$@" //tools/api:update -- --bazel "$(command -v bazel)" --check
       - name: Check linux analysis reaches no macOS or Windows toolchain repo
-        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' }}
+        if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
@@ -146,7 +154,7 @@ jobs:
         uses: ./.github/actions/free-disk-report
   coverage-plan:
     name: coverage-plan
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
@@ -178,6 +186,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         include: ${{ fromJSON(needs.coverage-plan.outputs.shards) }}
     runs-on: ubuntu-latest
@@ -278,6 +287,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
@@ -312,6 +322,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
@@ -337,6 +348,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
@@ -357,14 +369,16 @@ jobs:
           bazel run "$@" //tools/testing/consumer:in_graph_prebuilt_guard -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/in_graph_prebuilt_guard"
   preflight:
     name: preflight (${{ matrix.platform }})
-    timeout-minutes: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 30 }}
+    if: ${{ github.event_name != 'pull_request' }}
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 20 || 30 }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["macos_arm64","windows_x86_64"]' || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(github.event_name == 'merge_group' && '["macos_arm64","windows_x86_64"]' || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       contents: read
@@ -420,8 +434,8 @@ jobs:
       - uses: ./.github/actions/needs-gate
         with:
           needs: ${{ toJSON(needs) }}
-          required: check,preflight
-          skippable: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'all' || '' }}
+          required: ${{ github.event_name == 'pull_request' && 'check' || 'check,preflight' }}
+          skippable: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'all' || (github.event_name == 'push' && 'hosts,dogfood,coverage-cells,analysis-scaling,in-graph-prebuilt-guard' || '') }}
   report:
     name: report
     needs: [ci]

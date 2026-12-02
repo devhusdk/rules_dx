@@ -16,6 +16,10 @@ inputs:
     description: false skips dx check and runs only the tests in scope.
     required: false
     default: "true"
+  skip-nested:
+    description: true leaves out the tests that run a nested build (tag resources:nested_bazel:1) from the affected tests; they run on every push to main.
+    required: false
+    default: "false"
   scope:
     description: Space-separated patterns the tests run on without affected. Empty skips the tests.
     required: false
@@ -51,6 +55,7 @@ runs:
       if: ${{ inputs.check != 'false' }}
       env:
         AFFECTED: ${{ inputs.affected }}
+        SKIP_NESTED: ${{ inputs.skip-nested }}
         COMMAND_LINE: ${{ inputs.command }}
         LCOV: ${{ inputs.lcov }}
         DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
@@ -66,7 +71,9 @@ runs:
         tests=()
         if [ "$AFFECTED" = true ]; then
           report+=(--affected --lint-scope closure)
-          tests+=("--test_tag_filters=-network-consumer,-requires-network,-audit")
+          filters="-network-consumer,-requires-network,-audit"
+          [ "$SKIP_NESTED" != true ] || filters+=",-resources:nested_bazel:1"
+          tests+=("--test_tag_filters=$filters")
           if [[ " $COMMAND_LINE " == *" --coverage "* && -n "$LCOV" ]]; then
             mkdir -p "$(dirname "$LCOV")"
             report+=(--report "lcov=$LCOV")

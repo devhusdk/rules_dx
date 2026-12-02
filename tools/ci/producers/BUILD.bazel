@@ -11,6 +11,7 @@ rust_binary(
     testonly = True,
     srcs = [
         "src/blocker_refs.rs",
+        "src/coverage_shards.rs",
         "src/evidence_inputs.rs",
         "src/main.rs",
         "src/release_cell.rs",

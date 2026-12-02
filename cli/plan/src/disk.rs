@@ -4,6 +4,8 @@ use dx_worktree::disk::is_full;
 
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
+pub const WARN_BELOW_BYTES: u64 = 20 << 30;
+
 #[must_use]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     let mut paths = vec![workspace.to_path_buf()];
@@ -39,7 +41,7 @@ pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     paths
 }
 
-pub fn shortage(
+fn tightest(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
     argv: &[String],
@@ -47,8 +49,23 @@ pub fn shortage(
     disk_paths(workspace, argv)
         .into_iter()
         .filter_map(|path| probe(&path).map(|free| (path, free)))
-        .filter(|(_, free)| is_full(*free))
         .min_by_key(|(_, free)| *free)
+}
+
+pub fn shortage(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+) -> Option<(PathBuf, u64)> {
+    tightest(probe, workspace, argv).filter(|(_, free)| is_full(*free))
+}
+
+pub fn low(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+) -> Option<(PathBuf, u64)> {
+    tightest(probe, workspace, argv).filter(|(_, free)| *free < WARN_BELOW_BYTES)
 }
 
 #[must_use]
@@ -81,6 +98,16 @@ mod tests {
             message.ends_with("`dx worktree prune --apply`"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn low_warns_under_the_floor_and_shortage_only_when_full() {
+        let ws = Path::new("/ws");
+        let free = |gib: u64| move |_: &Path| Some(gib << 30);
+        assert!(low(&free(19), ws, &[]).is_some());
+        assert!(low(&free(21), ws, &[]).is_none());
+        assert!(low(&|_| None, ws, &[]).is_none());
+        assert!(shortage(&free(19), ws, &[]).is_none());
     }
 
     #[test]

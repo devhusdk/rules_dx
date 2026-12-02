@@ -238,12 +238,18 @@ already set it.
 
 Before each Bazel run, dx checks free space on the workspace, the Bazel output
 base (where Bazel keeps its build outputs), the temp directory and your home
-directory. Under 1 GiB free, it prints a `disk_low` line to stderr and keeps
+directory. Under 20 GiB free, it prints a `disk_low` line to stderr and keeps
 going. Free space with:
 
 ```sh
 tools/dx worktree prune --apply
 ```
+
+Local runs of `build`, `test`, `coverage` and `run` also pass
+`--repo_contents_cache_gc_max_age=3d`, so Bazel drops repository contents cache
+entries unused for 3 days. dx skips it under `CI=true` and when an rc file sets
+it. The `resources` layer of `dx init` writes the same flag, and sets 60d under
+`--config=ci`. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment
 

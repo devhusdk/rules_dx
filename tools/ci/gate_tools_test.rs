@@ -103,22 +103,40 @@ fn executable(path: &Path, text: &str) {
 
 #[test]
 fn published_tools_are_fetched_only_while_their_inputs_are_unchanged() {
-    let fixture = Fixture::new("gate_tools");
-    assert!(fixture.run("publish"));
-    assert!(fixture.installed());
-    assert!(fixture.log().contains("gh release upload"));
-
     let cases = [
         ("README.md", "edited docs", true),
         ("unrelated/file.txt", "two", true),
         ("pkg/input.txt", "two", false),
+        ("pkg/src/lib.rs", "fn main() {}", false),
+        ("MODULE.bazel", "module()", false),
     ];
     for (path, text, hit) in cases {
+        let fixture = Fixture::new("gate_tools");
+        assert!(fixture.run("publish"));
+        assert!(fixture.installed());
+        assert!(fixture.log().contains("gh release upload"));
         fixture.commit(path, text);
         fs::remove_dir_all(fixture.work.join("bin")).unwrap();
         assert_eq!(fixture.run("fetch"), hit, "{path}");
         assert_eq!(fixture.installed(), hit, "{path}");
     }
+}
+
+#[test]
+fn a_corrupt_download_is_rejected_and_install_builds_from_source() {
+    let fixture = Fixture::new("gate_tools_corrupt");
+    assert!(fixture.run("publish"));
+    let tar = fs::read_dir(fixture.work.join("release"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "tar"))
+        .unwrap();
+    fs::write(&tar, "not a tar").unwrap();
+    fs::remove_dir_all(fixture.work.join("bin")).unwrap();
+    assert!(!fixture.run("fetch"));
+    assert!(!fixture.installed());
+    assert!(fixture.run("install"));
+    assert!(fixture.installed());
 }
 
 #[test]

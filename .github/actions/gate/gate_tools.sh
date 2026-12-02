@@ -21,7 +21,7 @@ list_dir() {
   if [ -z "$1" ]; then
     git ls-tree HEAD | awk -F'\t' '$1 ~ / blob / && $2 !~ /\.md$/'
   else
-    git ls-tree HEAD -- "$1/" | awk -F'\t' '$1 ~ / blob /'
+    git ls-tree -r HEAD -- "$1/" | awk -F'\t' '$1 ~ / blob /'
   fi
 }
 
@@ -53,8 +53,21 @@ fetch() {
     rm -rf "$work"
     return 1
   fi
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.sha256" "$base_url/gate-tools-$tag-$key.tar.sha256"; then
+    echo "gate-tools: no checksum for inputs $key" >&2
+    rm -rf "$work"
+    return 1
+  fi
+  if ! echo "$(cut -d' ' -f1 "$work/tools.sha256")  $work/tools.tar" | sha256sum --check --status; then
+    echo "gate-tools: the prebuilt archive for $key fails its checksum" >&2
+    rm -rf "$work"
+    return 1
+  fi
   mkdir -p "$bin"
-  tar -xf "$work/tools.tar" -C "$bin"
+  tar -xf "$work/tools.tar" -C "$bin" || {
+    rm -rf "$work"
+    return 1
+  }
   rm -rf "$work"
   for file in "${files[@]}"; do
     [ -x "$bin/$file" ] || {
@@ -81,6 +94,7 @@ prune() {
   gh release view "$release" --json assets --jq "[.assets[] | select(.name | endswith(\".tar\"))] | sort_by(.createdAt) | reverse | .[$keep:] | .[].name" |
     while read -r name; do
       gh release delete-asset "$release" "$name" --yes
+      gh release delete-asset "$release" "$name.sha256" --yes
     done
 }
 
@@ -94,13 +108,19 @@ publish() {
   bazel_flags
   work="$(mktemp -d)"
   query="$(printf ' + deps(%s)' "${tools[@]}")"
-  bazel query "${flags[@]}" --noimplicit_deps --output=package "${query# + }" | grep -v '^@' | sort -u >"$work/gate-tools-$tag-dirs.txt"
+  query="${query# + } + buildfiles(${query# + })"
+  {
+    echo
+    bazel query "${flags[@]}" --output=package "$query"
+  } | grep -v '^@' | sort -u >"$work/gate-tools-$tag-dirs.txt"
   key="$(tree_key "$work/gate-tools-$tag-dirs.txt")"
   tar -cf "$work/gate-tools-$tag-$key.tar" -C "$bin" "${files[@]}"
+  sha256sum "$work/gate-tools-$tag-$key.tar" | cut -d' ' -f1 >"$work/gate-tools-$tag-$key.tar.sha256"
   gh release view "$release" >/dev/null 2>&1 ||
     gh release create "$release" --prerelease --title "Gate tools" --notes "Prebuilt gate tools keyed by the content of their inputs. Published by ci.yml." --target "${GITHUB_SHA:-main}" ||
     gh release view "$release" >/dev/null
   gh release upload "$release" --clobber "$work/gate-tools-$tag-$key.tar"
+  gh release upload "$release" --clobber "$work/gate-tools-$tag-$key.tar.sha256"
   gh release upload "$release" --clobber "$work/gate-tools-$tag-dirs.txt"
   prune
   rm -rf "$work"

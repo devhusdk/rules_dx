@@ -19,7 +19,9 @@ fn bazelisk_accepts_patched_version(version: &str) -> bool {
             .iter()
             .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
         && !suffix.is_empty()
-        && suffix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 #[test]

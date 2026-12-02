@@ -31,7 +31,6 @@ USER_MODULES = {
     "rules_rust_prost": "rules_rust_prost",
     "rules_rust_wasm_bindgen": "rules_rust_wasm_bindgen",
     "rules_swift": "rules_swift",
-    "tar.bzl": "tar.bzl",
     "windows_support": "windows_support",
 }
 
@@ -41,7 +40,6 @@ ROOT_ONLY_PATCHES = {
     ],
     "rules_flutter": [
         "lock_extension.patch",
-        "read_repos_not_reproducible.patch",
     ],
     "windows_support": [
         "dx_cc_extension.patch",

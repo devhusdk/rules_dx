@@ -249,6 +249,7 @@
     "https://bcr.bazel.build/modules/fmt/11.1.4/MODULE.bazel": "514019a3848f2764cc7aba3f388cd2f54d5d8c6249ddd33a143f37da9ebe66a4",
     "https://bcr.bazel.build/modules/fmt/12.2.0.bcr.1/MODULE.bazel": "1f391c93affc305e3d32fa24024f132e465fcdeec3d39adfb01e7f3869b993a7",
     "https://bcr.bazel.build/modules/fmt/12.2.0.bcr.1/source.json": "5a817473cfdd07162adbf555a3cd5c8a798f1f751b87a13a3464dc6d9370b0f3",
+    "https://bcr.bazel.build/modules/gawk/5.3.2.bcr.1/MODULE.bazel": "cdf8cbe5ee750db04b78878c9633cc76e80dcf4416cbe982ac3a9222f80713c8",
     "https://bcr.bazel.build/modules/gawk/5.3.2.bcr.3/MODULE.bazel": "f1b7bb2dd53e8f2ef984b39485ec8a44e9076dda5c4b8efd2fb4c6a6e856a31d",
     "https://bcr.bazel.build/modules/gawk/5.3.2.bcr.7/MODULE.bazel": "1e5e03c383fa64ebbe0942a225c32168fd6ef6b270351bbec481d47d19d1b96d",
     "https://bcr.bazel.build/modules/gawk/5.3.2.bcr.7/source.json": "34a83d58ae2f1ef6731d1fc8a1b6f07825741aff3f5993b67b67ec21d2c2946e",
@@ -483,8 +484,12 @@
     "https://bcr.bazel.build/modules/stardoc/0.7.1/source.json": "b6500ffcd7b48cd72c29bb67bcac781e12701cc0d6d55d266a652583cfcdab01",
     "https://bcr.bazel.build/modules/swift_argument_parser/1.7.0/MODULE.bazel": "40d4e44950e44973dcf8590bcee637591de196b5dbe3696d07eb342b74d53672",
     "https://bcr.bazel.build/modules/swift_argument_parser/1.7.0/source.json": "b9b952cba0c748083b9b891e6ac46d347c92d37e8a92ead96d2a54b966bacd87",
+    "https://bcr.bazel.build/modules/tar.bzl/0.10.1/MODULE.bazel": "bf5fda5b5ccef8c3c4a5f4886144377386e0baa382972f257acb42dcf40ea908",
+    "https://bcr.bazel.build/modules/tar.bzl/0.10.4/MODULE.bazel": "e8f9ff79199e8d9eaad7f1b0a77ad74b30bb82d794b87d8ca942bead5de83ae9",
     "https://bcr.bazel.build/modules/tar.bzl/0.10.9/MODULE.bazel": "4636f5f6a7c34d3d0653634ed95a34560426d548c5301c6c5924c885ef737b46",
     "https://bcr.bazel.build/modules/tar.bzl/0.10.9/source.json": "30a5cf0a8281adce53ab1c5a4291e88b2c161e2df1feb6cba4ee50556f1748d7",
+    "https://bcr.bazel.build/modules/tar.bzl/0.5.1/MODULE.bazel": "7c2eb3dcfc53b0f3d6f9acdfd911ca803eaf92aadf54f8ca6e4c1f3aee288351",
+    "https://bcr.bazel.build/modules/tar.bzl/0.7.0/MODULE.bazel": "cc1acd85da33c80e430b65219a620d54d114628df24a618c3a5fa0b65e988da9",
     "https://bcr.bazel.build/modules/toml.bzl/0.3.0/MODULE.bazel": "5016e5dd1ad2200e119a4b28b2b3935e276c4b480f2fe3e952bea7eeba88f578",
     "https://bcr.bazel.build/modules/toml.bzl/0.4.1/MODULE.bazel": "6bc0b938f03ade8d58c2fca0ad5c3fa12b4764e1e1927ad50b0c860286db2167",
     "https://bcr.bazel.build/modules/toml.bzl/0.5.0/MODULE.bazel": "29c04b37a3f50c8dfcdc0c742eec7561ecb3d0cfea353bdb445ad8f6e0c81370",
@@ -947,9 +952,29 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "AZ2t8tbgEQKEycFZRIPOKxuEJqnvuf/Su2QXrYxsvQw=",
+        "bzlTransitiveDigest": "svjSs4z6Olc1UjwtwQFGRr4zepiYD2jyuiWGRRSKww8=",
         "usagesDigest": "EOoH3nBZSHHVuLl8w1iTD+gG+/UL+tQFyDi0VStScP0=",
         "recordedInputs": [
+          "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:apple_support+,platforms platforms",
+          "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
+          "REPO_MAPPING:bazel_features+,bazel_features_version bazel_features++version_extension+bazel_features_version",
+          "REPO_MAPPING:bazel_lib+,bazel_lib bazel_lib+",
+          "REPO_MAPPING:bazel_lib+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:bazel_lib+,bazel_tools bazel_tools",
+          "REPO_MAPPING:rules_apple+,apple_support apple_support+",
+          "REPO_MAPPING:rules_apple+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_apple+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_apple+,rules_swift rules_swift+",
+          "REPO_MAPPING:rules_cc+,bazel_features bazel_features+",
+          "REPO_MAPPING:rules_cc+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_cc+,bazel_tools bazel_tools",
+          "REPO_MAPPING:rules_cc+,cc_compatibility_proxy rules_cc++compatibility_proxy+cc_compatibility_proxy",
+          "REPO_MAPPING:rules_cc+,platforms platforms",
+          "REPO_MAPPING:rules_cc+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_cc++compatibility_proxy+cc_compatibility_proxy,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_dart+,bazel_lib bazel_lib+",
+          "REPO_MAPPING:rules_dart+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_dart+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_dart+,bsd_tar_toolchains_darwin_amd64 tar.bzl++toolchains+bsd_tar_toolchains_darwin_amd64",
           "REPO_MAPPING:rules_dart+,bsd_tar_toolchains_darwin_arm64 tar.bzl++toolchains+bsd_tar_toolchains_darwin_arm64",
@@ -965,7 +990,25 @@
           "REPO_MAPPING:rules_dart+,pubspec_reader-macos-x64 rules_dart++dart+pubspec_reader-macos-x64",
           "REPO_MAPPING:rules_dart+,pubspec_reader-windows-arm64 rules_dart++dart+pubspec_reader-windows-arm64",
           "REPO_MAPPING:rules_dart+,pubspec_reader-windows-x64 rules_dart++dart+pubspec_reader-windows-x64",
-          "REPO_MAPPING:rules_flutter+,rules_dart rules_dart+"
+          "REPO_MAPPING:rules_dart+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_dart+,yaml.bzl yaml.bzl+",
+          "REPO_MAPPING:rules_flutter+,apple_support apple_support+",
+          "REPO_MAPPING:rules_flutter+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_flutter+,flutter_ios_engine rules_flutter++flutter+flutter_ios_engine",
+          "REPO_MAPPING:rules_flutter+,flutter_macos_engine rules_flutter++flutter+flutter_macos_engine",
+          "REPO_MAPPING:rules_flutter+,flutter_pub_apple_app_settings rules_flutter++pub+flutter_pub_apple_app_settings",
+          "REPO_MAPPING:rules_flutter+,flutter_sdks rules_flutter++flutter+flutter_sdks",
+          "REPO_MAPPING:rules_flutter+,rules_apple rules_apple+",
+          "REPO_MAPPING:rules_flutter+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_flutter+,rules_dart rules_dart+",
+          "REPO_MAPPING:rules_flutter+,rules_swift rules_swift+",
+          "REPO_MAPPING:rules_swift+,apple_support apple_support+",
+          "REPO_MAPPING:rules_swift+,bazel_features bazel_features+",
+          "REPO_MAPPING:rules_swift+,bazel_skylib bazel_skylib+",
+          "REPO_MAPPING:rules_swift+,bazel_tools bazel_tools",
+          "REPO_MAPPING:rules_swift+,platforms platforms",
+          "REPO_MAPPING:rules_swift+,rules_cc rules_cc+",
+          "REPO_MAPPING:rules_swift+,rules_swift rules_swift+"
         ],
         "generatedRepoSpecs": {
           "flutter_version_pin": {
@@ -1566,15 +1609,75 @@
               "nested_archives": {}
             }
           },
+          "flutter_stock_web_sdk_darwin_arm64": {
+            "repoRuleId": "@@rules_flutter+//flutter/private:archive_repo.bzl%flutter_archive_repo",
+            "attributes": {
+              "archives": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-darwin-arm64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"d96bf733da6ede46f003524b593a2143c7e1cbb5052eab10ffbe789888e09a1c\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-darwin-arm64.zip\"}]",
+              "checks": "[]",
+              "deletions": {},
+              "files": {
+                "BUILD.bazel": "# Generated by flutter_web_sdk_repo.bzl\n\nfilegroup(\n    name = \"web_sdk\",\n    srcs = glob([\"web-sdk/**\"]) + glob([\"dart-sdk/lib/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n\nexports_files(\n    glob([\"web-sdk/**\"]) + glob([\"dart-sdk/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n"
+              },
+              "nested_archives": {}
+            }
+          },
+          "flutter_stock_web_sdk_darwin_x64": {
+            "repoRuleId": "@@rules_flutter+//flutter/private:archive_repo.bzl%flutter_archive_repo",
+            "attributes": {
+              "archives": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-darwin-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"6e7f303d4bf0ff7cca820101ca7bf2e5e65025ebd886510f10166a440b64c23f\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-darwin-x64.zip\"}]",
+              "checks": "[]",
+              "deletions": {},
+              "files": {
+                "BUILD.bazel": "# Generated by flutter_web_sdk_repo.bzl\n\nfilegroup(\n    name = \"web_sdk\",\n    srcs = glob([\"web-sdk/**\"]) + glob([\"dart-sdk/lib/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n\nexports_files(\n    glob([\"web-sdk/**\"]) + glob([\"dart-sdk/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n"
+              },
+              "nested_archives": {}
+            }
+          },
+          "flutter_stock_web_sdk_linux_arm64": {
+            "repoRuleId": "@@rules_flutter+//flutter/private:archive_repo.bzl%flutter_archive_repo",
+            "attributes": {
+              "archives": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-linux-arm64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"da1ff36c85e5292136fc484cbcda28be265097484744675d2bcc95b58e920fa6\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-linux-arm64.zip\"}]",
+              "checks": "[]",
+              "deletions": {},
+              "files": {
+                "BUILD.bazel": "# Generated by flutter_web_sdk_repo.bzl\n\nfilegroup(\n    name = \"web_sdk\",\n    srcs = glob([\"web-sdk/**\"]) + glob([\"dart-sdk/lib/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n\nexports_files(\n    glob([\"web-sdk/**\"]) + glob([\"dart-sdk/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n"
+              },
+              "nested_archives": {}
+            }
+          },
+          "flutter_stock_web_sdk_linux_x64": {
+            "repoRuleId": "@@rules_flutter+//flutter/private:archive_repo.bzl%flutter_archive_repo",
+            "attributes": {
+              "archives": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-linux-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"8644b988218ef1ba4f4219bc31fbdc433f784637227fe945101e2613dbb61dc5\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-linux-x64.zip\"}]",
+              "checks": "[]",
+              "deletions": {},
+              "files": {
+                "BUILD.bazel": "# Generated by flutter_web_sdk_repo.bzl\n\nfilegroup(\n    name = \"web_sdk\",\n    srcs = glob([\"web-sdk/**\"]) + glob([\"dart-sdk/lib/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n\nexports_files(\n    glob([\"web-sdk/**\"]) + glob([\"dart-sdk/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n"
+              },
+              "nested_archives": {}
+            }
+          },
+          "flutter_stock_web_sdk_windows_x64": {
+            "repoRuleId": "@@rules_flutter+//flutter/private:archive_repo.bzl%flutter_archive_repo",
+            "attributes": {
+              "archives": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-windows-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"2e9d24952e7bda6b9532429f811211d2ac86dd274a212829f1e0916d40ad2f53\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-windows-x64.zip\"}]",
+              "checks": "[]",
+              "deletions": {},
+              "files": {
+                "BUILD.bazel": "# Generated by flutter_web_sdk_repo.bzl\n\nfilegroup(\n    name = \"web_sdk\",\n    srcs = glob([\"web-sdk/**\"]) + glob([\"dart-sdk/lib/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n\nexports_files(\n    glob([\"web-sdk/**\"]) + glob([\"dart-sdk/**\"]),\n    visibility = [\"//visibility:public\"],\n)\n"
+              },
+              "nested_archives": {}
+            }
+          },
           "flutter_stock_web_sdk": {
             "repoRuleId": "@@rules_flutter+//flutter/private:flutter_web_sdk_repo.bzl%_flutter_web_sdk_host_repo",
             "attributes": {
               "sdks": {
-                "darwin-arm64": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-darwin-arm64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"d96bf733da6ede46f003524b593a2143c7e1cbb5052eab10ffbe789888e09a1c\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-darwin-arm64.zip\"}]",
-                "darwin-x64": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-darwin-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"6e7f303d4bf0ff7cca820101ca7bf2e5e65025ebd886510f10166a440b64c23f\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-darwin-x64.zip\"}]",
-                "linux-arm64": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-linux-arm64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"da1ff36c85e5292136fc484cbcda28be265097484744675d2bcc95b58e920fa6\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-linux-arm64.zip\"}]",
-                "linux-x64": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-linux-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"8644b988218ef1ba4f4219bc31fbdc433f784637227fe945101e2613dbb61dc5\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-linux-x64.zip\"}]",
-                "windows-x64": "[{\"artifact\":\"flutter-web-sdk.zip\",\"output\":\"web-sdk\",\"sha256\":\"e1efb6b03e3768a72860b1fa9ecc647b1911871a173e99fa7b456cd428087860\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/flutter-web-sdk.zip\"},{\"artifact\":\"dart-sdk-windows-x64.zip\",\"output\":\"dart-sdk\",\"sha256\":\"2e9d24952e7bda6b9532429f811211d2ac86dd274a212829f1e0916d40ad2f53\",\"strip_prefix\":\"dart-sdk\",\"url\":\"https://storage.googleapis.com/flutter_infra_release/flutter/371f77202a73e8dff57a8b3bff75bca55c090aee/dart-sdk-windows-x64.zip\"}]"
+                "darwin-arm64": "@@rules_flutter++flutter+flutter_stock_web_sdk_darwin_arm64//:BUILD.bazel",
+                "darwin-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_darwin_x64//:BUILD.bazel",
+                "linux-arm64": "@@rules_flutter++flutter+flutter_stock_web_sdk_linux_arm64//:BUILD.bazel",
+                "linux-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_linux_x64//:BUILD.bazel",
+                "windows-x64": "@@rules_flutter++flutter+flutter_stock_web_sdk_windows_x64//:BUILD.bazel"
               }
             }
           },

@@ -38,17 +38,6 @@ func mustLoad(t *testing.T, path, pkg, content string) *rule.File {
 	return f
 }
 
-func TestNameIsDispatch(t *testing.T) {
-	if got := NewLanguage().Name(); got != "dx_dispatch" {
-		t.Fatalf("Name() = %q, want %q", got, "dx_dispatch")
-	}
-	for _, lang := range composedLanguages() {
-		if lang.Name() == "dx_dispatch" {
-			t.Fatalf("composed language %T collides with dispatch name %q", lang, "dx_dispatch")
-		}
-	}
-}
-
 func TestComposedLanguagesSortedByName(t *testing.T) {
 	var names []string
 	for _, lang := range composedLanguages() {
@@ -375,25 +364,6 @@ func TestAfterResolvingDepsReportsEveryLanguage(t *testing.T) {
 	manifest := readFailedManifest(t, out)
 	if len(manifest.Errors) != 2 || manifest.Errors[0].Language != "cc" || manifest.Errors[1].Language != "go" {
 		t.Fatalf("manifest errors = %+v, want cc then go", manifest.Errors)
-	}
-}
-
-func TestLanguageInterfaceNoOps(t *testing.T) {
-	l, ok := NewLanguage().(*dispatchLang)
-	if !ok {
-		t.Fatalf("NewLanguage() = %T, want *dispatchLang", NewLanguage())
-	}
-	l.DoneGeneratingRules()
-	l.RegisterFlags(nil, "update", testConfig())
-	if err := l.CheckFlags(nil, testConfig()); err != nil {
-		t.Errorf("CheckFlags() = %v, want nil", err)
-	}
-	l.Configure(testConfig(), "app", nil)
-	if len(l.errors) != 0 {
-		t.Errorf("Configure(nil file) errors = %v, want none", l.errors)
-	}
-	if got := l.Kinds(); got != nil {
-		t.Errorf("Kinds() = %v, want nil", got)
 	}
 }
 

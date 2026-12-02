@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use dx_atomic_fs::path_io;
 use dx_release_tools::ReleaseError;
+use dx_release_tools::candidate::{PINS_PATH, RUNTIMES_PATH};
 
 const TOOL: &str = "source_archive";
 
@@ -12,22 +13,31 @@ struct SourceArchiveInputs<'a> {
     tag: &'a str,
     commit: &'a str,
     out_dir: PathBuf,
-    pins: Option<PathBuf>,
+    overrides: Vec<(&'static str, PathBuf)>,
 }
 
+const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
+
 fn parse_source_archive_args(argv: &[String]) -> Option<SourceArchiveInputs<'_>> {
-    let (tag, commit, out_dir, pins) = match argv {
-        [_, tag, commit, out_dir] => (tag, commit, out_dir, None),
-        [_, tag, commit, out_dir, flag, pins] if flag == "--pins" => {
-            (tag, commit, out_dir, Some(PathBuf::from(pins)))
-        }
-        _ => return None,
+    let [_, tag, commit, out_dir, flags @ ..] = argv else {
+        return None;
     };
+    let mut overrides = Vec::new();
+    for pair in flags.chunks(2) {
+        let [flag, file] = pair else {
+            return None;
+        };
+        let (_, path) = FLAGS.iter().find(|(name, _)| name == flag)?;
+        if overrides.iter().any(|(seen, _)| seen == path) {
+            return None;
+        }
+        overrides.push((*path, PathBuf::from(file)));
+    }
     Some(SourceArchiveInputs {
         tag,
         commit,
         out_dir: PathBuf::from(out_dir),
-        pins,
+        overrides,
     })
 }
 
@@ -43,17 +53,24 @@ fn write_with(
 ) -> Result<String, ReleaseError> {
     let repo = repo.ok_or(ReleaseError::NoWorkspace { tool: TOOL })?;
     let candidate = dx_release_tools::release_candidate(inputs.tag, Some(inputs.commit))?;
-    let pins = match &inputs.pins {
-        Some(path) => {
-            Some(path_io::read(path).map_err(|source| ReleaseError::Io { tool: TOOL, source })?)
-        }
-        None => None,
-    };
+    let contents = inputs
+        .overrides
+        .iter()
+        .map(|(path, file)| {
+            path_io::read(file)
+                .map(|data| (*path, data))
+                .map_err(|source| ReleaseError::Io { tool: TOOL, source })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let overrides: Vec<(&str, &[u8])> = contents
+        .iter()
+        .map(|(path, data)| (*path, data.as_slice()))
+        .collect();
     let built = dx_release_tools::candidate::write_release_source(
         &repo,
         &candidate,
         &inputs.out_dir,
-        pins.as_deref(),
+        &overrides,
     )?;
     Ok(format!(
         "source_archive: wrote {} sha256 {} to {}\n",
@@ -68,7 +85,7 @@ fn run(argv: &[String]) -> i32 {
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
             "source_archive",
-            "<tag> <commit> <out-dir> [--pins FILE]",
+            "<tag> <commit> <out-dir> [--pins FILE] [--runtimes FILE]",
         );
     };
     let repo = workspace_dir_of(std::env::var_os("BUILD_WORKSPACE_DIRECTORY"));
@@ -109,6 +126,12 @@ mod tests {
             parse_source_archive_args(&argv_of(&["s", "v1", "abc", "/o", "--pins", "f", "g"]))
                 .is_none()
         );
+        assert!(
+            parse_source_archive_args(&argv_of(&[
+                "s", "v1", "abc", "/o", "--pins", "f", "--pins", "g"
+            ]))
+            .is_none()
+        );
     }
 
     #[test]
@@ -118,21 +141,29 @@ mod tests {
         assert_eq!(parsed.tag, "v1.0.0");
         assert_eq!(parsed.commit, "abc");
         assert_eq!(parsed.out_dir, PathBuf::from("/out"));
-        assert_eq!(parsed.pins, None);
+        assert!(parsed.overrides.is_empty());
     }
 
     #[test]
-    fn parse_reads_the_pins_file() {
+    fn parse_maps_each_flag_to_the_file_it_replaces() {
         let argv = argv_of(&[
             "source_archive",
             "v1.0.0",
             "abc",
             "/out",
+            "--runtimes",
+            "/r.json",
             "--pins",
             "/p.bzl",
         ]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
-        assert_eq!(parsed.pins, Some(PathBuf::from("/p.bzl")));
+        assert_eq!(
+            parsed.overrides,
+            [
+                (RUNTIMES_PATH, PathBuf::from("/r.json")),
+                (PINS_PATH, PathBuf::from("/p.bzl"))
+            ]
+        );
     }
 
     #[test]

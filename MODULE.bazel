@@ -1465,7 +1465,6 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_cuda:coverage_keep.patch",
-        "//patches/rules_cuda:objdir_as_tempdir.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
     ],
     pins = "//cuda:pins.json",

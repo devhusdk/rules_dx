@@ -4,7 +4,6 @@ load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identit
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:parity.bzl", "PARITY_DEFERRED")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
 load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "UNSUPPORTED_CONSTRAINTS")
@@ -177,16 +176,12 @@ def support_matrix_facts_dict():
             "platforms": record["platforms"],
             "tool": record["tool"],
         })
-    deferred = {}
-    for class_id in PARITY_DEFERRED:
-        deferred[REAL_CLASS_TO_FAMILY.get(class_id, class_id)] = True
     return {
         "api_compat_tools": API_COMPAT_TOOLS,
         "bench": BENCH,
         "compiler_blockers": COMPILER_BLOCKERS,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
-        "deferred_families": sorted(deferred.keys()),
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,

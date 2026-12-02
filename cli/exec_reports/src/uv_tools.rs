@@ -92,3 +92,85 @@ impl<'a> UvTools<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dx_plan::resolve::{CachedInfo, QueryResult, QueryRunner};
+    use dx_update::backend as be;
+    use std::cell::RefCell;
+    use std::io;
+    use std::path::Path;
+
+    struct Calls {
+        root: String,
+        queries: RefCell<Vec<Vec<String>>>,
+        infos: RefCell<Vec<Vec<String>>>,
+    }
+
+    fn ok(stdout: String) -> io::Result<QueryResult> {
+        Ok(QueryResult {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        })
+    }
+
+    impl QueryRunner for Calls {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            self.queries.borrow_mut().push(argv.to_vec());
+            let python = argv.last().map(String::as_str) == be::uv_python_label();
+            ok(if python {
+                "external/py/bin/python\n".to_owned()
+            } else {
+                "external/uv/uv\n".to_owned()
+            })
+        }
+
+        fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            self.infos.borrow_mut().push(argv.to_vec());
+            ok(format!(
+                "output_base: {root}\nexecution_root: {root}\n",
+                root = self.root
+            ))
+        }
+    }
+
+    struct VersionRunner;
+
+    impl dx_process::Runner for VersionRunner {
+        fn run(
+            &self,
+            _argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            Err(io::Error::other("unexpected run"))
+        }
+
+        fn tool_version(&self, _path: &Path) -> Option<String> {
+            Some(format!("{} (test)", be::UV_VERSION_LINE))
+        }
+    }
+
+    #[test]
+    fn uv_and_python_share_one_info_process() {
+        let dir = dx_test_scratch::scratch("dx-uv-tools-").expect("scratch");
+        for rel in ["external/uv/uv", "external/py/bin/python"] {
+            let file = dir.path().join(rel);
+            std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+            std::fs::write(&file, b"").expect("file");
+        }
+        let calls = Calls {
+            root: dir.path().to_string_lossy().into_owned(),
+            queries: RefCell::new(Vec::new()),
+            infos: RefCell::new(Vec::new()),
+        };
+        let cached = CachedInfo::new(&calls);
+        let closure = configured_uv_closure(&VersionRunner, &cached, dir.path(), &[], false);
+        assert!(closure.uv.is_some(), "{:?}", closure.uv_detail);
+        assert!(closure.python.is_some(), "{:?}", closure.python_detail);
+        assert_eq!(calls.queries.borrow().len(), 2);
+        assert_eq!(calls.infos.borrow().len(), 1);
+    }
+}

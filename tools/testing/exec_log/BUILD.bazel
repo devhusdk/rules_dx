@@ -15,7 +15,6 @@ rust_library(
     name = "dx_testing_exec_log",
     testonly = True,
     srcs = [
-        "src/allowlist.rs",
         "src/lib.rs",
     ],
     aliases = aliases(

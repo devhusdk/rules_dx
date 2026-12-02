@@ -1072,11 +1072,31 @@ mod tests {
         assert!(err.contains("config"), "{err}");
     }
 
+    fn queried_rules(rules: &[(&str, &str, Option<&str>, Option<bool>)]) -> String {
+        rules
+            .iter()
+            .map(|(name, class, upstream, harness)| {
+                let mut attributes = Vec::new();
+                if let Some(upstream) = upstream {
+                    attributes.push(serde_json::json!({"name": "upstream", "stringValue": upstream}));
+                }
+                if let Some(harness) = harness {
+                    attributes
+                        .push(serde_json::json!({"name": "use_libtest_harness", "booleanValue": harness}));
+                }
+                let target = serde_json::json!({"type": "RULE", "rule": {"name": name, "ruleClass": class, "attribute": attributes}});
+                format!("{target}\n")
+            })
+            .collect()
+    }
+
     #[test]
     fn test_and_coverage_forward_test_binary_args_to_bazel() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-test-args");
-            harness.query.script_stdout("py_test rule //pkg:unit\n");
+            harness
+                .query
+                .script_stdout(&queried_rules(&[("//pkg:unit", "py_test", None, None)]));
             let inv = invocation(&[command, "--", "--test_arg=--exact", "--test_filter=unit"]);
             let run = harness.probe_with(&inv, &[Some(0)]);
             assert_eq!(run.argv.len(), 1, "{command}: {run:?}");
@@ -1101,7 +1121,9 @@ mod tests {
         let unicode = "--test_arg=--name=h\u{e9}llo w\u{f6}rld \u{65e5}\u{672c}";
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-test-args-verbatim");
-            harness.query.script_stdout("py_test rule //pkg:unit\n");
+            harness
+                .query
+                .script_stdout(&queried_rules(&[("//pkg:unit", "py_test", None, None)]));
             let inv = invocation(&[
                 command,
                 "--",
@@ -1139,28 +1161,30 @@ mod tests {
     fn test_filter_reaches_rust_test_binaries_as_a_libtest_filter() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-filter");
-            harness.query.script_stdout(
-                "_rust_forward_test rule //cli:dx_cli_test\nrust_test rule //cli:raw_test\n",
-            );
-            harness.query.script_stdout("");
+            harness.query.script_stdout(&queried_rules(&[
+                (
+                    "//cli:dx_cli_test",
+                    "_rust_forward_test",
+                    Some("//cli:dx_cli_test_upstream"),
+                    None,
+                ),
+                ("//cli:dx_cli_test_upstream", "rust_test", None, Some(true)),
+                ("//cli:raw_test", "rust_test", None, None),
+            ]));
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
             let run = harness.probe_with(&inv, &[Some(0)]);
             let queries = harness.query.calls.borrow();
-            assert_eq!(queries.len(), 2, "{command}: {queries:?}");
-            assert!(
-                harness.query.expressions.borrow()[1].contains("attr(use_libtest_harness, 0,"),
-                "{command}: {:?}",
-                harness.query.expressions.borrow()
-            );
+            assert_eq!(queries.len(), 1, "{command}: {queries:?}");
+            assert!(harness.query.info_calls.borrow().is_empty(), "{command}");
             let query = &queries[0];
             assert!(query.contains(&"query".to_owned()), "{query:?}");
             assert!(
-                query.contains(&"--output=label_kind".to_owned()),
+                query.contains(&"--output=streamed_jsonproto".to_owned()),
                 "{query:?}"
             );
             assert_eq!(
                 query.last().map(String::as_str),
-                Some("tests(\"//...\")"),
+                Some("tests(\"//...\") + labels(upstream, tests(\"//...\"))"),
                 "{query:?}"
             );
             let argv = &run.argv[0];
@@ -1180,13 +1204,18 @@ mod tests {
     fn test_filter_skips_the_libtest_filter_for_tests_without_the_harness() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-no-harness");
-            harness
-                .query
-                .script_stdout("_rust_forward_test rule //cli:raw_test\n");
-            harness.query.script_stdout("//cli:raw_test_upstream\n");
+            harness.query.script_stdout(&queried_rules(&[
+                (
+                    "//cli:raw_test",
+                    "_rust_forward_test",
+                    Some("//cli:raw_test_upstream"),
+                    None,
+                ),
+                ("//cli:raw_test_upstream", "rust_test", None, Some(false)),
+            ]));
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
             let run = harness.probe_with(&inv, &[Some(0)]);
-            assert_eq!(harness.query.calls.borrow().len(), 2, "{command}");
+            assert_eq!(harness.query.calls.borrow().len(), 1, "{command}");
             let argv = &run.argv[0];
             assert!(
                 !argv.iter().any(|arg| arg.starts_with("--test_arg")),
@@ -1215,10 +1244,12 @@ mod tests {
     fn test_filter_kind_query_forwards_only_repository_options() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-filter-options");
-            harness
-                .query
-                .script_stdout("_rust_forward_test rule //cli:dx_cli_test\n");
-            harness.query.script_stdout("");
+            harness.query.script_stdout(&queried_rules(&[(
+                "//cli:dx_cli_test",
+                "_rust_forward_test",
+                None,
+                None,
+            )]));
             let inv = invocation(&[
                 command,
                 "--",
@@ -1231,7 +1262,7 @@ mod tests {
             ]);
             let run = harness.probe_with(&inv, &[Some(0)]);
             let queries = harness.query.calls.borrow();
-            assert_eq!(queries.len(), 2, "{command}: {queries:?}");
+            assert_eq!(queries.len(), 1, "{command}: {queries:?}");
             for query in queries.iter() {
                 for kept in ["--override_repository=foo=/x", "--repo_env=K=V"] {
                     assert!(query.contains(&kept.to_owned()), "{kept}: {query:?}");
@@ -1269,12 +1300,15 @@ mod tests {
     #[test]
     fn test_filter_stays_a_bazel_option_for_mixed_or_empty_selections() {
         for kinds in [
-            "_rust_forward_test rule //cli:unit\npy_test rule //py:unit\n",
-            "py_test rule //py:unit\n",
-            "",
+            queried_rules(&[
+                ("//cli:unit", "_rust_forward_test", None, None),
+                ("//py:unit", "py_test", None, None),
+            ]),
+            queried_rules(&[("//py:unit", "py_test", None, None)]),
+            String::new(),
         ] {
             let harness = Harness::new("wf-mixed-filter");
-            harness.query.script_stdout(kinds);
+            harness.query.script_stdout(&kinds);
             let inv = invocation(&["test", "--", "--test_filter", "unit"]);
             let run = harness.probe_with(&inv, &[Some(0)]);
             let argv = &run.argv[0];

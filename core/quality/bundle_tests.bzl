@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":families/core.bzl", _CORE_MEMBER = "MEMBER", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
+load(":families/core.bzl", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER", "real_rust_format_aspect", "real_rust_lint_aspect")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER", "real_text_lint_aspect")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
@@ -11,8 +11,8 @@ load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_asp
 
 visibility(["//core/quality/..."])
 
-_FORMAT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER]
-_LINT_MEMBERS = [_CORE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
+_FORMAT_MEMBERS = [_CORE_MEMBER, _BIOME_MEMBER, _DOCSTRFMT_MEMBER, _RUST_MEMBER]
+_LINT_MEMBERS = [_CORE_MEMBER, _BIOME_MEMBER, _VALE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
 
 _FORMAT_BUNDLE = real_make_bundle_aspect("format", _FORMAT_MEMBERS)
 _LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
@@ -51,7 +51,9 @@ def bundle_unit_tests(name):
             expect_equal("an attr both members declare is a collision", "b and a both declare attr _dup", real_bundle_error("lint", [_MEMBER_A, _MEMBER_B])),
             expect_equal("a tool attr that both members run is not a collision", "", real_bundle_error("format", [_YAML_MEMBER, _ANSIBLE_MEMBER])),
             expect_equal("base attrs, unsafe_fixes and _config_tier may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
-            expect_equal("a member of another capability is rejected", "real_format runs format, not lint", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
+            expect_equal("a member runs only the shards of the bundle's capability", "needs at least one lint shard", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
+            expect_equal("the core member runs no tool shard", ["real_format", "real_lint", "real_typecheck"], sorted(_CORE_MEMBER.shards)),
+            expect_equal("a core tool member runs its own shards", ["real_biome_format", "real_biome_lint"], sorted(_BIOME_MEMBER.shards)),
             expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),
             expect_equal("a toolchain any member requires stays mandatory", ["//t:a", "//t:b"], [str(t) for t in real_merged_toolchains([["//t:a"], ["//t:b", "//t:a"]])]),
             expect_equal("the yaml shard formats only the non-ansible files", ["plain.yaml"], _yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),

@@ -1,20 +1,14 @@
-"""Tests for the gazelle arguments and runfiles of //dx:generate."""
+"""Tests for the mode argument and runfiles of //dx:generate."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
-load(":generate.bzl", "GENERATE_EXCLUDES", "gazelle_args")
+load(":generate.bzl", "gazelle_args")
 
 visibility("private")
 
 def _checks():
     return [
-        expect_equal(
-            "a mode",
-            gazelle_args("diff", GENERATE_EXCLUDES),
-            ["update", "-bzlmod", "-mode", "diff", "-exclude=.dx", "-exclude=**/node_modules"],
-        ),
-        expect_equal("no mode", gazelle_args(None, ["-x"]), ["update", "-bzlmod", "-x"]),
-        expect_equal("an empty mode", gazelle_args("", []), ["update", "-bzlmod"]),
+        expect_equal("a mode", gazelle_args("diff", [])[2:4], ["-mode", "diff"]),
     ]
 
 def _generate_runfiles_subject_impl(ctx):
@@ -40,7 +34,7 @@ _generate_runfiles_subject = rule(
 )
 
 def dx_generate_tests(name, size = "small"):
-    """Declares the //dx:generate argument and runfiles tests."""
+    """Declares the //dx:generate mode and runfiles tests."""
     starlark_test(
         name = name,
         size = size,

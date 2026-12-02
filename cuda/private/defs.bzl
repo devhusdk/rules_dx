@@ -129,11 +129,13 @@ def _cuda_features(features):
 
 _NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-bounds", "-Wext-lambda-captures-this", "--display-error-number"]
 
+_NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
+
 def _cuda_copts(kwargs):
     """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the copts to check."""
     checked = (kwargs.get("copts") or []) + (kwargs.get("host_copts") or [])
     out = dx_warnings_flags(kwargs, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
-    return dx_append_flags(out, "copts", _NVCC_WARNINGS), checked
+    return dx_append_flags(out, "copts", _NVCC_FLAGS), checked
 
 def _cuda_library_compatible_with(target_compatible_with):
     return cuda_target_compatible_with(target_compatible_with) + _MSVC_LINK_ON_WINDOWS

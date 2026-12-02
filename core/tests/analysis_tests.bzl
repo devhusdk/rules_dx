@@ -35,8 +35,6 @@ def _runner_block(name):
     ])
 
 RUNNER_SHAPE_OBSERVATIONS = "\n".join([
-    _runner_block("arithmetic_load"),
-    _runner_block("arithmetic_unit"),
     _runner_block("fixture_execution"),
     _runner_block("subject_analysis"),
 ])
@@ -47,8 +45,6 @@ def runner_shape_tests(name):
         name = name,
         mode = "analysis",
         subjects = [
-            ":arithmetic_load",
-            ":arithmetic_unit",
             ":fixture_execution",
             ":subject_analysis",
         ],

@@ -19,6 +19,8 @@ RUSTFMT_HUB_NAME = "dx_rustfmt_toolchains"
 
 PLATFORM_TRIPLES = {name: PLATFORMS[name]["rust"] for name in HOST_PLATFORMS}
 
+EXEC_TRIPLES = {triple: prefix for triple, prefix in DEFAULT_TOOLCHAIN_TRIPLES.items() if triple in PLATFORM_TRIPLES.values()}
+
 MUSL_TRIPLES = {name: PLATFORMS[name]["libc"]["musl"]["rust"] for name in HOST_PLATFORMS if "musl" in PLATFORMS[name]["libc"]}
 
 WASM_TRIPLES = {name: row["rust"] for name, row in PLATFORMS.items() if row["cpu"] == "wasm32"}
@@ -53,7 +55,7 @@ def target_constraints(triples):
 def _hub_toolchains(constraints, version, keep):
     channel = version.partition("/")[0] if version.startswith(("beta", "nightly")) else "stable"
     toolchains = []
-    for exec_triple, prefix in DEFAULT_TOOLCHAIN_TRIPLES.items():
+    for exec_triple, prefix in EXEC_TRIPLES.items():
         for target in sorted({exec_triple: True} | constraints):
             if not keep(exec_triple, target):
                 continue
@@ -138,7 +140,7 @@ def _dx_rust_toolchains_impl(module_ctx):
         versions = [RUST_VERSION],
         compact_windows_names = True,
         aliases = {toolchain.full_name: toolchain.name for toolchain in msvc},
-        toolchain_triples = DEFAULT_TOOLCHAIN_TRIPLES,
+        toolchain_triples = EXEC_TRIPLES,
         rustfmt_toolchain_triples = {},
     )
     hub_repo(name = MSVC_HUB_NAME, files = {"BUILD.bazel": msvc_build(msvc, target_settings)})

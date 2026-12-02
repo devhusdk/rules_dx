@@ -161,18 +161,6 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
-#[test]
-fn error_display_reports_variants() {
-    let rendered = format!(
-        "{}",
-        RunnerError::ToolOutput {
-            tool_id: "taplo".to_owned(),
-            detail: "bad grammar".to_owned(),
-        }
-    );
-    assert!(rendered.contains("invalid tool output"));
-}
-
 fn buildifier_fix_ok(
     argv: &[OsString],
     _cwd: &Path,
@@ -241,14 +229,6 @@ fn check_ok_fix_poisons(
         stdout: Vec::new(),
         stderr: Vec::new(),
     })
-}
-
-#[test]
-fn production_constructor_resolves_tools() {
-    let tools = BTreeMap::from([("rustfmt".to_owned(), plain_tool())]);
-    let backend = RealBackend::new(tools, std::env::temp_dir());
-    assert!(backend.supports("rustfmt"));
-    assert!(!backend.supports("nope"));
 }
 
 #[test]

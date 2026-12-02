@@ -1,7 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_dx//cc/tests:defs_tests.bzl", "cc_external_asan_env_tests", "cc_external_coverage_tests")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cc/private/toolchain:identity_subject.bzl", "cc_toolchain_identity_subject")
+load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load(":fake_config.bzl", "fake_cc_toolchain_config")
 load(":toolchain_tests.bzl", "external_toolchain_tests")
 

@@ -637,7 +637,7 @@ fn rules_dx_label(bzl: &str) -> String {
 fn quality_rows(
     manifests: &BTreeMap<String, Value>,
     core: &Value,
-) -> Result<Vec<(String, String, BTreeSet<String>)>, String> {
+) -> Result<Vec<QualityMember>, String> {
     let mut rows = Vec::new();
     for manifest in manifests.values() {
         let quality = &manifest["quality"];
@@ -653,31 +653,75 @@ fn quality_rows(
             rows.push((id.to_owned(), quality));
         }
     }
-    for row in core["quality"]
+    let core_rows = core["quality"]
         .as_array()
-        .ok_or("core_aspects quality is not a list")?
-    {
+        .ok_or("core_aspects quality is not a list")?;
+    let mut tool_members = Vec::new();
+    for row in core_rows {
         if !row["family"].is_null() {
             rows.push((
                 str_at(&row["family"], "core_aspects family")?.to_owned(),
                 row,
             ));
+        } else if let Some(tool) = row_tool(row)? {
+            tool_members.push(QualityMember {
+                member: format!("{}_MEMBER", tool.to_uppercase()),
+                id: tool,
+                bzl: rules_dx_label(str_at(&row["bzl"], "bzl")?),
+                capabilities: shard_capabilities(row)?,
+            });
         }
     }
     let mut capabilities: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for manifest in manifests.values() {
         add_capabilities(&mut capabilities, &manifest["quality"])?;
     }
-    for row in core["quality"].as_array().into_iter().flatten() {
+    for row in core_rows {
+        if row["family"].is_null() && row_tool(row)?.is_some() {
+            continue;
+        }
         add_capabilities(&mut capabilities, row)?;
     }
-    rows.into_iter()
+    let mut members = rows
+        .into_iter()
         .map(|(id, row)| {
             let bzl = rules_dx_label(str_at(&row["bzl"], "bzl")?);
-            let caps = capabilities.get(&bzl).cloned().unwrap_or_default();
-            Ok((id, bzl, caps))
+            let capabilities = capabilities.get(&bzl).cloned().unwrap_or_default();
+            Ok(QualityMember {
+                id,
+                bzl,
+                member: "MEMBER".to_owned(),
+                capabilities,
+            })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    members.extend(tool_members);
+    Ok(members)
+}
+
+#[derive(Debug, PartialEq)]
+struct QualityMember {
+    id: String,
+    bzl: String,
+    member: String,
+    capabilities: BTreeSet<String>,
+}
+
+fn row_tool(row: &Value) -> Result<Option<String>, String> {
+    match row["tools"].as_array().map(Vec::as_slice) {
+        None | Some([]) => Ok(None),
+        Some([tool]) => Ok(Some(str_at(tool, "core_aspects tool")?.to_owned())),
+        Some(_) => Err(format!(
+            "core_aspects row {} names more than one tool",
+            row["bzl"]
+        )),
+    }
+}
+
+fn shard_capabilities(row: &Value) -> Result<BTreeSet<String>, String> {
+    let mut capabilities = BTreeMap::new();
+    add_capabilities(&mut capabilities, row)?;
+    Ok(capabilities.into_values().flatten().collect())
 }
 
 /// Adds the capabilities of the row's shard aspects to its bzl's entry.
@@ -701,27 +745,39 @@ fn add_capabilities(
     Ok(())
 }
 
-/// `QUALITY_MEMBERS`: family id to the bzl whose `MEMBER` runs it and the capabilities it has.
 fn quality_members_bzl(
     manifests: &BTreeMap<String, Value>,
     core: &Value,
 ) -> Result<String, String> {
-    let mut members: BTreeMap<String, (String, BTreeSet<String>)> = BTreeMap::new();
-    for (id, bzl, caps) in quality_rows(manifests, core)? {
-        if let Some((other, _)) = members.get(&id) {
-            if *other != bzl {
-                return Err(format!("quality family {id} names both {other} and {bzl}"));
+    let mut members: BTreeMap<String, QualityMember> = BTreeMap::new();
+    for member in quality_rows(manifests, core)? {
+        if let Some(other) = members.get(&member.id) {
+            if (&other.bzl, &other.member) != (&member.bzl, &member.member) {
+                return Err(format!(
+                    "quality family {} names both {} and {}",
+                    member.id, other.bzl, member.bzl
+                ));
             }
         }
-        members.insert(id, (bzl, caps));
+        members.insert(member.id.clone(), member);
     }
     let mut text =
         format!("\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\"])\n\nQUALITY_MEMBERS = {{\n");
-    for (id, (bzl, caps)) in &members {
-        let caps: Vec<String> = caps.iter().map(|cap| format!("\"{cap}\"")).collect();
+    for (id, member) in &members {
+        let caps: Vec<String> = member
+            .capabilities
+            .iter()
+            .map(|cap| format!("\"{cap}\""))
+            .collect();
+        let symbol = if member.member == "MEMBER" {
+            String::new()
+        } else {
+            format!(", \"member\": \"{}\"", member.member)
+        };
         writeln!(
             text,
-            "    \"{id}\": {{\"bzl\": \"{bzl}\", \"capabilities\": [{}]}},",
+            "    \"{id}\": {{\"bzl\": \"{}\", \"capabilities\": [{}]{symbol}}},",
+            member.bzl,
             caps.join(", ")
         )
         .map_err(|e| e.to_string())?;
@@ -1596,6 +1652,35 @@ mod tests {
         );
         assert!(!text.contains("\"bzl\": \"//"), "{text}");
         assert!(!text.contains("bare"), "{text}");
+    }
+
+    #[test]
+    fn a_core_tool_row_is_a_member_of_its_own() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/core.bzl", "family": "core",
+             "aspects": {"lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl", "tools": ["biome"],
+             "aspects": {"format": ["real_biome_format_aspect"], "lint": ["real_biome_lint_aspect"]}},
+        ], "docs": []});
+        let bzl = "@rules_dx//core/quality:families/core.bzl".to_owned();
+        let caps = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            quality_rows(&BTreeMap::new(), &core).unwrap(),
+            [
+                QualityMember {
+                    id: "core".to_owned(),
+                    bzl: bzl.clone(),
+                    member: "MEMBER".to_owned(),
+                    capabilities: caps(&["lint"]),
+                },
+                QualityMember {
+                    id: "biome".to_owned(),
+                    bzl,
+                    member: "BIOME_MEMBER".to_owned(),
+                    capabilities: caps(&["format", "lint"]),
+                },
+            ]
+        );
     }
 
     #[test]

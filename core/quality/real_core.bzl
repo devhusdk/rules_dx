@@ -4,7 +4,6 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:execution_requirements.bzl", "dx_stage_execution_requirements")
-load("//core/quality:parity.bzl", "deferred_pipeline_error")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
@@ -12,7 +11,7 @@ load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupporte
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "staged_config_rel")
 
-visibility(["@dx_quality//...", "//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/..."])
+visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -375,18 +374,6 @@ RealClassInfo = provider(
 
 _UNCLASSIFIED = RealClassInfo(direct_files = {}, path_to_file = {}, resolved = {}, failures = {})
 
-def _resolved_and_deferred(target_classes, direct_paths, capability, policy):
-    """Resolves one capability's stages and the deferred-class error to raise when none resolve."""
-    resolved = resolve_pipeline(
-        target_classes,
-        direct_paths,
-        capability,
-        aspect_family_selections(policy, capability),
-        REAL_CLASS_TO_FAMILY,
-        REAL_ADAPTERS,
-    )
-    return (resolved, deferred_pipeline_error(target_classes, capability) if len(resolved) == 0 else "")
-
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
         return [_UNCLASSIFIED]
@@ -407,9 +394,7 @@ def _real_classify_impl(target, ctx):
         if tool_error != "":
             failures[capability] = tool_error
             continue
-        (resolved[capability], deferred) = _resolved_and_deferred(target_classes, direct_paths, capability, policy)
-        if deferred != "":
-            failures[capability] = what + ": " + deferred
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 real_classify_aspect = aspect(
@@ -458,9 +443,7 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     (target_classes, direct_files, direct_paths, path_to_file) = aspect_direct_maps(direct_sources, what)
     if len(target_classes) == 0:
         return ([], None, None)
-    (resolved, deferred) = _resolved_and_deferred(target_classes, direct_paths, capability, policy)
-    if deferred != "":
-        fail(what + ": " + deferred)
+    resolved = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return (resolved, direct_files, path_to_file)
 
 def _staged(known, ws_path):
@@ -743,7 +726,7 @@ def real_member(cfg, shards = None, follows_crate = False):
 
     Args:
       cfg: The family's real_config.
-      shards: Shard names to run, or None for every shard of the bundle's capability.
+      shards: Shard names to run, or None for every shard; a bundle runs those of its capability.
       follows_crate: Whether format results also merge the output groups of a test rule's workspace crate.
 
     Returns:
@@ -772,8 +755,8 @@ def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""
     pairs = []
     for member in members:
-        names = member.shards if member.shards != None else [name for name in member.cfg.shards if member.cfg.shards[name]["capability"] == capability]
-        pairs += [(member.cfg, name) for name in names]
+        names = member.shards if member.shards != None else member.cfg.shards.keys()
+        pairs += [(member.cfg, name) for name in names if member.cfg.shards[name]["capability"] == capability]
     return pairs
 
 def _shares_tool_attr(name, shard, other):
@@ -789,8 +772,6 @@ def real_bundle_error(capability, members):
     suffixes = {}
     for (cfg, shard_name) in pairs:
         shard = cfg.shards[shard_name]
-        if shard["capability"] != capability:
-            return shard_name + " runs " + shard["capability"] + ", not " + capability
         if shard["suffix"] in suffixes:
             return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
         suffixes[shard["suffix"]] = shard_name

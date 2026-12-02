@@ -5,7 +5,6 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "deprecate.bzl",
     "pins_data.bzl",
 ])
 
@@ -13,7 +12,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "deprecate.bzl",
         "toolchains_hub.bzl",
         "pins_data.bzl",
         "sdk_not_registered.bzl",
@@ -25,7 +23,6 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]),
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

@@ -184,7 +184,9 @@ pub enum CandidateError {
     SizeMismatch {
         path: String,
     },
-    NoPins,
+    NoOverride {
+        path: String,
+    },
     OutsidePrefix {
         name: String,
         prefix: String,
@@ -332,7 +334,7 @@ impl fmt::Display for CandidateError {
             Self::SizeMismatch { path } => {
                 write!(f, "candidate: git cat-file size mismatch for {path}")
             }
-            Self::NoPins => write!(f, "candidate: commit has no {PINS_PATH}"),
+            Self::NoOverride { path } => write!(f, "candidate: commit has no {path}"),
             Self::OutsidePrefix { name, prefix } => write!(
                 f,
                 "candidate: archive member {name} is outside strip prefix {prefix}"
@@ -445,7 +447,7 @@ impl std::error::Error for CandidateError {
             | Self::BlobMissing { .. }
             | Self::BadHeader { .. }
             | Self::SizeMismatch { .. }
-            | Self::NoPins
+            | Self::NoOverride { .. }
             | Self::OutsidePrefix { .. }
             | Self::ExtraMember { .. }
             | Self::MemberMode { .. }
@@ -826,20 +828,29 @@ fn read_batch(
 }
 
 pub const PINS_PATH: &str = "cli/prebuilt/pins.bzl";
+pub const RUNTIMES_PATH: &str = "cc/llvm/runtimes_prebuilt.json";
+
+pub type Overrides<'a> = &'a [(&'a str, &'a [u8])];
+
+fn no_override(path: &str) -> CandidateError {
+    CandidateError::NoOverride {
+        path: path.to_owned(),
+    }
+}
 
 pub fn build_source_archive(
     repo: &Path,
     candidate: &Candidate,
     dst: &Path,
-    pins: Option<&[u8]>,
+    overrides: Overrides<'_>,
 ) -> Result<SourceArchive, CandidateError> {
     let mut files = commit_tree(repo, candidate)?;
-    if let Some(pins) = pins {
+    for (path, data) in overrides {
         let file = files
             .iter_mut()
-            .find(|file| file.path == PINS_PATH)
-            .ok_or(CandidateError::NoPins)?;
-        file.data = pins.to_vec();
+            .find(|file| file.path == *path)
+            .ok_or_else(|| no_override(path))?;
+        file.data = data.to_vec();
     }
     let prefix = candidate.strip_prefix();
     let names: Vec<String> = files
@@ -864,24 +875,28 @@ pub fn source_archive_error(
     archive: &Path,
     repo: &Path,
     candidate: &Candidate,
-    pins: Option<&[u8]>,
+    overrides: Overrides<'_>,
 ) -> Result<(), CandidateError> {
     let prefix = format!("{}/", candidate.strip_prefix());
+    let swapped: BTreeMap<&str, &[u8]> = overrides.iter().copied().collect();
     let mut want: BTreeMap<String, (u32, String)> = commit_tree(repo, candidate)?
         .into_iter()
         .map(|file| {
-            let data = match pins {
-                Some(pins) if file.path == PINS_PATH => pins,
-                _ => file.data.as_slice(),
-            };
+            let data = swapped
+                .get(file.path.as_str())
+                .copied()
+                .unwrap_or(file.data.as_slice());
             (
                 format!("{prefix}{}", file.path),
                 (file.mode, dx_digest::sha256_hex(data)),
             )
         })
         .collect();
-    if pins.is_some() && !want.contains_key(&format!("{prefix}{PINS_PATH}")) {
-        return Err(CandidateError::NoPins);
+    if let Some(path) = swapped
+        .keys()
+        .find(|path| !want.contains_key(&format!("{prefix}{path}")))
+    {
+        return Err(no_override(path));
     }
     let listing =
         dx_deploy_tools::archive_listing(archive).map_err(|source| PathIoError::Read {
@@ -939,7 +954,7 @@ pub fn write_release_source(
     repo: &Path,
     candidate: &Candidate,
     out_dir: &Path,
-    pins: Option<&[u8]>,
+    overrides: Overrides<'_>,
 ) -> Result<SourceArchive, CandidateError> {
     if !out_dir.is_absolute() {
         return Err(CandidateError::OutputDirRelative {
@@ -950,7 +965,7 @@ pub fn write_release_source(
     let name = release_source_name(candidate);
     let staged = out_dir.join(format!(".{name}.staging"));
     let staged_json = out_dir.join(".source.json.staging");
-    let result = stage_release_source(repo, candidate, &name, &staged, &staged_json, pins);
+    let result = stage_release_source(repo, candidate, &name, &staged, &staged_json, overrides);
     dx_atomic_fs::discard_file(&staged);
     dx_atomic_fs::discard_file(&staged_json);
     let (built, outputs) = result?;
@@ -972,10 +987,10 @@ fn stage_release_source(
     name: &str,
     staged: &Path,
     staged_json: &Path,
-    pins: Option<&[u8]>,
+    overrides: Overrides<'_>,
 ) -> Result<StagedOutputs, CandidateError> {
-    let built = build_source_archive(repo, candidate, staged, pins)?;
-    source_archive_error(staged, repo, candidate, pins)?;
+    let built = build_source_archive(repo, candidate, staged, overrides)?;
+    source_archive_error(staged, repo, candidate, overrides)?;
     let module_text = commit_module_file(repo, candidate)?;
     module_version_error(&module_text, candidate.version())?;
     root_only_override_error(&module_text)?;

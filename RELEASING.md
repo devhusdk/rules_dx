@@ -74,9 +74,9 @@ Run it from the tag: the workflow only attests the files when it runs on the tag
 - the `dx-<tool>-any.jar` JVM tools (avro_union, dokka_extract, javac_check, javadoc_extract, jmh_generate, kotlinc_check, maven_resolver, scalac_check, scaladoc_extract), listed in `dx-jar-sha256sums.txt`
 - the `dx-<tool>-<os>-<cpu>` Haskell tools hpc_lcov (linux x86_64, linux arm64, macOS arm64, Windows x86_64) and weeder (linux x86_64, macOS arm64, Windows x86_64), `dx-hlint-macos-arm64`, with `dx-weeder-LICENSE`, `dx-hlint-LICENSE` and the statically linked GMP's `dx-haskell-gmp-LICENSE`, `dx-haskell-gmp-source.tar.xz`, `dx-haskell-gmp-source.patch` and GHC in-tree GMP source `dx-haskell-gmp-ghc-source.tar.xz`, listed in `dx-haskell-sha256sums.txt`
 - the `dx-<tool>-<os>-<cpu>` quality and coverage tools (deadnix, selene, nixfmt on macOS arm64 only, kcov) with their `dx-<tool>-LICENSE` files, `dx-deadnix-source.crate`, `dx-kcov-source.tar.gz` and the `dx-<python-tool>-<os>-<cpu>.tar.gz` archives of the core Python quality tools, listed in `dx-tool-sha256sums.txt`
-- the `dx-llvm-runtimes-<platform>.tar.zst` archives of the llvm runtimes (libc++, libc++abi, libunwind, compiler-rt builtins, CRT objects and libc++ headers) for `linux_x86_64_gnu.2.28`, `linux_aarch64_gnu.2.28` and `macos_aarch64`, listed in `dx-runtimes-sha256sums.txt`; `cc/llvm/runtimes_prebuilt.json` maps each platform to the url and sha256 of its archive once the release is published, and `fill_pins` does not read this manifest
+- the `dx-llvm-runtimes-<platform>.tar.zst` archives of the llvm runtimes (libc++, libc++abi, libunwind, compiler-rt builtins, CRT objects and libc++ headers) for each platform of `llvm_runtimes` in `ARCHIVES` of `cli/prebuilt/tools.bzl` (`linux_x86_64_gnu.2.28`, `linux_aarch64_gnu.2.28`, `linux_x86_64_musl`, `linux_aarch64_musl`, `macos_x86_64` and `macos_aarch64`), listed in `dx-runtimes-sha256sums.txt`
 
-The source archive's `cli/prebuilt/pins.bzl` has `PINS` filled in from the release manifests, one sha256 per tool and platform in `cli/prebuilt/tools.bzl`, so consumers download the prebuilt `dx`, gazelle, dx-go, JVM tool jars, Haskell tools and quality and coverage tools. The workflow also unpacks the Linux archive and runs `dx --version`, and uploads a `release-ledger` artifact that records the release.
+The source archive's `cli/prebuilt/pins.bzl` has `PINS` filled in from the release manifests, one sha256 per tool and platform in `cli/prebuilt/tools.bzl`, so consumers download the prebuilt `dx`, gazelle, dx-go, JVM tool jars, Haskell tools and quality and coverage tools. Its `cc/llvm/runtimes_prebuilt.json` maps each runtimes platform to the url and sha256 of its archive and the `inputs` fingerprint of `cli/prebuilt/inputs.json`. The workflow also unpacks the Linux archive and runs `dx --version`, and uploads a `release-ledger` artifact that records the release.
 
 It fails when:
 
@@ -88,7 +88,7 @@ It fails when:
 
 After you fix the cause, run the workflow again with the same command.
 
-When the files are uploaded, the `pins` job fills `PINS` in `main`'s `cli/prebuilt/pins.bzl` from the attested manifests and pushes it to the `release/pins-v0.0.1` branch. With the `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY` secrets it opens the pull request as that App, so CI runs on it. Otherwise the run summary prints the command. Open it and merge it:
+When the files are uploaded, the `pins` job fills `PINS` in `main`'s `cli/prebuilt/pins.bzl` and its `cc/llvm/runtimes_prebuilt.json` from the attested manifests. It fails when the release's `cli/prebuilt/inputs.json` differs from `main`'s. It pushes them to the `release/pins-v0.0.1` branch. With the `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY` secrets it opens the pull request as that App, so CI runs on it. Otherwise the run summary prints the command. Open it and merge it:
 
 ```sh
 gh pr create --base main --head release/pins-v0.0.1 --fill

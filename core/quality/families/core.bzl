@@ -175,7 +175,17 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
-MEMBER = real_member(_CFG)
+def _group_member(group):
+    """Returns the member that runs the shards of one shard group."""
+    return real_member(_CFG, [name for name in SHARD_SPECS if SHARD_SPECS[name]["shard"] == group])
+
+MEMBER = _group_member("core")
+
+BIOME_MEMBER = _group_member("biome")
+
+DOCSTRFMT_MEMBER = _group_member("docstrfmt")
+
+VALE_MEMBER = _group_member("vale")
 
 real_lint_aspect = real_make_aspect(_CFG, "real_lint")
 

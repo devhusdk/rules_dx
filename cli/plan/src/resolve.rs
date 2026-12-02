@@ -11,6 +11,7 @@ pub(crate) mod extension_scope;
 pub(crate) mod fake_query;
 pub mod graph_cache;
 pub mod graph_memo;
+pub mod info_cache;
 pub(crate) mod lock_inputs;
 pub(crate) mod module_diff;
 pub(crate) mod module_inputs;
@@ -41,6 +42,7 @@ pub use entry::{
 pub(crate) use fake_query::FakeQuery;
 pub use graph_cache::{GraphCache, PersistentGraphQuery};
 pub use graph_memo::MemoizedGraphQuery;
+pub use info_cache::CachedInfo;
 pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;

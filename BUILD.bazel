@@ -1095,6 +1095,7 @@ filegroup(
         "//zig/private:module_srcs",
         "//zig/private/lock:module_srcs",
         "//zig/private/quality:module_srcs",
+        "//zig/private/toolchain:module_srcs",
         "//zig/private/tools/lock:module_srcs",
     ],
 )

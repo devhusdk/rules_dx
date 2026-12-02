@@ -578,7 +578,7 @@ _rust_browser_forward = rule(
 
 _NO_REMOTE_EXEC = "no-remote-exec"
 
-_TEST_BROWSER = str(Label("@rules_rust_wasm_bindgen//settings:test_browser"))
+_TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
 
 _BROWSER_CELLS = {
     Label("//core/platforms:linux_x86_64"): "firefox",

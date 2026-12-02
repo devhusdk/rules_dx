@@ -115,7 +115,7 @@ common:rbe --remote_default_exec_properties=dockerUser=nobody
 common:rbe --remote_local_fallback
 common:rbe --strategy=TestRunner=remote,sandboxed,local
 
-build:linux --@rules_rust_wasm_bindgen//settings:test_browser=firefox
+build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 

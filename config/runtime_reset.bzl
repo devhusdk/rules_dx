@@ -28,8 +28,8 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
-    Label("@rules_rust_wasm_bindgen//settings:test_browser"): "chrome",
-    Label("@rules_zig//zig/settings:mode"): "auto",
+    Label("//rust/private/toolchain:test_browser"): "chrome",
+    Label("//zig/private/toolchain:mode"): "auto",
 }
 
 RUNTIME_RESET_CARRIED = {
@@ -60,6 +60,6 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
-    Label("@rules_rust_wasm_bindgen//settings:test_browser"): "firefox",
-    Label("@rules_zig//zig/settings:mode"): "release_fast",
+    Label("//rust/private/toolchain:test_browser"): "firefox",
+    Label("//zig/private/toolchain:mode"): "release_fast",
 }

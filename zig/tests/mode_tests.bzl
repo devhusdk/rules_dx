@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
-_ZIG_MODE = str(Label("@rules_zig//zig/settings:mode"))
+_ZIG_MODE = str(Label("//zig/private/toolchain:mode"))
 
 _ZigArgvInfo = provider(doc = "Zig compile command lines under one wrapper.", fields = {"argvs": "list of argv lists"})
 

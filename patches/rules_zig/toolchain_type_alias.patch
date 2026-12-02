@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: aliases the toolchain types and the abi constraint to rules_dx, and makes the mode flag public for @rules_dx//zig:mode)
+Upstream: none (rules_dx-only: aliases the toolchain types, the abi constraint and the mode flag to rules_dx, so naming them loads no rules_zig code)
 diff --git a/zig/BUILD.bazel b/zig/BUILD.bazel
 --- a/zig/BUILD.bazel
 +++ b/zig/BUILD.bazel
@@ -75,12 +75,19 @@ diff --git a/zig/platforms/abi/BUILD.bazel b/zig/platforms/abi/BUILD.bazel
 diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
 --- a/zig/settings/BUILD.bazel
 +++ b/zig/settings/BUILD.bazel
-@@ -45,7 +45,7 @@
+@@ -41,12 +41,11 @@
+     visibility = ["//visibility:private"],
+ )
+ 
+-string_flag(
++alias(
      name = "mode",
-     build_setting_default = "auto",
-     values = MODE_VALUES,
+-    build_setting_default = "auto",
+-    values = MODE_VALUES,
 -    visibility = ["//zig/config/mode:__pkg__"],
++    actual = "@@//zig/private/toolchain:mode",
 +    visibility = ["//visibility:public"],
  )
  
  string_flag(
+     name = "host_mode",

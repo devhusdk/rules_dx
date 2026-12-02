@@ -42,7 +42,7 @@ _zig_library_forward = dx_library_forward_rule(
     ),
 )
 
-_ZIG_MODE = str(Label("@rules_zig//zig/settings:mode"))
+_ZIG_MODE = str(Label("//zig/private/toolchain:mode"))
 
 def _upstream_mode(settings, coverage = False):
     """Returns the set Zig mode, else ReleaseSafe, or Debug under coverage so the collectors keep line data."""

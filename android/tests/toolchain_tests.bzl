@@ -3,7 +3,7 @@
 load("//android/private/packaging:defs.bzl", "abi_transition_settings")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
@@ -491,8 +491,10 @@ def _android_checks():
         ]),
     ))
     pinned = app_sdk_layout(_request(api_level = 0), "linux_x86_64")
+    checks.append(expect_equal("app sdk dirs", [entry.dest for entry in pinned], ["build-tools/" + BUILD_TOOLS, "platforms/android-%d" % DEFAULT_PLATFORM_LEVEL, "platform-tools"]))
     checks.append(expect_equal("app sdk platform archive", pinned[1].artifact.archive, PLATFORM_ARTIFACTS[34].archive))
     leveled = app_sdk_layout(_request(api_level = 33), "linux_x86_64")
+    checks.append(expect_equal("app sdk leveled dirs", [entry.dest for entry in leveled], ["build-tools/" + BUILD_TOOLS, "platforms/android-33", "platform-tools"]))
     checks.append(expect_equal("app sdk leveled platform archive", leveled[1].artifact.archive, PLATFORM_ARTIFACTS[33].archive))
     checks.append(expect_equal("app sdk disabled", app_sdk_layout(_request(enabled = False), "linux_x86_64"), []))
     macos_x64_sdk = app_sdk_layout(_request(api_level = 0), "macos_x86_64")

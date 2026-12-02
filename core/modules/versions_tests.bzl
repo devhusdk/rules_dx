@@ -63,7 +63,7 @@ def versions_contract_tests(name):
             expect_equal(rule + " archive url follows canonical", archive["urls"][0], url_prefix + version + "/" + rule + "-" + tag + version + ".tar.gz"),
             expect_equal(rule + " pins.json follows canonical", archive["version"], version),
         ]
-        if "strip_prefix" in archive:
+        if rule != "rules_perl" or "strip_prefix" in archive:
             archive_checks.append(expect_equal(rule + " archive strip prefix follows canonical", archive["strip_prefix"], rule + "-" + version))
     npm_dev_block = "use_repo(\n    npm_dev,\n" + "".join(["    \"" + hub + "\",\n" for hub in _NPM_DEV_HUBS])
     starlark_test(

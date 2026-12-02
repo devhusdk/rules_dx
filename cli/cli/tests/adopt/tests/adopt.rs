@@ -274,10 +274,24 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         let text = std::str::from_utf8(bytes).expect("utf-8");
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
-    assert!(
-        after.contains_key(Path::new(".dx/bazelrc/correctness.bazelrc")),
-        "{:?}",
-        after.keys()
+    let paths: Vec<String> = after
+        .keys()
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ".dx/BUILD.bazel",
+            ".dx/bazelrc/correctness.bazelrc",
+            ".dx/bazelrc/performance.bazelrc",
+            ".dx/bazelrc/resources.bazelrc",
+            ".dx/config/buildifier/base.json",
+            ".dx/config/gitleaks/base.toml",
+            ".dx/config/lychee/base.toml",
+            ".dx/config/typos/base.toml",
+            ".dx/config/yamlfmt/base.yaml",
+            ".dx/config/yamllint/base.yaml",
+        ]
     );
 }
 

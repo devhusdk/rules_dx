@@ -4,8 +4,16 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
-use dx_testing_image::fatbin::needed_libraries;
+use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::process::Command;
+
+fn identity_runtimes(identity: &str) -> Vec<Vec<&str>> {
+    identity
+        .lines()
+        .filter_map(|line| line.strip_prefix("runtime:"))
+        .map(|rest| rest.split_whitespace().collect())
+        .collect()
+}
 
 #[test]
 fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
@@ -34,21 +42,20 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
     archive_extract(&archive, &dir).expect("extract archive");
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
-    for (prefix, suffix) in [
-        ("runtime: gcc_linux_glibc ", " os_supplied"),
-        ("runtime: gcc_linux_libstdcxx ", " app_local"),
+    let runtimes = identity_runtimes(&identity);
+    for (name, provenance) in [
+        ("gcc_linux_glibc", "os_supplied"),
+        ("gcc_linux_libstdcxx", "app_local"),
     ] {
         assert!(
-            identity
-                .lines()
-                .any(|line| line.starts_with(prefix) && line.ends_with(suffix)),
+            runtimes.iter().any(|f| f[0] == name && f[2] == provenance),
             "IDENTITY: {identity}"
         );
     }
 
     let app = dir.join("hello_cxx_gcc");
-    let needed =
-        needed_libraries(&std::fs::read(&app).expect("read app")).expect("needed libraries");
+    let bytes = std::fs::read(&app).expect("read app");
+    let needed = needed_libraries(&bytes).expect("needed libraries");
     for lib in ["libstdc++.so.6", "libgcc_s.so.1"] {
         assert!(
             needed.iter().any(|name| name == lib),
@@ -56,6 +63,15 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
         );
         assert!(dir.join(lib).is_file(), "{lib} is not in the archive");
     }
+    let search = library_search_paths(&bytes).expect("library search paths");
+    assert!(
+        search.iter().any(|path| path == "$ORIGIN"),
+        "app does not load from its own directory: {search:?}"
+    );
+    assert!(
+        !search.iter().any(|path| path.contains("dx_gcc")),
+        "app searches the toolchain: {search:?}"
+    );
 
     let out = Command::new(&app)
         .env_clear()

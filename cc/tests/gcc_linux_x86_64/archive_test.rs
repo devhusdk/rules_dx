@@ -4,9 +4,17 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
-use dx_testing_image::fatbin::needed_libraries;
+use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
+
+fn identity_runtimes(identity: &str) -> Vec<Vec<&str>> {
+    identity
+        .lines()
+        .filter_map(|line| line.strip_prefix("runtime:"))
+        .map(|rest| rest.split_whitespace().collect())
+        .collect()
+}
 
 #[test]
 fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
@@ -25,11 +33,11 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     archive_extract(&archive, &dir).expect("extract archive");
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
+    let runtimes = identity_runtimes(&identity);
     assert!(
-        identity
-            .lines()
-            .any(|line| line.starts_with("runtime: gcc_linux_glibc ")
-                && line.ends_with(" os_supplied")),
+        runtimes
+            .iter()
+            .any(|f| f[0] == "gcc_linux_glibc" && f[2] == "os_supplied"),
         "IDENTITY: {identity}"
     );
 
@@ -39,14 +47,19 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     assert_eq!(meta.permissions().mode() & 0o777, 0o755);
     assert!(meta.len() > 1000, "app is {} bytes", meta.len());
 
-    let needed =
-        needed_libraries(&std::fs::read(&app).expect("read app")).expect("needed libraries");
-    for bad in ["libstdc++", "libgcc_s", "dx_gcc"] {
+    let bytes = std::fs::read(&app).expect("read app");
+    let needed = needed_libraries(&bytes).expect("needed libraries");
+    for bad in ["libstdc++", "libgcc_s"] {
         assert!(
             !needed.iter().any(|lib| lib.contains(bad)),
             "app needs {bad:?}: {needed:?}"
         );
     }
+    let search = library_search_paths(&bytes).expect("library search paths");
+    assert!(
+        !search.iter().any(|path| path.contains("dx_gcc")),
+        "app searches the toolchain: {search:?}"
+    );
 
     let out = Command::new(&app)
         .env_clear()

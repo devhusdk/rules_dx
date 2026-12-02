@@ -21,7 +21,7 @@ pub fn check_fixture(
     match footprint::measure(graph_json, lock_text, external_dir) {
         Ok(measured) => {
             if let Err(error) = footprint::check_budget(&measured, budget) {
-                problems.push(error);
+                problems.push(error.to_string());
             }
         }
         Err(error) => problems.push(error),

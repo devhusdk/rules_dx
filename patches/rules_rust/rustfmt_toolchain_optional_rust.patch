@@ -1,4 +1,4 @@
-Upstream: none (pending upstream: rustfmt_toolchain never reads the Rust toolchain it requires, #15455)
+Upstream: bazelbuild/rules_rust#4515, bazelbuild/rules_rust#4514
 
 diff --git a/rust/private/rustfmt.bzl b/rust/private/rustfmt.bzl
 --- a/rust/private/rustfmt.bzl

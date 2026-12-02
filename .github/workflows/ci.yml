@@ -164,8 +164,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
-        with:
-          remote-repo-contents-cache: false
       - name: Split the tests into shards of whole package trees
         id: plan
         run: |
@@ -195,7 +193,6 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
-          remote-repo-contents-cache: false
       - name: Fill the remote cache with the coverage of ${{ matrix.patterns }}
         uses: ./.github/actions/gate
         timeout-minutes: 50
@@ -232,7 +229,6 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
-          remote-repo-contents-cache: false
       - uses: ./.github/actions/gate
         timeout-minutes: 50
         with:

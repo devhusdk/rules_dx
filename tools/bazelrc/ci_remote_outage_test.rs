@@ -25,7 +25,7 @@ fn refusing_endpoint() -> u16 {
 }
 
 #[test]
-fn a_failing_remote_cache_trips_the_breaker_and_the_build_fetches_and_runs_locally() {
+fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker() {
     if nested::recording() {
         return;
     }
@@ -97,16 +97,8 @@ fn a_failing_remote_cache_trips_the_breaker_and_the_build_fetches_and_runs_local
     let output = run.combined();
     assert!(run.status.success(), "{output}");
     assert!(
-        output.contains("Call not executed due to a high failure rate."),
-        "the circuit breaker never tripped:\n{output}"
-    );
-    let last = output
-        .lines()
-        .rev()
-        .find(|line| line.contains("Remote repo contents cache lookup failed for @@+chain+c"));
-    assert!(
-        last.is_some_and(|line| line.contains("Call not executed due to a high failure rate.")),
-        "the breaker never rejected the last chained lookup, so every lookup went to the network:\n{output}"
+        !output.contains("Call not executed due to a high failure rate."),
+        "a circuit breaker opened:\n{output}"
     );
     for index in 0..ACTIONS {
         let stamp = dx_testing::read_text(&case.join(format!("bazel-bin/s{index}.txt")));

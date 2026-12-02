@@ -842,7 +842,7 @@ https://github.com/mikefarah/yq/releases/download/v4.45.2/yq_windows_arm64.exe 5
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
 https://github.com/nlohmann/json/releases/download/v3.12.0/include.zip b8cb0ef2dd7f57f18933997c9934bb1fa962594f701cd5a8d3c2c80541559372
 https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c
-https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
+https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz 4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2
 https://github.com/periareon/rules_powershell/releases/download/0.3.1/rules_powershell-0.3.1.tar.gz 8ef875aa1dad8dc0f8f568547d2283f3d4b686b8e50374d6cdda4c5688fe6b7f
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662
 https://github.com/pybind/pybind11_bazel/releases/download/v3.0.0/pybind11_bazel-3.0.0.tar.gz 0d2f0fbd184ccd94b852943f912c3de87e5ff6325ba9c37eafe7f47930263fdc

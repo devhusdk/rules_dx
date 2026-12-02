@@ -1410,19 +1410,13 @@ dx_pins.archive(
 dx_pins.archive(
     name = "rules_julia",
     patches = [
-        "//patches/rules_julia:config_base_toml.patch",
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:package_annotation_version.patch",
-        "//patches/rules_julia:stable_precompile_paths.patch",
         "//patches/rules_julia:template_action_input.patch",
-        "//patches/rules_julia:test_tmpdir_runfiles.patch",
-        "//patches/rules_julia:fixed_heap_addresses.patch",
-        "//patches/rules_julia:stable_sysimage_paths.patch",
-        "//patches/rules_julia:julia_1_13.patch",
         "//patches/rules_julia:toolchain_aliases.patch",
         "//patches/rules_julia:toolchain_type_alias.patch",
         "//patches/rules_julia:version_alias.patch",
+        "//patches/rules_julia:julia_1_13.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -2218,9 +2212,10 @@ julia_pkg.pkg_annotation(
     patches = ["//julia/private/tools/lint/patches:ExceptionUnwrapping.patch"],
 )
 julia_pkg.pkg_annotation(
-    dep = "CommonMark@1.0.4",
+    dep = "CommonMark",
     patch_args = ["-p1"],
     patches = ["//julia/private/tools/lint/patches:CommonMark.patch"],
+    version = "=1.0.4",
 )
 julia_pkg.pkg_annotation(
     dep = "JuliaWorkspaces",

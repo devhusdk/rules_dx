@@ -5191,6 +5191,7 @@ Tag `julia.pkg_annotation`:
 | `patch_args` | `string_list` | no | `[]` |
 | `patch_tool` | `string` | no | `""` |
 | `patches` | `label_list` | no | `[]` |
+| `version` | `string` | no | `"*"` |
 
 #### `julia_toolchain`
 

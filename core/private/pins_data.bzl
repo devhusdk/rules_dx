@@ -2018,12 +2018,12 @@ DATA = {
                 "version": "1.5.7+1",
             },
             "rules_julia": {
-                "sha256": "fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea",
-                "strip_prefix": "rules_julia-632e1237a56d718446e3ddfca3526c0cc93b2c23",
+                "sha256": "4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2",
+                "strip_prefix": "rules_julia-0.9.0",
                 "urls": [
-                    "https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz",
+                    "https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz",
                 ],
-                "version": "632e1237a56d718446e3ddfca3526c0cc93b2c23",
+                "version": "0.9.0",
             },
         },
     },
@@ -20769,12 +20769,12 @@ ARCHIVES = {
         "version": "cf02dbfce5165e9b310aebe5a9241c47d72cbb6a",
     },
     "rules_julia": {
-        "sha256": "fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea",
-        "strip_prefix": "rules_julia-632e1237a56d718446e3ddfca3526c0cc93b2c23",
+        "sha256": "4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2",
+        "strip_prefix": "rules_julia-0.9.0",
         "urls": [
-            "https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz",
+            "https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz",
         ],
-        "version": "632e1237a56d718446e3ddfca3526c0cc93b2c23",
+        "version": "0.9.0",
     },
     "rules_ocaml": {
         "sha256": "a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c",

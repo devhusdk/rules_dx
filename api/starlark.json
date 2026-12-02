@@ -13994,6 +13994,12 @@
                 "mandatory": false,
                 "name": "patches",
                 "type": "LABEL_LIST"
+              },
+              {
+                "default": "\"*\"",
+                "mandatory": false,
+                "name": "version",
+                "type": "STRING"
               }
             ],
             "name": "pkg_annotation"

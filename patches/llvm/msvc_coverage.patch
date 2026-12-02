@@ -33,7 +33,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD.bazel
 --- a/toolchain/features/msvc/BUILD.bazel
 +++ b/toolchain/features/msvc/BUILD.bazel
-@@ -23,13 +23,11 @@
+@@ -23,13 +23,10 @@
  _UNSUPPORTED_FEATURES = [
      "asan",
      "cfi",
@@ -42,24 +42,24 @@ diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD
      "fission",
      "fdo_optimize",
      "fully_static_link",
-     "gcc_coverage_map_format",
+-    "gcc_coverage_map_format",
 -    "llvm_coverage_map_format",
      "lsan",
      "msan",
      "nsan",
-@@ -48,11 +46,9 @@
+@@ -48,11 +45,8 @@
  ]
  
  _UNSUPPORTED_LEGACY_FEATURES = {
 -    "coverage": "@rules_cc//cc/toolchains/features/legacy:coverage",
      "fdo_optimize": "@rules_cc//cc/toolchains/features/legacy:fdo_optimize",
      "fully_static_link": "@rules_cc//cc/toolchains/features/legacy:fully_static_link",
-     "gcc_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:gcc_coverage_map_format",
+-    "gcc_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:gcc_coverage_map_format",
 -    "llvm_coverage_map_format": "@rules_cc//cc/toolchains/features/legacy:llvm_coverage_map_format",
      "per_object_debug_info": "@rules_cc//cc/toolchains/features/legacy:per_object_debug_info",
  }
  
-@@ -251,6 +247,22 @@
+@@ -251,6 +245,22 @@
  )
  
  cc_args(
@@ -82,7 +82,7 @@ diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD
      name = "pdb_args",
      actions = _LINK_ACTIONS,
      args = [
-@@ -265,9 +277,11 @@
+@@ -265,9 +275,11 @@
          ":dynamic_link_msvcrt",
          ":dynamic_linking_mode",
          ":interface_library",

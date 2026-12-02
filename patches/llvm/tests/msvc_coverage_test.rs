@@ -1,4 +1,4 @@
-//! The MSVC ABI accepts coverage with LLVM coverage maps, stages clang_rt.profile, and keeps gcov maps unsupported.
+//! The MSVC ABI accepts coverage with LLVM coverage maps, stages clang_rt.profile, and leaves gcov map requests to no-op.
 
 fn patch() -> Vec<String> {
     dx_testing::read_text(&dx_testing::env_file("DX_MSVC_COVERAGE_PATCH"))
@@ -18,12 +18,7 @@ fn the_patch_supports_llvm_coverage_on_the_msvc_abi() {
     assert!(has(
         "+        \"//toolchain/args:llvm_coverage_map_format_compile_args\","
     ));
-    assert!(
-        !["-", "+"]
-            .iter()
-            .any(|sign| has(&format!("{sign}    \"gcc_coverage_map_format\","))),
-        "the patch touches the gcc_coverage_map_format entry"
-    );
+    assert!(has("-    \"gcc_coverage_map_format\","));
 }
 
 #[test]

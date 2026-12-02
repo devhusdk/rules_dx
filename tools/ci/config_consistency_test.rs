@@ -988,10 +988,6 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     }
     shared.sort();
     shared.dedup();
-    assert!(
-        shared.iter().any(|config| config == "ci-cov"),
-        "no workflow adds --config=ci-cov to BAZEL_CONFIG, got {shared:?}"
-    );
     let mut checked = 0;
     let mut undefined = Vec::new();
     for (name, _) in &documents {

@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 # The toolchains of the default Dart SDK, as the rules_dart 0.11.0 hub @dart_toolchains declares them, under rules_dx toolchain types and gated on the SDK flag, which this package owns so that naming it loads no rules_dart code.
 
-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "string_flag")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 
 package(default_visibility = ["//visibility:public"])
@@ -20,6 +20,24 @@ string_flag(
     build_setting_default = "",
     scope = "universal",
     visibility = ["//visibility:public"],
+)
+
+bool_flag(
+    name = "analysis_summaries",
+    build_setting_default = True,
+    scope = "universal",
+)
+
+bool_flag(
+    name = "track_creation_locations",
+    build_setting_default = False,
+    scope = "target",
+)
+
+bool_setting(
+    name = "import_check",
+    build_setting_default = True,
+    scope = "universal",
 )
 
 config_setting(

@@ -18,7 +18,35 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -192,8 +189,9 @@
+@@ -51,10 +48,9 @@
+ # `scope = "target"` keeps build tools, which compile in the exec configuration,
+ # out of it. Not for `dart2js` or `dart2wasm`.
+ #   bazel test //... --@rules_dart//dart:track_creation_locations
+-bool_flag(
++alias(
+     name = "track_creation_locations",
+-    build_setting_default = False,
+-    scope = "target",
++    actual = "@@//dart/private/toolchain:track_creation_locations",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -171,12 +167,9 @@
+ # The summary analyzer is resolved in the exec configuration of the analysis
+ # actions, and with the flag off its SDK source must not be fetched there
+ # either.
+-bool_flag(
++alias(
+     name = "analysis_summaries",
+-    build_setting_default = True,
+-    # `scope = "universal"` keeps it there, also under
+-    # `--incompatible_exclude_starlark_flags_from_exec_config`.
+-    scope = "universal",
++    actual = "@@//dart/private/toolchain:analysis_summaries",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -192,8 +185,9 @@
  # This is the target rule authors should put in their "toolchains"
  # attribute in order to get a runtime for the correct platform.
  # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
@@ -29,7 +57,7 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -204,24 +202,27 @@
+@@ -204,24 +198,27 @@
  # selection is independent of the build's target platform. This lets codegen
  # resolve under any target platform (iOS, Android, …), including ones rules_dart
  # registers no compile toolchain for.
@@ -60,6 +88,29 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
+diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
+--- a/dart/private/BUILD.bazel
++++ b/dart/private/BUILD.bazel
+@@ -1,5 +1,5 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_list_setting", "string_setting")
++load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting", "string_setting")
+ load(":dart_analyze_aspect.bzl", "dart_analysis_config")
+ load(":dart_module.bzl", "vm_kernel_sdk", "vm_program_kernel_sdk")
+ load(":dart_summary.bzl", "summary_analyzer")
+@@ -337,10 +337,9 @@
+ # `without_import_check` turns it off, for the libraries `kernel_tool`, which
+ # runs the check, is built from. `scope = "universal"`: those libraries'
+ # own checker is resolved in the exec configuration, where it must stay off.
+-bool_setting(
++alias(
+     name = "import_check",
+-    build_setting_default = True,
+-    scope = "universal",
++    actual = "@@//dart/private/toolchain:import_check",
+ )
+ 
+ config_setting(
 diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
 --- a/dart/private/toolchains_repo.bzl
 +++ b/dart/private/toolchains_repo.bzl
@@ -109,7 +160,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
 diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -235,12 +235,18 @@
+@@ -236,12 +236,18 @@
  kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
  use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
  

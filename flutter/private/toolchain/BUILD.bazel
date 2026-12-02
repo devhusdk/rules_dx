@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 # The toolchains of the default Flutter SDK, as the rules_flutter 0.2.0 hub @flutter_toolchains declares them, under rules_dx toolchain types and gated on the SDK flag, which this package owns so that naming it loads no rules_flutter code.
 
-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "string_flag")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 
 package(default_visibility = ["//visibility:public"])
@@ -18,6 +18,12 @@ string_flag(
     build_setting_default = "",
     scope = "universal",
     visibility = ["//visibility:public"],
+)
+
+bool_flag(
+    name = "profile",
+    build_setting_default = False,
+    scope = "target",
 )
 
 config_setting(

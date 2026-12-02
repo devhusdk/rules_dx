@@ -454,8 +454,6 @@ https://download.visualstudio.microsoft.com/download/pr/eef0996f-4334-4b1a-a344-
 https://download.visualstudio.microsoft.com/download/pr/eef0996f-4334-4b1a-a344-4d13e27ac052/ec43e080fbca35b034f993870070bf762c142ee16dd79b243893c9bc62590f82/Microsoft.VC.14.50.18.0.Premium.Tools.Hostx86.Targetarm64.base.vsix ec43e080fbca35b034f993870070bf762c142ee16dd79b243893c9bc62590f82
 https://download.visualstudio.microsoft.com/download/pr/fdc37f6e-59f6-4054-838a-b476eeaa6ec3/1d82370739911457e0a2f6be15d8b5f569531b352b2eabb961429eea1e99e356/VisualStudio.vsman a8e854fa9f3fbaeac27d7304e297f1660d7137401389deb57cf7983f33c16fef
 https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz 7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562
-https://github.com/aran/rules_dart/releases/download/v0.11.0/rules_dart-v0.11.0.tar.gz 980a93e6cf65017539df94fbbe9fd2c029206228299f246c57b96d313a52bc62
-https://github.com/aran/rules_flutter/releases/download/v0.2.0/rules_flutter-v0.2.0.tar.gz efc43cf2a969898c325c42afc105c400860c0d51f1bfbb953a300ef6f1253c67
 https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz 4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c

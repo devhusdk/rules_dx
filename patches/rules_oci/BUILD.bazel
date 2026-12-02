@@ -2,11 +2,9 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "descriptor_image.patch",
-    "descriptor_util.patch",
-    "image_index.patch",
     "image_index_blob.patch",
     "image_layout.patch",
+    "windows_wrappers.patch",
 ])
 
 real_source_target(

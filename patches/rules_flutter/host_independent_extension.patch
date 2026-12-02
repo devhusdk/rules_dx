@@ -2,21 +2,22 @@ Upstream: aran/rules_flutter#25
 diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
 --- a/flutter/extensions.bzl
 +++ b/flutter/extensions.bzl
-@@ -30,7 +30,6 @@ load("//flutter/private:constants.bzl", "ANDROID_ABI_FOR_ARCH")
+@@ -29,7 +29,6 @@
+ load("//flutter/private:constants.bzl", "ANDROID_ABI_FOR_ARCH")
  load("//flutter/private:custom_sdks.bzl", "checkout_repo_names", "custom_sdks")
- load("//flutter/private:default_sdk.bzl", "DEFAULT_SDK_NAME")
  load("//flutter/private:engine_labels.bzl", "android_arches")
 -load("//flutter/private:engine_out_dirs.bzl", "unread_machine_message")
  load("//flutter/private:flutter_android_emulator_repo.bzl", "flutter_android_emulator_repo", "flutter_android_system_image_repo")
  load("//flutter/private:flutter_chrome_for_testing.bzl", "flutter_chrome_for_testing")
  load("//flutter/private:flutter_dev_root_repo.bzl", "flutter_dev_root_repo")
-@@ -39,12 +38,11 @@ load("//flutter/private:flutter_linux_runtime_repo.bzl", "flutter_linux_runtime_
+@@ -38,13 +37,12 @@
  load("//flutter/private:flutter_material_fonts_repo.bzl", "flutter_material_fonts_repo")
  load("//flutter/private:flutter_sdk_toolchains_repo.bzl", "flutter_sdk_toolchains_repo")
  load("//flutter/private:flutter_sdks_repo.bzl", "encode_sdks", "flutter_sdks_repo")
 -load("//flutter/private:flutter_web_sdk_repo.bzl", "host_platform")
  load("//flutter/private:linux_runtime_pins.bzl", "LINUX_RUNTIME")
  load("//flutter/private:local_engine.bzl", "flutter_checkout_engine")
+ load("//flutter/private:pub_extension.bzl", "DEFAULT_SDK_NAME")
  load("//flutter/private:repositories.bzl", "flutter_register_toolchains")
  load("//flutter/private:toolchain_version.bzl", "select_flutter_version")
 -load("//flutter/private:toolchains_repo.bzl", "HOST_PLATFORMS", "flutter_toolchains_repo", "sdk_repo_name")
@@ -24,7 +25,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
  load("//flutter/private:versions.bzl", "ANDROID_EMULATOR", "ANDROID_SYSTEM_IMAGE", "CHROME_FOR_TESTING", "FLUTTER_VERSIONS", "flutter_source_sha256", "require_supported_flutter_version")
  
  flutter_toolchain = tag_class(
-@@ -191,9 +189,6 @@ def _framework_json(sdk):
+@@ -191,9 +189,6 @@
      """The label of the `flutter_framework.json` of an SDK whose framework is not the release's."""
      return sdk.framework + "//:flutter_framework.json"
  
@@ -34,7 +35,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
  def _sdk(name, version = None, framework = None, engine = None, material_fonts_sha256 = "", checkout = None, hosts = None):
      """One SDK: the release that supplies a half not given, and the halves given, as label prefixes.
  
-@@ -202,12 +197,12 @@ def _sdk(name, version = None, framework = None, engine = None, material_fonts_s
+@@ -202,12 +197,12 @@
      if version:
          require_supported_flutter_version(version)
      for host in hosts or []:
@@ -49,7 +50,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
              ))
      return struct(
          name = name,
-@@ -219,28 +214,6 @@ def _sdk(name, version = None, framework = None, engine = None, material_fonts_s
+@@ -219,28 +214,6 @@
          hosts = hosts,
      )
  
@@ -78,7 +79,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
  def _custom_framework_sdk(tag):
      return _sdk(
          tag.name,
-@@ -271,7 +244,7 @@ def _checkout_sdk(tag):
+@@ -271,7 +244,7 @@
          material_fonts_sha256 = tag.material_fonts_sha256,
          checkout = tag,
          # Out dirs hold the machine's own build.
@@ -87,7 +88,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
      )
  
  # The SDK each of the custom-SDK tags declares, by the tag's name.
-@@ -335,7 +308,7 @@ def _declared_sdks(module_ctx):
+@@ -335,7 +308,7 @@
          fail("A flutter.toolchain() is required: the default SDK, named \"{}\".".format(DEFAULT_SDK_NAME))
      return struct(sdks = sdks, use = customs.use or DEFAULT_SDK_NAME)
  
@@ -96,7 +97,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
      """Declares the repositories of one SDK; returns the label prefix of its engine source."""
      name = sdk.name
      if sdk.checkout:
-@@ -354,7 +327,7 @@ def _register_sdk(sdk, host):
+@@ -354,7 +327,7 @@
          )
      if sdk.engine == None and sdk.framework == None:
          # The release, with the artifact repositories it is made of.
@@ -105,7 +106,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
          return "@{}_stock_engine".format(name)
  
      # The Material fonts come with the framework: the ones its
-@@ -373,7 +346,6 @@ def _register_sdk(sdk, host):
+@@ -373,7 +346,6 @@
          flutter_register_toolchains(
              name = name,
              flutter_version = sdk.version,
@@ -113,7 +114,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
              framework_json = _framework_json(sdk),
              framework_json_file = _framework_json(sdk),
              material_fonts = fonts_label,
-@@ -398,15 +370,11 @@ def _register_sdk(sdk, host):
+@@ -398,15 +370,11 @@
  def _toolchain_extension(module_ctx):
      declared = _declared_sdks(module_ctx)
      sdks = declared.sdks
@@ -130,7 +131,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
  
          # The SDK's dev root, for `@rules_flutter//flutter/pub`. Declared
          # unconditionally because bzlmod repositories are lazy: a workspace
-@@ -498,8 +466,7 @@ def _toolchain_extension(module_ctx):
+@@ -498,8 +466,7 @@
          name = "flutter_toolchains",
          sdks = sorted(sdks.keys()),
          default_sdk = declared.use,
@@ -140,7 +141,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
      )
  
      # The browser web integration tests run in, one repository per host it is
-@@ -566,7 +533,7 @@ flutter = module_extension(
+@@ -566,7 +533,7 @@
          "checkout": flutter_checkout,
          "use_sdk": flutter_use_sdk,
      },
@@ -153,7 +154,7 @@ diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
 diff -ruN a/flutter/private/BUILD.bazel b/flutter/private/BUILD.bazel
 --- a/flutter/private/BUILD.bazel
 +++ b/flutter/private/BUILD.bazel
-@@ -307,6 +307,10 @@ bzl_library(
+@@ -307,6 +307,10 @@
      name = "toolchains_repo",
      srcs = ["toolchains_repo.bzl"],
      visibility = ["//flutter:__subpackages__"],
@@ -167,7 +168,7 @@ diff -ruN a/flutter/private/BUILD.bazel b/flutter/private/BUILD.bazel
 diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_web_sdk_repo.bzl
 --- a/flutter/private/flutter_web_sdk_repo.bzl
 +++ b/flutter/private/flutter_web_sdk_repo.bzl
-@@ -7,10 +7,11 @@ can resolve its `include` of `../dart-sdk/lib/libraries.json` (dart:core,
+@@ -7,10 +7,11 @@
  dart:async, ...).
  
  The Dart SDK archives differ by host (their `lib/_internal` dills are built on
@@ -183,7 +184,7 @@ diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_w
  """
  
  load(":archives.bzl", "archive", "archive_repo")
-@@ -56,47 +57,62 @@ def host_platform(os):
+@@ -56,47 +57,62 @@
          return prefix + "-x64"
      return None
  
@@ -286,7 +287,7 @@ diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_w
 diff -ruN a/flutter/private/repositories.bzl b/flutter/private/repositories.bzl
 --- a/flutter/private/repositories.bzl
 +++ b/flutter/private/repositories.bzl
-@@ -119,7 +119,7 @@ def _desktop_engine_repo_name(name, target_platform, mode):
+@@ -119,7 +119,7 @@
      """The repo holding the desktop engine of one build mode for a target platform."""
      return "{}_desktop_engine_{}_{}".format(name, target_platform, mode)
  
@@ -295,7 +296,7 @@ diff -ruN a/flutter/private/repositories.bzl b/flutter/private/repositories.bzl
      """Declares the repositories of the stock release SDK.
  
      Creates a repository for each host platform, cross-compilation repos, the
-@@ -130,8 +130,6 @@ def flutter_register_toolchains(name, flutter_version, host, framework_json = ""
+@@ -130,8 +130,6 @@
      Args:
          name: base name for all created repos, like "flutter"
          flutter_version: the Flutter release the engine is.
@@ -304,7 +305,7 @@ diff -ruN a/flutter/private/repositories.bzl b/flutter/private/repositories.bzl
          framework_json: the label of the SDK's `flutter_framework.json`, when
              its framework is not the release's.
          framework_json_file: the same file, for the toolchains to read what the framework is.
-@@ -243,7 +241,6 @@ def flutter_register_toolchains(name, flutter_version, host, framework_json = ""
+@@ -243,7 +241,6 @@
      flutter_web_sdk_repo(
          name = name + "_stock_web_sdk",
          engine_revision = meta.engine_revision,
@@ -315,7 +316,7 @@ diff -ruN a/flutter/private/repositories.bzl b/flutter/private/repositories.bzl
 diff -ruN a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_repo.bzl
 --- a/flutter/private/toolchains_repo.bzl
 +++ b/flutter/private/toolchains_repo.bzl
-@@ -15,8 +15,14 @@ This guidance tells us how to avoid that: we put the toolchain targets in the al
+@@ -15,8 +15,14 @@
  with only the toolchain attribute pointing into the platform-specific repositories.
  """
  
@@ -330,7 +331,7 @@ diff -ruN a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_rep
  # Host platforms on which Flutter builds can run.
  # Keys are platform strings used in Flutter artifact URLs.
  HOST_PLATFORMS = {
-@@ -390,12 +396,42 @@ toolchain(
+@@ -390,12 +396,42 @@
  """.format(compatible_with = ["@platforms//os:ios", "@platforms//cpu:x86_64"])
      return content
  
@@ -375,7 +376,7 @@ diff -ruN a/flutter/private/toolchains_repo.bzl b/flutter/private/toolchains_rep
      ))
  
  flutter_toolchains_repo = repository_rule(
-@@ -405,7 +441,6 @@ flutter_toolchains_repo = repository_rule(
+@@ -405,7 +441,6 @@
      attrs = {
          "sdks": attr.string_list(doc = "The names of the declared SDKs.", mandatory = True),
          "default_sdk": attr.string(doc = "The SDK a build without `--@rules_flutter//flutter:sdk` uses.", mandatory = True),

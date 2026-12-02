@@ -1,0 +1,84 @@
+Upstream: f0rmiga/gcc-toolchain#257
+diff --git a/toolchain/cc_toolchain_config.bzl b/toolchain/cc_toolchain_config.bzl
+--- a/toolchain/cc_toolchain_config.bzl
++++ b/toolchain/cc_toolchain_config.bzl
+@@ -587,7 +587,7 @@
+ 
+     return [
+         cc_common.create_cc_toolchain_config_info(
+-            abi_libc_version = "local",
++            abi_libc_version = ctx.attr.target_libc,
+             abi_version = "local",
+             action_configs = action_configs,
+             artifact_name_patterns = [],
+@@ -599,8 +599,8 @@
+             host_system_name = "local",
+             make_variables = [],
+             target_cpu = "local",
+-            target_libc = "local",
+-            target_system_name = "local",
++            target_libc = ctx.attr.target_libc,
++            target_system_name = ctx.attr.target_system_name,
+             tool_paths = [
+                 tool_path(name = name, path = path)
+                 for name, path in tool_paths.items()
+@@ -614,6 +614,8 @@
+     attrs = {
+         "cxx_builtin_include_directories": attr.string_list(mandatory = True),
+         "enable_fortran": attr.bool(mandatory = True),
++        "target_libc": attr.string(default = "local"),
++        "target_system_name": attr.string(default = "local"),
+         "extra_cflags": attr.string_list(mandatory = True),
+         "extra_cxxflags": attr.string_list(mandatory = True),
+         "extra_enabled_features": attr.label_list(mandatory = True),
+diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -269,6 +269,8 @@
+ 
+         # cc_toolchain attributes
+         supports_param_files = 1 if rctx.attr.supports_param_files else 0,
++        target_libc = rctx.attr.target_libc,
++        target_system_name = "{}-linux-gnu".format(rctx.attr.target_arch),
+ 
+         # Fortran, if enabled
+         **_fortran_vars(
+@@ -490,6 +492,10 @@
+         doc = "The target architecture this toolchain produces. E.g. x86_64.",
+         mandatory = True,
+     ),
++    "target_libc": attr.string(
++        doc = "The libc name and version reported in the cc toolchain identity. E.g. glibc_2.28.",
++        default = "local",
++    ),
+ }
+ 
+ # Attributes of the `toolchain` declarations, which live in the hub rather than in the repository
+@@ -674,6 +680,7 @@
+         "extra_target_compatible_with",
+         "extra_target_settings",
+         "supports_param_files",
++        "target_libc",
+     ]
+ }
+ 
+@@ -997,6 +1004,8 @@
+     extra_fflags = {extra_fflags},
+     extra_ldflags = {extra_ldflags},
+     extra_asmflags = {extra_asmflags},
++    target_libc = "{target_libc}",
++    target_system_name = "{target_system_name}",
+     extra_enabled_features = {extra_enabled_features},
+     extra_known_features = {extra_known_features},
+     tool_paths = tool_paths,
+diff --git a/toolchain/module_extensions.bzl b/toolchain/module_extensions.bzl
+--- a/toolchain/module_extensions.bzl
++++ b/toolchain/module_extensions.bzl
+@@ -25,6 +25,7 @@
+                 extra_target_compatible_with = declare.extra_target_compatible_with,
+                 extra_target_settings = declare.extra_target_settings,
+                 supports_param_files = declare.supports_param_files,
++                target_libc = declare.target_libc,
+             )
+ 
+     # Since we know that for each gcc toolchain repository we'll generate the same files, we mark the rule as reproducible.

@@ -10,7 +10,6 @@ use serde_json::Value as Json;
 const LAZY_PATCHES: &[&str] = &[
     "register_toolchains_dev.patch",
     "registered_toolchains_lazy.patch",
-    "registered_toolchains_load_free.patch",
 ];
 
 /// Label prefixes mapped to the language that owns them; the `@dx_toolchains//<name>` hub packages name their own language.

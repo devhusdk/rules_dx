@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "flutter_extension_loads.patch",
     "host_independent_extension.patch",
     "lock_extension.patch",
     "read_repos_not_reproducible.patch",

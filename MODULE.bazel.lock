@@ -69,7 +69,6 @@
     "https://bcr.bazel.build/modules/bazel_lib/3.2.2/MODULE.bazel": "e2c890c8a515d6bca9c66d47718aa9e44b458fde64ec7204b8030bf2d349058c",
     "https://bcr.bazel.build/modules/bazel_lib/3.3.1/MODULE.bazel": "732a0d516cf6400d9b3136e4356258aef1bf91de8d5240f87f0112f098920c1d",
     "https://bcr.bazel.build/modules/bazel_lib/3.7.0/MODULE.bazel": "d7c10ed67f0f7f1fda179db8f86c22642581bd614882e1a50545fbe069525173",
-    "https://bcr.bazel.build/modules/bazel_lib/3.7.2/MODULE.bazel": "cbc920fff00a55b2fd663d40850560a6fb17fd5ef3a9f3d6cbf0d32908dd8a40",
     "https://bcr.bazel.build/modules/bazel_lib/3.8.0/MODULE.bazel": "ac892a5b9b1d6b755c915f1e82663cb71ebffb4183d57f95c6507fafc2cac53a",
     "https://bcr.bazel.build/modules/bazel_lib/3.8.0/source.json": "45eb621b9efa8fbc4c1c9f2ea484fc0e330558a1d8e120b063f7463363adc854",
     "https://bcr.bazel.build/modules/bazel_linux_packages/0.4.1/MODULE.bazel": "9bcd612b78aa98db07f01ca7edc3129148aced24d3726884bba1f321031e724d",
@@ -408,8 +407,8 @@
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.26.0/MODULE.bazel": "bbde86042066b179c51ff1e2bfb4e3de0690cd17dba8642c705a07a283dd0e28",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/MODULE.bazel": "c1dc853a311d7bce7479c00041dd888c0e83f4435123ffec076bae7fd399e342",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/source.json": "f19f5c42f952aba8fcacd8518f5305689f122740549454a5239f9fa998aa143b",
-    "https://bcr.bazel.build/modules/rules_dart/0.10.0/MODULE.bazel": "edee7ddb270f7460ddd52628c209bfd2f3ee7fbc0b8c897b2f03c7260c4515dd",
-    "https://bcr.bazel.build/modules/rules_dart/0.10.0/source.json": "37d21024f682828612ec85a7e1fa728e93e1d570db32503fb2df7470d3794ddb",
+    "https://bcr.bazel.build/modules/rules_dart/0.11.0/MODULE.bazel": "3a924dc42fec72b76e01c81f798aa6cb0ff580325d2679a93073f745e97ff36d",
+    "https://bcr.bazel.build/modules/rules_dart/0.11.0/source.json": "cad63b14f8aec60a94ed55fd083d33a8e710d0a68a0661d87e52cd9b44a2243c",
     "https://bcr.bazel.build/modules/rules_flutter/0.2.0/MODULE.bazel": "877846a0926f7eb7eecc2d0032cb8129bd795339c1c26236d1832bfd811741a3",
     "https://bcr.bazel.build/modules/rules_flutter/0.2.0/source.json": "a92eba25fa5be74cef5812f57388b343c06f4aa1b69a257e5518f9436768bb2d",
     "https://bcr.bazel.build/modules/rules_foreign_cc/0.17.0/MODULE.bazel": "9aac24f07a642f38ccc15131f580a62e2972a649f206d6ce333eef89878558dd",
@@ -475,8 +474,8 @@
     "https://bcr.bazel.build/modules/rules_shell/0.8.0/MODULE.bazel": "f6a89f1d6a669a26f28fe814503857055d76306b79cfc11d12399af08d0b80ae",
     "https://bcr.bazel.build/modules/rules_swift/4.3.0/MODULE.bazel": "335a87d2114b4ce9642629c28404d4533a27c40c5f932f66c5a40e47f5bfab24",
     "https://bcr.bazel.build/modules/rules_swift/4.3.0/source.json": "526d39340367fcfc769760efdfcc88c53857b3b9f35c1bf84563597ecca3a054",
-    "https://bcr.bazel.build/modules/sqlite3/3.53.4/MODULE.bazel": "1827a71c19204893597a5cd8450d4ca0a64ddea87641522499051407f9c13b77",
-    "https://bcr.bazel.build/modules/sqlite3/3.53.4/source.json": "3e645ccf3ad53c308491605be7dbf5259b4bdf8274bf186c8e739a18ab2f4eb2",
+    "https://bcr.bazel.build/modules/sqlite3/3.54.1/MODULE.bazel": "f6910eeb27fbfbe4a49949b49fa48f8d67fab7a44342bd63daa441c24de2f5d6",
+    "https://bcr.bazel.build/modules/sqlite3/3.54.1/source.json": "827b615720f4eac194150eddf823492dd138b8dc73dc5e3c2ebec25cb35e5bae",
     "https://bcr.bazel.build/modules/stardoc/0.5.3/MODULE.bazel": "c7f6948dae6999bf0db32c1858ae345f112cacf98f174c7a8bb707e41b974f1c",
     "https://bcr.bazel.build/modules/stardoc/0.5.6/MODULE.bazel": "c43dabc564990eeab55e25ed61c07a1aadafe9ece96a4efabb3f8bf9063b71ef",
     "https://bcr.bazel.build/modules/stardoc/0.7.0/MODULE.bazel": "05e3d6d30c099b6770e97da986c53bd31844d7f13d41412480ea265ac9e8079c",
@@ -15162,13 +15161,13 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "9.3.3": {
-        "darwin-arm64": "5bcb76f9e94651f1eeec72243a69b03b4cd589c104611c583a59d4abbf9ea15a",
-        "darwin-x86_64": "091ff8dd8ccda4cb0bd79af66b353d47d4f5d36de507fe0ac94c99ea918c17b3",
-        "linux-arm64": "41349440c343005f0531ad128df3d3da58e39d5b50bda3eb495e186c2e0bd23b",
-        "linux-x86_64": "24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334",
-        "windows-arm64": "9ddf9e2afa8014d7c1634d824d1f4fe601a1c5e87fe8be4af15532e4aa3b6663",
-        "windows-x86_64": "9047d4453819a4215b7f95f97f38d084fc199a62dc961bce2244a4b0c975304b"
+      "devhusdk/9.3.3-dx1": {
+        "darwin-arm64": "622cafefad01b2854f24af264f06a353cb205122306195f75b08da0048c510fd",
+        "darwin-x86_64": "40c3b500a99911819e3f233f898b3b2976f59800d236879af089bc793c57797a",
+        "linux-arm64": "d67702ed3d1ff52cfb9bd205a29323304e84db2ea9083bb284d6266fdc232ae2",
+        "linux-x86_64": "7d432447f8ce6265ec04fca7bc8af63d91d618237e7932fad49b22c5f411e01b",
+        "windows-arm64": "d1be8184c32d39eae5503c48d7f81e39f9409e489c1bd661cc8e733a62c7fadd",
+        "windows-x86_64": "addbea04fe0f7ffc79d81d30e7f03b75b3b625ae7cb203223d85554d3db8f700"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

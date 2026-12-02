@@ -4,7 +4,6 @@ load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
 
 visibility("private")
 
-# Kept apart from the label: the consumer surface walk reads a bare colon-defs string as a load from this package.
 _PUBLIC_DEFS = "defs.bzl"
 
 def _owner(name):

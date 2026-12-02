@@ -285,8 +285,11 @@ fn a_migrated_language_must_leave_the_list() {
 
 #[test]
 fn an_unsorted_list_is_rejected() {
-    let module = ModuleFile::parse(MODULE).unwrap();
-    let problems = language_problems(&module, &names(&["rust", "rust"]), &BTreeSet::new());
+    let module = ModuleFile::parse(
+        "register_toolchains(\"@dx_rust_toolchains//:all\", \"@dx_cc_toolchains//:all\")\n",
+    )
+    .unwrap();
+    let problems = language_problems(&module, &names(&["rust", "cc"]), &BTreeSet::new());
     assert_eq!(
         problems,
         vec!["sort and dedupe the languages list in toolchains_pending.json"]

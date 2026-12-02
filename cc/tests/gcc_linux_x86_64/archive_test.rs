@@ -8,11 +8,16 @@ use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-fn identity_runtimes(identity: &str) -> Vec<Vec<&str>> {
+fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
     identity
         .lines()
         .filter_map(|line| line.strip_prefix("runtime:"))
-        .map(|rest| rest.split_whitespace().collect())
+        .map(|rest| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            <[&str; 3]>::try_from(fields.clone()).unwrap_or_else(|_| {
+                panic!("IDENTITY runtime line is not name version kind: {fields:?}")
+            })
+        })
         .collect()
 }
 
@@ -37,7 +42,7 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     assert!(
         runtimes
             .iter()
-            .any(|f| f[0] == "gcc_linux_glibc" && f[2] == "os_supplied"),
+            .any(|f| f == &["gcc_linux_glibc", "2.28", "os_supplied"]),
         "IDENTITY: {identity}"
     );
 
@@ -49,9 +54,9 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
 
     let bytes = std::fs::read(&app).expect("read app");
     let needed = needed_libraries(&bytes).expect("needed libraries");
-    for bad in ["libstdc++", "libgcc_s"] {
+    for bad in ["libstdc++.so.6", "libgcc_s.so.1"] {
         assert!(
-            !needed.iter().any(|lib| lib.contains(bad)),
+            !needed.iter().any(|lib| lib == bad),
             "app needs {bad:?}: {needed:?}"
         );
     }

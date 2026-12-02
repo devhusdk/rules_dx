@@ -7,11 +7,16 @@ use dx_testing::env_file;
 use dx_testing_image::fatbin::{library_search_paths, needed_libraries};
 use std::process::Command;
 
-fn identity_runtimes(identity: &str) -> Vec<Vec<&str>> {
+fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
     identity
         .lines()
         .filter_map(|line| line.strip_prefix("runtime:"))
-        .map(|rest| rest.split_whitespace().collect())
+        .map(|rest| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            <[&str; 3]>::try_from(fields.clone()).unwrap_or_else(|_| {
+                panic!("IDENTITY runtime line is not name version kind: {fields:?}")
+            })
+        })
         .collect()
 }
 
@@ -43,15 +48,18 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
     let runtimes = identity_runtimes(&identity);
-    for (name, provenance) in [
-        ("gcc_linux_glibc", "os_supplied"),
-        ("gcc_linux_libstdcxx", "app_local"),
-    ] {
-        assert!(
-            runtimes.iter().any(|f| f[0] == name && f[2] == provenance),
-            "IDENTITY: {identity}"
-        );
-    }
+    assert!(
+        runtimes
+            .iter()
+            .any(|f| f == &["gcc_linux_glibc", "2.28", "os_supplied"]),
+        "IDENTITY: {identity}"
+    );
+    assert!(
+        runtimes
+            .iter()
+            .any(|f| f[0] == "gcc_linux_libstdcxx" && f[2] == "app_local"),
+        "IDENTITY: {identity}"
+    );
 
     let app = dir.join("hello_cxx_gcc");
     let bytes = std::fs::read(&app).expect("read app");

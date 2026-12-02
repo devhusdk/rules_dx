@@ -703,7 +703,7 @@ fn renamed_repo_qualifies_labels() {
 }
 
 #[test]
-fn collect_plan_binds_many_artifacts_in_linear_time() {
+fn collect_plan_binds_many_artifacts() {
     const COUNT: usize = 30_000;
     let entries: Vec<(String, String, String)> = (0..COUNT)
         .map(|index| {

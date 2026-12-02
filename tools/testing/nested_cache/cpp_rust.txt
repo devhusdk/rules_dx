@@ -587,7 +587,7 @@ https://github.com/hermeticbuild/windows_support/releases/download/v0.4.1/window
 https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.tar.gz b5bfdd5c5488ad37d60db188d2d17bc093f719b88b20886ce9fb092bff6b0e67
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
 https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c
-https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz 4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2
+https://github.com/periareon/rules_julia/archive/632e1237a56d718446e3ddfca3526c0cc93b2c23.tar.gz fb9a4bf8f7485dccbade72a7c5bbaab0dafce1f6971ae045fad8b308e7894fea
 https://github.com/protocolbuffers/protobuf/releases/download/v37.0-rc3/protobuf-37.0-rc3.bazel.tar.gz e55e3380c67ae237c806e9ce9490d0b98ac3ea7d43283a9c1c1051d6647e2662
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz 7caea447564405b3eb50cce2a89d314df07d1b7a67090dc4cc7c82eba7014052
 https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-pc-windows-msvc.zip 3ee5621c16ccb290ac3a419613afc14879f1e81db7cdb21a0034e32c71eec565

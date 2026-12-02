@@ -1,10 +1,10 @@
-load("//core:platform_support.bzl", "cells_support", "compatible_with", "lang_cells")
+load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//haskell/private/toolchain:pins.bzl", "CELLS")
 
 HASKELL_CELLS = lang_cells("haskell")
 
-PLATFORM_SUPPORT = cells_support("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH", CELLS, HASKELL_CELLS, "//haskell/private/toolchain", unsupported = "haskell")
+PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/private/toolchain")
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

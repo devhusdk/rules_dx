@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::NoFetch;
-use php_lock::{Download, Php};
+use php_lock::Php;
 
 const FACTORY_ZIP: &str = "https://example.com/zipball/factory.zip";
 const MESSAGE_ZIP: &str = "https://example.com/zipball/message.zip";

@@ -1,6 +1,6 @@
 """The cpan hub: one repository whose packages are the locked CPAN distributions."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "lock_extension")
 
 _PACKAGE_BZL = str(Label("//perl/private/lock:package.bzl"))
 
@@ -16,11 +16,4 @@ def build_file(package):
         "",
     ])
 
-def _cpan_impl(mctx):
-    lock_repos(mctx, build_file)
-    return mctx.extension_metadata(reproducible = True)
-
-cpan = module_extension(
-    implementation = _cpan_impl,
-    tag_classes = {"lock": lock_tag},
-)
+cpan = lock_extension(build_file)

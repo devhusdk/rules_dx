@@ -5,7 +5,8 @@ use std::io::Cursor;
 
 use base64::Engine as _;
 use dx_lock::{
-    Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
+    Scratch, Spec,
 };
 use serde_json::Value;
 
@@ -14,33 +15,6 @@ pub const SOURCE: &str = "https://api.nuget.org/v3/index.json";
 pub const FLAT: &str = "https://api.nuget.org/v3-flatcontainer";
 
 pub const MAIN: &str = "main";
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Registry(HttpFetch);
-
-impl Registry {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Registry {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Registry {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Pinned {
@@ -592,7 +566,7 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("nuget");
     };
     let spec = Nuget::spec(hub);
-    let registry = Registry::new();
+    let registry = HttpFetch::new();
     let nuget = Nuget::new(&spec, &registry).with_paket(Paket { dotnet, nupkg });
     dx_lock::run_process(&spec, &nuget, &rest)
 }

@@ -1,34 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 use std::collections::{BTreeMap, VecDeque};
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Github(HttpFetch);
-
-impl Github {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Github {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Github {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dependency {
@@ -262,6 +237,6 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("fpm");
     };
     let spec = Fpm::spec(hub);
-    let github = Github::new();
+    let github = HttpFetch::new();
     dx_lock::run_process(&spec, &Fpm::new(&spec, &github), args)
 }

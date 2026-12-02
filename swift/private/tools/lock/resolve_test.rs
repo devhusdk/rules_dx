@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::NoFetch;
-use swift_lock::{Download, Swift};
+use swift_lock::Swift;
 
 const REVISION: &str = "1111111111111111111111111111111111111111";
 

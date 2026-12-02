@@ -1,38 +1,13 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const BASE: &str = "https://code.dlang.org";
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Registry(HttpFetch);
-
-impl Registry {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Registry {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Registry {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 #[must_use]
 pub fn versions_url(name: &str) -> String {
@@ -630,5 +605,5 @@ pub fn run_process(args: &[String]) -> i32 {
         return 2;
     };
     let spec = Dub::spec(hub);
-    dx_lock::run_process(&spec, &Dub::new(&spec, &Registry::new()), args)
+    dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)
 }

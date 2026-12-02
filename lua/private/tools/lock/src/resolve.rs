@@ -5,40 +5,15 @@ mod rockspec;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
 pub const BASE: &str = "https://luarocks.org";
 
 pub const MANIFEST: &str = "manifest-5.5.json";
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Site(HttpFetch);
-
-impl Site {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Site {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Site {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 const WIDTH: usize = 16;
 
@@ -563,5 +538,5 @@ pub fn run_process(args: &[String]) -> i32 {
         return 2;
     };
     let spec = Lua::spec(hub);
-    dx_lock::run_process(&spec, &Lua::new(&spec, BASE, &Site::new()), args)
+    dx_lock::run_process(&spec, &Lua::new(&spec, BASE, &HttpFetch::new()), args)
 }

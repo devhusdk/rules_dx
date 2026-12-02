@@ -1,6 +1,6 @@
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::{FixtureFetch, NoFetch};
-use zig_lock::{Download, Zig};
+use zig_lock::Zig;
 
 const MINI: &str = "https://example.com/mini-1.tar.gz";
 const BASE: &str = "https://example.com/base-1.zip";

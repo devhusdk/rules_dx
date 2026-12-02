@@ -1,14 +1,11 @@
 """The swiftpm hub: one repository whose packages are built from the lock."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "list_literal", "lock_extension")
 
 _SWIFT_DEFS = str(Label("//swift:defs.bzl"))
 _CC_DEFS = str(Label("//cc:defs.bzl"))
 
 _HEADER_EXTENSIONS = [".h", ".hh", ".hpp", ".hxx", ".inc"]
-
-def _list(items):
-    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -43,11 +40,11 @@ def build_file(package):
                 "",
                 "cc_library(",
                 '    name = "%s",' % name,
-                "    srcs = %s + glob([%s])," % (_list(target["srcs"]), ", ".join(private)),
+                "    srcs = %s + glob([%s])," % (list_literal(target["srcs"]), ", ".join(private)),
                 "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
-                "    defines = %s," % _list(defines),
-                "    includes = %s," % _list([include] + header_paths),
-                "    deps = %s," % _list(deps),
+                "    defines = %s," % list_literal(defines),
+                "    includes = %s," % list_literal([include] + header_paths),
+                "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
                 '    visibility = ["//visibility:public"],',
                 ")",
@@ -58,9 +55,9 @@ def build_file(package):
             "swift_library(",
             '    name = "%s",' % name,
             '    module_name = "%s",' % target["module"],
-            "    srcs = %s," % _list(target["srcs"]),
-            "    defines = %s," % _list(defines),
-            "    deps = %s," % _list(deps),
+            "    srcs = %s," % list_literal(target["srcs"]),
+            "    defines = %s," % list_literal(defines),
+            "    deps = %s," % list_literal(deps),
             "    warnings_as_errors = False,",
             '    visibility = ["//visibility:public"],',
             ")",
@@ -85,7 +82,7 @@ def build_file(package):
             lines += [
                 "swift_library_group(",
                 '    name = "%s",' % product,
-                "    deps = %s," % _list([":" + target for target in targets]),
+                "    deps = %s," % list_literal([":" + target for target in targets]),
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",
@@ -102,11 +99,4 @@ def build_file(package):
         ]
     return "\n".join(lines)
 
-def _swiftpm_impl(mctx):
-    lock_repos(mctx, build_file)
-    return mctx.extension_metadata(reproducible = True)
-
-swiftpm = module_extension(
-    implementation = _swiftpm_impl,
-    tag_classes = {"lock": lock_tag},
-)
+swiftpm = lock_extension(build_file)

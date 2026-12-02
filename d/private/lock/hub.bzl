@@ -1,11 +1,8 @@
 """The dub hub: one repository whose packages are built from the lock."""
 
-load("//core:pins.bzl", "lock_repos", "lock_tag")
+load("//core:pins.bzl", "list_literal", "lock_extension")
 
 _D_DEFS = str(Label("//d:defs.bzl"))
-
-def _list(items):
-    return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -17,14 +14,14 @@ def build_file(package):
         "",
         "d_library(",
         '    name = "%s",' % name,
-        "    srcs = glob(%s, allow_empty = True)," % _list(layout["srcs"]),
-        "    deps = %s," % _list(["//" + dep for dep in package.get("deps", [])]),
-        "    imports = %s," % _list(layout["imports"]),
+        "    srcs = glob(%s, allow_empty = True)," % list_literal(layout["srcs"]),
+        "    deps = %s," % list_literal(["//" + dep for dep in package.get("deps", [])]),
+        "    imports = %s," % list_literal(layout["imports"]),
     ]
     if string_imports:
         lines += [
-            "    string_imports = %s," % _list(string_imports),
-            "    string_srcs = glob(%s)," % _list(["%s/**" % path for path in string_imports]),
+            "    string_imports = %s," % list_literal(string_imports),
+            "    string_srcs = glob(%s)," % list_literal(["%s/**" % path for path in string_imports]),
         ]
     lines += [
         '    visibility = ["//visibility:public"],',
@@ -34,11 +31,4 @@ def build_file(package):
     ]
     return "\n".join(lines)
 
-def _dub_impl(mctx):
-    lock_repos(mctx, build_file)
-    return mctx.extension_metadata(reproducible = True)
-
-dub = module_extension(
-    implementation = _dub_impl,
-    tag_classes = {"lock": lock_tag},
-)
+dub = lock_extension(build_file)

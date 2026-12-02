@@ -1,6 +1,6 @@
 use dx_http::{Client, Rewrites, Settings};
 
-use crate::{Error, Fetch};
+use crate::{Download, Error, Fetch};
 
 const BODY_LIMIT: u64 = 1 << 30;
 
@@ -69,6 +69,12 @@ impl HttpFetch {
         self.client()?
             .bytes(url, &[("Accept", accept)], BODY_LIMIT)
             .map_err(lock_error)
+    }
+}
+
+impl Download for HttpFetch {
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+        Self::bytes(self, url)
     }
 }
 

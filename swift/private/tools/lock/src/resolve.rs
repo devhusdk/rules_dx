@@ -4,36 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use dx_lock::{
-    Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
+    Scratch, Spec,
 };
 use serde_json::{Map, Value, json};
-
-pub trait Download {
-    /// # Errors
-    /// Fails when the download does.
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub struct Github(HttpFetch);
-
-impl Github {
-    #[must_use]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Github {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Download for Github {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
-    }
-}
 
 pub struct Swift<'a> {
     swift: PathBuf,
@@ -609,5 +583,5 @@ pub fn run_process(args: &[String]) -> i32 {
         return dx_lock::missing_hub("swiftpm");
     };
     let spec = Swift::spec(hub);
-    dx_lock::run_process(&spec, &Swift::new(swift, &spec, &Github::new()), &rest)
+    dx_lock::run_process(&spec, &Swift::new(swift, &spec, &HttpFetch::new()), &rest)
 }

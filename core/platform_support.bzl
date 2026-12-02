@@ -35,6 +35,10 @@ def cells_support(label, symbol, pinned, cells, package, field = "exec_compatibl
         unsupported,
     )
 
+def lang_support(lang, pinned, cells, package, field = "exec_compatible_with"):
+    """Returns the platform_support of a language's pinned cells, keyed by its private defs.bzl and `<LANG>_COMPATIBLE_WITH`."""
+    return cells_support("//%s/private:defs.bzl" % lang, "%s_COMPATIBLE_WITH" % lang.upper(), pinned, cells, package, field, lang)
+
 def os_cpu_support(label, symbol, platforms, settings, unsupported):
     """Returns the platform_support of an {id: (os, cpu)} table matched by the given settings."""
     return platform_support(

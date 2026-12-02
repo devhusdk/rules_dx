@@ -1,5 +1,5 @@
 {
-  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "aspect_tools_telemetry", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "tar.bzl", "windows_support"],
+  "modules": ["apple_support", "aspect_bazel_lib", "aspect_rules_js", "aspect_tools_telemetry", "avro-cpp", "elfutils", "gcc_toolchain", "grpc", "llvm", "protobuf", "rules_android", "rules_apple", "rules_cc", "rules_dart", "rules_flutter", "rules_foreign_cc", "rules_go", "rules_java", "rules_kotlin", "rules_oci", "rules_py", "rules_python", "rules_rust", "rules_rust_prost", "rules_rust_wasm_bindgen", "rules_swift", "windows_support"],
   "patches": {
     "apple_support/gcov_gcno_file.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/apple_support/pull/693"]},
     "apple_support/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the apple_genrule toolchain type and registers its toolchain through //apple/private/toolchain"},
@@ -44,11 +44,9 @@
     "rules_apple/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the xplat and mac tools toolchain types and registers their toolchains through //apple/private/toolchain"},
     "rules_cc/msvc_action_tmp.patch": {"status": "dx-only", "reason": "an empty msvc_env_tmp leaves TMP and TEMP to Bazel's per-action directory"},
     "rules_cc/proto_info_rules_dx.patch": {"status": "dx-only", "reason": "ProtoInfo comes from @rules_dx//core/proto, the same provider the patched protobuf exports"},
-    "rules_dart/read_repos_not_reproducible.patch": {"status": "dx-only", "reason": "keeps repositories that other repositories read while they fetch out of the remote repo contents cache, the workaround for bazelbuild/bazel#30218"},
     "rules_dart/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the dart toolchain types and registers the default SDK toolchains through //dart/private/toolchain"},
     "rules_flutter/host_independent_extension.patch": {"status": "merged-upstream", "urls": ["https://github.com/aran/rules_flutter/pull/25"]},
     "rules_flutter/lock_extension.patch": {"status": "dx-only", "reason": "marks the extension not reproducible so the lockfile pins it per host"},
-    "rules_flutter/read_repos_not_reproducible.patch": {"status": "dx-only", "reason": "keeps repositories that other repositories read while they fetch out of the remote repo contents cache, the workaround for bazelbuild/bazel#30218"},
     "rules_flutter/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the flutter toolchain types and registers the default SDK toolchains through //flutter/private/toolchain"},
     "rules_flutter/sdk_source_once.patch": {"status": "merged-upstream", "urls": ["https://github.com/aran/rules_flutter/pull/23"]},
     "rules_flutter/windows_golden_comparator.patch": {"status": "pr-open", "urls": ["https://github.com/aran/rules_flutter/pull/31"]},
@@ -109,7 +107,6 @@
     "rules_swift/windows_swift_testing.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_swift/pull/2020"]},
     "rules_swift/windows_unknown_vendor.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_swift/pull/2024"]},
     "rules_swift/xcode_select_absolute_path.patch": {"status": "merged-upstream", "urls": ["https://github.com/bazelbuild/rules_swift/pull/2027"]},
-    "tar.bzl/bsdtar_not_reproducible.patch": {"status": "dx-only", "reason": "keeps repositories that other repositories read while they fetch out of the remote repo contents cache, the workaround for bazelbuild/bazel#30218"},
     "windows_support/dx_cc_extension.patch": {"status": "dx-only", "reason": "exports the repository functions the rules_dx cc extension calls"},
     "windows_support/dx_msvc_layout.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/windows_support/pull/21"]},
     "windows_support/host_tools.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/windows_support/pull/19"]},

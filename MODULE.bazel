@@ -2011,7 +2011,6 @@ single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
     patches = [
-        "//patches/rules_dart:read_repos_not_reproducible.patch",
         "//patches/rules_dart:registered_toolchains_lazy.patch",
     ],
     version = "0.11.0",
@@ -2031,7 +2030,6 @@ single_version_override(
         "//patches/rules_flutter:windows_golden_comparator.patch",
         "//patches/rules_flutter:host_independent_extension.patch",
         "//patches/rules_flutter:sdk_source_once.patch",
-        "//patches/rules_flutter:read_repos_not_reproducible.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
     ],
     version = "0.2.0",
@@ -2064,12 +2062,6 @@ use_repo(flutter_pub, "dx_flutter_app_deps", "dx_flutter_deps", "dx_flutter_padd
 
 # floor: equals tested
 bazel_dep(name = "tar.bzl", version = "0.10.9")
-single_version_override(
-    module_name = "tar.bzl",
-    patch_strip = 1,
-    patches = ["//patches/tar.bzl:bsdtar_not_reproducible.patch"],
-    version = "0.10.9",
-)
 
 bsd_tar_toolchains = use_extension("@tar.bzl//tar:extensions.bzl", "toolchains")
 use_repo(

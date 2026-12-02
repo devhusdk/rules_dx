@@ -544,7 +544,7 @@ def runner_matrix_suite(name, cases, extra_cases = []):
             tier_bases = ["//core/quality/tiers/%s:standard" % tier_base_dirs()[t] for t in tier_base_tools],
             expected_file = case.get("expected_file"),
             size = matrix_case_size(case),
-            tags = ["no-coverage"] + case.get("tags", []),
+            tags = ["no-coverage", "block-network"] + [tag for tag in case.get("tags", []) if tag != "block-network"],
             target_compatible_with = compatible(case),
             **forwarded
         )

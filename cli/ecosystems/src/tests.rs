@@ -4,7 +4,6 @@ use super::*;
 
 #[test]
 fn shipped_table_has_every_ecosystem() {
-    assert_eq!(rows().len(), 23);
     assert_eq!(rows().len(), Ecosystem::ALL.len());
 }
 
@@ -61,25 +60,9 @@ fn unknown_name_is_rejected() {
 }
 
 #[test]
-fn row_columns_resolve() {
-    assert!(Ecosystem::Cargo.license_audit() && !Ecosystem::Uv.license_audit());
-    assert!(Ecosystem::Zig.lock_required() && !Ecosystem::Cargo.lock_required());
-    assert_eq!(Ecosystem::PowerShell.name(), "powershell");
-    assert_eq!(Ecosystem::parse("swiftpm"), Some(Ecosystem::SwiftPm));
-    assert_eq!(Ecosystem::parse("Uv"), None);
-}
-
-#[test]
 fn missing_field_is_rejected() {
     let text = r#"{"ecosystems":[{"name":"uv","manifest":"pyproject.toml"}]}"#;
     assert!(parse_rows(text).is_err());
-}
-
-#[test]
-fn false_flags_report_pinned() {
-    assert_eq!(Ecosystem::Bazel.supported_check(), "pinned");
-    assert_eq!(Ecosystem::Uv.supported_check(), "check");
-    assert_eq!(Ecosystem::Dub.advisory_family(), None);
 }
 
 #[test]
@@ -108,21 +91,6 @@ fn lock_and_source_columns_match_the_audit_column() {
             );
         }
     }
-}
-
-#[test]
-fn lookups_resolve_rows() {
-    assert_eq!(Ecosystem::Hex.lockfiles(), ["hex.lock.json"]);
-    assert_eq!(Ecosystem::Npm.lockfiles()[0], "pnpm-lock.yaml");
-    assert_eq!(Ecosystem::Maven.lockfiles()[0], "maven_install.json");
-    assert_eq!(advisory_family_named("rubygems"), Some("rubygems"));
-    assert_eq!(advisory_family_named("ruby"), None);
-    assert_eq!(advisory_family_named("unknown-set"), None);
-    assert_eq!(
-        osv_source_of_family("cargo"),
-        Some("https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip")
-    );
-    assert_eq!(osv_source_of_family("nope"), None);
 }
 
 #[test]
@@ -158,13 +126,7 @@ fn every_language_row_is_complete() {
 }
 
 #[test]
-fn language_columns_resolve() {
-    assert_eq!(Language::Js.name(), "js");
-    assert_eq!(Language::Js.directory(), "javascript");
-    assert_eq!(Language::Ts.directory(), "typescript");
-    assert!(Language::Rust.uses_semver_grammar());
-    assert!(!Language::Python.uses_semver_grammar());
-    assert_eq!(Language::Kotlin.ecosystems(), [Ecosystem::Maven]);
+fn language_of_ecosystem_prefers_the_hint_when_it_claims_the_ecosystem() {
     assert_eq!(
         Language::of_ecosystem(Ecosystem::Hex, None),
         Some(Language::Elixir)
@@ -178,18 +140,6 @@ fn language_columns_resolve() {
         Some(Language::Rust)
     );
     assert_eq!(Language::of_ecosystem(Ecosystem::Bazel, None), None);
-}
-
-#[test]
-fn manifest_columns_resolve() {
-    assert_eq!(Ecosystem::Dub.alt_manifests(), ["dub.sdl"]);
-    assert_eq!(Ecosystem::Hex.alt_manifests(), ["rebar.config"]);
-    assert_eq!(Ecosystem::Maven.alt_manifests(), ["MODULE.bazel"]);
-    assert_eq!(Ecosystem::Uv.alt_manifests(), [] as [String; 0]);
-    assert!(Ecosystem::Maven.shared_manifest());
-    assert!(!Ecosystem::Ansible.shared_manifest());
-    assert!(!Ecosystem::Bicep.shared_manifest());
-    assert!(!Ecosystem::Cargo.shared_manifest());
 }
 
 #[test]

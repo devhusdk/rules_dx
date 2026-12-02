@@ -199,9 +199,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_stale_high_budget() {
-        let error = check("rules_lua", &[], &budget(3)).expect_err("budget");
-        assert!(error.contains("lower the budget"), "{error}");
+    fn accepts_a_high_budget() {
+        assert_eq!(check("rules_lua", &[], &budget(3)), Ok(()));
     }
 
     const SELECTED: &str = "INFO: ToolchainResolution: Target platform @@platforms//host:host: Selected execution platform @@platforms//host:host, type @@bazel_tools//tools/cpp:toolchain_type -> toolchain ";

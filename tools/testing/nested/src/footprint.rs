@@ -239,15 +239,7 @@ fn headroom_problem(name: &str, value: u64, limit: Option<&Value>, percent: u64)
 }
 
 fn compare(name: &str, value: u64, limit: u64) -> Option<String> {
-    if value > limit {
-        Some(format!("{name}: {value} is above the budget {limit}"))
-    } else if value < limit {
-        Some(format!(
-            "{name}: {value} is below the budget, lower the budget to {value}"
-        ))
-    } else {
-        None
-    }
+    (value > limit).then(|| format!("{name}: {value} is above the budget {limit}"))
 }
 
 fn count_modules(graph: &str) -> Result<u64, String> {
@@ -359,9 +351,12 @@ mod tests {
         assert_eq!(measured.lock_extensions, 1);
         let budget = json!({"lock_bytes": lock.len(), "lock_extensions": 1});
         assert_eq!(check_lock_budget(&measured, &budget), Ok(()));
-        let low = json!({"lock_bytes": lock.len(), "lock_extensions": 2});
-        let error = check_lock_budget(&measured, &low).expect_err("below");
-        assert!(error.contains("lower the budget to 1"), "{error}");
+        let low = json!({"lock_bytes": lock.len(), "lock_extensions": 0});
+        let error = check_lock_budget(&measured, &low).expect_err("above");
+        assert!(
+            error.contains("lock_extensions: 1 is above the budget 0"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -393,11 +388,10 @@ mod tests {
     }
 
     #[test]
-    fn a_count_below_the_budget_asks_to_lower_it() {
+    fn a_count_below_the_budget_passes() {
         let mut measured = footprint();
         measured.external_repos = 18;
-        let error = check_budget(&measured, &budget()).expect_err("below");
-        assert!(error.contains("lower the budget to 18"), "{error}");
+        assert_eq!(check_budget(&measured, &budget()), Ok(()));
     }
 
     #[test]
@@ -507,16 +501,14 @@ RegisteredToolchainsValue[registeredToolchains=[DeclaredToolchainInfo[targetLabe
     }
 
     #[test]
-    fn a_new_gone_or_grown_toolchain_source_is_reported() {
+    fn a_new_or_grown_toolchain_source_is_reported() {
         let mut budget = warm_budget();
         budget["registered_toolchains"] = json!(6);
         budget["toolchains_by_source"] =
             json!({"_main": 1, "platforms": 1, "rules_java++toolchains": 1, "rules_go+": 1});
         let error = check_warm_budget(&warm(), &budget).expect_err("sources");
         for expected in [
-            "registered_toolchains: 5 is below the budget, lower the budget to 5",
             "toolchains_by_source rules_dx+: 1 is above the budget 0",
-            "toolchains_by_source rules_go+: 0 is below the budget, lower the budget to 0",
             "toolchains_by_source rules_java++toolchains: 2 is above the budget 1",
             "\"configurations\":3",
         ] {

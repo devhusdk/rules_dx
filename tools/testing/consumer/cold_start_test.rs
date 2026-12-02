@@ -151,6 +151,8 @@ fn extension_body(source: &str, implementation: &str) -> String {
         .join("\n")
 }
 
+const MAX_DX_PINS_FILE_INPUTS: u64 = 1;
+
 fn file_inputs(body: &str) -> usize {
     FILE_INPUT_CALLS
         .iter()
@@ -161,13 +163,7 @@ fn file_inputs(body: &str) -> usize {
 #[test]
 fn dx_pins_records_at_most_the_budgeted_file_inputs() {
     let source = runfile(&dx_testing::env_text("DX_PINS_EXTENSION"));
-    let budget: Value =
-        dx_testing::serde_json::from_str(&runfile(&dx_testing::env_text("DX_RESTART_BUDGET")))
-            .unwrap_or_else(|error| panic!("restart_budget.json: {error}"));
-    let max = budget
-        .pointer("/dx_pins/max_file_inputs")
-        .and_then(Value::as_u64)
-        .unwrap_or_else(|| panic!("restart_budget.json has no dx_pins.max_file_inputs"));
+    let max = MAX_DX_PINS_FILE_INPUTS;
     let inputs = file_inputs(&extension_body(&source, "_dx_pins_impl"));
     assert!(
         u64::try_from(inputs).is_ok_and(|inputs| inputs <= max),

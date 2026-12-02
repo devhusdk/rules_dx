@@ -4,6 +4,7 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
+use dx_testing_image::fatbin::needed_libraries;
 use std::process::Command;
 
 #[test]
@@ -33,29 +34,28 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
     archive_extract(&archive, &dir).expect("extract archive");
 
     let identity = std::fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
-    for want in [
-        "runtime: gcc_linux_glibc 2.28 os_supplied",
-        "runtime: gcc_linux_libstdcxx 16.2.0 app_local",
+    for (prefix, suffix) in [
+        ("runtime: gcc_linux_glibc ", " os_supplied"),
+        ("runtime: gcc_linux_libstdcxx ", " app_local"),
     ] {
         assert!(
-            identity.lines().any(|line| line == want),
+            identity
+                .lines()
+                .any(|line| line.starts_with(prefix) && line.ends_with(suffix)),
             "IDENTITY: {identity}"
         );
     }
 
     let app = dir.join("hello_cxx_gcc");
-    let ldd = Command::new("ldd").arg(&app).output().expect("ldd");
-    let ldd = String::from_utf8_lossy(&ldd.stdout).to_string();
+    let needed =
+        needed_libraries(&std::fs::read(&app).expect("read app")).expect("needed libraries");
     for lib in ["libstdc++.so.6", "libgcc_s.so.1"] {
-        let line = ldd
-            .lines()
-            .find(|l| l.trim_start().starts_with(lib))
-            .unwrap_or_else(|| panic!("ldd does not list {lib}:\n{ldd}"));
-        let want = format!("=> {}/{lib}", dir.display());
-        assert!(line.contains(&want), "{lib} not from the archive:\n{ldd}");
+        assert!(
+            needed.iter().any(|name| name == lib),
+            "app does not need {lib}: {needed:?}"
+        );
+        assert!(dir.join(lib).is_file(), "{lib} is not in the archive");
     }
-    assert!(!ldd.contains("not found"), "ldd:\n{ldd}");
-    assert!(!ldd.contains("dx_gcc"), "ldd:\n{ldd}");
 
     let out = Command::new(&app)
         .env_clear()

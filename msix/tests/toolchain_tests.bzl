@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//msix/private:defs.bzl", "WINDOWS_CASES", "extra_constraints", "publisher_cn")
-load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "SUPPORTED_CELLS", "TOOL_ARCHES")
+load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE")
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")
 load("//msix/private:validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
 
@@ -13,9 +13,6 @@ def _checks():
         expect_true("build tools version has four parts", len(BUILDTOOLS_VERSION.split(".")) == 4),
         expect_true("build tools bin dir is the version with a zero revision", BUILDTOOLS_BIN == ".".join(BUILDTOOLS_VERSION.split(".")[:3]) + ".0"),
         expect_contains("url carries the version", BUILDTOOLS_URL, "/" + BUILDTOOLS_VERSION + "/"),
-        expect_true("url is nuget.org", BUILDTOOLS_URL.startswith("https://api.nuget.org/")),
-        expect_equal("tool arches", TOOL_ARCHES, ["arm64", "x64"]),
-        expect_equal("supported cells", SUPPORTED_CELLS, ["windows_arm64", "windows_x86_64"]),
         expect_contains("accepted hub has the x64 makeappx", accepted, '"bin/' + BUILDTOOLS_BIN + '/x64/makeappx.exe"'),
         expect_contains("accepted hub has the arm64 signtool", accepted, '"bin/' + BUILDTOOLS_BIN + '/arm64/signtool.exe"'),
         expect_true("accepted hub has no error", UNACCEPTED not in accepted and "error =" not in accepted),

@@ -4,6 +4,7 @@
 )]
 use dx_deploy_tools::{archive_extract, archive_listing};
 use dx_testing::env_file;
+use dx_testing_image::fatbin::needed_libraries;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
@@ -27,7 +28,8 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     assert!(
         identity
             .lines()
-            .any(|line| line == "runtime: gcc_linux_glibc 2.28 os_supplied"),
+            .any(|line| line.starts_with("runtime: gcc_linux_glibc ")
+                && line.ends_with(" os_supplied")),
         "IDENTITY: {identity}"
     );
 
@@ -37,10 +39,13 @@ fn gcc_archive_runs_on_a_clean_environment_without_toolchain_files() {
     assert_eq!(meta.permissions().mode() & 0o777, 0o755);
     assert!(meta.len() > 1000, "app is {} bytes", meta.len());
 
-    let ldd = Command::new("ldd").arg(&app).output().expect("ldd");
-    let ldd = String::from_utf8_lossy(&ldd.stdout).to_string();
-    for bad in ["not found", "libstdc++", "libgcc_s", "dx_gcc"] {
-        assert!(!ldd.contains(bad), "ldd mentions {bad:?}:\n{ldd}");
+    let needed =
+        needed_libraries(&std::fs::read(&app).expect("read app")).expect("needed libraries");
+    for bad in ["libstdc++", "libgcc_s", "dx_gcc"] {
+        assert!(
+            !needed.iter().any(|lib| lib.contains(bad)),
+            "app needs {bad:?}: {needed:?}"
+        );
     }
 
     let out = Command::new(&app)

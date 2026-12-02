@@ -83,6 +83,7 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
+          repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
           remote-repo-contents-cache: false
       - name: Check the crate lockfiles are current
         if: ${{ matrix.platform == 'linux_x86_64' }}

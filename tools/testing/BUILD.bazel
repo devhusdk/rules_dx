@@ -453,7 +453,6 @@ rust_binary(
     srcs = ["nested_cache_update.rs"],
     crate_name = "nested_cache_update",
     crate_root = "nested_cache_update.rs",
-    deps = ["//tools/testing/nested:dx_nested_lock"],
 )
 
 # keep

@@ -1,0 +1,12 @@
+https://bcr.bazel.build/modules/windows_support/0.4.1/MODULE.bazel 2287f95ac65c48ea05197f626a9b5711ea3c88cea61f2a5782882bdd55fdeb51
+https://bcr.bazel.build/modules/windows_support/0.4.1/source.json bdb72e6717b00135e0a4a8512b3f6b626df0baea0bde74bf7312c7484f791287
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-windows_arm64.exe b876c2f49ecd60a6f0ed7bbc4e54f28fc1cf0b4006efb94848040129dfd92a26
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary-windows_arm64.exe 6590213b3a2fa5e83fc98beb2b3b661543cf75fb3120a75a7a3703fb26f4147a
+https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_windows_arm64.exe 8a8b94df9bca7ce3f1b47a5bdb507627e4a0dcb8e9d429a37fe37e5aa729208b
+https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-windows-arm64.tar.zst acf0f32794d17f2b29b79badbbf43ba8b0ead4c27a0b71668af8995237469774
+https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc
+https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137
+https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-aarch64.zip 7d7f8387a8706639b0b47a629d6e23f8b3ef9acce67e9832b8cd4c5bb2816eab
+https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-pc-windows-msvc.zip 3ee5621c16ccb290ac3a419613afc14879f1e81db7cdb21a0034e32c71eec565
+https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-pc-windows-msvc.zip c792e3949a6a3d91f944b765aab6f0b62cf213e886b347dbb81c66d7e0499d04
+id-bdd1c02b3856e0444461f33716825054052ed16186a16e5a3950b80e95271532 e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc

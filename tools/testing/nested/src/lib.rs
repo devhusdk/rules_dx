@@ -1398,13 +1398,13 @@ fn blocked_download(offline: bool, run: &Run) -> Option<String> {
     let combined = run.combined();
     if let Some(line) = combined.lines().find(|line| line.contains(STALE_LOCK)) {
         return Some(format!(
-            "{}\nthe checked-in consumer lock is stale; regenerate it with `bazel run //tools/testing:nested_cache_update -- <this test's label>`",
+            "{}\nthe checked-in consumer lock is stale; regenerate it with `bazel test --config=nested_record <this test's label>` and `bazel run //tools/testing:consumer_locks -- --records bazel-testlogs`",
             line.trim()
         ));
     }
     let line = combined.lines().find(|line| line.contains(BLOCKED))?;
     Some(format!(
-        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update`",
+        "{}\nthe URL is not in the test's nested_repository_cache sets; add the set or regenerate its list with `bazel run //tools/testing:nested_cache_update -- --host <host> bazel-testlogs`",
         line.trim()
     ))
 }

@@ -210,6 +210,7 @@ def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None
     target_compatible_with = target_compatible_with or []
     cache_data = []
     cache_env = {}
+    cache_tags = []
     if bool(cache) != bool(cache_locks):
         fail("cache and cache_locks go together")
     if caches not in ("shared", "private"):
@@ -223,6 +224,7 @@ def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None
             "DX_NESTED_LOCKS": "$(rlocationpaths %s)" % locks,
             "DX_NESTED_REPOSITORY_CACHE": "$(rlocationpath %s)" % repository_cache,
         }
+        cache_tags = ["nested-cache"]
     if caches == "private":
         cache_env["DX_NESTED_CACHES"] = "private"
     rust_test(
@@ -230,7 +232,7 @@ def nested_bazel_test(name, *, network = False, cache = None, cache_locks = None
         size = nested_bazel_size(name, size),
         data = (data or []) + cache_data + NESTED_BAZEL_DATA,
         env = {"RUST_TEST_THREADS": "1"} | (NESTED_BAZEL_NETWORK_ENV if network else NESTED_BAZEL_ENV) | cache_env | (env or {}),
-        tags = (NESTED_BAZEL_NETWORK_TAGS if network else NESTED_BAZEL_TAGS) + (tags or []),
+        tags = (NESTED_BAZEL_NETWORK_TAGS if network else NESTED_BAZEL_TAGS) + cache_tags + (tags or []),
         target_compatible_with = target_compatible_with,
         **kwargs
     )

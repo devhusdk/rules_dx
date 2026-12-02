@@ -78,13 +78,21 @@ A second run for the same platform, task and scope on one commit replaces the st
 
 ## Refresh the locks on a pull request
 
-After a `bazel_dep` bump, the nested cache sets in `tools/testing/nested_cache` need a fresh record on every platform. If you cannot dispatch workflows, comment on the pull request:
+A pull request from a branch in this repository that changes a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` gets a `lock-refresh` run on Linux. It pushes `MODULE.bazel.lock` first in its own `lock: refresh` commit, then the nested test locks and the nested cache sets in a second one. It replaces only the `linux_x86_64` record under `tools/testing/nested_cache/records`, and each set is the union of every host's record. A URL drops out once the host that fetched it re-records without it. The `lock` job in `ci.yml` fails while `MODULE.bazel.lock` is stale, and passes on the refresh commit.
 
-```text
-/lock-refresh nested=true
+Add the `lock-refresh-all-hosts` label to record on every CI host instead and push the merged result to the branch. Use it when a change reaches URLs that only macOS or Windows download.
+
+A pull request from a fork cannot be pushed to. A maintainer checks it out with `gh pr checkout` and runs:
+
+```bash
+bazel mod deps --lockfile_mode=update
+bazel test --config=nested_record //...
+bazel run //tools/testing:nested_cache_update -- --host linux_x86_64 bazel-testlogs
+bazel run //tools/testing:consumer_locks -- --records bazel-testlogs
+bazel run //tools/testing:consumer_locks
 ```
 
-It dispatches `lock-refresh.yml` on the pull request branch and replies with the run URL. The run commits the refreshed `MODULE.bazel.lock` and the nested cache sets to the branch, and does nothing when they are unchanged. Leave out `nested=true` to refresh only `MODULE.bazel.lock`. `MODULE.bazel.lock` keeps one `general` entry per extension, so `bazel mod deps --lockfile_mode=update` on any host refreshes it. The macOS and Windows `check` jobs re-record it and fail when it differs. Only owners, members and collaborators can use it, and only on a branch in this repository.
+Each night `lock-refresh` records on every CI host, fails when a host records a lock with other bytes than Linux, replaces every host's record, and opens a `lock: refresh` pull request that merges once green. Nothing pushes to `main`.
 
 ## Use the remote cache
 

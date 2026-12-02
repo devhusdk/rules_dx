@@ -1,6 +1,6 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -48,4 +48,22 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+rust_binary(
+    name = "lock_check",
+    testonly = True,
+    srcs = ["src/lock_check.rs"],
+    crate_name = "lock_check",
+    crate_root = "src/lock_check.rs",
+    deps = [
+        ":ci_workflow",
+        "//cli/process:dx_process",
+    ],
+)
+
+rust_test(
+    name = "lock_check_test",
+    size = "small",
+    crate = ":lock_check",
 )

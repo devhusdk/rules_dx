@@ -351,10 +351,12 @@ rust_test(
         "//tools/platforms/no_winsdk:BUILD.bazel",
         "//tools/platforms/no_winsdk:REPO.bazel",
         "//tools/platforms/no_winsdk:toolchains.bzl",
+        "//tools/testing/nested_cache:all_locks",
         "//tools/workspace:clippy.toml",
     ],
     env = {
         "DX_ACTIONS": "$(rootpaths //.github:actions)",
+        "DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = all_crate_deps(

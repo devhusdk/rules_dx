@@ -1,0 +1,12 @@
+https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-linux_aarch64.tar.gz ae04e25b16116ddd0f72cb387742d5122bb29c4b94f0fed08ff2bccc395f9daa
+https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-win_aarch64.zip 2e8468229aea447152343fff87dbebe5c339e1fbab143a8f227f6b2f388c0a8c
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/copy_to_directory-linux_arm64 4a54628dab364e48323c6d0d48883abca7a43b26a6b6ad313cc6c50f8e9b6cd0
+https://github.com/bazel-contrib/bazel-lib/releases/download/v3.8.0/spawn_binary-linux_arm64 07d92818291a2a0db754ea72978703fecf3d453b1aa18affb047e65b0afdcbd3
+https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.12-1/ruby-3.4.12.arm64_linux.tar.gz e36011c92255185e2e76f409cc1011bb652425bec6bb6e2800aadfb2e1494566
+https://github.com/cerisier/glibc-headers/releases/download/2.28-20250512/aarch64-linux-gnu.2.28.tar.zst a0f8d45193c814d4b77452ee921cbba49cdd60b9d2e41af28d555b03a4522857
+https://github.com/cerisier/kernel-headers/releases/download/4.19.325-20250511/4.19.325-arm64.tar.zst cf53102c75cf2bdc94c6302fc066806b15dddb4f4c400edef7fc3b7566e64d6b
+https://github.com/hermeticbuild/bsdtar-prebuilt/releases/download/v3.8.1-3/tar_linux_arm64 673897c180d9c27770fad1e55914653a6da85fc1f6500df3d768c32916ab8747
+https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.2-3/llvm-toolchain-minimal-23.1.2-linux-arm64-musl.tar.zst 68f608af6b304dde6da11d3ba64720f372c91cb8e4b93c2edae48ff03bad3d1e
+https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20261030/toolchain-extra-prebuilts-20261030-linux-arm64-musl.tar.zst be93b5abbef9e7380024ebdbb547a5e48b034ae205e26ccf000a8a99a945d37e
+https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-unknown-linux-musl.tar.gz 614a0224ea49f85020cfc30ca980599965fa8501131f9588db4fa41c125a7805
+https://github.com/uutils/coreutils/releases/download/0.9.0/coreutils-0.9.0-aarch64-unknown-linux-musl.tar.gz c30d2fff663fa707f2682fc49e6fd4521b05f118eeb3852b92dd54fd9daf6baf

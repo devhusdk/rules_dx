@@ -2144,6 +2144,30 @@ mod sh {
     }
 
     #[test]
+    fn a_fork_pin_probes_the_fork_release() {
+        let repo = bazelisk_host("dx-launcher-fork-bazel-", true);
+        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.3.3-dx.1\n")
+            .expect("bazelversion");
+        let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
+        std::fs::create_dir_all(&dir).expect("bazelisk dir");
+        repo.break_build_at(&dir.join("bazel"));
+        let probes = repo.base.join("probes");
+        repo.fake(
+            "curl",
+            &format!(
+                "for a in \"$@\"; do u=$a; done\necho \"$u\" >> '{}'\nexit 22",
+                probes.display()
+            ),
+        );
+        let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
+        assert_eq!(code, Some(1), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(&probes).expect("probe log"),
+            "https://github.com/devhusdk/bazel/releases/download/9.3.3-dx.1/bazel-9.3.3-dx.1-linux-x86_64.sha256\n"
+        );
+    }
+
+    #[test]
     fn a_failed_first_build_names_a_blocked_bazel_download_host() {
         let repo = bazelisk_host("dx-launcher-blocked-bazel-", true);
         std::fs::write(repo.root().join(".bazelversion"), "9.3.3\n").expect("bazelversion");

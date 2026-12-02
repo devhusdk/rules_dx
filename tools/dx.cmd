@@ -261,5 +261,9 @@ del /q "%BZ_PART%" 2>nul
 if not exist "%BZ_DIR%\bazel.exe" exit /b 1
 :dxbzpath
 set "PATH=%BZ_DIR%;%PATH%"
-if not defined BAZELISK_BASE_URL set "BAZELISK_BASE_URL=https://github.com/bazelbuild/bazel/releases/download"
+set "BZ_PIN=%USE_BAZEL_VERSION%"
+if not defined USE_BAZEL_VERSION if exist "%DX_ROOT%\.bazelversion" set /p BZ_PIN=<"%DX_ROOT%\.bazelversion"
+set "BZ_FORK=bazelbuild"
+if defined BZ_PIN for /f "tokens=1,2 delims=/" %%A in ("%BZ_PIN%") do if not "%%B"=="" set "BZ_FORK=%%A"
+if not defined BAZELISK_BASE_URL set "BAZELISK_BASE_URL=https://github.com/%BZ_FORK%/bazel/releases/download"
 exit /b 0

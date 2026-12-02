@@ -263,7 +263,7 @@ const RESOURCE_FLAGS: [Flag; 12] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
@@ -307,6 +307,10 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     (
         "common:ci --remote_max_connections=200",
         "Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.",
+    ),
+    (
+        "common:ci --remote_download_toplevel",
+        "Under --config=ci, download only the outputs of the requested targets, since other outputs are read from the remote cache on demand.",
     ),
     (
         "common:ci-pr --noremote_upload_local_results",
@@ -899,6 +903,7 @@ mod tests {
                 "common:ci --experimental_remote_cache_eviction_retries=5",
                 "common:ci --loading_phase_threads=32",
                 "common:ci --remote_max_connections=200",
+                "common:ci --remote_download_toplevel",
                 "common:ci-pr --noremote_upload_local_results",
             ]
         );
@@ -982,8 +987,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 66);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 66);
+        assert_eq!(total, 67);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 67);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1093,7 +1098,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 66);
+        assert_eq!(flags.len(), 67);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

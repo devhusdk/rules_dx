@@ -366,7 +366,7 @@ def _browser_cell_impl(ctx):
 _browser_cell_test = analysistest.make(
     _browser_cell_impl,
     config_settings = {
-        str(Label("@rules_rust_wasm_bindgen//settings:test_browser")): "chrome",
+        str(Label("//rust/private/toolchain:test_browser")): "chrome",
     },
 )
 

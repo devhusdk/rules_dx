@@ -41,7 +41,7 @@ constraint_setting(
 
 alias(
     name = "mode",
-    actual = "@rules_zig//zig/settings:mode",
+    actual = "//zig/private/toolchain:mode",
     visibility = ["//visibility:public"],
 )
 

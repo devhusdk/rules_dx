@@ -287,9 +287,10 @@ https://github.com/aspect-build/tools_telemetry/releases/download/v0.5.1/tools_t
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-apple-darwin-install_only.tar.gz 2c01f29e9e4ddbd57e0319fedecf1f3e222558fce394a3ed4e39d0f750c11988
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-pc-windows-msvc-install_only.tar.gz f003d15139e0baa39563388b7e29c44a6c4dda3987dbd7cec2050eca32450d4f
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-unknown-linux-gnu-install_only.tar.gz 15c00b489fb89c7e3dc433800cd8b932ab3f8825870c1919fbe747f493edf81d
-https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-apple-darwin-install_only.tar.gz 8ad52a15de26e67d53f5c14f338433c59d5a2711852adc59043a20ec8da71a52
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-pc-windows-msvc-install_only.tar.gz 43990976c8de6b72a7525cb509eedaf869a8dd116167e708af08bca50cd8ef00
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-unknown-linux-gnu-install_only.tar.gz 4e5ac5a04afc4fe164e92e3844d6dbda03b33baeb62e032b5c9a8198280221e2
+https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.13.12+20260303-x86_64-apple-darwin-install_only.tar.gz 07833bcaf50c80065db8a21d7ae0459939d95e3cf399ce8f7df908ddfc4d275f
+https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz 01cedae5d4a66ac570e13cb35fa570d0e79ba8e9affd4518a5d85b6c2b98ff10
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-gazelle/releases/download/v0.54.0/bazel-gazelle-v0.54.0.tar.gz 9dae87c03ea06b2990b8836256909a18367e191f885d5bb1d030e8ba80491b42
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c
@@ -371,7 +372,6 @@ https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extra
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20261030/toolchain-extra-prebuilts-20261030-linux-arm64-musl.tar.zst be93b5abbef9e7380024ebdbb547a5e48b034ae205e26ccf000a8a99a945d37e
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/v0.8.27/hermetic-llvm-v0.8.27.tar.gz 54f3c47b5a8aef7bf8922fc2333d6d221fb6101102a447c95035da0f549f1460
 https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.2-r1/llvm-project-23.1.2.src.tar.zst 271da53a2feb0cb221a9276a14268a3b76ad802c7fc8fb1098291a43b06e4c56
-https://github.com/hermeticbuild/rules_zig/releases/download/v0.17.0/rules_zig-0.17.0.tar.gz 3c1314f4cb90f55372068fb19aa2a5f8724d94240da45504db35f48d7a88c2a9
 https://github.com/hermeticbuild/toml2json/releases/download/v0.0.26/toml2json_linux_amd64 87921b36ceb343af152fc988be59eec49ac9865f2e499a48152bed03e66f8228
 https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.tar.gz b5bfdd5c5488ad37d60db188d2d17bc093f719b88b20886ce9fb092bff6b0e67
 https://github.com/mikefarah/yq/releases/download/v4.45.2/yq_linux_amd64 8c439d3171cfbd189a1575919d2039330e355422a434fbf8da2df98bd062571ac09dfca5ff7fcb8bf8b24328f5e9022b

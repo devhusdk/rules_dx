@@ -5,6 +5,7 @@ exports_files([
     "default_sdk_version.patch",
     "lazy_nogo.patch",
     "root_sdk_toolchains.patch",
+    "settings_rules_dx.patch",
     "tool_binary_gomaxprocs.patch",
 ])
 

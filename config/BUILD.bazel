@@ -48,7 +48,7 @@ bool_flag(
 
 alias(
     name = "python_version",
-    actual = "@rules_py//py/private/interpreter:python_version",
+    actual = "//python/private/toolchain:python_version",
 )
 
 config_setting(

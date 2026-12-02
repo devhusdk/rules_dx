@@ -517,7 +517,6 @@ https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extra
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20261030/toolchain-extra-prebuilts-20261030-linux-arm64-musl.tar.zst be93b5abbef9e7380024ebdbb547a5e48b034ae205e26ccf000a8a99a945d37e
 https://github.com/hermeticbuild/hermetic-llvm/releases/download/v0.8.27/hermetic-llvm-v0.8.27.tar.gz 54f3c47b5a8aef7bf8922fc2333d6d221fb6101102a447c95035da0f549f1460
 https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.2-r1/llvm-project-23.1.2.src.tar.zst 271da53a2feb0cb221a9276a14268a3b76ad802c7fc8fb1098291a43b06e4c56
-https://github.com/hermeticbuild/rules_zig/releases/download/v0.17.0/rules_zig-0.17.0.tar.gz 3c1314f4cb90f55372068fb19aa2a5f8724d94240da45504db35f48d7a88c2a9
 https://github.com/hermeticbuild/windows_support/releases/download/v0.4.1/windows_support-v0.4.1.tar.gz 98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890
 https://github.com/jvolkman/toml.bzl/releases/download/v0.5.0/toml.bzl-v0.5.0.tar.gz b5bfdd5c5488ad37d60db188d2d17bc093f719b88b20886ce9fb092bff6b0e67
 https://github.com/mingw-w64/mingw-w64/archive/refs/tags/v14.0.0.tar.gz d71cc644cd5a37c337f2719f3e0c79d89e8d8d5fb9e2952a62d3fa23623dc137

@@ -1,0 +1,16 @@
+Upstream: none (rules_dx-only: rules_dx owns the python_version setting, so naming it loads no rules_py code)
+diff -ruN a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
+--- a/py/private/interpreter/BUILD.bazel
++++ b/py/private/interpreter/BUILD.bazel
+@@ -22,9 +22,9 @@
+     ],
+ )
+ 
+-string_flag(
++alias(
+     name = "python_version",
+-    build_setting_default = "",
++    actual = "@@//python/private/toolchain:python_version",
+ )
+ 
+ # Internal transition scratch state. Python terminals capture the version

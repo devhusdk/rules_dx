@@ -1,0 +1,52 @@
+Upstream: none (rules_dx-only: rules_dx owns the pure, bootstrap_nogo and original_pure settings, so naming them loads no rules_go code)
+diff -ruN a/go/config/BUILD.bazel b/go/config/BUILD.bazel
+--- a/go/config/BUILD.bazel
++++ b/go/config/BUILD.bazel
+@@ -27,10 +27,9 @@
+ )
+ 
+ # Universally scoped for the same reason as :static.
+-bool_flag(
++alias(
+     name = "pure",
+-    build_setting_default = False,
+-    scope = "universal",
++    actual = "@@//go/private/toolchain:pure",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff -ruN a/go/private/BUILD.bazel b/go/private/BUILD.bazel
+--- a/go/private/BUILD.bazel
++++ b/go/private/BUILD.bazel
+@@ -175,10 +175,9 @@
+ 
+ # Usually false. go_tool_transition sets this to true when building nogo and
+ # other Go tools.
+-bool_setting(
++alias(
+     name = "bootstrap_nogo",
+-    build_setting_default = False,
+-    scope = "universal",
++    actual = "@@//go/private/toolchain:bootstrap_nogo",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff -ruN a/go/private/rules/BUILD.bazel b/go/private/rules/BUILD.bazel
+--- a/go/private/rules/BUILD.bazel
++++ b/go/private/rules/BUILD.bazel
+@@ -21,8 +21,15 @@
+         visibility = ["//visibility:private"],
+     )
+     for setting in TRANSITIONED_GO_SETTING_KEYS
++    if setting != "//go/config:pure"
+ ]
+ 
++alias(
++    name = "original_pure",
++    actual = "@@//go/private/toolchain:original_pure",
++    visibility = ["//visibility:private"],
++)
++
+ filegroup(
+     name = "all_rules",
+     srcs = glob(["**/*.bzl"]),

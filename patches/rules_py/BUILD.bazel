@@ -9,6 +9,7 @@ exports_files([
     "native_sdist_toolchain_flags.patch",
     "pep517_msvc.patch",
     "pinned_pbs_index.patch",
+    "settings_rules_dx.patch",
     "uv_extensions_bzl.patch",
     "venv_bin_files.patch",
     "win32_x86_32.patch",

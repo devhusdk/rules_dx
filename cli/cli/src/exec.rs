@@ -90,7 +90,7 @@ use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
-pub use dx_exec_core::common::{ActionTally, Env, print_actions, print_cache_retries};
+pub use dx_exec_core::common::{ActionTally, Env, print_actions};
 pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command, slot_stop,
 };

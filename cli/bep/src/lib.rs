@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-pub mod cache_errors;
 pub mod failures;
 pub mod ledger;
 pub mod log_tail;
@@ -8,7 +7,6 @@ pub mod metrics;
 pub mod outputs;
 pub mod test_outputs;
 
-pub use cache_errors::{has_cache_error, stream_has_cache_error};
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
 };

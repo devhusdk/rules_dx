@@ -223,7 +223,6 @@ Exit codes: `0`, `1`, `2`.
 | `--color` |  | `auto`, `always`, `never` |  |
 | `--debug` |  |  |  |
 | `--here` |  |  |  |
-| `--no-retry` |  |  |  |
 | `--offline` |  |  |  |
 | `--output` | `-o` | `text`, `json` |  |
 | `--quiet` | `-q` |  |  |
@@ -253,7 +252,6 @@ Exit codes: `0`, `1`, `2`.
 | `--color` |  | `auto`, `always`, `never` |  |
 | `--debug` |  |  |  |
 | `--here` |  |  |  |
-| `--no-retry` |  |  |  |
 | `--offline` |  |  |  |
 | `--output` | `-o` | `text`, `json` |  |
 | `--quiet` | `-q` |  |  |
@@ -283,7 +281,6 @@ Exit codes: `0`, `1`, `2`.
 | `--color` |  | `auto`, `always`, `never` |  |
 | `--fail-on` |  | `info`, `warning`, `error` |  |
 | `--here` |  |  |  |
-| `--no-retry` |  |  |  |
 | `--output` | `-o` | `text`, `json` |  |
 | `--quiet` | `-q` |  |  |
 | `--report` |  |  |  |
@@ -389,7 +386,6 @@ Exit codes: `0`, `1`, `2`.
 | `--include-edits` |  |  |  |
 | `--lint-scope` |  | `direct`, `closure` |  |
 | `--max-findings` |  |  |  |
-| `--no-retry` |  |  |  |
 | `--output` | `-o` | `text`, `json` |  |
 | `--quiet` | `-q` |  |  |
 | `--report` |  |  |  |

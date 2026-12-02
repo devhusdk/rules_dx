@@ -293,10 +293,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
         "Under --config=ci, retry a failed remote cache call 5 times.",
     ),
     (
-        "common:ci --experimental_circuit_breaker_strategy=failure",
-        "Under --config=ci, stop calling the remote cache for the rest of the command once its calls keep failing, so lookups fall back to local builds and fetches.",
-    ),
-    (
         "common:ci --experimental_remote_cache_eviction_retries=5",
         "Under --config=ci, rebuild 5 times when the remote cache evicts an input.",
     ),
@@ -895,7 +891,6 @@ mod tests {
                 "common:ci --remote_local_fallback",
                 "common:ci --incompatible_remote_local_fallback_for_remote_cache",
                 "common:ci --remote_retries=5",
-                "common:ci --experimental_circuit_breaker_strategy=failure",
                 "common:ci --experimental_remote_cache_eviction_retries=5",
                 "common:ci --loading_phase_threads=32",
                 "common:ci --remote_max_connections=200",
@@ -1010,6 +1005,20 @@ mod tests {
                 .concat(),
             "render_all keeps import order"
         );
+    }
+
+    #[test]
+    fn no_layer_enables_the_remote_circuit_breaker() {
+        // The breaker also counts remote downloader failures, so a burst of empty
+        // downloader blobs once disabled every action cache lookup for the job.
+        for layer in [Layer::Correctness, Layer::Performance, Layer::Resources] {
+            let rendered = render_layer(layer, DEFAULT_REPO);
+            assert!(
+                !rendered.contains("circuit_breaker"),
+                "{} sets a circuit breaker flag:\n{rendered}",
+                layer.file_name()
+            );
+        }
     }
 
     #[test]

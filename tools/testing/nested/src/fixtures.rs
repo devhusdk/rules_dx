@@ -170,6 +170,15 @@ pub const FIXTURES: &[Fixture] = &[
         },
     },
     Fixture {
+        name: "probe",
+        lock: "probe",
+        set: "harness",
+        os: None,
+        stage: probe,
+        env: no_env,
+        steps: || Ok(vec![step(PROBE_QUERY, true)]),
+    },
+    Fixture {
         name: "ruby_only",
         lock: "ruby_only",
         set: "harness",
@@ -413,6 +422,20 @@ fn stock_rules_rust() -> Result<Case, String> {
         "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"lib\",\n    srcs = [\"lib.rs\"],\n)\n",
     );
     case.write("lib.rs", "");
+    Ok(case)
+}
+
+pub const PROBE_MODULE: &str = "module(name = \"probe\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\n\nprobe(name = \"dx_probe\")\n";
+
+pub const PROBE_REPO_RULE: &str = "def _impl(rctx):\n    rctx.file(\"BUILD.bazel\", \"filegroup(name = \\\"all\\\")\\n\")\n    return rctx.repo_metadata(reproducible = True)\n\nprobe = repository_rule(implementation = _impl)\n";
+
+pub const PROBE_QUERY: &[&str] = &["query", "--color=no", "--curses=no", "@dx_probe//:all"];
+
+fn probe() -> Result<Case, String> {
+    let case = dx_nested::case("probe");
+    case.write("MODULE.bazel", PROBE_MODULE);
+    case.write("BUILD.bazel", "");
+    case.write("probe.bzl", PROBE_REPO_RULE);
     Ok(case)
 }
 

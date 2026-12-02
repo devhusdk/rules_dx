@@ -1,16 +1,10 @@
-//! Record mode analyses every nested `build`, `test`, `coverage` and `run` once per host platform,
-//! so one host records the downloads of every host.
-
 use std::ffi::OsString;
 use std::path::Path;
 
-/// The name the host platform repository is injected under.
 pub const REPO: &str = "dx_record_hosts";
 
-/// `name=constraint,constraint;...` for every host platform, from `//core/modules:platforms.bzl`.
 const SPEC: &str = env!("DX_NESTED_HOST_PLATFORMS");
 
-/// Flags that name an output file of the command, which an analysis pass must not overwrite.
 const OUTPUT_FLAGS: &[&str] = &[
     "--bes",
     "--build_event",
@@ -22,7 +16,6 @@ const OUTPUT_FLAGS: &[&str] = &[
     "--script_path",
 ];
 
-/// Each host platform with its constraint labels, from `spec`.
 fn platforms(spec: &str) -> Vec<(&str, Vec<&str>)> {
     spec.split(';')
         .filter_map(|entry| entry.split_once('='))
@@ -30,7 +23,6 @@ fn platforms(spec: &str) -> Vec<(&str, Vec<&str>)> {
         .collect()
 }
 
-/// The `BUILD.bazel` of the injected repository: one `platform` per host platform.
 #[must_use]
 pub fn build_file() -> String {
     render(SPEC)
@@ -49,9 +41,6 @@ fn render(spec: &str) -> String {
         .collect()
 }
 
-/// The argument lists that analyse the command in `forwarded` with each host platform as host and
-/// default target, logging repository rules to `log(platform)`; none for any other command.
-/// `startup` follows the forwarded startup flags, so it wins over them.
 pub fn passes(
     forwarded: &[OsString],
     startup: &[String],

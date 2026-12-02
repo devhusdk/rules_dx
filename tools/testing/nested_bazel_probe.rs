@@ -1,19 +1,16 @@
 use std::process::ExitCode;
 
 use dx_nested as nested;
-
-const PROBE_BZL: &str = "def _impl(rctx):\n    rctx.file(\"BUILD.bazel\", \"filegroup(name = \\\"all\\\")\\n\")\n    return rctx.repo_metadata(reproducible = True)\n\nprobe = repository_rule(implementation = _impl)\n";
-
-const MODULE: &str = "module(name = \"probe\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\n\nprobe(name = \"dx_probe\")\n";
+use dx_nested_fixtures::{PROBE_MODULE, PROBE_QUERY, PROBE_REPO_RULE};
 
 const EXTRACTING: &str = "Extracting Bazel installation";
 
 fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), String> {
     for (file, text) in [
         (".bazelversion", version),
-        ("MODULE.bazel", MODULE),
+        ("MODULE.bazel", PROBE_MODULE),
         ("BUILD.bazel", ""),
-        ("probe.bzl", PROBE_BZL),
+        ("probe.bzl", PROBE_REPO_RULE),
     ] {
         std::fs::write(case.join(file), text).map_err(|error| format!("write {file}: {error}"))?;
     }
@@ -29,10 +26,12 @@ fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), Stri
 }
 
 fn fetched(case: &nested::Case) -> Result<Vec<String>, String> {
-    case.use_lock("probe");
+    case.use_fixture_lock("probe");
     let log = case.join("rules.log");
     let flag = format!("--experimental_workspace_rules_log_file={}", log.display());
-    let query = case.bazel(&["query", &flag, "@dx_probe//:all"]);
+    let mut args = PROBE_QUERY.to_vec();
+    args.insert(1, &flag);
+    let query = case.bazel(&args);
     if !query.status.success() {
         return Err(query.combined());
     }

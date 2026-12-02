@@ -193,7 +193,8 @@ https://bcr.bazel.build/modules/rules_cc/0.2.28/MODULE.bazel 4b8e2e7400997a38717
 https://bcr.bazel.build/modules/rules_cc/0.2.28/patches/module_dot_bazel_version.patch b599d30d274adbd6fe3b35140b6f10fc324c593461f806b715426afaad7aa741
 https://bcr.bazel.build/modules/rules_cc/0.2.28/source.json a14b45d5c79a91705f1c758d89dde606c194b61eee7ebb3e8010c2d84454c90d
 https://bcr.bazel.build/modules/rules_dart/0.10.0/MODULE.bazel edee7ddb270f7460ddd52628c209bfd2f3ee7fbc0b8c897b2f03c7260c4515dd
-https://bcr.bazel.build/modules/rules_dart/0.10.0/source.json 37d21024f682828612ec85a7e1fa728e93e1d570db32503fb2df7470d3794ddb
+https://bcr.bazel.build/modules/rules_dart/0.11.0/MODULE.bazel 3a924dc42fec72b76e01c81f798aa6cb0ff580325d2679a93073f745e97ff36d
+https://bcr.bazel.build/modules/rules_dart/0.11.0/source.json cad63b14f8aec60a94ed55fd083d33a8e710d0a68a0661d87e52cd9b44a2243c
 https://bcr.bazel.build/modules/rules_flutter/0.2.0/MODULE.bazel 877846a0926f7eb7eecc2d0032cb8129bd795339c1c26236d1832bfd811741a3
 https://bcr.bazel.build/modules/rules_flutter/0.2.0/source.json a92eba25fa5be74cef5812f57388b343c06f4aa1b69a257e5518f9436768bb2d
 https://bcr.bazel.build/modules/rules_foreign_cc/0.9.0/MODULE.bazel c9e8c682bf75b0e7c704166d79b599f93b72cfca5ad7477df596947891feeef6
@@ -290,7 +291,8 @@ https://bcr.bazel.build/modules/rules_swift/4.3.0/MODULE.bazel 335a87d2114b4ce96
 https://bcr.bazel.build/modules/rules_swift/4.3.0/patches/module_dot_bazel_version.patch 2239c85237b025c873fbd468944a0a187a21e22ada39b5be0eb33c14f8c22a21
 https://bcr.bazel.build/modules/rules_swift/4.3.0/source.json 526d39340367fcfc769760efdfcc88c53857b3b9f35c1bf84563597ecca3a054
 https://bcr.bazel.build/modules/sqlite3/3.53.4/MODULE.bazel 1827a71c19204893597a5cd8450d4ca0a64ddea87641522499051407f9c13b77
-https://bcr.bazel.build/modules/sqlite3/3.53.4/source.json 3e645ccf3ad53c308491605be7dbf5259b4bdf8274bf186c8e739a18ab2f4eb2
+https://bcr.bazel.build/modules/sqlite3/3.54.1/MODULE.bazel f6910eeb27fbfbe4a49949b49fa48f8d67fab7a44342bd63daa441c24de2f5d6
+https://bcr.bazel.build/modules/sqlite3/3.54.1/source.json 827b615720f4eac194150eddf823492dd138b8dc73dc5e3c2ebec25cb35e5bae
 https://bcr.bazel.build/modules/stardoc/0.5.3/MODULE.bazel c7f6948dae6999bf0db32c1858ae345f112cacf98f174c7a8bb707e41b974f1c
 https://bcr.bazel.build/modules/stardoc/0.5.4/MODULE.bazel 6569966df04610b8520957cb8e97cf2e9faac2c0309657c537ab51c16c18a2a4
 https://bcr.bazel.build/modules/stardoc/0.5.6/MODULE.bazel c43dabc564990eeab55e25ed61c07a1aadafe9ece96a4efabb3f8bf9063b71ef
@@ -338,7 +340,7 @@ https://ghcr.io/v2/homebrew/core/swift-format/blobs/sha256:a4890bc578594b94782ec
 https://github.com/MobileNativeFoundation/index-import/releases/download/5.8.0.1/index-import.tar.gz 28c1ffa39d99e74ed70623899b207b41f79214c498c603915aef55972a851a15
 https://github.com/MobileNativeFoundation/index-import/releases/download/6.4.0/index-import.tar.gz 8d0ecfb7abd2c47a3b253f8f20ad76b4932f7f99c8f314951823d7b63a61d78d
 https://github.com/abseil/abseil-cpp/releases/download/20250814.1/abseil-cpp-20250814.1.tar.gz 1692f77d1739bacf3f94337188b78583cf09bab7e420d2dc6c5605a4f86785a1
-https://github.com/aran/rules_dart/releases/download/v0.10.0/rules_dart-v0.10.0.tar.gz 77a96405ce66f14a4c1db7cf06773d4503c194c8adc47356a27dc531a74fd1e0
+https://github.com/aran/rules_dart/releases/download/v0.11.0/rules_dart-v0.11.0.tar.gz 980a93e6cf65017539df94fbbe9fd2c029206228299f246c57b96d313a52bc62
 https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz 4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-apple-darwin-install_only.tar.gz 2c01f29e9e4ddbd57e0319fedecf1f3e222558fce394a3ed4e39d0f750c11988
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-apple-darwin-install_only.tar.gz 8ad52a15de26e67d53f5c14f338433c59d5a2711852adc59043a20ec8da71a52

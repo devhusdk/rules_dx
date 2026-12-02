@@ -6,9 +6,7 @@ exports_files([
     "02_tcw_tags.patch",
     "03_auto_sname.patch",
     "04_otp_tree.patch",
-    "05_windows_eunit_cover.patch",
-    "06_coverage_enabled.patch",
-    "07_windows_ct_cover.patch",
+    "05_windows_cover.patch",
     "08_nif_profile_per_library.patch",
     "toolchain_type_alias.patch",
 ])

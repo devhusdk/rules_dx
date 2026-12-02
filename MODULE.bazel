@@ -78,9 +78,7 @@ single_version_override(
     patches = [
         "//patches/gcc_toolchain:sanitizer_spec.patch",
         "//patches/gcc_toolchain:runtime_libs.patch",
-        "//patches/gcc_toolchain:target_identity_config.patch",
-        "//patches/gcc_toolchain:target_identity_defs.patch",
-        "//patches/gcc_toolchain:target_identity_extension.patch",
+        "//patches/gcc_toolchain:target_identity.patch",
         "//patches/gcc_toolchain:native_include_layout.patch",
     ],
     version = "0.13.0",
@@ -1347,9 +1345,7 @@ dx_pins.archive(
         "//patches/rules_erlang:02_tcw_tags.patch",
         "//patches/rules_erlang:03_auto_sname.patch",
         "//patches/rules_erlang:04_otp_tree.patch",
-        "//patches/rules_erlang:05_windows_eunit_cover.patch",
-        "//patches/rules_erlang:06_coverage_enabled.patch",
-        "//patches/rules_erlang:07_windows_ct_cover.patch",
+        "//patches/rules_erlang:05_windows_cover.patch",
         "//patches/rules_erlang:08_nif_profile_per_library.patch",
         "//patches/rules_erlang:toolchain_type_alias.patch",
     ],
@@ -1938,7 +1934,6 @@ single_version_override(
         "//patches/rules_swift:windows_unknown_vendor.patch",
         "//patches/rules_swift:xcode_select_absolute_path.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
-        "//patches/rules_swift:registered_toolchains_load_free.patch",
     ],
     version = "4.3.0",
 )
@@ -2010,18 +2005,15 @@ swiftpm.lock(
 use_repo(swiftpm, "swiftpkg")
 
 # floor: equals tested
-bazel_dep(name = "rules_dart", version = "0.10.0")
+bazel_dep(name = "rules_dart", version = "0.11.0")
 single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
     patches = [
-        "//patches/rules_dart:windows_long_dill.patch",
-        "//patches/rules_dart:windows_copy_links.patch",
-        "//patches/rules_dart:cross_revision.patch",
         "//patches/rules_dart:read_repos_not_reproducible.patch",
         "//patches/rules_dart:registered_toolchains_lazy.patch",
     ],
-    version = "0.10.0",
+    version = "0.11.0",
 )
 
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
@@ -2036,7 +2028,6 @@ single_version_override(
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
         "//patches/rules_flutter:windows_golden_comparator.patch",
-        "//patches/rules_flutter:flutter_extension_loads.patch",
         "//patches/rules_flutter:host_independent_extension.patch",
         "//patches/rules_flutter:sdk_source_once.patch",
         "//patches/rules_flutter:read_repos_not_reproducible.patch",
@@ -2521,11 +2512,9 @@ single_version_override(
     module_name = "rules_oci",
     patch_strip = 1,
     patches = [
-        "//patches/rules_oci:descriptor_image.patch",
-        "//patches/rules_oci:descriptor_util.patch",
-        "//patches/rules_oci:image_index.patch",
         "//patches/rules_oci:image_index_blob.patch",
         "//patches/rules_oci:image_layout.patch",
+        "//patches/rules_oci:windows_wrappers.patch",
     ],
     version = "2.3.5",
 )

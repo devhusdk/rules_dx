@@ -94,6 +94,11 @@ jobs:
           command: ${{ env.GATE }}
           affected: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
           lcov: ${{ runner.temp }}/coverage/lcov.info
+          scope: ${{ matrix.platform != 'linux_x86_64' && '//...' || '' }}
+      - name: Upload the Bazel profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-profiles
+        with:
           name: check-${{ matrix.platform }}
       - name: Re-record MODULE.bazel.lock on this host
         if: ${{ !cancelled() }}
@@ -139,17 +144,120 @@ jobs:
           path: ${{ runner.temp }}/coverage
       - name: Report the background disk cleanup
         if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
+  coverage-plan:
+    name: coverage-plan
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          remote-repo-contents-cache: false
+      - name: Split the tests into shards of whole package trees
+        id: plan
         run: |
-          state="$RUNNER_TEMP/dx-free-disk"
-          [ -f "$state/pid" ] || exit 0
-          pid="$(cat "$state/pid")"
-          while kill -0 "$pid" 2>/dev/null; do sleep 1; done
-          cat "$state/log"
-          status="$(cat "$state/status" 2>/dev/null || echo "no status")"
-          if [ "$status" != 0 ]; then
-            echo "::error::the background disk cleanup ended with $status"
-            exit 1
-          fi
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          bazel query "$@" --output_file="$RUNNER_TEMP/tests.txt" 'tests(//...)'
+          shards="$(bazel run "$@" //tools/ci/producers:producers_bin -- --coverage-shards 6 < "$RUNNER_TEMP/tests.txt")"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+  coverage-shard:
+    name: coverage-shard (${{ matrix.shard }})
+    needs: [coverage-plan]
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.coverage-plan.outputs.shards) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          remote-repo-contents-cache: false
+      - name: Fill the remote cache with the coverage of ${{ matrix.patterns }}
+        uses: ./.github/actions/gate
+        timeout-minutes: 50
+        continue-on-error: true
+        with:
+          command: check --coverage
+          affected: "false"
+          check: "false"
+          scope: ${{ matrix.patterns }}
+          lcov: ${{ runner.temp }}/coverage/lcov.info
+      - name: Upload the Bazel profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-profiles
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+      - name: Report the background disk cleanup
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
+  coverage:
+    name: coverage (linux_x86_64)
+    needs: [coverage-plan, coverage-shard]
+    if: ${{ !cancelled() && needs.coverage-plan.result == 'success' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          remote-repo-contents-cache: false
+      - uses: ./.github/actions/gate
+        timeout-minutes: 50
+        with:
+          command: check --coverage
+          affected: "false"
+          check: "false"
+          lcov: ${{ runner.temp }}/coverage/lcov.info
+      - name: Upload the Bazel profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-profiles
+        with:
+          name: coverage-linux_x86_64
+      - name: Upload the test results
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-scanned
+        with:
+          name: coverage-results-linux_x86_64
+          path: ${{ runner.temp }}/gate.json
+      - name: Upload the coverage report
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-scanned
+        with:
+          name: coverage-linux_x86_64
+          path: ${{ runner.temp }}/coverage
+      - name: Report the background disk cleanup
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
   dogfood:
     name: dogfood
     needs: [hosts, preflight]
@@ -303,6 +411,7 @@ jobs:
       [
         hosts,
         check,
+        coverage,
         coverage-cells,
         dogfood,
         analysis-scaling,

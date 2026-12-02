@@ -4,7 +4,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | pull request, merge queue, nightly, dispatch | `check`, `preflight` and the `ci` aggregate. Nightly adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`, and runs every `check` and `preflight` on every host. |
+| `ci.yml` | pull request, merge queue, nightly, dispatch | `check`, `preflight` and the `ci` aggregate. Nightly adds `dogfood`, `coverage-cells`, `analysis-scaling` and `in-graph-prebuilt-guard`, and runs every `check` and `preflight` on every host. Nightly linux tests and coverage run in `coverage`, after the `coverage-shard` jobs fill the remote cache in parallel. |
 | `audit.yml` | daily, dispatch | Tests that need the network, clean-machine consumer qualifications, determinism shards, pin and advisory checks, issue upkeep. Owns the `network-consumer` tests. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Native evidence for a scope on chosen hosts; posts `evidence/<platform>/...` commit statuses. |
 | `lock-refresh.yml` | push to `main`, dispatch, or the `/lock-refresh` comment | Re-records `MODULE.bazel.lock` per host. |

@@ -2,7 +2,7 @@ name: gate
 description: Run dx check, with --affected against the pinned base or on the whole repository.
 inputs:
   command:
-    description: check or check --coverage. Without affected, coverage runs dx check, dx coverage on covered tests, then dx test on the rest.
+    description: check or check --coverage. Without affected, coverage runs dx coverage on the covered tests in scope, then dx test on the rest.
     required: true
   affected:
     description: true runs --affected against the pinned base without the network tests; false runs every test except network-consumer, which audit owns.
@@ -12,13 +12,19 @@ inputs:
     description: Where the coverage run writes its lcov report.
     required: false
     default: ""
-  name:
-    description: Name of this job's Bazel profiles artifact after profiles-, such as check-linux_x86_64.
-    required: true
+  check:
+    description: false skips dx check and runs only the tests in scope.
+    required: false
+    default: "true"
+  scope:
+    description: Space-separated patterns the tests run on without affected. Empty skips the tests.
+    required: false
+    default: //...
 runs:
   using: composite
   steps:
     - name: Build the gate tools
+      id: tools
       shell: bash
       run: |
         # shellcheck disable=SC2086
@@ -42,6 +48,7 @@ runs:
         "${RUNNER_TEMP:-/tmp}/dx-bin/gate_base_bin"
     - name: dx ${{ inputs.command }}${{ inputs.affected == 'true' && ' --affected' || '' }}
       id: check
+      if: ${{ inputs.check != 'false' }}
       env:
         AFFECTED: ${{ inputs.affected }}
         COMMAND_LINE: ${{ inputs.command }}
@@ -68,12 +75,13 @@ runs:
           COMMAND=("${COMMAND[0]}")
         fi
         "$dx" "${COMMAND[@]}" --output=json "${report[@]}" -- "$@" --keep_going "${tests[@]}" < /dev/null | tee "$out"
-    - name: dx test //...${{ contains(inputs.command, '--coverage') && ' and dx coverage //...' || '' }}
+    - name: dx ${{ contains(inputs.command, '--coverage') && 'coverage' || 'test' }} ${{ inputs.scope }}
       id: tests
-      if: ${{ !cancelled() && inputs.affected != 'true' && steps.check.outcome != 'skipped' }}
+      if: ${{ !cancelled() && inputs.affected != 'true' && inputs.scope != '' && steps.tools.outcome == 'success' }}
       env:
         COMMAND_LINE: ${{ inputs.command }}
         LCOV: ${{ inputs.lcov }}
+        SCOPE: ${{ inputs.scope }}
         DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
       shell: bash
       run: |
@@ -82,42 +90,22 @@ runs:
         [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
+        read -ra scope <<<"$SCOPE"
         if [[ " $COMMAND_LINE " != *" --coverage "* || -z "$LCOV" ]]; then
-          "$dx" test --output=json //... -- "$@" --keep_going --test_tag_filters=-network-consumer < /dev/null | tee -a "$out"
+          "$dx" test --output=json "${scope[@]}" -- "$@" --keep_going --test_tag_filters=-network-consumer < /dev/null | tee -a "$out"
           exit
         fi
         mkdir -p "$(dirname "$LCOV")"
         code=0
-        "$dx" coverage --output=json --report "lcov=$LCOV" //... -- "$@" --keep_going --test_tag_filters=-no-coverage,-dx-no-coverage-collector,-manual,-resources:nested_bazel:1,-network-consumer < /dev/null | tee -a "$out" || code=$?
-        "$dx" test --output=json //... -- "$@" --keep_going --test_tag_filters=no-coverage,dx-no-coverage-collector,resources:nested_bazel:1,-network-consumer < /dev/null | tee -a "$out" || code=$?
+        "$dx" coverage --output=json --report "lcov=$LCOV" "${scope[@]}" -- "$@" --keep_going --test_tag_filters=-no-coverage,-dx-no-coverage-collector,-manual,-resources:nested_bazel:1,-network-consumer < /dev/null | tee -a "$out" || code=$?
+        # Why: Bazel exits 4 when a narrow scope holds none of the tests left for plain dx test.
+        "$dx" test --output=json "${scope[@]}" -- "$@" --keep_going --test_tag_filters=no-coverage,dx-no-coverage-collector,resources:nested_bazel:1,-network-consumer < /dev/null | tee -a "$out" || { status=$?; [ "$status" = 4 ] || code=$status; }
         exit "$code"
     - name: Print the failing test log tails
       if: ${{ failure() && (steps.check.outcome == 'failure' || steps.tests.outcome == 'failure') }}
       shell: bash
       run: |
         "${RUNNER_TEMP:-/tmp}/dx-bin/producers_bin" --test-log-tails --dx "${RUNNER_TEMP:-/tmp}/gate.json"
-    - name: Let Bazel finish writing its profiles
-      if: ${{ cancelled() && steps.check.outcome != 'skipped' }}
-      env:
-        DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
-      shell: bash
-      run: |
-        [ -d "$DX_PROFILE_DIR" ] || exit 0
-        bazel info release > /dev/null &
-        info=$!
-        while [ "$SECONDS" -lt 60 ]; do
-          kill -0 "$info" 2> /dev/null || exit 0
-          sleep 1
-        done
-        kill "$info"
-        echo "::warning::Bazel was still busy after 60s, so its last profile may be partial"
-    - name: Upload the Bazel profiles
-      if: ${{ always() && steps.check.outcome != 'skipped' }}
-      uses: ./.github/actions/upload-scanned
-      with:
-        name: profiles-${{ inputs.name }}
-        path: ${{ runner.temp }}/dx-profiles
-        overwrite: "true"
     - name: Verify the base dx compared against
       if: ${{ !cancelled() && inputs.affected == 'true' && steps.check.outcome != 'skipped' }}
       shell: bash

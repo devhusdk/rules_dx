@@ -52,18 +52,22 @@ function holdsSecret(path) {
     return false;
   }
   const raw = fs.readFileSync(path);
-  return [raw, ...gunzipped(raw)].some((content) => needles.some((needle) => content.includes(needle)));
+  return [raw, ...unpacked(raw)].some((content) => needles.some((needle) => content.includes(needle)));
 }
 
-function gunzipped(raw) {
-  if (raw.length < 2 || raw[0] !== 0x1f || raw[1] !== 0x8b) {
-    return [];
-  }
+function unpacked(raw) {
+  const starts = (magic) => magic.every((byte, index) => raw[index] === byte);
   try {
-    return [zlib.gunzipSync(raw, { finishFlush: zlib.constants.Z_SYNC_FLUSH })];
+    if (starts([0x1f, 0x8b])) {
+      return [zlib.gunzipSync(raw, { finishFlush: zlib.constants.Z_SYNC_FLUSH })];
+    }
+    if (starts([0x28, 0xb5, 0x2f, 0xfd])) {
+      return [zlib.zstdDecompressSync(raw)];
+    }
   } catch {
     return [];
   }
+  return [];
 }
 
 let found;

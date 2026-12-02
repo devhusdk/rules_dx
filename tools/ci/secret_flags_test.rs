@@ -103,12 +103,13 @@ fn scan_finds_every_cache_secret() {
     }
 }
 
-fn gzip_with_node(text: &str) -> Vec<u8> {
+fn compress_with_node(method: &str, text: &str) -> Vec<u8> {
     let mut command = Command::new(dx_testing::env_file("DX_NODE"));
     command
         .args([
             "-e",
-            "process.stdout.write(require('zlib').gzipSync(process.argv[1]))",
+            "process.stdout.write(require('zlib')[process.argv[1]](process.argv[2]))",
+            method,
             text,
         ])
         .env_clear();
@@ -123,13 +124,36 @@ fn gzip_with_node(text: &str) -> Vec<u8> {
 }
 
 #[test]
-fn scan_reads_inside_gzip_files() {
-    let corrupt = |text: &str| [&[0x1f, 0x8b, 0xff][..], text.as_bytes()].concat();
+fn scan_reads_inside_gzip_and_zstd_files() {
+    let corrupt = |magic: &[u8], text: &str| [magic, &[0xff], text.as_bytes()].concat();
+    let gzip = [0x1f, 0x8b];
+    let zstd = [0x28, 0xb5, 0x2f, 0xfd];
+    let cut_zstd = [
+        compress_with_node("zstdCompressSync", "has k3y"),
+        compress_with_node("zstdCompressSync", "cut off")[..6].to_vec(),
+    ]
+    .concat();
     let cases = [
-        ("gzip with key", gzip_with_node("has k3y"), 1),
-        ("gzip clean", gzip_with_node("clean"), 0),
-        ("corrupt gzip with key", corrupt("has k3y"), 1),
-        ("corrupt gzip clean", corrupt("clean"), 0),
+        (
+            "gzip with key",
+            compress_with_node("gzipSync", "has k3y"),
+            1,
+        ),
+        ("gzip clean", compress_with_node("gzipSync", "clean"), 0),
+        ("corrupt gzip with key", corrupt(&gzip, "has k3y"), 1),
+        ("corrupt gzip clean", corrupt(&gzip, "clean"), 0),
+        (
+            "zstd with key",
+            compress_with_node("zstdCompressSync", "has k3y"),
+            1,
+        ),
+        (
+            "zstd clean",
+            compress_with_node("zstdCompressSync", "clean"),
+            0,
+        ),
+        ("cut zstd with key", cut_zstd, 1),
+        ("corrupt zstd clean", corrupt(&zstd, "clean"), 0),
     ];
     for (name, content, status) in cases {
         let dir = dx_test_scratch::scratch("secret-scan-gzip").unwrap();

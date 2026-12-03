@@ -1,6 +1,7 @@
 """Serves one staged browser directory over loopback only."""
 
 import argparse
+import contextlib
 import http.server
 import ipaddress
 import json
@@ -9,6 +10,9 @@ import socket
 import socketserver
 import sys
 import urllib.parse
+from collections.abc import Sequence
+from pathlib import Path
+from typing import cast, override
 
 _MEDIA_TYPES = {
     "html": "text/html; charset=utf-8",
@@ -40,27 +44,29 @@ _ISOLATION_HEADERS = (
 
 _FORBIDDEN = ("\\", ":", "\0")
 
+_MAX_PORT = 65535
+
 _READY = "dx-web-serve ready url=http://{authority}/ root={root}"
 
 
-def media_type(name):
-    """Returns the served media type for one file name."""
+def media_type(name: str) -> str:
+    """Return the served media type for one file name."""
     _, dot, extension = name.rpartition(".")
     if not dot:
         return "application/octet-stream"
     return _MEDIA_TYPES.get(extension.lower(), "application/octet-stream")
 
 
-def parse_header(text):
-    """Splits one Name: value header, or raises."""
+def parse_header(text: str) -> tuple[str, str]:
+    """Split one Name: value header, or raise ValueError."""
     name, colon, value = text.partition(":")
     if not colon or not name.strip() or ":" in name:
         raise ValueError("malformed header " + repr(text))
     return name.strip(), value.strip()
 
 
-def is_loopback(host):
-    """Reports whether one host is a loopback IP literal."""
+def is_loopback(host: str) -> bool:
+    """Report whether one host is a loopback IP literal."""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
@@ -68,8 +74,13 @@ def is_loopback(host):
     return address.is_loopback
 
 
-def resolve(root, target):
-    """Maps one request target to a file under root, or None."""
+def _absolute(path: Path) -> str:
+    """Return the absolute, normalized path without resolving symlinks."""
+    return os.path.normpath(Path.cwd() / path)
+
+
+def resolve(root: str, target: str) -> str | None:
+    """Map one request target to a file under root, or None."""
     path = urllib.parse.unquote(target.split("?", 1)[0].split("#", 1)[0])
     if not path.startswith("/"):
         return None
@@ -77,91 +88,99 @@ def resolve(root, target):
     for part in parts:
         if part == ".." or any(char in part for char in _FORBIDDEN):
             return None
-    candidate = root
+    candidate = Path(root)
     for part in parts:
-        candidate = os.path.join(candidate, part)
-    base = os.path.abspath(root)
-    full = os.path.abspath(candidate)
+        candidate /= part
+    base = _absolute(Path(root))
+    full = _absolute(candidate)
     if os.path.splitdrive(full)[0] != os.path.splitdrive(base)[0]:
         return None
     if os.path.commonpath([base, full]) != base:
         return None
-    if os.path.isdir(candidate):
-        candidate = os.path.join(candidate, "index.html")
-    if not os.path.isfile(candidate):
+    if candidate.is_dir():
+        candidate /= "index.html"
+    if not candidate.is_file():
         return None
-    return candidate
+    return str(candidate)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     """Serves staged files with pinned media types and configured headers."""
 
     server_version = "DxWebServe/1"
-    server: "Server"
 
-    def log_message(self, format, *args):
-        return None
+    @property
+    def _dx(self) -> "Server":
+        """The server this handler runs under."""
+        return cast("Server", self.server)
 
-    def _reply(self, status, kind, body):
+    def _silent(self, *_args: object, **_kwargs: object) -> None:
+        """Discard request logging."""
+        return
+
+    log_message = _silent
+
+    def _reply(self, status: int, kind: str, body: str | bytes) -> None:
         data = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        for name, value in self.server.dx_headers:
+        for name, value in self._dx.dx_headers:
             self.send_header(name, value)
-        if self.server.dx_isolated:
+        if self._dx.dx_isolated:
             for name, value in _ISOLATION_HEADERS:
                 self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _serve(self):
-        file = resolve(self.server.dx_root, self.path)
+    def _serve(self) -> None:
+        file = resolve(self._dx.dx_root, self.path)
         if file is None:
             self._reply(404, "text/plain; charset=utf-8", "Not Found")
             return
         try:
-            with open(file, "rb") as handle:
-                body = handle.read()
+            body = Path(file).read_bytes()
         except OSError:
             self._reply(404, "text/plain; charset=utf-8", "Not Found")
             return
         self._reply(200, media_type(file), body)
 
-    def do_GET(self):
-        """Serves one GET request."""
+    def do_GET(self) -> None:
+        """Serve one GET request."""
         self._serve()
 
-    def do_HEAD(self):
-        """Serves one HEAD request."""
+    def do_HEAD(self) -> None:
+        """Serve one HEAD request."""
         self._serve()
 
-    def _reject(self):
-        """Rejects one non-read request."""
+    def _reject(self) -> None:
+        """Reject one non-read request."""
         self.send_response(405)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Allow", "GET, HEAD")
         self.send_header("Content-Length", "18")
-        for name, value in self.server.dx_headers:
+        for name, value in self._dx.dx_headers:
             self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(b"Method Not Allowed")
 
-    def do_POST(self):
-        """Rejects one POST request."""
+    def do_POST(self) -> None:
+        """Reject one POST request."""
         self._reject()
 
-    def do_PUT(self):
-        """Rejects one PUT request."""
+    def do_PUT(self) -> None:
+        """Reject one PUT request."""
         self._reject()
 
-    def do_DELETE(self):
-        """Rejects one DELETE request."""
+    def do_DELETE(self) -> None:
+        """Reject one DELETE request."""
         self._reject()
 
-    def handle_one_request(self):
+    @override
+    def handle_one_request(self) -> None:
+        """Handle one request, closing the connection on a transport error."""
         try:
             super().handle_one_request()
         except (ConnectionError, ValueError):
@@ -173,23 +192,30 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
     daemon_threads = True
     allow_reuse_address = False
-
-    def __init__(self, address, handler):
-        if ":" in address[0]:
-            self.address_family = socket.AF_INET6
-        self.dx_root = ""
-        self.dx_headers: list[tuple[str, str]] = []
-        self.dx_isolated = False
-        super().__init__(address, handler)
+    dx_root = ""
+    dx_headers: Sequence[tuple[str, str]] = ()
+    dx_isolated = False
 
 
-def check_manifest(root):
-    """Fails when a staged Wasm manifest names files the directory lacks."""
-    manifest = os.path.join(root, "manifest.json")
-    if not os.path.isfile(manifest):
+class Server6(Server):
+    """Serves over IPv6 loopback."""
+
+    address_family = socket.AF_INET6
+
+
+def make_server(host: str, port: int) -> Server:
+    """Return a server bound to host and port, over IPv6 for an IPv6 literal."""
+    server_class = Server6 if ":" in host else Server
+    return server_class((host, port), Handler)
+
+
+def check_manifest(root: str) -> str | None:
+    """Fail when a staged Wasm manifest names files the directory lacks."""
+    manifest = Path(root) / "manifest.json"
+    if not manifest.is_file():
         return None
     try:
-        with open(manifest, encoding="utf-8") as handle:
+        with manifest.open(encoding="utf-8") as handle:
             described = json.load(handle)
     except (OSError, ValueError) as error:
         return "unreadable manifest.json: " + str(error)
@@ -199,13 +225,13 @@ def check_manifest(root):
         return None
     for key in ("entry", "wasm"):
         name = described.get(key)
-        if not name or not os.path.isfile(os.path.join(root, name)):
+        if not name or not (Path(root) / name).is_file():
             return "missing " + str(name or key)
     return None
 
 
-def parse_args(argv):
-    """Parses one server invocation."""
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    """Parse one server invocation."""
     parser = argparse.ArgumentParser(prog="dx-web-serve")
     parser.add_argument("--root", required=True)
     parser.add_argument("--port", type=int, default=8000)
@@ -215,60 +241,54 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
-def run(argv=None):
-    """Serves until interrupted, returning the process exit code."""
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    root = args.root
-    if not os.path.isdir(root):
-        print("dx-web-serve: error: no directory " + root, file=sys.stderr)
-        return 2
-    if not os.path.isfile(os.path.join(root, "index.html")):
-        print("dx-web-serve: error: no index.html in " + root, file=sys.stderr)
-        return 2
+def _usage_error(root: str, host: str, port: int) -> str | None:
+    """Return why the arguments cannot be served, or None when they can."""
+    if not Path(root).is_dir():
+        return "no directory " + root
+    if not (Path(root) / "index.html").is_file():
+        return "no index.html in " + root
     missing = check_manifest(root)
     if missing is not None:
-        print("dx-web-serve: error: " + missing, file=sys.stderr)
-        return 2
-    if args.port < 0 or args.port > 65535:
-        print("dx-web-serve: error: bad port " + str(args.port), file=sys.stderr)
-        return 2
-    if not is_loopback(args.host):
-        print(
-            "dx-web-serve: error: refuses non-loopback host " + args.host,
-            file=sys.stderr,
-        )
+        return missing
+    if port < 0 or port > _MAX_PORT:
+        return "bad port " + str(port)
+    if not is_loopback(host):
+        return "refuses non-loopback host " + host
+    return None
+
+
+def _fail(message: str) -> None:
+    """Write one dx-web-serve error line to stderr."""
+    sys.stderr.write("dx-web-serve: error: " + message + "\n")
+
+
+def run(argv: Sequence[str] | None = None) -> int:
+    """Serve until interrupted, returning the process exit code."""
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    root = args.root
+    usage_error = _usage_error(args.root, args.host, args.port)
+    if usage_error is not None:
+        _fail(usage_error)
         return 2
     try:
         headers = [parse_header(text) for text in args.header]
     except ValueError as error:
-        print("dx-web-serve: error: " + str(error), file=sys.stderr)
+        _fail(str(error))
         return 2
     try:
-        server = Server((args.host, args.port), Handler)
+        server = make_server(args.host, args.port)
     except OSError as error:
-        print(
-            "dx-web-serve: error: cannot bind "
-            + args.host
-            + ": "
-            + str(args.port)
-            + ": "
-            + str(error),
-            file=sys.stderr,
-        )
+        _fail("cannot bind " + args.host + ": " + str(args.port) + ": " + str(error))
         return 1
     server.dx_root = root
     server.dx_headers = headers
     server.dx_isolated = args.cross_origin_isolated
     port = server.server_address[1]
     host = "[" + args.host + "]" if ":" in args.host else args.host
-    print(
-        _READY.format(authority=host + ":" + str(port), root=root),
-        flush=True,
-    )
-    try:
+    sys.stdout.write(_READY.format(authority=host + ":" + str(port), root=root) + "\n")
+    sys.stdout.flush()
+    with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
     server.server_close()
     return 0
 

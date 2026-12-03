@@ -1,6 +1,7 @@
 """Tests request resolution for the staged web server."""
 
 import http.client
+import ipaddress
 import os
 import queue
 import re
@@ -8,13 +9,19 @@ import socket
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 import pytest
 import web_server
 
+NOT_FOUND = http.HTTPStatus.NOT_FOUND
+UNSPECIFIED_IPV4 = str(ipaddress.IPv4Address(0))
+USAGE_EXIT_CODE = 2
+
 
 @pytest.fixture
-def staged(tmp_path):
+def staged(tmp_path: Path) -> tuple[Path, str]:
+    """Stage a served root next to a secret file outside it."""
     root = tmp_path / "root"
     (root / "assets").mkdir(parents=True)
     (root / "index.html").write_text("home")
@@ -24,12 +31,20 @@ def staged(tmp_path):
     return tmp_path, str(root)
 
 
-def test_serves_declared_files(staged):
+def _resolved(root: str, target: str) -> str:
+    """Return the file the target resolves to, which must exist."""
+    resolved = web_server.resolve(root, target)
+    assert resolved is not None
+    return resolved
+
+
+def test_serves_declared_files(staged: tuple[Path, str]) -> None:
+    """Check serves declared files."""
     _, root = staged
-    assert web_server.resolve(root, "/").endswith("index.html")
-    assert web_server.resolve(root, "/assets/app.js").endswith("app.js")
-    assert web_server.resolve(root, "/my%20file.txt").endswith("my file.txt")
-    assert web_server.resolve(root, "/assets/app.js?x=1#y").endswith("app.js")
+    assert _resolved(root, "/").endswith("index.html")
+    assert _resolved(root, "/assets/app.js").endswith("app.js")
+    assert _resolved(root, "/my%20file.txt").endswith("my file.txt")
+    assert _resolved(root, "/assets/app.js?x=1#y").endswith("app.js")
 
 
 @pytest.mark.parametrize(
@@ -51,25 +66,29 @@ def test_serves_declared_files(staged):
         "relative",
     ],
 )
-def test_rejects_outside_root(staged, target):
+def test_rejects_outside_root(staged: tuple[Path, str], target: str) -> None:
+    """Check rejects outside root."""
     _, root = staged
     assert web_server.resolve(root, target) is None
 
 
-def test_rejects_absolute_path_on_posix(staged):
+def test_rejects_absolute_path_on_posix(staged: tuple[Path, str]) -> None:
+    """Check rejects absolute path on posix."""
     tmp_path, root = staged
     secret = str(tmp_path / "secret.txt")
     assert web_server.resolve(root, "//" + secret) is None
 
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
-def test_keeps_staged_symlinks(staged):
+def test_keeps_staged_symlinks(staged: tuple[Path, str]) -> None:
+    """Check keeps staged symlinks."""
     tmp_path, root = staged
-    os.symlink(str(tmp_path / "secret.txt"), os.path.join(root, "linked.txt"))
+    (Path(root) / "linked.txt").symlink_to(tmp_path / "secret.txt")
     assert web_server.resolve(root, "/linked.txt") is not None
 
 
-def _get(port, target):
+def _get(port: int, target: str) -> tuple[int, bytes]:
+    """Return the status and body of one GET request."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     conn.putrequest("GET", target, skip_host=False)
     conn.endheaders()
@@ -79,7 +98,8 @@ def _get(port, target):
     return response.status, body
 
 
-def test_http_refuses_outside_root(staged):
+def test_http_refuses_outside_root(staged: tuple[Path, str]) -> None:
+    """Check http refuses outside root."""
     _, root = staged
     server = web_server.Server(("127.0.0.1", 0), web_server.Handler)
     server.dx_root = root
@@ -90,15 +110,15 @@ def test_http_refuses_outside_root(staged):
     try:
         port = server.server_address[1]
         assert _get(port, "/assets/app.js") == (200, b"js")
-        assert _get(port, "/%43:%5cWindows%5cwin.ini")[0] == 404
-        assert _get(port, "/..%5csecret.txt")[0] == 404
-        assert _get(port, "/%2e%2e/secret.txt")[0] == 404
+        assert _get(port, "/%43:%5cWindows%5cwin.ini")[0] == NOT_FOUND
+        assert _get(port, "/..%5csecret.txt")[0] == NOT_FOUND
+        assert _get(port, "/%2e%2e/secret.txt")[0] == NOT_FOUND
     finally:
         server.shutdown()
         server.server_close()
 
 
-def _ipv6_loopback():
+def _ipv6_loopback() -> bool:
     if not socket.has_ipv6:
         return False
     try:
@@ -114,7 +134,8 @@ needs_ipv6 = pytest.mark.skipif(
 )
 
 
-def _launch(root, host):
+def _launch(root: str, host: str) -> subprocess.Popen[str]:
+    """Start the server as a subprocess on an ephemeral port."""
     return subprocess.Popen(
         [
             getattr(sys, "_base_executable", None) or sys.executable,
@@ -132,7 +153,8 @@ def _launch(root, host):
     )
 
 
-def _request(host, port, method):
+def _request(host: str, port: int, method: str) -> tuple[int, bytes]:
+    """Return the status and body of one request to the server."""
     conn = http.client.HTTPConnection(host, port, timeout=10)
     conn.request(method, "/")
     response = conn.getresponse()
@@ -141,37 +163,44 @@ def _request(host, port, method):
     return response.status, body
 
 
-def _stop(process):
+def _stop(process: subprocess.Popen[str]) -> None:
+    """Stop the server subprocess and close its pipes."""
     process.terminate()
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
-    process.stdout.close()
-    process.stderr.close()
+    if process.stdout is not None:
+        process.stdout.close()
+    if process.stderr is not None:
+        process.stderr.close()
 
 
-def _ready_line(process, timeout=20):
-    lines = queue.Queue()
-    threading.Thread(
-        target=lambda: lines.put(process.stdout.readline()), daemon=True
-    ).start()
+def _ready_line(process: subprocess.Popen[str], timeout: int = 20) -> str:
+    """Return the first stdout line of the server within the timeout."""
+    stdout = process.stdout
+    assert stdout is not None
+    lines: queue.Queue[str] = queue.Queue()
+    threading.Thread(target=lambda: lines.put(stdout.readline()), daemon=True).start()
     try:
         return lines.get(timeout=timeout)
     except queue.Empty:
-        pytest.fail("no ready line within %d s" % timeout)
+        pytest.fail(f"no ready line within {timeout} s")
 
 
-def _listening_inodes(port):
+def _listening_inodes(port: int) -> set[str] | None:
+    """Return the socket inodes listening on the port, or None without procfs."""
     inodes = set()
     tables = [
-        table for table in ("/proc/net/tcp", "/proc/net/tcp6") if os.path.exists(table)
+        table
+        for table in (Path("/proc/net/tcp"), Path("/proc/net/tcp6"))
+        if table.exists()
     ]
     if not tables:
         return None
     for table in tables:
-        with open(table) as rows:
+        with table.open(encoding="utf-8") as rows:
             next(rows, None)
             for row in rows:
                 fields = row.split()
@@ -181,8 +210,18 @@ def _listening_inodes(port):
     return inodes
 
 
+def _assert_port_released(listener: set[str] | None, port: int) -> None:
+    """Assert the sockets that listened on the port are gone."""
+    if listener is None:
+        return
+    remaining = _listening_inodes(port)
+    assert remaining is not None
+    assert not listener & remaining
+
+
 @needs_ipv6
-def test_launch_serves_on_ipv6_loopback(staged):
+def test_launch_serves_on_ipv6_loopback(staged: tuple[Path, str]) -> None:
+    """Check launch serves on ipv6 loopback."""
     _, root = staged
     process = _launch(root, "::1")
     try:
@@ -198,11 +237,11 @@ def test_launch_serves_on_ipv6_loopback(staged):
     finally:
         _stop(process)
     assert process.returncode is not None
-    if listener is not None:
-        assert not listener & _listening_inodes(port)
+    _assert_port_released(listener, port)
 
 
-def test_launch_serves_on_ipv4_loopback(staged):
+def test_launch_serves_on_ipv4_loopback(staged: tuple[Path, str]) -> None:
+    """Check launch serves on ipv4 loopback."""
     _, root = staged
     process = _launch(root, "127.0.0.1")
     try:
@@ -216,8 +255,7 @@ def test_launch_serves_on_ipv4_loopback(staged):
     finally:
         _stop(process)
     assert process.returncode is not None
-    if listener is not None:
-        assert not listener & _listening_inodes(port)
+    _assert_port_released(listener, port)
 
 
 @pytest.mark.parametrize(
@@ -229,25 +267,28 @@ def test_launch_serves_on_ipv4_loopback(staged):
         ("127.example.com", False),
         ("127.", False),
         ("localhost", False),
-        ("0.0.0.0", False),
+        (UNSPECIFIED_IPV4, False),
         ("::", False),
         ("::ffff:10.0.0.1", False),
         ("", False),
     ],
 )
-def test_is_loopback(host, expected):
+def test_is_loopback(host: str, *, expected: bool) -> None:
+    """Check is loopback."""
     assert web_server.is_loopback(host) is expected
 
 
 @pytest.mark.parametrize(
-    "host", ["::", "2001:db8::1", "0.0.0.0", "::ffff:10.0.0.1", "127.example.com"]
+    "host",
+    ["::", "2001:db8::1", UNSPECIFIED_IPV4, "::ffff:10.0.0.1", "127.example.com"],
 )
-def test_launch_refuses_non_loopback(staged, host):
+def test_launch_refuses_non_loopback(staged: tuple[Path, str], host: str) -> None:
+    """Check launch refuses non loopback."""
     _, root = staged
     process = _launch(root, host)
     try:
         _, error = process.communicate(timeout=20)
     finally:
         _stop(process)
-    assert process.returncode == 2
+    assert process.returncode == USAGE_EXIT_CODE
     assert "refuses non-loopback host" in error

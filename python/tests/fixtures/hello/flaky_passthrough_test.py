@@ -2,4 +2,5 @@
 
 
 def test_stable_under_flaky() -> None:
+    """Pass unconditionally."""
     assert True

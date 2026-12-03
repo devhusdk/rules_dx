@@ -5,7 +5,7 @@ import warnings
 
 
 def main() -> int:
-    """Checks that a DeprecationWarning does not raise."""
+    """Check that a DeprecationWarning does not raise."""
     warnings.warn("deprecated", DeprecationWarning, stacklevel=1)
     return 0
 

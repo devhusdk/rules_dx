@@ -1,2 +1,8 @@
-def main():
-    print("dx-pypi-probe ok")
+"""PyPI publishing probe package."""
+
+import sys
+
+
+def main() -> None:
+    """Report that the probe package is installed."""
+    sys.stdout.write("dx-pypi-probe ok\n")

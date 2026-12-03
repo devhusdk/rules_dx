@@ -1,6 +1,8 @@
 """Prints the greeting."""
 
+import sys
+
 import greet
 
 if __name__ == "__main__":
-    print(greet.greet("world"))
+    sys.stdout.write(greet.greet("world") + "\n")

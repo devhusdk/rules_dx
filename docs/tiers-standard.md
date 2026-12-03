@@ -484,10 +484,18 @@ check-arg-order = true
 Source: dx. Native file: `ruff.toml, .ruff.toml`.
 
 ```toml
-# Syntax errors, pyflakes, bugbear, security, deprecated APIs, performance and unused code.
-# No style rules. Codes come from the pinned `ruff rule --all --output-format json`.
 [lint]
 select = [
+  "PL",
+  "S",
+  "N",
+  "C4",
+  "PT",
+  "RET",
+  "PTH",
+  "PERF",
+  "TRY",
+  "FURB",
   # syntax errors
   "E902",
   # pyflakes
@@ -574,78 +582,12 @@ select = [
   "B905",
   "B911",
   "B912",
-  # security
-  "S101",
-  "S102",
-  "S103",
-  "S104",
-  "S105",
-  "S106",
-  "S107",
-  "S108",
-  "S110",
-  "S112",
-  "S113",
-  "S201",
-  "S202",
-  "S301",
-  "S302",
-  "S303",
-  "S304",
-  "S305",
-  "S306",
-  "S307",
-  "S308",
-  "S310",
-  "S311",
-  "S312",
-  "S313",
-  "S314",
-  "S315",
-  "S316",
-  "S317",
-  "S318",
-  "S319",
-  "S321",
-  "S323",
-  "S324",
-  "S501",
-  "S502",
-  "S503",
-  "S504",
-  "S505",
-  "S506",
-  "S507",
-  "S508",
-  "S509",
-  "S601",
-  "S602",
-  "S603",
-  "S604",
-  "S605",
-  "S606",
-  "S607",
-  "S608",
-  "S609",
-  "S610",
-  "S611",
-  "S612",
-  "S701",
-  "S702",
-  "S704",
   # deprecated APIs
   "UP005",
   "UP019",
   "UP026",
   "UP035",
   "UP036",
-  # performance
-  "PERF101",
-  "PERF102",
-  "PERF203",
-  "PERF401",
-  "PERF402",
-  "PERF403",
   # unused
   "ARG001",
   "ARG002",
@@ -654,11 +596,12 @@ select = [
   "ARG005",
   "RUF059",
 ]
+ignore = ["S603"]
 preview = false
 
 [lint.per-file-ignores]
-"*_test.py" = ["S101", "ARG"]
-"test_*.py" = ["S101", "ARG"]
+"*_test.py" = ["S101", "PLR2004", "ARG"]
+"test_*.py" = ["S101", "PLR2004", "ARG"]
 ```
 
 ### shfmt

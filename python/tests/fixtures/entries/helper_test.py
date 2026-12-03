@@ -3,5 +3,6 @@
 import helper
 
 
-def test_suffix():
+def test_suffix() -> None:
+    """The suffix wraps the tag."""
     assert helper.suffix("x") == "<x>"

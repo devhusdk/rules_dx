@@ -304,7 +304,9 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 `fortitude` takes its tier from `core/quality/tiers/fortitude/`. Standard runs a fixed list of correctness, obsolescence and portability rules. Strict runs every stable rule with a 100-column line limit and leaves out `C021`, `C022`, `C031`, `C032`, `C183`, `MOD001`, `MOD002`, `S082`, `S102` to `S105`, `S211`, `S212`, `S221`, `S251` to `S255`, `S271`, `S901` and `S902`. Its `C`, `OB` and `PORT` findings are errors; the rest are warnings.
 
-`ty` takes its tier from `core/quality/tiers/ty/`. Standard uses the ty default rule levels. Strict sets every rule to `error` except `division-by-zero`, so a blanket `# ty: ignore`, an unused suppression comment and `disjoint-cast` fail, and `error-on-warning` fails the run on any warning.
+`ruff` takes its tier from `core/quality/tiers/ruff/`. Standard runs the pyflakes, bugbear, security, deprecated API, performance and unused-code rules, plus the pylint (`PL`), bandit (`S`), `N`, `C4`, `PT`, `RET`, `PTH`, `PERF`, `TRY` and `FURB` groups, and leaves out `S603`. Test files also skip `S101`, `PLR2004` and `ARG`. Strict selects every stable rule (`ALL`) except `COM812`, `COM819`, `CPY001`, `D203`, `D206`, `D213`, `D300`, `D416`, `E111`, `E114`, `E117`, `E501`, `INP001`, `ISC001`, `ISC002`, `Q000` to `Q004`, `S603` and `W191`. Strict test files skip `S101` and `ARG`, and notebooks skip `T201`.
+
+`ty` takes its tier from `core/quality/tiers/ty/`. Standard sets every rule to `error` except `dynamic-function-decorator-return`, `missing-override-decorator`, `missing-type-argument`, `redundant-condition` and `truthiness-test-of-none-union`, which stay off, and `error-on-warning` fails the run on any warning. Strict sets every rule to `error`, so a blanket `# ty: ignore`, an unused suppression comment, `disjoint-cast` and `division-by-zero` fail.
 
 ### JVM and .NET
 

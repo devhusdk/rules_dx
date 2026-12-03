@@ -1,10 +1,13 @@
 """Thin wrapper over the hello library."""
 
+import sys
+
 from hello import greet
 
 
-def main():
-    print(greet("world"))
+def main() -> None:
+    """Print the greeting."""
+    sys.stdout.write(greet("world") + "\n")
 
 
 if __name__ == "__main__":

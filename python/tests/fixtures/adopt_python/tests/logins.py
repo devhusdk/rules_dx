@@ -3,5 +3,6 @@
 import hashlib
 
 
-def digest(name):
+def digest(name: str) -> str:
+    """Return a short stable digest of name."""
     return hashlib.sha256(name.encode()).hexdigest()[:16]

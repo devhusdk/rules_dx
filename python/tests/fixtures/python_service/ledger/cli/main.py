@@ -5,7 +5,7 @@ import sys
 
 import click
 from ledger.core import build_info
-from ledger.core.catalog import Catalog, UnknownSku
+from ledger.core.catalog import Catalog, UnknownSkuError
 from ledger.core.config import load_config
 from ledger.service.server import make_server
 
@@ -15,7 +15,7 @@ from ledger.service.server import make_server
     "--config", "config_path", type=click.Path(dir_okay=False), help="Config JSON file."
 )
 @click.pass_context
-def cli(ctx, config_path):
+def cli(ctx: click.Context, config_path: str | None) -> None:
     """Query the ledger catalog."""
     try:
         ctx.obj = Catalog(load_config(config_path))
@@ -24,7 +24,7 @@ def cli(ctx, config_path):
 
 
 @cli.command()
-def info():
+def info() -> None:
     """Print schema and data identity."""
     click.echo(f"schema {build_info.SCHEMA_VERSION}")
     click.echo(f"items {build_info.ITEM_COUNT}")
@@ -33,7 +33,7 @@ def info():
 
 @cli.command("list")
 @click.pass_obj
-def list_items(catalog):
+def list_items(catalog: Catalog) -> None:
     """List catalog items."""
     for item in catalog.items():
         click.echo(f"{item.sku}\t{item.name}\t{item.price_cents}")
@@ -43,12 +43,13 @@ def list_items(catalog):
 @click.argument("sku")
 @click.option("--qty", default=1, show_default=True, help="Units to quote.")
 @click.pass_obj
-def quote(catalog, sku, qty):
+def quote(catalog: Catalog, sku: str, qty: int) -> None:
     """Print a quote as JSON."""
     try:
         click.echo(json.dumps(catalog.quote(sku, qty), sort_keys=True))
-    except UnknownSku as error:
-        raise click.ClickException(f"unknown sku {error.args[0]}") from error
+    except UnknownSkuError as error:
+        msg = f"unknown sku {error.args[0]}"
+        raise click.ClickException(msg) from error
     except ValueError as error:
         raise click.UsageError(str(error)) from error
 
@@ -62,7 +63,7 @@ def quote(catalog, sku, qty):
     help="Exit after N requests; 0 means never.",
 )
 @click.pass_obj
-def serve(catalog, port, max_requests):
+def serve(catalog: Catalog, port: int, max_requests: int) -> None:
     """Serve the catalog on 127.0.0.1."""
     server = make_server(catalog, port)
     server.daemon_threads = False
@@ -75,7 +76,8 @@ def serve(catalog, port, max_requests):
     server.server_close()
 
 
-def main():
+def main() -> None:
+    """Run the ledger command line."""
     cli()
 
 

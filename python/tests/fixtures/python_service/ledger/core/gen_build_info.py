@@ -1,11 +1,13 @@
-"""Writes the build_info module from the packaged item data."""
+"""Write the build_info module from the packaged item data."""
 
 import hashlib
 import json
 import sys
+from pathlib import Path
 
 
-def render(raw):
+def render(raw: bytes) -> str:
+    """Return the build_info module source for the raw item data."""
     items = json.loads(raw)
     skus = "".join(f"    {json.dumps(item['sku'])},\n" for item in items)
     return (
@@ -17,12 +19,11 @@ def render(raw):
     )
 
 
-def main(argv):
+def main(argv: list[str]) -> None:
+    """Write the build_info module named by argv[2] from the data named by argv[1]."""
     source, target = argv[1], argv[2]
-    with open(source, "rb") as handle:
-        raw = handle.read()
-    with open(target, "w", encoding="utf-8") as handle:
-        handle.write(render(raw))
+    raw = Path(source).read_bytes()
+    Path(target).write_text(render(raw), encoding="utf-8")
 
 
 if __name__ == "__main__":

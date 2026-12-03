@@ -3,9 +3,11 @@
 import logins
 
 
-def fixture_name():
+def fixture_name() -> str:
+    """Return the fixture login name."""
     return "ada"
 
 
-def fixture_digest():
+def fixture_digest() -> str:
+    """Return the digest of the fixture login name."""
     return logins.digest(fixture_name())

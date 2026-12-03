@@ -4,22 +4,95 @@ import importlib.util
 import os
 import sys
 import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from typing import cast
 from unittest import mock
 
 MARKER = "__EXECROOT__"
+WORKTREE_ROOT_SLACK = 20
+WHEEL_ONE = "bazel-out/a/bin/one.whl"
+WHEEL_TWO = "bazel-out/a/bin/two.whl"
 
 
-def load_helper():
-    spec = importlib.util.spec_from_file_location(
-        "build_helper", os.path.abspath(os.environ["BUILD_HELPER"])
-    )
+def load_module(name: str, path: Path) -> ModuleType:
+    """Load the Python file at path as a module called name.
+
+    Parameters
+    ----------
+    name
+        The module name to register the spec under.
+    path
+        The Python source file to execute.
+
+    Returns
+    -------
+    ModuleType
+        The executed module.
+
+    """
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def main() -> None:
-    helper = load_helper()
+def load_helper() -> ModuleType:
+    """Load the build helper named by BUILD_HELPER."""
+    return load_module("build_helper", Path(os.environ["BUILD_HELPER"]).absolute())
+
+
+def helper_function(helper: ModuleType, name: str) -> Callable[..., object]:
+    """Return the helper's underscore-prefixed function called name.
+
+    The functions under test are the helper's private implementation, which
+    the patched upstream tool exposes only under underscore names.
+
+    Parameters
+    ----------
+    helper
+        The loaded build helper.
+    name
+        The function name without its leading underscore.
+
+    Returns
+    -------
+    Callable[..., object]
+        The function, to be called by the typed wrappers below.
+
+    """
+    return cast("Callable[..., object]", getattr(helper, f"_{name}"))
+
+
+def compiler_env(helper: ModuleType, tmp: str) -> dict[str, str]:
+    """Return the helper's cl.exe build environment for the given scratch dir."""
+    function = helper_function(helper, "compiler_env")
+    return cast("dict[str, str]", function(tmp, MARKER, msvc=True))
+
+
+def worktree_root(helper: ModuleType, wheel: str) -> str:
+    """Return the helper's short worktree root for the wheel output path."""
+    function = helper_function(helper, "msvc_worktree_root")
+    return cast("str", function(wheel))
+
+
+def is_clang_cl(helper: ModuleType, compiler: str) -> bool:
+    """Return whether the helper treats compiler as clang-cl."""
+    function = helper_function(helper, "is_clang_cl")
+    return cast("bool", function(compiler))
+
+
+def clang_cl_env(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
+    """Have the helper rewrite env for clang-cl using tmp as scratch space."""
+    function = helper_function(helper, "clang_cl_env")
+    function(env, tmp)
+
+
+def check_msvc_env(helper: ModuleType) -> None:
+    """Check that GNU-style compiler variables do not leak into cl.exe builds."""
     ambient = {
         "CC": "gcc",
         "CXX": "g++",
@@ -30,28 +103,74 @@ def main() -> None:
         "INCLUDE": MARKER + "/sdk/include",
     }
     with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, ambient):
-        env = helper._compiler_env(tmp, MARKER, msvc=True)
+        env = compiler_env(helper, tmp)
     for key in ambient:
         if key != "INCLUDE":
             assert key not in env, key + " leaked into the cl.exe build"
     assert env["DISTUTILS_USE_SDK"] == "1"
     assert env["MSSdk"] == "1"
-    assert env["INCLUDE"] == os.getcwd() + "/sdk/include", env["INCLUDE"]
+    assert env["INCLUDE"] == f"{Path.cwd()}/sdk/include", env["INCLUDE"]
 
-    cwd = os.getcwd()
-    root = helper._msvc_worktree_root("bazel-out/a/bin/one.whl")
+
+def check_worktree_root(helper: ModuleType) -> None:
+    """Check that the worktree root is short, stable and distinct per wheel."""
+    cwd = str(Path.cwd())
+    root = worktree_root(helper, WHEEL_ONE)
     assert root.startswith(cwd), root
-    assert len(root) <= len(cwd) + 20, root
-    assert root == helper._msvc_worktree_root("bazel-out/a/bin/one.whl")
-    assert root != helper._msvc_worktree_root("bazel-out/a/bin/two.whl")
+    assert len(root) <= len(cwd) + WORKTREE_ROOT_SLACK, root
+    assert root == worktree_root(helper, WHEEL_ONE)
+    assert root != worktree_root(helper, WHEEL_TWO)
 
+
+def main() -> None:
+    """Run every build helper check."""
+    helper = load_helper()
+    check_msvc_env(helper)
+    check_worktree_root(helper)
     check_clang_cl(helper)
 
 
-def check_clang_cl(helper) -> None:
-    assert helper._is_clang_cl("external/llvm/bin/clang-cl.exe")
-    assert not helper._is_clang_cl("external/llvm/bin/clang.exe")
-    cwd = os.getcwd()
+def clang_cl_inputs() -> dict[str, str]:
+    """Return the ambient environment a clang-cl build starts from."""
+    return {
+        "CC": "llvm/bin/clang-cl.exe",
+        "PATH": "/usr/bin",
+        "PYTHONPATH": "venv",
+        "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
+        "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
+        "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib /clang:-fuse-ld=lld -resource-dir="
+        + str(Path("resource").absolute()),
+    }
+
+
+def check_clang_cl_site(site: dict[str, object], llvm_bin: Path) -> None:
+    """Check that the generated sitecustomize redirects the MSVC tools to LLVM."""
+    assert site["_TOOLS"] == {
+        "cl.exe": str(llvm_bin / "clang-cl.exe"),
+        "link.exe": str(llvm_bin / "lld-link.exe"),
+        "lib.exe": str(llvm_bin / "llvm-lib.exe"),
+    }, site["_TOOLS"]
+    finder = cast("type", site["_ClangClFinder"])
+    assert finder().find_spec("json", None) is None
+
+
+def check_clang_cl_flags(env: dict[str, str]) -> None:
+    """Check that CL and _LINK_ carry the rewritten clang-cl flags."""
+    expected_cl = '--target=x86_64-pc-windows-msvc "/imsvc{}" /MD /clang:-isystem "/clang:{}"'.format(
+        Path("sdk/ucrt").absolute(), Path("libcxx").absolute()
+    )
+    assert env["CL"] == expected_cl, env["CL"]
+    expected_link = '"/LIBPATH:{}" /LIBPATH:{}'.format(
+        Path("sdk/lib").absolute(), Path("resource/lib/windows").absolute()
+    )
+    assert env["_LINK_"] == expected_link, env["_LINK_"]
+
+
+def check_clang_cl(helper: ModuleType) -> None:
+    """Check that the helper recognizes clang-cl and rewrites the environment."""
+    assert is_clang_cl(helper, "external/llvm/bin/clang-cl.exe")
+    assert not is_clang_cl(helper, "external/llvm/bin/clang.exe")
+    cwd = Path.cwd()
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         try:
@@ -62,46 +181,23 @@ def check_clang_cl(helper) -> None:
                 "sdk/lib",
                 "resource/lib/windows",
             ):
-                os.makedirs(directory)
-            env = {
-                "CC": "llvm/bin/clang-cl.exe",
-                "PATH": "/usr/bin",
-                "PYTHONPATH": "venv",
-                "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
-                "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
-                "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib /clang:-fuse-ld=lld -resource-dir="
-                + os.path.abspath("resource"),
-            }
-            helper._clang_cl_env(env, tmp)
-            site_dir = os.path.join(tmp, ".clang_cl_site")
+                Path(directory).mkdir(parents=True)
+            env = clang_cl_inputs()
+            clang_cl_env(helper, env, tmp)
+            site_dir = Path(tmp) / ".clang_cl_site"
             assert env["PATH"] == "/usr/bin", env["PATH"]
-            assert env["PYTHONPATH"] == site_dir + os.pathsep + "venv", env[
+            assert env["PYTHONPATH"] == str(site_dir) + os.pathsep + "venv", env[
                 "PYTHONPATH"
             ]
-            site = {}
-            with open(os.path.join(site_dir, "sitecustomize.py")) as f:
-                exec(compile(f.read(), "sitecustomize.py", "exec"), site)
+            module = load_module("sitecustomize", site_dir / "sitecustomize.py")
+            site = vars(module)
             sys.meta_path[:] = [
                 finder
                 for finder in sys.meta_path
                 if not isinstance(finder, site["_ClangClFinder"])
             ]
-            llvm_bin = os.path.abspath("llvm/bin")
-            assert site["_TOOLS"] == {
-                "cl.exe": os.path.join(llvm_bin, "clang-cl.exe"),
-                "link.exe": os.path.join(llvm_bin, "lld-link.exe"),
-                "lib.exe": os.path.join(llvm_bin, "llvm-lib.exe"),
-            }, site["_TOOLS"]
-            assert site["_ClangClFinder"]().find_spec("json", None) is None
-            abs_path = os.path.abspath
-            expected_cl = '--target=x86_64-pc-windows-msvc "/imsvc{}" /MD /clang:-isystem "/clang:{}"'.format(
-                abs_path("sdk/ucrt"), abs_path("libcxx")
-            )
-            assert env["CL"] == expected_cl, env["CL"]
-            expected_link = '"/LIBPATH:{}" /LIBPATH:{}'.format(
-                abs_path("sdk/lib"), abs_path("resource/lib/windows")
-            )
-            assert env["_LINK_"] == expected_link, env["_LINK_"]
+            check_clang_cl_site(site, Path("llvm/bin").absolute())
+            check_clang_cl_flags(env)
         finally:
             os.chdir(cwd)
 

@@ -1,7 +1,10 @@
+"""Native extension probe package."""
+
 import os
+from pathlib import Path
 
 if hasattr(os, "add_dll_directory"):
-    os.add_dll_directory(os.path.dirname(os.path.abspath(__file__)))
+    os.add_dll_directory(str(Path(__file__).resolve().parent))
 
 from ._core import greet
 

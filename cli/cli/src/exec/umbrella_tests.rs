@@ -2638,6 +2638,7 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
         generate: vec!["//test/...".to_owned()],
         format: vec!["//test:corpus".to_owned()],
         lint: vec!["//test:corpus".to_owned()],
+        typecheck: vec!["//test:corpus".to_owned(), "//test:other".to_owned()],
         ..Default::default()
     });
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
@@ -2823,6 +2824,7 @@ fn check_affected_generate_runs_on_affected_packages() {
         generate: vec!["//test/...".to_owned()],
         format: vec!["//test:corpus".to_owned()],
         lint: vec!["//test:corpus".to_owned()],
+        typecheck: vec!["//test:corpus".to_owned(), "//test:other".to_owned()],
         ..Default::default()
     });
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
@@ -2853,6 +2855,7 @@ fn check_affected_skips_format_and_lint_when_their_scope_is_empty() {
     inv.targets = vec!["//test:corpus".to_owned()];
     inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
         generate: vec!["//test/...".to_owned()],
+        typecheck: vec!["//test:corpus".to_owned()],
         ..Default::default()
     });
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());

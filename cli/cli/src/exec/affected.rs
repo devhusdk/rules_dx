@@ -23,6 +23,7 @@ pub(crate) struct AffectedPlan {
     pub(crate) generate: Vec<String>,
     pub(crate) format: Vec<String>,
     pub(crate) lint: Vec<String>,
+    pub(crate) typecheck: Vec<String>,
     pub(crate) widened: Vec<WidenedScope>,
     pub(crate) whole_repo: bool,
     pub(crate) fallback: Option<String>,
@@ -175,15 +176,16 @@ fn scope_to_graph(
     };
     let quality = matches!(command, Command::Format | Command::Lint | Command::Check);
     let mut owners = if quality {
-        graph.own_sources(&selection.targets)
+        graph.checked(graph.own_sources(&selection.targets))
     } else {
         Vec::new()
     };
     owners.retain(|rule| !exclude::covered(&excludes, rule));
+    let checked = graph.checked(rules.clone());
     let mut lint = if quality && lint_scope(selection, requested_lint) == LintScope::Dependents {
-        rules.clone()
+        checked.clone()
     } else if quality {
-        graph.own_sources_and_direct_users(&selection.targets)
+        graph.checked(graph.own_sources_and_direct_users(&selection.targets))
     } else {
         Vec::new()
     };
@@ -194,6 +196,8 @@ fn scope_to_graph(
         owners.clone()
     } else if command == Command::Lint {
         lint.clone()
+    } else if command == Command::Typecheck {
+        checked.clone()
     } else {
         rules
     };
@@ -205,6 +209,7 @@ fn scope_to_graph(
         }
         plan.format = owners;
         plan.lint = lint;
+        plan.typecheck = checked;
     }
     if matches!(command, Command::Security | Command::License) {
         plan.targets.retain(|target| audit_owned(workspace, target));
@@ -251,6 +256,7 @@ pub(crate) fn plan(
         generate: Vec::new(),
         format: Vec::new(),
         lint: Vec::new(),
+        typecheck: Vec::new(),
         widened: Vec::new(),
         whole_repo: false,
         fallback: None,
@@ -302,6 +308,7 @@ pub(crate) fn plan(
             plan.generate = vec!["//...".to_owned()];
             plan.format = vec!["//...".to_owned()];
             plan.lint = vec!["//...".to_owned()];
+            plan.typecheck = vec!["//...".to_owned()];
         }
         plan.targets = vec!["//...".to_owned()];
         plan.whole_repo = true;
@@ -332,6 +339,7 @@ fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
     if command == Command::Check {
         plan.format.clone_from(&everything);
         plan.lint.clone_from(&everything);
+        plan.typecheck.clone_from(&everything);
     }
     plan.targets = everything;
 }
@@ -651,6 +659,7 @@ fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
     plan.tests = exclude::within(&plan.tests, scope);
     plan.format = exclude::within(&plan.format, scope);
     plan.lint = exclude::within(&plan.lint, scope);
+    plan.typecheck = exclude::within(&plan.typecheck, scope);
     plan.generate = dx_plan::plan::generate_package_scope_within(&plan.generate, scope);
 }
 
@@ -663,6 +672,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
         generate: plan.generate.clone(),
         format: plan.format.clone(),
         lint: plan.lint.clone(),
+        typecheck: plan.typecheck.clone(),
         writable: Some(writable_paths(workspace, &plan.changed_files)),
         whole_repo_tests: plan.fallback.is_some(),
     });
@@ -827,6 +837,7 @@ mod tests {
             generate: Vec::new(),
             format: Vec::new(),
             lint: Vec::new(),
+            typecheck: Vec::new(),
             widened: entries
                 .iter()
                 .map(|(scope, reason)| WidenedScope {
@@ -1782,6 +1793,116 @@ mod tests {
     }
 
     #[test]
+    fn quality_scopes_skip_rules_that_cannot_report_while_tests_keep_them() {
+        let graph = rules_graph(&[
+            json!({"name": "//lib:shared", "ruleClass": "rust_library", "ruleInput": ["//a:a.txt"]}),
+            json!({"name": "//lib:shared_test", "ruleClass": "rust_test", "ruleInput": ["//lib:shared"],
+                "attribute": [{"name": "crate", "stringValue": "//lib:shared"}]}),
+            json!({"name": "//app:leaf", "ruleClass": "rust_library",
+                "ruleInput": ["//a:b.txt", "//lib:shared"]}),
+            json!({"name": "//app:leaf_test", "ruleClass": "rust_test", "ruleInput": ["//app:leaf"],
+                "attribute": [{"name": "crate", "stringValue": "//app:leaf"}]}),
+            json!({"name": "//app:bin", "ruleClass": "rust_binary", "ruleInput": ["//app:leaf"]}),
+            json!({"name": "//app:srcs", "ruleClass": "filegroup",
+                "ruleInput": ["//a:a.txt", "//a:b.txt"]}),
+            json!({"name": "//docs:api", "ruleClass": "starlark_doc_extract", "ruleInput": ["//app:srcs"]}),
+            json!({"name": "//app:stamp", "ruleClass": "genrule", "ruleInput": ["//app:srcs"]}),
+            json!({"name": "//app:stamp_test", "ruleClass": "sh_test", "ruleInput": ["//app:stamp"]}),
+            json!({"name": "//app:suite", "ruleClass": "test_suite", "ruleInput": ["//app:leaf_test"]}),
+        ]);
+        let leaf_format = ["//app:leaf", "//app:leaf_test", "//app:stamp_test"];
+        let leaf_closure = [
+            "//app:bin",
+            "//app:leaf",
+            "//app:leaf_test",
+            "//app:stamp_test",
+        ];
+        let shared_format = ["//app:stamp_test", "//lib:shared", "//lib:shared_test"];
+        let shared_direct = [
+            "//app:leaf",
+            "//app:stamp_test",
+            "//lib:shared",
+            "//lib:shared_test",
+        ];
+        let shared_closure = [
+            "//app:bin",
+            "//app:leaf",
+            "//app:leaf_test",
+            "//app:stamp_test",
+            "//lib:shared",
+            "//lib:shared_test",
+        ];
+        let leaf_tests = ["//app:leaf_test", "//app:stamp_test"];
+        let shared_tests = ["//app:leaf_test", "//app:stamp_test", "//lib:shared_test"];
+        struct Case<'a> {
+            changed: &'a str,
+            scope: LintScope,
+            format: &'a [&'a str],
+            lint: &'a [&'a str],
+            typecheck: &'a [&'a str],
+            tests: &'a [&'a str],
+        }
+        let cases = [
+            Case {
+                changed: "a/b.txt",
+                scope: LintScope::DirectUsers,
+                format: &leaf_format,
+                lint: &leaf_closure,
+                typecheck: &leaf_closure,
+                tests: &leaf_tests,
+            },
+            Case {
+                changed: "a/b.txt",
+                scope: LintScope::Dependents,
+                format: &leaf_format,
+                lint: &leaf_closure,
+                typecheck: &leaf_closure,
+                tests: &leaf_tests,
+            },
+            Case {
+                changed: "a/a.txt",
+                scope: LintScope::DirectUsers,
+                format: &shared_format,
+                lint: &shared_direct,
+                typecheck: &shared_closure,
+                tests: &shared_tests,
+            },
+            Case {
+                changed: "a/a.txt",
+                scope: LintScope::Dependents,
+                format: &shared_format,
+                lint: &shared_closure,
+                typecheck: &shared_closure,
+                tests: &shared_tests,
+            },
+        ];
+        for Case {
+            changed,
+            scope,
+            format,
+            lint,
+            typecheck,
+            tests,
+        } in cases
+        {
+            let dir = repo();
+            write(dir.path(), changed, "changed\n").unwrap();
+            let (plan, _) = run_linting(dir.path(), Command::Check, scope, &[&graph]);
+            assert_eq!(plan.format, format, "{changed} {scope:?}");
+            assert_eq!(plan.lint, lint, "{changed} {scope:?}");
+            assert_eq!(plan.typecheck, typecheck, "{changed} {scope:?}");
+            assert_eq!(plan.tests, tests, "{changed} {scope:?}");
+            assert!(
+                plan.targets.contains(&"//docs:api".to_owned()),
+                "{:?}",
+                plan.targets
+            );
+            let (standalone, _) = run(dir.path(), Command::Typecheck, &[&graph]);
+            assert_eq!(standalone.targets, typecheck, "{changed}");
+        }
+    }
+
+    #[test]
     fn check_and_lint_select_nothing_to_lint_when_every_owner_is_manual() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
@@ -2020,6 +2141,7 @@ mod tests {
             generate: Vec::new(),
             format: Vec::new(),
             lint: Vec::new(),
+            typecheck: Vec::new(),
             widened: Vec::new(),
             whole_repo: false,
             fallback: None,
@@ -2188,6 +2310,7 @@ mod tests {
             generate: labels(&["//svc/api:all", "//web:all", "//..."]),
             format: labels(&["//svc/api:lib", "//web:app"]),
             lint: labels(&["//svc/api:lib", "//svc/api:test", "//web:app"]),
+            typecheck: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
             widened: Vec::new(),
             whole_repo: false,
             fallback: None,
@@ -2199,6 +2322,7 @@ mod tests {
         assert_eq!(plan.tests, labels(&["//svc/api:test"]));
         assert_eq!(plan.format, labels(&["//svc/api:lib"]));
         assert_eq!(plan.lint, labels(&["//svc/api:lib", "//svc/api:test"]));
+        assert_eq!(plan.typecheck, labels(&["//svc/api:lib", "//svc:bin"]));
         assert_eq!(plan.generate, labels(&["//svc:all", "//svc/api/..."]));
         narrow_to_scope(&mut plan, &labels(&["//svc:bin"]));
         assert_eq!(plan.targets, labels(&["//svc:bin"]));

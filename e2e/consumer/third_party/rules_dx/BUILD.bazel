@@ -41,6 +41,7 @@ exports_files([
     "llvm.runtime_dx_settings_reset.patch",
     "llvm.prebuilt_runtimes.patch",
     "llvm.prebuilt_runtimes_toolchain.patch",
+    "llvm.macos_adhoc_codesign.patch",
     "windows_support.host_tools.patch",
     "windows_support.rules_dx_hosts.patch",
     "windows_support.hostarm64_packages.patch",

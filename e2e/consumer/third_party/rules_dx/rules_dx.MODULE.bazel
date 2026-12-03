@@ -68,6 +68,7 @@ single_version_override(
         "//third_party/rules_dx:llvm.runtime_dx_settings_reset.patch",
         "//third_party/rules_dx:llvm.prebuilt_runtimes.patch",
         "//third_party/rules_dx:llvm.prebuilt_runtimes_toolchain.patch",
+        "//third_party/rules_dx:llvm.macos_adhoc_codesign.patch",
     ],
     version = "0.8.27",
 )

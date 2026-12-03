@@ -1,0 +1,12 @@
+Upstream: none yet. ld64.lld ad-hoc signs only arm64 outputs by default, so macOS x86_64 links pass -adhoc_codesign too. Drop when an llvm release signs every macOS link.
+diff -ruN a/toolchain/args/macos/BUILD.bazel b/toolchain/args/macos/BUILD.bazel
+--- a/toolchain/args/macos/BUILD.bazel	2026-12-03 08:48:02.114425423 +0100
++++ b/toolchain/args/macos/BUILD.bazel	2026-12-03 08:48:06.241152113 +0100
+@@ -93,6 +93,7 @@
+     }) + [
+         "-headerpad_max_install_names",
+         "-Wl,-no_warn_duplicate_libraries",
++        "-Wl,-adhoc_codesign",
+     ],
+ )
+ 

@@ -223,9 +223,7 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
         ));
     };
     let extensions = dx_adopt::consumer_file_extensions(workspace);
-    let consumer = extensions
-        .as_ref()
-        .map(|extensions| Consumer { extensions });
+    let consumer = extensions.as_ref().map(Consumer::of);
     let plan = plan_docs(
         &resolved,
         &invocation.quiet_bazel_options(),

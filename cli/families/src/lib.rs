@@ -20,17 +20,20 @@ pub struct QualityFiles {
 
 impl QualityFiles {
     #[must_use]
-    pub fn wanted(&self, marks: &BTreeSet<String>) -> bool {
-        let present = self
-            .file_extensions
+    pub fn holds(&self, marks: &BTreeSet<String>) -> bool {
+        self.file_extensions
             .iter()
             .chain(&self.file_names)
             .any(|mark| marks.contains(mark))
             || self
                 .licenses
                 .iter()
-                .any(|id| marks.contains(&license_mark(id)));
-        present
+                .any(|id| marks.contains(&license_mark(id)))
+    }
+
+    #[must_use]
+    pub fn wanted(&self, marks: &BTreeSet<String>) -> bool {
+        self.holds(marks)
             && (self.tools.is_empty() || self.tools.iter().any(|id| marks.contains(&tool_mark(id))))
     }
 

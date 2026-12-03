@@ -238,7 +238,7 @@ pub fn consumer_line(line: &str, fixtures: &str) -> String {
 }
 
 pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
-    let consumer = Consumer { extensions };
+    let consumer = Consumer::of(extensions);
     let mut check: Vec<&'static str> = Vec::new();
     for command in [Command::Format, Command::Lint, Command::Typecheck] {
         for aspect in aspects_for(command, consumer) {

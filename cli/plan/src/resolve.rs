@@ -47,7 +47,7 @@ pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
-pub use rule_graph::RuleGraph;
+pub use rule_graph::{RuleGraph, seed_marks};
 pub use run_deploy::{
     DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
 };

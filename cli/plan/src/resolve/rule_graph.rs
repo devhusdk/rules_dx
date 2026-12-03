@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use dx_path::label::{Label, Repo};
@@ -21,6 +21,7 @@ pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
+    source_edges: HashMap<String, Vec<String>>,
 }
 
 struct Reached<'a> {
@@ -49,6 +50,21 @@ const QUERY_FLAGS: [&str; 8] = [
     "--noproto:instantiation_stack",
     "--",
 ];
+
+#[must_use]
+pub fn seed_marks(
+    seeds: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Option<BTreeSet<String>> {
+    if seeds.is_empty() || !dx_adopt::is_rules_dx_root(workspace) {
+        return None;
+    }
+    RuleGraph::load(workspace, runner, startup_options)
+        .ok()?
+        .source_marks(seeds)
+}
 
 fn expression(workspace: &Path) -> &'static str {
     if dx_adopt::is_rules_dx_root(workspace) {
@@ -228,6 +244,7 @@ impl RuleGraph {
             filter_tags: HashMap::new(),
             test_tags: HashMap::new(),
             source_readers: HashMap::new(),
+            source_edges: HashMap::new(),
         };
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -281,6 +298,11 @@ impl RuleGraph {
                     .push(name.to_owned());
             }
             for read in source_edge_labels(rule) {
+                graph
+                    .source_edges
+                    .entry(name.to_owned())
+                    .or_default()
+                    .push(read.clone());
                 graph
                     .source_readers
                     .entry(read)
@@ -336,6 +358,55 @@ impl RuleGraph {
                 .or_default()
                 .push(name.to_owned());
         }
+    }
+
+    #[must_use]
+    pub fn source_marks(&self, seeds: &[String]) -> Option<BTreeSet<String>> {
+        let mut pending: Vec<&str> = Vec::new();
+        for seed in seeds {
+            if is_pattern(seed) {
+                pending.extend(
+                    self.inputs
+                        .keys()
+                        .map(String::as_str)
+                        .filter(|rule| matches_scope(seed, rule)),
+                );
+            } else {
+                pending.push(self.inputs.get_key_value(seed)?.0);
+            }
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut paths: Vec<String> = Vec::new();
+        while let Some(rule) = pending.pop() {
+            if !seen.insert(rule) {
+                continue;
+            }
+            pending.extend(
+                self.source_edges
+                    .get(rule)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .filter(|edge| self.inputs.contains_key(*edge)),
+            );
+            for input in self.inputs.get(rule).into_iter().flatten() {
+                if self.inputs.contains_key(input) {
+                    if FORWARDING_KINDS
+                        .iter()
+                        .chain(&["alias"])
+                        .any(|kind| self.is_kind(input, kind))
+                    {
+                        pending.push(input);
+                    }
+                } else if let Some(label) = Label::parse(input)
+                    && label.repo == Repo::Local
+                    && !label.relative
+                {
+                    paths.push(label.file_path());
+                }
+            }
+        }
+        Some(dx_adopt::extensions_of(&paths))
     }
 
     pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
@@ -698,7 +769,9 @@ pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::resolve::QueryResult;
-    use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
+    use dx_testing::cli::{
+        graph_rule, graph_rule as rule, graph_rule_of_kind, graph_stdout, strings,
+    };
     use std::cell::RefCell;
 
     pub(crate) struct Answer {
@@ -1647,6 +1720,62 @@ mod tests {
                 Err(ResolveError::QueryFailed { .. })
             ));
         }
+    }
+
+    fn marks(graph: &RuleGraph, seeds: &[&str]) -> Option<Vec<String>> {
+        graph
+            .source_marks(&strings(seeds))
+            .map(|marks| marks.into_iter().collect())
+    }
+
+    #[test]
+    fn seed_marks_follow_source_files_through_filegroups_and_source_edges() {
+        let graph = graph(&[
+            graph_rule_of_kind("//:docs", "filegroup", &["//:README.md", "//d:a.rst"], &[]),
+            graph_rule_of_kind(
+                "//:docs_test",
+                "sh_test",
+                &["//:docs", "//:t.sh", "//:lib"],
+                &[],
+            ),
+            graph_rule_of_kind("//:lib", "rust_library", &["//:lib.rs", "//:dep"], &[]),
+            graph_rule_of_kind("//:dep", "go_library", &["//:dep.go"], &[]),
+            graph_rule_of_kind("//:app", "py_binary", &["//:app.py"], &[]),
+        ]);
+        assert_eq!(
+            marks(&graph, &["//:docs_test"]),
+            Some(strings(&[".md", ".rst", ".sh"]))
+        );
+        assert_eq!(marks(&graph, &["//:lib"]), Some(strings(&[".rs"])));
+        assert_eq!(
+            marks(&graph, &["//:lib", "//:app"]),
+            Some(strings(&[".py", ".rs"]))
+        );
+    }
+
+    #[test]
+    fn seed_marks_expand_patterns_and_refuse_unknown_seeds() {
+        let graph = graph(&[
+            graph_rule_of_kind("//a:x", "py_library", &["//a:x.py"], &[]),
+            graph_rule_of_kind("//b:y", "go_library", &["//b:y.go"], &[]),
+        ]);
+        assert_eq!(marks(&graph, &["//a/..."]), Some(strings(&[".py"])));
+        assert_eq!(marks(&graph, &["//..."]), Some(strings(&[".go", ".py"])));
+        assert_eq!(marks(&graph, &["//a:missing"]), None);
+    }
+
+    #[test]
+    fn seed_marks_skip_workspaces_that_are_not_rules_dx() {
+        let answer = Answer {
+            code: Some(0),
+            stdout: graph_stdout(&[graph_rule("//a:x", &["//a:x.py"], &[])]),
+            argv: RefCell::new(Vec::new()),
+        };
+        assert_eq!(
+            seed_marks(&strings(&["//a:x"]), Path::new("/w"), &answer, &[]),
+            None
+        );
+        assert!(answer.argv.borrow().is_empty());
     }
 
     #[test]

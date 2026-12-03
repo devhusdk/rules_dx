@@ -77,7 +77,8 @@ pub fn file_extensions(root: &Path) -> BTreeSet<String> {
     extensions_of(&source_files(root))
 }
 
-fn extensions_of(paths: &[String]) -> BTreeSet<String> {
+#[must_use]
+pub fn extensions_of(paths: &[String]) -> BTreeSet<String> {
     paths
         .iter()
         .filter_map(|path| {

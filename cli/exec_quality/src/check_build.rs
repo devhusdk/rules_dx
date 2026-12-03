@@ -8,7 +8,7 @@ use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
-use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
+use dx_plan::resolve::{ResolvedScope, resolve, seed_marks, widen_config_scopes};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -194,6 +194,18 @@ impl SharedBuild {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
+        };
+        let union_marks = consumer.filter(|found| found.scoped).and_then(|_| {
+            seed_marks(
+                &scope.targets,
+                env.workspace,
+                env.query_runner,
+                &request.bazel_startup_options,
+            )
+        });
+        let consumer = match (&union_marks, consumer) {
+            (Some(marks), _) => Some(Consumer::seeds(marks)),
+            (None, found) => found.filter(|found| !found.scoped),
         };
         let bep = env
             .temp_dir

@@ -48,7 +48,7 @@ pub use avro_cpp::{AvroCpp, plan_avro_cpp};
 pub use error::AdoptError;
 pub use families::{
     FileSnapshot, consumer_file_extensions, consumer_quality_marks, detected_families,
-    file_extensions, project_quality_marks, quality_marks,
+    extensions_of, file_extensions, project_quality_marks, quality_marks,
 };
 pub use git_changes::{
     ChangeKind, DEFAULT_BRANCH_CANDIDATES, GitChange, dedupe_changes, dx_config_git_ignored,

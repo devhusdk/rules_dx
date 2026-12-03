@@ -113,3 +113,41 @@ fn unsafe_apply_prints_one_text_notice() {
     let (_, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
     assert!(!out.contains("--unsafe"), "{out}");
 }
+
+fn quality_set(argv: &[String]) -> Vec<String> {
+    argv.iter()
+        .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
+        .expect("DX_QUALITY_SET")
+        .split(',')
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_rules_dx_scope_requests_only_the_families_of_its_source_files() {
+    let run = |name: &str, target: &str| {
+        let harness = clean_harness(name);
+        harness.write_source("pkg/BUILD.bazel", "");
+        for _ in 0..2 {
+            harness.query.script_graph(&[
+                graph_rule("//pkg:docs", &["//pkg:README.md"], &[]),
+                graph_rule("//pkg:lib", &["//pkg:lib.rs"], &[]),
+            ]);
+        }
+        let (code, out, err) = harness.run(&["lint", target, "--output=text"]);
+        assert_eq!(code, 0, "{target}: {out}{err}");
+        let builds = harness.build_argv.borrow();
+        assert_eq!(builds.len(), 1, "{target}: {builds:?}");
+        quality_set(&builds[0])
+    };
+    let docs = run("seed-families-docs", "//pkg:docs");
+    assert!(docs.contains(&"markdown".to_owned()), "{docs:?}");
+    assert!(!docs.contains(&"rust".to_owned()), "{docs:?}");
+    let lib = run("seed-families-lib", "//pkg:lib");
+    assert!(lib.contains(&"rust".to_owned()), "{lib:?}");
+    let all = dx_plan::plan::bundles(&[dx_plan::args::Command::Lint], None).families;
+    assert!(
+        docs.len() < all.len() && lib.len() < all.len(),
+        "{docs:?} {lib:?} {all:?}"
+    );
+}

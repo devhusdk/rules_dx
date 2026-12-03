@@ -185,6 +185,33 @@ pub fn spec(command: Command) -> CommandSpec {
 #[derive(Debug, Clone, Copy)]
 pub struct Consumer<'a> {
     pub extensions: &'a BTreeSet<String>,
+    pub scoped: bool,
+}
+
+impl<'a> Consumer<'a> {
+    #[must_use]
+    pub fn of(extensions: &'a BTreeSet<String>) -> Self {
+        Consumer {
+            extensions,
+            scoped: false,
+        }
+    }
+
+    #[must_use]
+    pub fn seeds(extensions: &'a BTreeSet<String>) -> Self {
+        Consumer {
+            extensions,
+            scoped: true,
+        }
+    }
+
+    fn holds(self, row: &dx_families::QualityFiles) -> bool {
+        if self.scoped {
+            row.holds(self.extensions)
+        } else {
+            row.wanted(self.extensions)
+        }
+    }
 }
 
 #[must_use]
@@ -203,10 +230,10 @@ fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
         .iter()
         .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
     {
-        return row.wanted(consumer.extensions);
+        return consumer.holds(row);
     }
     if let Some(language) = quality_owner(file) {
-        return language.wanted(consumer.extensions);
+        return consumer.holds(language);
     }
     dx_families::docs_languages()
         .iter()
@@ -293,7 +320,7 @@ mod tests {
     }
 
     fn consumer(extensions: &BTreeSet<String>) -> Consumer<'_> {
-        Consumer { extensions }
+        Consumer::of(extensions)
     }
 
     #[test]

@@ -734,12 +734,7 @@ mod tests {
         ]
         .into();
         for command in [Command::Lint, Command::Typecheck] {
-            let aspects = command_aspects(
-                command,
-                Some(Consumer {
-                    extensions: &accepted,
-                }),
-            );
+            let aspects = command_aspects(command, Some(Consumer::of(&accepted)));
             let sdk = aspects
                 .iter()
                 .position(|label| *label == ANDROID_SDK_ASPECT);
@@ -751,7 +746,7 @@ mod tests {
         }
         let java: BTreeSet<String> = [".java".to_owned()].into();
         for command in [Command::Lint, Command::Typecheck] {
-            let aspects = command_aspects(command, Some(Consumer { extensions: &java }));
+            let aspects = command_aspects(command, Some(Consumer::of(&java)));
             assert!(!aspects.contains(&ANDROID_SDK_ASPECT), "{aspects:?}");
         }
     }
@@ -903,7 +898,7 @@ mod tests {
             "out/bep.json",
             &[],
             Selection {
-                consumer: Some(Consumer { extensions }),
+                consumer: Some(Consumer::of(extensions)),
                 ..Selection::default()
             },
         )
@@ -920,7 +915,7 @@ mod tests {
         let rust = extensions(&[".rs"]);
         let found = bundles(
             &[Command::Format, Command::Lint, Command::Typecheck],
-            Some(Consumer { extensions: &rust }),
+            Some(Consumer::of(&rust)),
         );
         assert_eq!(
             found.aspects,
@@ -946,7 +941,7 @@ mod tests {
     fn core_tools_join_the_bundles_only_with_their_files() {
         let commands = [Command::Format, Command::Lint];
         let rust = extensions(&[".rs"]);
-        let found = bundles(&commands, Some(Consumer { extensions: &rust }));
+        let found = bundles(&commands, Some(Consumer::of(&rust)));
         assert!(found.families.contains(&"core".to_owned()), "{found:?}");
         for tool in ["biome", "docstrfmt", "vale"] {
             assert!(
@@ -962,7 +957,7 @@ mod tests {
             "tool:docstrfmt",
             "tool:vale",
         ]);
-        let found = bundles(&commands, Some(Consumer { extensions: &docs }));
+        let found = bundles(&commands, Some(Consumer::of(&docs)));
         for tool in ["biome", "docstrfmt", "vale"] {
             assert!(
                 found.families.contains(&tool.to_owned()),
@@ -972,11 +967,37 @@ mod tests {
     }
 
     #[test]
+    fn seed_marks_keep_only_the_families_of_the_seed_files() {
+        let commands = [Command::Format, Command::Lint, Command::Typecheck];
+        let all = bundles(&commands, None);
+        let docs = extensions(&[".md"]);
+        let narrowed = bundles(&commands, Some(Consumer::seeds(&docs)));
+        assert!(
+            narrowed.families.contains(&"core".to_owned()),
+            "{narrowed:?}"
+        );
+        for family in ["rust", "go", "java"] {
+            assert!(all.families.contains(&family.to_owned()), "{family}");
+            assert!(
+                !narrowed.families.contains(&family.to_owned()),
+                "{family}: {narrowed:?}"
+            );
+        }
+        let rust = extensions(&[".md", ".rs"]);
+        let mixed = bundles(&commands, Some(Consumer::seeds(&rust)));
+        assert!(mixed.families.contains(&"rust".to_owned()), "{mixed:?}");
+        assert!(!mixed.families.contains(&"go".to_owned()), "{mixed:?}");
+        for family in &mixed.families {
+            assert!(all.families.contains(family), "{family}");
+        }
+    }
+
+    #[test]
     fn a_disabled_family_leaves_the_bundles() {
         let marks = extensions(&[".rs", ".go", "disabled:go"]);
         let found = bundles(
             &[Command::Format, Command::Lint],
-            Some(Consumer { extensions: &marks }),
+            Some(Consumer::of(&marks)),
         );
         assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
         assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
@@ -1003,10 +1024,7 @@ mod tests {
     #[test]
     fn a_command_without_a_quality_capability_has_no_bundle() {
         let rust = extensions(&[".rs"]);
-        let found = bundles(
-            &[Command::Docs, Command::Test],
-            Some(Consumer { extensions: &rust }),
-        );
+        let found = bundles(&[Command::Docs, Command::Test], Some(Consumer::of(&rust)));
         assert_eq!(found, Bundles::default());
         assert_eq!(found.repo_env(), None);
     }
@@ -1017,7 +1035,7 @@ mod tests {
         for command in [Command::Format, Command::Lint, Command::Typecheck] {
             let argv = argv_for(&[command], &none);
             let aspects = flag(&argv, "--aspects=").expect("aspects");
-            let wanted = bundles(&[command], Some(Consumer { extensions: &none }));
+            let wanted = bundles(&[command], Some(Consumer::of(&none)));
             assert_eq!(
                 aspects,
                 joined_labels(wanted.aspects.iter().copied()),
@@ -1032,9 +1050,7 @@ mod tests {
         assert!(
             bundles(
                 &[Command::Format],
-                Some(Consumer {
-                    extensions: &extensions(&[".gradle"])
-                })
+                Some(Consumer::of(&extensions(&[".gradle"])))
             )
             .aspects
             .iter()

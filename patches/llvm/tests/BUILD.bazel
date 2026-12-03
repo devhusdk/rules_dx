@@ -257,10 +257,37 @@ platform_transition_filegroup(
     ]
 ]
 
+platform_transition_filegroup(
+    name = "xcode_signed_x86_64",
+    testonly = True,
+    srcs = [":macos_signed_x86_64_bin"],
+    target_compatible_with = ["@platforms//os:macos"],
+    target_platform = "@apple_support//platforms:macos_x86_64",
+)
+
+rust_test(
+    name = "xcode_adhoc_codesign_test",
+    size = "small",
+    srcs = ["macos_adhoc_codesign_test.rs"],
+    args = [
+        "--exact",
+        "xcode_x86_64_executables_are_ad_hoc_signed",
+    ],
+    crate_name = "xcode_adhoc_codesign_test",
+    data = [":xcode_signed_x86_64"],
+    env = {"DX_XCODE_SIGNED_BINARIES": "$(rootpaths :xcode_signed_x86_64)"},
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
 rust_test(
     name = "macos_adhoc_codesign_test",
     size = "small",
     srcs = ["macos_adhoc_codesign_test.rs"],
+    args = [
+        "--skip",
+        "xcode_x86_64",
+    ],
     data = [
         ":macos_signed_aarch64",
         ":macos_signed_x86_64",

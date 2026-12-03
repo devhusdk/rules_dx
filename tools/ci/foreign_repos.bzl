@@ -34,6 +34,8 @@ _TOOLCHAIN_TYPES = [
     Label("//d:toolchain_type"),
     Label("//perl:exec_toolchain_type"),
     Label("//perl:toolchain_type"),
+    Label("@rules_python//python:toolchain_type"),
+    Label("@rules_rust//rust:toolchain_type"),
 ]
 
 _ReposInfo = provider("The canonical repo names a target's analysis reaches.", fields = ["repos"])

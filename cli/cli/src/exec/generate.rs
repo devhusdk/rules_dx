@@ -114,7 +114,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     wiring
 }
 
-fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring, at_root: bool) {
     use dx_process::root_lock::{
         CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
     };
@@ -144,16 +144,18 @@ fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) 
             }
         }
     }
-    match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
-        Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
-        Ok(Tidiness::Untidy) => wiring.pending(
-            env.err,
-            format!(
-                "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
+    if at_root {
+        match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
+            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
+            Ok(Tidiness::Untidy) => wiring.pending(
+                env.err,
+                format!(
+                    "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
+                ),
             ),
-        ),
-        Ok(_) => {}
-        Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
+            Ok(_) => {}
+            Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
+        }
     }
     if apply {
         match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
@@ -164,6 +166,9 @@ fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) 
                 return;
             }
         }
+    }
+    if !at_root {
+        return;
     }
     match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
         Ok(Freshness::Stale { code }) => wiring.failed(
@@ -706,8 +711,9 @@ fn run_generate_request(
         "a bazel_dep for each rule set the BUILD files load",
         dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
     );
-    if apply || generate_scope_visits(&resolved, ".") {
-        root_lock(request, &mut env, &mut wiring);
+    let at_root = generate_scope_visits(&resolved, ".");
+    if apply || at_root {
+        root_lock(request, &mut env, &mut wiring, at_root);
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,
@@ -1175,6 +1181,42 @@ mod tests {
                 mods.iter()
                     .all(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")
                         && !argv.iter().any(|arg| arg.starts_with("--config="))),
+                "{name}: {mods:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generate_apply_below_the_root_refreshes_the_lock_without_tidying_or_digests() {
+        for (name, scope, root_steps) in [("narrow", "//sub:all", false), ("root", "//...", true)] {
+            let harness = module_lock_workspace(
+                &format!("generate-module-lock-apply-{name}"),
+                "default",
+                "kept\n",
+            );
+            harness.write_source("sub/BUILD.bazel", "");
+            let (code, out, err) = harness.run(&["generate", "--apply", scope]);
+            assert_eq!(code, 0, "{name}: {out}{err}");
+            let argvs = harness.build_argv.borrow();
+            let mods: Vec<_> = argvs
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+                .collect();
+            assert!(
+                mods.iter()
+                    .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
+                "{name}: {mods:?}"
+            );
+            assert_eq!(
+                mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
+                root_steps,
+                "{name}: {mods:?}"
+            );
+            assert_eq!(
+                mods.iter().any(|argv| argv
+                    .iter()
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                root_steps,
                 "{name}: {mods:?}"
             );
         }

@@ -498,7 +498,7 @@ foreign_repos_test(
     name = "foreign_repos_flipped",
     foreign = foreign_repos("macos"),
     tags = ["manual"],
-    target = ":foreign_repos_cc_fixture",
+    target = "//cc/private/ide:version",
     target_compatible_with = ["@platforms//os:linux"],
 )
 

@@ -4,6 +4,9 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+use serde_json as _;
+use tempfile as _;
+
 use std::path::{Path, PathBuf};
 
 use hermetic::{

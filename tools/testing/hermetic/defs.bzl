@@ -95,7 +95,6 @@ HERMETIC_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 QUALIFICATION_TAGS = [
     "exclusive",
     "hermetic-qualification",
-    "manual",
     "no-cache",
     "no-coverage",
     "no-remote",

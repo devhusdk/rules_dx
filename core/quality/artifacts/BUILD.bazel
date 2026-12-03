@@ -35,6 +35,23 @@ python_test(
     ],
 )
 
+python_test(
+    name = "pins_upstream_test",
+    size = "large",
+    srcs = ["update.py"],
+    args = ["--verify-only"],
+    data = [
+        "lock.json",
+        "pins.json",
+    ],
+    main = "update.py",
+    runner = "plain",
+    tags = [
+        "external",
+        "requires-network",
+    ],
+)
+
 exports_files(
     [
         "lock.json",

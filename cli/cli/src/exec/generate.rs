@@ -114,29 +114,92 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     wiring
 }
 
-fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
+fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
+    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
+        return false;
+    };
+    registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks))
+        .any(|file| {
+            let dir = file.rsplit_once('/').map_or(".", |(dir, _)| dir);
+            generate_scope_visits(resolved, dir)
+        })
+}
+
+fn root_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring,
+    at_root: bool,
+    crate_inputs: bool,
+) {
+    use dx_process::root_lock::{
+        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
+    };
     let head = dx_process::BazelHead {
         startup: request.bazel_head().startup,
         ..dx_process::BazelHead::default()
     };
-    if request.applies() {
+    if !env.workspace.join(ROOT_LOCK).exists() {
+        return;
+    }
+    let apply = request.applies();
+    if !apply {
+        match dx_process::root_lock::check(env.runner, env.workspace, &head) {
+            Ok(Freshness::Stale { code }) => {
+                wiring.pending(
+                    env.err,
+                    format!(
+                        "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
+                    ),
+                );
+                return;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}"));
+                return;
+            }
+        }
+    }
+    if at_root {
+        match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
+            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
+            Ok(Tidiness::Untidy) => wiring.pending(
+                env.err,
+                format!(
+                    "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
+                ),
+            ),
+            Ok(_) => {}
+            Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
+        }
+    }
+    if apply {
         match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
             Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
             Ok(_) => {}
-            Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}")),
+            Err(error) => {
+                wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
+                return;
+            }
         }
+    }
+    if !at_root && !crate_inputs {
         return;
     }
-    match dx_process::root_lock::check(env.runner, env.workspace, &head) {
-        Ok(Freshness::Stale { code }) => wiring.pending(
+    match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
+        Ok(Freshness::Stale { code }) => wiring.failed(
             env.err,
             format!(
-                "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
+                "a cargo-bazel-lock.json is stale: bazel mod deps --lockfile_mode=error {CRATE_DIGEST_CHECK} exited {code}; repin it with CARGO_BAZEL_REPIN=1"
             ),
         ),
         Ok(_) => {}
-        Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
+        Err(error) => wiring.failed(env.err, format!("crate lockfiles not checked: {error}")),
     }
 }
 
@@ -669,8 +732,10 @@ fn run_generate_request(
         "a bazel_dep for each rule set the BUILD files load",
         dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
     );
-    if apply || generate_scope_visits(&resolved, ".") {
-        root_lock(request, &mut env, &mut wiring);
+    let at_root = generate_scope_visits(&resolved, ".");
+    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
+    if apply || at_root || crate_inputs {
+        root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,
@@ -1093,7 +1158,19 @@ mod tests {
 
     #[test]
     fn generate_check_fails_a_stale_module_lock_without_writing_it() {
-        for (name, recorded, want) in [("stale", "fresh\n", 1), ("current", "kept\n", 0)] {
+        for (name, recorded, want, steps) in [
+            ("stale", "fresh\n", 1, vec![vec!["deps"]]),
+            (
+                "current",
+                "kept\n",
+                0,
+                vec![
+                    vec!["deps"],
+                    vec!["tidy"],
+                    vec!["deps", dx_process::root_lock::CRATE_DIGEST_CHECK],
+                ],
+            ),
+        ] {
             let harness =
                 module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
             let (code, out, err) = harness.run(&["generate"]);
@@ -1109,11 +1186,103 @@ mod tests {
                 .iter()
                 .filter(|argv| argv.iter().any(|arg| arg == "mod"))
                 .collect();
-            assert_eq!(mods.len(), 1, "{name}: {argvs:?}");
+            let ran: Vec<Vec<&str>> = mods
+                .iter()
+                .map(|argv| {
+                    let at = argv.iter().position(|arg| arg == "mod").expect("mod");
+                    argv.get(at + 1..)
+                        .expect("subcommand")
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|arg| *arg != "--lockfile_mode=error")
+                        .collect()
+                })
+                .collect();
+            assert_eq!(ran, steps, "{name}: {argvs:?}");
             assert!(
                 mods.iter()
                     .all(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")
                         && !argv.iter().any(|arg| arg.starts_with("--config="))),
+                "{name}: {mods:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generate_apply_below_the_root_refreshes_the_lock_without_tidying_or_digests() {
+        for (name, scope, root_steps) in [("narrow", "//sub:all", false), ("root", "//...", true)] {
+            let harness = module_lock_workspace(
+                &format!("generate-module-lock-apply-{name}"),
+                "default",
+                "kept\n",
+            );
+            harness.write_source("sub/BUILD.bazel", "");
+            let (code, out, err) = harness.run(&["generate", "--apply", scope]);
+            assert_eq!(code, 0, "{name}: {out}{err}");
+            let argvs = harness.build_argv.borrow();
+            let mods: Vec<_> = argvs
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+                .collect();
+            assert!(
+                mods.iter()
+                    .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
+                "{name}: {mods:?}"
+            );
+            assert_eq!(
+                mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
+                root_steps,
+                "{name}: {mods:?}"
+            );
+            assert_eq!(
+                mods.iter().any(|argv| argv
+                    .iter()
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                root_steps,
+                "{name}: {mods:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generate_digest_checks_crates_when_the_scope_reaches_a_crate_input() {
+        let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//sub:Cargo.lock\", manifests = [\"//sub:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n";
+        for (name, scope, apply, digests) in [
+            ("crate package", "//sub:all", false, true),
+            ("crate package applied", "//sub:all", true, true),
+            ("other package", "//other:all", false, false),
+            ("other package applied", "//other:all", true, false),
+        ] {
+            let harness = module_lock_workspace(
+                &format!("generate-module-lock-crates-{}", name.replace(' ', "-")),
+                if apply { "default" } else { "check" },
+                "kept\n",
+            );
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("sub/BUILD.bazel", "");
+            harness.write_source("sub/Cargo.toml", "[package]\nname = \"sub\"\n");
+            harness.write_source("other/BUILD.bazel", "");
+            let mut args = vec!["generate"];
+            if apply {
+                args.push("--apply");
+            }
+            args.push(scope);
+            let (code, out, err) = harness.run(&args);
+            assert_eq!(code, 0, "{name}: {out}{err}");
+            let argvs = harness.build_argv.borrow();
+            let mods: Vec<_> = argvs
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+                .collect();
+            assert_eq!(
+                mods.iter().any(|argv| argv
+                    .iter()
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                digests,
+                "{name}: {mods:?}"
+            );
+            assert!(
+                !mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
                 "{name}: {mods:?}"
             );
         }
@@ -1788,7 +1957,9 @@ mod tests {
             cwd: &std::path::Path,
             env: &[(&str, &str)],
         ) -> std::io::Result<dx_process::ChildStatus> {
-            if argv.iter().any(|arg| arg == "--lockfile_mode=update") {
+            if argv.iter().any(|arg| arg == "deps")
+                && argv.iter().any(|arg| arg == "--lockfile_mode=update")
+            {
                 self.seen
                     .borrow_mut()
                     .push(dx_adopt::module_deps(self.workspace));

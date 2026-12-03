@@ -453,7 +453,7 @@ fn parse_inner<S: AsRef<OsStr>>(
     if affected && here {
         return Err(ArgsError::AffectedWithHere);
     }
-    if coverage && !affected {
+    if coverage && !affected && (here || !targets.iter().all(|scope| scope == "//...")) {
         return Err(ArgsError::CoverageNeedsAffected);
     }
     if coverage && apply {

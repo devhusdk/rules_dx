@@ -1,9 +1,11 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_repo_message")
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
@@ -129,6 +131,40 @@ rust_test(
         "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
         "DX_DENY_TOML": "$(rootpath //:deny.toml)",
     },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "cargo_deny_advisories_test",
+    size = "large",
+    srcs = ["cargo_deny_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "cargo_deny_test",
+    crate_root = "cargo_deny_test.rs",
+    data = [
+        "//:cargo-bazel-lock.json",
+        "//:deny.toml",
+        "//rust/private/quality/tools:cargo-bazel-lock.json",
+        "//rust/tests:cargo-bazel-lock.json",
+        "//thrift/private/crates:cargo-bazel-lock.json",
+        "@dx_tools//:cargo_deny",
+    ],
+    env = {
+        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
+        "DX_CARGO_DENY_ADVISORIES": "1",
+        "DX_DENY_TOML": "$(rootpath //:deny.toml)",
+    },
+    tags = [
+        "external",
+        "requires-network",
+    ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -413,6 +449,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "foreign_repos.bzl",
         "repos.bzl",
         "repos_tests.bzl",
     ],
@@ -452,4 +489,19 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+foreign_repos_test(
+    name = "foreign_repos_flipped",
+    foreign = foreign_repos("macos"),
+    tags = ["manual"],
+    target = "//cc/private/ide:version",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+failure_test(
+    name = "foreign_repos_flipped_test",
+    expected_failure_substring = reached_llvm_repo_message(),
+    target = ":foreign_repos_flipped",
+    target_compatible_with = ["@platforms//os:linux"],
 )

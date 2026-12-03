@@ -39,7 +39,7 @@ load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
 load(":maven.bzl", "maven_deploy")
 load(":maven_tests.bzl", "maven_unit_tests")
-load(":native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "NATIVE_PROBE_PLATFORM")
+load(":native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "NATIVE_PROBE_PLATFORM", "dx_native_probe_msvc_files")
 load(":native_runtime_tests.bzl", "native_runtime_unit_tests")
 load(":npm.bzl", "npm_deploy")
 load(":npm_tests.bzl", "npm_unit_tests")
@@ -1479,7 +1479,14 @@ py_wheel_rule(
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
     version = "1.4",
-    deps = ["//deploy/private/native_probe/dx_native_probe:msvc_srcs"],
+    deps = [":native_probe_msvc_srcs"],
+)
+
+dx_native_probe_msvc_files(
+    name = "native_probe_msvc_srcs",
+    srcs = ["//deploy/private/native_probe/dx_native_probe:msvc_srcs"],
+    tags = ["manual"],
+    target_compatible_with = _WINDOWS_X64,
 )
 
 pypi_deploy(

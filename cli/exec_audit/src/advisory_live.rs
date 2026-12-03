@@ -135,8 +135,8 @@ pub fn load_yanked(
                 Ok(advisory::source_url(&url, base))
             })
             .collect::<Result<Vec<String>, String>>()
-            .map_err(&fetch_error)?;
-        let bodies = download(&today_path, &urls).map_err(&fetch_error)?;
+            .map_err(fetch_error)?;
+        let bodies = download(&today_path, &urls).map_err(fetch_error)?;
         for ((name, url), body) in missing.iter().zip(&urls).zip(&bodies) {
             let text = String::from_utf8_lossy(body);
             let versions = if pypi {

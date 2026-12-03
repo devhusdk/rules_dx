@@ -35,14 +35,21 @@ fn is_graph_input(name: &str) -> bool {
         || name.ends_with("bazelrc")
 }
 
+/// Bazel's `bazel-*` symlinks appear in the workspace root once any build ran. They are not
+/// sources and Bazel ignores them, so they must not change the key: a job that built its tools
+/// first would otherwise never share a graph with one that fetched them.
+fn is_convenience_link(name: &str, dir: &str) -> bool {
+    dir.is_empty() && name.starts_with("bazel-")
+}
+
 fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
     let mut inputs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     let local = format!("{}/", dx_path::state::LOCAL_DIR);
-    dx_adopt::load_graph::walk_workspace(workspace, &[".git"], |name, rel, _| {
+    dx_adopt::load_graph::walk_workspace(workspace, &[".git"], |name, rel, dir| {
         if is_graph_input(name) {
             inputs.push(rel.to_owned());
-        } else if !rel.starts_with(&local) {
+        } else if !rel.starts_with(&local) && !is_convenience_link(name, dir) {
             files.push(rel.to_owned());
         }
         false
@@ -198,6 +205,23 @@ mod tests {
             assert_eq!(fake.calls().len(), before + 1, "{rel} invalidates");
             assert_ne!(got.stdout, b"one\n");
         }
+    }
+
+    #[test]
+    fn bazel_convenience_links_in_the_root_keep_the_graph() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let argv = graph_argv();
+        PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        std::os::unix::fs::symlink("/nonexistent", root.join("bazel-bin")).unwrap();
+        let warm = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(warm.stdout, b"one\n");
+        assert_eq!(fake.calls().len(), 1);
     }
 
     #[test]

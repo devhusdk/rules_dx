@@ -41,10 +41,15 @@ fn each_quality_command_runs_one_build_with_every_aspect() {
         assert_eq!(code, 0, "{command}: {out}{err}");
         let builds = harness.build_argv.borrow();
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
+        let marks = dx_adopt::consumer_quality_marks(&harness.workspace, &["//...".to_owned()])
+            .expect("marks");
         assert_eq!(
             aspects_of(&builds[0]),
             names(&{
-                let found = dx_plan::plan::bundles(&[parsed], None);
+                let found = dx_plan::plan::bundles(
+                    &[parsed],
+                    Some(dx_plan::plan::Consumer { extensions: &marks }),
+                );
                 [found.providers, found.aspects].concat()
             }),
             "{command}"

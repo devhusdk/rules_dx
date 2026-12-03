@@ -319,9 +319,9 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    let consumer = extensions
-        .as_ref()
-        .map(|extensions| Consumer { extensions });
+    let consumer = Some(Consumer {
+        extensions: &extensions,
+    });
     let planned = plan_quality_build(
         request,
         &mut env,
@@ -335,7 +335,7 @@ fn run_quality_request(
         Err(exit) => return exit,
     };
     let shared_read = match shared.as_deref_mut() {
-        Some(shared) => match shared.read(raw, request, &resolved, consumer, &mut env, kind) {
+        Some(shared) => match shared.read(raw, request, &resolved, &mut env, kind) {
             Ok(read) => read,
             Err(exit) => return exit,
         },

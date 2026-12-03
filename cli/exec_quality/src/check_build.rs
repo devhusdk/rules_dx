@@ -62,7 +62,6 @@ impl SharedChecks {
         raw: &QualityRequest,
         request: &QualityRequest,
         resolved: &ResolvedScope,
-        consumer: Option<Consumer<'_>>,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
@@ -85,7 +84,7 @@ impl SharedChecks {
                         shares_build(&scope, resolved).then_some((pending.command, scope))
                     }),
             );
-            match SharedBuild::run(&members, request, consumer, env, kind)? {
+            match SharedBuild::run(&members, request, env, kind)? {
                 Some((build, counts)) => {
                     self.build = Some(build);
                     actions = counts;
@@ -187,7 +186,6 @@ impl SharedBuild {
     fn run(
         members: &[(Command, ResolvedScope)],
         request: &QualityRequest,
-        consumer: Option<Consumer<'_>>,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<(SharedBuild, Option<ActionCounts>)>, i32> {
@@ -195,6 +193,12 @@ impl SharedBuild {
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
+        let Ok(extensions) = dx_adopt::consumer_quality_marks(env.workspace, &scope.targets) else {
+            return Ok(None);
+        };
+        let consumer = Some(Consumer {
+            extensions: &extensions,
+        });
         let bep = env
             .temp_dir
             .join(format!("dx-bep-{}-{}-shared.json", env.pid, env.nonce));

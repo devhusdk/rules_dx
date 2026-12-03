@@ -1,7 +1,7 @@
 use crate::run_build;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, server_died,
+    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
 };
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
@@ -193,8 +193,16 @@ impl SharedBuild {
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
-        let Ok(extensions) = dx_adopt::consumer_quality_marks(env.workspace, &scope.targets) else {
-            return Ok(None);
+        let extensions = match crate::quality_marks(&scope.targets, request, env) {
+            Ok(extensions) => extensions,
+            Err(error) => {
+                return Err(resolve_failed(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    &error,
+                ));
+            }
         };
         let consumer = Some(Consumer {
             extensions: &extensions,

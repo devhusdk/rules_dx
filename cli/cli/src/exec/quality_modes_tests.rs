@@ -291,24 +291,42 @@ fn workspace_clippy_config_scope_lints_every_crate() {
 }
 
 #[test]
-fn directory_scope_plans_pattern_without_query() {
+fn directory_scope_plans_pattern_without_an_owner_query() {
     let harness = Harness::new("dir-scope");
     harness.write_source("src/a.py", "x = 1\n");
+    harness
+        .query
+        .stand_graph(&[graph_rule("//src:a", &["//src:a.py"], &[])]);
     let (code, out, _) = harness.run(&["lint", "src"]);
     assert_eq!(code, 0);
     assert!(out.contains("Running lint analysis for //src/..."), "{out}");
-    assert!(harness.query.calls.borrow().is_empty());
+    let expressions = harness.query.expressions.borrow();
+    assert!(
+        expressions
+            .iter()
+            .all(|expression| expression == "kind('rule', //...)"),
+        "only the rule graph: {expressions:?}"
+    );
 }
 
 #[test]
-fn here_flag_selects_cwd_tree_without_query() {
+fn here_flag_selects_cwd_tree_without_an_owner_query() {
     let mut harness = Harness::new("here-scope");
     harness.write_source("src/a.py", "x = 1\n");
+    harness
+        .query
+        .stand_graph(&[graph_rule("//src:a", &["//src:a.py"], &[])]);
     harness.cwd = harness.workspace.join("src");
     let (code, out, _) = harness.run(&["lint", "--here"]);
     assert_eq!(code, 0);
     assert!(out.contains("Running lint analysis for //src/..."), "{out}");
-    assert!(harness.query.calls.borrow().is_empty());
+    let expressions = harness.query.expressions.borrow();
+    assert!(
+        expressions
+            .iter()
+            .all(|expression| expression == "kind('rule', //...)"),
+        "only the rule graph: {expressions:?}"
+    );
 
     let root = Harness::new("here-root");
     root.write_source("src/a.py", "x = 1\n");

@@ -363,6 +363,39 @@ impl RuleGraph {
             .collect()
     }
 
+    #[must_use]
+    pub fn source_labels(&self, scopes: &[String]) -> Vec<String> {
+        let mut pending: Vec<&str> = self
+            .inputs
+            .keys()
+            .map(String::as_str)
+            .filter(|rule| in_scopes(scopes, rule))
+            .collect();
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut sources: Vec<String> = Vec::new();
+        while let Some(rule) = pending.pop() {
+            if !seen.insert(rule) {
+                continue;
+            }
+            for input in self.inputs.get(rule).into_iter().flatten() {
+                if self.inputs.contains_key(input) {
+                    let forwards = self.is_kind(input, "alias")
+                        || FORWARDING_KINDS
+                            .iter()
+                            .any(|kind| self.is_kind(input, kind));
+                    if forwards {
+                        pending.push(input);
+                    }
+                } else if input.starts_with("//") {
+                    sources.push(input.clone());
+                }
+            }
+        }
+        sources.sort();
+        sources.dedup();
+        sources
+    }
+
     pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()

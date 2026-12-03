@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::classify::normalize_rel;
 use super::packages::PackageCache;
-use super::{QueryRunner, RuleGraph};
+use super::{QueryRunner, ResolveError, RuleGraph};
 
 const EVERYTHING: &str = "//...";
 
@@ -71,6 +71,23 @@ pub fn widen_config_scopes(
         .collect();
     widened.push(EVERYTHING.to_owned());
     Some(widened)
+}
+
+pub fn with_source_labels(
+    scopes: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
+        return Ok(scopes.to_vec());
+    }
+    let graph = RuleGraph::load(workspace, runner, startup_options)?;
+    let mut widened = scopes.to_vec();
+    widened.extend(graph.source_labels(scopes));
+    widened.sort();
+    widened.dedup();
+    Ok(widened)
 }
 
 #[cfg(test)]

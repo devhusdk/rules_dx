@@ -375,17 +375,32 @@ fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
     false
 }
 
+fn crate_input_files(workspace: &Path) -> Vec<String> {
+    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
+        return Vec::new();
+    };
+    registry
+        .sets
+        .into_iter()
+        .filter(|set| set.ecosystem == dx_adopt::dependency_sets::Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.into_iter().chain(set.locks))
+        .collect()
+}
+
 fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let ignores = dx_adopt::load_graph::read_bazelignore(workspace).unwrap_or_default();
     let lock_sets: Option<Vec<String>> = dx_adopt::lock_hubs::resolver_sets(workspace)
         .ok()
         .map(|sets| sets.into_iter().map(|set| set.dir).collect());
+    let crate_inputs = crate_input_files(workspace);
     let labels: Vec<String> = changed_files
         .iter()
         .filter(|file| file.as_str() != BAZEL_LOCK)
         .filter(|file| {
             lock_sets.as_ref().is_none_or(|dirs| {
-                dirs.iter().any(|dir| under(file, dir)) || !gazelle_skips(workspace, &ignores, file)
+                dirs.iter().any(|dir| under(file, dir))
+                    || crate_inputs.contains(file)
+                    || !gazelle_skips(workspace, &ignores, file)
             })
         })
         .map(|file| {
@@ -1090,6 +1105,39 @@ mod tests {
             generate_scope(root, &[manifest, "fixtures/raw/a.py".to_owned()]),
             ["//fixtures/php:all"]
         );
+    }
+
+    #[test]
+    fn generate_scope_keeps_crate_inputs_under_an_excluded_path() {
+        let dir = dx_test_scratch::scratch("dx-affected-generate-crate-").unwrap();
+        let root = dir.path();
+        let hub = dx_families::hub("cargo").expect("cargo hub");
+        write(
+            root,
+            "MODULE.bazel",
+            &format!(
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"fx\", cargo_lockfile = \"//fixtures/native:{lock}\", manifests = [\"//fixtures/native:{manifest}\"])\n",
+                e = hub.ecosystem,
+                x = hub.extension,
+                tag = hub.tag.as_deref().expect("tag"),
+                lock = hub.lock.as_deref().expect("lock"),
+                manifest = hub.manifest,
+            ),
+        )
+        .unwrap();
+        write(root, "BUILD.bazel", "# gazelle:exclude fixtures\n").unwrap();
+        let manifest = format!("fixtures/native/{}", hub.manifest);
+        let lock = format!("fixtures/native/{}", hub.lock.as_deref().expect("lock"));
+        write(root, &manifest, "").unwrap();
+        write(root, &lock, "").unwrap();
+        write(root, "fixtures/native/src/a.rs", "").unwrap();
+        for (changed, expected) in [
+            (vec![manifest.clone()], vec!["//fixtures/native:all"]),
+            (vec![lock], vec!["//fixtures/native:all"]),
+            (vec!["fixtures/native/src/a.rs".to_owned()], vec![]),
+        ] {
+            assert_eq!(generate_scope(root, &changed), expected, "{changed:?}");
+        }
     }
 
     #[test]

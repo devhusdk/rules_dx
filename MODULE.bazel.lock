@@ -527,7 +527,7 @@
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
         "bzlTransitiveDigest": "3945/Kk0d7zQjsQpF7tEtEHOq0b6OLbC0J00UhkRrJg=",
-        "usagesDigest": "DUZmPf3l9zpMLwEyhaHFm5ih4I6izVv/jTQt6P1kV4Y=",
+        "usagesDigest": "KHmYe78oOWnvRkNNuRY8LeiFrAhAc2W/sr1v01cn7nA=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
           "REPO_MAPPING:+dx_pins+rules_zig,bazel_skylib bazel_skylib+",
@@ -953,7 +953,7 @@
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
         "bzlTransitiveDigest": "svjSs4z6Olc1UjwtwQFGRr4zepiYD2jyuiWGRRSKww8=",
-        "usagesDigest": "EOoH3nBZSHHVuLl8w1iTD+gG+/UL+tQFyDi0VStScP0=",
+        "usagesDigest": "5hZUKU9uUIWNrEv0N71QS9JyVB004mpkFrdI1Asyw3g=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:apple_support+,platforms platforms",

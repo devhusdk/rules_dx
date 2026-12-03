@@ -554,6 +554,24 @@ struct TreeFile {
     data: Vec<u8>,
 }
 
+const NOT_SHIPPED_DIRS: [&str; 6] = [
+    ".github/",
+    "bcr_test_module/",
+    "docs/",
+    "e2e/",
+    "examples/",
+    "tools/testing/nested_cache/",
+];
+
+#[must_use]
+pub fn is_shipped(path: &str) -> bool {
+    path != "MODULE.bazel.lock"
+        && !NOT_SHIPPED_DIRS
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+        && !path.split('/').any(|part| part == "testdata")
+}
+
 fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, CandidateError> {
     let commit = candidate.commit();
     let resolved = git_read(
@@ -602,7 +620,9 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
                 path: path.to_owned(),
             });
         }
-        entries.push((path.to_owned(), mode));
+        if is_shipped(path) {
+            entries.push((path.to_owned(), mode));
+        }
     }
     if entries.is_empty() {
         return Err(CandidateError::EmptyTree {

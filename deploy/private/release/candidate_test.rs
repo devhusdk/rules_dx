@@ -43,6 +43,17 @@ struct Fixture {
     head: String,
 }
 
+const UNSHIPPED: [&str; 8] = [
+    ".github/workflows/ci.yml",
+    "bcr_test_module/MODULE.bazel",
+    "docs/guide.md",
+    "e2e/consumer/MODULE.bazel",
+    "examples/demo/BUILD.bazel",
+    "MODULE.bazel.lock",
+    "core/quality/testdata/case.txt",
+    "tools/testing/nested_cache/a.MODULE.bazel.lock",
+];
+
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::Builder::new()
@@ -79,6 +90,9 @@ impl Fixture {
             &repo.join("lib/defs.bzl"),
             b"def hello():\n    return \"hello\"\n",
         );
+        for unshipped in UNSHIPPED {
+            write(&repo.join(unshipped), b"consumers never load this\n");
+        }
         write(&repo.join(PINS_PATH), b"SHA256 = {\"dx\": \"\"}\n");
         write(&repo.join(RUNTIMES_PATH), b"{}\n");
         dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
@@ -239,6 +253,7 @@ fn archive_members_equal_the_commit_tree() {
     .unwrap();
     let mut want: Vec<String> = tree
         .lines()
+        .filter(|path| !UNSHIPPED.contains(path))
         .map(|path| format!("rules_dx-{VERSION}/{path}"))
         .collect();
     want.sort();
@@ -262,6 +277,30 @@ fn archive_members_equal_the_commit_tree() {
         dx_deploy_tools::archive_read_member(&archive, &format!("rules_dx-{VERSION}/MODULE.bazel"))
             .expect("module");
     assert_eq!(module, MODULE.as_bytes());
+}
+
+#[test]
+fn archive_leaves_out_what_consumers_never_load() {
+    let fixture = Fixture::new();
+    let archive = fixture.archive("slim.tar.gz");
+    let listing = dx_deploy_tools::archive_listing(&archive).expect("listing");
+    let names: Vec<&str> = listing.iter().map(|entry| entry.0.as_str()).collect();
+    for path in UNSHIPPED {
+        let member = format!("rules_dx-{VERSION}/{path}");
+        assert!(!names.contains(&member.as_str()), "{member} shipped");
+    }
+    assert!(names.contains(&format!("rules_dx-{VERSION}/lib/defs.bzl").as_str()));
+    let mut swollen = members(&archive);
+    swollen.push((
+        format!("rules_dx-{VERSION}/examples/demo/BUILD.bazel"),
+        b"x".to_vec(),
+        0o644,
+    ));
+    let fat = fixture.path("fat.tar.gz");
+    repack(&swollen, &fat);
+    let error = source_archive_error(&fat, &fixture.repo, &fixture.candidate(), &[])
+        .expect_err("extra member");
+    assert!(error.to_string().contains("extra member"), "{error}");
 }
 
 #[test]

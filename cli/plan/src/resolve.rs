@@ -18,6 +18,7 @@ pub(crate) mod module_inputs;
 pub mod packages;
 pub mod query;
 pub(crate) mod rc_diff;
+pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
 pub mod selection;
@@ -47,11 +48,12 @@ pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
+pub use repository_query::{RepositoryOptionsQuery, with_repository_options};
 pub use rule_graph::RuleGraph;
 pub use run_deploy::{
     DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
 };
-pub use selection::SelectionContext;
+pub use selection::{SelectionContext, repository_options};
 #[cfg(test)]
 pub use test_map::map_owners_to_tests_with_selection;
 pub use test_map::set_expression;

@@ -1351,6 +1351,43 @@ mod sh {
     }
 
     #[test]
+    fn repository_launcher_flags_reach_the_inputs_query() {
+        let repo = source_repo("dx-launcher-flags-repository-");
+        let args = repo.base.join("args");
+        let mut cmd = repo.command();
+        cmd.env("STUB_ARGS", &args).env(
+            "DX_LAUNCHER_BAZEL_FLAGS",
+            "--lockfile_mode=error --jobs=4 --repo_env=A=1 --config=bb-ro",
+        );
+        let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let logged = std::fs::read_to_string(&args).expect("bazel argv");
+        let query: Vec<&str> = logged
+            .lines()
+            .find(|line| line.contains("--query_file="))
+            .unwrap_or_else(|| panic!("no inputs query: {logged}"))
+            .split('\t')
+            .skip_while(|arg| *arg != "query")
+            .filter(|arg| arg.starts_with("--") && !arg.starts_with("--query_file="))
+            .collect();
+        assert_eq!(
+            query,
+            [
+                "--noshow_progress",
+                "--ui_event_filters=-info,-warning",
+                "--lockfile_mode=error",
+                "--repo_env=A=1",
+            ],
+            "{logged}"
+        );
+    }
+
+    #[test]
     fn build_only_launcher_flags_never_reach_query_so_the_built_marker_is_written() {
         for flags in ["--jobs=4", "--config=bb-ro --jobs=4"] {
             let repo = source_repo("dx-launcher-flags-query-");

@@ -57,6 +57,13 @@ runs:
         [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
+        real="$(command -v bazel)"
+        mkdir -p "$RUNNER_TEMP/probe"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) bazel start $*" | cut -c1-200 >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) bazel end rc=$rc $2" >&2\nexit $rc\n' "$real" >"$RUNNER_TEMP/probe/bazel"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) generate start" >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) generate end rc=$rc" >&2\nexit $rc\n' "$DX_GENERATE_CHECK_BIN" >"$RUNNER_TEMP/probe/gc"
+        chmod +x "$RUNNER_TEMP/probe/bazel" "$RUNNER_TEMP/probe/gc"
+        export PATH="$RUNNER_TEMP/probe:$PATH" DX_GENERATE_CHECK_BIN="$RUNNER_TEMP/probe/gc"
+        echo "PROBE $(date +%T.%N) dx start" >&2
         read -ra COMMAND <<<"$COMMAND_LINE"
         report=(--max-findings 0)
         tests=()
@@ -89,6 +96,13 @@ runs:
         [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
+        real="$(command -v bazel)"
+        mkdir -p "$RUNNER_TEMP/probe"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) bazel start $*" | cut -c1-200 >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) bazel end rc=$rc $2" >&2\nexit $rc\n' "$real" >"$RUNNER_TEMP/probe/bazel"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) generate start" >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) generate end rc=$rc" >&2\nexit $rc\n' "$DX_GENERATE_CHECK_BIN" >"$RUNNER_TEMP/probe/gc"
+        chmod +x "$RUNNER_TEMP/probe/bazel" "$RUNNER_TEMP/probe/gc"
+        export PATH="$RUNNER_TEMP/probe:$PATH" DX_GENERATE_CHECK_BIN="$RUNNER_TEMP/probe/gc"
+        echo "PROBE $(date +%T.%N) dx start" >&2
         read -ra scope <<<"$SCOPE"
         if [[ " $COMMAND_LINE " != *" --coverage "* || -z "$LCOV" ]]; then
           "$dx" test --output=json "${scope[@]}" -- "$@" --keep_going --test_tag_filters=-network-consumer < /dev/null | tee -a "$out"

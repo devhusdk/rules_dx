@@ -581,8 +581,10 @@ fn runfiles_manifest() -> Manifest {
         std::env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
         std::fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
+    let mut value: serde_json::Value = serde_json::from_str(&text).expect("manifest is JSON");
+    value["dx"] = json!(std::env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
     let base = std::env::current_dir().expect("runfiles cwd");
-    parse_manifest(&text, &base).expect("manifest parses")
+    parse_manifest(&value.to_string(), &base).expect("manifest parses")
 }
 
 #[test]

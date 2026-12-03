@@ -24,7 +24,6 @@ rust_library(
     crate_root = ":versions_rs",
     visibility = [
         "//cli/adopt:__pkg__",
-        "//tools/testing/nested:__pkg__",
     ],
 )
 
@@ -53,9 +52,7 @@ rust_test(
         "//:MODULE.bazel.lock",
         "//third_party/go:go.sum",
         "//tools/testing/hermetic:module_fragments",
-        "//tools/testing/nested_cache:all_locks",
     ],
-    env = {"DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)"},
     deps = all_crate_deps(
         package_name = "core/modules_tests",
         normal = True,
@@ -351,11 +348,7 @@ test_suite(
 exports_files([
     "cold_start_byte_budget.json",
     "consumer_deps.bzl",
-    "core_budget.json",
     "cuda.bzl",
-    "go_consumer_budget.json",
-    "java_consumer_budget.json",
-    "rust_consumer_budget.json",
     "rust.bzl",
     "python.bzl",
     "langs.bzl",
@@ -364,7 +357,6 @@ exports_files([
     "quality_members.bzl",
     "platforms.bzl",
     "toolchain_indexes.bzl",
-    "python_consumer_budget.json",
     "versions.bzl",
 ])
 

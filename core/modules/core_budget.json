@@ -1,8 +1,0 @@
-{
-  "after_test": {
-    "registered_toolchains": 0,
-    "configurations": 3,
-    "heap_bytes": 43000000,
-    "toolchains_by_source": {}
-  }
-}

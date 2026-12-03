@@ -137,7 +137,6 @@ write_file(
     out = "python_hub_targets.txt",
     content = python_hub_lines() + [""],
     visibility = [
-        "//deploy/private/release/tests:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
 )

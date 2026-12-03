@@ -13,8 +13,6 @@ load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/testing:nested_bazel.bzl", "BUILT_TOOLS_DATA", "BUILT_TOOLS_ENV")
-load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":cell_tests.bzl", "adhoc_signing_test", "cell_failure_test", "signing_probe", "signing_probe_device", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":ios_lib_tests.bzl", "ios_lib_test", "stub_archive", "stub_ios_lib")
@@ -24,24 +22,6 @@ load(":macos_app_tests.bzl", "apple_macos_app_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
 load(":toolchain_tests.bzl", "apple_ios_tests")
-
-nested_bazel_test(
-    name = "consumer_build_test",
-    srcs = ["consumer_build_test.rs"],
-    cache = "apple",
-    cache_locks = "//tools/testing/nested_cache:apple_locks",
-    crate_name = "consumer_build_test",
-    crate_root = "consumer_build_test.rs",
-    data = [
-        "//:module_srcs",
-        "@dx_consumer_fixtures//:apple.json",
-    ] + BUILT_TOOLS_DATA,
-    env = {"DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:apple.json)"} | BUILT_TOOLS_ENV,
-    target_compatible_with = ["@platforms//os:macos"],
-    deps = [
-        "//tools/testing/nested:dx_nested_fixtures",
-    ],
-)
 
 apple_ios_tests(
     name = "ios_metadata",

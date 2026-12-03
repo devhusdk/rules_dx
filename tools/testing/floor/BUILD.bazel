@@ -5,7 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = [
     "//core/modules:__pkg__",
-    "//deploy/private/release/tests:__pkg__",
     "//tools/testing/hermetic:__pkg__",
 ])
 

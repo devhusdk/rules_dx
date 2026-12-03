@@ -43,13 +43,12 @@ struct Fixture {
     head: String,
 }
 
-const UNSHIPPED: [&str; 6] = [
+const UNSHIPPED: [&str; 5] = [
     ".github/workflows/ci.yml",
     "docs/guide.md",
     "examples/demo/BUILD.bazel",
     "MODULE.bazel.lock",
     "core/quality/testdata/case.txt",
-    "tools/testing/nested_cache/a.MODULE.bazel.lock",
 ];
 
 impl Fixture {

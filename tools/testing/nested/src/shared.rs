@@ -190,17 +190,12 @@ fn empty_trash(root: &Path) {
 }
 
 fn entries(root: &Path) -> Vec<PathBuf> {
-    let mut buckets = vec![root.to_path_buf()];
-    buckets.extend(dirs(&root.join(crate::SETS)));
-    let mut parents = vec![root.join(crate::INSTALL)];
-    for bucket in &buckets {
-        parents.push(bucket.join(crate::REPO_CONTENTS));
-        parents.extend(dirs(
-            &bucket
-                .join(crate::REPOSITORY_CACHE)
-                .join("content_addressable"),
-        ));
-    }
+    let mut parents = vec![root.join(crate::INSTALL), root.join(crate::REPO_CONTENTS)];
+    parents.extend(dirs(
+        &root
+            .join(crate::REPOSITORY_CACHE)
+            .join("content_addressable"),
+    ));
     parents.iter().flat_map(|parent| dirs(parent)).collect()
 }
 
@@ -290,7 +285,7 @@ mod tests {
         let oldest = entry(root, "repo-contents/old", 100, DAY * 3);
         let older = entry(
             root,
-            "sets/s/repository-cache/content_addressable/sha256/d",
+            "repository-cache/content_addressable/sha256/d",
             100,
             DAY * 2,
         );
@@ -349,14 +344,14 @@ mod tests {
         let install = entry(root, "install/a", 100, DAY * 3);
         let download = entry(
             root,
-            "sets/s/repository-cache/content_addressable/sha256/d",
+            "repository-cache/content_addressable/sha256/d",
             100,
             DAY * 3,
         );
-        let unused = entry(root, "sets/s/repo-contents/unused", 100, DAY * 3);
+        let unused = entry(root, "repo-contents/unused", 100, DAY * 3);
         let other = entry(root, "repo-contents/other", 100, DAY * 2);
-        let first = lease(root, u64::MAX, &holds(root, "a", "sets/s")).expect("lease");
-        let used = entry(root, "sets/s/repo-contents/used", 100, Duration::ZERO);
+        let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
+        let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
         let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
         assert!(install.exists() && download.exists() && used.exists());
         assert!(!unused.exists() && !other.exists());
@@ -369,15 +364,15 @@ mod tests {
     fn a_lease_whose_test_died_is_removed_and_holds_nothing() {
         let dir = tempfile::tempdir().expect("scratch");
         let root = dir.path();
-        let dead = holds(root, "a", "sets/s");
+        let dead = holds(root, "a", "");
         let install = entry(root, "install/a", 100, Duration::ZERO);
         let download = entry(
             root,
-            "sets/s/repository-cache/content_addressable/sha256/d",
+            "repository-cache/content_addressable/sha256/d",
             100,
             Duration::ZERO,
         );
-        let used = entry(root, "sets/s/repo-contents/used", 100, Duration::ZERO);
+        let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
         let leases_dir = root.join(LEASES);
         std::fs::create_dir_all(&leases_dir).expect("mkdir");
         File::create(leases_dir.join("1-1.lock")).expect("lock file");

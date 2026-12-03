@@ -570,12 +570,7 @@ struct TreeFile {
     data: Vec<u8>,
 }
 
-const NOT_SHIPPED_DIRS: [&str; 4] = [
-    ".github/",
-    "docs/",
-    "examples/",
-    "tools/testing/nested_cache/",
-];
+const NOT_SHIPPED_DIRS: [&str; 3] = [".github/", "docs/", "examples/"];
 
 const E2E_CONSUMER: &str = "e2e/consumer/";
 const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];

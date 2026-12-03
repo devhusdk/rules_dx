@@ -1,9 +1,11 @@
 use std::process::ExitCode;
 
 use dx_nested as nested;
-use dx_nested_fixtures::{PROBE_MODULE, PROBE_QUERY, PROBE_REPO_RULE};
 
 const EXTRACTING: &str = "Extracting Bazel installation";
+const PROBE_MODULE: &str = "module(name = \"probe\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\n\nprobe(name = \"dx_probe\")\n";
+const PROBE_REPO_RULE: &str = "def _impl(rctx):\n    rctx.file(\"BUILD.bazel\", \"filegroup(name = \\\"all\\\")\\n\")\n    return rctx.repo_metadata(reproducible = True)\n\nprobe = repository_rule(implementation = _impl)\n";
+const PROBE_QUERY: &[&str] = &["query", "--color=no", "--curses=no", "@dx_probe//:all"];
 
 fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), String> {
     for (file, text) in [
@@ -26,7 +28,6 @@ fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), Stri
 }
 
 fn fetched(case: &nested::Case) -> Result<Vec<String>, String> {
-    case.use_fixture_lock("probe");
     let log = case.join("rules.log");
     let flag = format!("--experimental_workspace_rules_log_file={}", log.display());
     let mut args = PROBE_QUERY.to_vec();

@@ -38,16 +38,3 @@ CONSUMER_MAVEN_DATA = [_CONSUMER_MAVEN_LOCK]
 CONSUMER_MAVEN_ENV = {
     "DX_CONSUMER_MAVEN_LOCK": "$(rlocationpath " + _CONSUMER_MAVEN_LOCK + ")",
 }
-
-NESTED_BAZEL_NETWORK_ENV = NESTED_BAZEL_ENV | {"DX_NESTED_BAZEL_NETWORK": "1"}
-
-_BUILT_TOOLS = {
-    "DX_BUILT_DX": str(Label("//cli/cli:dx")),
-    "DX_BUILT_GAZELLE": str(Label("//tools/testing/nested:built_gazelle")),
-    "DX_BUILT_LAUNCHER": str(Label("//cli/launcher:exec_launcher")),
-    "DX_BUILT_RUNTIME": str(Label("//cli/runtime:dx_runtime")),
-}
-
-BUILT_TOOLS_DATA = sorted(_BUILT_TOOLS.values())
-
-BUILT_TOOLS_ENV = {var: "$(rlocationpath " + label + ")" for var, label in _BUILT_TOOLS.items()}

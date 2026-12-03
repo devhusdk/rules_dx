@@ -5,7 +5,7 @@ load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs_glob")
-load(":nested_bazel.bzl", "BUILT_TOOLS_DATA", "BUILT_TOOLS_ENV", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
+load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
 load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -138,14 +138,6 @@ filegroup(
 )
 
 rust_binary(
-    name = "own_cc_tool",
-    testonly = True,
-    srcs = ["own_cc_tool.rs"],
-    crate_name = "own_cc_tool",
-    crate_root = "own_cc_tool.rs",
-)
-
-rust_binary(
     name = "nested_bazel_probe",
     testonly = True,
     srcs = ["nested_bazel_probe.rs"],
@@ -155,10 +147,7 @@ rust_binary(
     ),
     crate_name = "nested_bazel_probe",
     crate_root = "nested_bazel_probe.rs",
-    deps = [
-        "//tools/testing/nested:dx_nested",
-        "//tools/testing/nested:dx_nested_fixtures",
-    ],
+    deps = ["//tools/testing/nested:dx_nested"],
 )
 
 rust_binary(
@@ -207,14 +196,8 @@ rust_test(
     ),
     crate_name = "cc_windows_facts_test",
     crate_root = "cc_windows_facts_test.rs",
-    data = [
-        "//:MODULE.bazel.lock",
-        "//tools/testing/nested_cache:all_locks",
-    ],
-    env = {
-        "DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)",
-        "DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)",
-    },
+    data = ["//:MODULE.bazel.lock"],
+    env = {"DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)"},
     deps = [
         ":dx_testing",
         "@crates//:serde_json",
@@ -290,11 +273,6 @@ rust_test(
     ],
 )
 
-_HARNESS_CONSUMER_DATA = [
-    "//:lang_json",
-    "//:module_srcs",
-]
-
 nested_bazel_test(
     name = "nested_bazel_harness_test",
     size = "large",
@@ -305,26 +283,18 @@ nested_bazel_test(
         normal = True,
         normal_dev = True,
     ),
-    cache = "harness",
-    cache_locks = "//tools/testing/nested_cache:harness_locks",
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",
     data = [
         ":nested_bazel_probe",
-        ":own_cc_tool",
         "//:.bazelversion",
-    ] + _HARNESS_CONSUMER_DATA,
-    env = {
-        "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
-        "DX_OWN_CC_TOOL": "$(rootpath :own_cc_tool)",
-    },
+    ],
+    env = {"DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)"},
     deps = [
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing/nested:dx_nested",
-        "//tools/testing/nested:dx_nested_fixtures",
-        "@crates//:serde_json",
     ],
 )
 
@@ -362,71 +332,6 @@ rust_test(
     crate = ":determinism_check",
 )
 
-_CONSUMER_LOCKS_DATA = [
-    ":own_cc_tool",
-    "//tools/testing/hermetic:cpp_rust_manifest",
-    "//tools/testing/nested_cache:all_locks",
-    "@dx_consumer_fixtures//:apple.json",
-    "@nested_cache_cpp_rust//:cache",
-    "@nested_cache_harness//:cache",
-] + _HARNESS_CONSUMER_DATA + NESTED_BAZEL_DATA + BUILT_TOOLS_DATA + select({
-    "@platforms//os:macos": [
-        "//core/coreutils:applets",
-        "@nested_cache_apple//:cache",
-    ],
-    "@platforms//os:windows": [],
-    "//conditions:default": ["//core/coreutils:applets"],
-})
-
-_CONSUMER_LOCK_CACHES = "cpp_rust=$(rlocationpath @nested_cache_cpp_rust//:cache) harness=$(rlocationpath @nested_cache_harness//:cache)"
-
-_CONSUMER_LOCKS_ENV = {
-    "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:apple.json)",
-    "DX_HERMETIC_MANIFEST": "$(rootpath //tools/testing/hermetic:cpp_rust_manifest)",
-    "DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)",
-    "DX_OWN_CC_TOOL": "$(rootpath :own_cc_tool)",
-} | NESTED_BAZEL_ENV | BUILT_TOOLS_ENV
-
-_CONSUMER_LOCKS_HOST_ENV = select({
-    "@platforms//os:macos": _CONSUMER_LOCKS_ENV | {
-        "DX_CONSUMER_LOCK_CACHES": _CONSUMER_LOCK_CACHES + " apple=$(rlocationpath @nested_cache_apple//:cache)",
-        "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
-    },
-    "@platforms//os:windows": _CONSUMER_LOCKS_ENV | {"DX_CONSUMER_LOCK_CACHES": _CONSUMER_LOCK_CACHES},
-    "//conditions:default": _CONSUMER_LOCKS_ENV | {
-        "DX_CONSUMER_LOCK_CACHES": _CONSUMER_LOCK_CACHES,
-        "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
-    },
-})
-
-# keep
-rust_binary(
-    name = "consumer_locks",
-    testonly = True,
-    srcs = ["consumer_locks.rs"],
-    crate_name = "consumer_locks",
-    crate_root = "consumer_locks.rs",
-    data = _CONSUMER_LOCKS_DATA,
-    env = _CONSUMER_LOCKS_HOST_ENV,
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/process:dx_process",
-        "//tools/testing/nested:dx_nested",
-        "//tools/testing/nested:dx_nested_fixtures",
-        "//tools/testing/nested:dx_nested_lock",
-    ],
-)
-
-# keep
-rust_test(
-    name = "consumer_locks_test",
-    size = "small",
-    crate = ":consumer_locks",
-    data = ["//tools/testing/nested_cache:all_locks"],
-    env = {"DX_NESTED_LOCKS": "$(rlocationpaths //tools/testing/nested_cache:all_locks)"},
-    deps = [":dx_testing"],
-)
-
 rust_binary(
     name = "locks",
     srcs = ["locks.rs"],
@@ -438,21 +343,6 @@ rust_test(
     name = "locks_test",
     size = "small",
     crate = ":locks",
-)
-
-# keep
-rust_binary(
-    name = "nested_cache_update",
-    testonly = True,
-    srcs = ["nested_cache_update.rs"],
-    crate_name = "nested_cache_update",
-    crate_root = "nested_cache_update.rs",
-)
-
-# keep
-rust_test(
-    name = "nested_cache_update_test",
-    crate = ":nested_cache_update",
 )
 
 rust_binary(
@@ -567,7 +457,6 @@ real_source_target(
         "hub_order_tests.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
-        "nested_repository_cache.bzl",
         "repos.bzl",
         "extensions.bzl",
         "action_input.bzl",

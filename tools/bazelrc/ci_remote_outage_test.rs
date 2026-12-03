@@ -27,7 +27,6 @@ fn refusing_endpoint() -> u16 {
 #[test]
 fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker() {
     let case = nested::case("ci_remote_outage");
-    case.use_fixture_lock("probe");
     let nonce = format!(
         "{}-{}",
         std::process::id(),

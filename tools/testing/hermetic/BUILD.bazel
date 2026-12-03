@@ -5,7 +5,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_NETWORK_ENV")
+load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
 load("//tools/testing/hermetic:defs.bzl", "HERMETIC_COMPATIBLE_WITH", "MSVC_C_PRODUCER", "QUALIFICATION_TAGS", "hermetic_qualification")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
@@ -19,7 +19,6 @@ exports_files(
         "consumers/cuda/module_fragment.bazel",
         "consumers/cuda_unaccepted/module_fragment.bazel",
         "defs.bzl",
-        "harness_qualification_test.rs",
         "manifest_golden_test.rs",
     ],
     visibility = VIS_TOOLS_CLI_TEST,
@@ -93,8 +92,10 @@ rust_test(
     crate_root = "src/lib.rs",
     data = [
         ":cpp_rust_manifest",
+        "//dx/launch:dx",
     ],
     env = {
+        "DX_HERMETIC_DX": "$(rootpath //dx/launch:dx)",
         "DX_HERMETIC_MANIFEST": "$(rootpath :cpp_rust_manifest)",
     },
     tags = ["no-remote-exec"],
@@ -256,8 +257,6 @@ rust_test(
 
 hermetic_qualification(
     name = "cpp_rust",
-    timeout = "eternal",
-    cache_locks = "//tools/testing/nested_cache:cpp_rust_locks",
     consumer_rows = ["rust"],
     files = {
         "consumers/cpp_rust/config_test.cc": "config_test.cc",
@@ -320,7 +319,6 @@ hermetic_qualification(
         "//cc/tests/fixtures/c_app/...",
         "//cc/tests/fixtures/cpp_app/...",
     ],
-    smoke = True,
 )
 
 hermetic_qualification(
@@ -835,7 +833,7 @@ rust_binary(
     testonly = True,
     srcs = ["maven_pin.rs"],
     data = ["//:module_srcs"] + CONSUMER_MAVEN_DATA + NESTED_BAZEL_DATA,
-    env = NESTED_BAZEL_NETWORK_ENV | {
+    env = NESTED_BAZEL_ENV | {
         "DX_MAVEN_LOCK": "$(rootpath //tools/testing/fixtures/consumer_maven:maven_install.json)",
     },
     deps = [

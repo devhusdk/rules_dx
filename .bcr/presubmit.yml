@@ -39,6 +39,13 @@ bcr_test_module:
       bazel: ${{ bazel }}
       build_targets:
         - "//:macos_arm64_cc"
+    build_apple_apps:
+      name: Build the Apple apps
+      platform: macos_arm64
+      bazel: ${{ bazel }}
+      build_targets:
+        - "//phone:phone_app"
+        - "//desk:desk_app"
     build_qt_hello_debian11:
       name: Build Qt hello
       platform: debian11

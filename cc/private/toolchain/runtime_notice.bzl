@@ -7,9 +7,11 @@ GPLv3 text.
 
 """
 
+SEPARATOR = "-" * 76
+
 def runtime_notice(exception, license):
     """Returns the notice text: the header, the exception text, then the license text."""
-    return HEADER + exception + license
+    return HEADER + exception + "\n" + SEPARATOR + "\n\n" + license
 
 def _gcc_runtime_notice_impl(rctx):
     exception = rctx.download(url = rctx.attr.exception_urls, sha256 = rctx.attr.exception_sha256, output = "COPYING.RUNTIME")

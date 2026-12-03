@@ -609,6 +609,9 @@ fn renders_no_dx_toml() {
     # The clippy tier.
     common --@rules_dx//config:clippy_flag=-Wclippy::all
     common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
+    common --@rules_dx//config:clippy_flag=-Wclippy::nursery
+    common --@rules_dx//config:clippy_flag=-Wclippy::cargo
+    common --@rules_dx//config:clippy_flag=-Wclippy::restriction
     common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
     common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
     common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
@@ -650,6 +653,41 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:clippy_flag=-Dunused_must_use
     common --@rules_dx//config:clippy_flag=-Wrust_2018_idioms
     common --@rules_dx//config:clippy_flag=-Wunused_qualifications
+    common --@rules_dx//config:clippy_flag=-Dmissing_docs
+    common --@rules_dx//config:clippy_flag=-Dunused_results
+    common --@rules_dx//config:clippy_flag=-Wunreachable_pub
+    common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
+    common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
+    common --@rules_dx//config:clippy_flag=-Wtrivial_casts
+    common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
+    common --@rules_dx//config:clippy_flag=-Wunused_import_braces
+    common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
+    common --@rules_dx//config:clippy_flag=-Wunit_bindings
+    common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
+    common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
+    common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
+    common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
+    common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
+    common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
+    common --@rules_dx//config:clippy_flag=-Wkeyword_idents
+    common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
+    common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
+    common --@rules_dx//config:clippy_flag=-Wunnameable_types
+    common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
+    common --@rules_dx//config:clippy_flag=-Aclippy::cargo_common_metadata
+    common --@rules_dx//config:clippy_flag=-Aclippy::multiple_crate_versions
+    common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
+    common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
+    common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
+    common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
+    common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
+    common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
+    common --@rules_dx//config:clippy_flag=-Aclippy::big_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::little_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
     common --@rules_dx//config:clippy_flag=-Dwarnings
 
     # The python setup flags.
@@ -1358,6 +1396,9 @@ fn renders_rust() {
     # The clippy tier.
     common --@rules_dx//config:clippy_flag=-Wclippy::all
     common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
+    common --@rules_dx//config:clippy_flag=-Wclippy::nursery
+    common --@rules_dx//config:clippy_flag=-Wclippy::cargo
+    common --@rules_dx//config:clippy_flag=-Wclippy::restriction
     common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
     common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
     common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
@@ -1399,6 +1440,41 @@ fn renders_rust() {
     common --@rules_dx//config:clippy_flag=-Dunused_must_use
     common --@rules_dx//config:clippy_flag=-Wrust_2018_idioms
     common --@rules_dx//config:clippy_flag=-Wunused_qualifications
+    common --@rules_dx//config:clippy_flag=-Dmissing_docs
+    common --@rules_dx//config:clippy_flag=-Dunused_results
+    common --@rules_dx//config:clippy_flag=-Wunreachable_pub
+    common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
+    common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
+    common --@rules_dx//config:clippy_flag=-Wtrivial_casts
+    common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
+    common --@rules_dx//config:clippy_flag=-Wunused_import_braces
+    common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
+    common --@rules_dx//config:clippy_flag=-Wunit_bindings
+    common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
+    common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
+    common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
+    common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
+    common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
+    common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
+    common --@rules_dx//config:clippy_flag=-Wkeyword_idents
+    common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
+    common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
+    common --@rules_dx//config:clippy_flag=-Wunnameable_types
+    common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
+    common --@rules_dx//config:clippy_flag=-Aclippy::cargo_common_metadata
+    common --@rules_dx//config:clippy_flag=-Aclippy::multiple_crate_versions
+    common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
+    common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
+    common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
+    common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
+    common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
+    common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
+    common --@rules_dx//config:clippy_flag=-Aclippy::big_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::little_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
+    common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
     common --@rules_dx//config:clippy_flag=-Dwarnings
 
     # The rust setup flags.

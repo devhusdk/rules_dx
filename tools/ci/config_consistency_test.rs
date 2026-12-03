@@ -299,8 +299,8 @@ fn pin_base_version(pin: &str) -> &str {
 
 #[test]
 fn pin_base_version_strips_fork_and_suffix() {
-    assert_eq!(pin_base_version("devhusdk/9.3.3-dx1\n"), "9.3.3");
-    assert_eq!(pin_base_version("9.3.3"), "9.3.3");
+    assert_eq!(pin_base_version("devhusdk/9.4.0-dx1\n"), "9.4.0");
+    assert_eq!(pin_base_version("9.4.0"), "9.4.0");
 }
 
 #[test]

@@ -33,7 +33,6 @@
     "llvm/runtime_exec_configuration.patch": {"status": "no-pr"},
     "llvm/runtime_go_race_reset.patch": {"status": "dx-only", "reason": "names rules_go settings by their canonical labels"},
     "llvm/stage0_runtime_features.patch": {"status": "pr-open", "urls": ["https://github.com/hermeticbuild/hermetic-llvm/pull/925"]},
-    "llvm/unwatched_overlay_inputs.patch": {"status": "no-pr", "urls": ["https://github.com/bazelbuild/bazel/pull/32483"]},
     "protobuf/registered_toolchains_lazy.patch": {"status": "dx-only", "reason": "rules_dx owns the protobuf toolchain types and ProtoInfo and registers the toolchains through //core/proto"},
     "rules_android/bundle_keystore_properties.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/rules_android/pull/590"]},
     "rules_android/java8_dex_runfiles.patch": {"status": "pr-open", "urls": ["https://github.com/bazelbuild/rules_android/pull/600"]},

@@ -287,10 +287,9 @@ https://github.com/aspect-build/tools_telemetry/releases/download/v0.5.1/tools_t
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-apple-darwin-install_only.tar.gz 2c01f29e9e4ddbd57e0319fedecf1f3e222558fce394a3ed4e39d0f750c11988
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-pc-windows-msvc-install_only.tar.gz f003d15139e0baa39563388b7e29c44a6c4dda3987dbd7cec2050eca32450d4f
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-unknown-linux-gnu-install_only.tar.gz 15c00b489fb89c7e3dc433800cd8b932ab3f8825870c1919fbe747f493edf81d
+https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-apple-darwin-install_only.tar.gz 8ad52a15de26e67d53f5c14f338433c59d5a2711852adc59043a20ec8da71a52
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-pc-windows-msvc-install_only.tar.gz 43990976c8de6b72a7525cb509eedaf869a8dd116167e708af08bca50cd8ef00
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-unknown-linux-gnu-install_only.tar.gz 4e5ac5a04afc4fe164e92e3844d6dbda03b33baeb62e032b5c9a8198280221e2
-https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.13.12+20260303-x86_64-apple-darwin-install_only.tar.gz 07833bcaf50c80065db8a21d7ae0459939d95e3cf399ce8f7df908ddfc4d275f
-https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10+20261026-x86_64-apple-darwin-install_only.tar.gz 01cedae5d4a66ac570e13cb35fa570d0e79ba8e9affd4518a5d85b6c2b98ff10
 https://github.com/bats-core/bats-core/archive/v1.10.0.tar.gz a1a9f7875aa4b6a9480ca384d5865f1ccf1b0b1faead6b47aa47d79709a5c5fd
 https://github.com/bazel-contrib/bazel-gazelle/releases/download/v0.54.0/bazel-gazelle-v0.54.0.tar.gz 9dae87c03ea06b2990b8836256909a18367e191f885d5bb1d030e8ba80491b42
 https://github.com/bazel-contrib/bazel-lib/releases/download/v2.22.5/bazel-lib-v2.22.5.tar.gz 94e192033ca8027f26de71c9000a67ef9c73695c2b88e2c559045170917ead0c

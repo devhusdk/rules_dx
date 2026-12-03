@@ -297,7 +297,7 @@
     "@@rules_dx+//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
         "bzlTransitiveDigest": "3945/Kk0d7zQjsQpF7tEtEHOq0b6OLbC0J00UhkRrJg=",
-        "usagesDigest": "1FVudoCBZo7K53JyWyi2IEGuu+GX3FUTjnoO4IAJY9k=",
+        "usagesDigest": "yAMJfghIZ9KXzotaKJDP/OX5hPINf/hY1Ab9tYtTGnY=",
         "recordedInputs": [
           "REPO_MAPPING:rules_dx+,rules_zig rules_dx++dx_pins+rules_zig",
           "REPO_MAPPING:rules_dx++dx_pins+rules_zig,bazel_skylib bazel_skylib+",
@@ -524,7 +524,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "WVuTSZNg/xMDvsy0nqZXsv6HH+js3pZ+Nya2NBW4hlY=",
+        "bzlTransitiveDigest": "LrSUMEbgkPJMzx364QtFneabcKy7Fvm/Vax7OXd1w3Y=",
         "usagesDigest": "4ux/CddFIJSlLMBz7sYXxbWjSQCVi4GMKsBPhxnHWQY=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -4343,7 +4343,7 @@
     },
     "@@rules_rust+//crate_universe/private:internal_extensions.bzl%cu_nr": {
       "general": {
-        "bzlTransitiveDigest": "2284AveQ5Kp8mDQYXu/MWUS6QxUyZStljU6MaFED3aw=",
+        "bzlTransitiveDigest": "dCvQxz18D0OUP1ox9cdRoZCy+cgR5YtApGfpYU4euZY=",
         "usagesDigest": "/bGmDj4Nr856OGWTjcSOPnxG0gSTFtYse380wG1a98A=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -4446,7 +4446,7 @@
     "@@windows_support+//windows:extensions.bzl%msvc_runtime": {
       "general": {
         "bzlTransitiveDigest": "2pZN3ix2l/sRg4hniG7az7RA7Pghn5msRMkiZYOmw7E=",
-        "usagesDigest": "33DCdtXNpXsNjlghNYArGcUGghj89Fu00bFF42vXvZc=",
+        "usagesDigest": "xbXXTexZPxtUM7dWB3hAzTXWNg2fLo5JLw24VkJkWx4=",
         "recordedInputs": [
           "REPO_MAPPING:windows_support+,bazel_tools bazel_tools"
         ],
@@ -4481,7 +4481,7 @@
     "@@windows_support+//windows:extensions.bzl%windows_sdk": {
       "general": {
         "bzlTransitiveDigest": "2pZN3ix2l/sRg4hniG7az7RA7Pghn5msRMkiZYOmw7E=",
-        "usagesDigest": "mXU0RGOSlUo9wMcFBlHtA21PqiXmCStJGtzLYPfWQYs=",
+        "usagesDigest": "mm6VJTQ02U2qBFd83gZIXhskoBN2aZ+iNUmPEJoyDBM=",
         "recordedInputs": [
           "REPO_MAPPING:windows_support+,bazel_tools bazel_tools"
         ],

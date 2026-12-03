@@ -1,7 +1,7 @@
 module(
     name = "rules_dx",
     version = "0.0.2",
-    bazel_compatibility = [">=9.3.3"],
+    bazel_compatibility = [">=9.4.0"],
 )
 
 # floor: equals tested; patched, consumers get the patches from dx generate
@@ -92,7 +92,6 @@ single_version_override(
     patches = [
         "//patches/llvm:clang_cl_profile_no_mingw.patch",
         "//patches/llvm:profile_wasi.patch",
-        "//patches/llvm:unwatched_overlay_inputs.patch",
         "//patches/llvm:msvc_source_directories.patch",
         "//patches/llvm:lse_atomic_sources.patch",
         "//patches/llvm:stage0_runtime_features.patch",

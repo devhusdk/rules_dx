@@ -8,7 +8,7 @@ bcr_test_module:
       - windows
       - ubuntu2204_arm64
     bazel:
-      - devhusdk/9.3.3-dx1
+      - devhusdk/9.4.0-dx1
   tasks:
     run_dx_help:
       name: Run dx --help

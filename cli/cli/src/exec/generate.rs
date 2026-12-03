@@ -11,8 +11,9 @@ use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
-    generate_scope_visits, intended_path, patch_path, plan_generate,
+    GENERATE_CHECK_BIN, GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
+    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
+    plan_generate_check_runner,
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
@@ -696,22 +697,41 @@ fn launch_generate(
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
     let patch_arg = (!apply).then(|| patch.display().to_string());
     dx_atomic_fs::discard_file(&patch);
-    let plan = match plan_generate(
-        resolved,
-        &request.bazel_options,
-        !apply,
-        &request.bazel_startup_options,
-        patch_arg.as_deref(),
-    ) {
-        Ok(plan) => plan,
-        Err(error) => {
+    let runner = if apply {
+        dx_process::PinnedVar::Unset
+    } else {
+        env.runner.pinned_tool(GENERATE_CHECK_BIN)
+    };
+    let (plan, prebuilt) = match runner {
+        dx_process::PinnedVar::Path(runner) => (
+            plan_generate_check_runner(resolved, &runner, patch_arg.as_deref()),
+            true,
+        ),
+        dx_process::PinnedVar::NotAbsolute => {
             return Err(pre_exec(
                 request.common.output,
                 env.out,
                 env.err,
-                &format!("{error}"),
+                &format!("invalid_usage: {GENERATE_CHECK_BIN} must be an absolute path"),
             ));
         }
+        dx_process::PinnedVar::Unset => match plan_generate(
+            resolved,
+            &request.bazel_options,
+            !apply,
+            &request.bazel_startup_options,
+            patch_arg.as_deref(),
+        ) {
+            Ok(plan) => (plan, false),
+            Err(error) => {
+                return Err(pre_exec(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    &format!("{error}"),
+                ));
+            }
+        },
     };
     *kind = PhaseKind::Tool;
     let mode = if apply { "default" } else { "check" };
@@ -728,11 +748,15 @@ fn launch_generate(
     let intended = intended_path(env.temp_dir, env.pid, env.nonce);
     let intended_str = intended.display().to_string();
     let scope_json = generate_scope_json(resolved);
-    let dispatch = [
+    let workspace = env.workspace.display().to_string();
+    let mut dispatch = vec![
         (GENERATE_ENV_INTENDED, intended_str.as_str()),
         (GENERATE_ENV_SCOPE, scope_json.as_str()),
         (GENERATE_ENV_MODE, mode),
     ];
+    if prebuilt {
+        dispatch.push(("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()));
+    }
     let bazel_code = match run_bazel_output(
         request.common.output,
         env.out,
@@ -2110,6 +2134,71 @@ mod tests {
             Some("check"),
             "{seen:?}"
         );
+    }
+
+    #[test]
+    fn generate_check_runs_the_pinned_runner_in_place_of_bazel() {
+        let mut check = Harness::new("generate-pinned-runner");
+        check.intended = Some(intended_witness("check", true, "", ""));
+        check.pinned_tools.insert(
+            GENERATE_CHECK_BIN.to_owned(),
+            dx_process::PinnedVar::Path("/opt/generate_check".into()),
+        );
+        let (code, out, err) = check.run(&["generate", "//a:one", "--output=text"]);
+        assert_eq!(code, 0, "{out}{err}");
+        let argv = check.build_argv.borrow();
+        assert_eq!(argv.len(), 1, "{argv:?}");
+        let launched = &argv[0];
+        assert_eq!(launched[0], "/opt/generate_check", "{launched:?}");
+        assert!(launched[1].starts_with("-patch="), "{launched:?}");
+        assert_eq!(launched[2..], ["-r=false", "a"], "{launched:?}");
+        let seen = check.seen_env.borrow();
+        let workspace = seen[0].iter().find_map(|(key, value)| {
+            (key == "BUILD_WORKSPACE_DIRECTORY").then_some(value.as_str())
+        });
+        assert_eq!(
+            workspace
+                .map(Path::new)
+                .map(Path::canonicalize)
+                .transpose()
+                .expect("workspace"),
+            Some(check.workspace.canonicalize().expect("workspace")),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
+    fn generate_apply_ignores_the_pinned_check_runner() {
+        let mut apply = Harness::new("generate-pinned-apply");
+        apply.intended = Some(intended_witness("default", true, "", ""));
+        apply.pinned_tools.insert(
+            GENERATE_CHECK_BIN.to_owned(),
+            dx_process::PinnedVar::Path("/opt/generate_check".into()),
+        );
+        let (code, out, err) = apply.run(&["generate", "--apply", "--output=text"]);
+        assert_eq!(code, 0, "{out}{err}");
+        let argv = apply.build_argv.borrow();
+        assert!(
+            argv[0].iter().any(|arg| arg == "@rules_dx//dx:generate"),
+            "{argv:?}"
+        );
+        assert!(
+            !argv[0].iter().any(|arg| arg == "/opt/generate_check"),
+            "{argv:?}"
+        );
+    }
+
+    #[test]
+    fn generate_check_rejects_a_relative_pinned_runner() {
+        let mut check = Harness::new("generate-pinned-relative");
+        check.pinned_tools.insert(
+            GENERATE_CHECK_BIN.to_owned(),
+            dx_process::PinnedVar::NotAbsolute,
+        );
+        let (code, out, err) = check.run(&["generate", "--output=text"]);
+        assert_ne!(code, 0, "{out}{err}");
+        assert!(err.contains(GENERATE_CHECK_BIN), "{err}");
+        assert!(check.build_argv.borrow().is_empty());
     }
 
     #[test]

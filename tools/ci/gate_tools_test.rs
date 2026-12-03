@@ -13,10 +13,19 @@ echo "bazel $1" >> "$FAKE_LOG"
 case "$1" in
 info) echo "$FAKE_BIN_DIR" ;;
 build)
-  printf 'Target x up-to-date:\n  bazel-bin/tools/ci/gate_base/gate_base_bin\n  bazel-bin/cli/cli/dx\n  bazel-bin/tools/ci/producers/producers_bin\n  bazel-bin/tools/ci/other/other\n' >&2
+  case "$*" in
+  *generate_check*) printf 'Target x up-to-date:\n  bazel-bin/dx/generate_check\n' >&2 ;;
+  *) printf 'Target x up-to-date:\n  bazel-bin/tools/ci/gate_base/gate_base_bin\n  bazel-bin/cli/cli/dx\n  bazel-bin/tools/ci/producers/producers_bin\n  bazel-bin/tools/ci/other/other\n' >&2 ;;
+  esac
   ;;
 cquery) exit 1 ;;
-query) printf '\npkg\n@external\n' ;;
+query)
+  case "$*" in
+  *streamed_jsonproto*) echo '{"type":"RULE","rule":{"attribute":[{"name":"args","stringListValue":["update","-exclude=**/node_modules"]}]}}' ;;
+  *generate_check*) printf '\ngazelle\n' ;;
+  *) printf '\npkg\n@external\n' ;;
+  esac
+  ;;
 esac
 "#;
 
@@ -53,6 +62,11 @@ impl Fixture {
             fs::create_dir_all(tools.join(tool).parent().unwrap()).unwrap();
             executable(&tools.join(tool), "#!/bin/sh\n");
         }
+        fs::create_dir_all(tools.join("dx")).unwrap();
+        executable(
+            &tools.join("dx/generate_check"),
+            "#!/bin/sh\nprintf '%s\\n' \"$@\"\n",
+        );
         executable(&fake.join("bazel"), FAKE_BAZEL);
         executable(&fake.join("gh"), FAKE_GH);
         dx_test_scratch::git(&repo, &repo, &["init", "-q", "-b", "main"]).unwrap();
@@ -60,6 +74,7 @@ impl Fixture {
         fixture.commit("pkg/input.txt", "one");
         fixture.commit("README.md", "docs");
         fixture.commit("unrelated/file.txt", "one");
+        fixture.commit("gazelle/lang.go", "one");
         fixture
     }
 
@@ -79,12 +94,32 @@ impl Fixture {
             .all(|tool| self.work.join("bin").join(tool).is_file())
     }
 
+    fn generate_check_installed(&self) -> bool {
+        ["generate_check", "generate_check.bin"]
+            .iter()
+            .all(|tool| self.work.join("bin").join(tool).is_file())
+    }
+
+    fn github_env(&self) -> String {
+        fs::read_to_string(self.work.join("github_env")).unwrap_or_default()
+    }
+
+    fn reset(&self) {
+        fs::remove_dir_all(self.work.join("bin")).unwrap();
+        for file in ["log", "github_env"] {
+            let path = self.work.join(file);
+            if path.exists() {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
     fn run(&self, command: &str) -> bool {
         let work = &self.work;
         let path = format!("{}:/usr/bin:/bin", work.join("fake").display());
         let done = Command::new("bash")
             .arg(dx_testing::env_file("DX_GATE_TOOLS_SH"))
-            .arg(command)
+            .args(command.split(' '))
             .current_dir(&self.repo)
             .env_clear()
             .env("PATH", path)
@@ -99,6 +134,7 @@ impl Fixture {
             .env("FAKE_LOG", work.join("log"))
             .env("FAKE_RELEASE", work.join("release"))
             .env("FAKE_BIN_DIR", work.join("exec"))
+            .env("GITHUB_ENV", work.join("github_env"))
             .output()
             .expect("run bash");
         done.status.success()
@@ -138,7 +174,12 @@ fn a_corrupt_download_is_rejected_and_install_builds_from_source() {
     let tar = fs::read_dir(fixture.work.join("release"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "tar"))
+        .find(|path| {
+            path.extension().is_some_and(|ext| ext == "tar")
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("gate-tools-"))
+        })
         .unwrap();
     fs::write(&tar, "not a tar").unwrap();
     fs::remove_dir_all(fixture.work.join("bin")).unwrap();
@@ -176,4 +217,48 @@ fn publishing_an_unchanged_input_set_uploads_nothing() {
     fs::remove_file(fixture.work.join("log")).unwrap();
     assert!(fixture.run("publish"));
     assert!(!fixture.log().contains("gh release upload"));
+}
+
+#[test]
+fn install_points_dx_at_the_published_generate_check_with_the_rule_args() {
+    let fixture = Fixture::new("gate_tools_generate");
+    assert!(fixture.run("publish"));
+    fixture.reset();
+    assert!(fixture.run("install"));
+    assert!(fixture.generate_check_installed());
+    let runner = fixture.work.join("bin/generate_check");
+    assert_eq!(
+        fixture.github_env(),
+        format!("DX_GENERATE_CHECK_BIN={}\n", runner.display())
+    );
+    let ran = Command::new(&runner)
+        .args(["-patch=/t/x.patch", "a"])
+        .output()
+        .expect("run the generate_check runner");
+    assert!(ran.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "update\n-exclude=**/node_modules\n-patch=/t/x.patch\na\n"
+    );
+}
+
+#[test]
+fn each_bundle_misses_only_on_its_own_inputs() {
+    let fixture = Fixture::new("gate_tools_bundles");
+    assert!(fixture.run("publish"));
+    fixture.commit("gazelle/lang.go", "two");
+    fixture.reset();
+    assert!(fixture.run("install"));
+    assert!(fixture.installed());
+    assert!(!fixture.log().contains("bazel build"));
+    assert!(!fixture.generate_check_installed());
+    assert_eq!(fixture.github_env(), "");
+
+    let fixture = Fixture::new("gate_tools_bundles_gate");
+    assert!(fixture.run("publish"));
+    fixture.commit("pkg/input.txt", "two");
+    fixture.reset();
+    assert!(!fixture.run("fetch gate-tools"));
+    assert!(fixture.run("fetch generate-check"));
+    assert!(fixture.generate_check_installed());
 }

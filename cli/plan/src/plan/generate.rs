@@ -1,6 +1,7 @@
 use dx_error::DxError;
 use dx_path::label::{Label, Repo};
 use dx_process::describe_scope;
+use std::path::Path;
 
 use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
@@ -17,6 +18,7 @@ pub fn generate_target(check: bool) -> String {
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
+pub const GENERATE_CHECK_BIN: &str = "DX_GENERATE_CHECK_BIN";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateScopeElement {
@@ -217,38 +219,64 @@ pub fn plan_generate(
         &[generate_target(check)],
         startup_options,
     )?;
+    let args = gazelle_args(resolved, patch.filter(|_| check));
+    if !args.is_empty() {
+        argv.push("--".to_owned());
+        argv.extend(args);
+    }
+    Ok(BuildPlan {
+        argv,
+        summary: generate_summary(resolved),
+    })
+}
+
+#[must_use]
+pub fn plan_generate_check_runner(
+    resolved: &ResolvedScope,
+    runner: &Path,
+    patch: Option<&str>,
+) -> BuildPlan {
+    let mut argv = vec![runner.display().to_string()];
+    argv.extend(gazelle_args(resolved, patch));
+    BuildPlan {
+        argv,
+        summary: generate_summary(resolved),
+    }
+}
+
+fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
     let walks = generate_traversals(resolved);
     let root_only = walks.iter().any(Traversal::is_repo_wide);
-    let patch = patch.filter(|_| check);
-    let excludes = if root_only {
-        generate_exclude_dirs(resolved)
-    } else {
-        Vec::new()
-    };
-    if patch.is_some() || !excludes.is_empty() || (!walks.is_empty() && !root_only) {
-        argv.push("--".to_owned());
-        if let Some(patch) = patch {
-            argv.push(format!("-patch={patch}"));
+    let mut args: Vec<String> = patch
+        .map(|patch| format!("-patch={patch}"))
+        .into_iter()
+        .collect();
+    if root_only {
+        args.extend(
+            generate_exclude_dirs(resolved)
+                .iter()
+                .map(|dir| format!("-exclude={dir}")),
+        );
+    } else if !walks.is_empty() {
+        if !walks.iter().any(|walk| walk.recursive) {
+            args.push("-r=false".to_owned());
         }
-        argv.extend(excludes.iter().map(|dir| format!("-exclude={dir}")));
-        if !root_only {
-            if !walks.iter().any(|walk| walk.recursive) {
-                argv.push("-r=false".to_owned());
+        args.extend(walks.into_iter().map(|walk| {
+            if walk.dir.is_empty() {
+                ".".to_owned()
+            } else if walk.dir.starts_with('-') {
+                format!("./{}", walk.dir)
+            } else {
+                walk.dir
             }
-            argv.extend(walks.into_iter().map(|walk| {
-                if walk.dir.is_empty() {
-                    ".".to_owned()
-                } else if walk.dir.starts_with('-') {
-                    format!("./{}", walk.dir)
-                } else {
-                    walk.dir
-                }
-            }));
-        }
+        }));
     }
+    args
+}
+
+fn generate_summary(resolved: &ResolvedScope) -> String {
     let (scope, _) = workflow_scope_labels(resolved);
-    let summary = format!("Running generate for {}", describe_scope(&scope));
-    Ok(BuildPlan { argv, summary })
+    format!("Running generate for {}", describe_scope(&scope))
 }
 
 #[cfg(test)]
@@ -349,6 +377,28 @@ mod tests {
             "check keeps scoped traversal: {scoped:?}"
         );
         assert!(scoped.argv.contains(&generate_target(true)), "{scoped:?}");
+    }
+
+    #[test]
+    fn generate_check_runner_takes_the_gazelle_args_without_bazel() {
+        let runner = Path::new("/opt/generate_check");
+        let scoped = plan_generate_check_runner(
+            &resolved(&["//b/...", "//a:one"]),
+            runner,
+            Some("/t/x.patch"),
+        );
+        assert_eq!(
+            scoped.argv,
+            strings(&["/opt/generate_check", "-patch=/t/x.patch", "a", "b"])
+        );
+        assert_eq!(scoped.summary, "Running generate for //b/... //a:one");
+        let mut repo = resolved(&[]);
+        repo.excluded = strings(&["//third_party/..."]);
+        let wide = plan_generate_check_runner(&repo, runner, None);
+        assert_eq!(
+            wide.argv,
+            strings(&["/opt/generate_check", "-exclude=third_party"])
+        );
     }
 
     #[test]

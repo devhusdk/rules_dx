@@ -378,6 +378,22 @@ fn workflows_read_the_host_table() {
 }
 
 #[test]
+fn ci_cancels_superseded_pull_request_and_push_runs_only() {
+    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
+    let concurrency = &document["concurrency"];
+    let group = ci_workflow::text_at(&concurrency["group"], "ci concurrency group").unwrap();
+    assert!(group.starts_with("ci-${{ github.workflow }}-"), "{group}");
+    assert!(!group.contains("github.sha"), "{group}");
+    assert!(group.contains("github.ref"), "{group}");
+    let cancel =
+        ci_workflow::text_at(&concurrency["cancel-in-progress"], "ci cancel-in-progress").unwrap();
+    assert_eq!(
+        cancel,
+        "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"
+    );
+}
+
+#[test]
 fn audit_network_runs_on_every_host() {
     let document = ci_workflow::parse(AUDIT_WORKFLOW, &read_runfiles(AUDIT_WORKFLOW)).unwrap();
     assert_eq!(

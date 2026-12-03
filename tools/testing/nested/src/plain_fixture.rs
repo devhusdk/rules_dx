@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::Value;
@@ -134,6 +135,162 @@ pub fn assert_own_cc(case: &Case, target: &str) -> Result<(), String> {
     check_own_cc(&run.combined()).map_err(|error| format!("{target}: {error}"))
 }
 
+const PREBUILT_RUNTIMES_REPO: &str = "llvm_prebuilt_runtimes_";
+
+/// Returns the input paths of the actions with `mnemonic` in an `aquery --output=jsonproto` result.
+pub fn action_inputs(aquery: &str, mnemonic: &str) -> Result<BTreeSet<String>, String> {
+    let graph: Value =
+        serde_json::from_str(aquery).map_err(|error| format!("aquery jsonproto: {error}"))?;
+    let list = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    };
+    let entries = |key: &str| list(graph.get(key));
+    let id = |entry: &Value, key: &str| entry.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let ids = |entry: &Value, key: &str| -> Vec<u64> {
+        list(entry.get(key))
+            .iter()
+            .filter_map(Value::as_u64)
+            .collect()
+    };
+    let fragments: BTreeMap<u64, (&str, u64)> = entries("pathFragments")
+        .iter()
+        .map(|entry| {
+            let label = entry
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            (id(entry, "id"), (label, id(entry, "parentId")))
+        })
+        .collect();
+    let artifacts: BTreeMap<u64, u64> = entries("artifacts")
+        .iter()
+        .map(|entry| (id(entry, "id"), id(entry, "pathFragmentId")))
+        .collect();
+    let depsets: BTreeMap<u64, &Value> = entries("depSetOfFiles")
+        .iter()
+        .map(|entry| (id(entry, "id"), entry))
+        .collect();
+    let path = |fragment: u64| -> Result<String, String> {
+        let mut labels = Vec::new();
+        let mut next = fragment;
+        while next != 0 {
+            let (label, parent) = fragments
+                .get(&next)
+                .ok_or(format!("aquery jsonproto: no path fragment {next}"))?;
+            if labels.len() > fragments.len() {
+                return Err(format!("aquery jsonproto: path fragment {fragment} loops"));
+            }
+            labels.push(*label);
+            next = *parent;
+        }
+        labels.reverse();
+        Ok(labels.join("/"))
+    };
+    let mut inputs = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut pending: Vec<u64> = entries("actions")
+        .iter()
+        .filter(|action| action.get("mnemonic").and_then(Value::as_str) == Some(mnemonic))
+        .flat_map(|action| ids(action, "inputDepSetIds"))
+        .collect();
+    while let Some(depset) = pending.pop() {
+        if !seen.insert(depset) {
+            continue;
+        }
+        let entry = depsets
+            .get(&depset)
+            .ok_or(format!("aquery jsonproto: no depset {depset}"))?;
+        for artifact in ids(entry, "directArtifactIds") {
+            let fragment = artifacts
+                .get(&artifact)
+                .ok_or(format!("aquery jsonproto: no artifact {artifact}"))?;
+            inputs.insert(path(*fragment)?);
+        }
+        pending.extend(ids(entry, "transitiveDepSetIds"));
+    }
+    Ok(inputs)
+}
+
+fn external_repo(path: &str) -> Option<&str> {
+    let mut parts = path.split('/');
+    parts.find(|part| *part == "external")?;
+    parts.next()
+}
+
+fn from_prebuilt_runtimes(path: &str) -> bool {
+    external_repo(path).is_some_and(|repo| {
+        repo.rsplit('+')
+            .next()
+            .is_some_and(|name| name.starts_with(PREBUILT_RUNTIMES_REPO))
+    })
+}
+
+fn only_prebuilt(
+    inputs: &BTreeSet<String>,
+    what: &str,
+    matches: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let found: Vec<&str> = inputs
+        .iter()
+        .map(String::as_str)
+        .filter(|path| matches(path))
+        .collect();
+    if found.is_empty() {
+        return Err(format!(
+            "no {what} among the inputs:\n{}",
+            inputs.iter().cloned().collect::<Vec<_>>().join("\n")
+        ));
+    }
+    let source: Vec<&str> = found
+        .iter()
+        .copied()
+        .filter(|path| !from_prebuilt_runtimes(path))
+        .collect();
+    if source.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} not from the prebuilt runtimes:\n{}",
+            source.join("\n")
+        ))
+    }
+}
+
+/// Checks that the libc++ headers of the compiles and the builtins of the links come from the prebuilt runtimes repositories.
+pub fn check_prebuilt_runtimes(
+    compile: &BTreeSet<String>,
+    link: &BTreeSet<String>,
+) -> Result<(), String> {
+    only_prebuilt(compile, "libc++ headers", |path| {
+        path.split('/').any(|part| part.starts_with("libcxx"))
+    })?;
+    only_prebuilt(link, "compiler-rt builtins", |path| {
+        path.rsplit('/')
+            .next()
+            .is_some_and(|name| name.contains("clang_rt.builtins"))
+    })
+}
+
+pub fn assert_prebuilt_runtimes(case: &Case, target: &str) -> Result<(), String> {
+    let query = format!("mnemonic('CppCompile|CppLink', {target})");
+    let run = run_ok(
+        case,
+        &[
+            "aquery",
+            "--output=jsonproto",
+            "--include_commandline=false",
+            &query,
+        ],
+        "aquery runtimes",
+    )?;
+    let compile = action_inputs(&run.stdout, "CppCompile")?;
+    let link = action_inputs(&run.stdout, "CppLink")?;
+    check_prebuilt_runtimes(&compile, &link).map_err(|error| format!("{target}: {error}"))
+}
+
 fn run_ok(case: &Case, args: &[&str], what: &str) -> Result<dx_testing::Run, String> {
     let run = case.bazel(args);
     if run.status.code() == Some(0) {
@@ -235,6 +392,91 @@ mod tests {
     fn rejects_no_selection() {
         let error = check_own_cc("INFO: nothing\n").expect_err("empty");
         assert!(error.contains("no C++ toolchain"), "{error}");
+    }
+
+    fn aquery(headers: &str, builtins: &str) -> String {
+        json!({
+            "artifacts": [
+                {"id": 1, "pathFragmentId": 3},
+                {"id": 2, "pathFragmentId": 5},
+                {"id": 3, "pathFragmentId": 6},
+            ],
+            "actions": [
+                {"mnemonic": "CppCompile", "inputDepSetIds": [1]},
+                {"mnemonic": "CppLink", "inputDepSetIds": [2]},
+            ],
+            "depSetOfFiles": [
+                {"id": 1, "directArtifactIds": [1], "transitiveDepSetIds": [3]},
+                {"id": 2, "directArtifactIds": [2]},
+                {"id": 3, "directArtifactIds": [3]},
+            ],
+            "pathFragments": [
+                {"id": 1, "label": "external"},
+                {"id": 2, "label": headers, "parentId": 1},
+                {"id": 3, "label": "libcxx_headers_include_search_directory", "parentId": 2},
+                {"id": 4, "label": builtins, "parentId": 1},
+                {"id": 5, "label": "libclang_rt.builtins.a", "parentId": 4},
+                {"id": 6, "label": "main.cc"},
+            ],
+        })
+        .to_string()
+    }
+
+    const PREBUILT: &str = "llvm++llvm+llvm_prebuilt_runtimes_linux_x86_64_gnu_2_28";
+
+    fn runtimes(text: &str) -> Result<(), String> {
+        let compile = action_inputs(text, "CppCompile")?;
+        let link = action_inputs(text, "CppLink")?;
+        check_prebuilt_runtimes(&compile, &link)
+    }
+
+    #[test]
+    fn collects_direct_and_transitive_inputs() {
+        let inputs = action_inputs(&aquery(PREBUILT, PREBUILT), "CppCompile").expect("inputs");
+        assert_eq!(
+            inputs.into_iter().collect::<Vec<_>>(),
+            [
+                format!("external/{PREBUILT}/libcxx_headers_include_search_directory"),
+                "main.cc".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn accepts_prebuilt_headers_and_builtins() {
+        assert_eq!(runtimes(&aquery(PREBUILT, PREBUILT)), Ok(()));
+    }
+
+    #[test]
+    fn rejects_source_built_headers() {
+        let error = runtimes(&aquery("llvm++llvm+llvm-project", PREBUILT)).expect_err("headers");
+        assert!(
+            error.contains("libc++ headers not from the prebuilt"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_source_built_builtins() {
+        let error = runtimes(&aquery(PREBUILT, "llvm++llvm+llvm-project")).expect_err("builtins");
+        assert!(
+            error.contains("compiler-rt builtins not from the prebuilt"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_missing_builtins() {
+        let text = aquery(PREBUILT, PREBUILT).replace("\"CppLink\"", "\"Other\"");
+        let error = runtimes(&text).expect_err("missing");
+        assert!(error.contains("no compiler-rt builtins"), "{error}");
+    }
+
+    #[test]
+    fn rejects_a_dangling_depset() {
+        let text = json!({"actions": [{"mnemonic": "CppLink", "inputDepSetIds": [9]}]}).to_string();
+        let error = action_inputs(&text, "CppLink").expect_err("dangling");
+        assert!(error.contains("no depset 9"), "{error}");
     }
 
     #[test]

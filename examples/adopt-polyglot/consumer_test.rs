@@ -154,6 +154,10 @@ fn the_polyglot_example_adopts_and_tests_green() {
             panic!("adopt_polyglot warm after_test:\n{error}");
         }
     }
+    if cfg!(any(target_os = "linux", target_os = "macos")) {
+        plain_fixture::assert_prebuilt_runtimes(&case, "//native_cpp/main:shapes_main")
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
 
     let before = snapshot(&root);
     timed("second dx init --apply", || dx(&case, init));

@@ -5,7 +5,7 @@ use dx_process::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the starter workflow pin and the assert-no-secret and remote-cache-helper action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret and remote-cache-helper actions.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret and remote-cache-helper action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret and remote-cache-helper actions.";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
 const SCAN_ACTION: &str = ".github/actions/assert-no-secret";
@@ -15,6 +15,9 @@ const HELPER_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/remote-cache-
 const DIGEST_RECORD: &str = "tools/ci/starter_pin.sha256";
 const PINS_FILE: &str = "cli/prebuilt/pins.bzl";
 const PINS_MARKER: &str = "\nPINS = ";
+const VERSION_PIN: &str = ".dx/pins";
+const CONSUMER_FIXTURE: &str = "tests/consumer/consumer.MODULE.bazel";
+const CONSUMER_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"";
 
 struct Edit {
     marker: &'static str,
@@ -116,7 +119,7 @@ enum BumpError {
         commit: String,
     },
     NoMarker {
-        file: &'static str,
+        file: String,
         marker: &'static str,
     },
     DigestLine {
@@ -213,6 +216,32 @@ fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {
     (hits > 0).then_some(out)
 }
 
+fn repin(text: &str, version: &str) -> String {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let tail = first
+        .find(char::is_whitespace)
+        .and_then(|at| first.get(at..))
+        .unwrap_or("");
+    format!("{version}{tail}\n{rest}")
+}
+
+fn consumer_fixtures(root: &Path) -> Result<Vec<String>, BumpError> {
+    let entries = std::fs::read_dir(root).map_err(|source| {
+        BumpError::Io(PathIoError::Read {
+            path: root.to_path_buf(),
+            source,
+        })
+    })?;
+    let mut found: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .map(|dir| format!("{dir}/{CONSUMER_FIXTURE}"))
+        .filter(|file| root.join(file).is_file())
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
 fn empty_pins(text: &str) -> Option<String> {
     let at = text.find(PINS_MARKER)?;
     let head = text.get(..=at)?;
@@ -251,27 +280,47 @@ fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
             commit: commit.to_owned(),
         });
     }
+    let mut targets: Vec<(String, Vec<Edit>)> = targets()
+        .into_iter()
+        .map(|(file, edits)| (file.to_owned(), edits))
+        .collect();
+    for file in consumer_fixtures(root)? {
+        targets.push((
+            file,
+            vec![Edit {
+                marker: CONSUMER_DEP,
+                after: None,
+                pin: false,
+            }],
+        ));
+    }
     let mut changed = Vec::new();
-    for (file, edits) in targets() {
-        let path = root.join(file);
+    for (file, edits) in targets {
+        let path = root.join(&file);
         let old = path_io::read_to_string(&path).map_err(BumpError::Io)?;
         let mut text = old.clone();
         for edit in &edits {
             let value = if edit.pin { commit } else { version };
-            text = rewrite(&text, edit, value).ok_or(BumpError::NoMarker {
-                file,
+            text = rewrite(&text, edit, value).ok_or_else(|| BumpError::NoMarker {
+                file: file.clone(),
                 marker: edit.marker,
             })?;
         }
         if file == PINS_FILE && text != old {
-            text = empty_pins(&text).ok_or(BumpError::NoMarker {
-                file,
+            text = empty_pins(&text).ok_or_else(|| BumpError::NoMarker {
+                file: file.clone(),
                 marker: PINS_MARKER.trim_start(),
             })?;
         }
         if text != old {
             changed.push((path, text));
         }
+    }
+    let pin_path = root.join(VERSION_PIN);
+    let old = path_io::read_to_string(&pin_path).map_err(BumpError::Io)?;
+    let text = repin(&old, version);
+    if text != old {
+        changed.push((pin_path, text));
     }
     let record = root.join(DIGEST_RECORD);
     let old = path_io::read_to_string(&record).map_err(BumpError::Io)?;
@@ -422,6 +471,11 @@ mod tests {
                 "examples/docs-ci/caller.yml",
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n    with:\n      docs_scope: \"//...\"\n",
             ),
+            (".dx/pins", "0.0.0\n"),
+            (
+                "avro/tests/consumer/consumer.MODULE.bazel",
+                "module(name = \"my_project\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_go\", version = \"0.0.0\")\n",
+            ),
             (
                 "docs/github-ci.md",
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@e97ab7b550d08e047c35edc5f50c7d242227842f\n",
@@ -442,7 +496,7 @@ mod tests {
     fn rewrites_every_file() {
         let dir = tempfile::tempdir().unwrap();
         fixture(dir.path());
-        assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 10);
+        assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 12);
         assert!(read(dir.path(), "MODULE.bazel").contains("    version = \"1.2.3\","));
         assert!(read(dir.path(), "MODULE.bazel").contains("name = \"x\", version = \"9.9.9\""));
         assert_eq!(
@@ -494,6 +548,40 @@ mod tests {
             format!(
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@{NEW}\n"
             )
+        );
+    }
+
+    fn quoted_after(text: &str, marker: &str) -> String {
+        let at = text.find(marker).unwrap() + marker.len();
+        text.get(at..)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn a_bump_leaves_no_pin_mismatch() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture(dir.path());
+        bump(dir.path(), "1.2.3", NEW).unwrap();
+        let dx_version = quoted_after(
+            &read(dir.path(), "cli/adopt/src/version.rs"),
+            "DX_VERSION: &str = \"",
+        );
+        let pinned = read(dir.path(), ".dx/pins");
+        assert_eq!(pinned.split_whitespace().next(), Some(dx_version.as_str()));
+        let consumer = read(dir.path(), "avro/tests/consumer/consumer.MODULE.bazel");
+        assert_eq!(quoted_after(&consumer, CONSUMER_DEP), dx_version);
+        assert!(consumer.contains("name = \"rules_go\", version = \"0.0.0\""));
+    }
+
+    #[test]
+    fn keeps_the_launcher_pins_after_the_version() {
+        assert_eq!(
+            repin("0.0.1 extra\nlinux_x86_64 ab\n", "0.0.2"),
+            "0.0.2 extra\nlinux_x86_64 ab\n"
         );
     }
 

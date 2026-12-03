@@ -4,6 +4,12 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
+STRICT_DIAGNOSTICS = """main.ts(2,8): error TS6133: 'unused' is declared but its value is never read.
+main.ts(7,9): error TS2532: Object is possibly 'undefined'.
+main.ts(10,38): error TS7030: Not all code paths return a value.
+main.ts(23,2): error TS4114: This member must have an 'override' modifier because it overrides a member in the base class 'Base'.
+"""
+
 package(
     default_testonly = True,
     default_visibility = ["//visibility:private"],
@@ -47,7 +53,10 @@ typescript_config(
         tsconfig = ":%s_config" % profile,
     )
     for profile, tags in [
-        ("standard", []),
+        (
+            "standard",
+            ["manual"],
+        ),
         (
             "strict",
             ["manual"],
@@ -70,8 +79,7 @@ typescript_config(
 [
     tsc_stdout_test(
         name = "%s_test" % profile,
-        diagnostics = {"strict": """main.ts(2,8): error TS6133: 'unused' is declared but its value is never read.
-"""}.get(profile, ""),
+        diagnostics = {"strict": STRICT_DIAGNOSTICS}.get(profile, ""),
         expected = "%s.stdout.expected" % profile,
         report = ":%s_report" % profile,
     )

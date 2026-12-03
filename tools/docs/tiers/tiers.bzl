@@ -9,20 +9,23 @@ def _native(config):
         return ", ".join(config.files)
     return ", ".join([("*" + suffix) if suffix.startswith(".") else suffix for suffix in config.suffixes])
 
+_UNGENERATED_EXT = {"biome": "json"}
+
 def tier_manifest():
     """Returns one tab separated line per tool that has tier files."""
     lines = []
     for tool in sorted(TOOLS, key = lambda tool: tool.id):
         config = tool.config
-        if not config.tier_active or not config.ext:
+        ext = config.ext or _UNGENERATED_EXT.get(tool.id, "")
+        if not config.tier_active or not ext:
             continue
         base = "core/quality/tiers/%s" % (config.tier_dir or tool.id)
         lines.append("\t".join([
             tool.id,
             config.tier_source,
             _native(config),
-            "%s/standard.%s" % (base, config.ext),
-            "%s/strict.%s" % (base, config.ext),
+            "%s/standard.%s" % (base, ext),
+            "%s/strict.%s" % (base, ext),
         ]))
     return lines
 

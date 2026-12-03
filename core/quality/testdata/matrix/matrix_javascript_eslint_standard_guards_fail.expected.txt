@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_javascript_eslint_standard_guards_fail
+capability LINT
+stages 1
+stage eslint classes=javascript sources=core/quality/testdata/eslint_standard_guards/a.js
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING eslint eqeqeq core/quality/testdata/eslint_standard_guards/a.js 81 83 fixable=false "Expected '===' and instead saw '=='."
+initial WARNING eslint no-eval core/quality/testdata/eslint_standard_guards/a.js 93 97 fixable=false "`eval` can be harmful."
+initial WARNING eslint no-restricted-syntax core/quality/testdata/eslint_standard_guards/a.js 110 138 fixable=false "Remove .only and .skip before committing; every test runs."
+initial WARNING eslint no-restricted-syntax core/quality/testdata/eslint_standard_guards/a.js 142 164 fixable=false "Remove .only and .skip before committing; every test runs."
+terminal 4
+terminal WARNING eslint eqeqeq core/quality/testdata/eslint_standard_guards/a.js 81 83 fixable=false "Expected '===' and instead saw '=='."
+terminal WARNING eslint no-eval core/quality/testdata/eslint_standard_guards/a.js 93 97 fixable=false "`eval` can be harmful."
+terminal WARNING eslint no-restricted-syntax core/quality/testdata/eslint_standard_guards/a.js 110 138 fixable=false "Remove .only and .skip before committing; every test runs."
+terminal WARNING eslint no-restricted-syntax core/quality/testdata/eslint_standard_guards/a.js 142 164 fixable=false "Remove .only and .skip before committing; every test runs."
+replacements 0

@@ -73,7 +73,7 @@ function unpacked(raw) {
 let found;
 try {
   found = holdsSecret(root);
-} catch (error) {
+} catch {
   fail(`scan of ${root} failed`);
 }
 if (found) {

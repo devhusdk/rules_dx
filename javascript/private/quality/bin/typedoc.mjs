@@ -9,7 +9,7 @@ const ExitCodes = {
   ExceptionThrown: 6,
 };
 
-function filteredContainer(container, logger) {
+function filteredContainer(container) {
   const dropped = new Set();
   const proxy = new Proxy(container, {
     get(target, prop) {
@@ -35,7 +35,7 @@ class FilteredTSConfigReader {
   #inner = new td.TSConfigReader();
 
   read(container, logger, cwd, usedFile) {
-    const { proxy, dropped } = filteredContainer(container, logger);
+    const { proxy, dropped } = filteredContainer(container);
     const result = this.#inner.read(proxy, logger, cwd, usedFile);
     if (dropped.size > 0) {
       logger.info(
@@ -73,7 +73,7 @@ async function run(app) {
   const preValidationWarnCount = app.logger.warningCount;
   app.validate(project);
   const hadValidationWarnings =
-    app.logger.warningCount !== preValidationWarnCount || app.logger.validationWarningCount != 0;
+    app.logger.warningCount !== preValidationWarnCount || app.logger.validationWarningCount !== 0;
   if (app.logger.hasErrors()) {
     return ExitCodes.ValidationError;
   }

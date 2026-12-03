@@ -22,6 +22,260 @@ To change a single setting, edit the tool's own config file at the root of your 
 
 Each section below shows the full standard config of one tool. Each section names the tool, where its tier config comes from, and the native config file you edit to change it. This page is generated. To refresh it, run `bazel run //docs:update_tiers`.
 
+### biome
+
+Source: dx. Native file: `biome.json`.
+
+```json
+{
+	"linter": {
+		"rules": {
+			"preset": "none",
+			"a11y": {
+				"noAccessKey": "error",
+				"noAmbiguousAnchorText": "error",
+				"noAriaHiddenOnFocusable": "error",
+				"noAriaUnsupportedElements": "error",
+				"noAutofocus": "error",
+				"noDistractingElements": "error",
+				"noHeaderScope": "error",
+				"noInteractiveElementToNoninteractiveRole": "error",
+				"noLabelWithoutControl": "error",
+				"noNoninteractiveElementToInteractiveRole": "error",
+				"noNoninteractiveTabindex": "error",
+				"noPositiveTabindex": "error",
+				"noRedundantAlt": "error",
+				"noRedundantRoles": "error",
+				"noStaticElementInteractions": "error",
+				"noSvgWithoutTitle": "error",
+				"useAltText": "error",
+				"useAnchorContent": "error",
+				"useAriaActivedescendantWithTabindex": "error",
+				"useAriaPropsForRole": "error",
+				"useAriaPropsSupportedByRole": "error",
+				"useButtonType": "error",
+				"useFocusableInteractive": "error",
+				"useGenericFontNames": "error",
+				"useHeadingContent": "error",
+				"useHtmlLang": "error",
+				"useIframeTitle": "error",
+				"useKeyWithClickEvents": "error",
+				"useKeyWithMouseEvents": "error",
+				"useMediaCaption": "error",
+				"useSemanticElements": "error",
+				"useValidAnchor": "error",
+				"useValidAriaProps": "error",
+				"useValidAriaRole": "error",
+				"useValidAriaValues": "error",
+				"useValidAutocomplete": "error",
+				"useValidLang": "error"
+			},
+			"complexity": {
+				"noAdjacentSpacesInRegex": "error",
+				"noArguments": "error",
+				"noBannedTypes": "error",
+				"noCommaOperator": "error",
+				"noEmptyTypeParameters": "error",
+				"noExtraBooleanCast": "error",
+				"noFlatMapIdentity": "error",
+				"noImportantStyles": "error",
+				"noStaticOnlyClass": "error",
+				"noThisInStatic": "error",
+				"noUselessCatch": "error",
+				"noUselessConstructor": "error",
+				"noUselessContinue": "error",
+				"noUselessEmptyExport": "error",
+				"noUselessEscapeInRegex": "error",
+				"noUselessFragments": "error",
+				"noUselessLabel": "error",
+				"noUselessLoneBlockStatements": "error",
+				"noUselessRename": "error",
+				"noUselessStringRaw": "error",
+				"noUselessSwitchCase": "error",
+				"noUselessTernary": "error",
+				"noUselessThisAlias": "error",
+				"noUselessTypeConstraint": "error",
+				"noUselessUndefinedInitialization": "error",
+				"useDateNow": "error",
+				"useFlatMap": "error",
+				"useIndexOf": "error",
+				"useOptionalChain": "error",
+				"useRegexLiterals": "error",
+				"useSimpleNumberKeys": "error"
+			},
+			"correctness": {
+				"noConstAssign": "error",
+				"noConstantCondition": "error",
+				"noConstantMathMinMaxClamp": "error",
+				"noConstructorReturn": "error",
+				"noDuplicateArgumentNames": "error",
+				"noDuplicateAttributes": "error",
+				"noDuplicateEnumValueNames": "error",
+				"noDuplicateInputFieldNames": "error",
+				"noDuplicateVariableNames": "error",
+				"noEmptyCharacterClassInRegex": "error",
+				"noEmptyPattern": "error",
+				"noGlobalDirnameFilename": "error",
+				"noGlobalObjectCalls": "error",
+				"noInnerDeclarations": "error",
+				"noInvalidBuiltinInstantiation": "error",
+				"noInvalidConstructorSuper": "error",
+				"noInvalidDirectionInLinearGradient": "error",
+				"noInvalidGridAreas": "error",
+				"noInvalidPositionAtImportRule": "error",
+				"noInvalidUseBeforeDeclaration": "error",
+				"noMissingVarFunction": "error",
+				"noNonoctalDecimalEscape": "error",
+				"noPrecisionLoss": "error",
+				"noRenderReturnValue": "error",
+				"noSelfAssign": "error",
+				"noSetterReturn": "error",
+				"noStringCaseMismatch": "error",
+				"noSwitchDeclarations": "error",
+				"noUnknownFunction": "error",
+				"noUnknownMediaFeatureName": "error",
+				"noUnknownProperty": "error",
+				"noUnknownPseudoClass": "error",
+				"noUnknownPseudoElement": "error",
+				"noUnknownTypeSelector": "error",
+				"noUnknownUnit": "error",
+				"noUnmatchableAnbSelector": "error",
+				"noUnreachable": "error",
+				"noUnreachableSuper": "error",
+				"noUnsafeFinally": "error",
+				"noUnsafeOptionalChaining": "error",
+				"noUnusedFunctionParameters": "error",
+				"noUnusedImports": "error",
+				"noUnusedInstantiation": "error",
+				"noUnusedLabels": "error",
+				"noUnusedPrivateClassMembers": "error",
+				"noUnusedVariables": "error",
+				"noVoidElementsWithChildren": "error",
+				"noVoidTypeReturn": "error",
+				"useExhaustiveDependencies": "error",
+				"useGraphqlNamedOperations": "error",
+				"useHookAtTopLevel": "error",
+				"useIsNan": "error",
+				"useJsxKeyInIterable": "error",
+				"useLoneAnonymousOperation": "error",
+				"useParseIntRadix": "error",
+				"useValidForDirection": "error",
+				"useValidTypeof": "error",
+				"useYield": "error"
+			},
+			"performance": {
+				"noAccumulatingSpread": "error",
+				"noDynamicNamespaceImportAccess": "error"
+			},
+			"security": {
+				"noBlankTarget": "error",
+				"noGlobalEval": "error",
+				"noScriptUrl": "error"
+			},
+			"suspicious": {
+				"noApproximativeNumericConstant": "error",
+				"noAssignInExpressions": "error",
+				"noAsyncPromiseExecutor": "error",
+				"noBiomeFirstException": "error",
+				"noCatchAssign": "error",
+				"noClassAssign": "error",
+				"noCommentText": "error",
+				"noCompareNegZero": "error",
+				"noConfusingLabels": "error",
+				"noConfusingVoidType": "error",
+				"noConstEnum": "error",
+				"noConstantBinaryExpressions": "error",
+				"noControlCharactersInRegex": "error",
+				"noDebugger": "error",
+				"noDeprecatedMediaType": "error",
+				"noDocumentCookie": "error",
+				"noDoubleEquals": "error",
+				"noDuplicateAtImportRules": "error",
+				"noDuplicateCase": "error",
+				"noDuplicateClassMembers": "error",
+				"noDuplicateCustomProperties": "error",
+				"noDuplicateElseIf": "error",
+				"noDuplicateEnumValues": "error",
+				"noDuplicateFields": "error",
+				"noDuplicateFontNames": "error",
+				"noDuplicateJsxProps": "error",
+				"noDuplicateObjectKeys": "error",
+				"noDuplicateParameters": "error",
+				"noDuplicateProperties": "error",
+				"noDuplicateSelectorsKeyframeBlock": "error",
+				"noDuplicateTestHooks": "error",
+				"noDuplicatedSpreadProps": "error",
+				"noEmptyBlock": "error",
+				"noEmptyInterface": "error",
+				"noEqualsToNull": "error",
+				"noEvolvingTypes": "error",
+				"noExplicitAny": "error",
+				"noExtraNonNullAssertion": "error",
+				"noFallthroughSwitchClause": "error",
+				"noFocusedTests": "error",
+				"noFunctionAssign": "error",
+				"noGlobalAssign": "error",
+				"noGlobalIsFinite": "error",
+				"noGlobalIsNan": "error",
+				"noImplicitAnyLet": "error",
+				"noImportAssign": "error",
+				"noImportantInKeyframe": "error",
+				"noIrregularWhitespace": "error",
+				"noLabelVar": "error",
+				"noLeakedRender": "error",
+				"noMisleadingCharacterClass": "error",
+				"noMisleadingInstantiator": "error",
+				"noMisplacedAssertion": "error",
+				"noMisrefactoredShorthandAssign": "error",
+				"noNonNullAssertedOptionalChain": "error",
+				"noOctalEscape": "error",
+				"noParametersOnlyUsedInRecursion": "error",
+				"noProto": "error",
+				"noPrototypeBuiltins": "error",
+				"noQuickfixBiome": "error",
+				"noRedeclare": "error",
+				"noRedundantUseStrict": "error",
+				"noReturnAssign": "error",
+				"noSelfCompare": "error",
+				"noShadowRestrictedNames": "error",
+				"noShorthandPropertyOverrides": "error",
+				"noSparseArray": "error",
+				"noSuspiciousSemicolonInJsx": "error",
+				"noTemplateCurlyInString": "error",
+				"noThenProperty": "error",
+				"noTsIgnore": "error",
+				"noUnassignedVariables": "error",
+				"noUnknownAtRules": "error",
+				"noUnnecessaryConditions": "error",
+				"noUnsafeDeclarationMerging": "error",
+				"noUnsafeNegation": "error",
+				"noUnusedExpressions": "error",
+				"noUselessEscapeInString": "error",
+				"noUselessRegexBackrefs": "error",
+				"noWith": "error",
+				"useAdjacentOverloadSignatures": "error",
+				"useArraySortCompare": "error",
+				"useBiomeIgnoreFolder": "error",
+				"useDefaultSwitchClauseLast": "error",
+				"useErrorMessage": "error",
+				"useGetterReturn": "error",
+				"useGoogleFontDisplay": "error",
+				"useIsArray": "error",
+				"useIterableCallbackReturn": "error",
+				"useNamespaceKeyword": "error"
+			},
+			"nursery": {
+				"noFloatingPromises": "error",
+				"noImpliedEval": "error",
+				"noMisusedPromises": "error",
+				"noSelfImport": "error",
+				"useAwaitThenable": "error"
+			}
+		}
+	}
+}
+```
+
 ### buf
 
 Source: dx. Native file: `buf.yaml`.
@@ -203,8 +457,30 @@ import frameworks from "./frameworks.mjs";
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
 
+// Focused and skipped tests that a runner would silently narrow.
+const testOnly = [
+	{
+		selector:
+			"CallExpression[callee.object.name=/^(describe|it|test|suite)$/][callee.property.name=/^(only|skip)$/]",
+		message: "Remove .only and .skip before committing; every test runs.",
+	},
+	{
+		selector:
+			"CallExpression[callee.name=/^(fdescribe|fit|xdescribe|xit|xtest)$/]", // spellchecker:disable-line
+		message:
+			"Remove focused and disabled test calls before committing; every test runs.",
+	},
+];
+
 const core = {
 	"constructor-super": "error",
+	eqeqeq: ["error", "always"],
+	"no-eval": "error",
+	"no-implied-eval": "error",
+	"no-new-func": "error",
+	"no-restricted-syntax": ["error", ...testOnly],
+	"no-throw-literal": "error",
+	"prefer-promise-reject-errors": "error",
 	"for-direction": "error",
 	"getter-return": "error",
 	"no-async-promise-executor": "error",
@@ -289,17 +565,17 @@ const typescript = {
 	"no-undef": "off",
 	"no-unreachable": "off",
 	"no-unsafe-negation": "off",
-	"no-var": "error",
 	"no-with": "off",
-	"prefer-const": "error",
 	"prefer-rest-params": "error",
 	"prefer-spread": "error",
 	"@typescript-eslint/await-thenable": "error",
+	"@typescript-eslint/switch-exhaustiveness-check": "error",
 	"@typescript-eslint/ban-ts-comment": "error",
 	"no-array-constructor": "off",
 	"@typescript-eslint/no-array-constructor": "error",
 	"@typescript-eslint/no-array-delete": "error",
 	"@typescript-eslint/no-base-to-string": "error",
+	"@typescript-eslint/no-deprecated": "error",
 	"@typescript-eslint/no-duplicate-enum-values": "error",
 	"@typescript-eslint/no-duplicate-type-constituents": "error",
 	"@typescript-eslint/no-empty-object-type": "error",
@@ -311,7 +587,10 @@ const typescript = {
 	"@typescript-eslint/no-implied-eval": "error",
 	"@typescript-eslint/no-misused-new": "error",
 	"@typescript-eslint/no-misused-promises": "error",
+	"@typescript-eslint/no-misused-spread": "error",
+	"@typescript-eslint/no-mixed-enums": "error",
 	"@typescript-eslint/no-namespace": "error",
+	"@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
 	"@typescript-eslint/no-non-null-asserted-optional-chain": "error",
 	"@typescript-eslint/no-redundant-type-constituents": "error",
 	"@typescript-eslint/no-require-imports": "error",
@@ -322,6 +601,7 @@ const typescript = {
 	"@typescript-eslint/no-unsafe-assignment": "error",
 	"@typescript-eslint/no-unsafe-call": "error",
 	"@typescript-eslint/no-unsafe-declaration-merging": "error",
+	"@typescript-eslint/no-unsafe-enum-assignment": "error",
 	"@typescript-eslint/no-unsafe-enum-comparison": "error",
 	"@typescript-eslint/no-unsafe-function-type": "error",
 	"@typescript-eslint/no-unsafe-member-access": "error",
@@ -331,6 +611,7 @@ const typescript = {
 	"@typescript-eslint/no-unused-expressions": "error",
 	"no-unused-vars": "off",
 	"@typescript-eslint/no-unused-vars": "error",
+	"@typescript-eslint/no-useless-default-assignment": "error",
 	"@typescript-eslint/no-wrapper-object-types": "error",
 	"no-throw-literal": "off",
 	"@typescript-eslint/only-throw-error": "error",
@@ -338,12 +619,19 @@ const typescript = {
 	"@typescript-eslint/prefer-namespace-keyword": "error",
 	"prefer-promise-reject-errors": "off",
 	"@typescript-eslint/prefer-promise-reject-errors": "error",
+	"@typescript-eslint/related-getter-setter-pairs": "error",
 	"require-await": "off",
 	"@typescript-eslint/require-await": "error",
 	"@typescript-eslint/restrict-plus-operands": "error",
 	"@typescript-eslint/restrict-template-expressions": "error",
+	"no-return-await": "off",
+	"@typescript-eslint/return-await": [
+		"error",
+		"error-handling-correctness-only",
+	],
 	"@typescript-eslint/triple-slash-reference": "error",
 	"@typescript-eslint/unbound-method": "error",
+	"@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
 };
 
 export default defineConfig(
@@ -369,6 +657,7 @@ export default defineConfig(
 			: {},
 	},
 	frameworks,
+	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
 );
 ```
 
@@ -798,7 +1087,15 @@ enabled = false
 Source: dx. Native file: `tsconfig.json`.
 
 ```json
-{ "compilerOptions": { "strict": true } }
+{
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"exactOptionalPropertyTypes": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitReturns": true
+	}
+}
 ```
 
 ### typos

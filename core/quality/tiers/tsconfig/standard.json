@@ -1,1 +1,9 @@
-{ "compilerOptions": { "strict": true } }
+{
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"exactOptionalPropertyTypes": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitReturns": true
+	}
+}

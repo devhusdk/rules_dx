@@ -6,8 +6,30 @@ import frameworks from "./frameworks.mjs";
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
 
+// Focused and skipped tests that a runner would silently narrow.
+const testOnly = [
+	{
+		selector:
+			"CallExpression[callee.object.name=/^(describe|it|test|suite)$/][callee.property.name=/^(only|skip)$/]",
+		message: "Remove .only and .skip before committing; every test runs.",
+	},
+	{
+		selector:
+			"CallExpression[callee.name=/^(fdescribe|fit|xdescribe|xit|xtest)$/]", // spellchecker:disable-line
+		message:
+			"Remove focused and disabled test calls before committing; every test runs.",
+	},
+];
+
 const core = {
 	"constructor-super": "error",
+	eqeqeq: ["error", "always"],
+	"no-eval": "error",
+	"no-implied-eval": "error",
+	"no-new-func": "error",
+	"no-restricted-syntax": ["error", ...testOnly],
+	"no-throw-literal": "error",
+	"prefer-promise-reject-errors": "error",
 	"for-direction": "error",
 	"getter-return": "error",
 	"no-async-promise-executor": "error",
@@ -92,17 +114,17 @@ const typescript = {
 	"no-undef": "off",
 	"no-unreachable": "off",
 	"no-unsafe-negation": "off",
-	"no-var": "error",
 	"no-with": "off",
-	"prefer-const": "error",
 	"prefer-rest-params": "error",
 	"prefer-spread": "error",
 	"@typescript-eslint/await-thenable": "error",
+	"@typescript-eslint/switch-exhaustiveness-check": "error",
 	"@typescript-eslint/ban-ts-comment": "error",
 	"no-array-constructor": "off",
 	"@typescript-eslint/no-array-constructor": "error",
 	"@typescript-eslint/no-array-delete": "error",
 	"@typescript-eslint/no-base-to-string": "error",
+	"@typescript-eslint/no-deprecated": "error",
 	"@typescript-eslint/no-duplicate-enum-values": "error",
 	"@typescript-eslint/no-duplicate-type-constituents": "error",
 	"@typescript-eslint/no-empty-object-type": "error",
@@ -114,7 +136,10 @@ const typescript = {
 	"@typescript-eslint/no-implied-eval": "error",
 	"@typescript-eslint/no-misused-new": "error",
 	"@typescript-eslint/no-misused-promises": "error",
+	"@typescript-eslint/no-misused-spread": "error",
+	"@typescript-eslint/no-mixed-enums": "error",
 	"@typescript-eslint/no-namespace": "error",
+	"@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
 	"@typescript-eslint/no-non-null-asserted-optional-chain": "error",
 	"@typescript-eslint/no-redundant-type-constituents": "error",
 	"@typescript-eslint/no-require-imports": "error",
@@ -125,6 +150,7 @@ const typescript = {
 	"@typescript-eslint/no-unsafe-assignment": "error",
 	"@typescript-eslint/no-unsafe-call": "error",
 	"@typescript-eslint/no-unsafe-declaration-merging": "error",
+	"@typescript-eslint/no-unsafe-enum-assignment": "error",
 	"@typescript-eslint/no-unsafe-enum-comparison": "error",
 	"@typescript-eslint/no-unsafe-function-type": "error",
 	"@typescript-eslint/no-unsafe-member-access": "error",
@@ -134,6 +160,7 @@ const typescript = {
 	"@typescript-eslint/no-unused-expressions": "error",
 	"no-unused-vars": "off",
 	"@typescript-eslint/no-unused-vars": "error",
+	"@typescript-eslint/no-useless-default-assignment": "error",
 	"@typescript-eslint/no-wrapper-object-types": "error",
 	"no-throw-literal": "off",
 	"@typescript-eslint/only-throw-error": "error",
@@ -141,12 +168,19 @@ const typescript = {
 	"@typescript-eslint/prefer-namespace-keyword": "error",
 	"prefer-promise-reject-errors": "off",
 	"@typescript-eslint/prefer-promise-reject-errors": "error",
+	"@typescript-eslint/related-getter-setter-pairs": "error",
 	"require-await": "off",
 	"@typescript-eslint/require-await": "error",
 	"@typescript-eslint/restrict-plus-operands": "error",
 	"@typescript-eslint/restrict-template-expressions": "error",
+	"no-return-await": "off",
+	"@typescript-eslint/return-await": [
+		"error",
+		"error-handling-correctness-only",
+	],
 	"@typescript-eslint/triple-slash-reference": "error",
 	"@typescript-eslint/unbound-method": "error",
+	"@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
 };
 
 export default defineConfig(
@@ -172,4 +206,5 @@ export default defineConfig(
 			: {},
 	},
 	frameworks,
+	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
 );

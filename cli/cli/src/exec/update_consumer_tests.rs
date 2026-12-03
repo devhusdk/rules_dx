@@ -372,6 +372,67 @@ fn consumer_selective_update_runs_one_directory() {
     );
 }
 
+fn refresh_call(argv: &[&str]) -> Vec<String> {
+    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    let invocation = dx_plan::args::parse(&words).expect("parse");
+    dx_process::root_lock::argv(&invocation.bazel_head())
+}
+
+fn locked_harness() -> Harness {
+    let harness = consumer_harness("refresh", UV_MODULE, true);
+    harness.write_source("MODULE.bazel.lock", "{}\n");
+    harness
+}
+
+#[test]
+fn consumer_update_refreshes_the_root_lock_only_after_an_applied_set() {
+    let refresh = refresh_call(&["update", "--apply"]);
+    let cases: [(&[&str], Option<Vec<String>>); 3] = [
+        (&["update", "--apply"], Some(refresh.clone())),
+        (&["update"], None),
+        (&["update", "--apply", "--offline"], None),
+    ];
+    for (argv, want) in cases {
+        let runner = ScriptRunner::new(&[]);
+        let harness = locked_harness();
+        let (code, out, err) = run_with(argv, &runner, &harness);
+        let calls = runner.calls.borrow();
+        let refreshed = calls.iter().filter(|call| **call == refresh).count();
+        assert_eq!(
+            refreshed,
+            usize::from(want.is_some()),
+            "{argv:?} {out}{err}"
+        );
+        if want.is_some() {
+            assert_eq!(calls.last(), want.as_ref(), "{argv:?}");
+            assert_eq!(code, 0, "{argv:?} {out}{err}");
+        }
+    }
+    let runner = ScriptRunner::new(&[
+        ("consumer-uv:apps/frontend", Some(1)),
+        ("consumer-uv:services/worker", Some(1)),
+    ]);
+    let (code, out, err) = run_with(&["update", "--apply"], &runner, &locked_harness());
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(!runner.calls.borrow().contains(&refresh), "{out}{err}");
+}
+
+#[test]
+fn consumer_update_reports_its_sets_when_the_refresh_fails() {
+    let refresh = refresh_call(&["update", "--apply"]);
+    let runner = ScriptRunner::new(&[(&ScriptRunner::key_for(&refresh), Some(3))]);
+    let (code, out, err) = run_with(&["update", "--apply"], &runner, &locked_harness());
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("updated deps-worker (services/worker/uv.lock)"),
+        "{out}{err}"
+    );
+    assert!(
+        err.contains("MODULE.bazel.lock not refreshed"),
+        "{out}{err}"
+    );
+}
+
 #[test]
 fn consumer_scopes_resolve_to_their_owning_sets() {
     let runner = ScriptRunner::new(&[]);

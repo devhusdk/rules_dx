@@ -157,7 +157,15 @@ fn merge_value(
             merged.push((key, value));
         }
     }
+    if depth > 0 {
+        merged.sort_by_cached_key(|(key, _)| sort_key(key));
+    }
     Ok(Some(render(&merged, depth)))
+}
+
+fn sort_key(key: &str) -> Vec<u16> {
+    let decoded = serde_json::from_str::<String>(key).unwrap_or_else(|_| plain(key).to_owned());
+    decoded.encode_utf16().collect()
 }
 
 fn render(members: &[(&str, String)], depth: usize) -> String {
@@ -300,6 +308,35 @@ mod tests {
         );
         assert_eq!(merge_lock(&base(), &ours, &theirs), Ok(want.clone()));
         assert_eq!(merge_lock(&base(), &theirs, &ours), Ok(want));
+    }
+
+    #[test]
+    fn keys_both_sides_add_come_out_sorted() {
+        let cases: [(&[&str], &[&str]); 3] = [
+            (&["z"], &["y"]),
+            (&["b", "d"], &["bb", "e"]),
+            (&["z"], &["0"]),
+        ];
+        let hashes = |letters: &[&str]| {
+            let mut names: Vec<String> = BASE_HASHES
+                .iter()
+                .map(|(name, _)| (*name).to_owned())
+                .chain(
+                    letters
+                        .iter()
+                        .map(|letter| format!("{letter}/MODULE.bazel")),
+                )
+                .collect();
+            names.sort();
+            names.dedup();
+            let pairs: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "h")).collect();
+            lock(&pairs, &BASE_EXT)
+        };
+        for (ours_adds, theirs_adds) in cases {
+            let merged = merge_lock(&base(), &hashes(ours_adds), &hashes(theirs_adds)).unwrap();
+            let both: Vec<&str> = ours_adds.iter().chain(theirs_adds).copied().collect();
+            assert_eq!(merged, hashes(&both), "{ours_adds:?} {theirs_adds:?}");
+        }
     }
 
     #[test]

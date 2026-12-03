@@ -127,10 +127,8 @@ root_p=$(cd -P -- "$root" && pwd -P) || root_p=
 if [ "$here" != / ] && [ "$here" != "$root_p" ] && [ -x "$here/tools/dx" ]; then
   exec "$here/tools/dx" "$@"
 fi
-# Registers the merge driver that .gitattributes names for MODULE.bazel.lock. Git runs it from the top of the
-# working tree, so the command is the same in every checkout and worktree.
 if [ -e "$root/.git" ] && command -v git >/dev/null 2>&1; then
-  md_want='tools/dx lock_merge %O %A %B %P'
+  md_want='sh tools/lock-merge %O %A %B %P'
   md_have=$(git -C "$root" config --get merge.dx-module-lock.driver 2>/dev/null) || md_have=
   [ "$md_have" = "$md_want" ] || git -C "$root" config merge.dx-module-lock.driver "$md_want" 2>/dev/null || :
 fi

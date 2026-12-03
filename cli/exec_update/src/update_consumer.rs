@@ -73,25 +73,20 @@ pub(super) fn execute_configured(
             return dx_exec_core::failure::slot_stop(invocation.output, out, err, stop);
         }
     }
-    gate.phase.release();
-    drop(gate);
-    if invocation.applies()
+    let refresh_failure = if invocation.applies()
         && !invocation.offline
         && !invocation.frozen
-        && let Err(error) =
-            dx_process::root_lock::refresh(runner, workspace, &invocation.bazel_head())
+        && outcomes
+            .attempted
+            .iter()
+            .any(|outcome| outcome.status == dx_update::outcome::SetStatus::Updated)
     {
-        return report_dx_error(
-            invocation.output,
-            out,
-            err,
-            CODE_UPDATE_FAILED,
-            &dx_error::DxError::failure(format!(
-                "{} not refreshed: {error}",
-                dx_process::root_lock::ROOT_LOCK
-            )),
-        );
-    }
+        dx_process::root_lock::refresh(runner, workspace, &invocation.bazel_head()).err()
+    } else {
+        None
+    };
+    gate.phase.release();
+    drop(gate);
     let selected: Vec<String> = resolved
         .iter()
         .map(|target| target.set.name.clone())
@@ -100,17 +95,30 @@ pub(super) fn execute_configured(
         .iter()
         .map(|target| (target.set.name.clone(), target.set.locks.clone()))
         .collect();
-    super::finish_update(super::FinishUpdate {
+    let code = super::finish_update(super::FinishUpdate {
         invocation,
-        out,
-        err,
+        out: &mut *out,
+        err: &mut *err,
         selected,
         attempted: outcomes.attempted,
         details: outcomes.details,
         verbose,
         mode,
         locks,
-    })
+    });
+    match refresh_failure {
+        Some(error) => report_dx_error(
+            invocation.output,
+            out,
+            err,
+            CODE_UPDATE_FAILED,
+            &dx_error::DxError::failure(format!(
+                "{} not refreshed: {error}",
+                dx_process::root_lock::ROOT_LOCK
+            )),
+        ),
+        None => code,
+    }
 }
 
 #[derive(Default)]

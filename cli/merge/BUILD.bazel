@@ -59,6 +59,26 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "lock_merge_script_test",
+    size = "small",
+    srcs = ["tests/lock_merge_script.rs"],
+    aliases = aliases(
+        package_name = "cli/dx_merge",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "lock_merge_script_test",
+    crate_root = "tests/lock_merge_script.rs",
+    data = ["//tools:lock-merge"],
+    env = {"DX_LOCK_MERGE": "$(rootpath //tools:lock-merge)"},
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

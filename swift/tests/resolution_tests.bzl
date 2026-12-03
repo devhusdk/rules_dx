@@ -94,6 +94,7 @@ def swift_resolution_tests(name, size):
                 size = size,
                 exec_root = Label("@dx_swift_linux_" + exec_cpu + "//:files").workspace_root,
                 target_root = Label("@dx_swift_linux_" + target_cpu + "//:files").workspace_root,
+                target_compatible_with = ["@platforms//os:linux"],
                 target_under_test = ":" + case + "_subject",
             )
             tests.append(":" + case + "_test")

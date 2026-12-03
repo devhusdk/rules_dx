@@ -84,7 +84,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +
 +def _prebuilt_runtimes_build_file(platform):
 +    lines = [
-+        "load(\"@llvm//:directory.bzl\", \"headers_directory\")",
++        "load(\"@bazel_lib//lib:copy_to_directory.bzl\", \"copy_to_directory\")",
 +        "",
 +        "package(default_visibility = [\"//visibility:public\"])",
 +        "",
@@ -92,7 +92,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +    for entry in prebuilt_runtimes_entries(platform):
 +        for name in entry.names:
 +            if entry.directory:
-+                lines.append("headers_directory(name = {}, path = {})".format(repr(name), repr(entry.path)))
++                lines.append("copy_to_directory(name = {}, srcs = glob([{}]), root_paths = [{}])".format(repr(name), repr(entry.path + "/**"), repr(entry.path)))
 +            else:
 +                lines.append("filegroup(name = {}, srcs = [{}])".format(repr(name), repr(entry.path)))
 +    return "\n".join(lines) + "\n"

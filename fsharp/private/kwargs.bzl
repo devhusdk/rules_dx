@@ -1,3 +1,5 @@
+"""Keyword-argument defaults shared by the fsharp wrappers."""
+
 load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
 
 FSHARP_CORE = Label("@nuget//fsharp.core")

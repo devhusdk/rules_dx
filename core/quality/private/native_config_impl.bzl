@@ -127,7 +127,7 @@ def bound_config_targets(rule_attr, policy_configs, what):
             bound[tool_id] = target
     return bound
 
-def missing_required_config_error(tool, capability, configs_by_tool, what):
+def missing_required_config_error(tool, configs_by_tool):
     """Returns the error for a required tool with no bound config, or ""."""
     if tool not in CONFIG_REQUIRED_TOOLS or tool in configs_by_tool:
         return ""

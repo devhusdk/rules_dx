@@ -14,8 +14,7 @@ package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
 exports_files(
     glob([
         "lib/**",
-        "schema.json",
-    ]) + ["BUILD.bazel"],
+    ]) + ["schema.json"] + ["BUILD.bazel"],
     visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
 )
 

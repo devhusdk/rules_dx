@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs the lock launcher under test, which exits on its own"
+)]
+
 use std::process::Command;
 
 #[test]

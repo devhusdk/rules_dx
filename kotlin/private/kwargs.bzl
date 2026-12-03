@@ -1,3 +1,5 @@
+"""Keyword-argument defaults shared by the kotlin wrappers."""
+
 load("//core:wrapper.bzl", "dx_src_path", "dx_without_warnings_attr")
 load("//java/private:coverage.bzl", "DX_JVM_TEST_RUNNER")
 

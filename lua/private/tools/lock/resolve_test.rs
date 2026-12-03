@@ -1,6 +1,7 @@
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
 use lua_lock::{BASE, Lua};
+use serde_json as _;
 
 const APP: &str = "package = \"app\"\nversion = \"0.0-0\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"mid ~> 2.0\",\n}\n";
 

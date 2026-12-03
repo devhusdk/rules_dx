@@ -101,8 +101,7 @@ filegroup(
     srcs = glob([
         "*.bzl",
         "*.lock.json",
-        "BUILD.bazel",
-    ]) + [
+    ]) + ["BUILD.bazel"] + [
         "libc_single_threaded.c",
     ],
     visibility = ["//:__subpackages__"],

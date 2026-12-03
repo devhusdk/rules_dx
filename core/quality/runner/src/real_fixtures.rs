@@ -559,7 +559,7 @@ pub(super) fn keep_sorted_behavior(
             stderr: Vec::new(),
         });
     }
-    let replacement = sorted.join("\n") + "\n";
+    let replacement = format!("{}\n", sorted.join("\n"));
     let stdout = format!(
         "[{{\"path\":\"{}\",\"lines\":{{\"start\":{},\"end\":{}}},\"message\":\"{}\",\"fixes\":[{{\"replacements\":[{{\"lines\":{{\"start\":{},\"end\":{}}},\"new_content\":\"{}\"}}]}}]}}]",
         json_escape(&file),
@@ -606,7 +606,7 @@ pub(super) fn keep_sorted_multi_behavior(
         if sorted == block {
             continue;
         }
-        let replacement = sorted.join("\n") + "\n";
+        let replacement = format!("{}\n", sorted.join("\n"));
         entries.push(format!(
             "{{\"path\":\"{}\",\"lines\":{{\"start\":{},\"end\":{}}},\"message\":\"{}\",\"fixes\":[{{\"replacements\":[{{\"lines\":{{\"start\":{},\"end\":{}}},\"new_content\":\"{}\"}}]}}]}}",
             json_escape(&name),

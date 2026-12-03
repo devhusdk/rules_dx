@@ -5,10 +5,10 @@ load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TARGET_TYPE = str(Label("//zig:target_toolchain_type"))
 
-_Resolved = provider(doc = "The Zig target a platform resolves to.", fields = {"target": "The zig -target string."})
+ResolvedInfo = provider(doc = "The Zig target a platform resolves to.", fields = {"target": "The zig -target string."})
 
 def _resolved_impl(ctx):
-    return [_Resolved(target = ctx.toolchains[_TARGET_TYPE].zigtargetinfo.target)]
+    return [ResolvedInfo(target = ctx.toolchains[_TARGET_TYPE].zigtargetinfo.target)]
 
 _resolved = rule(
     implementation = _resolved_impl,
@@ -16,7 +16,7 @@ _resolved = rule(
     toolchains = [_TARGET_TYPE],
 )
 
-def _at_platform_impl(settings, attr):
+def _at_platform_impl(_settings, attr):
     return {
         "//command_line_option:platforms": [attr.platform],
         str(Label("//config:toolchains")): True,
@@ -29,21 +29,21 @@ _at_platform_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_Resolved]]
+    return [ctx.attr.resolved[0][ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
     doc = "Forwards the resolved Zig target of resolved built for platform.",
     attrs = {
         "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_platform_transition, providers = [_Resolved], mandatory = True, doc = "The resolved rule."),
+        "resolved": attr.label(cfg = _at_platform_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
 )
 
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.equals(env, ctx.attr.want, analysistest.target_under_test(env)[_Resolved].target)
+    asserts.equals(env, ctx.attr.want, analysistest.target_under_test(env)[ResolvedInfo].target)
     return analysistest.end(env)
 
 _test = analysistest.make(_test_impl, attrs = {"want": attr.string(mandatory = True)})

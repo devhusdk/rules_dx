@@ -51,6 +51,7 @@ def platform_slice(platform):
             return key
     return ""
 
+# buildifier: disable=unnamed-macro
 def ios_slice(platform):
     """Returns the environment/arch name of a platform label given to a macro, or an empty string."""
     if platform == None:

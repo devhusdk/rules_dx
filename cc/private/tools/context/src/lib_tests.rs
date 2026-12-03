@@ -87,7 +87,7 @@ fn response_file_arguments_are_expanded_in_place() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile command");
     assert_eq!(
         commands[0].arguments,
@@ -114,7 +114,7 @@ fn an_unreadable_response_file_fails_closed() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let error = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect_err("missing response file");
     assert!(matches!(error, Error::ResponseFile { .. }), "{error}");
 }
@@ -142,11 +142,11 @@ fn database_entries_resolve_against_the_execroot() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile command");
     let entries = database(
         &commands,
-        &root,
+        root,
         "//pkg:probe",
         &["pkg/probe.cc".to_string()],
     )
@@ -175,9 +175,9 @@ fn a_label_without_a_compile_action_fails_closed() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile command");
-    let error = database(&commands, &root, "//pkg:absent", &[]).expect_err("no compile action");
+    let error = database(&commands, root, "//pkg:absent", &[]).expect_err("no compile action");
     assert_eq!(
         error,
         Error::NoCompileAction {
@@ -212,9 +212,9 @@ fn two_configurations_of_one_source_fail_closed() {
             path_fragment_id: artifact.path_fragment_id,
         }));
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile commands");
-    let error = database(&commands, &root, "//pkg:alpha", &[]).expect_err("leaked context");
+    let error = database(&commands, root, "//pkg:alpha", &[]).expect_err("leaked context");
     assert_eq!(
         error,
         Error::ConflictingSource {
@@ -235,11 +235,11 @@ fn a_missing_required_source_fails_closed() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile command");
     let error = database(
         &commands,
-        &root,
+        root,
         "//pkg:probe",
         &["pkg/other.cc".to_string()],
     )
@@ -263,7 +263,7 @@ fn a_relative_execroot_fails_closed() {
     );
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let commands = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect("compile command");
     let error =
         database(&commands, Path::new("relative"), "//pkg:probe", &[]).expect_err("execroot");
@@ -282,7 +282,7 @@ fn a_compile_action_without_a_source_flag_fails_closed() {
     let text = graph_json(&["/usr/bin/gcc", "-c"], "probe.cc", "//pkg:probe");
     let graph = AqueryGraph::parse(&text).expect("record decodes");
     let error = graph
-        .compile_commands(&root, &[gnu()])
+        .compile_commands(root, &[gnu()])
         .expect_err("source flag");
     assert_eq!(
         error,
@@ -409,11 +409,9 @@ fn rsp_graph(root: &Path, rsp: &str, configuration: &str) -> AqueryGraph {
 fn an_unknown_driver_keeps_argv_and_response_files_as_recorded() {
     let scratch = dx_test_scratch::scratch("unknown").unwrap();
     let root = scratch.path();
-    let graph = rsp_graph(&root, "-DX=1", "k8-fastbuild");
+    let graph = rsp_graph(root, "-DX=1", "k8-fastbuild");
     for identities in [vec![identity("k8-fastbuild", Driver::Unknown)], vec![]] {
-        let commands = graph
-            .compile_commands(&root, &identities)
-            .expect("commands");
+        let commands = graph.compile_commands(root, &identities).expect("commands");
         assert_eq!(
             commands[0].arguments,
             strings(&["tool", "--odd", "-c", "pkg/a.cc", "@x.rsp"])
@@ -435,10 +433,10 @@ fn with_env(graph: &mut AqueryGraph, include: &str, external: &str) {
 fn an_msvc_identity_keeps_every_argument_and_adds_the_env_context() {
     let scratch = dx_test_scratch::scratch("msvc").unwrap();
     let root = scratch.path();
-    let mut graph = rsp_graph(&root, "/DX=1 \"a b\"", "k8-fastbuild");
+    let mut graph = rsp_graph(root, "/DX=1 \"a b\"", "k8-fastbuild");
     with_env(&mut graph, "C:\\sdk\\inc;C:\\crt", "C:\\ext");
     let commands = graph
-        .compile_commands(&root, &[identity("k8-fastbuild", Driver::Msvc)])
+        .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect("commands");
     assert_eq!(
         commands[0].arguments,
@@ -462,10 +460,10 @@ fn an_msvc_identity_keeps_every_argument_and_adds_the_env_context() {
 fn an_msvc_action_keeps_its_own_target_flag() {
     let scratch = dx_test_scratch::scratch("msvc_target").unwrap();
     let root = scratch.path();
-    let mut graph = rsp_graph(&root, "--target=aarch64-windows-msvc", "k8-fastbuild");
+    let mut graph = rsp_graph(root, "--target=aarch64-windows-msvc", "k8-fastbuild");
     with_env(&mut graph, "inc", "");
     let commands = graph
-        .compile_commands(&root, &[identity("k8-fastbuild", Driver::Msvc)])
+        .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect("commands");
     let flags = &commands[0].arguments;
     assert_eq!(flags[1..3], strings(&["/imsvcinc", "/X"]));
@@ -476,9 +474,9 @@ fn an_msvc_action_keeps_its_own_target_flag() {
 fn an_msvc_action_without_include_fails_closed() {
     let scratch = dx_test_scratch::scratch("msvc_missing").unwrap();
     let root = scratch.path();
-    let graph = rsp_graph(&root, "/DX=1", "k8-fastbuild");
+    let graph = rsp_graph(root, "/DX=1", "k8-fastbuild");
     let error = graph
-        .compile_commands(&root, &[identity("k8-fastbuild", Driver::Msvc)])
+        .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect_err("no INCLUDE");
     assert!(matches!(error, Error::MissingMsvcContext { .. }), "{error}");
 }
@@ -488,12 +486,12 @@ fn an_msvc_action_with_argv_imsvc_needs_no_env() {
     let scratch = dx_test_scratch::scratch("msvc_argv").unwrap();
     let root = scratch.path();
     let graph = rsp_graph(
-        &root,
+        root,
         "/imsvcC:/inc --target=x86_64-pc-windows-msvc",
         "k8-fastbuild",
     );
     let commands = graph
-        .compile_commands(&root, &[identity("k8-fastbuild", Driver::Msvc)])
+        .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect("commands");
     assert_eq!(
         commands[0].arguments,
@@ -531,12 +529,10 @@ fn the_version_probe_resolves_argv0_and_skips_the_flag_for_cl() {
 fn each_configuration_gets_its_own_identity() {
     let scratch = dx_test_scratch::scratch("configs").unwrap();
     let root = scratch.path();
-    let mut graph = rsp_graph(&root, "-DX=1", "arm64-opt");
+    let mut graph = rsp_graph(root, "-DX=1", "arm64-opt");
     with_env(&mut graph, "inc", "");
     let identities = [gnu(), identity("arm64-opt", Driver::Msvc)];
-    let commands = graph
-        .compile_commands(&root, &identities)
-        .expect("commands");
+    let commands = graph.compile_commands(root, &identities).expect("commands");
     let found = commands[0].identity.as_ref().expect("identity");
     assert_eq!(found.driver, Driver::Msvc);
 }
@@ -558,9 +554,7 @@ fn target_and_exec_actions_each_get_their_identity_and_expand() {
     );
     let graph = AqueryGraph::parse(&text).expect("graph");
     let identities = [gnu(), identity("k8-opt-exec-ST-0", Driver::Gnu)];
-    let commands = graph
-        .compile_commands(&root, &identities)
-        .expect("commands");
+    let commands = graph.compile_commands(root, &identities).expect("commands");
     assert_eq!(commands.len(), 2);
     for command in &commands {
         assert!(command.identity.is_some());
@@ -573,20 +567,18 @@ fn target_and_exec_actions_each_get_their_identity_and_expand() {
 fn the_clang_tidy_projection_fails_without_a_known_driver() {
     let scratch = dx_test_scratch::scratch("projection").unwrap();
     let root = scratch.path();
-    let graph = rsp_graph(&root, "-DX=1", "k8-fastbuild");
-    let known = graph.compile_commands(&root, &[gnu()]).expect("commands");
+    let graph = rsp_graph(root, "-DX=1", "k8-fastbuild");
+    let known = graph.compile_commands(root, &[gnu()]).expect("commands");
     assert_eq!(clang_tidy_projection(&known), Ok(()));
     for identities in [vec![identity("k8-fastbuild", Driver::Unknown)], vec![]] {
-        let commands = graph
-            .compile_commands(&root, &identities)
-            .expect("commands");
+        let commands = graph.compile_commands(root, &identities).expect("commands");
         let error = clang_tidy_projection(&commands).expect_err("unsupported");
         assert!(
             matches!(error, Error::UnsupportedProjection { .. }),
             "{error}"
         );
-        let before = database(&commands, &root, "//pkg:a", &[]);
-        assert_eq!(before, database(&commands, &root, "//pkg:a", &[]));
+        let before = database(&commands, root, "//pkg:a", &[]);
+        assert_eq!(before, database(&commands, root, "//pkg:a", &[]));
     }
 }
 
@@ -630,7 +622,7 @@ fn response_files_decode_boms_and_nest() {
     fs::write(root.join("outer.rsp"), utf16).expect("outer");
     fs::write(root.join("inner.rsp"), b"\xEF\xBB\xBF/DB=2").expect("inner");
     let args = strings(&["cl.exe", "@outer.rsp", "/Tcfoo.c"]);
-    let expanded = expand_response_files(&args, &root, Quoting::Windows).expect("expands");
+    let expanded = expand_response_files(&args, root, Quoting::Windows).expect("expands");
     assert_eq!(expanded, strings(&["cl.exe", "/DA=1", "/DB=2", "/Tcfoo.c"]));
     assert_eq!(source_argument("//p:t", &expanded), Ok("foo.c"));
 }
@@ -640,8 +632,8 @@ fn a_self_including_response_file_fails() {
     let scratch = dx_test_scratch::scratch("cycle").unwrap();
     let root = scratch.path();
     fs::write(root.join("a.rsp"), "@a.rsp").expect("a");
-    let error = expand_response_files(&strings(&["gcc", "@a.rsp"]), &root, Quoting::Gnu)
-        .expect_err("cycle");
+    let error =
+        expand_response_files(&strings(&["gcc", "@a.rsp"]), root, Quoting::Gnu).expect_err("cycle");
     assert_eq!(
         error,
         Error::ResponseFileCycle {
@@ -656,7 +648,7 @@ fn an_invalid_utf8_response_file_fails() {
     let root = scratch.path();
     fs::write(root.join("a.rsp"), b"\xFF\xFF\xFF").expect("a");
     let error =
-        expand_response_files(&strings(&["gcc", "@a.rsp"]), &root, Quoting::Gnu).expect_err("bad");
+        expand_response_files(&strings(&["gcc", "@a.rsp"]), root, Quoting::Gnu).expect_err("bad");
     assert!(
         matches!(error, Error::ResponseFileEncoding { .. }),
         "{error}"
@@ -827,11 +819,11 @@ fn qualify_reads_an_unlisted_param_file_from_the_execroot() {
         &["cl.exe", "/c", "C:\\Program Files\\x y\\a.cc"],
         Some(gnu()),
     );
-    qualify(&graph, &[command], &root).expect("qualified");
+    qualify(&graph, &[command], root).expect("qualified");
     let missing = qualify_graph(r#""cl.exe","@gone.params""#, "");
     let command = exported(&["cl.exe", "/c"], Some(gnu()));
     assert!(matches!(
-        qualify(&missing, &[command], &root),
+        qualify(&missing, &[command], root),
         Err(Error::Unqualified { .. })
     ));
 }

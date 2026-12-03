@@ -224,7 +224,7 @@ def _launcher_impl(ctx):
         ]
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
-    launcher, descriptor, launcher_runfiles = write_native_launcher(ctx, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
+    launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
     runfiles = ctx.runfiles([bytecode, ocamlrun]).merge_all(
         [launcher_runfiles, info.default_runfiles, runtime.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )

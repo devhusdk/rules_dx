@@ -356,12 +356,15 @@ fn target_settings(
     Ok((all, conditional))
 }
 
+pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
+
 /// # Errors
+///
 /// Fails when a product has no name or a target is not described.
 pub fn library_targets(
     described: &Value,
     unsupported: &BTreeSet<String>,
-) -> Result<(BTreeMap<String, Vec<String>>, BTreeMap<String, Value>), String> {
+) -> Result<LibraryTargets, String> {
     let all: BTreeMap<&str, &Value> = described["targets"]
         .as_array()
         .into_iter()
@@ -563,7 +566,6 @@ impl Resolver for Swift<'_> {
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

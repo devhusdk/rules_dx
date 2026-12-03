@@ -105,7 +105,7 @@ pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
         } else {
             dx_atomic_fs::discard_file(&stale);
         }
-        let _ = std::fs::remove_dir(entry.path());
+        drop(std::fs::remove_dir(entry.path()));
     }
 }
 

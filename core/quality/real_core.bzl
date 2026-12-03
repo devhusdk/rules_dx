@@ -499,7 +499,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     configs_by_tool = collect_native_configs([], stage_tools, str(target.label), {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()})
 
     for stage in resolved:
-        config_error = missing_required_config_error(stage["tool"], capability, configs_by_tool, str(target.label))
+        config_error = missing_required_config_error(stage["tool"], configs_by_tool)
         if config_error != "":
             fail(config_error)
 

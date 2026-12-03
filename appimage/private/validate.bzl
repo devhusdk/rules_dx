@@ -1,3 +1,5 @@
+"""Validation of the AppImage metadata names."""
+
 def appimage_name_errors(name, desktop, icon):
     """Returns the metadata names that do not match the application name."""
     errors = []

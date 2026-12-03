@@ -40,6 +40,7 @@ def tsc_stdout_test(name, report, expected, diagnostics = "", size = "small"):
         testonly = True,
     )
 
+# buildifier: disable=unnamed-macro
 def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected = {}, deps = [], diagnostics = {}):
     """Declares a lib library and one library per case of a framework with their tsc reports and tests."""
     for case in srcs:

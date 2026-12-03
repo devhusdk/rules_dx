@@ -1,8 +1,10 @@
+use base64 as _;
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::{FixtureFetch, NoFetch};
 use nuget_lock::{
     Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
 };
+use serde_json as _;
 
 const ALPHA: &str =
     "https://api.nuget.org/v3-flatcontainer/alpha.core/1.2.0/alpha.core.1.2.0.nupkg";

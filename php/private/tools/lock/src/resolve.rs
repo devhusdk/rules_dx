@@ -13,6 +13,7 @@ pub const METADATA: &str = "https://repo.packagist.org/p2";
 use dx_semver::Version;
 
 type Bound = [u64; 4];
+type Release = (Version, Map<String, Value>);
 
 #[must_use]
 pub fn is_platform(name: &str) -> bool {
@@ -327,7 +328,7 @@ impl<'a> Php<'a> {
     fn versions(
         &self,
         name: &str,
-        cache: &mut BTreeMap<String, Vec<(Version, Map<String, Value>)>>,
+        cache: &mut BTreeMap<String, Vec<Release>>,
     ) -> Result<(), Error> {
         if cache.contains_key(name) {
             return Ok(());
@@ -336,7 +337,7 @@ impl<'a> Php<'a> {
             .download
             .bytes(&format!("{METADATA}/{name}.json"))
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
-        let mut found: Vec<(Version, Map<String, Value>)> = expand(name, &bytes)?
+        let mut found: Vec<Release> = expand(name, &bytes)?
             .into_iter()
             .filter_map(|entry| {
                 let version = parse_version(entry.get("version")?.as_str()?)?;
@@ -693,7 +694,6 @@ impl Resolver for Php<'_> {
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

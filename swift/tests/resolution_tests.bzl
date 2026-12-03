@@ -5,7 +5,7 @@ load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
-_Resolved = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "target_flags": "Link flags of the runtime."})
+ResolvedInfo = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "target_flags": "Link flags of the runtime."})
 
 def _resolved_impl(ctx):
     info = ctx.toolchains[_TYPE].swift_toolchain
@@ -14,7 +14,7 @@ def _resolved_impl(ctx):
         for linker_input in info.dynamic_runtime_cc_info.linking_context.linker_inputs.to_list()
         for flag in linker_input.user_link_flags
     ]
-    return [_Resolved(exec_root = info.root_dir, target_flags = flags)]
+    return [ResolvedInfo(exec_root = info.root_dir, target_flags = flags)]
 
 _resolved = rule(
     implementation = _resolved_impl,
@@ -22,7 +22,7 @@ _resolved = rule(
     toolchains = [_TYPE],
 )
 
-def _at_pair_impl(settings, attr):
+def _at_pair_impl(_settings, attr):
     return {
         "//command_line_option:extra_execution_platforms": [attr.exec_platform],
         "//command_line_option:platforms": [attr.platform],
@@ -40,7 +40,7 @@ _at_pair_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_Resolved]]
+    return [ctx.attr.resolved[0][ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
@@ -48,14 +48,14 @@ _forward = rule(
     attrs = {
         "exec_platform": attr.string(mandatory = True, doc = "Label of the execution platform."),
         "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_pair_transition, providers = [_Resolved], mandatory = True, doc = "The resolved rule."),
+        "resolved": attr.label(cfg = _at_pair_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
 )
 
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
-    resolved = analysistest.target_under_test(env)[_Resolved]
+    resolved = analysistest.target_under_test(env)[ResolvedInfo]
     asserts.equals(env, ctx.attr.exec_root + "/usr", resolved.exec_root)
     asserts.true(env, [flag for flag in resolved.target_flags if ctx.attr.target_root in flag], "no target runtime flag: " + str(resolved.target_flags))
     if ctx.attr.exec_root != ctx.attr.target_root:

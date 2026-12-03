@@ -16,6 +16,8 @@ macro_rules! key_names {
     }};
 }
 
+use dx_process as _;
+
 pub mod advisory;
 pub mod advisory_fetch;
 pub mod backend;

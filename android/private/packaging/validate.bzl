@@ -1,3 +1,5 @@
+"""Validation of the Android packaging attributes."""
+
 load("//android/private/platforms:defs.bzl", "api_floor")
 load(":repos.bzl", "abi_errors", "app_id_errors")
 

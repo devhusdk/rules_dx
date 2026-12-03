@@ -51,9 +51,10 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+    ]) + [
         "BUILD.bazel",
         "pins.json",
-    ]),
+    ],
     visibility = ["//:__subpackages__"],
 )
 

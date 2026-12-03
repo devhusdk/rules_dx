@@ -1,3 +1,4 @@
+use clap as _;
 use serde_json::Value;
 
 #[cfg(test)]

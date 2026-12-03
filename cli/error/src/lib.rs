@@ -1,4 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "std::io::ErrorKind is non-exhaustive"
+)]
 
 pub mod stdio;
 

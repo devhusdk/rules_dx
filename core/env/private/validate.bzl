@@ -1,3 +1,5 @@
+"""Validation of the environment names and values."""
+
 _HOST_RESERVED_STEMS = (
     "aux",
     "com1",

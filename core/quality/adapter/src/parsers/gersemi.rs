@@ -123,10 +123,10 @@ fn split_known<'a, 'b>(files: &[&'a str], line: &'b str) -> Option<(&'a str, &'b
 
 fn located(rest: &str) -> (TextPosition, &str, bool) {
     let mut parts = rest.splitn(3, ':');
-    if let (Some(line), Some(column), Some(message)) = (parts.next(), parts.next(), parts.next()) {
-        if let (Ok(line), Ok(_)) = (line.trim().parse::<u64>(), column.trim().parse::<u64>()) {
-            return (TextPosition { line, column: 1 }, message.trim(), true);
-        }
+    if let (Some(line), Some(column), Some(message)) = (parts.next(), parts.next(), parts.next())
+        && let (Ok(line), Ok(_)) = (line.trim().parse::<u64>(), column.trim().parse::<u64>())
+    {
+        return (TextPosition { line, column: 1 }, message.trim(), true);
     }
     (TextPosition { line: 1, column: 1 }, rest.trim(), false)
 }

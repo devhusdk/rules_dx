@@ -1,4 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the object crate's FileKind is non-exhaustive"
+)]
 
 use std::fmt;
 

@@ -1,3 +1,5 @@
+"""Keyword-argument defaults shared by the haskell wrappers."""
+
 load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//haskell/private/toolchain:pins.bzl", "CELLS")

@@ -1,3 +1,5 @@
+"""Validation of the Apple provisioning attributes."""
+
 XCODE_LINEAGE = "16."
 
 SDK_FLOORS = {

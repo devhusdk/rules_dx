@@ -63,7 +63,10 @@ rust_test(
     crate_name = "dx_coverage_summary",
     crate_root = "src/lib.rs",
     # keep
-    deps = ["@crates//:serde_json"],
+    deps = [
+        "@crates//:clap",
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(

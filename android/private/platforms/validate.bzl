@@ -1,3 +1,5 @@
+"""Validation of the Android platform attributes."""
+
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "PLATFORMS")
 

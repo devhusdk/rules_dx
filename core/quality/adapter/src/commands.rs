@@ -1377,7 +1377,11 @@ pub fn luals_luarc(
 ) -> String {
     let mut object = match consumer {
         serde_json::Value::Object(map) => map.clone(),
-        _ => serde_json::Map::new(),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)
+        | serde_json::Value::Array(_) => serde_json::Map::new(),
     };
     object.remove("$schema");
     object.insert("runtime.version".to_owned(), "Lua 5.4".into());

@@ -157,7 +157,7 @@ fn lint_finding(
     let mut scan = *index;
     while let Some(&current) = lines.get(scan)
         && lint_header(current).is_none()
-        && !is_diff_start(&lines, scan)
+        && !is_diff_start(lines, scan)
     {
         if scan > *index
             && let Some(width) = caret_width(current)

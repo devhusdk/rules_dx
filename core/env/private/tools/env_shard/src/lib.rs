@@ -1,5 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use prost as _;
+
 pub mod writer;
 
 pub use plan_proto::rules_dx::env as proto;

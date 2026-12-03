@@ -1,3 +1,9 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs the lock launcher under test, which exits on its own"
+)]
+
+use serde_json as _;
 use std::process::Command;
 
 #[test]

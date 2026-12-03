@@ -122,7 +122,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
         let list = dir.join("list.tsv");
         let report = dir.join("out.jsonl");
-        std::fs::write(&list, lines.join("\n") + "\n")
+        std::fs::write(&list, format!("{}\n", lines.join("\n")))
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;

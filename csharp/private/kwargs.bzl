@@ -1,3 +1,5 @@
+"""Attributes the C# macros default and forward to the rules they wrap."""
+
 load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
 
 def csharp_tfm_with_defaults(kwargs):

@@ -5,9 +5,8 @@ load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_escript_nif_refusal_test"
 
 exports_files(
     glob([
-        "probe_nif.c",
         "src/*",
-    ]) + ["BUILD.bazel"],
+    ]) + ["probe_nif.c"] + ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
 

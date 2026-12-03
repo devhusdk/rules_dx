@@ -48,6 +48,11 @@ GAZELLE_SUPPORT_PACKAGES = [
 ]
 
 def gazelle_languages_test_source(name):
+    """Declares the genrule that writes the Go test source checking every language package is registered in dispatch.
+
+    Args:
+      name: The name of the genrule.
+    """
     lines = ["package dispatch", "", "import ("]
     lines += ['\t_ "github.com/devhusdk/rules_dx/gazelle/%s"' % lang for lang in GAZELLE_LANGUAGES]
     lines += [")", ""]

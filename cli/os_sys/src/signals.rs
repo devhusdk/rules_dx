@@ -61,6 +61,9 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 }
 
 // LCOV_EXCL_START - reason: replaces the test process's own stop handlers, issue: 8104
+/// # Safety
+///
+/// `handler` must only call async-signal-safe functions.
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };

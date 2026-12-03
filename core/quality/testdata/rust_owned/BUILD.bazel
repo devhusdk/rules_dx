@@ -48,5 +48,6 @@ rust_library(
     name = "unused_dep",
     srcs = ["unused_dep.rs"],
     edition = "2021",
+    tags = ["manual"],
     deps = [":clean"],
 )

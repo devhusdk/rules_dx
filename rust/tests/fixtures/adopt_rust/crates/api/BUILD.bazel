@@ -48,6 +48,7 @@ rust_test(
     crate_name = "helper_test",
     crate_root = "tests/helper.rs",
     edition = "2021",
+    tags = ["no-lint"],
     deps = crate_deps(
         [],
         package_name = "rust/tests/fixtures/adopt_rust/crates/api",
@@ -94,6 +95,7 @@ rust_test(
     crate_name = "common_test",
     crate_root = "tests/common.rs",
     edition = "2021",
+    tags = ["no-lint"],
     deps = crate_deps(
         [],
         package_name = "rust/tests/fixtures/adopt_rust/crates/api",

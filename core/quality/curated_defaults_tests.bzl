@@ -51,7 +51,6 @@ LINT_DEBT = {
     "scala": "scalafix is opt-in",
     "sql": _OPT_IN,
     "svelte": "no Svelte linter is pinned",
-    "swift": "swift_lint is opt-in",
     "terraform": _OPT_IN,
     "thrift": _OPT_IN,
     "typst": _OPT_IN,
@@ -316,12 +315,12 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "swift curated defaults are typos only; swift-format and swift_lint are opt-in",
+                "swift curated defaults are swift_format, swift_lint and typos",
                 CURATED_DEFAULTS["swift"],
                 {
                     "audit": [],
-                    "format": [],
-                    "lint": ["typos"],
+                    "format": ["swift_format"],
+                    "lint": ["swift_lint", "typos"],
                     "typecheck": [],
                 },
             ),

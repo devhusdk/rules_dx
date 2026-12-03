@@ -3791,8 +3791,11 @@ LANGS = json.decode("""{
       ],
       "defaults": {
         "audit": [],
-        "format": [],
+        "format": [
+          "swift_format"
+        ],
         "lint": [
+          "swift_lint",
           "typos"
         ],
         "typecheck": []

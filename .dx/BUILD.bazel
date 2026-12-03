@@ -370,10 +370,13 @@ dx_generated_policy(
         "swift": {
             "disabled": [
                 "audit",
-                "format",
                 "typecheck",
             ],
-            "lint": ["typos"],
+            "format": ["swift_format"],
+            "lint": [
+                "swift_lint",
+                "typos",
+            ],
         },
         "text": {
             "disabled": [

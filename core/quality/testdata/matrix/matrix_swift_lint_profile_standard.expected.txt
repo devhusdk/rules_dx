@@ -4,6 +4,8 @@ stages 1
 stage swift_lint classes=swift sources=matrix/swift_profile_swift_lint_standard.swift
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 1
+initial WARNING swift_lint NeverForceUnwrap matrix/swift_profile_swift_lint_standard.swift 67 67 fixable=false "do not force unwrap 'value'"
+terminal 1
+terminal WARNING swift_lint NeverForceUnwrap matrix/swift_profile_swift_lint_standard.swift 67 67 fixable=false "do not force unwrap 'value'"
 replacements 0

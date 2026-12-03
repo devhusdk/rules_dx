@@ -1,3 +1,4 @@
-import XCTest
-@testable import App
 import SnapshotTesting
+import XCTest
+
+@testable import App

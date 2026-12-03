@@ -137,8 +137,9 @@ def swift_kwargs(kwargs):
     return dx_language_kwargs(kwargs, [], SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static, index and warnings-as-errors settings."""
+    """Returns the swift upstream kwargs with the static, index, strict-concurrency and warnings-as-errors settings."""
     out = dx_append_flags(dx_warnings_flags(kwargs, "copts", ["-warnings-as-errors"]), "features", _STATIC + _INDEX)
+    out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
     return dx_append_flags(out, "copts", select({
         Label("//swift/private/platforms:is_windows_static_crt"): ["-libc", "MT"],
         "//conditions:default": [],

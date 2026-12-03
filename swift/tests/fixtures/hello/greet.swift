@@ -1,5 +1,6 @@
 import Foundation
 
+/// Declares `greeting`.
 public func greeting(_ name: String) -> String {
-  return String(format: "Hello, %@!", name)
+  String(format: "Hello, %@!", name)
 }

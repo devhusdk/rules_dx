@@ -3254,7 +3254,7 @@ fn swift_fixture_reports_unused_and_missing() {
         .iter()
         .map(|dep| (dep.name.as_str(), dep.file.as_str(), dep.line))
         .collect();
-    assert_eq!(found, [("Alamofire", "Sources/App/main.swift", 2)]);
+    assert_eq!(found, [("Alamofire", "Sources/App/main.swift", 1)]);
 }
 
 #[test]

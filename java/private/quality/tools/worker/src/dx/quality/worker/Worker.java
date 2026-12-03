@@ -39,7 +39,7 @@ public final class Worker {
 
   @SuppressWarnings("PMD.CloseResource") // System.out is the process's stream, never ours to close
   public static void main(String name, String[] args, Check check) {
-    if (args.length == 1 && "--persistent_worker".equals(args[0])) {
+    if (args.length == 1 && args[0].equals("--persistent_worker")) {
       // stdout carries the protocol; anything a compiler prints there would corrupt it.
       PrintStream protocol = System.out;
       try {

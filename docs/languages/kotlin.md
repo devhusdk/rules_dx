@@ -98,8 +98,8 @@ None of them needs a config file.
 
 | Tier | `detekt` | `kotlinc` |
 | --- | --- | --- |
-| `standard` | 74 rules that find bugs; findings are warnings | Compiler warnings |
-| `strict` | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra` and `-Xreport-all-warnings` |
+| `standard` | 56 rules that find bugs; findings are warnings | Compiler warnings |
+| `strict` | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
 
 ## Bench and fuzz
 

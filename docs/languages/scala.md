@@ -80,8 +80,8 @@ through to `rules_scala`.
 
 | Tier | `scalac` | `scalafix` |
 | --- | --- | --- |
-| `standard` | Compiler warnings | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `DisableSyntax` with `noFinalize`, `noReturns` and `noValInAbstract` |
-| `strict` | Scala 2: `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wself-implicit` and `-Xlint:_`. Scala 3: `-Wsafe-init` | Standard rules plus `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option |
+| `standard` | Compiler warnings, fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `DisableSyntax` with `noFinalize`, `noReturns` and `noValInAbstract` |
+| `strict` | Scala 2: `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 3: `-Ysafe-init` and `-Wall`. Warnings are fatal | Standard rules plus `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option |
 
 ## Bench and fuzz
 

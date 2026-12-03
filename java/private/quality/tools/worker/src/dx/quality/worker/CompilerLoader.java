@@ -17,6 +17,7 @@ import java.util.List;
  * under the same path gets a fresh loader. Only one loader is kept: a build normally uses one
  * toolchain per language, and holding several compilers would multiply the worker's heap.
  */
+@SuppressWarnings("PMD.CloseResource") // the cached loader is closed when it is replaced
 public final class CompilerLoader {
   private static final Object LOCK = new Object();
   private static List<String> key;
@@ -26,6 +27,16 @@ public final class CompilerLoader {
 
   /** The loader for {@code jars}; callers must not close it. */
   public static ClassLoader get(List<String> jars) throws IOException {
+    return get(jars, URLClassLoader::new);
+  }
+
+  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
+  @FunctionalInterface
+  interface Factory {
+    URLClassLoader open(URL[] urls, ClassLoader parent);
+  }
+
+  static ClassLoader get(List<String> jars, Factory factory) throws IOException {
     List<String> wanted = new ArrayList<>();
     URL[] urls = new URL[jars.size()];
     for (int i = 0; i < urls.length; i++) {
@@ -37,11 +48,16 @@ public final class CompilerLoader {
       if (loader != null && wanted.equals(key)) {
         return loader;
       }
-      if (loader != null) {
-        loader.close();
+      // Forget the old loader before closing it: a close that throws must not leave a dead loader
+      // cached for the next request with the same jars.
+      URLClassLoader old = loader;
+      loader = null;
+      key = null;
+      if (old != null) {
+        old.close();
       }
       key = wanted;
-      loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+      loader = factory.open(urls, ClassLoader.getPlatformClassLoader());
       return loader;
     }
   }

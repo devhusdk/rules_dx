@@ -7,6 +7,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
+load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
 visibility(["//android/...", "//java/...", "//kotlin/...", "//scala/..."])
 
@@ -28,8 +29,6 @@ JVM_TIER_ATTRS = {
     "_config_tier": attr.label(default = "//config:config_tier"),
     "_policy": attr.label(default = "//config:workspace"),
 }
-
-JAVAC_STRICT_OPTIONS = ["-Xlint:all"]
 
 _JAVABUILDER_ONLY_PREFIXES = ["-Xep", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
@@ -108,7 +107,7 @@ def _jvm_check_impl(target, ctx):
     boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
     if real_family_tier(ctx, "java") == "strict":
-        options += JAVAC_STRICT_OPTIONS
+        options += JAVAC_STRICT_FLAGS
 
     log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
     args = ctx.actions.args()

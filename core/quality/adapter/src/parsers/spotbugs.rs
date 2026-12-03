@@ -55,10 +55,14 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
-/// Whether the result sits in a source this target does not own, such as code an annotation
-/// processor generated: its class is analysed but no checked file carries its name.
+/// Path components that only generated output lives under: Bazel output trees, fetched
+/// external repositories and the JMH annotation processor's source directory.
+const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
+
+/// Whether the result sits in generated code no checked file owns, such as sources an annotation
+/// processor wrote. A finding in any other unmatched file stays, so it still fails as unknown.
 fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> bool {
-    let names: Vec<&str> = result
+    let uris: Vec<&str> = result
         .locations
         .iter()
         .flatten()
@@ -72,10 +76,14 @@ fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> b
                 .as_deref()
         })
         .collect();
-    !names.is_empty()
-        && names.iter().all(|uri| {
-            let name = uri.rsplit('/').next().unwrap_or(uri);
-            !files.iter().any(|file| file_name(file) == Some(name))
+    !uris.is_empty()
+        && uris.iter().all(|uri| {
+            let spelled = uri.replace('\\', "/");
+            let generated = spelled
+                .split('/')
+                .any(|part| GENERATED_COMPONENTS.contains(&part));
+            let name = spelled.rsplit('/').next().unwrap_or(&spelled);
+            generated && !files.iter().any(|file| file_name(file) == Some(name))
         })
 }
 
@@ -134,12 +142,41 @@ mod tests {
         assert_eq!(findings[0].finding.start.line, 1);
     }
 
+    fn sarif_at(uri: &str) -> String {
+        format!(
+            r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"SpotBugs"}}}},"results":[{{"ruleId":"R","message":{{"text":"m"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{uri}"}},"region":{{"startLine":5}}}}}}]}}]}}]}}"#
+        )
+    }
+
     #[test]
-    fn a_finding_in_a_generated_source_is_dropped() {
-        let generated = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"bench/Sum_jmhType_B1.java"},"region":{"startLine":5}}}]}]}]}"#;
-        let findings =
-            parse_spotbugs(generated.as_bytes(), Some(1), &["/s/Dirty.java"]).expect("parsed");
-        assert!(findings.is_empty(), "{findings:?}");
+    fn a_finding_in_a_generated_output_directory_is_dropped() {
+        for uri in [
+            "bench/jmh_generated/Sum_jmhType_B1.java",
+            "bazel-out/k8/bin/G.java",
+        ] {
+            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1), &["/s/Dirty.java"])
+                .expect("parsed");
+            assert!(findings.is_empty(), "{uri}: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn a_finding_in_any_other_unmatched_file_is_still_unknown() {
+        let err = parse_spotbugs(
+            sarif_at("bench/Other.java").as_bytes(),
+            Some(1),
+            &["/s/Dirty.java"],
+        )
+        .expect_err("unknown file");
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        // A look-alike name is not a generated-output component.
+        let err = parse_spotbugs(
+            sarif_at("externals/Other.java").as_bytes(),
+            Some(1),
+            &["/s/Dirty.java"],
+        )
+        .expect_err("unknown file");
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 
     const PACKAGED: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dx/a/Dirty.java"},"region":{"startLine":5}}}]}]}]}"#;

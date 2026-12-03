@@ -6,6 +6,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JVM_TIER_ATTRS", "JvmCheckInfo", "unused_deps_map")
+load("//java/private/quality:strict_flags.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 
 visibility(["//scala/..."])
 
@@ -15,6 +16,7 @@ SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
 _SCALAC_VERSION_PREFIX = "2.13."
 
 _SCALA2_GUARDS = [
+    "-Werror",
     "-Wunused:_",
     "-Wvalue-discard",
     "-Wnonunit-statement",
@@ -22,22 +24,10 @@ _SCALA2_GUARDS = [
 ]
 
 _SCALA3_GUARDS = [
+    "-Werror",
     "-Wunused:all",
     "-Wvalue-discard",
     "-Wnonunit-statement",
-]
-
-_SCALA2_STRICT_GUARDS = [
-    "-Wdead-code",
-    "-Wextra-implicit",
-    "-Wnumeric-widen",
-    "-Woctal-literal",
-    "-Wself-implicit",
-    "-Xlint:_",
-]
-
-_SCALA3_STRICT_GUARDS = [
-    "-Wsafe-init",
 ]
 
 def _is_scala3(version):
@@ -155,13 +145,17 @@ def _scalac_check(target, ctx, attrs):
         return []
     guards = _SCALA3_GUARDS if jars.scala3 else _SCALA2_GUARDS
     if real_family_tier(ctx, "scala") == "strict":
-        guards = guards + (_SCALA3_STRICT_GUARDS if jars.scala3 else _SCALA2_STRICT_GUARDS)
+        # -Wall already enables -Wunused:all, and scalac warns (fatally) when it is set twice.
+        guards = [g for g in guards if not (jars.scala3 and g == "-Wunused:all")] + (SCALA3_STRICT_FLAGS if jars.scala3 else SCALA2_STRICT_FLAGS)
     options = guards + list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", []))
 
     # rules_scala loads the semanticdb plugin itself; this compile does not, and
     # scalac rejects options for a plugin it has not loaded.
     options = [o for o in options if not o.startswith("-P:semanticdb:")]
-    options.append("-Wconf:cat=unused:w")
+
+    # Scala 3 has no `unused` warning category, and with -Werror a -Wconf it cannot parse is fatal.
+    if not jars.scala3:
+        options.append("-Wconf:cat=unused:w")
 
     if [o for o in options if "$(" in o]:
         return []

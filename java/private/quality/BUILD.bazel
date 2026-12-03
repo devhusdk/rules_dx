@@ -12,6 +12,7 @@ exports_files([
     "jvm_check.bzl",
     "jvm_info.bzl",
     "jvm_tools.bzl",
+    "strict_flags.bzl",
 ])
 
 real_source_target(
@@ -22,6 +23,7 @@ real_source_target(
         "jvm_check.bzl",
         "jvm_info.bzl",
         "jvm_tools.bzl",
+        "strict_flags.bzl",
     ],
     tags = ["corpus"],
 )

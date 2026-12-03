@@ -7,6 +7,7 @@ import static dx.quality.checktest.CheckTestSupport.with;
 import static dx.quality.checktest.CheckTestSupport.write;
 import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
 
+import dx.quality.checktest.CheckTestSupport;
 import dx.quality.worker.Diagnostics.Entry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ public final class ScalacCheckTest {
             args, part -> part.contains("scala-library") || part.contains("scala_library"));
     Path dir = Files.createTempDirectory("scalac_check_test");
     clean(dir);
+    strictFlags(dir);
     typeError();
     deprecation(dir);
     werror(dir);
@@ -50,6 +52,23 @@ public final class ScalacCheckTest {
 
   private static String check(List<String> request) throws IOException {
     return ScalacCheck.check(with(request, jars));
+  }
+
+  private static void strictFlags(Path dir) throws IOException {
+    CheckTestSupport.strictFlagsCheck(
+        request -> {
+          try {
+            return check(request);
+          } catch (IOException err) {
+            throw new IllegalStateException(err);
+          }
+        },
+        "scalacopt",
+        dir,
+        "scala",
+        "object Clean { def f: Int = 1 }\n",
+        "object Dirty { def f(o: AnyRef): String = s\"$o\" }\n",
+        "toString");
   }
 
   private static void clean(Path dir) throws IOException {

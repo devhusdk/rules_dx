@@ -116,9 +116,13 @@ public final class ScalacCheck {
       Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
-        Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
-        index++;
-        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".scala", ".java"));
+        inputs.addAll(
+            Diagnostics.extract(
+                srcjar,
+                Files.createDirectory(work.resolve("srcjar" + index++)),
+                names,
+                ".scala",
+                ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-d", classes.toString()));
@@ -265,17 +269,17 @@ public final class ScalacCheck {
   static int settle(List<Entry> entries) {
     boolean onlyDeps = true;
     for (Entry entry : entries) {
-      if ("warning".equals(entry.severity())
-          && !UNUSED_DEP_CODE.equals(entry.code())
-          && !MISSING_DEP_CODE.equals(entry.code())) {
+      if (entry.severity().equals("warning")
+          && !entry.code().equals(UNUSED_DEP_CODE)
+          && !entry.code().equals(MISSING_DEP_CODE)) {
         onlyDeps = false;
       }
     }
     if (onlyDeps) {
-      entries.removeIf(entry -> WERROR_CODE.equals(entry.code()));
+      entries.removeIf(entry -> entry.code().equals(WERROR_CODE));
     }
     for (Entry entry : entries) {
-      if ("error".equals(entry.severity())) {
+      if (entry.severity().equals("error")) {
         return 1;
       }
     }
@@ -335,10 +339,10 @@ public final class ScalacCheck {
 
   /** The code of a scalac diagnostic: the analyzer and -Werror messages have their own. */
   static String codeOf(String severity, String file, String message) {
-    if ("error".equals(severity) && file.isEmpty() && message.contains("-Werror")) {
+    if (severity.equals("error") && file.isEmpty() && message.contains("-Werror")) {
       return WERROR_CODE;
     }
-    boolean target = "warning".equals(severity) && message.startsWith("Target '");
+    boolean target = severity.equals("warning") && message.startsWith("Target '");
     if (target && file.isEmpty() && message.contains("is specified as a dependency to")) {
       return UNUSED_DEP_CODE;
     }

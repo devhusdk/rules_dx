@@ -9,6 +9,7 @@ load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JVM_TIER_ATTRS", "JvmCheckInfo", "unused_deps_map")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
+load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
 
 visibility(["//android/tests/...", "//kotlin/..."])
 
@@ -23,8 +24,6 @@ _KOTLINC_JARS = [
     "kotlin-stdlib.jar",
     "kotlinx-coroutines-core-jvm.jar",
 ]
-
-_KOTLINC_STRICT_FLAGS = ["-Wextra", "-Xreport-all-warnings"]
 
 def _unused_deps_files(target, ctx, attrs, toolchain):
     """Files the runner reads to find direct deps whose jars kotlinc never used."""
@@ -100,7 +99,7 @@ def _kotlinc_check(target, ctx, attrs):
     opts = attrs.kotlinc_opts[KotlincOptions] if getattr(attrs, "kotlinc_opts", None) else toolchain.kotlinc_options
     flags = _kotlinc_flags(toolchain, opts)
     if real_family_tier(ctx, "kotlin") == "strict":
-        flags += [flag for flag in _KOTLINC_STRICT_FLAGS if flag not in flags]
+        flags += [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags]
 
     log = ctx.actions.declare_file("dx_kotlinc/%s.json" % target.label.name)
     args = ctx.actions.args()

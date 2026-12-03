@@ -1,5 +1,6 @@
 load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -38,6 +39,8 @@ rust_test(
         "//cc/tests/fixtures/copts:cxx23.h",
         "//cc/tests/fixtures/copts:strict.c",
         "//cc/tests/fixtures/copts:strict.h",
+        "//cc/tests/fixtures/strict_clean:clean.c",
+        "//cc/tests/fixtures/strict_clean:clean.cc",
         "//cc/tests/fixtures/warnings:warn.c",
         "@llvm//tools:clang",
         "@llvm//tools:clang++",
@@ -47,6 +50,12 @@ rust_test(
         "DX_CLANG": "$(rootpath @llvm//tools:clang)",
         "DX_CLANGCL": "$(rootpath @llvm//tools:clang-cl)",
         "DX_CLANGXX": "$(rootpath @llvm//tools:clang++)",
+        "DX_STRICT_CLANGCL_BOTH": " ".join(CC_STRICT_WARNINGS["clang-cl"].both),
+        "DX_STRICT_CLANGCL_C": " ".join(CC_STRICT_WARNINGS["clang-cl"].c),
+        "DX_STRICT_CLANGCL_CXX": " ".join(CC_STRICT_WARNINGS["clang-cl"].cxx),
+        "DX_STRICT_CLANG_BOTH": " ".join(CC_STRICT_WARNINGS["clang"].both),
+        "DX_STRICT_CLANG_C": " ".join(CC_STRICT_WARNINGS["clang"].c),
+        "DX_STRICT_CLANG_CXX": " ".join(CC_STRICT_WARNINGS["clang"].cxx),
     },
     tags = ["no-coverage"],
     target_compatible_with = [
@@ -54,6 +63,16 @@ rust_test(
         "@platforms//os:linux",
     ],
     deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_test(
+    name = "clang_tidy_tiers_test",
+    size = "small",
+    testonly = True,
+    srcs = ["clang_tidy_tiers.rs"],
+    crate_name = "clang_tidy_tiers_test",
+    crate_root = "clang_tidy_tiers.rs",
+    data = ["//core/quality/tiers/clang_tidy:files"],
 )
 
 rust_test(
@@ -286,6 +305,47 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
+
+[
+    cc_toolchain_test(
+        name = "%s_strict_clean_%s_test" % (compiler, language),
+        size = "small",
+        compiler = compiler,
+        tags = tags,
+        target_compatible_with = platforms,
+        test = "//cc/tests/fixtures/strict_clean:clean_%s_test" % language,
+    )
+    for compiler, tags, platforms in [
+        (
+            "gcc",
+            ["row:cc_gcc"],
+            [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+        (
+            "llvm",
+            [],
+            [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+        (
+            "msvc",
+            ["row:cc_msvc"],
+            [
+                "@platforms//os:windows",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+    ]
+    for language in [
+        "c",
+        "cc",
+    ]
+]
 
 cc_toolchain_test(
     name = "gcc_hello_test",

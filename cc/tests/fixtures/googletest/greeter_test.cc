@@ -11,7 +11,11 @@
 // C++17 floor proof: GoogleTest 1.18.x requires C++17 or newer per the
 // upstream v1.18.0 release notes. The fixture pins `-std=c++17` in
 // BUILD.bazel; this assertion fails the compile below the floor.
-static_assert(__cplusplus >= 201703L, "GoogleTest v1.18.0 requires C++17");
+namespace {
+
+constexpr long kCxx17 = 201703L;
+
+static_assert(__cplusplus >= kCxx17, "GoogleTest v1.18.0 requires C++17");
 
 TEST(GreeterTest, GreetsWorld) { EXPECT_EQ(Greet("world"), "hello world"); }
 
@@ -29,9 +33,11 @@ TEST(GreeterTest, StructuredBindingsFloor) {
 
 TEST(GreeterTest, IfConstexprFloor) {
   // if constexpr is C++17-only; this fails to compile below C++17.
-  if constexpr (__cplusplus >= 201703L) {
+  if constexpr (__cplusplus >= kCxx17) {
     EXPECT_EQ(Greet("dx"), "hello dx");
   } else {
     FAIL() << "below the C++17 floor";
   }
 }
+
+} // namespace

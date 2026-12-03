@@ -42,6 +42,8 @@ const CLANGCL_ENV: &str = "DX_CLANGCL";
 const CLEAN_C: &str = "cc/tests/fixtures/copts/strict.c";
 const WARNING_C: &str = "cc/tests/fixtures/warnings/warn.c";
 const CXX23: &str = "cc/tests/fixtures/copts/cxx23.cc";
+const STRICT_CLEAN_C: &str = "cc/tests/fixtures/strict_clean/clean.c";
+const STRICT_CLEAN_CXX: &str = "cc/tests/fixtures/strict_clean/clean.cc";
 
 struct Compile {
     code: Option<i32>,
@@ -266,5 +268,85 @@ fn clang_cl_keeps_cxx_only_options_out_of_c_compilation() {
         got.text.contains("unknown argument ignored in clang-cl"),
         "clang-cl must reject -std=c17 for a C compile: {}",
         got.describe()
+    );
+}
+
+fn strict_flags(env: &str) -> Vec<String> {
+    binary(env).split_whitespace().map(str::to_owned).collect()
+}
+
+fn strict_compile(
+    bin: &str,
+    include: &str,
+    output: &str,
+    source: &str,
+    baseline: &[&str],
+    env: &[&str],
+) -> Compile {
+    let mut flags: Vec<String> = baseline.iter().map(|flag| (*flag).to_owned()).collect();
+    for name in env {
+        flags.extend(strict_flags(name));
+    }
+    let refs: Vec<&str> = flags.iter().map(String::as_str).collect();
+    compile(bin, include, output, "strict", source, &refs)
+}
+
+#[test]
+fn the_strict_clang_set_compiles_clean_sources() {
+    let c = strict_compile(
+        &binary("DX_CLANG"),
+        "-I",
+        "-o{object}",
+        STRICT_CLEAN_C,
+        &["-Wall", "-Wextra", "-Werror", "-std=c17"],
+        &["DX_STRICT_CLANG_BOTH", "DX_STRICT_CLANG_C"],
+    );
+    assert!(
+        c.succeeded(),
+        "clang must compile clean C: {}",
+        c.describe()
+    );
+    let cxx = strict_compile(
+        &binary(CLANGXX_ENV),
+        "-I",
+        "-o{object}",
+        STRICT_CLEAN_CXX,
+        &["-Wall", "-Wextra", "-Werror", "-std=c++17"],
+        &["DX_STRICT_CLANG_BOTH", "DX_STRICT_CLANG_CXX"],
+    );
+    assert!(
+        cxx.succeeded(),
+        "clang++ must compile clean C++: {}",
+        cxx.describe()
+    );
+}
+
+#[test]
+fn the_strict_clang_cl_set_compiles_clean_sources() {
+    let c = strict_compile(
+        &binary(CLANGCL_ENV),
+        "/I",
+        "/Fo{object}",
+        STRICT_CLEAN_C,
+        &["/W4", "/WX", "/std:c17"],
+        &["DX_STRICT_CLANGCL_BOTH", "DX_STRICT_CLANGCL_C"],
+    );
+    assert!(
+        c.succeeded(),
+        "clang-cl must compile clean C: {}",
+        c.describe()
+    );
+    let cxx = strict_compile(
+        &binary(CLANGCL_ENV),
+        "/I",
+        "/Fo{object}",
+        STRICT_CLEAN_CXX,
+        &["/W4", "/WX", "/std:c++17"],
+        &["DX_STRICT_CLANGCL_BOTH", "DX_STRICT_CLANGCL_CXX"],
+    );
+    assert!(
+        cxx.succeeded(),
+        "clang-cl must compile clean C++: {}",
+        cxx.describe()
     );
 }

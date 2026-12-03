@@ -4,9 +4,13 @@
 
 #include "cc/tests/fixtures/copts/cxx23.h"
 
+constexpr long kCxx20 = 202002L;
+constexpr long kMultidimensionalSubscript = 202211L;
+
+static_assert(__cplusplus >= kCxx20);
+static_assert(__cpp_multidimensional_subscript >= kMultidimensionalSubscript);
+
 int main() {
-  assert(__cplusplus >= 202002L);
-  assert(__cpp_multidimensional_subscript >= 202211L);
   assert(DxCxx23Standard() == static_cast<long>(__cplusplus) + 5);
   return 0;
 }

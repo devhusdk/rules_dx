@@ -3,7 +3,13 @@
 
 #include "cc/tests/fixtures/hello/hello.h"
 
+namespace {
+
+constexpr int kAnswerBase = 40;
+
+} // namespace
+
 int main() {
-  std::cout << "hello " << Add(40, 2) << "\n";
+  std::cout << "hello " << Add(kAnswerBase, 2) << "\n";
   return 0;
 }

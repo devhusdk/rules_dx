@@ -1,7 +1,12 @@
 #include "cc/tests/fixtures/cpp_app/core/menu.h"
 
+#include <cstddef>
 #include <fstream>
+#include <istream>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include "cc/tests/fixtures/cpp_app/core/build_config.h"
 
@@ -38,14 +43,14 @@ std::vector<Dish> parse_menu(std::istream &input) {
     std::size_t used = 0;
     long price = 0;
     try {
-      price = std::stol(cells[2], &used);
+      price = std::stol(cells.at(2), &used);
     } catch (const std::logic_error &) {
       used = 0;
     }
-    if (used != cells[2].size()) {
+    if (used != cells.at(2).size()) {
       throw ParseError("line " + std::to_string(number) + ": bad price");
     }
-    dishes.push_back({cells[0], cells[1], price});
+    dishes.push_back({cells.at(0), cells.at(1), price});
   }
   return dishes;
 }

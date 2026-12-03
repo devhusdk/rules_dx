@@ -3,16 +3,18 @@
 
 #include <string>
 
-#ifdef GREET_BUILDING
+#ifndef _MSC_VER
+#define GREET_API
+#elif defined(GREET_BUILDING)
 #define GREET_API __declspec(dllexport)
 #else
 #define GREET_API __declspec(dllimport)
 #endif
 
 GREET_API std::string dx_greet_dll(const std::string &name);
-GREET_API unsigned long dx_greet_dll_msc_full_ver(void);
+GREET_API unsigned long dx_greet_dll_msc_full_ver();
 
 std::string dx_greet_static(const std::string &name);
-std::string dx_greet_static_suffix(void);
+std::string dx_greet_static_suffix();
 
 #endif

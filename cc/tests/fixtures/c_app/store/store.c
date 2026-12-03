@@ -7,18 +7,21 @@
 #include "cJSON.h"
 #include "cc/tests/fixtures/c_app/store/store_build.h"
 
+enum { INITIAL_CAP = 1024 };
+
 static char *read_all(const char *path) {
   FILE *file = fopen(path, "rb");
   if (file == NULL) {
     return NULL;
   }
-  size_t cap = 1024;
+  size_t cap = INITIAL_CAP;
   size_t len = 0;
   char *buf = malloc(cap);
   while (buf != NULL) {
-    size_t got = fread(buf + len, 1, cap - len - 1, file);
+    size_t want = cap - len - 1;
+    size_t got = fread(buf + len, 1, want, file);
     len += got;
-    if (got == 0) {
+    if (got < want) {
       break;
     }
     if (cap - len < 2) {
@@ -40,7 +43,7 @@ static char *read_all(const char *path) {
     return NULL;
   }
   // LCOV_EXCL_STOP - reason: end of range, issue: 2142
-  if (buf != NULL) {
+  if (buf != NULL && len < cap) {
     buf[len] = '\0';
   }
   return buf;
@@ -70,7 +73,7 @@ static int whole(const cJSON *number, long long *out) {
     return 0;
   }
   *out = (long long)value;
-  return (double)*out == value;
+  return (double)*out >= value && (double)*out <= value;
 }
 
 int store_schema(void) { return STORE_SCHEMA; }

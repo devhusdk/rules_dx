@@ -1,8 +1,8 @@
 // Partial-coverage fixture library; two functions hot, one cold.
 #include "cc/tests/fixtures/lcov_accounting/partial.h"
 
-int PartialAdd(int a, int b) {
-  return a + b;
+int PartialAdd(int lhs, int rhs) {
+  return lhs + rhs;
 }
 
 int PartialClamp(int value) {

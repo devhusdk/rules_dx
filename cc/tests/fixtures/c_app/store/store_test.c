@@ -8,6 +8,8 @@
 #error "store_test.c must compile as C"
 #endif
 
+enum { ERR_LEN = 64, PATH_LEN = 512, LARGE_ITEMS = 100 };
+
 #define STOCK "cc/tests/fixtures/c_app/store/stock.json"
 
 #define TEXT(value) #value
@@ -28,9 +30,12 @@ static int write_large_stock(const char *path) {
     return 0;
   }
   int written = fputs("{\"items\":[", file) != EOF;
-  for (int item = 0; written && item < 100; item++) {
-    const char digits[] = {(char)('0' + item / 10), (char)('0' + item % 10),
-                           '\0'};
+  for (int item = 0; written && item < LARGE_ITEMS; item++) {
+    const char digits[] = {
+        (char)('0' + (item / 10)),
+        (char)('0' + (item % 10)),
+        '\0',
+    };
     written = fputs(item > 0 ? ",{\"name\":\"item-" : "{\"name\":\"item-",
                     file) != EOF &&
               fputs(digits, file) != EOF &&
@@ -60,10 +65,10 @@ static int check_load(void) {
   CHECK(store_schema() == 2);
 
   store_t store;
-  char err[64] = "";
+  char err[ERR_LEN] = "";
   CHECK(store_load(STOCK, &store, err, sizeof(err)) == 0);
   CHECK(store.count == 3);
-  CHECK(store_total_cents(&store) == 120 * 35 + 300 * 8);
+  CHECK(store_total_cents(&store) == (120 * 35) + (300 * 8));
   const store_item *bolt = store_find(&store, "bolt-m6");
   CHECK(bolt != NULL && bolt->qty == 120 && bolt->price_cents == 35);
   CHECK(store_find(&store, "rivet") == NULL);
@@ -74,7 +79,7 @@ static int check_load(void) {
 
 static int check_errors(void) {
   store_t store;
-  char err[64] = "";
+  char err[ERR_LEN] = "";
   CHECK(store_load("cc/tests/fixtures/c_app/store/missing.json", &store, err,
                    sizeof(err)) != 0);
   CHECK(strcmp(err, "cannot read stock file") == 0);
@@ -104,14 +109,14 @@ static int check_errors(void) {
 
 static int check_large(void) {
   store_t store;
-  char err[64] = "";
+  char err[ERR_LEN] = "";
   const char *tmp = getenv("TEST_TMPDIR");
   CHECK(tmp != NULL);
-  char large[512];
+  char large[PATH_LEN];
   CHECK(concat(large, sizeof(large), tmp, "/large_stock.json"));
   CHECK(write_large_stock(large));
   CHECK(store_load(large, &store, err, sizeof(err)) == 0);
-  CHECK(store.count == 100);
+  CHECK(store.count == LARGE_ITEMS);
   CHECK(store_total_cents(&store) == 200);
   CHECK(store_find(&store, "item-99") != NULL);
   store_free(&store);

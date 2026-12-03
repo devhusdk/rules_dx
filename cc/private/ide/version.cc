@@ -2,9 +2,9 @@
 
 int main() {
 #ifdef __VERSION__
-  std::printf("%s\n", __VERSION__);
+  std::puts(__VERSION__);
 #else
-  std::printf("unknown compiler\n");
+  std::puts("unknown compiler");
 #endif
   return 0;
 }

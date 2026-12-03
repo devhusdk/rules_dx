@@ -3,11 +3,15 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
-load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
+load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+
+_STRICT = CC_STRICT_WARNINGS
+
+_CXX_ONLY = ["old-style-cast", "useless-cast", "overloaded-virtual", "non-virtual-dtor", "suggest-override", "zero-as-null-pointer-constant"]
 
 def _coverage_inputs(features, collect, compiler, compiler_flag):
     return dict(zip(CC_COVERAGE_INPUTS, [features, collect, compiler, compiler_flag]))
@@ -48,6 +52,15 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("quote in local_defines drops the params file", cc_param_file_features({"local_defines": ['NAME="x"']}, ["a.cc"], None), ["-compiler_param_file"]),
             expect_equal("plain target keeps the params file", cc_param_file_features({"copts": ["-O2"]}, ["a.cc"], ["a.h"]), []),
             expect_equal("select is not inspected", cc_param_file_features({"copts": select({"//conditions:default": ["-DA B"]})}, ["a.cc"], None), []),
+            expect_equal("gcc checks null dereferences", "-Wnull-dereference" in _STRICT["gcc"].both, True),
+            expect_equal("gcc C++ checks useless casts and extra semicolons", [f in _STRICT["gcc"].cxx for f in ["-Wuseless-cast", "-Wextra-semi"]], [True, True]),
+            expect_equal("mingw-gcc takes the gcc set", _STRICT["mingw-gcc"], _STRICT["gcc"]),
+            expect_equal("clang-cl takes the clang set", _STRICT["clang-cl"].both, ["/clang:" + f for f in _STRICT["clang"].both]),
+            expect_equal("clang-cl C++ takes the clang C++ set", _STRICT["clang-cl"].cxx, ["/clang:" + f for f in _STRICT["clang"].cxx]),
+            expect_equal("clang-cl C takes the clang C set", _STRICT["clang-cl"].c, ["/clang:" + f for f in _STRICT["clang"].c]),
+            expect_equal("msvc uses /Wall with conformance and angle-bracket and INCLUDE headers external and quiet", [f in _STRICT["msvc-cl"].both for f in ["/Wall", "/permissive-", "/external:W0", "/external:anglebrackets", "/external:env:INCLUDE"]], [True, True, True, True, True]),
+            expect_equal("msvc only turns warnings off with /wd", [f for f in _STRICT["msvc-cl"].both if f.startswith("/w") and not f.startswith("/wd") and f != "/Wall"], []),
+            expect_equal("C sets carry no C++-only flag", [f for compiler in _STRICT for f in _STRICT[compiler].both + _STRICT[compiler].c if any([cxx in f for cxx in _CXX_ONLY])], []),
             expect_equal("rust marks the static CRT", msvc_crt_static_settings(["a"]), {"//command_line_option:features": ["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], MSVC_CRT_FROM_RUST: True}),
             expect_equal("cc_binary under rust drops the static CRT", msvc_crt_reset_settings(["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], True), {"//command_line_option:features": ["a"], MSVC_CRT_FROM_RUST: False}),
             expect_equal("cc_binary keeps a command line static CRT", msvc_crt_reset_settings(["static_link_msvcrt"], False), {"//command_line_option:features": ["static_link_msvcrt"], MSVC_CRT_FROM_RUST: False}),
@@ -192,6 +205,25 @@ def cc_build_id_test(name, target):
         target_under_test = target,
         target_compatible_with = ["@platforms//os:linux"],
     )
+
+_RuleFeaturesInfo = provider(doc = "The features set on a rule.", fields = {"features": "The rule's features attribute."})
+
+def _rule_features_aspect_impl(_target, ctx):
+    return [_RuleFeaturesInfo(features = ctx.rule.attr.features)]
+
+_rule_features_aspect = aspect(implementation = _rule_features_aspect_impl)
+
+def _param_file_impl(ctx):
+    env = analysistest.begin(ctx)
+    features = analysistest.target_under_test(env)[_RuleFeaturesInfo].features
+    asserts.true(env, "-compiler_param_file" in features, "spaced copts drop the params file: " + " ".join(features))
+    return analysistest.end(env)
+
+_param_file_test = analysistest.make(_param_file_impl, extra_target_under_test_aspects = [_rule_features_aspect])
+
+def cc_param_file_test(name, target):
+    """Asserts a cc_library with a spaced copt compiles from an inline command line, not a params file."""
+    _param_file_test(name = name, size = "small", target_under_test = target)
 
 def _static_link_impl(ctx):
     env = analysistest.begin(ctx)

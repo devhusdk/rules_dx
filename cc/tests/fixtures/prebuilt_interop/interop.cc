@@ -1,6 +1,7 @@
 // Prebuilt interop fixture library; consumer of cc_library.
 #include "cc/tests/fixtures/prebuilt_interop/interop.h"
 
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -11,11 +12,11 @@ std::string Circle::Name() const { return "circle"; }
 
 std::string Join(const std::vector<std::string> &names) {
   std::string out;
-  for (size_t i = 0; i < names.size(); ++i) {
+  for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) {
-      out += ",";
+      out += ',';
     }
-    out += names[i];
+    out += names.at(i);
   }
   return out;
 }

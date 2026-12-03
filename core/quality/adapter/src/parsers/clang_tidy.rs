@@ -87,8 +87,14 @@ pub fn parse_clang_tidy(
                 continue;
             };
             let path = path.strip_prefix("./").unwrap_or(path);
+            let (message, rule_id) = split_rule(message.trim());
+            let escalated = rule_id.ends_with(",-warnings-as-errors");
+            let rule_id = rule_id
+                .strip_suffix(",-warnings-as-errors")
+                .map(str::to_owned)
+                .unwrap_or(rule_id);
             let Some(file) = checked_file(files, path) else {
-                if severity == ToolSeverity::Error {
+                if severity == ToolSeverity::Error && !escalated {
                     return Err(ParseError::Incomplete {
                         tool: TOOL,
                         detail: format!("compile error in an unchecked file: {line}"),
@@ -102,11 +108,6 @@ pub fn parse_clang_tidy(
                     path: path.to_owned(),
                 });
             };
-            let (message, rule_id) = split_rule(message.trim());
-            let rule_id = rule_id
-                .strip_suffix(",-warnings-as-errors")
-                .map(str::to_owned)
-                .unwrap_or(rule_id);
             if message.is_empty() {
                 return Err(missing(TOOL, "message", line));
             }
@@ -189,6 +190,25 @@ mod tests {
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[2].finding.severity, ToolSeverity::Warning);
+    }
+
+    #[test]
+    fn clang_tidy_skips_an_escalated_warning_in_a_generated_file() {
+        let text = "bazel-out/k8-fastbuild/bin/app/qrc_res.cpp:14:14: error: do not declare C-style arrays [modernize-avoid-c-arrays,-warnings-as-errors]\na.c:1:14: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
+        let findings = parse_clang_tidy(text.as_bytes(), Some(1), &["a.c"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "a.c");
+        let compile = "bazel-out/k8-fastbuild/bin/app/qrc_res.cpp:14:14: error: use of undeclared identifier 'x' [clang-diagnostic-error]\n";
+        assert!(parse_clang_tidy(compile.as_bytes(), Some(1), &["a.c"]).is_err());
+    }
+
+    #[test]
+    fn clang_tidy_rejects_an_escalated_warning_in_an_unchecked_user_file() {
+        let text = "src/other.c:3:5: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
+        assert!(matches!(
+            parse_clang_tidy(text.as_bytes(), Some(1), &["a.c"]),
+            Err(ParseError::UnknownFile { .. })
+        ));
     }
 
     #[test]

@@ -21,7 +21,7 @@ _CROSS = [
 
 cc_library(
     name = "greet_api",
-    hdrs = ["//cc/tests/fixtures/msvc_shared:greet.h"],
+    hdrs = ["//cc/tests/fixtures/msvc_shared:greet.hpp"],
     includes = ["../fixtures/msvc_shared"],
     tags = ["manual"],
     target_compatible_with = _WINDOWS,

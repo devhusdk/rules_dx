@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-int dx_ring_hash(const char *input, char out_hex[65]);
+int dx_ring_hash(const char *input, char *out_hex);
 int dx_ring_asm_add(int lhs, int rhs);
 
 #ifdef __cplusplus

@@ -1,11 +1,13 @@
 #include <array>
+#include <cstddef>
 #include <cstring>
 
 #include "cc/tests/fixtures/c_app/store/store.h"
 
 int main() {
   store_t store;
-  std::array<char, 64> err{};
+  constexpr std::size_t kErrLen = 64;
+  std::array<char, kErrLen> err{};
   if (store_load("cc/tests/fixtures/c_app/store/stock.json", &store, err.data(),
                  err.size()) != 0) {
     return 1;

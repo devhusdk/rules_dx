@@ -11,7 +11,7 @@ package(
 exports_files([
     "add.c",
     "add.h",
-    "greet.h",
+    "greet.hpp",
     "greet_dll.cc",
     "greet_static.cc",
     "greet_static_suffix.cc",
@@ -29,7 +29,7 @@ _CL_EXE_ONLY = _MSVC_ONLY + select({
 
 cc_library(
     name = "greet_api",
-    hdrs = ["greet.h"],
+    hdrs = ["greet.hpp"],
     includes = ["."],
 )
 

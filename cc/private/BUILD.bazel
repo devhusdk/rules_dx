@@ -1,5 +1,6 @@
 # gazelle:ignore
 # gazelle:exclude fuzz_driver.cc
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs.bzl", "cc_coverage_probe", "cc_library")
@@ -14,6 +15,24 @@ exports_files([
     "bench_run.sh",
     "defs.bzl",
 ])
+
+[
+    selects.config_setting_group(
+        name = "strict_" + compiler.replace("-", "_"),
+        match_all = [
+            "//config:config_tier_strict",
+            "@rules_cc//cc/compiler:" + compiler,
+        ],
+        visibility = ["//visibility:public"],
+    )
+    for compiler in [
+        "clang",
+        "clang-cl",
+        "gcc",
+        "mingw-gcc",
+        "msvc-cl",
+    ]
+]
 
 cc_coverage_probe(
     name = "coverage_probe",

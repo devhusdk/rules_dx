@@ -95,12 +95,12 @@ fn standard_tier_reports_unused_function_and_parameter() {
     assert!(out.contains("clang-diagnostic-unused-function"), "{out}");
 }
 
-fn profile_output(profile: &str) -> String {
+fn profile_output_for(profile: &str, source: &str) -> String {
     let tool = file("DX_CLANG_TIDY");
     let policy = file(profile).to_string_lossy().into_owned();
     let config = format!("--config-file={policy}");
     let std_flag = text("DX_STD");
-    let path = file("DX_MODERNIZE").to_string_lossy().into_owned();
+    let path = file(source).to_string_lossy().into_owned();
     dx_testing::run(
         &tool,
         &[config.as_str(), path.as_str(), "--", std_flag.as_str()],
@@ -108,6 +108,10 @@ fn profile_output(profile: &str) -> String {
     )
     .expect("clang-tidy runs")
     .combined()
+}
+
+fn profile_output(profile: &str) -> String {
+    profile_output_for(profile, "DX_MODERNIZE")
 }
 
 #[test]
@@ -118,4 +122,24 @@ fn strict_profile_reports_modernize_and_standard_does_not() {
     let standard = profile_output("DX_STANDARD");
     assert!(!standard.contains("modernize-use-using"), "{standard}");
     assert!(standard.contains("misc-unused-parameters"), "{standard}");
+}
+
+#[test]
+fn standard_tier_fails_on_bug_checks_and_skips_style_checks() {
+    let out = profile_output_for("DX_STANDARD", "DX_TIERS");
+    assert!(out.contains("error: 'atoi' used to convert"), "{out}");
+    assert!(out.contains("cert-err34-c"), "{out}");
+    assert!(!out.contains("readability-magic-numbers"), "{out}");
+    assert!(!out.contains("misc-use-internal-linkage"), "{out}");
+}
+
+#[test]
+fn strict_tier_fails_on_style_checks_too() {
+    let out = profile_output_for("DX_STRICT", "DX_TIERS");
+    assert!(out.contains("error: 'atoi' used to convert"), "{out}");
+    assert!(
+        out.contains("error: 42 is a magic number") && out.contains("readability-magic-numbers"),
+        "{out}"
+    );
+    assert!(out.contains("misc-use-internal-linkage"), "{out}");
 }

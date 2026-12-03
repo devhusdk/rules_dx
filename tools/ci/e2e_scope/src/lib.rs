@@ -2,9 +2,6 @@
 
 use serde_json::Value;
 
-/// Decides from the `--output=json` events of `dx build --affected //:module_srcs` whether the e2e consumer
-/// must run. The consumer reads rules_dx through `local_path_override`, so it needs a run when the changes
-/// reach a file the module ships, select every target, or touch `e2e/`, which `.bazelignore` hides from Bazel.
 pub fn needed(events: &str) -> Result<bool, String> {
     for line in events.lines().filter(|line| !line.trim().is_empty()) {
         let event: Value =
@@ -28,8 +25,17 @@ pub fn needed(events: &str) -> Result<bool, String> {
         let targets = list("targets")?;
         let e2e = list("changed_files")?
             .iter()
-            .any(|file| file.as_str().is_some_and(|path| path.starts_with("e2e/")));
+            .any(|file| file.as_str().is_some_and(runs_consumer));
         return Ok(whole_repo || !targets.is_empty() || e2e);
     }
     Err("no command_started event".to_owned())
+}
+
+fn runs_consumer(path: &str) -> bool {
+    path.starts_with("e2e/")
+        || path.starts_with(".github/actions/")
+        || matches!(
+            path,
+            ".github/workflows/ci.yml" | "tools/dx" | "tools/dx.cmd"
+        )
 }

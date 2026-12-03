@@ -52,3 +52,32 @@ fn a_run_without_an_affected_plan_is_an_error() {
     assert!(needed("{\"event\":\"command_finished\"}\n").is_err());
     assert!(needed("not json\n").is_err());
 }
+
+#[test]
+fn a_change_to_the_ci_inputs_runs_the_consumer() {
+    for path in [
+        ".github/workflows/ci.yml",
+        ".github/actions/setup-bazel/action.yml",
+        "tools/dx",
+        "tools/dx.cmd",
+    ] {
+        let events = started(&format!(
+            r#"{{"base":"abc","changed_files":["{path}"],"targets":[],"widened":[],"whole_repo":false}}"#
+        ));
+        assert_eq!(needed(&events), Ok(true), "{path}");
+    }
+}
+
+#[test]
+fn a_path_that_only_starts_like_the_ci_inputs_does_not_count() {
+    for path in [
+        ".github/workflows/hosts.yml",
+        ".github/actionsx/a.yml",
+        "tools/dx.md",
+    ] {
+        let events = started(&format!(
+            r#"{{"base":"abc","changed_files":["{path}"],"targets":[],"widened":[],"whole_repo":false}}"#
+        ));
+        assert_eq!(needed(&events), Ok(false), "{path}");
+    }
+}

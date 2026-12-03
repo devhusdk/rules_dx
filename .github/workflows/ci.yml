@@ -27,7 +27,7 @@ jobs:
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 60 || 20 }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -38,15 +38,20 @@ jobs:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
-      SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || '') || '--affected --base=HEAD^1' }}
+      SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || '') || (github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' && '' || format('--affected --base={0}', github.event.before)) || '--affected --base=HEAD^1') }}
       TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
+      - name: Fetch the commit before the push
+        if: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: git fetch --no-tags --unshallow origin "$BEFORE"
       - uses: ./.github/actions/setup-bazel
         with:
-          free-disk: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          free-disk: true
           persist-rule-graph: true
       - name: dx check
         run: tools/ci/check.sh
@@ -130,7 +135,9 @@ jobs:
     steps:
       - name: Find the open nightly failure issue
         id: find
-        run: echo "number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")" >> "$GITHUB_OUTPUT"
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Open the nightly failure issue
         if: ${{ steps.find.outputs.number == '' }}
         run: gh issue create --title "$TITLE" --body "Nightly CI failed in $RUN_URL"
@@ -155,7 +162,9 @@ jobs:
     steps:
       - name: Find the open nightly failure issue
         id: find
-        run: echo "number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")" >> "$GITHUB_OUTPUT"
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Close the nightly failure issue
         if: ${{ steps.find.outputs.number != '' }}
         env:

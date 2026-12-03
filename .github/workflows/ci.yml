@@ -96,6 +96,7 @@ jobs:
         with:
           free-disk: true
           repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+          persist-rule-graph: ${{ github.event_name == 'pull_request' }}
       - name: Show free disk before the gate
         if: ${{ runner.os != 'Windows' }}
         run: df -h

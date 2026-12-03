@@ -60,6 +60,16 @@ Run the same steps in the path it prints. Free the slot once the pull request is
 tools/dx worktree release
 ```
 
+## What CI runs
+
+A pull request runs one job, `check (linux_x86_64)`. It runs `tools/dx check --affected` against the pull request base on Linux, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. The merge queue and push to `main` run the same job.
+
+The full `tools/dx check`, every test and the `e2e` consumer run every night on every platform. To start that run on a branch, dispatch `ci.yml`:
+
+```sh
+gh workflow run ci.yml --ref <branch>
+```
+
 ## Run tests on another platform
 
 You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, comment on the issue or pull request:

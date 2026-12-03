@@ -114,7 +114,28 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     wiring
 }
 
-fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring, at_root: bool) {
+fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
+    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
+        return false;
+    };
+    registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks))
+        .any(|file| {
+            let dir = file.rsplit_once('/').map_or(".", |(dir, _)| dir);
+            generate_scope_visits(resolved, dir)
+        })
+}
+
+fn root_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring,
+    at_root: bool,
+    crate_inputs: bool,
+) {
     use dx_process::root_lock::{
         CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
     };
@@ -167,7 +188,7 @@ fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring, 
             }
         }
     }
-    if !at_root {
+    if !at_root && !crate_inputs {
         return;
     }
     match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
@@ -712,8 +733,9 @@ fn run_generate_request(
         dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
     );
     let at_root = generate_scope_visits(&resolved, ".");
-    if apply || at_root {
-        root_lock(request, &mut env, &mut wiring, at_root);
+    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
+    if apply || at_root || crate_inputs {
+        root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,
@@ -1217,6 +1239,50 @@ mod tests {
                     .iter()
                     .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
                 root_steps,
+                "{name}: {mods:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generate_digest_checks_crates_when_the_scope_reaches_a_crate_input() {
+        let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//sub:Cargo.lock\", manifests = [\"//sub:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n";
+        for (name, scope, apply, digests) in [
+            ("crate package", "//sub:all", false, true),
+            ("crate package applied", "//sub:all", true, true),
+            ("other package", "//other:all", false, false),
+            ("other package applied", "//other:all", true, false),
+        ] {
+            let harness = module_lock_workspace(
+                &format!("generate-module-lock-crates-{}", name.replace(' ', "-")),
+                if apply { "default" } else { "check" },
+                "kept\n",
+            );
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("sub/BUILD.bazel", "");
+            harness.write_source("sub/Cargo.toml", "[package]\nname = \"sub\"\n");
+            harness.write_source("other/BUILD.bazel", "");
+            let mut args = vec!["generate"];
+            if apply {
+                args.push("--apply");
+            }
+            args.push(scope);
+            let (code, out, err) = harness.run(&args);
+            assert_eq!(code, 0, "{name}: {out}{err}");
+            let argvs = harness.build_argv.borrow();
+            let mods: Vec<_> = argvs
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+                .collect();
+            assert_eq!(
+                mods.iter().any(|argv| argv
+                    .iter()
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                digests,
+                "{name}: {mods:?}"
+            );
+            assert!(
+                !mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
                 "{name}: {mods:?}"
             );
         }

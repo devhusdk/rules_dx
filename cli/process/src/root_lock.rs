@@ -135,16 +135,53 @@ fn freshness(
     }
 }
 
+fn module_files(workspace: &Path) -> Result<Vec<std::path::PathBuf>, RefreshError> {
+    let root = workspace.join(ROOT_MODULE);
+    let Some(bytes) = read(&root)? else {
+        return Ok(Vec::new());
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::label_path(label)?;
+        let path = workspace.join(&rel);
+        read(&path)
+            .map_err(|error| error.to_string())?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .ok_or_else(|| format!("{rel} does not exist"))
+    };
+    let files =
+        dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(|error| {
+            RefreshError::Read {
+                path: root.display().to_string(),
+                message: error.to_string(),
+            }
+        })?;
+    let mut paths = vec![root];
+    for label in files.iter().filter_map(|(label, _)| label.as_deref()) {
+        let rel = dx_module_bazel::label_path(label).map_err(|message| RefreshError::Read {
+            path: label.to_owned(),
+            message,
+        })?;
+        paths.push(workspace.join(rel));
+    }
+    Ok(paths)
+}
+
 pub fn tidy(
     runner: &dyn Runner,
     workspace: &Path,
     head: &BazelHead,
     apply: bool,
 ) -> Result<Tidiness, RefreshError> {
-    let path = workspace.join(ROOT_MODULE);
-    let Some(before) = read(&path)? else {
+    let mut before = Vec::new();
+    for path in module_files(workspace)? {
+        if let Some(bytes) = read(&path)? {
+            before.push((path, bytes));
+        }
+    }
+    if before.is_empty() {
         return Ok(Tidiness::Absent);
-    };
+    }
     let mut argv = head.argv("mod");
     argv.extend([
         "tidy".to_owned(),
@@ -152,13 +189,19 @@ pub fn tidy(
     ]);
     let joined = argv.join(" ");
     let ran = runner.run(&argv, workspace, &[]);
-    let after = read(&path)?;
-    let changed = after.as_deref() != Some(before.as_slice());
-    if changed && !(apply && matches!(&ran, Ok(status) if status.code == Some(0))) {
-        std::fs::write(&path, &before).map_err(|error| RefreshError::Restore {
-            path: path.display().to_string(),
-            message: error.to_string(),
-        })?;
+    let keep = apply && matches!(&ran, Ok(status) if status.code == Some(0));
+    let mut changed = false;
+    for (path, bytes) in &before {
+        if read(path)?.as_deref() == Some(bytes.as_slice()) {
+            continue;
+        }
+        changed = true;
+        if !keep {
+            std::fs::write(path, bytes).map_err(|error| RefreshError::Restore {
+                path: path.display().to_string(),
+                message: error.to_string(),
+            })?;
+        }
     }
     let status = ran.map_err(|error| RefreshError::Spawn {
         argv: joined.clone(),

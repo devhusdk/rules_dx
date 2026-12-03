@@ -598,20 +598,31 @@ impl Invocation {
                     super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS),
                 ),
             ),
-            None if !self.applies() && self.targets == ["//..."] && self.coverage => (
-                self.test_phase(
-                    Command::Test,
-                    &self.targets,
-                    Vec::new(),
-                    super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS),
-                ),
-                self.test_phase(
-                    Command::Coverage,
-                    &self.targets,
-                    self.coverage_reports(),
-                    super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS),
-                ),
-            ),
+            None if !self.applies() && self.targets == ["//..."] && self.coverage => {
+                match super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS) {
+                    Some(test_options) => (
+                        self.test_phase(Command::Test, &self.targets, Vec::new(), test_options),
+                        self.test_phase(
+                            Command::Coverage,
+                            &self.targets,
+                            self.coverage_reports(),
+                            super::exclude_tags(
+                                &self.bazel_options,
+                                &super::COVERAGE_EXCLUDED_TAGS,
+                            ),
+                        ),
+                    ),
+                    None => (
+                        self.test_phase(
+                            Command::Test,
+                            &self.targets,
+                            Vec::new(),
+                            self.bazel_options.clone(),
+                        ),
+                        None,
+                    ),
+                }
+            }
             None if !self.applies() && self.targets == ["//..."] => (
                 self.test_phase(
                     Command::Test,
@@ -1052,6 +1063,17 @@ mod tests {
         let audit = vec!["audit".to_owned(), "no-coverage".to_owned()];
         assert!(!tags(&test.bazel_options).admits(&audit));
         assert!(!tags(&coverage.bazel_options).admits(&audit));
+    }
+
+    #[test]
+    fn full_repo_coverage_runs_each_test_once_under_a_user_include_filter() {
+        let mut check = invocation_for(Command::Check, &["//..."]);
+        check.coverage = true;
+        check.bazel_options = vec!["--test_tag_filters=foo".to_owned()];
+        let request = check.umbrella_request().expect("umbrella");
+        let test = request.test.expect("test phase");
+        assert_eq!(test.bazel_options, check.bazel_options);
+        assert!(request.coverage.is_none());
     }
 
     #[test]

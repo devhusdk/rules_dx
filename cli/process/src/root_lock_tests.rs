@@ -22,10 +22,13 @@ impl Runner for FakeBazel {
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
         if argv.iter().any(|arg| arg == "tidy") {
-            let module = cwd.join(ROOT_MODULE);
-            let text = std::fs::read_to_string(&module)?;
-            if text.contains("untidy") {
-                std::fs::write(&module, text.replace("untidy", "tidy"))?;
+            for module in [cwd.join(ROOT_MODULE), cwd.join("deps/x.MODULE.bazel")] {
+                let Ok(text) = std::fs::read_to_string(&module) else {
+                    continue;
+                };
+                if text.contains("untidy") {
+                    std::fs::write(&module, text.replace("untidy", "tidy"))?;
+                }
             }
             return Ok(ChildStatus::exited(self.exit));
         }
@@ -182,16 +185,86 @@ fn the_crate_digest_check_fails_a_stale_crate_lock() {
 #[test]
 fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
     let scratch = dx_test_scratch::scratch("dx-root-lock-tidy-").unwrap();
-    for (name, module, apply, exit, outcome, left) in [
-        ("untidy", "untidy", false, 0, Ok(Tidiness::Untidy), "untidy"),
-        ("tidy", "tidy", false, 0, Ok(Tidiness::Tidy), "tidy"),
-        ("applied", "untidy", true, 0, Ok(Tidiness::Tidied), "tidy"),
-        ("applied tidy", "tidy", true, 0, Ok(Tidiness::Tidy), "tidy"),
-        ("failed", "untidy", true, 3, Err(3), "untidy"),
+    let include = "include(\"//deps:x.MODULE.bazel\")\n";
+    for (name, module, included, apply, exit, outcome, left_module, left_included) in [
+        (
+            "untidy",
+            "untidy",
+            None,
+            false,
+            0,
+            Ok(Tidiness::Untidy),
+            "untidy",
+            None,
+        ),
+        (
+            "tidy",
+            "tidy",
+            None,
+            false,
+            0,
+            Ok(Tidiness::Tidy),
+            "tidy",
+            None,
+        ),
+        (
+            "applied",
+            "untidy",
+            None,
+            true,
+            0,
+            Ok(Tidiness::Tidied),
+            "tidy",
+            None,
+        ),
+        (
+            "applied tidy",
+            "tidy",
+            None,
+            true,
+            0,
+            Ok(Tidiness::Tidy),
+            "tidy",
+            None,
+        ),
+        ("failed", "untidy", None, true, 3, Err(3), "untidy", None),
+        (
+            "untidy include",
+            include,
+            Some("untidy"),
+            false,
+            0,
+            Ok(Tidiness::Untidy),
+            include,
+            Some("untidy"),
+        ),
+        (
+            "applied include",
+            include,
+            Some("untidy"),
+            true,
+            0,
+            Ok(Tidiness::Tidied),
+            include,
+            Some("tidy"),
+        ),
+        (
+            "failed include",
+            include,
+            Some("untidy"),
+            true,
+            3,
+            Err(3),
+            include,
+            Some("untidy"),
+        ),
     ] {
         let dir = scratch.path().join(name);
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("deps")).unwrap();
         std::fs::write(dir.join(ROOT_MODULE), module).unwrap();
+        if let Some(included) = included {
+            std::fs::write(dir.join("deps/x.MODULE.bazel"), included).unwrap();
+        }
         let bazel = FakeBazel::exiting(exit);
         let got = tidy(&bazel, &dir, &head(), apply).map_err(|error| {
             let RefreshError::Exited { code, .. } = error else {
@@ -202,7 +275,12 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
         assert_eq!(got, outcome, "{name}");
         assert_eq!(
             std::fs::read_to_string(dir.join(ROOT_MODULE)).unwrap(),
-            left,
+            left_module,
+            "{name}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("deps/x.MODULE.bazel")).ok(),
+            left_included.map(str::to_owned),
             "{name}"
         );
         let argv = bazel.argv.borrow();

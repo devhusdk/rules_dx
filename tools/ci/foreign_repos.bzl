@@ -29,6 +29,13 @@ def foreign_repos(host_os):
         [_repo_name(name) for name in [MSVC_HUB, MSVC_RUNTIME, WINDOWS_SDK]],
     )
 
+def reached_llvm_repo_message():
+    """Returns the failure message a linux host gets when its analysis reaches its own llvm repo, per exec cpu."""
+    return select({
+        "@platforms//cpu:" + cpu: "reaches the foreign toolchain repos " + platform_resource_dir("linux", cpu).repo_name
+        for cpu in ["x86_64", "aarch64"]
+    })
+
 _TOOLCHAIN_TYPES = [
     Label("@bazel_tools//tools/cpp:toolchain_type"),
     Label("//d:toolchain_type"),

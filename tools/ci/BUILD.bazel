@@ -5,7 +5,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test")
+load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_repo_message")
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
@@ -504,7 +504,7 @@ foreign_repos_test(
 
 failure_test(
     name = "foreign_repos_flipped_test",
-    expected_failure_substring = "reaches the foreign toolchain repos llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64",
+    expected_failure_substring = reached_llvm_repo_message(),
     target = ":foreign_repos_flipped",
     target_compatible_with = ["@platforms//os:linux"],
 )

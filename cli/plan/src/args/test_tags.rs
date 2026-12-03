@@ -82,12 +82,13 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
 }
 
 #[must_use]
-pub fn require_tags(options: &[String], included: &[&str]) -> Vec<String> {
+pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>> {
     let mut filter = TagFilter::from_options(options);
-    if filter.included.is_empty() {
-        filter.included = included.iter().map(|tag| (*tag).to_owned()).collect();
+    if !filter.included.is_empty() {
+        return None;
     }
-    with_filter(options, &filter)
+    filter.included = included.iter().map(|tag| (*tag).to_owned()).collect();
+    Some(with_filter(options, &filter))
 }
 
 fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
@@ -160,5 +161,36 @@ mod tests {
             exclude_tags(&strings(&["--jobs=4"]), &["manual"]),
             strings(&["--jobs=4", "--test_tag_filters=-manual"])
         );
+    }
+
+    #[test]
+    fn requiring_tags_replaces_exclusions_and_refuses_a_user_include_filter() {
+        for (name, options, expected) in [
+            (
+                "no filter",
+                strings(&["--keep_going"]),
+                Some(strings(&["--keep_going", "--test_tag_filters=manual,slow"])),
+            ),
+            (
+                "exclusions only",
+                strings(&["--test_tag_filters=-audit", "--keep_going"]),
+                Some(strings(&[
+                    "--keep_going",
+                    "--test_tag_filters=manual,slow,-audit",
+                ])),
+            ),
+            ("inline include", strings(&["--test_tag_filters=foo"]), None),
+            (
+                "split include",
+                strings(&["--test_tag_filters", "foo,-audit"]),
+                None,
+            ),
+        ] {
+            assert_eq!(
+                require_tags(&options, &["manual", "slow"]),
+                expected,
+                "{name}"
+            );
+        }
     }
 }

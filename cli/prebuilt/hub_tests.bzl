@@ -95,7 +95,6 @@ def _checks():
     pcov = plan_native_tools("1.2.3", {"pcov": {"linux_x86_64": _HASH, "macos_arm64": _HASH}}, URL_TEMPLATE, {})
     pcov_build = with_native_tools(alias_build(SOURCE_LABEL), pcov, consumer = True)
     pcov_linux = [a for a in pcov["pcov"] if a.key == "linux_x86_64"][0]
-    unpinned_guard = with_native_tools(alias_build(SOURCE_LABEL, guard = True), plan_native_tools("1.2.3", {}, URL_TEMPLATE, {}), guard = True)
     julia_internal = plan_native_tools("1.2.3", {"julia_internal": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {})
     julia_internal_build = with_native_tools(alias_build(SOURCE_LABEL), julia_internal, consumer = True)
     tree_sitter_root = plan_root([_mod("app", True, assets = [_tag(name = "tree_sitter", os = "windows", cpu = "aarch64")])], tools = ["dx", "go"] + NATIVE_TOOLS)
@@ -104,12 +103,9 @@ def _checks():
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
-    guard_build = with_jars(with_python_tools(with_native_tools(alias_build(SOURCE_LABEL, guard = True), plan_native_tools("1.2.3", {}, URL_TEMPLATE, {}), guard = True), plan_python_tools("1.2.3", {}, URL_TEMPLATE, {}), guard = True), plan_jars("1.2.3", {}, URL_TEMPLATE), guard = True)
     consumer_dx = dx_subcommand_build(consumer = True)
     root_dx = dx_subcommand_build(consumer = False)
-    guarded_dx = dx_subcommand_build(consumer = False, guard = True)
     plain_build = with_jars(with_python_tools(with_native_tools(alias_build(SOURCE_LABEL), plan_native_tools("1.2.3", {}, URL_TEMPLATE, {})), plan_python_tools("1.2.3", {}, URL_TEMPLATE, {})), plan_jars("1.2.3", {}, URL_TEMPLATE))
-    guard_pinned = with_native_tools(pinned_build, {"launcher": launchers["launcher"]}, consumer = True, guard = True)
     python_root = plan_root([_mod("app", True, assets = [_tag(name = "yamllint", os = "macos", cpu = "aarch64")])], tools = ["dx"] + sorted(PYTHON_BUNDLE_TOOLS))
     python_mirror = [a for tool, assets in sorted(plan_python_tools("1.2.3", {}, URL_TEMPLATE, python_root.overrides).items()) for a in assets if a.repo]
     return [
@@ -127,13 +123,11 @@ def _checks():
         expect_contains("downloads.bzl is empty with nothing pinned", downloads_bzl(plan_native_tools("1.2.3", {}, URL_TEMPLATE, {})), "DOWNLOADED = {}\n"),
         expect_contains("downloads.bzl keys use @platforms spelling", downloads_bzl(pcov), '"pcov": ["linux_x86_64", "macos_aarch64"],'),
         expect_contains("a pinned julia-internal selects the downloaded file", julia_internal_build, '":native_linux_x86_64": "@dx_julia_internal_prebuilt_linux_x86_64//file:libjulia-internal.so",'),
-        expect_contains("a guarded unpinned julia-internal selects the stub", unpinned_guard, 'name = "julia_internal",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//julia/private/runtime:libjulia_internal",\n    }),'),
         expect_contains("a pinned pcov selects the downloaded file", pcov_build, '":native_linux_x86_64": "@dx_pcov_prebuilt_linux_x86_64//file:pcov.so",'),
         expect_contains("a pinned pcov builds from source elsewhere", pcov_build, '"//conditions:default": "@dx_php_pcov//:pcov.so",'),
         expect_false("pcov gets no native_binary", "pcov_linux_x86_64" in pcov_build),
         expect_equal("a pcov download keeps the loaded file name", pcov_linux.exe, "pcov.so"),
         expect_false("a pcov download is not executable", pcov_linux.executable),
-        expect_contains("a guarded unpinned pcov selects the stub", unpinned_guard, 'name = "pcov",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@dx_php_pcov//:pcov.so",\n    }),'),
         expect_contains("an unpinned runtime builds from source", source_native, 'name = "runtime",\n    actual = "@rules_dx//cli/runtime:dx_runtime",'),
         expect_contains("a pinned runtime selects its target platform", runtime_build, '":native_linux_x86_64": ":runtime_linux_x86_64",'),
         expect_contains("a pinned windows runtime runs its download", runtime_build, 'name = "runtime_windows_x86_64",\n    src = "@dx_runtime_prebuilt_windows_x86_64//file:runtime.exe",'),
@@ -312,16 +306,6 @@ def _checks():
         expect_contains("an unpinned dx next to pinned go tools builds from source on every platform", go_build, 'name = "dx",\n    actual = "{}",'.format(SOURCE_LABEL)),
         expect_contains("an unpinned hub aliases the source go tools", unpinned_build, 'name = "dx_govet",\n    actual = "@rules_dx//go/private/tools/analysis/dx_go:dx_govet",'),
         expect_contains("the root hub aliases the source go tools", alias_build(SOURCE_LABEL), 'name = "dx_modfmt",\n    actual = "@rules_dx//go/private/tools/analysis/dx_go:dx_modfmt",'),
-        expect_contains("a guarded dx selects the stub under guard_view", guard_build, 'name = "dx",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//cli/cli:dx",\n    }),'),
-        expect_contains("a guarded go tool selects the stub", guard_build, 'name = "dx_govet",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",'),
-        expect_contains("a guarded native tool selects the stub", guard_build, 'name = "launcher",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//cli/launcher:exec_launcher",\n    }),'),
-        expect_contains("a guarded python tool selects the stub", guard_build, 'name = "python_tool_yamllint",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//core/quality/tools/python:yamllint",\n    }),'),
-        expect_contains("a guarded jar tool selects the stub", guard_build, 'name = "javac_check",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",'),
-        expect_equal("every guarded source alias selects the stub", guard_build.count('"@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",'), guard_build.count("alias(")),
-        expect_false("an unguarded hub never names guard_view", "guard_view" in plain_build),
-        expect_false("an unguarded hub never names guard_view in alias_build", "guard_view" in alias_build(SOURCE_LABEL)),
-        expect_equal("guard leaves a pinned tool's select alone", guard_pinned.count("guard_view"), 0),
-        expect_equal("guard leaves the consumer hub unchanged", with_native_tools(pinned_build, {"launcher": launchers["launcher"]}, consumer = True), guard_pinned),
         expect_equal("the go multicall answers to seven names", sorted(GO_TOOLS.keys()), ["dx_errcheck", "dx_godoc_json", "dx_gofumpt", "dx_gotype", "dx_govet", "dx_modfmt", "dx_staticcheck"]),
         expect_equal("the consumer dx package serves each subcommand and argv0 tool from the one dx asset", consumer_dx.count('    actual = "//:dx",'), len(DX_SUBCOMMANDS) + len(DX_ARGV0_TOOLS)),
         expect_contains("a consumer argv0 tool aliases the hub dx", consumer_dx, 'name = "ghc_musl",\n    actual = "//:dx",'),
@@ -330,8 +314,6 @@ def _checks():
         expect_contains("a root subcommand aliases its own binary", root_dx, 'name = "lua_lock",\n    actual = "@rules_dx//lua/private/tools/lock:lua_lock",'),
         expect_equal("the root dx package names every subcommand and argv0 tool binary", [label for label in (DX_SUBCOMMANDS | DX_ARGV0_TOOLS).values() if '"{}"'.format(label) not in root_dx], []),
         expect_false("the root dx package never aliases the hub dx", "//:dx" in root_dx),
-        expect_contains("a guarded subcommand selects the stub", guarded_dx, 'name = "apple_ops",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//apple/private/tools/ops:apple_ops",\n    }),'),
-        expect_equal("every guarded subcommand and argv0 tool selects the stub", guarded_dx.count("guard_view_set"), len(DX_SUBCOMMANDS) + len(DX_ARGV0_TOOLS)),
     ]
 
 def _launcher_checks():
@@ -341,14 +323,12 @@ def _launcher_checks():
     sourced = launcher_hub("php_launcher", [_mod("app", True, from_source = True)], "php", pins)
     middle = launcher_hub("php_launcher", [_mod("app", True), _mod("middle", False, from_source = True)], "php", pins)
     return [
-        expect_contains("the rules_dx root launcher hub guards the source launcher", rooted.build, 'name = "launcher",\n    actual = select({\n        "@rules_dx//cli/prebuilt:guard_view_set": "@rules_dx//cli/prebuilt:guard_stub",\n        "//conditions:default": "@rules_dx//cli/launcher:exec_launcher",\n    }),'),
+        expect_contains("the rules_dx root launcher hub aliases the source launcher", rooted.build, 'name = "launcher",\n    actual = "@rules_dx//cli/launcher:exec_launcher",'),
         expect_equal("the rules_dx root launcher hub downloads nothing", [a.repo for a in rooted.assets if a.repo], []),
         expect_contains("a pinned launcher hub runs its own download", pinned.build, 'src = "@php_launcher_linux_x86_64//file:launcher",'),
         expect_contains("a pinned launcher hub selects its download", pinned.build, '":native_linux_x86_64": ":launcher_linux_x86_64",'),
-        expect_false("a consumer launcher hub never names guard_view", "guard_view" in pinned.build),
         expect_equal("a pinned launcher hub downloads under its own name", [a.repo for a in pinned.assets if a.repo], ["php_launcher_linux_x86_64"]),
         expect_equal("a root from_source downloads nothing", [a.repo for a in sourced.assets if a.repo], []),
-        expect_false("a root from_source is not guarded", "guard_view" in sourced.build),
         expect_equal("a non-root from_source is an error", middle.error, "php: only the root module may set from_source tags; middle sets them"),
     ]
 
@@ -399,11 +379,10 @@ def _hub_checks():
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("rules_dx as root downloads nothing however full the pins", _repos(rooted), []),
         expect_equal("rules_dx as root names no download repo", [repo for repo in _repos(consumer) if "@{}//".format(repo) in "".join(rooted.files.values())], []),
-        expect_true("rules_dx as root guards the source dx", "guard_view_set" in rooted.files["BUILD.bazel"]),
+        expect_contains("rules_dx as root aliases the source dx", rooted.files["BUILD.bazel"], 'name = "dx",\n    actual = "@rules_dx//cli/cli:dx",'),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
         expect_equal("from_source downloads nothing", _repos(every), []),
-        expect_false("a consumer from_source is not guarded", "guard_view" in every.files["BUILD.bazel"]),
         expect_contains("from_source builds dx from source", every.files["BUILD.bazel"], 'name = "dx",\n    actual = "@rules_dx//cli/cli:dx",'),
         expect_equal("from_source lists every tool", _plan([_mod("app", True, from_source = True)]).source, sorted(_EVERY_TOOL)),
         expect_equal("from_source(tools) lists those tools", _plan([_mod("app", True, tools = ["topiary", "dx"])]).source, ["dx", "topiary"]),

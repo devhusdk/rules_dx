@@ -115,7 +115,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
 }
 
 fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    use dx_process::root_lock::{ROOT_LOCK, RootLock};
+    use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
     let head = dx_process::BazelHead {
         startup: request.bazel_head().startup,
         ..dx_process::BazelHead::default()
@@ -129,9 +129,11 @@ fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) 
         return;
     }
     match dx_process::root_lock::check(env.runner, env.workspace, &head) {
-        Ok(RootLock::Rewritten) => wiring.pending(
+        Ok(Freshness::Stale { code }) => wiring.pending(
             env.err,
-            format!("{ROOT_LOCK} is stale; run dx generate --apply"),
+            format!(
+                "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
+            ),
         ),
         Ok(_) => {}
         Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
@@ -1090,32 +1092,31 @@ mod tests {
     }
 
     #[test]
-    fn generate_check_reports_a_stale_module_lock_and_keeps_it() {
-        let harness = module_lock_workspace("generate-module-lock-stale", "check", "fresh\n");
-        let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 1, "{out}{err}");
-        assert!(
-            err.contains("MODULE.bazel.lock is stale; run dx generate --apply"),
-            "{err}"
-        );
-        assert_eq!(module_lock(&harness), "kept\n");
-        assert!(
-            harness.build_argv.borrow().iter().any(|argv| {
-                argv.iter().any(|arg| arg == "mod")
-                    && argv.iter().any(|arg| arg == "--lockfile_mode=update")
-                    && !argv.iter().any(|arg| arg.starts_with("--config="))
-            }),
-            "{:?}",
-            harness.build_argv.borrow()
-        );
-    }
-
-    #[test]
-    fn generate_check_passes_a_current_module_lock() {
-        let harness = module_lock_workspace("generate-module-lock-current", "check", "kept\n");
-        let (code, out, err) = harness.run(&["generate"]);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!err.contains("MODULE.bazel.lock"), "{err}");
+    fn generate_check_fails_a_stale_module_lock_without_writing_it() {
+        for (name, recorded, want) in [("stale", "fresh\n", 1), ("current", "kept\n", 0)] {
+            let harness =
+                module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
+            let (code, out, err) = harness.run(&["generate"]);
+            assert_eq!(code, want, "{name}: {out}{err}");
+            assert_eq!(
+                err.contains("MODULE.bazel.lock is stale"),
+                want == 1,
+                "{name}: {err}"
+            );
+            assert_eq!(module_lock(&harness), "kept\n", "{name}");
+            let argvs = harness.build_argv.borrow();
+            let mods: Vec<_> = argvs
+                .iter()
+                .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+                .collect();
+            assert_eq!(mods.len(), 1, "{name}: {argvs:?}");
+            assert!(
+                mods.iter()
+                    .all(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")
+                        && !argv.iter().any(|arg| arg.starts_with("--config="))),
+                "{name}: {mods:?}"
+            );
+        }
     }
 
     fn cargo_workspace(name: &str, mode: &str) -> Harness {

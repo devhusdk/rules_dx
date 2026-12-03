@@ -40,7 +40,7 @@ def _dx_gazelle_impl(module_ctx):
         repo_prefix = "dx_gazelle_",
     )
     if not [a for a in assets if a.repo]:
-        hub_repo(name = "dx_gazelle", files = {"BUILD.bazel": render_hub_build(labels, guard = plan.root)})
+        hub_repo(name = "dx_gazelle", files = {"BUILD.bazel": render_hub_build(labels)})
     else:
         declare_downloads(assets)
         hub_repo(name = "dx_gazelle", files = {"BUILD.bazel": prebuilt_build(assets, labels)})

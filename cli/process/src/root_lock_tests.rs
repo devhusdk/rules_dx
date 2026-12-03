@@ -21,6 +21,12 @@ impl FakeBazel {
 impl Runner for FakeBazel {
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
+        if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
+            let module = std::fs::read_to_string(cwd.join("MODULE.bazel"))?;
+            let current =
+                std::fs::read_to_string(cwd.join(ROOT_LOCK))? == format!("lock of {module}");
+            return Ok(ChildStatus::exited(if current { self.exit } else { 37 }));
+        }
         if self.exit == 0 {
             let module = std::fs::read_to_string(cwd.join("MODULE.bazel"))?;
             let lock = cwd.join(ROOT_LOCK);
@@ -99,28 +105,35 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
 }
 
 #[test]
-fn the_check_reports_a_stale_lock_and_keeps_it() {
+fn the_check_fails_a_stale_lock_without_writing_it() {
     let scratch = dx_test_scratch::scratch("dx-root-lock-check-").unwrap();
-    for (name, module, exit, outcome) in [
-        ("stale", "new", 0, Ok(RootLock::Rewritten)),
-        ("current", "old", 0, Ok(RootLock::Unchanged)),
-        ("failed", "new", 1, Err(1)),
+    for (name, module, outcome) in [
+        ("stale", "new", Freshness::Stale { code: 37 }),
+        ("current", "old", Freshness::Current),
     ] {
         let dir = scratch.path().join(name);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("MODULE.bazel"), module).unwrap();
         std::fs::write(dir.join(ROOT_LOCK), "lock of old").unwrap();
-        let got = check(&FakeBazel::exiting(exit), &dir, &head()).map_err(|error| {
-            let RefreshError::Exited { code, .. } = error else {
-                panic!("{name}: {error}");
-            };
-            code
-        });
-        assert_eq!(got, outcome, "{name}");
+        let bazel = FakeBazel::exiting(0);
+        assert_eq!(check(&bazel, &dir, &head()), Ok(outcome), "{name}");
         assert_eq!(
-            std::fs::read_to_string(dir.join(ROOT_LOCK)).unwrap(),
-            "lock of old",
+            std::fs::read(dir.join(ROOT_LOCK)).unwrap(),
+            b"lock of old",
+            "{name}"
+        );
+        let argv = bazel.argv.borrow();
+        let at = argv.iter().position(|arg| arg == "mod").unwrap();
+        assert_eq!(
+            argv.get(at..).unwrap(),
+            ["mod", "deps", "--lockfile_mode=error"],
             "{name}"
         );
     }
+    let absent = scratch.path().join("absent");
+    std::fs::create_dir_all(&absent).unwrap();
+    assert_eq!(
+        check(&FakeBazel::exiting(0), &absent, &head()),
+        Ok(Freshness::Absent)
+    );
 }

@@ -13,9 +13,20 @@ pub enum RootLock {
 
 #[must_use]
 pub fn argv(head: &BazelHead) -> Vec<String> {
+    mod_deps(head, "update")
+}
+
+fn mod_deps(head: &BazelHead, mode: &str) -> Vec<String> {
     let mut argv = head.argv("mod");
-    argv.extend(["deps".to_owned(), "--lockfile_mode=update".to_owned()]);
+    argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     argv
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    Absent,
+    Current,
+    Stale { code: i32 },
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -28,8 +39,6 @@ pub enum RefreshError {
     Exited { argv: String, code: i32 },
     #[error("`{argv}` was stopped by a signal")]
     Signaled { argv: String },
-    #[error("cannot restore {path}: {message}")]
-    Restore { path: String, message: String },
 }
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
@@ -76,19 +85,23 @@ pub fn check(
     runner: &dyn Runner,
     workspace: &Path,
     head: &BazelHead,
-) -> Result<RootLock, RefreshError> {
-    let path = workspace.join(ROOT_LOCK);
-    let Some(kept) = read(&path)? else {
-        return Ok(RootLock::Absent);
-    };
-    let outcome = refresh(runner, workspace, head);
-    if read(&path)?.as_deref() != Some(kept.as_slice()) {
-        dx_atomic_fs::write_atomic(&path, &kept).map_err(|error| RefreshError::Restore {
-            path: path.display().to_string(),
+) -> Result<Freshness, RefreshError> {
+    if read(&workspace.join(ROOT_LOCK))?.is_none() {
+        return Ok(Freshness::Absent);
+    }
+    let argv = mod_deps(head, "error");
+    let joined = argv.join(" ");
+    let status = runner
+        .run(&argv, workspace, &[])
+        .map_err(|error| RefreshError::Spawn {
+            argv: joined.clone(),
             message: error.to_string(),
         })?;
+    match status.code {
+        Some(0) => Ok(Freshness::Current),
+        Some(code) => Ok(Freshness::Stale { code }),
+        None => Err(RefreshError::Signaled { argv: joined }),
     }
-    outcome
 }
 
 #[cfg(test)]

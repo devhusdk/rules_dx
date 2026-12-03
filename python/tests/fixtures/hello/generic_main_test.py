@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Custom-main fixture for the generic Python test route."""
 
 import os

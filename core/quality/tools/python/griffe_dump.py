@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Loads one Python package statically with griffe and dumps its API as JSON."""
 
 import argparse
@@ -108,7 +109,7 @@ class StageTarget:
 def stage(
     rows: Iterable[Sequence[str]], imports: Iterable[str], target: StageTarget
 ) -> list[str]:
-    """Copy the package sources under the root and return the sorted srcs manifest lines.
+    """Copy the package sources under the root and return the sorted srcs lines.
 
     Parameters
     ----------
@@ -151,12 +152,18 @@ def stage(
         ):
             continue
         if rel in originals:
-            msg = f"python_doc_shard {target.label}: {originals[rel]} and {path} both stage as {rel}"
+            msg = (
+                f"python_doc_shard {target.label}: "
+                f"{originals[rel]} and {path} both stage as {rel}"
+            )
             raise StageError(msg)
         originals[rel] = path
         lines.append(f"{root}/{rel}\t{_repo_relative_path(short_path)}\t{generated}\n")
     if not originals:
-        msg = f"python_doc_shard {target.label}: library {target.library} has no Python source for package '{package}'"
+        msg = (
+            f"python_doc_shard {target.label}: library {target.library} "
+            f"has no Python source for package '{package}'"
+        )
         raise StageError(msg)
     for rel, path in originals.items():
         destination = pathlib.Path(root, rel)

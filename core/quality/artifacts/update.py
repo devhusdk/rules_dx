@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Regenerate checked-in artifact metadata."""
 
 import gzip
@@ -942,7 +943,8 @@ def check_tlpdb(
     expected = tlpdb_checksum(package, workdir)
     if expected != digest.hexdigest():
         sys.exit(
-            f"update: {asset} sha512 {digest.hexdigest()} does not match texlive.tlpdb {expected}"
+            f"update: {asset} sha512 {digest.hexdigest()} "
+            f"does not match texlive.tlpdb {expected}"
         )
 
 
@@ -1316,14 +1318,19 @@ def hadolint_shellcheck_error(
     """
     bounds = _shellcheck_range(cabal_text)
     if bounds is None:
-        return f"update: hadolint {hadolint_version}: no `ShellCheck >=X && <Y` range in hadolint.cabal"
+        return (
+            f"update: hadolint {hadolint_version}: "
+            "no `ShellCheck >=X && <Y` range in hadolint.cabal"
+        )
     lower, upper = bounds
     pinned = _version_tuple(shellcheck_version)
     if _version_tuple(lower) <= pinned < _version_tuple(upper):
         return None
     return (
-        f"update: hadolint {hadolint_version} declares ShellCheck >={lower} && <{upper} in hadolint.cabal, "
-        f"but shellcheck is pinned at {shellcheck_version}; move the two pins together (this checks "
+        f"update: hadolint {hadolint_version} declares ShellCheck >={lower} "
+        f"&& <{upper} in hadolint.cabal, "
+        f"but shellcheck is pinned at {shellcheck_version}; "
+        "move the two pins together (this checks "
         "the cabal range, not the ShellCheck version linked into the binary)"
     )
 

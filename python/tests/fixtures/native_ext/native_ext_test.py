@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Checks the native extensions load, relocate and fail clearly without helpers."""
 
 import importlib

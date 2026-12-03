@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Covers the runfiles fallback that keeps the pinned wheels importable."""
 
 import os
@@ -90,6 +91,21 @@ class SitePackagesTest(BootstrapTestCase):
         site.mkdir(parents=True)
         self.manifest([f"wheels/yamllint {site}/yamllint/__init__.py"])
         assert site_packages() == [site]
+
+    def test_runfiles_dir_follows_symlinked_repositories(self) -> None:
+        """A repository linked into the runfiles tree still contributes its wheels."""
+        external = self.root / "external" / "venv" / "site-packages"
+        external.mkdir(parents=True)
+        runfiles = self.root / "tool.runfiles"
+        runfiles.mkdir()
+        try:
+            (runfiles / "wheels").symlink_to(
+                self.root / "external", target_is_directory=True
+            )
+        except OSError:
+            self.skipTest("symlinks are unavailable")
+        os.environ["RUNFILES_DIR"] = str(runfiles)
+        assert site_packages() == [runfiles / "wheels" / "venv" / "site-packages"]
 
     def test_relative_targets_are_skipped(self) -> None:
         """The unmaterialized Windows link tree cannot be resolved."""

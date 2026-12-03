@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """mbake entry point."""
 
 import sys

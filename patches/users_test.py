@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for users."""
 
 import os
@@ -49,8 +50,8 @@ class UsersTest(unittest.TestCase):
     def test_one_line_override_stays_apart(self) -> None:
         """Check one line override stays apart."""
         module = (
-            'single_version_override(module_name = "one", version = "1", patches = ["//patches/one:a.patch"])\n'
-            + MODULE
+            'single_version_override(module_name = "one", version = "1", '
+            'patches = ["//patches/one:a.patch"])\n' + MODULE
         )
         names = [found[0] for found in users.patched_modules(module)]
         assert names == ["one", "foo", "bar"]
@@ -141,7 +142,8 @@ class UsersTest(unittest.TestCase):
                 )
             ]
         assert found == [], (
-            "a consumer's registry has no rules_dx at the version rules_dx calls itself; write rules_dx labels as @@//"
+            "a consumer's registry has no rules_dx at the version rules_dx calls "
+            "itself; write rules_dx labels as @@//"
         )
 
     def test_rules_dx_dependencies(self) -> None:
@@ -195,8 +197,9 @@ class UsersTest(unittest.TestCase):
             ["linux_amd64,go.tgz,abc"],
         )
         assert (
-            'Module { name: "foo", version: "2.0", patch_strip: 1, opt_in: false, patches: &[Patch { file: "a.patch", text: include_str!("copies/foo/a.patch") }] }'
-            in text
+            'Module { name: "foo", version: "2.0", patch_strip: 1, opt_in: false, '
+            'patches: &[Patch { file: "a.patch", '
+            'text: include_str!("copies/foo/a.patch") }] }' in text
         )
         assert '("linux_amd64", "go.tgz", "abc")' in text
         assert "//" not in text

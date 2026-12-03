@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for render."""
 
 import unittest
@@ -14,7 +15,10 @@ single_version_override(
 )
 """
 
-README = "text\n\n| Module | Version | Patches | Why |\n| --- | --- | --- | --- |\n| `foo` | 1.0 | `a.patch` | Because |\n"
+README = (
+    "text\n\n| Module | Version | Patches | Why |\n"
+    "| --- | --- | --- | --- |\n| `foo` | 1.0 | `a.patch` | Because |\n"
+)
 
 
 class RenderTest(unittest.TestCase):
@@ -30,7 +34,11 @@ class RenderTest(unittest.TestCase):
 
     def test_one_line_override(self) -> None:
         """Check one line override."""
-        module = 'single_version_override(module_name = "foo", version = "2.0", patches = ["//patches/foo:a.patch"])\nbazel_dep(name = "x", version = "1")\n'
+        module = (
+            'single_version_override(module_name = "foo", version = "2.0", '
+            'patches = ["//patches/foo:a.patch"])\n'
+            'bazel_dep(name = "x", version = "1")\n'
+        )
         assert "| `foo` | 2.0 |" in render.render(module, README)
 
     def test_rules_dx_label(self) -> None:
@@ -77,8 +85,8 @@ class RenderTest(unittest.TestCase):
     def test_repo_rule_patch_unlisted(self) -> None:
         """Check repo rule patch unlisted."""
         module = (
-            MODULE
-            + 'dx_pins.archive(\n    name = "bar",\n    patches = ["//patches/bar:x.patch"],\n)\n'
+            MODULE + 'dx_pins.archive(\n    name = "bar",\n'
+            '    patches = ["//patches/bar:x.patch"],\n)\n'
         )
         with pytest.raises(SystemExit):
             render.render(module, README)
@@ -86,8 +94,8 @@ class RenderTest(unittest.TestCase):
     def test_repo_rule_patch_listed(self) -> None:
         """Check repo rule patch listed."""
         module = (
-            MODULE
-            + 'dx_pins.archive(\n    name = "bar",\n    patches = ["//patches/bar:x.patch"],\n)\n'
+            MODULE + 'dx_pins.archive(\n    name = "bar",\n'
+            '    patches = ["//patches/bar:x.patch"],\n)\n'
         )
         readme = README + "\n## bar\n\nPatches `x.patch`.\n"
         assert "## bar" in render.render(module, readme)
@@ -95,8 +103,8 @@ class RenderTest(unittest.TestCase):
     def test_repo_rule_patch_in_other_section(self) -> None:
         """Check repo rule patch in other section."""
         module = (
-            MODULE
-            + 'dx_pins.archive(\n    name = "bar",\n    patches = ["//patches/bar:x.patch"],\n)\n'
+            MODULE + 'dx_pins.archive(\n    name = "bar",\n'
+            '    patches = ["//patches/bar:x.patch"],\n)\n'
         )
         readme = README + "\n## baz\n\nPatches `x.patch`.\n"
         with pytest.raises(SystemExit):

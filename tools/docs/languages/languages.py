@@ -1,4 +1,5 @@
-"""Generate docs/languages/<lang>.md from <lang>/lang.json, <lang>/defs.bzl and <lang>/README.md.
+# Copyright 2026 devhusdk
+"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md.
 
 A language gets a page once <lang>/lang.json and <lang>/defs.bzl both exist.
 Run with --write to regenerate, or without to check.
@@ -127,7 +128,7 @@ CORE_DEFS = "core/defs.bzl"
 
 
 def core_exports(root: Path, name: str) -> bool:
-    """Return True when core/defs.bzl, the public file for rules with no language directory, exports name."""
+    """Return True when core/defs.bzl, the file for non-language rules, has name."""
     text = read(root, CORE_DEFS) or ""
     return (
         re.search(rf"^{re.escape(name)} = _{re.escape(name)}$", text, re.MULTILINE)
@@ -136,7 +137,7 @@ def core_exports(root: Path, name: str) -> bool:
 
 
 def shard_owner(root: Path, shard: str) -> str | None:
-    """Return the first language whose lang.json lists shard as an entry point, else None."""
+    """Return the first language whose lang.json lists shard as an entry point."""
     for lang in languages(root):
         if shard in json.loads(read(root, f"{lang}/lang.json") or "")["entry_points"]:
             return lang
@@ -170,7 +171,7 @@ def read(root: Path, path: str) -> str | None:
 
 
 def label_path(label: str, current: str) -> str | None:
-    """Resolve a Starlark label relative to the file current, or None for other repositories."""
+    """Resolve a Starlark label relative to file current, or None for other repos."""
     if label.startswith("//"):
         package, _, target = label[2:].partition(":")
         return (package + "/" + target).lstrip("/")
@@ -184,7 +185,7 @@ def label_path(label: str, current: str) -> str | None:
 
 
 def loads(text: str) -> dict[str, Load]:
-    """Return the load table of a Starlark file, mapping local names to (label, remote name)."""
+    """Return the load table of a Starlark file: local name to (label, remote name)."""
     table: dict[str, Load] = {}
     for match in LOAD.finditer(text):
         label = (match.group(1) or match.group(3)).strip('"')
@@ -458,7 +459,7 @@ def rebase_links(text: str, lang: str) -> str:
 
 
 def readme_sections(root: Path, lang: str) -> dict[str, str]:
-    """Return the `##` sections of <lang>/README.md as an ordered {heading: body} map."""
+    """Return the `##` sections of <lang>/README.md as an ordered {heading: body}."""
     text = read(root, f"{lang}/README.md")
     sections: dict[str, list[str]] = {}
     if text is None:
@@ -507,9 +508,10 @@ def api_docs(
     )
     path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
-        "`tools/dx docs` builds the API docs with `{}`; see [docs](../cli/commands/docs.md).\n".format(
-            row["doc"]
-        )
+        (
+            "`tools/dx docs` builds the API docs with `{}`; "
+            "see [docs](../cli/commands/docs.md).\n"
+        ).format(row["doc"])
     )
     out.append("To declare a docs target yourself, load the rule behind it:\n")
     out.append(
@@ -530,16 +532,18 @@ def without_markers(text: str) -> str:
 
 
 def quick_start(root: Path, lang: str, title: str) -> list[str]:
-    """Return the setup steps, using the consumer fixture that CI builds as the example."""
+    """Return the setup steps, using the consumer fixture that CI builds as example."""
     out = ["## Quick start\n"]
     consumer = f"{lang}/tests/consumer"
     out.append(
-        "`MODULE.bazel` sits at the root of your repository and lists the Bazel modules,"
-        " meaning external dependencies, that your project uses. Add `rules_dx` to it:\n"
+        "`MODULE.bazel` sits at the root of your repository and lists the Bazel"
+        " modules, meaning external dependencies, that your project uses."
+        " Add `rules_dx` to it:\n"
     )
     out.append('```python\nbazel_dep(name = "rules_dx", version = "<release>")\n```\n')
     out.append(
-        "Then let dx set up the rest, as in the [Quickstart](../../README.md#quickstart):\n"
+        "Then let dx set up the rest, as in the"
+        " [Quickstart](../../README.md#quickstart):\n"
     )
     out.append("```sh\nbazel run @rules_dx//dx/launch:dx -- init --apply\n```\n")
     module = read(root, f"{consumer}/consumer.MODULE.bazel")
@@ -554,8 +558,10 @@ def quick_start(root: Path, lang: str, title: str) -> list[str]:
     build = read(root, f"{consumer}/BUILD.bazel")
     if build is not None:
         out.append(
-            "A `BUILD.bazel` file declares targets: the libraries, binaries and tests that Bazel builds."
-            f" This one is a small {title} package from [`{consumer}`]({REPO_BLOB}{consumer}/BUILD.bazel):\n"
+            "A `BUILD.bazel` file declares targets: the libraries, binaries and tests"
+            " that Bazel builds."
+            f" This one is a small {title} package from [`{consumer}`]"
+            f"({REPO_BLOB}{consumer}/BUILD.bazel):\n"
         )
         out.append(f"```python\n{without_markers(build)}\n```\n")
     out.append(
@@ -585,7 +591,10 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
     names = meta["entry_points"]
     out = [
         f"# {title}\n",
-        f"<!-- Generated by {UPDATE} from {lang}/lang.json and {defs}. Do not edit. -->\n",
+        (
+            f"<!-- Generated by {UPDATE} from {lang}/lang.json and {defs}."
+            " Do not edit. -->\n"
+        ),
     ]
     out.append(
         f"This page helps you build, test and check {title} code with rules_dx.\n"
@@ -603,7 +612,8 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
     if names:
         shown = ", ".join(f'"{n}"' for n in [n for n in names if files[n] == defs][:3])
         out.append(
-            f"`load` brings rules into a `BUILD.bazel` file. Load the ones you use from `@rules_dx//{lang}:defs.bzl`:\n"
+            "`load` brings rules into a `BUILD.bazel` file."
+            f" Load the ones you use from `@rules_dx//{lang}:defs.bzl`:\n"
         )
         out.append(f'```python\nload("@rules_dx//{lang}:defs.bzl", {shown})\n```\n')
     else:

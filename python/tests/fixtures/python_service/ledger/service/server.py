@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Loopback JSON server over the catalog."""
 
 import json

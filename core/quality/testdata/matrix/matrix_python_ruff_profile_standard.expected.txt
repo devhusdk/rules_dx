@@ -2,12 +2,10 @@ producer //core/quality/testdata:matrix_python_ruff_profile_standard
 capability LINT
 stages 1
 stage ruff classes=python sources=matrix/ruff_profile_standard.py
-completed_rounds 2
+completed_rounds 1
 convergence STABLE
-initial 2
+initial 1
 initial WARNING ruff ARG001 matrix/ruff_profile_standard.py 40 46 fixable=false "Unused function argument: `unused`"
-initial WARNING ruff RET505 matrix/ruff_profile_standard.py 83 87 fixable=true "Unnecessary `else` after `return` statement"
 terminal 1
 terminal WARNING ruff ARG001 matrix/ruff_profile_standard.py 40 46 fixable=false "Unused function argument: `unused`"
-replacements 1
-replacement matrix/ruff_profile_standard.py 83 97 ""
+replacements 0

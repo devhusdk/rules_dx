@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Library behind a python_library with no srcs of its own."""
 
 

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Service behavior over a real loopback socket."""
 
 import http

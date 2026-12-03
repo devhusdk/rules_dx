@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Keep the Rule names table in docs/cli/commands/README.md in step with lang.json.
 
 Rows with an upstream rule are written by hand. Every other entry point listed
@@ -43,7 +44,7 @@ def snapshot_root() -> Path:
 
 
 def entry_bzl(root: Path, lang: str, name: str) -> str:
-    """Return the top-level <lang>/*.bzl basename that defines name, preferring defs.bzl."""
+    """Return the top-level <lang>/*.bzl basename defining name, preferring defs.bzl."""
     pattern = re.compile(
         rf"^({re.escape(name)}\s*=|def {re.escape(name)}\()", re.MULTILINE
     )
@@ -60,7 +61,7 @@ def entry_bzl(root: Path, lang: str, name: str) -> str:
 
 
 def exports(root: Path) -> dict[str, list[str]]:
-    """Return the entry points of every language keyed by the bzl load that exports them."""
+    """Return the entry points of every language keyed by the exporting bzl load."""
     found: dict[str, list[str]] = {}
     for lang in sorted(child.name for child in root.iterdir()):
         path = root / lang / "lang.json"

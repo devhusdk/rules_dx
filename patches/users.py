@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Writes the Rust source that embeds the patches dx generate gives consumers."""
 
 import argparse
@@ -28,7 +29,7 @@ def _group(pattern: str, body: str) -> str:
 
 
 def rules_dx_dependencies(patch_text: str) -> list[str]:
-    """Return the added text of each patched file that needs the patched module to depend on rules_dx."""
+    """Return the added text of each patched file whose module needs rules_dx."""
     files: list[list[str]] = []
     for line in patch_text.splitlines():
         if line.startswith("+++"):
@@ -43,7 +44,7 @@ def rules_dx_dependencies(patch_text: str) -> list[str]:
 
 
 def _bodies(module_text: str, call: str) -> Iterator[str]:
-    """Return the text between the parentheses of each top-level `call` in MODULE.bazel."""
+    """Return the text between the parentheses of each top-level `call` in MODULE."""
     for start in re.finditer(rf"^{call}\(", module_text, re.MULTILINE):
         depth = 1
         quote: str | None = None
@@ -68,7 +69,7 @@ def _bodies(module_text: str, call: str) -> Iterator[str]:
 
 
 def patched_modules(module_text: str) -> list[PatchedModule]:
-    """Return [(module, version, patch_strip, [(package, file)], has_patch_cmds, dev_only)] in MODULE.bazel order."""
+    """Return [(module, version, strip, [(package, file)], cmds, dev_only)]."""
     deps: dict[str, tuple[str, bool]] = {}
     for body in _bodies(module_text, _DEP):
         name = _group(r'(?<!\w)name = "([^"]+)"', body)
@@ -103,25 +104,40 @@ def plan(
     users: Iterable[str],
     root_only: Iterable[Label] = frozenset(),
 ) -> list[PlannedModule]:
-    """Return [(module, version, patch_strip, dev_only, [(package, file)])] for consumers, or exits on a gap or a stale entry."""
+    """Return [(module, version, strip, dev_only, [(package, file)])] for consumers.
+
+    Exits on a gap or a stale entry.
+    """
     modules = patched_modules(module_text)
     applied = {
         (name, file) for name, _, _, labels, _, _ in modules for _, file in labels
     }
     for name, file in sorted(set(root_only) - applied):
-        msg = f"patches/users.bzl: ROOT_ONLY_PATCHES lists {name}:{file}, which MODULE.bazel does not apply"
+        msg = (
+            f"patches/users.bzl: ROOT_ONLY_PATCHES lists {name}:{file}, "
+            "which MODULE.bazel does not apply"
+        )
         raise SystemExit(msg)
     patched = {module[0] for module in modules}
     for name in sorted(set(users) - patched):
-        msg = f"patches/users.bzl: USER_MODULES lists {name}, which MODULE.bazel does not patch"
+        msg = (
+            f"patches/users.bzl: USER_MODULES lists {name}, "
+            "which MODULE.bazel does not patch"
+        )
         raise SystemExit(msg)
     out: list[PlannedModule] = []
     for name, version, strip, all_labels, cmds, dev_only in modules:
         if name not in users:
-            msg = f"patches/users.bzl: MODULE.bazel patches {name}; list it in USER_MODULES"
+            msg = (
+                f"patches/users.bzl: MODULE.bazel patches {name}; "
+                "list it in USER_MODULES"
+            )
             raise SystemExit(msg)
         if cmds:
-            msg = f"patches/users.bzl: the {name} override has patch_cmds, which consumers cannot get"
+            msg = (
+                f"patches/users.bzl: the {name} override has patch_cmds, "
+                "which consumers cannot get"
+            )
             raise SystemExit(msg)
         labels = [
             (package, file)

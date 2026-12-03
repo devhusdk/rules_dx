@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for reproducible repos."""
 
 import os

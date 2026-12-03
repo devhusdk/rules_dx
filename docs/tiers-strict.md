@@ -527,19 +527,20 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 ```diff
 --- a/core/quality/tiers/ruff/strict.toml
 +++ b/core/quality/tiers/ruff/strict.toml
-@@ -1,118 +1,32 @@
+@@ -1,119 +1,27 @@
  [lint]
 -select = [
--  "PL",
 -  "S",
--  "N",
--  "C4",
--  "PT",
--  "RET",
--  "PTH",
--  "PERF",
+-  "PLE",
+-  "PLW",
+-  "PT010",
+-  "PT011",
+-  "PT015",
+-  "PT017",
+-  "PT025",
+-  "PT026",
+-  "PT030",
 -  "TRY",
--  "FURB",
 -  # syntax errors
 -  "E902",
 -  # pyflakes
@@ -643,19 +644,11 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 +ignore = [
 +  "COM812",
 +  "COM819",
-+  "CPY001",
 +  "D203",
 +  "D213",
 +  "D206",
 +  "D300",
-+  "D416",
-+  "E111",
-+  "E114",
-+  "E117",
-+  "E501",
 +  "INP001",
-+  "ISC001",
-+  "ISC002",
 +  "Q000",
 +  "Q001",
 +  "Q002",
@@ -664,15 +657,18 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 +  "S603",
 +  "W191",
  ]
--ignore = ["S603"]
+-ignore = ["S101", "S603", "TRY003", "TRY300", "TRY301", "TRY400"]
  preview = false
  
  [lint.per-file-ignores]
--"*_test.py" = ["S101", "PLR2004", "ARG"]
--"test_*.py" = ["S101", "PLR2004", "ARG"]
+-"*_test.py" = ["ARG"]
+-"test_*.py" = ["ARG"]
 +"*_test.py" = ["S101", "ARG"]
 +"test_*.py" = ["S101", "ARG"]
 +"*.ipynb" = ["T201"]
++
++[lint.flake8-copyright]
++notice-rgx = "Copyright \\d{4} devhusdk"
 ```
 
 ### shfmt

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for the ansible-lint entry point."""
 
 import ctypes
@@ -24,7 +25,7 @@ class AnsibleLintMainTest(unittest.TestCase):
     """Windows guard and shim layout."""
 
     def test_windows_installs_posix_stand_ins(self) -> None:
-        """Windows gets fcntl, termios, pwd and grp stand-ins and in-process ansible CLIs."""
+        """Windows gets fcntl, termios, pwd, grp stand-ins and in-process CLIs."""
         seen: list[list[str]] = []
 
         class RecordingPopen:
@@ -156,7 +157,7 @@ class AnsibleLintMainTest(unittest.TestCase):
         return argv_seen, env_seen
 
     def test_collections_flag_is_removed_and_exported(self) -> None:
-        """The leading flag becomes ANSIBLE_COLLECTIONS_PATH and never reaches ansible-lint."""
+        """The leading flag becomes ANSIBLE_COLLECTIONS_PATH, not an lint arg."""
         argv, env = self.run_main(
             ["--dx-collections-path", "/a:/b", "--offline", "site.yml"],
             {"ANSIBLE_COLLECTIONS_PATH": "/host"},

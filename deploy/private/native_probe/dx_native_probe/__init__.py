@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Native extension probe package."""
 
 import os

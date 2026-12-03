@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """python_test with warnings_as_errors = False lets warnings through."""
 
 import sys

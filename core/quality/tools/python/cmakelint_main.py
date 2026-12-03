@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """cmakelint entry point."""
 
 import importlib

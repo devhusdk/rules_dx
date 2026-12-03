@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Stands in for an established JavaScript bundler in web bundle tests."""
 
 import argparse

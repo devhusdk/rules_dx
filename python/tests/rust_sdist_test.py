@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Builds rpds-py from its sdist offline on linux x86_64 and windows x86_64."""
 
 import hashlib

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """yamllint entry point."""
 
 import sys

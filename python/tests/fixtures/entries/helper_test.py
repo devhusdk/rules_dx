@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Thin entry fixture test."""
 
 import helper

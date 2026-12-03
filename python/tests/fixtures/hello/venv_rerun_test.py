@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Checks that a re-run child interpreter is the venv interpreter."""
 
 import json

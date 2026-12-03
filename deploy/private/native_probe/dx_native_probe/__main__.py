@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Module entry point for the native probe."""
 
 import sys

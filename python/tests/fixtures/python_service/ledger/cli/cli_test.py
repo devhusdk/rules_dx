@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """CLI behavior in process and through the built binary."""
 
 import hashlib

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for the rst2html entry point."""
 
 import io

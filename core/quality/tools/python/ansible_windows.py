@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """POSIX stand-ins that let ansible-core and ansible-lint run on a Windows host."""
 
 import ast

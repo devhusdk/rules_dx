@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for the generated Python petstore client."""
 
 import unittest

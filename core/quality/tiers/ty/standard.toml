@@ -1,10 +1,24 @@
 [rules]
 all = "error"
+blanket-ignore-comment = "ignore"
+deprecated = "ignore"
+division-by-zero = "ignore"
 dynamic-function-decorator-return = "ignore"
+ignore-comment-unknown-rule = "ignore"
+ineffective-final = "ignore"
 missing-override-decorator = "ignore"
 missing-type-argument = "ignore"
+redundant-cast = "ignore"
 redundant-condition = "ignore"
+redundant-condition-strict = "ignore"
+renamed-rule-in-ignore-comment = "ignore"
 truthiness-test-of-none-union = "ignore"
+unsound-assignment = "ignore"
+unsound-return-statement = "ignore"
+unsound-yield = "ignore"
+unused-ignore-comment = "ignore"
+unused-type-ignore-comment = "ignore"
+useless-overload-body = "ignore"
 
 [terminal]
 error-on-warning = true

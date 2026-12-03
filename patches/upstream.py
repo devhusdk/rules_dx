@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Reports patches whose upstream fix has shipped in a release.
 
 Each patch under patches/ names its upstream change in a header line above the
@@ -316,7 +317,7 @@ def _classify(api: Api, name: str, value: str, findings: Findings) -> None:
 
 
 def consumer_fixes(text: str) -> list[tuple[str, int]]:
-    """Return [(row, issue number)] for each README table row that names a consumer fix."""
+    """Return [(row, issue number)] for each README table row naming a consumer fix."""
     found: list[tuple[str, int]] = []
     for line in text.splitlines():
         cells = line.split(" | ", _ROW_CELLS - 1)
@@ -340,7 +341,8 @@ def closed_consumer_fixes(api: Api, root: str) -> list[str]:
             states[number] = issue["state"] if issue else "missing"
         if states[number] != "open":
             lines.append(
-                f"- {row}: [#{number}](https://github.com/{_REPO}/issues/{number}) is {states[number]}"
+                f"- {row}: [#{number}](https://github.com/{_REPO}/issues/{number})"
+                f" is {states[number]}"
             )
     return lines
 
@@ -382,7 +384,10 @@ def report(api: Api, root: str) -> str:
         ("No `Upstream:` header", findings.missing),
         ("Unreadable `Upstream:` header", findings.bad),
         (
-            "Consumer fix issue closed while the patch is applied: reclassify as Root only or name an open issue",
+            (
+                "Consumer fix issue closed while the patch is applied: "
+                "reclassify as Root only or name an open issue"
+            ),
             closed_consumer_fixes(api, root),
         ),
     ]

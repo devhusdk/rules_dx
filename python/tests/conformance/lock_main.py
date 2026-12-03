@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Prints a greeting after importing a locked package."""
 
 import sys

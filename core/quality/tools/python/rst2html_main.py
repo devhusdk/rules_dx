@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """rst2html entry point for Vale's reStructuredText conversion."""
 
 import sys

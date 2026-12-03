@@ -3,19 +3,11 @@ select = ["ALL"]
 ignore = [
   "COM812",
   "COM819",
-  "CPY001",
   "D203",
   "D213",
   "D206",
   "D300",
-  "D416",
-  "E111",
-  "E114",
-  "E117",
-  "E501",
   "INP001",
-  "ISC001",
-  "ISC002",
   "Q000",
   "Q001",
   "Q002",
@@ -30,3 +22,6 @@ preview = false
 "*_test.py" = ["S101", "ARG"]
 "test_*.py" = ["S101", "ARG"]
 "*.ipynb" = ["T201"]
+
+[lint.flake8-copyright]
+notice-rgx = "Copyright \\d{4} devhusdk"

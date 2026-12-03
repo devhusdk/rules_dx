@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Atheris fuzz target that crashes on inputs starting with a bang."""
 
 import sys

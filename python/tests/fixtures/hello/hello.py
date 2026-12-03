@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Greeting helper with no dependencies."""
 
 

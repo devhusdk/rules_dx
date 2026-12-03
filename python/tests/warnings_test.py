@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """python_test runs with warnings raised as errors."""
 
 import sys

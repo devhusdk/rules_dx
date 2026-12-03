@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for the check_jsonschema entry point."""
 
 import importlib

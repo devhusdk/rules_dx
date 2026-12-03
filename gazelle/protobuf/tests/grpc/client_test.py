@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for generated gRPC stubs talking to a Go server."""
 
 import os

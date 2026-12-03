@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Prints the greeting."""
 
 import sys

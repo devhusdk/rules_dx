@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for upstream."""
 
 import tempfile
@@ -59,7 +60,10 @@ class HeaderTest(unittest.TestCase):
 
     def test_carry_headers(self) -> None:
         """Check carry headers."""
-        text = "# Upstream: a/b#1\n    #Upstream:  c/d#2 \n# Upstream prebuilt on linux\nUpstream: e/f#3\n"
+        text = (
+            "# Upstream: a/b#1\n    #Upstream:  c/d#2 \n"
+            "# Upstream prebuilt on linux\nUpstream: e/f#3\n"
+        )
         assert upstream.carry_headers(text) == ["a/b#1", "c/d#2"]
         assert upstream.is_carry_file("BUILD")
         assert upstream.is_carry_file("BUILD.bazel")
@@ -171,8 +175,8 @@ class ReportTest(unittest.TestCase):
             _write(root, "m/unknown.patch", "Upstream: o/r@%s\n--- a/x\n" % ("3" * 40))
             text = upstream.report(api, root)
         assert (
-            "`patches/m/released.patch`: [o/r#1](https://github.com/o/r/pull/1) is in v2"
-            in text
+            "`patches/m/released.patch`: "
+            "[o/r#1](https://github.com/o/r/pull/1) is in v2" in text
         )
         assert (
             "`patches/m/landed.patch`: [o/r#5](https://github.com/o/r/pull/5) is in v2"
@@ -181,20 +185,20 @@ class ReportTest(unittest.TestCase):
         assert "`patches/m/fixed.patch`: fixed in v0.9.0" in text
         assert (
             "`patches/m/bcr.patch`: [bazelbuild/bazel-central-registry#7]"
-            "(https://github.com/bazelbuild/bazel-central-registry/pull/7) is in the BCR"
-            in text
+            "(https://github.com/bazelbuild/bazel-central-registry/pull/7) "
+            "is in the BCR" in text
         )
         assert "bcr_open.patch" not in text
         assert (
-            "`patches/m/commit.patch`: [o/r@1111111](https://github.com/o/r/commit/%s) is in v2"
+            "`patches/m/commit.patch`: "
+            "[o/r@1111111](https://github.com/o/r/commit/%s) is in v2"
             % ("1" * 40)
             in text
         )
         assert "unreleased.patch" not in text
         assert (
-            "## Unreadable `Upstream:` header\n\n- `patches/m/unknown.patch`: o/r@%s does not exist"
-            % ("3" * 40)
-            in text
+            "## Unreadable `Upstream:` header\n\n"
+            "- `patches/m/unknown.patch`: o/r@%s does not exist" % ("3" * 40) in text
         )
         assert "## Upstream ref closed without a merge" in text
         assert "`patches/m/closed.patch`" in text
@@ -293,13 +297,14 @@ class ReportTest(unittest.TestCase):
             _write(tmp, "cc/x/notes.txt", "# Upstream: o/r#1\n")
             text = upstream.report(api, root)
         assert (
-            "## Upstream fix released: bump the module and delete the patch or carry\n\n"
+            "## Upstream fix released: "
+            "bump the module and delete the patch or carry\n\n"
             "- `cc/x/BUILD.bazel`: [o/r#1](https://github.com/o/r/pull/1) is in v2\n"
             in text
         )
         assert (
-            "## Unreadable `Upstream:` header\n\n- `cc/y/BUILD.bazel`: not an owner/repo#N ref"
-            in text
+            "## Unreadable `Upstream:` header\n\n"
+            "- `cc/y/BUILD.bazel`: not an owner/repo#N ref" in text
         )
         assert "defs.bzl" not in text
         assert "cc/z" not in text
@@ -328,9 +333,10 @@ class ReportTest(unittest.TestCase):
             _write(root, "README.md", readme)
             text = upstream.report(api, root)
         assert (
-            text
-            == "## Consumer fix issue closed while the patch is applied: reclassify as Root only or name an open issue\n\n"
-            "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) is closed\n"
+            text == "## Consumer fix issue closed while the patch is applied: "
+            "reclassify as Root only or name an open issue\n\n"
+            "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) "
+            "is closed\n"
         )
 
 

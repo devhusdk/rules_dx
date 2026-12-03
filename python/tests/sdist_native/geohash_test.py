@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """python-geohash is sdist-only; importing _geohash proves the C extension was built."""
 
 import hashlib

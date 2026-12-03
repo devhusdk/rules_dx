@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """docstrfmt entry point."""
 
 import sys

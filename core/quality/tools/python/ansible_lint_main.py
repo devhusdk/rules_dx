@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """ansible-lint entry point with ansible-* shims on PATH."""
 
 import importlib
@@ -70,7 +71,10 @@ def write_shims(directory: str, script: str) -> str:
     root.mkdir(parents=True, exist_ok=True)
     for name in SHIM_MODULES:
         path = root / name
-        body = f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(script)} --ansible-shim {shlex.quote(name)} "$@"\n'
+        body = (
+            f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(script)} "
+            f'--ansible-shim {shlex.quote(name)} "$@"\n'
+        )
         path.write_text(body, encoding="utf-8")
         path.chmod(SHIM_MODE)
     return directory

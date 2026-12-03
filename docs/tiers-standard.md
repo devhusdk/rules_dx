@@ -486,16 +486,17 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 ```toml
 [lint]
 select = [
-  "PL",
   "S",
-  "N",
-  "C4",
-  "PT",
-  "RET",
-  "PTH",
-  "PERF",
+  "PLE",
+  "PLW",
+  "PT010",
+  "PT011",
+  "PT015",
+  "PT017",
+  "PT025",
+  "PT026",
+  "PT030",
   "TRY",
-  "FURB",
   # syntax errors
   "E902",
   # pyflakes
@@ -596,12 +597,12 @@ select = [
   "ARG005",
   "RUF059",
 ]
-ignore = ["S603"]
+ignore = ["S101", "S603", "TRY003", "TRY300", "TRY301", "TRY400"]
 preview = false
 
 [lint.per-file-ignores]
-"*_test.py" = ["S101", "PLR2004", "ARG"]
-"test_*.py" = ["S101", "PLR2004", "ARG"]
+"*_test.py" = ["ARG"]
+"test_*.py" = ["ARG"]
 ```
 
 ### shfmt

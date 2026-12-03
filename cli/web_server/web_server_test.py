@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests request resolution for the staged web server."""
 
 import http.client

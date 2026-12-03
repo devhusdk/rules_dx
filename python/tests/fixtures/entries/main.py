@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Thin entry library owning main.py."""
 
 import sys

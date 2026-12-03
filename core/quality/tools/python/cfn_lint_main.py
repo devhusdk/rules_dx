@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """cfn-lint entry point."""
 
 import sys

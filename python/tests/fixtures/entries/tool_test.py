@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Generic test whose main comes from the target name."""
 
 import unittest

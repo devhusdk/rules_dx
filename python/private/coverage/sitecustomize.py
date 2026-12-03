@@ -1,4 +1,5 @@
-"""Line coverage for Python tests under `bazel coverage`: writes LCOV to COVERAGE_OUTPUT_FILE."""
+# Copyright 2026 devhusdk
+"""Line coverage for Python tests under `bazel coverage`: LCOV to the output file."""
 
 import atexit
 import os

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Binary whose main comes from the target name."""
 
 import sys

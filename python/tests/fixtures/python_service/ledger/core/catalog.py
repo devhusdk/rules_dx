@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Item catalog and quotes."""
 
 import json

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Ledger command line entry point."""
 
 import json

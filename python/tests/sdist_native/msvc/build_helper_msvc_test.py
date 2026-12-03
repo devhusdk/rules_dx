@@ -1,4 +1,5 @@
-"""The sdist build helper drives cl.exe through the environment, not through GNU-style compiler variables."""
+# Copyright 2026 devhusdk
+"""The sdist build helper drives cl.exe through the environment, not GNU vars."""
 
 import importlib.util
 import os
@@ -138,8 +139,8 @@ def clang_cl_inputs() -> dict[str, str]:
         "PYTHONPATH": "venv",
         "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
         "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
-        "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib /clang:-fuse-ld=lld -resource-dir="
-        + str(Path("resource").absolute()),
+        "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib "
+        "/clang:-fuse-ld=lld -resource-dir=" + str(Path("resource").absolute()),
     }
 
 
@@ -156,9 +157,9 @@ def check_clang_cl_site(site: dict[str, object], llvm_bin: Path) -> None:
 
 def check_clang_cl_flags(env: dict[str, str]) -> None:
     """Check that CL and _LINK_ carry the rewritten clang-cl flags."""
-    expected_cl = '--target=x86_64-pc-windows-msvc "/imsvc{}" /MD /clang:-isystem "/clang:{}"'.format(
-        Path("sdk/ucrt").absolute(), Path("libcxx").absolute()
-    )
+    expected_cl = (
+        '--target=x86_64-pc-windows-msvc "/imsvc{}" /MD /clang:-isystem "/clang:{}"'
+    ).format(Path("sdk/ucrt").absolute(), Path("libcxx").absolute())
     assert env["CL"] == expected_cl, env["CL"]
     expected_link = '"/LIBPATH:{}" /LIBPATH:{}'.format(
         Path("sdk/lib").absolute(), Path("resource/lib/windows").absolute()

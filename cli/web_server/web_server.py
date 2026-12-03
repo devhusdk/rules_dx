@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Serves one staged browser directory over loopback only."""
 
 import argparse

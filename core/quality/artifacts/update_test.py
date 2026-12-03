@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Unit tests for the hadolint/ShellCheck pin guard in update.py (no network)."""
 
 import json
@@ -292,13 +293,18 @@ class CargoDenyPinTest(unittest.TestCase):
             assert platform["checksums_url"] == platform["url"] + ".sha256"
 
 
-TRIVY_CHECKSUMS = """\
-bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  trivy_0.76.2_Linux-64bit.tar.gz
-ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3  trivy_0.76.2_Linux-ARM64.tar.gz
-e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b  trivy_0.76.2_macOS-64bit.tar.gz
-ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8  trivy_0.76.2_macOS-ARM64.tar.gz
-691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6  trivy_0.76.2_windows-64bit.zip
-"""
+TRIVY_CHECKSUMS = (
+    "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+    "  trivy_0.76.2_Linux-64bit.tar.gz\n"
+    "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3"
+    "  trivy_0.76.2_Linux-ARM64.tar.gz\n"
+    "e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b"
+    "  trivy_0.76.2_macOS-64bit.tar.gz\n"
+    "ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8"
+    "  trivy_0.76.2_macOS-ARM64.tar.gz\n"
+    "691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6"
+    "  trivy_0.76.2_windows-64bit.zip\n"
+)
 
 
 def _pinned_artifacts(path: pathlib.Path) -> update.Spec:

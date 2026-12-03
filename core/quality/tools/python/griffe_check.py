@@ -1,4 +1,5 @@
-"""Runs `griffe check <package> --against <ref> --search <dir>` on the pinned griffe library."""
+# Copyright 2026 devhusdk
+"""Runs `griffe check <package> --against <ref> --search <dir>` on pinned griffe."""
 
 import argparse
 import pathlib

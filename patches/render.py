@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Renders patches/README.md with the Version column taken from MODULE.bazel."""
 
 import re
@@ -58,7 +59,8 @@ def _render_row(
     for patch in row:
         if patch not in patches:
             _fail(
-                f"patches/README.md: {module} lists {patch}, which MODULE.bazel does not apply",
+                f"patches/README.md: {module} lists {patch}, "
+                "which MODULE.bazel does not apply",
             )
     listed.setdefault(module, set()).update(row)
     cells[1] = version
@@ -74,7 +76,8 @@ def _check_listed(
         for patch in patches:
             if patch not in listed.get(module, ()):
                 _fail(
-                    f"patches/README.md: {module} does not list {patch}, which MODULE.bazel applies",
+                    f"patches/README.md: {module} does not list {patch}, "
+                    "which MODULE.bazel applies",
                 )
 
 
@@ -99,7 +102,8 @@ def _check_sections(
             continue
         if f"`{patch}`" not in sections.get(directory, ""):
             _fail(
-                f"patches/README.md: no section for {directory} names {patch}, which MODULE.bazel applies",
+                f"patches/README.md: no section for {directory} names {patch}, "
+                "which MODULE.bazel applies",
             )
 
 

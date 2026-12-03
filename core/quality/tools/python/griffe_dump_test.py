@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Covers the fail-closed, import-free behavior of the griffe driver."""
 
 import contextlib
@@ -187,8 +188,8 @@ class StageTestCase(unittest.TestCase):
         with pytest.raises(griffe_dump.StageError) as raised:
             self.stage(rows, ["ws/a", "ws/b"])
         assert (
-            str(raised.value)
-            == f"python_doc_shard //lib:docs: {first} and {second} both stage as pkg/m.py"
+            str(raised.value) == f"python_doc_shard //lib:docs: {first} and {second} "
+            "both stage as pkg/m.py"
         )
 
     def test_no_source_fails(self) -> None:
@@ -196,8 +197,8 @@ class StageTestCase(unittest.TestCase):
         with pytest.raises(griffe_dump.StageError) as raised:
             self.stage([(self.source("other/b.py"), "other/b.py", "0")])
         assert (
-            str(raised.value)
-            == "python_doc_shard //lib:docs: library //lib:pkg has no Python source for package 'pkg'"
+            str(raised.value) == "python_doc_shard //lib:docs: library //lib:pkg "
+            "has no Python source for package 'pkg'"
         )
 
     def test_generated_flag_is_kept_and_lines_sorted(self) -> None:

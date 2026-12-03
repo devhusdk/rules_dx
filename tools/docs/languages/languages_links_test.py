@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Tests for rebasing language README links."""
 
 import sys

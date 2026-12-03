@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Consumer test reading a greeting written by Go."""
 
 import unittest

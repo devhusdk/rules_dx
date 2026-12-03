@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """A binary missing a declared dependency fails instead of resolving one."""
 
 import os

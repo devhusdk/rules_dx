@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Embed example files into docs pages.
 
 A line `<!-- snippet: PATH -->` is followed by a fenced block holding PATH,

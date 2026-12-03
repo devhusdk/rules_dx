@@ -1,4 +1,5 @@
-"""Fetch the terms of every licence in core/licenses/pins.json and checks each against its pinned sha256.
+# Copyright 2026 devhusdk
+"""Fetch the terms of each licence in core/licenses/pins.json and check its sha256.
 
 Run by the scheduled terms-check workflow, never in presubmit: vendor pages change on
 their own schedule, and a change is a reason to ask users to re-accept, not a red PR.

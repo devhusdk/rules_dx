@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Prints a greeting for the image demo."""
 
 import sys

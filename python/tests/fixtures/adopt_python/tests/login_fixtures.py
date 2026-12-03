@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Conventional test-dir file that stays a library."""
 
 import logins

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Generic unittest run of the built binary."""
 
 import os

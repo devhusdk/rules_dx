@@ -48,6 +48,7 @@ common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_varia
 common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_future
 common --@rules_dx//config:clippy_flag=-Dclippy::unchecked_time_subtraction
 common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
+common --@rules_dx//config:clippy_flag=-Dclippy::cast_sign_loss
 common --@rules_dx//config:clippy_flag=-Dclippy::try_err
 common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
 common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_truncation

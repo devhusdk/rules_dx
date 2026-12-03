@@ -1,40 +1,11 @@
 """Build settings of every quality test configuration."""
 
+load(":clippy_tiers.bzl", "CLIPPY_STANDARD", "CLIPPY_STRICT")
+
 visibility("private")
 
 MAX_TEST_CONFIGS = 26
 
-_CLIPPY_STANDARD = ["-Wclippy::all", "-Dwarnings"]
-
-_CLIPPY_STRICT = [
-    "-Wclippy::all",
-    "-Wclippy::pedantic",
-    "-Wclippy::dbg_macro",
-    "-Dclippy::unwrap_used",
-    "-Dclippy::expect_used",
-    "-Dclippy::panic",
-    "-Dclippy::unreachable",
-    "-Dclippy::todo",
-    "-Dclippy::unimplemented",
-    "-Dclippy::exit",
-    "-Dclippy::indexing_slicing",
-    "-Dclippy::unwrap_in_result",
-    "-Dclippy::panic_in_result_fn",
-    "-Dclippy::get_unwrap",
-    "-Dclippy::string_slice",
-    "-Dclippy::fallible_impl_from",
-    "-Dclippy::wildcard_enum_match_arm",
-    "-Dclippy::let_underscore_must_use",
-    "-Dclippy::undocumented_unsafe_blocks",
-    "-Dclippy::allow_attributes_without_reason",
-    "-Dclippy::allow_attributes",
-    "-Dunsafe_code",
-    "-Dunsafe_op_in_unsafe_fn",
-    "-Dunused_must_use",
-    "-Wrust_2018_idioms",
-    "-Wunused_qualifications",
-    "-Dwarnings",
-]
 
 _TOOL_DEFAULTS = {
     "//config:tool_actionlint": "@dx_tools//:actionlint",
@@ -205,8 +176,8 @@ TEST_CONFIGS = {
     "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:no_ruff"}),
     "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:two_ruffs"}),
     "ruff_policy": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality:fixture_policy"}),
-    "shared_clippy_standard": _config(_SHARED, clippy_flags = _CLIPPY_STANDARD),
-    "shared_clippy_strict": _config(_SHARED, clippy_flags = _CLIPPY_STRICT),
+    "shared_clippy_standard": _config(_SHARED, clippy_flags = CLIPPY_STANDARD),
+    "shared_clippy_strict": _config(_SHARED, clippy_flags = CLIPPY_STRICT),
     "tool_overrides": _config(_SHARED, tools = _TOOL_OVERRIDES),
     "workspace": _config("//.dx:policy"),
 }

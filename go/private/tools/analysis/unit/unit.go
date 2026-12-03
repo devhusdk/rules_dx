@@ -533,11 +533,11 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 		if p.vetxOnly {
 			return nil, "", nil
 		}
-		return nil, "analysis produced no report: " + errBuf.String(), nil
+		return nil, "", fmt.Errorf("analysis produced no report: %s", strings.TrimSpace(errBuf.String()))
 	}
 	var tree map[string]map[string]json.RawMessage
 	if err := json.Unmarshal(data, &tree); err != nil {
-		return nil, "unreadable report: " + err.Error(), nil
+		return nil, "", fmt.Errorf("unreadable report: %w", err)
 	}
 	var merged map[string]json.RawMessage
 	for _, byAnalyzer := range tree {

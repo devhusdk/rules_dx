@@ -17,7 +17,7 @@ inputs:
     required: false
     default: "true"
   skip-nested:
-    description: true leaves out the tests that run a nested build (tag resources:nested_bazel:1) from the affected tests; they run on every push to main.
+    description: true leaves out the tests that run a nested build (tag resources:nested_bazel:1) from the affected tests and does not build them; they run on every push to main.
     required: false
     default: "false"
   scope:
@@ -51,7 +51,8 @@ runs:
       shell: bash
       run: |
         # shellcheck disable=SC2086
-        set -- --lockfile_mode=error --notrack_incremental_state --nokeep_state_after_build $BAZEL_CONFIG $BB_ARGS
+        set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+        [ "$AFFECTED" = true ] || set -- --notrack_incremental_state --nokeep_state_after_build "$@"
         [ "$RUNNER_OS" != Linux ] || { "$GITHUB_ACTION_PATH/disk_watch.sh" & watch=$!; trap 'kill "$watch" 2>/dev/null || true' EXIT; }
         dx="${RUNNER_TEMP:-/tmp}/dx-bin/dx"
         out="${RUNNER_TEMP:-/tmp}/gate.json"
@@ -63,6 +64,7 @@ runs:
           filters="-network-consumer,-requires-network,-audit"
           [ "$SKIP_NESTED" != true ] || filters+=",-resources:nested_bazel:1"
           tests+=("--test_tag_filters=$filters")
+          [ "$SKIP_NESTED" != true ] || tests+=("--build_tag_filters=-resources:nested_bazel:1")
           if [[ " $COMMAND_LINE " == *" --coverage "* && -n "$LCOV" ]]; then
             mkdir -p "$(dirname "$LCOV")"
             report+=(--report "lcov=$LCOV")

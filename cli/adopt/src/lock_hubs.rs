@@ -501,23 +501,7 @@ impl Planner<'_> {
             if !dir.is_empty() && (path.join(MODULE_FILE).is_file() || excluded.contains(&dir)) {
                 continue;
             }
-            if let Some(build) = ["BUILD.bazel", "BUILD"]
-                .iter()
-                .find_map(|name| std::fs::read_to_string(path.join(name)).ok())
-            {
-                for line in build.lines() {
-                    let Some(rest) = line.trim().strip_prefix("# gazelle:exclude") else {
-                        continue;
-                    };
-                    if let Some(target) = rest.split_whitespace().next().map(clean_rel) {
-                        excluded.insert(if dir.is_empty() {
-                            target.to_owned()
-                        } else {
-                            format!("{dir}/{target}")
-                        });
-                    }
-                }
-            }
+            excluded.extend(gazelle_excludes(self.root, &dir));
             if path.join(lock).is_file() && path.join(manifest).is_file() {
                 found.push(dir.clone());
             }
@@ -825,6 +809,27 @@ impl Planner<'_> {
             .map_err(refuse)?;
         Ok(())
     }
+}
+
+pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
+    let Some(build) = ["BUILD.bazel", "BUILD"]
+        .iter()
+        .find_map(|name| std::fs::read_to_string(root.join(dir).join(name)).ok())
+    else {
+        return Vec::new();
+    };
+    build
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude"))
+        .filter_map(|rest| rest.split_whitespace().next().map(clean_rel))
+        .map(|target| {
+            if dir.is_empty() {
+                target.to_owned()
+            } else {
+                format!("{dir}/{target}")
+            }
+        })
+        .collect()
 }
 
 fn clean_rel(path: &str) -> &str {

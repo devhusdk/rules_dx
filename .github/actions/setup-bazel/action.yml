@@ -17,6 +17,10 @@ inputs:
     description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
     required: false
     default: "true"
+  persist-rule-graph:
+    description: true restores the dx rule graph an earlier run on this ref or its base saved, and saves it when the job succeeds. It is about 1 MB.
+    required: false
+    default: "false"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
@@ -151,6 +155,13 @@ runs:
         for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
           echo "$var=" >> "$GITHUB_ENV"
         done
+    - name: Restore the dx rule graph and save it when the job succeeds
+      if: ${{ inputs.persist-rule-graph == 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .dx/local/rule_graph
+        key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}

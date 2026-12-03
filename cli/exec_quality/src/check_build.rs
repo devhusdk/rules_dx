@@ -226,7 +226,7 @@ impl SharedBuild {
                 aspects: bundles(&[*command], consumer)
                     .aspects
                     .into_iter()
-                    .filter_map(|label| bundle_event_key(label))
+                    .filter_map(bundle_event_key)
                     .collect(),
                 resolved: resolved.clone(),
             })

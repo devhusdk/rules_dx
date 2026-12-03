@@ -1,4 +1,4 @@
-use dx_testing::{read_runfiles, resolve_runfiles, runfiles_root};
+use dx_testing::{read_runfiles, runfiles_root};
 use starlark_syntax as _;
 use yaml_serde as _;
 
@@ -423,10 +423,6 @@ fn the_shell_configs_name_only_files_the_workspace_ships() {
     }
 }
 
-fn is_comment(line: &str) -> bool {
-    line.trim_start().starts_with('#')
-}
-
 fn dx_dir_name() -> String {
     const SOURCE: &str = "cli/path/src/state.rs";
     const PREFIX: &str = "pub const DX_DIR: &str = \"";
@@ -505,42 +501,6 @@ fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
             biome.contains(&format!("\"!!**/{top}\"")),
             "biome.json files.includes never force-ignores {dir} listed in .bazelignore"
         );
-    }
-}
-
-fn workspace_overrides(rc: &str) -> Vec<(String, String)> {
-    rc.lines()
-        .filter(|line| !is_comment(line))
-        .filter_map(|line| {
-            line.split_once("--override_repository=")
-                .map(|(_, value)| value)
-        })
-        .filter_map(|value| value.split_once("=%workspace%/"))
-        .map(|(repo, dir)| (repo.to_string(), dir.trim().to_string()))
-        .collect()
-}
-
-#[test]
-fn windows_overrides_point_at_tracked_dirs() {
-    let overrides = workspace_overrides(&read_runfiles(".bazelrc"));
-    assert!(
-        overrides
-            .iter()
-            .any(|(repo, _)| repo == "bazel_tools+winsdk_configure+local_config_winsdk"),
-        ".bazelrc no longer replaces local_config_winsdk, so Windows jobs run vcvars again"
-    );
-    for (repo, dir) in overrides {
-        for name in ["BUILD.bazel", "REPO.bazel"] {
-            let file = resolve_runfiles(&format!("{dir}/{name}"));
-            assert!(file.is_file(), "{} is not a file", file.display());
-        }
-        if repo.ends_with("local_config_winsdk") {
-            let bzl = read_runfiles(&format!("{dir}/toolchains.bzl"));
-            assert!(
-                bzl.contains("def register_local_rc_exe_toolchains("),
-                "{dir}/toolchains.bzl must define register_local_rc_exe_toolchains"
-            );
-        }
     }
 }
 

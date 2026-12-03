@@ -153,7 +153,7 @@ pub fn emit_started(invocation: &Invocation, out: &mut dyn Write) -> Result<(), 
 pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
     if bazel_code == BAZEL_OUT_OF_MEMORY {
         CODE_SERVER_OUT_OF_MEMORY
-    } else if bazel_code == crate::bazel_restart::RESTART_EXIT {
+    } else if bazel_code == BAZEL_INTERNAL_ERROR {
         CODE_SERVER_CRASHED
     } else {
         crate::bazel_hint::refine(CODE_BAZEL_FAILED)
@@ -273,9 +273,10 @@ pub const BAZEL_TESTS_FAILED: i32 = 3;
 pub const BAZEL_NO_TESTS: i32 = 4;
 pub const BAZEL_INTERRUPTED: i32 = 8;
 pub const BAZEL_OUT_OF_MEMORY: i32 = 33;
+pub const BAZEL_INTERNAL_ERROR: i32 = 37;
 
 pub fn server_died(code: i32) -> bool {
-    code == BAZEL_OUT_OF_MEMORY || code == crate::bazel_restart::RESTART_EXIT
+    code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
 }
 
 impl PhaseKind {

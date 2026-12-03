@@ -22,8 +22,6 @@ common:macos --local_resources=nested_bazel=1
 startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 
-common:windows --override_repository=bazel_tools+winsdk_configure+local_config_winsdk=%workspace%/tools/platforms/no_winsdk
-
 build --@rules_rust//rust/settings:extra_rustc_flags=--deny=warnings
 build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml
 common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used

@@ -490,16 +490,6 @@ sync_copy() {
   fi
   copy_current
 }
-# Bazel exits 33 (out of memory) or 37 (internal error) when its server crashes. A build or an inputs lookup is safe
-# to run again, so try once more after a short wait. Keep the codes and wait in sync with RESTART_EXIT and
-# backoff in cli/exec_core/src/bazel_restart.rs, and with tools/dx.cmd.
-retry_crash() {
-  "$@" && return 0 || ec=$?
-  case $ec in 33 | 37) ;; *) return "$ec" ;; esac
-  echo "dx: the Bazel server crashed (exit $ec); trying //cli/cli:dx again" >&2
-  sleep "${DX_RESTART_WAIT:-2}"
-  "$@" && return 0 || return $?
-}
 # DX_LAUNCHER_BAZEL_FLAGS changes how dx is built, not what is built, so changing it never makes dx stale. Its flags
 # come after the launcher's own, so they override them; set -f keeps them from globbing.
 build_dx() {
@@ -525,7 +515,6 @@ repository_flags() {
 # is that a listed //pkg:all target shadows the wildcard.
 query_inputs() {
   # shellcheck disable=SC2086,SC2016 # rc is an option list that must split; $s is a query variable, not shell
-  # Each attempt truncates the files, so a retry never keeps a crashed attempt's partial output.
   (set -f && cd "$root" && repo_flags=$(repository_flags) && echo 'let s = set(//cli/cli:dx' >"$state/deps.$$" &&
     bazel $rc cquery --noshow_progress --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" 'deps(//cli/cli:dx)' >>"$state/deps.$$" &&
     echo ') in kind("source file", $s) + buildfiles($s)' >>"$state/deps.$$" &&
@@ -594,7 +583,7 @@ if stale; then
   built=
   hint=
   build_ec=0
-  retry_crash build_dx || build_ec=$?
+  build_dx || build_ec=$?
   if [ "$build_ec" = 0 ]; then
     built=1
   elif wants_cargo_repin "$@"; then
@@ -623,7 +612,7 @@ if stale; then
     die "bazel build //cli/cli:dx failed"
   fi
   sync_copy || true
-  if retry_crash query_inputs; then
+  if query_inputs; then
     : >"$state/inputs.$$" || exit
     while IFS= read -r q_line || [ -n "$q_line" ]; do
       q_line=${q_line%"$(printf '\r')"}

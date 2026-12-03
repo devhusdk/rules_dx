@@ -10,7 +10,6 @@ rust_library(
     srcs = [
         "src/audit_policy.rs",
         "src/bazel_hint.rs",
-        "src/bazel_restart.rs",
         "src/common.rs",
         "src/failure.rs",
         "src/guidance.rs",
@@ -24,7 +23,6 @@ rust_library(
     # keep
     deps = [
         "//cli/apply:dx_apply",
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",
         "//cli/digest:dx_digest",
@@ -48,7 +46,6 @@ rust_test(
         "src/audit_policy.rs",
         "src/audit_policy_tests.rs",
         "src/bazel_hint.rs",
-        "src/bazel_restart.rs",
         "src/common.rs",
         "src/common_tests.rs",
         "src/failure.rs",
@@ -64,7 +61,6 @@ rust_test(
     # keep
     deps = [
         "//cli/apply:dx_apply",
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",
         "//cli/digest:dx_digest",

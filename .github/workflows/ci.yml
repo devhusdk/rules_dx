@@ -48,7 +48,6 @@ jobs:
         with:
           free-disk: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
           persist-rule-graph: true
-          download-cache: ${{ matrix.platform == 'linux_x86_64' }}
       - name: dx check
         run: tools/ci/check.sh
   e2e-scope:

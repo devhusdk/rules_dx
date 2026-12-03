@@ -13,10 +13,6 @@ inputs:
     description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
     required: false
     default: "true"
-  download-cache:
-    description: true keeps the Bazelisk downloads and the Bazel repository cache in the GitHub Actions cache. Saved from every event but the merge queue.
-    required: false
-    default: "false"
   persist-rule-graph:
     description: true restores the dx rule graph an earlier run on this ref or its base saved, and saves it when the job succeeds. It is about 1 MB.
     required: false
@@ -72,7 +68,6 @@ runs:
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
-        DOWNLOAD_CACHE: ${{ inputs.download-cache }}
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
         contents="$root/dx-repo-contents"
@@ -90,9 +85,7 @@ runs:
           *) heap=50 memory=.33 ;;
         esac
         {
-          if [ "$DOWNLOAD_CACHE" != true ]; then
-            echo "common --repository_cache="
-          fi
+          echo "common --repository_cache="
           echo "common --repo_contents_cache=$contents"
           if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
             echo "startup --experimental_remote_repo_contents_cache"
@@ -164,11 +157,10 @@ runs:
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
         output-base: ${{ steps.disk-root.outputs.output-base }}
-        bazelisk-cache: ${{ inputs.download-cache }}
+        bazelisk-cache: false
         disk-cache: false
-        repository-cache: ${{ inputs.download-cache == 'true' && 'MODULE.bazel.lock' || 'false' }}
+        repository-cache: false
         external-cache: false
-        cache-save: ${{ github.event_name != 'merge_group' }}
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base >/dev/null 2>&1 &

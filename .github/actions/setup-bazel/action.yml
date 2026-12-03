@@ -71,10 +71,9 @@ runs:
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
         contents="$root/dx-repo-contents"
-        # Why: DX_NESTED_SHARED is a test env value, so it is part of the test action key. The same constant on every runner of an OS keeps the key, and so the remote cache hits, shared.
         mkdir -p "$contents"
         if [ "$RUNNER_OS" = Windows ]; then
-          nested=C:/dx-nested
+          nested=D:/dx-nested
           mkdir -p "$(cygpath -u "$nested")"
           contents="$(cygpath -m "$contents")"
         else
@@ -86,7 +85,6 @@ runs:
           *) heap=50 memory=.33 ;;
         esac
         {
-          # RUNNER_TEMP is per job, so a repository cache there never outlives the job; the remote downloader and repo contents cache serve downloads.
           echo "common --repository_cache="
           echo "common --repo_contents_cache=$contents"
           if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then

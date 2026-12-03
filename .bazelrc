@@ -89,7 +89,6 @@ coverage:macos --copt=-fno-coverage-mapping
 common:bb --remote_cache=grpcs://remote.buildbuddy.io
 common:bb --remote_cache_compression
 common:bb --remote_timeout=10m
-# One helper per OS, because Windows cannot run a .sh. Both read BUILDBUDDY_API_KEY, so every config that uses remote.buildbuddy.io (bb, ci) authenticates the same way and CI needs no glue.
 common:linux --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 common:macos --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 common:windows --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.bat

@@ -209,10 +209,12 @@ rust_test(
         "//.github:actions/assert-no-secret/scan.cjs",
         "//.github:actions/remote-cache-helper/helper.cjs",
         "//core/env:node",
+        "//tools:buildbuddy-credential-helper.bat",
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {
-        "DX_BUILDBUDDY_HELPER": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
+        "DX_BUILDBUDDY_HELPER_BAT": "$(rootpath //tools:buildbuddy-credential-helper.bat)",
+        "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
         "DX_HELPER_JS": "$(rootpath //.github:actions/remote-cache-helper/helper.cjs)",
         "DX_NODE": "$(rootpath //core/env:node)",
         "DX_SCAN_CJS": "$(rootpath //.github:actions/assert-no-secret/scan.cjs)",

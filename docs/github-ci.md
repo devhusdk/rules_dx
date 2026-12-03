@@ -142,7 +142,7 @@ Common failures:
 
 A remote cache stores build and test results on a server, so later runs reuse them instead of redoing the work. A remote cache is recommended.
 
-Bazel reads the key through a credential helper that takes it from the environment. You only pass the secret. Do not put the key in `--remote_header` or in any rc file.
+The workflows write a credential helper that reads the key from the environment and hands it to Bazel. You only pass the secret. Do not put the key in `--remote_header` or in any rc file.
 
 1. For BuildBuddy, set the `BUILDBUDDY_API_KEY` secret:
 
@@ -168,10 +168,7 @@ Bazel reads the key through a credential helper that takes it from the environme
    common:ci --remote_cache=grpcs://remote.buildbuddy.io
    common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
    common:ci --experimental_remote_downloader_local_fallback
-   common:ci --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
    ```
-
-   For BuildBuddy, commit that helper script from rules_dx (`tools/buildbuddy-credential-helper.sh`; on Windows use `tools/buildbuddy-credential-helper.bat`). The workflows write a helper only for the host of `remote_cache` when `REMOTE_CACHE_HEADER` is set.
 
 `tools/dx init --apply` writes the rest of the `ci` and `ci-pr` configs to `.dx/bazelrc`:
 

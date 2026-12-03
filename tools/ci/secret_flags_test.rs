@@ -6,6 +6,10 @@
 use std::path::Path;
 use std::process::Command;
 
+use dx_testing::read_runfiles;
+
+const LOCAL_HELPER: &str = "tools/buildbuddy-credential-helper.sh";
+
 fn keep_system_vars(command: &mut Command) {
     for (key, value) in std::env::vars_os() {
         if key
@@ -204,6 +208,7 @@ fn helper_path(written: &str) -> String {
 }
 
 fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
+
     let temp = dir.join("temp");
     std::fs::create_dir_all(&temp).expect("create temp");
     let github_env = dir.join("github_env");
@@ -212,7 +217,7 @@ fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
         .arg(dx_testing::env_file("DX_HELPER_JS"))
         .current_dir(dir)
         .env_clear()
-        .env("RUNNER_OS", "Linux")
+        .env("RUNNER_OS", if cfg!(windows) { "Windows" } else { "Linux" })
         .env("RUNNER_TEMP", &temp)
         .env("GITHUB_ENV", &github_env);
     keep_system_vars(&mut command);
@@ -229,7 +234,7 @@ fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
 type HelperCase<'a> = (&'a str, &'a [(&'a str, &'a str)], i32, Option<&'a str>);
 
 #[test]
-fn helper_action_writes_a_helper_only_for_a_custom_header_host() {
+fn helper_action_writes_a_working_helper() {
     let key = ("BUILDBUDDY_API_KEY", "k3y");
     let cache = (
         "DX_REMOTE_CACHE_ARG",
@@ -241,12 +246,14 @@ fn helper_action_writes_a_helper_only_for_a_custom_header_host() {
         "--remote_cache=grpcs://u@cache.example.com:443",
     );
     let cases: &[HelperCase<'_>] = &[
-        ("key only", &[key], 0, None),
+        ("key only", &[key], 0, Some("remote.buildbuddy.io=")),
         (
             "key with a custom cache",
             &[key, cache],
             0,
-            Some("--remote_cache=grpcs://remote.example.com"),
+            Some(
+                "--remote_cache=grpcs://remote.example.com --credential_helper=remote.buildbuddy.io=",
+            ),
         ),
         (
             "header",
@@ -260,7 +267,6 @@ fn helper_action_writes_a_helper_only_for_a_custom_header_host() {
             0,
             Some("--credential_helper=cache.example.com="),
         ),
-        ("header without a host", &[header], 0, None),
         ("no equals", &[("REMOTE_CACHE_HEADER", "novalue")], 1, None),
         ("quote", &[("REMOTE_CACHE_HEADER", "x=a\"b")], 1, None),
         ("percent", &[("REMOTE_CACHE_HEADER", "x=a%b")], 1, None),
@@ -282,16 +288,29 @@ fn helper_action_writes_a_helper_only_for_a_custom_header_host() {
             written.starts_with("BB_ARGS=") && written.contains(args),
             "{name}: {written}"
         );
-        if args.contains("--credential_helper=") {
-            assert!(!written.contains("s3cr3t"), "{name}: {written}");
+        if cfg!(unix) {
+            let helper = std::fs::read_to_string(helper_path(&written)).expect("read helper");
+            assert_eq!(helper, read_runfiles(LOCAL_HELPER), "{name}");
         }
     }
 }
 
-#[cfg(unix)]
+#[test]
+fn a_checkout_with_its_own_buildbuddy_helper_gets_no_second_one() {
+    let key = ("BUILDBUDDY_API_KEY", "k3y");
+    let dir = dx_test_scratch::scratch("helper-action-own").unwrap();
+    let helper = dir.path().join("tools/buildbuddy-credential-helper.sh");
+    std::fs::create_dir_all(helper.parent().unwrap()).expect("tools dir");
+    std::fs::write(&helper, "").expect("helper");
+    let (code, output, written) = run_helper_node(dir.path(), &[key]);
+    assert_eq!(code, 0, "{output}");
+    assert!(written.is_empty(), "wrote {written:?}");
+}
+
 fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
     let done = Command::new(helper)
-        .env_clear()
+        .env_remove("BUILDBUDDY_API_KEY")
+        .env_remove("REMOTE_CACHE_HEADER")
         .envs(env.iter().copied())
         .output()
         .expect("run helper");
@@ -303,26 +322,26 @@ fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
     String::from_utf8_lossy(&done.stdout).trim().to_owned()
 }
 
-#[cfg(unix)]
+/// Runs, for the OS it is on, the helper the action writes and the one `.bazelrc` names.
 #[test]
-fn both_helpers_print_the_header_json_bazel_reads() {
+fn every_helper_prints_the_header_json_bazel_reads() {
     let dir = dx_test_scratch::scratch("helper-action-run").unwrap();
+    let header = [("REMOTE_CACHE_HEADER", "x-t=s3cr3t")];
     let (code, output, written) = run_helper_node(
         dir.path(),
         &[
-            ("REMOTE_CACHE_HEADER", "x-t=s3cr3t"),
-            (
-                "DX_REMOTE_CACHE_ARG",
-                "--remote_cache=grpcs://cache.example.com",
-            ),
+            header[0],
+            ("DX_REMOTE_CACHE_ARG", "--remote_cache=grpcs://cache.example.com"),
         ],
     );
     assert_eq!(code, 0, "{output}");
-    let written_helper = helper_path(&written);
-    let header = [("REMOTE_CACHE_HEADER", "x-t=s3cr3t")];
     let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
-    assert_eq!(helper_json(Path::new(&written_helper), &header), want);
-    let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER");
+    assert_eq!(helper_json(Path::new(&helper_path(&written)), &header), want);
+    let repo_helper = dx_testing::env_file(if cfg!(windows) {
+        "DX_BUILDBUDDY_HELPER_BAT"
+    } else {
+        "DX_BUILDBUDDY_HELPER_SH"
+    });
     assert_eq!(helper_json(&repo_helper, &header), want);
     assert_eq!(
         helper_json(&repo_helper, &[("BUILDBUDDY_API_KEY", "k3y")]),

@@ -126,6 +126,20 @@ def swift_warnings_as_errors_tests(name, target_under_test, **kwargs):
     _warnings_off_test(name = name + "_off", size = "small", target_under_test = target_under_test, **kwargs)
     native.test_suite(name = name, tests = [name + "_on", name + "_off"], **kwargs)
 
+def _strict_concurrency_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "SwiftCompile"]
+    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
+    for action in actions:
+        asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
+    return analysistest.end(env)
+
+_strict_concurrency_test = analysistest.make(_strict_concurrency_impl)
+
+def swift_strict_concurrency_test(name, target_under_test, **kwargs):
+    """Asserts the SwiftCompile action passes -strict-concurrency=complete."""
+    _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
+
 def _index_store_impl(ctx):
     env = analysistest.begin(ctx)
     actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "SwiftCompile"]

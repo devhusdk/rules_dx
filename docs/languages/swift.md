@@ -57,14 +57,19 @@ tools/dx test //...
 
 ### Format and lint
 
-`swift_format` formats and `swift_lint` lints Swift sources, both with
-`swift-format` from the pinned toolchain and its default style. They are off
-by default. Turn them on in `dx.toml`:
+`swift_format` formats and `swift_lint` lints Swift sources with `swift-format`
+from the pinned toolchain. Both are on by default. The `standard` tier lints with
+`NeverForceUnwrap`, `NeverUseForceTry` and `NeverUseImplicitlyUnwrappedOptionals`
+on, next to the layout and syntax rules. The `strict` tier enables every
+`swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
+and `OmitExplicitReturns`.
+The compiler runs with `-warnings-as-errors` and `-strict-concurrency=complete`.
+Turn them off in `dx.toml`:
 
 ```toml
 [families.swift]
-format = ["+swift_format"]
-lint = ["+swift_lint"]
+format = ["-swift_format"]
+lint = ["-swift_lint"]
 ```
 
 Then run them:

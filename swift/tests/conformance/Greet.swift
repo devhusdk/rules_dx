@@ -1,3 +1,4 @@
+/// Declares `greet`.
 public func greet(_ name: String) -> String {
-  return "hello " + name
+  "hello " + name
 }

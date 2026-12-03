@@ -1,3 +1,5 @@
+// Generated from core/quality/curated_defaults.bzl and core/quality/tools.bzl.
+
 use crate::select::{CuratedFamily, Overlap};
 
 pub const FAMILIES: &[CuratedFamily] = &[
@@ -248,8 +250,8 @@ pub const FAMILIES: &[CuratedFamily] = &[
     },
     CuratedFamily {
         id: "swift",
-        lint: &["typos"],
-        format: &[],
+        lint: &["swift_lint", "typos"],
+        format: &["swift_format"],
         typecheck: &[],
         audit: &[],
     },

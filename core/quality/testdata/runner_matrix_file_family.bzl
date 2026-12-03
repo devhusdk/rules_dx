@@ -1962,7 +1962,7 @@ FILE_FAMILY_CASES = [
         binary = "//swift/private/tools:swift_format",
         source_class = "swift",
         generated = {
-            "matrix/swift_profile_swift_format_standard.swift": "let value: Int? = 1\nlet forced = value!\n",
+            "matrix/swift_profile_swift_format_standard.swift": "func one() -> Int {\n  return 1\n}\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/tiers/swift_format:standard.json",
@@ -1974,7 +1974,7 @@ FILE_FAMILY_CASES = [
         binary = "//swift/private/tools:swift_format",
         source_class = "swift",
         generated = {
-            "matrix/swift_profile_swift_format_strict.swift": "let value: Int? = 1\nlet forced = value!\n",
+            "matrix/swift_profile_swift_format_strict.swift": "func one() -> Int {\n  return 1\n}\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/tiers/swift_format:strict.json",

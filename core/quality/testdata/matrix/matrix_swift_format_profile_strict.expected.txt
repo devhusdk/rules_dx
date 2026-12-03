@@ -2,8 +2,10 @@ producer //core/quality/testdata:matrix_swift_format_profile_strict
 capability FORMAT
 stages 1
 stage swift_format classes=swift sources=matrix/swift_profile_swift_format_strict.swift
-completed_rounds 1
+completed_rounds 2
 convergence STABLE
-initial 0
+initial 1
+initial WARNING swift_format - matrix/swift_profile_swift_format_strict.swift 0 0 fixable=true "file is not formatted"
 terminal 0
-replacements 0
+replacements 1
+replacement matrix/swift_profile_swift_format_strict.swift 22 29 ""

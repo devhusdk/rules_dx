@@ -2,9 +2,9 @@ import SwiftUI
 
 @main
 struct CovmapApp: App {
-    var body: some Scene {
-        WindowGroup {
-            Text("covmap")
-        }
+  var body: some Scene {
+    WindowGroup {
+      Text("covmap")
     }
+  }
 }

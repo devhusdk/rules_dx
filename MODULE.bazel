@@ -696,7 +696,7 @@ gcc_toolchains.toolchain(
 use_repo(gcc_toolchains, "custom_gcc_x86_64")
 
 cc = use_extension("//cc:extensions.bzl", "cc")
-use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_cross", "dx_msvc")
+use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
 
 cc_windows = use_extension("//cc:windows_extensions.bzl", "cc_windows")
 cc_windows.msvc_runtime(
@@ -3847,6 +3847,7 @@ use_repo(
     "dx_vale_macos_x86_64",
     "dx_vale_windows_arm64",
     "dx_vale_windows_x86_64",
+    "dx_vale_write_good",
     "dx_wasmtime_linux_arm64",
     "dx_wasmtime_linux_x86_64",
     "dx_wasmtime_macos_arm64",
@@ -3959,7 +3960,7 @@ use_repo(windows_sdk_ext, "windows_sdk")
 
 qt = use_extension("//qt:extensions.bzl", "qt")
 qt.msvc_runtime(
-    notice = "//cc/private/toolchain:notices/MSVC_REDISTRIBUTABLE.txt",
+    notice = "@dx_msvc//:vcruntime_NOTICE.txt",
     runtime = "@dx_msvc_runtime//:BUILD.bazel",
 )
 use_repo(qt, "dx_qt", "qt_launcher")

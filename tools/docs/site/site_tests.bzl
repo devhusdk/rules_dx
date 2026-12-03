@@ -32,7 +32,7 @@ def site_unit_tests(name):
                         ["README.md", "docs/README.md", "docs/adopting-existing-bazel.md"],
                         [None, "//docs:README.md", "//docs:adopting-existing-bazel.md"],
                     ],
-                    [43],
+                    [42],
                 ],
             ),
             expect_equal(
@@ -64,7 +64,7 @@ def site_unit_tests(name):
                     "- [Quickstart](docs/README.md)",
                     "- [Command Reference](docs/cli/commands/README.md)",
                     "- [CI](docs/github-ci.md)",
-                    "- [Support](docs/licenses.md)",
+                    "- [Support](docs/support-matrix.md)",
                     "- [Examples](examples/README.md)",
                     "",
                 ],

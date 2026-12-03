@@ -3159,6 +3159,24 @@
       ],
       "version": "0.22.0"
     },
+    "write_good": {
+      "build_file": "//core/quality/artifacts:write_good.BUILD.bazel",
+      "kind": "archive",
+      "licenses": [
+        {
+          "name": "MIT",
+          "source": "https://github.com/errata-ai/write-good/blob/v{version}/LICENSE"
+        }
+      ],
+      "repo": "dx_vale_write_good",
+      "sha256": "2960ef10861ddc7dc76292a4967eb3789bf05ca24f862042f6d15f53332887f0",
+      "strip_prefix": "write-good",
+      "tool": "write-good",
+      "urls": [
+        "https://github.com/errata-ai/write-good/releases/download/v{version}/write-good.zip"
+      ],
+      "version": "0.4.1"
+    },
     "zanuda": {
       "kind": "duniverse",
       "licenses": [

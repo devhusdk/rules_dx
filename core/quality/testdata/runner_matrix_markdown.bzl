@@ -8,7 +8,6 @@ _VALE_STYLE_FILES = [
     "Cliches.yml",
     "E-Prime.yml",
     "Illusions.yml",
-    "LICENSE",
     "Passive.yml",
     "So.yml",
     "ThereIs.yml",

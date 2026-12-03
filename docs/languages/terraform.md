@@ -45,6 +45,10 @@ Build and test everything. `//...` means every target in the repository:
 tools/dx test //...
 ```
 
+## License
+
+Terraform is BUSL-1.1. That is not an open-source license and it restricts some uses. Read it before you enable terraform.
+
 ## Rules
 
 `load` brings rules into a `BUILD.bazel` file. Load the ones you use from `@rules_dx//terraform:defs.bzl`:

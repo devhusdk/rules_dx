@@ -25,7 +25,7 @@ fn selection_options(options: &[String]) -> Vec<String> {
     kept
 }
 
-const QUERY_OPTIONS: &[&str] = &[
+const REPOSITORY_OPTIONS: &[&str] = &[
     "override_repository",
     "override_module",
     "repo_env",
@@ -42,22 +42,23 @@ const QUERY_OPTIONS: &[&str] = &[
     "allow_yanked_versions",
     "enable_platform_specific_config",
     "check_bazel_compatibility",
-    "keep_going",
-    "loading_phase_threads",
     "deleted_packages",
     "package_path",
 ];
 
-fn query_option_name(arg: &str) -> Option<&'static str> {
-    let name = dx_process::flag_name(arg)?;
+const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
+
+fn option_in(arg: &str, allowed: &[&str]) -> bool {
+    let Some(name) = dx_process::flag_name(arg) else {
+        return false;
+    };
     let bare = name.strip_prefix("no").unwrap_or(&name);
-    QUERY_OPTIONS
+    allowed
         .iter()
-        .copied()
-        .find(|allowed| *allowed == name || *allowed == bare)
+        .any(|allowed| *allowed == name || *allowed == bare)
 }
 
-fn query_options(options: &[String]) -> Vec<String> {
+fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> {
     let mut kept = Vec::with_capacity(options.len());
     let mut index = 0;
     while let Some(arg) = options.get(index) {
@@ -65,12 +66,23 @@ fn query_options(options: &[String]) -> Vec<String> {
             Some(next) if !arg.contains('=') && !next.starts_with('-') => 2,
             _ => 1,
         };
-        if query_option_name(arg).is_some() {
+        if keep(arg) {
             kept.extend(options.iter().skip(index).take(consumed).cloned());
         }
         index += consumed;
     }
     kept
+}
+
+fn query_options(options: &[String]) -> Vec<String> {
+    kept_options(options, |arg| {
+        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, QUERY_ONLY_OPTIONS)
+    })
+}
+
+#[must_use]
+pub fn repository_options(options: &[String]) -> Vec<String> {
+    kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
 }
 
 impl SelectionContext {

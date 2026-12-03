@@ -96,13 +96,13 @@ fn bootstrap_build_uses_the_build_flags_of_the_check() {
         let (build, selection) = recorded.check.split_at(shared.len());
         assert_eq!(shared, build, "{env:?}");
         assert!(selection.iter().all(|word| is_selection(word)), "{env:?}");
-        assert!(
-            recorded
-                .launcher
-                .iter()
-                .any(|word| word == "--lockfile_mode=error"),
-            "{env:?}"
-        );
+        for flag in [
+            "--lockfile_mode=error",
+            "--allow_analysis_cache_discard=false",
+        ] {
+            assert!(recorded.launcher.iter().any(|word| word == flag), "{env:?}");
+            assert!(recorded.check.iter().any(|word| word == flag), "{env:?}");
+        }
     }
 }
 

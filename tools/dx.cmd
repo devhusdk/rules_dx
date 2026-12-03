@@ -151,6 +151,9 @@ if not "%DX_FAIL%"=="0" (
 )
 call powershell -NoProfile -NonInteractive -Command "%DX_SYNC%"
 if "%errorlevel%"=="0" set "DX_COPY=1"
+set "DX_REPO_FLAGS="
+set "DX_REPO=@($env:DX_LAUNCHER_BAZEL_FLAGS -split '\s+' | Where-Object { $_ -match '^--(no)?(lockfile_mode|repo_env|override_repository|override_module|registry|vendor_dir|distdir|repository_cache|repo_contents_cache|repository_disable_download|downloader_config|check_direct_dependencies|ignore_dev_dependency|allow_yanked_versions|enable_platform_specific_config|check_bazel_compatibility|deleted_packages|package_path)(=|$)' }) -join ' '"
+if defined DX_LAUNCHER_BAZEL_FLAGS for /f "delims=" %%F in ('powershell -NoProfile -NonInteractive -Command "%DX_REPO%"') do set "DX_REPO_FLAGS=%%F"
 :dxqueryrun
 REM A plain query follows every select() branch and fetches repos only other platforms use. Keep in sync with tools/dx.
 > "%DX_STATE%\deps.%DX_TAG%" echo let s = set(//cli/cli:dx
@@ -158,7 +161,7 @@ call bazel %DX_RC% cquery --noshow_progress --ui_event_filters=-info %DX_LAUNCHE
 set "DX_EC=%errorlevel%"
 if not "%DX_EC%"=="0" goto dxqchk
 >> "%DX_STATE%\deps.%DX_TAG%" echo ^) in kind^('source file', $s^) + buildfiles^($s^)
-call bazel %DX_RC% query --noshow_progress --ui_event_filters=-info,-warning "--query_file=%DX_STATE%\deps.%DX_TAG%" > "%DX_STATE%\query.%DX_TAG%"
+call bazel %DX_RC% query --noshow_progress --ui_event_filters=-info,-warning %DX_REPO_FLAGS% "--query_file=%DX_STATE%\deps.%DX_TAG%" > "%DX_STATE%\query.%DX_TAG%"
 set "DX_EC=%errorlevel%"
 :dxqchk
 if not defined DX_QRETRY if "%DX_EC%"=="33" goto dxqcrash

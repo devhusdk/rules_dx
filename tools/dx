@@ -506,16 +506,30 @@ build_dx() {
   # shellcheck disable=SC2086 # rc, gc and DX_LAUNCHER_BAZEL_FLAGS are option lists that must split
   (set -f && cd "$root" && bazel $rc build ${dc:+"$dc"} $gc --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info ${local_strategy:+"$local_strategy"} ${DX_LAUNCHER_BAZEL_FLAGS-} //cli/cli:dx >&2)
 }
+repository_flags() {
+  for flag in ${DX_LAUNCHER_BAZEL_FLAGS-}; do
+    case ${flag#--} in
+    lockfile_mode=* | repo_env=* | override_repository=* | override_module=* | registry=* | vendor_dir=* | distdir=* | \
+      repository_cache=* | repo_contents_cache=* | repository_disable_download* | norepository_disable_download | \
+      downloader_config=* | check_direct_dependencies=* | ignore_dev_dependency* | noignore_dev_dependency | \
+      allow_yanked_versions=* | enable_platform_specific_config* | noenable_platform_specific_config | \
+      check_bazel_compatibility=* | deleted_packages=* | package_path=*)
+      printf '%s\n' "$flag"
+      ;;
+    *) ;;
+    esac
+  done
+}
 # A plain query follows every select() branch and fetches repos only other platforms use, like the MinGW runtime.
 # cquery keeps to the main repo targets this host builds; the query adds their BUILD and .bzl files. Its only warning
 # is that a listed //pkg:all target shadows the wildcard.
 query_inputs() {
   # shellcheck disable=SC2086,SC2016 # rc is an option list that must split; $s is a query variable, not shell
   # Each attempt truncates the files, so a retry never keeps a crashed attempt's partial output.
-  (set -f && cd "$root" && echo 'let s = set(//cli/cli:dx' >"$state/deps.$$" &&
+  (set -f && cd "$root" && repo_flags=$(repository_flags) && echo 'let s = set(//cli/cli:dx' >"$state/deps.$$" &&
     bazel $rc cquery --noshow_progress --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" 'deps(//cli/cli:dx)' >>"$state/deps.$$" &&
     echo ') in kind("source file", $s) + buildfiles($s)' >>"$state/deps.$$" &&
-    bazel $rc query --noshow_progress --ui_event_filters=-info,-warning --query_file="${state#"$root"/}/deps.$$" >"$state/query.$$")
+    bazel $rc query --noshow_progress --ui_event_filters=-info,-warning $repo_flags --query_file="${state#"$root"/}/deps.$$" >"$state/query.$$")
 }
 # True for `update --apply [dx_crates]` without --frozen or --offline: the only launches that may repin.
 wants_cargo_repin() {

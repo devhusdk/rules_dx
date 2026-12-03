@@ -15,7 +15,13 @@ go_library(
 go_test(
     name = "errcheck_test",
     size = "small",
-    srcs = ["errcheck_test.go"],
+    srcs = [
+        "errcheck_test.go",
+        "main_test.go",
+    ],
     embed = [":errcheck"],
-    deps = ["@com_github_kisielk_errcheck//errcheck"],
+    deps = [
+        "//go/private/tools/analysis/unit",
+        "@com_github_kisielk_errcheck//errcheck",
+    ],
 )

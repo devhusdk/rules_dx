@@ -43,6 +43,15 @@ var worseFunc = &analysis.Analyzer{
 	},
 }
 
+var silentExit = &analysis.Analyzer{
+	Name: "silentexit",
+	Doc:  "exits cleanly before the driver can write a report",
+	Run: func(*analysis.Pass) (any, error) {
+		os.Exit(0)
+		return nil, nil
+	},
+}
+
 func hasFlag(extra []string, flag string) bool {
 	for _, arg := range extra {
 		if arg == flag {
@@ -60,6 +69,9 @@ var options = unit.Options{
 		return nil
 	},
 	Select: func(extra []string) []*analysis.Analyzer {
+		if hasFlag(extra, "-silent-exit") {
+			return []*analysis.Analyzer{silentExit}
+		}
 		if hasFlag(extra, "-only-worse") {
 			return []*analysis.Analyzer{worseFunc}
 		}
@@ -244,5 +256,27 @@ func TestCgoFilesAreCheckedOnTheirProcessedSources(t *testing.T) {
 	}
 	if len(list) != 1 || list[0]["posn"] != cgo+":5:1" {
 		t.Fatalf("want one finding at %s:5:1, got %s", cgo, raw)
+	}
+}
+
+func TestMissingReportFailsInsteadOfRecordingAnError(t *testing.T) {
+	dir := t.TempDir()
+	file := write(t, dir, "a.go", "package p\n")
+	raw, err := json.Marshal(unit.Config{ImportPath: "example.com/p", GOOS: "linux", GOARCH: "amd64", GoFiles: []string{file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := write(t, dir, "cfg.json", string(raw))
+	reportPath := filepath.Join(dir, "report.json")
+	var out, errOut bytes.Buffer
+	code := unit.Run("badfunc", []*analysis.Analyzer{badFunc}, options, []string{"-out", reportPath, cfgPath, "-silent-exit"}, &out, &errOut)
+	if code == 0 {
+		t.Fatalf("a run without a report exited 0: %s", errOut.String())
+	}
+	if _, err := os.Stat(reportPath); err == nil {
+		t.Fatal("a run without a report still wrote a report")
+	}
+	if !strings.Contains(errOut.String(), "no report") {
+		t.Fatalf("stderr does not name the missing report: %q", errOut.String())
 	}
 }

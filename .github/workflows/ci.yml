@@ -44,11 +44,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The warm-up below compares this commit with its parent.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-bazel
+        with:
+          persist-rule-graph: true
       - name: Publish the gate tools for these inputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/actions/gate/gate_tools.sh publish
+      # Why: a pull request restores caches only from its own ref and from main, and the push check
+      # is often cancelled by the next merge, so main would never save the rule graph a pull
+      # request needs. This run finishes, so it saves the graph (and warms the remote cache) for
+      # the next pull request. Its verdict is the push check's job, not this one's.
+      - name: Warm the rule graph for pull requests
+        uses: ./.github/actions/gate
+        continue-on-error: true
+        with:
+          command: check
+          affected: "true"
+          skip-nested: "true"
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}

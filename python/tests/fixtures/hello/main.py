@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Thin wrapper over the hello library."""
 
 import sys

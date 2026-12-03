@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Benchmark fixture for python_bench."""
 
 from collections.abc import Callable

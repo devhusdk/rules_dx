@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Helpers layered on handlers (same-package local edge)."""
 
 import dataclasses

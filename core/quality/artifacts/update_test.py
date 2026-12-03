@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Unit tests for the hadolint/ShellCheck pin guard in update.py (no network)."""
 
 import json

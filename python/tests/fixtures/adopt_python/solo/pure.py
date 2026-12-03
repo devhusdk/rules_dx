@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Manifest-free stdlib-only module."""
 
 import math

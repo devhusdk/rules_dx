@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Real-pipeline clean fixture."""
 
 

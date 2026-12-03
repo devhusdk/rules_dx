@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Subject of the flaky pass-through check; the target is incompatible, never runs."""
 
 

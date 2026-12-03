@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """The sdist build tool names the missing backend when setuptools is not a dep."""
 
 import os

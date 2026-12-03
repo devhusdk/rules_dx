@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """The updater rejects hostile archive members and extracts nothing else."""
 
 import dataclasses

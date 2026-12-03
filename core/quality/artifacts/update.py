@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Regenerate checked-in artifact metadata."""
 
 import gzip

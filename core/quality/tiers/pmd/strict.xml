@@ -3,7 +3,7 @@
          xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
-  <description>Every non-deprecated PMD rule in every Java category, except AtLeastOneConstructor, which contradicts UnnecessaryConstructor, LocalVariableDeclarationShouldBeAtStartOfBlock, which contradicts PrematureDeclaration and VariableDeclarationUsageDistance, and LoosePackageCoupling, which needs a package list to do anything, and WrongTestAnnotation, which by default accepts only JUnit Jupiter. Comment lines are 100 columns to match google-java-format.</description>
+  <description>Every non-deprecated PMD rule in every Java category, except AtLeastOneConstructor, which contradicts UnnecessaryConstructor, OnlyOneReturn, which forbids early returns, LocalVariableDeclarationShouldBeAtStartOfBlock, which contradicts PrematureDeclaration and VariableDeclarationUsageDistance, and LoosePackageCoupling, which needs a package list to do anything, and WrongTestAnnotation, which by default accepts only JUnit Jupiter. Comment lines are 100 columns to match google-java-format.</description>
   <rule ref="category/java/bestpractices.xml/AbstractClassWithoutAbstractMethod"/>
   <rule ref="category/java/bestpractices.xml/AccessorClassGeneration"/>
   <rule ref="category/java/bestpractices.xml/AccessorMethodGeneration"/>
@@ -96,7 +96,6 @@
   <rule ref="category/java/codestyle.xml/MethodNamingConventions"/>
   <rule ref="category/java/codestyle.xml/ModifierOrder"/>
   <rule ref="category/java/codestyle.xml/NoPackage"/>
-  <rule ref="category/java/codestyle.xml/OnlyOneReturn"/>
   <rule ref="category/java/codestyle.xml/PackageCase"/>
   <rule ref="category/java/codestyle.xml/PrematureDeclaration"/>
   <rule ref="category/java/codestyle.xml/RemoteInterfaceNamingConvention"/>

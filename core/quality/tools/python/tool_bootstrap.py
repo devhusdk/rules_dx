@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Shared import bootstrap for the pinned Python quality tools."""
 
 import os

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Stdlib unittest coverage for the manifest-free module."""
 
 import math

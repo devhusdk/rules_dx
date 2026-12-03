@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Request handlers (stdlib-only)."""
 
 import json

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Analysis fixture that imports its dependency."""
 
 import sys

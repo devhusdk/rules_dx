@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Parses staged Fortran sources with FORD and dumps their public API as JSON."""
 
 import argparse

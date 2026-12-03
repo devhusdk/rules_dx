@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Tests for the cmakelint entry point."""
 
 import os

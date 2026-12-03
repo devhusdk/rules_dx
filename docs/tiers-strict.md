@@ -1393,7 +1393,7 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 ```diff
 --- a/core/quality/tiers/ruff/strict.toml
 +++ b/core/quality/tiers/ruff/strict.toml
-@@ -1,108 +1,24 @@
+@@ -1,108 +1,25 @@
  [lint]
 -select = [
 -  "S",
@@ -1503,6 +1503,7 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 +ignore = [
 +  "COM812",
 +  "COM819",
++  "CPY001",
 +  "D203",
 +  "D213",
 +  "D206",

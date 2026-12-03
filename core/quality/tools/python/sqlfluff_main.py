@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """sqlfluff entry point."""
 
 import sys

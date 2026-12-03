@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Reports patches whose upstream fix has shipped in a release.
 
 Each patch under patches/ names its upstream change in a header line above the

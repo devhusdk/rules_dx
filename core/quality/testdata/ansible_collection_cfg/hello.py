@@ -1,5 +1,4 @@
 #!/usr/bin/python
-# Copyright 2026 devhusdk
 """Hello module."""
 
 from ansible.module_utils.basic import AnsibleModule

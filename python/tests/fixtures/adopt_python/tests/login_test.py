@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Real tests for the login helpers (`_test` suffix)."""
 
 import logins

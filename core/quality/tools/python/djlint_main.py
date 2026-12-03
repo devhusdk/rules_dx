@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """djlint entry point that wires the pinned wheels in on Windows."""
 
 import sys

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """PyPI publishing probe package."""
 
 import sys

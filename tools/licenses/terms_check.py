@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Fetch the terms of each licence in core/licenses/pins.json and check its sha256.
 
 Run by the scheduled terms-check workflow, never in presubmit: vendor pages change on

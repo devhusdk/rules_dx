@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Shapes library."""
 
 from mylib.shapes import area

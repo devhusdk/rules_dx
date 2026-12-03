@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Tests for handlers + envelopes (real tests: `_test` suffix)."""
 
 import envelopes

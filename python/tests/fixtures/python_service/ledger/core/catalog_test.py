@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Catalog, config and quote behavior."""
 
 import json

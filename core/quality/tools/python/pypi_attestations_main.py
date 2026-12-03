@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """pypi-attestations entry point."""
 
 import sys

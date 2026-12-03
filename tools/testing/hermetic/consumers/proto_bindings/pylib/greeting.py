@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Greeting round-trip helper."""
 
 from api.v1 import greeting_pb2

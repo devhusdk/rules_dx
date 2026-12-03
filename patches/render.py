@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Renders patches/README.md with the Version column taken from MODULE.bazel."""
 
 import re

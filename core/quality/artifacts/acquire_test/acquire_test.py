@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Acquisition stays independent of host hashing utilities."""
 
 import gzip

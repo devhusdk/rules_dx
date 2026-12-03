@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Covers the argument parsing and exit code of the griffe check driver."""
 
 import pathlib

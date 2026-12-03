@@ -74,6 +74,7 @@ pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
 #[derive(Default)]
 pub(crate) struct ScriptQuery {
     pub(crate) calls: RefCell<Vec<Vec<String>>>,
+    pub(crate) mapping_calls: RefCell<Vec<Vec<String>>>,
     pub(crate) expressions: RefCell<Vec<String>>,
     pub(crate) outputs: RefCell<Vec<QueryResult>>,
     pub(crate) info_calls: RefCell<Vec<Vec<String>>>,
@@ -195,6 +196,14 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
+        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+            self.mapping_calls.borrow_mut().push(argv.to_vec());
+            let mut outputs = self.outputs.borrow_mut();
+            if outputs.is_empty() {
+                return Err(io::Error::other("unscripted repo mapping"));
+            }
+            return Ok(outputs.remove(0));
+        }
         self.expressions.borrow_mut().push(expression.clone());
         self.calls.borrow_mut().push(argv.to_vec());
         if expression.contains("\"_oci_config\"")
@@ -272,6 +281,7 @@ impl Harness {
             build_metrics: None,
             query: ScriptQuery {
                 calls: RefCell::new(Vec::new()),
+                mapping_calls: RefCell::new(Vec::new()),
                 expressions: RefCell::new(Vec::new()),
                 outputs: RefCell::new(Vec::new()),
                 info_calls: RefCell::new(Vec::new()),

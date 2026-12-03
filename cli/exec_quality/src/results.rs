@@ -479,7 +479,7 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) type RepoMapping<'a> = &'a dyn Fn() -> Option<BTreeMap<String, String>>;
+pub(crate) type RepoMapping<'a> = Option<&'a BTreeMap<String, String>>;
 
 pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
     let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
@@ -500,12 +500,11 @@ fn name_external_repos(
     if !keys.values().flatten().any(external) {
         return;
     }
-    let mapping = repo_mapping();
     keys.retain(|_, fix| {
         let Some(insert) = fix.as_mut().filter(|insert| external(insert)) else {
             return true;
         };
-        let named = build_deps::short_label("", &insert.label, mapping.as_ref());
+        let named = build_deps::short_label("", &insert.label, repo_mapping);
         named.map(|label| insert.label = label).is_some()
     });
 }

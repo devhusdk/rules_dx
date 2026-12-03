@@ -196,7 +196,7 @@ fn invalid_output_group_rejected() {
         &dx_bep::Foreign::default(),
         "",
         dir.path(),
-        &|| None,
+        None,
     ) else {
         panic!("empty output group must fail"); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055
     };
@@ -255,7 +255,7 @@ fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
         &dx_bep::Foreign::default(),
         "dx_results",
         &harness.workspace,
-        &|| None,
+        None,
     )
     .expect("collected")
 }
@@ -492,7 +492,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
         &dx_bep::Foreign::default(),
         "dx_results",
         &harness.workspace,
-        &|| None,
+        None,
     )
     .expect("a garbled line must not fail the run");
     assert!(

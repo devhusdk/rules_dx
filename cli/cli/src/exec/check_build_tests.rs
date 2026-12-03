@@ -3,9 +3,14 @@ use dx_exec_core::common::{PhaseKind, PhaseRun};
 use dx_exec_quality::check_build::SharedChecks;
 use dx_exec_quality::execute_quality_phase;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::{ChildStatus, Runner};
 use dx_testing::cli::json_events;
 use serde_json::Value;
 use std::cell::RefCell;
+use std::io;
+use std::path::Path;
+use std::rc::Rc;
 
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
     let harness = umbrella_clean(name);
@@ -324,4 +329,77 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
         "{out}"
     );
     assert!(leftover_events(&harness).is_empty());
+}
+
+type Journal = Rc<RefCell<Vec<&'static str>>>;
+
+struct JournalQuery<'a> {
+    inner: &'a dyn QueryRunner,
+    journal: Journal,
+}
+
+impl QueryRunner for JournalQuery<'_> {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+            self.journal.borrow_mut().push("mod");
+        }
+        self.inner.run_query(argv, cwd)
+    }
+}
+
+struct JournalRunner<R> {
+    inner: R,
+    journal: Journal,
+}
+
+impl<R: Runner> Runner for JournalRunner<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if argv.iter().any(|arg| arg.starts_with("--aspects=")) {
+            self.journal.borrow_mut().push("build");
+        }
+        self.inner.run(argv, cwd, env)
+    }
+}
+
+#[test]
+fn the_repo_mapping_is_read_once_before_the_quality_build() {
+    let cases: [(&str, &[&str]); 3] = [
+        ("shared-mod-check", &["check", "--output=json"]),
+        ("shared-mod-lint", &["lint", "--output=json"]),
+        ("shared-mod-format", &["format", "--output=json"]),
+    ];
+    for (name, words) in cases {
+        let (harness, events) = mixed(name, true);
+        let journal = Journal::default();
+        let runner = JournalRunner {
+            inner: AspectRunner {
+                inner: harness.runner(),
+                events,
+                builds: RefCell::new(Vec::new()),
+            },
+            journal: Rc::clone(&journal),
+        };
+        let query = JournalQuery {
+            inner: &harness.query,
+            journal: Rc::clone(&journal),
+        };
+        let inv = umbrella_invocation(&harness, words);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut env = harness.env(&runner, &mut out, &mut err);
+        env.query_runner = &query;
+        let code = crate::exec::execute(&inv, env);
+        let journal = journal.borrow();
+        let mods = journal.iter().filter(|call| **call == "mod").count();
+        assert_eq!(mods, 1, "{words:?} {journal:?} code {code}");
+        let first_build = journal.iter().position(|call| *call == "build");
+        let only_mod = journal.iter().position(|call| *call == "mod");
+        assert!(
+            only_mod < first_build,
+            "{words:?}: mod must precede build: {journal:?}"
+        );
+    }
 }

@@ -334,6 +334,10 @@ fn run_quality_request(
         Ok(planned) => planned,
         Err(exit) => return exit,
     };
+    let repo_mapping = match shared.as_deref_mut() {
+        Some(shared) => shared.repo_mapping(request, &env).clone(),
+        None => dump_repo_mapping(request, &env),
+    };
     let shared_read = match shared.as_deref_mut() {
         Some(shared) => match shared.read(raw, request, &resolved, consumer, &mut env, kind) {
             Ok(read) => read,
@@ -370,7 +374,7 @@ fn run_quality_request(
     let bazel_code = build_run.code;
     let compile_only = build_run.compile_only;
     let action_counts = build_run.actions;
-    let collected = collect_run(request, &mut env, kind, &events);
+    let collected = collect_run(request, &mut env, kind, &events, repo_mapping.as_ref());
     if let Some(shared) = shared {
         shared.finish_read();
     }
@@ -631,11 +635,28 @@ fn plan_quality_build(
     Ok(build)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "dump_repo_mapping takes no build settings"
+)]
+pub(crate) fn dump_repo_mapping(
+    request: &QualityRequest,
+    env: &Env<'_>,
+) -> Option<BTreeMap<String, String>> {
+    let mut argv = dx_process::startup_argv(&request.bazel_startup_options);
+    argv.extend(["mod", "dump_repo_mapping", ""].map(str::to_owned));
+    let result = env.query_runner.run_query(&argv, env.workspace).ok()?;
+    (result.code == Some(0))
+        .then(|| invert_repo_mapping(&result.stdout))
+        .flatten()
+}
+
 fn collect_run(
     request: &QualityRequest,
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     events: &BepRead,
+    repo_mapping: Option<&BTreeMap<String, String>>,
 ) -> Result<Collected, i32> {
     let (bep, foreign) = (events.path.as_path(), &events.foreign);
     let (workspace, query_runner, temp_dir, pid, nonce) = (
@@ -647,24 +668,12 @@ fn collect_run(
     );
     let out = &mut *env.out;
     let err = &mut *env.err;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "dump_repo_mapping takes no build settings"
-    )]
-    let repo_mapping = || {
-        let mut argv = dx_process::startup_argv(&request.bazel_startup_options);
-        argv.extend(["mod", "dump_repo_mapping", ""].map(str::to_owned));
-        let result = query_runner.run_query(&argv, workspace).ok()?;
-        (result.code == Some(0))
-            .then(|| invert_repo_mapping(&result.stdout))
-            .flatten()
-    };
     let stream = match &events.events {
         Some(stream) => Ok(Rc::clone(stream)),
         None => read_output_events(bep).map(Rc::new),
     };
     let collected = stream.and_then(|stream| {
-        collect_results(&stream, foreign, workspace, &repo_mapping).map(|done| (stream, done))
+        collect_results(&stream, foreign, workspace, repo_mapping).map(|done| (stream, done))
     });
     let (stream, mut collected) = match collected {
         Ok(collected) => collected,

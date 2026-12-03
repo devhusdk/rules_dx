@@ -834,14 +834,7 @@ fn external_missing_dep_is_reported_and_left_alone() {
 }
 
 fn mapping_call(harness: &Harness) -> Vec<Vec<String>> {
-    harness
-        .query
-        .calls
-        .borrow()
-        .iter()
-        .filter(|argv| argv.iter().any(|arg| arg == "dump_repo_mapping"))
-        .cloned()
-        .collect()
+    harness.query.mapping_calls.borrow().clone()
 }
 
 #[test]
@@ -886,15 +879,11 @@ fn external_dep_without_a_mapping_stays_unfixable() {
 }
 
 #[test]
-fn main_repo_missing_dep_runs_no_repo_mapping() {
+fn main_repo_missing_dep_still_reads_the_repo_mapping_once() {
     let harness = missing_and_unused_dep("missing-no-mapping-call", "@@//q:needed");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0, "{out}");
-    assert!(
-        mapping_call(&harness).is_empty(),
-        "{:?}",
-        mapping_call(&harness)
-    );
+    assert_eq!(mapping_call(&harness).len(), 1);
 }
 
 #[test]

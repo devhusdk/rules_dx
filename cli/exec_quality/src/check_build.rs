@@ -1,4 +1,4 @@
-use crate::run_build;
+use crate::{dump_repo_mapping, run_build};
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, server_died,
@@ -9,13 +9,14 @@ use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
 pub struct SharedChecks {
     pending: Vec<QualityRequest>,
     build: Option<SharedBuild>,
+    repo_mapping: Option<Option<BTreeMap<String, String>>>,
 }
 
 struct SharedBuild {
@@ -54,7 +55,17 @@ impl SharedChecks {
         SharedChecks {
             pending,
             build: None,
+            repo_mapping: None,
         }
+    }
+
+    pub(crate) fn repo_mapping(
+        &mut self,
+        request: &QualityRequest,
+        env: &Env<'_>,
+    ) -> &Option<BTreeMap<String, String>> {
+        self.repo_mapping
+            .get_or_insert_with(|| dump_repo_mapping(request, env))
     }
 
     pub(crate) fn read(

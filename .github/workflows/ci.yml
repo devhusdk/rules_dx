@@ -48,7 +48,7 @@ jobs:
         if: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
         env:
           BEFORE: ${{ github.event.before }}
-        run: git fetch --no-tags --unshallow origin "$BEFORE"
+        run: git fetch --no-tags --depth=1 origin "$BEFORE"
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true

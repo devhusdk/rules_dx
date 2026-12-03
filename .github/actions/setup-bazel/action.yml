@@ -174,7 +174,7 @@ runs:
         path: .dx/local/rule_graph
         key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
         restore-keys: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-
-    - name: Save the repository caches when the job succeeds
+    - name: Restore the repository caches and save them when the job succeeds
       if: ${{ inputs.persist-caches == 'save' }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -182,12 +182,14 @@ runs:
           ${{ steps.caches.outputs.repository }}
           ${{ steps.caches.outputs.contents }}
         key: dx-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*MODULE.bazel.lock') }}
-    - name: Save the dx rule graph when the job succeeds
+        restore-keys: dx-repos-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the dx rule graph and save it when the job succeeds
       if: ${{ inputs.persist-caches == 'save' }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .dx/local/rule_graph
         key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}

@@ -426,7 +426,7 @@ mod sh {
         let stub = base.join("stub/bazel");
         dx_testing::executable_script(
             &stub,
-            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    info)\n      echo \"$STUB_OUTPUT_BASE\"\n      exit 0\n      ;;\n    shutdown)\n      echo shutdown >> \"$STUB_LOG\"\n      exit 0\n      ;;\n    cquery)\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
+            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    info)\n      echo \"$STUB_OUTPUT_BASE\"\n      exit 0\n      ;;\n    shutdown)\n      echo shutdown >> \"$STUB_LOG\"\n      exit 0\n      ;;\n    cquery)\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
         );
         SourceRepo {
             base,
@@ -1288,6 +1288,13 @@ mod sh {
                 .iter()
                 .position(|arg| arg.starts_with(before))
                 .unwrap_or_else(|| panic!("{before} missing: {call:?}"));
+            if before.starts_with("--query_file=") {
+                assert!(
+                    !call.iter().any(|arg| LAUNCHER_FLAGS.contains(arg)),
+                    "{call:?}"
+                );
+                continue;
+            }
             assert!(at >= LAUNCHER_FLAGS.len(), "{call:?}");
             assert_eq!(
                 call[at - LAUNCHER_FLAGS.len()..at],
@@ -1341,6 +1348,27 @@ mod sh {
                 "--query_file=",
             ],
         );
+    }
+
+    #[test]
+    fn build_only_launcher_flags_never_reach_query_so_the_built_marker_is_written() {
+        for flags in ["--jobs=4", "--config=bb-ro --jobs=4"] {
+            let repo = source_repo("dx-launcher-flags-query-");
+            let mut cmd = repo.command();
+            cmd.env("DX_LAUNCHER_BAZEL_FLAGS", flags);
+            let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{flags}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(state(&repo.root()).join("built").exists(), "{flags}");
+            let mut cmd = repo.command();
+            cmd.env("DX_LAUNCHER_BAZEL_FLAGS", flags);
+            spawn(&mut cmd).wait_with_output().expect("launcher runs");
+            assert_eq!(repo.builds(), 1, "{flags}: the second run must not rebuild");
+        }
     }
 
     #[test]
@@ -3035,6 +3063,10 @@ mod cmd {
                 .iter()
                 .position(|arg| arg.starts_with(before))
                 .unwrap_or_else(|| panic!("{before} missing: {logged}"));
+            if before.starts_with("\"--query_file=") {
+                assert!(!call.iter().any(|arg| flags.contains(arg)), "{logged}");
+                continue;
+            }
             assert!(at >= flags.len(), "{logged}");
             assert_eq!(call[at - flags.len()..at], flags, "{logged}");
         }

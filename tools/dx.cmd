@@ -158,7 +158,7 @@ call bazel %DX_RC% cquery --noshow_progress --ui_event_filters=-info %DX_LAUNCHE
 set "DX_EC=%errorlevel%"
 if not "%DX_EC%"=="0" goto dxqchk
 >> "%DX_STATE%\deps.%DX_TAG%" echo ^) in kind^('source file', $s^) + buildfiles^($s^)
-call bazel %DX_RC% query --noshow_progress --ui_event_filters=-info,-warning %DX_LAUNCHER_BAZEL_FLAGS% "--query_file=%DX_STATE%\deps.%DX_TAG%" > "%DX_STATE%\query.%DX_TAG%"
+call bazel %DX_RC% query --noshow_progress --ui_event_filters=-info,-warning "--query_file=%DX_STATE%\deps.%DX_TAG%" > "%DX_STATE%\query.%DX_TAG%"
 set "DX_EC=%errorlevel%"
 :dxqchk
 if not defined DX_QRETRY if "%DX_EC%"=="33" goto dxqcrash

@@ -515,7 +515,7 @@ query_inputs() {
   (set -f && cd "$root" && echo 'let s = set(//cli/cli:dx' >"$state/deps.$$" &&
     bazel $rc cquery --noshow_progress --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" 'deps(//cli/cli:dx)' >>"$state/deps.$$" &&
     echo ') in kind("source file", $s) + buildfiles($s)' >>"$state/deps.$$" &&
-    bazel $rc query --noshow_progress --ui_event_filters=-info,-warning ${DX_LAUNCHER_BAZEL_FLAGS-} --query_file="${state#"$root"/}/deps.$$" >"$state/query.$$")
+    bazel $rc query --noshow_progress --ui_event_filters=-info,-warning --query_file="${state#"$root"/}/deps.$$" >"$state/query.$$")
 }
 # True for `update --apply [dx_crates]` without --frozen or --offline: the only launches that may repin.
 wants_cargo_repin() {

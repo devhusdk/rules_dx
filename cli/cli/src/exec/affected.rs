@@ -346,36 +346,15 @@ fn under(path: &str, prefix: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn gazelle_excludes(workspace: &Path, dir: &str) -> Vec<String> {
-    let Some(build) = BUILD_FILE_NAMES
-        .iter()
-        .find_map(|name| std::fs::read_to_string(workspace.join(dir).join(name)).ok())
-    else {
-        return Vec::new();
-    };
-    build
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude "))
-        .map(|path| path.trim().trim_start_matches("./").trim_end_matches('/'))
-        .filter(|path| !path.is_empty() && !path.contains(['*', '?', '[', '{']))
-        .map(|path| {
-            if dir.is_empty() {
-                path.to_owned()
-            } else {
-                format!("{dir}/{path}")
-            }
-        })
-        .collect()
-}
-
 fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
     if ignores.iter().any(|prefix| under(file, prefix)) {
         return true;
     }
     let mut dir = String::new();
     for part in file.split('/') {
-        if gazelle_excludes(workspace, &dir)
+        if dx_adopt::lock_hubs::gazelle_excludes(workspace, &dir)
             .iter()
+            .filter(|excluded| !excluded.contains(['*', '?', '[', '{']))
             .any(|excluded| under(file, excluded))
         {
             return true;
@@ -390,10 +369,17 @@ fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
 
 fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let ignores = dx_adopt::load_graph::read_bazelignore(workspace).unwrap_or_default();
+    let lock_sets: Option<Vec<String>> = dx_adopt::lock_hubs::resolver_sets(workspace)
+        .ok()
+        .map(|sets| sets.into_iter().map(|set| set.dir).collect());
     let labels: Vec<String> = changed_files
         .iter()
         .filter(|file| file.as_str() != BAZEL_LOCK)
-        .filter(|file| !gazelle_skips(workspace, &ignores, file))
+        .filter(|file| {
+            lock_sets.as_ref().is_none_or(|dirs| {
+                dirs.iter().any(|dir| under(file, dir)) || !gazelle_skips(workspace, &ignores, file)
+            })
+        })
         .map(|file| {
             let mut dir = Path::new(file).parent();
             while let Some(path) = dir {
@@ -1065,6 +1051,33 @@ mod tests {
         assert_eq!(
             scope(&["fixtures/rawer/a.py", "lib/gen/a.py", "distro/a.py"]),
             ["//distro:all", "//fixtures/rawer:all", "//lib/gen:all"]
+        );
+    }
+
+    #[test]
+    fn generate_scope_keeps_a_lock_set_under_an_excluded_path() {
+        let dir = dx_test_scratch::scratch("dx-affected-generate-lock-set-").unwrap();
+        let root = dir.path();
+        let hub = dx_families::hub("composer").expect("composer hub");
+        write(
+            root,
+            "MODULE.bazel",
+            &format!(
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//fixtures/php:{lock}\")\n",
+                e = hub.ecosystem,
+                x = hub.extension,
+                tag = hub.tag.as_deref().expect("tag"),
+                lock = hub.lock.as_deref().expect("lock"),
+            ),
+        )
+        .unwrap();
+        write(root, "BUILD.bazel", "# gazelle:exclude fixtures\n").unwrap();
+        let manifest = format!("fixtures/php/{}", hub.manifest);
+        write(root, &manifest, "{}").unwrap();
+        write(root, "fixtures/raw/a.py", "x = 1\n").unwrap();
+        assert_eq!(
+            generate_scope(root, &[manifest, "fixtures/raw/a.py".to_owned()]),
+            ["//fixtures/php:all"]
         );
     }
 

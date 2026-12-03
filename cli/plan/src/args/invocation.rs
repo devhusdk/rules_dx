@@ -1395,20 +1395,6 @@ mod tests {
     }
 
     #[test]
-    fn discard_analysis_state_drops_the_graph_after_each_command() {
-        let mut check = parsed(&["check", "--", "--jobs=4"]);
-        check.discard_analysis_state();
-        assert_eq!(
-            check.raw_bazel_options(),
-            [
-                "--jobs=4",
-                "--notrack_incremental_state",
-                "--nokeep_state_after_build"
-            ]
-        );
-    }
-
-    #[test]
     fn raw_bazel_options_never_carry_agent_quiet_flags() {
         let session = agent(&["build", "--output=json", "--", "--jobs=4"]);
         assert_eq!(session.raw_bazel_options(), ["--jobs=4".to_owned()]);

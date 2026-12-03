@@ -95,8 +95,8 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
-          repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || matrix.platform == 'linux_x86_64' }}
-          persist-caches: ${{ matrix.platform == 'linux_x86_64' && (github.event_name == 'push' && 'save' || (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'restore') || 'none' }}
+          repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+          persist-rule-graph: ${{ github.event_name == 'pull_request' }}
       - name: Show free disk before the gate
         if: ${{ runner.os != 'Windows' }}
         run: df -h

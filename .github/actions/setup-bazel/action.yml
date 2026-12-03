@@ -17,10 +17,10 @@ inputs:
     description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
     required: false
     default: "true"
-  persist-caches:
-    description: restore loads the repository caches and the dx rule graph that main saved; save also stores them when the job succeeds; none does neither.
+  persist-rule-graph:
+    description: true restores the dx rule graph an earlier run on this ref or its base saved, and saves it when the job succeeds. It is about 1 MB.
     required: false
-    default: none
+    default: "false"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
@@ -68,7 +68,6 @@ runs:
           echo "output-base=/mnt/dx/output_base" >> "$GITHUB_OUTPUT"
         fi
     - name: Point Bazel at a repository cache and the shared nested cache root
-      id: caches
       shell: bash
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
@@ -81,8 +80,6 @@ runs:
         # Why: DX_NESTED_SHARED is part of the test cache key, so it must not depend on which disk the runner has.
         nested="$RUNNER_TEMP/dx-nested"
         mkdir -p "$cache" "$contents" "$nested"
-        echo "repository=$cache" >> "$GITHUB_OUTPUT"
-        echo "contents=$contents" >> "$GITHUB_OUTPUT"
         if [ "$RUNNER_OS" = Windows ]; then
           cache="$(cygpath -m "$cache")"
           contents="$(cygpath -m "$contents")"
@@ -158,33 +155,8 @@ runs:
         for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
           echo "$var=" >> "$GITHUB_ENV"
         done
-    - name: Restore the repository caches main saved
-      if: ${{ inputs.persist-caches == 'restore' }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ${{ steps.caches.outputs.repository }}
-          ${{ steps.caches.outputs.contents }}
-        key: dx-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*MODULE.bazel.lock') }}
-        restore-keys: dx-repos-${{ runner.os }}-${{ runner.arch }}-
-    - name: Restore the dx rule graph main saved
-      if: ${{ inputs.persist-caches == 'restore' }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .dx/local/rule_graph
-        key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-        restore-keys: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-
-    - name: Restore the repository caches and save them when the job succeeds
-      if: ${{ inputs.persist-caches == 'save' }}
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ${{ steps.caches.outputs.repository }}
-          ${{ steps.caches.outputs.contents }}
-        key: dx-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*MODULE.bazel.lock') }}
-        restore-keys: dx-repos-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the dx rule graph and save it when the job succeeds
-      if: ${{ inputs.persist-caches == 'save' }}
+      if: ${{ inputs.persist-rule-graph == 'true' }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .dx/local/rule_graph

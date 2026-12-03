@@ -1,29 +1,40 @@
+# Copyright 2026 devhusdk
 """Tests for the ansible-lint entry point."""
 
 import ctypes
 import importlib
 import multiprocessing
 import os
+import pathlib
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping, Sequence
 from unittest import mock
 
 import ansible_lint_main
 import ansible_windows
+import pytest
+
+WCSWIDTH_WIDE_CELLS = 4
 
 
 class AnsibleLintMainTest(unittest.TestCase):
     """Windows guard and shim layout."""
 
-    def test_windows_installs_posix_stand_ins(self):
-        """Windows gets fcntl, termios, pwd and grp stand-ins and in-process ansible CLIs."""
-        seen = []
+    def test_windows_installs_posix_stand_ins(self) -> None:
+        """Windows gets fcntl, termios, pwd, grp stand-ins and in-process CLIs."""
+        seen: list[list[str]] = []
 
         class RecordingPopen:
-            def __init__(self, args, *_rest, **_kwargs):
+            """Records the argument list of every started process."""
+
+            def __init__(
+                self, args: Sequence[str], *_rest: object, **_kwargs: object
+            ) -> None:
+                """Record args instead of starting a process."""
                 seen.append(list(args))
 
         with (
@@ -43,69 +54,64 @@ class AnsibleLintMainTest(unittest.TestCase):
                 "/x/ansible_lint_main.py", ansible_lint_main.SHIM_MODULES
             )
             fcntl = sys.modules["fcntl"]
-            self.assertIsNone(fcntl.flock(0, fcntl.LOCK_EX))
-            self.assertEqual(fcntl.fcntl(0, fcntl.F_GETFD), 0)
-            with self.assertRaises(OSError):
+            assert fcntl.flock(0, fcntl.LOCK_EX) is None
+            assert fcntl.fcntl(0, fcntl.F_GETFD) == 0
+            with pytest.raises(OSError, match="ioctl is not available"):
                 fcntl.ioctl(1, 0)
             termios = sys.modules["termios"]
-            with self.assertRaises(termios.error):
+            with pytest.raises(termios.error):
                 termios.tcgetattr(0)
-            self.assertEqual(termios.TIOCGWINSZ, 0)
-            self.assertFalse(hasattr(termios, "__all__"))
+            assert termios.TIOCGWINSZ == 0
+            assert not hasattr(termios, "__all__")
             sys.modules.pop("tty", None)
             tty = importlib.import_module("tty")
-            self.assertIs(tty.error, termios.error)
-            with self.assertRaises(KeyError):
+            assert vars(tty)["error"] is termios.error
+            with pytest.raises(KeyError):
                 sys.modules["pwd"].getpwuid(0)
-            with self.assertRaises(KeyError):
+            with pytest.raises(KeyError):
                 sys.modules["grp"].getgrgid(0)
             libc = ctypes.cdll.LoadLibrary(None)
-            self.assertEqual(libc.wcswidth("ab\u754c", 10), 4)
-            self.assertEqual(libc.wcswidth("a\x1b", 10), -1)
-            self.assertEqual(libc.wcwidth("\u0301"), 0)
-            with self.assertRaises(AttributeError):
-                libc.crypt_r
-            self.assertEqual(os.getuid(), ansible_windows.POSIX_ID)
-            self.assertEqual(multiprocessing.get_context("fork"), "spawn")
-            self.assertEqual(os.environ["USERNAME"], "dx")
+            assert libc.wcswidth("ab界", 10) == WCSWIDTH_WIDE_CELLS
+            assert libc.wcswidth("a\x1b", 10) == -1
+            assert libc.wcwidth("́") == 0
+            assert not hasattr(libc, "crypt_r")
+            assert os.getuid() == ansible_windows.POSIX_ID
+            assert multiprocessing.get_context("fork") == "spawn"
+            assert os.environ["USERNAME"] == "dx"
             popen = subprocess.Popen
             popen(["ansible-playbook", "--syntax-check", "site.yml"])
             popen(["/usr/bin/git", "status"])
-        self.assertEqual(
-            seen,
+        assert seen == [
             [
-                [
-                    sys.executable,
-                    "/x/ansible_lint_main.py",
-                    "--ansible-shim",
-                    "ansible-playbook",
-                    "--syntax-check",
-                    "site.yml",
-                ],
-                ["/usr/bin/git", "status"],
+                sys.executable,
+                "/x/ansible_lint_main.py",
+                "--ansible-shim",
+                "ansible-playbook",
+                "--syntax-check",
+                "site.yml",
             ],
-        )
+            ["/usr/bin/git", "status"],
+        ]
 
-    def test_windows_dataloader_escapes_the_path_separator(self):
+    def test_windows_dataloader_escapes_the_path_separator(self) -> None:
         """ansible.parsing.dataloader compiles RE_TASKS with a backslash separator."""
         with tempfile.TemporaryDirectory() as root:
-            package = os.path.join(root, "ansible", "parsing")
-            os.makedirs(package)
-            for directory in (os.path.dirname(package), package):
-                open(os.path.join(directory, "__init__.py"), "w").close()
-            with open(os.path.join(package, "dataloader.py"), "w") as handle:
-                handle.write(
-                    "import os\nimport re\n"
-                    "RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' "
-                    "% (os.path.sep, os.path.sep))\n"
-                )
+            package = pathlib.Path(root, "ansible", "parsing")
+            package.mkdir(parents=True)
+            for directory in (package.parent, package):
+                (directory / "__init__.py").touch()
+            (package / "dataloader.py").write_text(
+                "import os\nimport re\n"
+                "RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' "
+                "% (os.path.sep, os.path.sep))\n"
+            )
             with (
                 mock.patch.dict(sys.modules),
-                mock.patch.object(sys, "path", [root] + sys.path),
+                mock.patch.object(sys, "path", [root, *sys.path]),
                 mock.patch.object(
                     sys,
                     "meta_path",
-                    [ansible_windows._SourceFixFinder()] + sys.meta_path,
+                    [ansible_windows.SourceFixFinder(), *sys.meta_path],
                 ),
                 mock.patch.object(os.path, "sep", "\\"),
             ):
@@ -113,73 +119,73 @@ class AnsibleLintMainTest(unittest.TestCase):
                     if name == "ansible" or name.startswith("ansible."):
                         sys.modules.pop(name, None)
                 dataloader = importlib.import_module("ansible.parsing.dataloader")
-                self.assertTrue(dataloader.RE_TASKS.search("roles\\web\\tasks"))
+                assert dataloader.RE_TASKS.search("roles\\web\\tasks")
 
-    def test_shims_on_path(self):
+    def test_shims_on_path(self) -> None:
         """The four ansible shims are executable and PATH points at them."""
         with tempfile.TemporaryDirectory() as tmp:
             env = {"TMPDIR": tmp, "PATH": "/usr/bin"}
             shims = ansible_lint_main.prepare_env(env)
-            self.assertEqual(env["PATH"], shims)
+            assert env["PATH"] == shims
             for name in ansible_lint_main.SHIM_MODULES:
-                path = os.path.join(shims, name)
-                self.assertTrue(os.path.isfile(path), name)
+                path = pathlib.Path(shims, name)
+                assert path.is_file(), name
                 if os.name != "nt":
-                    self.assertTrue(os.stat(path).st_mode & stat.S_IXUSR, name)
-            self.assertEqual(env["ANSIBLE_LINT_SKIP_SCHEMA_UPDATE"], "1")
-            self.assertTrue(env["ANSIBLE_HOME"].startswith(tmp))
+                    assert path.stat().st_mode & stat.S_IXUSR, name
+            assert env["ANSIBLE_LINT_SKIP_SCHEMA_UPDATE"] == "1"
+            assert env["ANSIBLE_HOME"].startswith(tmp)
 
-    def run_main(self, argv, inherited):
-        """Runs main with a stub tool and returns (argv seen, env seen)."""
-        seen = {}
+    def run_main(
+        self, argv: Sequence[str], inherited: Mapping[str, str]
+    ) -> tuple[list[str], dict[str, str]]:
+        """Run main with a stub tool and return (argv seen, env seen)."""
+        argv_seen: list[str] = []
+        env_seen: dict[str, str] = {}
 
-        def entry():
-            seen["argv"] = list(__import__("sys").argv)
-            seen["env"] = dict(os.environ)
+        def entry() -> int:
+            argv_seen.extend(sys.argv)
+            env_seen.update(os.environ)
             return 0
 
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(inherited, TMPDIR=tmp, PATH="/usr/bin")
             with (
                 mock.patch.dict(os.environ, env, clear=True),
-                mock.patch.object(ansible_lint_main, "import_tool", lambda *_: entry),
+                mock.patch.object(ansible_lint_main, "import_tool", return_value=entry),
             ):
-                self.assertEqual(ansible_lint_main.main(argv), 0)
-        return seen["argv"], seen["env"]
+                assert ansible_lint_main.main(argv) == 0
+        return argv_seen, env_seen
 
-    def test_collections_flag_is_removed_and_exported(self):
-        """The leading flag becomes ANSIBLE_COLLECTIONS_PATH and never reaches ansible-lint."""
+    def test_collections_flag_is_removed_and_exported(self) -> None:
+        """The leading flag becomes ANSIBLE_COLLECTIONS_PATH, not an lint arg."""
         argv, env = self.run_main(
             ["--dx-collections-path", "/a:/b", "--offline", "site.yml"],
             {"ANSIBLE_COLLECTIONS_PATH": "/host"},
         )
-        self.assertEqual(argv, ["ansible-lint", "--offline", "site.yml"])
-        self.assertEqual(env["ANSIBLE_COLLECTIONS_PATH"], "/a:/b")
+        assert argv == ["ansible-lint", "--offline", "site.yml"]
+        assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a:/b"
 
-    def test_inherited_collections_path_is_cleared_without_the_flag(self):
+    def test_inherited_collections_path_is_cleared_without_the_flag(self) -> None:
         """A host ANSIBLE_COLLECTIONS_PATH never leaks into the run."""
         argv, env = self.run_main(
             ["--offline", "site.yml"],
             {"ANSIBLE_COLLECTIONS_PATH": "/host", "ANSIBLE_COLLECTIONS_PATHS": "/host"},
         )
-        self.assertEqual(argv, ["ansible-lint", "--offline", "site.yml"])
-        self.assertNotIn("ANSIBLE_COLLECTIONS_PATH", env)
-        self.assertNotIn("ANSIBLE_COLLECTIONS_PATHS", env)
+        assert argv == ["ansible-lint", "--offline", "site.yml"]
+        assert "ANSIBLE_COLLECTIONS_PATH" not in env
+        assert "ANSIBLE_COLLECTIONS_PATHS" not in env
 
-    def test_windows_installs_stand_ins_before_the_flag(self):
+    def test_windows_installs_stand_ins_before_the_flag(self) -> None:
         """Windows installs the stand-ins, then still honours the collections flag."""
-        installed = []
         with (
-            mock.patch.object(os, "name", "nt"),
-            mock.patch.object(
-                ansible_windows, "install", lambda *args: installed.append(args)
-            ),
+            mock.patch.object(ansible_lint_main, "IS_WINDOWS", new=True),
+            mock.patch.object(ansible_windows, "install") as install,
         ):
             argv, env = self.run_main(["--dx-collections-path", "/a", "site.yml"], {})
-        self.assertEqual(len(installed), 1)
-        self.assertEqual(installed[0][1], ansible_lint_main.SHIM_MODULES)
-        self.assertEqual(argv, ["ansible-lint", "site.yml"])
-        self.assertEqual(env["ANSIBLE_COLLECTIONS_PATH"], "/a")
+        assert install.call_count == 1
+        assert install.call_args.args[1] == ansible_lint_main.SHIM_MODULES
+        assert argv == ["ansible-lint", "site.yml"]
+        assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a"
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Real-pipeline clean fixture."""
 
 
@@ -15,6 +16,7 @@ def add(first: int, second: int) -> int:
     -------
     int
         The sum.
+
     """
     return first + second
 

@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Pure geometry helpers for the polyglot demo."""
 
 

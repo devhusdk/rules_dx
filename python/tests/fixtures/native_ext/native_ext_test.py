@@ -1,3 +1,7 @@
+# Copyright 2026 devhusdk
+"""Checks the native extensions load, relocate and fail clearly without helpers."""
+
+import importlib
 import importlib.machinery
 import os
 import shutil
@@ -5,63 +9,72 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from typing import cast
 
 import dxlinked
 import dxnative
 
+LINKED_ADD_RESULT = 5
 WINDOWS = sys.platform == "win32"
 CRT_DLLS = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
 
-def clean_env():
+def clean_env() -> dict[str, str]:
+    """Return the minimal environment for the child interpreter."""
     if WINDOWS:
         return {"SYSTEMROOT": os.environ["SYSTEMROOT"], "PATH": ""}
     return {}
 
 
-def interpreter():
-    return sys._base_executable if WINDOWS else sys.executable
+def interpreter() -> str:
+    """Return the interpreter that runs outside the venv."""
+    if WINDOWS:
+        return str(Path(sys.base_exec_prefix) / "python.exe")
+    return sys.executable
 
 
-def crt_dlls():
-    from python.runfiles import Runfiles
-
-    runfiles = Runfiles.Create()
-    found = {}
+def crt_dlls() -> dict[str, str]:
+    """Return the C runtime DLLs from the runfiles, keyed by lowercase name."""
+    runfiles = importlib.import_module("python.runfiles").Runfiles.Create()
+    found: dict[str, str] = {}
     for path in os.environ["DX_VC_REDIST"].split():
-        real = runfiles.Rlocation(path)
-        if real and os.path.basename(real).lower() in CRT_DLLS:
-            found[os.path.basename(real).lower()] = real
+        real = cast("str | None", runfiles.Rlocation(path))
+        if real is not None and Path(real).name.lower() in CRT_DLLS:
+            found[Path(real).name.lower()] = real
     return found
 
 
 class NativeExtTest(unittest.TestCase):
-    def test_join(self):
-        self.assertEqual(dxnative.join(["a", "b", "c"], ", "), "a, b, c")
-        self.assertEqual(dxnative.join([], "-"), "")
+    """Native extension cases."""
 
-    def test_built_for_running_interpreter(self):
+    def test_join(self) -> None:
+        """The join extension joins strings."""
+        assert dxnative.join(["a", "b", "c"], ", ") == "a, b, c"
+        assert dxnative.join([], "-") == ""
+
+    def test_built_for_running_interpreter(self) -> None:
+        """The extension is built for the running interpreter."""
         major, minor, _, _ = dxnative.build_info()
-        self.assertEqual((major, minor), sys.version_info[:2])
-        self.assertTrue(
-            dxnative.__file__.endswith(tuple(importlib.machinery.EXTENSION_SUFFIXES))
-        )
+        assert (major, minor) == sys.version_info[:2]
+        assert dxnative.__file__.endswith(tuple(importlib.machinery.EXTENSION_SUFFIXES))
         if not WINDOWS:
-            self.assertFalse(sys.base_prefix.startswith("/usr"))
+            assert not sys.base_prefix.startswith("/usr")
 
-    def test_compiler(self):
-        print("build_info:", dxnative.build_info())
-        self.assertEqual(dxnative.build_info()[2], os.environ["DX_EXPECTED_COMPILER"])
+    def test_compiler(self) -> None:
+        """The extension reports the expected compiler."""
+        sys.stdout.write(f"build_info: {dxnative.build_info()}\n")
+        assert dxnative.build_info()[2] == os.environ["DX_EXPECTED_COMPILER"]
 
-    def test_relocated_extension_loads(self):
+    def test_relocated_extension_loads(self) -> None:
+        """A relocated copy of the extension loads."""
         src = dxnative.__file__
-        with open(src, "rb") as f:
-            self.assertNotIn(b"execroot", f.read())
+        assert b"execroot" not in Path(src).read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(src, tmp)
             if WINDOWS:
                 dlls = crt_dlls()
-                self.assertEqual(set(dlls), set(CRT_DLLS))
+                assert set(dlls) == set(CRT_DLLS)
                 for dll in dlls.values():
                     shutil.copy(dll, tmp)
                 code = (
@@ -80,13 +93,16 @@ class NativeExtTest(unittest.TestCase):
                 cwd=tmp,
                 capture_output=True,
                 text=True,
+                check=False,
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
+            assert result.returncode == 0, result.stderr
 
-    def test_linked_extension_calls_helper(self):
-        self.assertEqual(dxlinked.add(2, 3), 5)
+    def test_linked_extension_calls_helper(self) -> None:
+        """The linked extension calls its helper library."""
+        assert dxlinked.add(2, 3) == LINKED_ADD_RESULT
 
-    def test_missing_helper_library_fails_clearly(self):
+    def test_missing_helper_library_fails_clearly(self) -> None:
+        """A missing helper library fails with a clear import error."""
         with tempfile.TemporaryDirectory() as tmp:
             copy = shutil.copy(dxlinked.__file__, tmp)
             code = (
@@ -100,13 +116,14 @@ class NativeExtTest(unittest.TestCase):
                 cwd=tmp,
                 capture_output=True,
                 text=True,
+                check=False,
             )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("ImportError", result.stderr)
+            assert result.returncode != 0
+            assert "ImportError" in result.stderr
             if WINDOWS:
-                self.assertIn("DLL load failed", result.stderr)
+                assert "DLL load failed" in result.stderr
             else:
-                self.assertIn("dxhelper_shared", result.stderr)
+                assert "dxhelper_shared" in result.stderr
 
 
 if __name__ == "__main__":

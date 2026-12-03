@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Audit-clean sample (no S findings under pinned defaults)."""
 
 

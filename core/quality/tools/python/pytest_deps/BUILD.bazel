@@ -1,0 +1,14 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files([
+    "pyproject.toml",
+    "uv.lock",
+])
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

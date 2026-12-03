@@ -1,62 +1,115 @@
+# Copyright 2026 devhusdk
 """ansible-lint entry point with ansible-* shims on PATH."""
 
 import importlib
 import os
+import pathlib
 import shlex
 import sys
+import tempfile
+from collections.abc import MutableMapping, Sequence
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
+import ansible_windows
 from tool_bootstrap import import_tool, site_packages
 
 COLLECTIONS_FLAG = "--dx-collections-path"
+COLLECTIONS_ARGS = 2
+USAGE_ERROR = 2
 SHIM_MODULES = {
     "ansible": "ansible.cli.adhoc",
     "ansible-config": "ansible.cli.config",
     "ansible-galaxy": "ansible.cli.galaxy",
     "ansible-playbook": "ansible.cli.playbook",
 }
+SHIM_MODE = 0o755
+IS_WINDOWS = os.name == "nt"
+SCRIPT = str(pathlib.Path(__file__).absolute())
 
 
-def shim_main(name, args):
-    """Runs one ansible CLI in-process under its shim name."""
+def shim_main(name: str, args: Sequence[str]) -> int:
+    """Run one ansible CLI in-process under its shim name.
+
+    Parameters
+    ----------
+    name : str
+        Shim name, a key of SHIM_MODULES.
+    args : Sequence[str]
+        Arguments passed to the CLI.
+
+    Returns
+    -------
+    int
+        The CLI's exit code.
+
+    """
     for site in reversed(site_packages()):
         sys.path.insert(0, str(site))
     module = importlib.import_module(SHIM_MODULES[name])
-    sys.argv = [name] + list(args)
-    return module.main()
+    sys.argv = [name, *list(args)]
+    return int(module.main())
 
 
-def write_shims(directory, script):
-    """Writes one executable shell shim per ansible CLI and returns the directory."""
-    os.makedirs(directory, exist_ok=True)
+def write_shims(directory: str, script: str) -> str:
+    """Write one executable shell shim per ansible CLI and return the directory.
+
+    Parameters
+    ----------
+    directory : str
+        Directory that receives the shims.
+    script : str
+        Entry point each shim re-invokes.
+
+    Returns
+    -------
+    str
+        The shim directory.
+
+    """
+    root = pathlib.Path(directory)
+    root.mkdir(parents=True, exist_ok=True)
     for name in SHIM_MODULES:
-        path = os.path.join(directory, name)
-        body = '#!/bin/sh\nexec %s %s --ansible-shim %s "$@"\n' % (
-            shlex.quote(sys.executable),
-            shlex.quote(script),
-            shlex.quote(name),
+        path = root / name
+        body = (
+            f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(script)} "
+            f'--ansible-shim {shlex.quote(name)} "$@"\n'
         )
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(body)
-        os.chmod(path, 0o755)
+        path.write_text(body, encoding="utf-8")
+        path.chmod(SHIM_MODE)
     return directory
 
 
-def prepare_env(environ, collections=None):
-    """Exports import roots, shim PATH, cache dirs and the collections path into environ."""
-    tmp = environ.get("TMPDIR") or environ.get("TEMP") or "/tmp"
+def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str:
+    """Export import roots, shim PATH, cache dirs and the collections path into environ.
+
+    Parameters
+    ----------
+    environ : MutableMapping[str, str]
+        Environment to update.
+    collections : str
+        Value for ANSIBLE_COLLECTIONS_PATH; empty leaves it unset.
+
+    Returns
+    -------
+    str
+        The shim directory now on PATH.
+
+    """
+    tmp = pathlib.Path(
+        environ.get("TMPDIR") or environ.get("TEMP") or tempfile.gettempdir()
+    )
     sites = [str(site) for site in site_packages()]
-    existing = environ.get("PYTHONPATH")
+    existing = environ.get("PYTHONPATH", "")
     if existing:
         sites.append(existing)
     if sites:
         environ["PYTHONPATH"] = os.pathsep.join(sites)
-    shims = write_shims(os.path.join(tmp, "ansible-bin"), os.path.abspath(__file__))
+    shims = write_shims(str(tmp / "ansible-bin"), SCRIPT)
     environ["PATH"] = shims
-    environ.setdefault("ANSIBLE_HOME", os.path.join(tmp, "ansible-home"))
-    environ.setdefault("ANSIBLE_LOCAL_TEMP", os.path.join(tmp, "ansible-local"))
-    environ.setdefault("XDG_CACHE_HOME", os.path.join(tmp, "ansible-cache"))
+    environ.setdefault("ANSIBLE_HOME", str(tmp / "ansible-home"))
+    environ.setdefault("ANSIBLE_LOCAL_TEMP", str(tmp / "ansible-local"))
+    environ.setdefault("XDG_CACHE_HOME", str(tmp / "ansible-cache"))
     environ["ANSIBLE_COLLECTIONS_SCAN_SYS_PATH"] = "False"
     environ.pop("ANSIBLE_COLLECTIONS_PATH", None)
     environ.pop("ANSIBLE_COLLECTIONS_PATHS", None)
@@ -66,25 +119,35 @@ def prepare_env(environ, collections=None):
     return shims
 
 
-def main(argv=None):
-    """Runs ansible-lint, or one ansible shim when invoked as a dispatcher."""
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if os.name == "nt":
-        import ansible_windows
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run ansible-lint, or one ansible shim when invoked as a dispatcher.
 
-        ansible_windows.install(os.path.abspath(__file__), SHIM_MODULES)
-    if argv[:1] == ["--ansible-shim"]:
-        return shim_main(argv[1], argv[2:])
-    collections = None
-    if argv[:1] == [COLLECTIONS_FLAG]:
-        if len(argv) < 2:
-            print("ansible_lint: %s needs a value" % COLLECTIONS_FLAG, file=sys.stderr)
-            return 2
-        collections = argv[1]
-        argv = argv[2:]
+    Parameters
+    ----------
+    argv : Sequence[str] | None
+        Command line without the program name; defaults to sys.argv.
+
+    Returns
+    -------
+    int
+        The exit code.
+
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if IS_WINDOWS:
+        ansible_windows.install(SCRIPT, SHIM_MODULES)
+    if args[:1] == ["--ansible-shim"]:
+        return shim_main(args[1], args[2:])
+    collections = ""
+    if args[:1] == [COLLECTIONS_FLAG]:
+        if len(args) < COLLECTIONS_ARGS:
+            sys.stderr.write(f"ansible_lint: {COLLECTIONS_FLAG} needs a value\n")
+            return USAGE_ERROR
+        collections = args[1]
+        args = args[2:]
     prepare_env(os.environ, collections)
-    sys.argv = ["ansible-lint"] + argv
-    return import_tool("ansiblelint.__main__", "_run_cli_entrypoint")()
+    sys.argv = ["ansible-lint", *args]
+    return int(import_tool("ansiblelint.__main__", "_run_cli_entrypoint")())
 
 
 if __name__ == "__main__":

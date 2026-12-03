@@ -1,11 +1,23 @@
+# Copyright 2026 devhusdk
+"""Atheris fuzz target that crashes on inputs starting with a bang."""
+
 import sys
 
 import atheris
 
 
-def one_input(data):
+def one_input(data: bytes) -> None:
+    """Raise on the planted crashing input.
+
+    Parameters
+    ----------
+    data
+        The fuzzer-provided input.
+
+    """
     if data.startswith(b"!"):
-        raise ValueError("planted crash")
+        msg = "planted crash"
+        raise ValueError(msg)
 
 
 if __name__ == "__main__":

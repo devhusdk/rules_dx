@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
-"""Generate docs/languages/<lang>.md from <lang>/lang.json, <lang>/defs.bzl and <lang>/README.md.
+# Copyright 2026 devhusdk
+"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md.
 
 A language gets a page once <lang>/lang.json and <lang>/defs.bzl both exist.
 Run with --write to regenerate, or without to check.
@@ -11,6 +11,8 @@ import posixpath
 import re
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 OUT = "docs/languages"
 REPO_BLOB = "https://github.com/devhusdk/rules_dx/blob/main/"
@@ -24,153 +26,167 @@ PLATFORM_NAMES = {
 }
 LOAD = re.compile(
     r"^load\(\s*(\"[^\"]+\")\s*,([^\n]*)\)\s*$|^load\(\s*(\"[^\"]+\")\s*,(.*?)\n\)",
-    re.M | re.S,
+    re.MULTILINE | re.DOTALL,
 )
 LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
-ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.M)
+ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 LINK = re.compile(r"\]\(([^)\s#?]+)")
-STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.S)
+STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
+MAX_DESCRIBE_DEPTH = 6
+STRING_LITERAL = r"(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")"
+
+Attr = tuple[str, str, bool, str]
+Info = tuple[str, str, str, list[Attr]]
+Load = tuple[str, str]
+Row = Mapping[str, str | None]
 
 
-def runfile(key):
+def manifest_lookup(key: str) -> str | None:
+    """Return the runfiles manifest entry for key, or None when there is none."""
     manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
-    if manifest and os.path.isfile(manifest):
-        with open(manifest, encoding="utf-8") as handle:
+    if manifest is not None and Path(manifest).is_file():
+        with Path(manifest).open(encoding="utf-8") as handle:
             for line in handle:
                 name, _, value = line.rstrip("\n").partition(" ")
                 if name == key:
                     return value
-    return os.path.join(os.environ["TEST_SRCDIR"], key)
+    return None
 
 
-def snapshot_root():
-    """Writes the declared source snapshots into a scratch tree and returns its root."""
-    root = tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR"))
+def runfile(key: str) -> Path:
+    """Return the path of the runfile key."""
+    found = manifest_lookup(key)
+    if found is not None:
+        return Path(found)
+    return Path(os.environ["TEST_SRCDIR"]) / key
+
+
+def snapshot_root() -> Path:
+    """Write the declared source snapshots into a scratch tree and return its root."""
+    root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
     for variable in ("DX_SOURCES_JSON", "DX_FILES_JSON", "DX_CONSUMER_JSON"):
-        with open(runfile(os.environ[variable]), encoding="utf-8") as handle:
-            files = json.load(handle)
+        files = json.loads(runfile(os.environ[variable]).read_text(encoding="utf-8"))
         for rel, text in files.items():
-            path = os.path.join(root, rel)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as out:
-                out.write(text)
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
     return root
 
 
-def languages(root):
+def languages(root: Path) -> list[str]:
+    """Return the names of the languages that have both lang.json and defs.bzl."""
     found = []
-    for name in sorted(os.listdir(root)):
-        base = os.path.join(root, name)
-        if os.path.isfile(os.path.join(base, "lang.json")) and os.path.isfile(
-            os.path.join(base, "defs.bzl")
-        ):
+    for name in sorted(child.name for child in root.iterdir()):
+        base = root / name
+        if (base / "lang.json").is_file() and (base / "defs.bzl").is_file():
             found.append(name)
     return found
 
 
-def rlocation(path):
-    manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
-    if manifest and os.path.isfile(manifest):
-        with open(manifest, encoding="utf-8") as handle:
-            for line in handle:
-                key, _, value = line.rstrip("\n").partition(" ")
-                if key == path:
-                    return value
-    for base in [os.environ.get("RUNFILES_DIR"), sys.argv[0] + ".runfiles"]:
-        if base and os.path.exists(os.path.join(base, path)):
-            return os.path.join(base, path)
-    raise SystemExit("languages: cannot find runfile " + path)
+def rlocation(path: str) -> Path:
+    """Return the runfile path for path, exiting when it cannot be found."""
+    found = manifest_lookup(path)
+    if found is not None:
+        return Path(found)
+    for base in [os.environ.get("RUNFILES_DIR", ""), sys.argv[0] + ".runfiles"]:
+        if base and (Path(base) / path).exists():
+            return Path(base) / path
+    msg = "languages: cannot find runfile " + path
+    raise SystemExit(msg)
 
 
-def facts(root):
-    """Returns the support matrix rows keyed by name."""
-    local = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "support_matrix", "facts.json"
-    )
+def facts() -> dict[str, Row]:
+    """Return the support matrix rows keyed by name."""
+    local = Path(__file__).absolute().parent.parent / "support_matrix" / "facts.json"
     path = (
         local
-        if os.path.isfile(local)
+        if local.is_file()
         else rlocation("_main/tools/docs/support_matrix/facts.json")
     )
-    with open(path, encoding="utf-8") as f:
-        return {row["name"]: row for row in json.load(f)["rows"]}
+    return {
+        row["name"]: row for row in json.loads(path.read_text(encoding="utf-8"))["rows"]
+    }
 
 
-def shard_bzl(root, shard):
+def shard_bzl(root: Path, shard: str) -> str:
+    """Return the path of the bzl file under tools/docs that defines shard."""
     pattern = re.compile(
-        r"^(%s\s*=|def %s\()" % (re.escape(shard), re.escape(shard)), re.M
+        rf"^({re.escape(shard)}\s*=|def {re.escape(shard)}\()", re.MULTILINE
     )
-    base = os.path.join(root, "tools/docs")
-    for name in sorted(os.listdir(base)):
-        for bzl in ("defs.bzl", "%s.bzl" % name, "site.bzl"):
-            path = "tools/docs/%s/%s" % (name, bzl)
+    base = root / "tools/docs"
+    for name in sorted(child.name for child in base.iterdir()):
+        for bzl in ("defs.bzl", f"{name}.bzl", "site.bzl"):
+            path = f"tools/docs/{name}/{bzl}"
             text = read(root, path)
             if text is not None and pattern.search(text):
                 return path
-    raise SystemExit("languages: no bzl defines %s" % shard)
+    msg = f"languages: no bzl defines {shard}"
+    raise SystemExit(msg)
 
 
 CORE_DEFS = "core/defs.bzl"
 
 
-def core_exports(root, name):
-    """True when core/defs.bzl, the public file for rules with no language directory, exports name."""
+def core_exports(root: Path, name: str) -> bool:
+    """Return True when core/defs.bzl, the file for non-language rules, has name."""
     text = read(root, CORE_DEFS) or ""
     return (
-        re.search(r"^%s = _%s$" % (re.escape(name), re.escape(name)), text, re.M)
+        re.search(rf"^{re.escape(name)} = _{re.escape(name)}$", text, re.MULTILINE)
         is not None
     )
 
 
-def shard_owner(root, shard):
-    """Returns the first language whose lang.json lists shard as an entry point, else None."""
+def shard_owner(root: Path, shard: str) -> str | None:
+    """Return the first language whose lang.json lists shard as an entry point."""
     for lang in languages(root):
-        if shard in json.loads(read(root, "%s/lang.json" % lang))["entry_points"]:
+        if shard in json.loads(read(root, f"{lang}/lang.json") or "")["entry_points"]:
             return lang
     return None
 
 
-def defines(text, name):
-    """True when the Starlark text defines or assigns name at top level."""
-    pattern = r"^(%s\s*=|def %s\()" % (re.escape(name), re.escape(name))
-    return re.search(pattern, text or "", re.M) is not None
+def defines(text: str | None, name: str) -> bool:
+    """Return True when the Starlark text defines or assigns name at top level."""
+    pattern = rf"^({re.escape(name)}\s*=|def {re.escape(name)}\()"
+    return re.search(pattern, text or "", re.MULTILINE) is not None
 
 
-def entry_bzl(root, lang, name):
-    """Returns the top-level <lang>/*.bzl that defines name, preferring defs.bzl."""
-    defs = "%s/defs.bzl" % lang
+def entry_bzl(root: Path, lang: str, name: str) -> str:
+    """Return the top-level <lang>/*.bzl that defines name, preferring defs.bzl."""
+    defs = f"{lang}/defs.bzl"
     if defines(read(root, defs), name):
         return defs
-    for bzl in sorted(os.listdir(os.path.join(root, lang))):
-        path = "%s/%s" % (lang, bzl)
+    for bzl in sorted(child.name for child in (root / lang).iterdir()):
+        path = f"{lang}/{bzl}"
         if bzl.endswith(".bzl") and defines(read(root, path), name):
             return path
     return defs
 
 
-def read(root, path):
+def read(root: Path, path: str) -> str | None:
+    """Return the text of root/path, or None when it cannot be read."""
     try:
-        with open(os.path.join(root, path), encoding="utf-8") as f:
-            return f.read()
+        return (root / path).read_text(encoding="utf-8")
     except OSError:
         return None
 
 
-def label_path(label, current):
+def label_path(label: str, current: str) -> str | None:
+    """Resolve a Starlark label relative to file current, or None for other repos."""
     if label.startswith("//"):
         package, _, target = label[2:].partition(":")
         return (package + "/" + target).lstrip("/")
     if label.startswith(":"):
         return (
-            os.path.dirname(current) + "/" + label[1:]
-            if os.path.dirname(current)
+            posixpath.dirname(current) + "/" + label[1:]
+            if posixpath.dirname(current)
             else label[1:]
         )
     return None
 
 
-def loads(text):
-    table = {}
+def loads(text: str) -> dict[str, Load]:
+    """Return the load table of a Starlark file: local name to (label, remote name)."""
+    table: dict[str, Load] = {}
     for match in LOAD.finditer(text):
         label = (match.group(1) or match.group(3)).strip('"')
         body = match.group(2) if match.group(1) else match.group(4)
@@ -179,7 +195,8 @@ def loads(text):
     return table
 
 
-def balanced(text, start, opener, closer):
+def balanced(text: str, start: int, opener: str, closer: str) -> int:
+    """Return the index just past the bracket that closes the one at start."""
     depth = 0
     index = start
     while index < len(text):
@@ -208,19 +225,22 @@ def balanced(text, start, opener, closer):
     return len(text)
 
 
-def unquote(raw):
+def unquote(raw: str | None) -> str:
+    """Decode a Starlark string literal body and collapse its whitespace."""
     return (
         re.sub(r"\s+", " ", bytes(raw, "utf-8").decode("unicode_escape").strip())
-        if raw
+        if raw is not None and raw != ""
         else ""
     )
 
 
-def parts(match):
-    return match.group(1) if match.group(1) is not None else match.group(2)
+def parts(match: re.Match[str]) -> str:
+    """Return the body of a matched Starlark string literal."""
+    return str(match.group(1) if match.group(1) is not None else match.group(2))
 
 
-def dedent(text):
+def dedent(text: str) -> str:
+    """Dedent a docstring body relative to its continuation lines."""
     lines = text.strip("\n").splitlines()
     margin = min(
         (len(line) - len(line.lstrip()) for line in lines[1:] if line.strip()),
@@ -235,7 +255,8 @@ def dedent(text):
     )
 
 
-def attrs_of(call):
+def attrs_of(call: str) -> list[Attr]:
+    """Return the (name, type, mandatory, doc) of each attr declared in a rule call."""
     start = call.find("attrs")
     if start == -1:
         return []
@@ -243,79 +264,112 @@ def attrs_of(call):
     if brace == -1:
         return []
     block = call[brace : balanced(call, brace, "{", "}")]
-    found = []
-    for item in re.finditer(r"^\s{1,12}\"(\w+)\":\s*attr\.(\w+)\(", block, re.M):
+    found: list[Attr] = []
+    for item in re.finditer(
+        r"^\s{1,12}\"(\w+)\":\s*attr\.(\w+)\(", block, re.MULTILINE
+    ):
         end = balanced(block, item.end() - 1, "(", ")")
         body = block[item.end() : end]
-        doc = re.search(
-            r"\bdoc\s*=\s*(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")", body, re.S
-        )
+        doc = re.search(rf"\bdoc\s*=\s*{STRING_LITERAL}", body, re.DOTALL)
         text = ""
         if doc:
-            text = unquote(parts(STRING.match(doc.group(1))))
+            text = unquote(parts(_string(doc.group(1))))
         mandatory = re.search(r"mandatory\s*=\s*True", body) is not None
         found.append((item.group(1), item.group(2), mandatory, text))
     return found
 
 
-def describe(root, path, name, depth=0):
-    """Returns (kind, signature, doc, attrs) for the definition behind name, or None.
+def _string(literal: str) -> re.Match[str]:
+    """Match a Starlark string literal that a regex has already isolated."""
+    match = STRING.match(literal)
+    if match is None:
+        msg = f"languages: not a string literal: {literal}"
+        raise SystemExit(msg)
+    return match
 
-    A load from another repository returns ("reexport", label, upstream name, []).
-    """
-    if depth > 6:
+
+def describe_macro(text: str, name: str) -> Info | None:
+    """Describe the `def name(...)` macro in text, or return None when there is none."""
+    func = re.search(rf"^def {re.escape(name)}\(", text, re.MULTILINE)
+    if not func:
         return None
-    text = read(root, path)
-    if text is None:
-        return None
-    imported = loads(text)
-    func = re.search(r"^def %s\(" % re.escape(name), text, re.M)
-    if func:
-        end = balanced(text, func.end() - 1, "(", ")")
-        signature = re.sub(r"\s+", " ", text[func.end() : end - 1]).strip().rstrip(",")
-        signature = re.sub(r"\(\s+", "(", signature)
-        after = re.match(
-            r"\s*:\s*\n\s*(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")", text[end:], re.S
-        )
-        doc = dedent(parts(STRING.match(after.group(1)))) if after else ""
-        return ("macro", signature, doc, [])
-    assign = re.search(r"^%s\s*=\s*(\w+)\(" % re.escape(name), text, re.M)
-    if assign and assign.group(1) in (
+    end = balanced(text, func.end() - 1, "(", ")")
+    signature = re.sub(r"\s+", " ", text[func.end() : end - 1]).strip().rstrip(",")
+    signature = re.sub(r"\(\s+", "(", signature)
+    after = re.match(rf"\s*:\s*\n\s*{STRING_LITERAL}", text[end:], re.DOTALL)
+    doc = dedent(parts(_string(after.group(1)))) if after else ""
+    return ("macro", signature, doc, [])
+
+
+def describe_rule(text: str, name: str) -> Info | None:
+    """Describe a `name = rule(...)` style assignment in text, or return None."""
+    assign = re.search(rf"^{re.escape(name)}\s*=\s*(\w+)\(", text, re.MULTILINE)
+    if not assign or assign.group(1) not in (
         "rule",
         "macro",
         "repository_rule",
         "module_extension",
     ):
-        end = balanced(text, assign.end() - 1, "(", ")")
-        call = text[assign.end() - 1 : end]
-        doc_match = re.search(
-            r"^\s{4}doc\s*=\s*(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")",
-            call,
-            re.S | re.M,
-        )
-        doc = dedent(parts(STRING.match(doc_match.group(1)))) if doc_match else ""
-        return (assign.group(1), "", doc, attrs_of(call))
-    factory = re.search(
-        r"^%s\s*=\s*named_source_library\(" % re.escape(name), text, re.M
+        return None
+    end = balanced(text, assign.end() - 1, "(", ")")
+    call = text[assign.end() - 1 : end]
+    doc_match = re.search(
+        rf"^\s{{4}}doc\s*=\s*{STRING_LITERAL}", call, re.DOTALL | re.MULTILINE
     )
-    if factory:
-        end = balanced(text, factory.end() - 1, "(", ")")
-        call = text[factory.end() - 1 : end]
-        class_id = re.match(r"\(\s*\"([^\"]*)\"", call)
-        strings = {}
-        for key in ("doc", "srcs_doc"):
-            found = re.search(
-                r"\b%s\s*=\s*(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")" % key, call, re.S
-            )
-            strings[key] = unquote(parts(STRING.match(found.group(1)))) if found else ""
-        if class_id:
-            libs = "Other %s libraries this package depends on." % class_id.group(1)
-            attrs = [
-                ("srcs", "label_list", False, strings["srcs_doc"]),
-                ("deps", "label_list", False, libs),
-            ]
-            return ("rule", "", strings["doc"], attrs)
-    alias = re.search(r"^%s\s*=\s*(\w+)\s*$" % re.escape(name), text, re.M)
+    doc = dedent(parts(_string(doc_match.group(1)))) if doc_match else ""
+    return (str(assign.group(1)), "", doc, attrs_of(call))
+
+
+def describe_factory(text: str, name: str) -> Info | None:
+    """Describe a `name = named_source_library(...)` call in text, or return None."""
+    factory = re.search(
+        rf"^{re.escape(name)}\s*=\s*named_source_library\(", text, re.MULTILINE
+    )
+    if not factory:
+        return None
+    end = balanced(text, factory.end() - 1, "(", ")")
+    call = text[factory.end() - 1 : end]
+    class_id = re.match(r"\(\s*\"([^\"]*)\"", call)
+    strings = {}
+    for key in ("doc", "srcs_doc"):
+        found = re.search(rf"\b{key}\s*=\s*{STRING_LITERAL}", call, re.DOTALL)
+        strings[key] = unquote(parts(_string(found.group(1)))) if found else ""
+    if not class_id:
+        return None
+    libs = f"Other {class_id.group(1)} libraries this package depends on."
+    attrs: list[Attr] = [
+        ("srcs", "label_list", False, strings["srcs_doc"]),
+        ("deps", "label_list", False, libs),
+    ]
+    return ("rule", "", strings["doc"], attrs)
+
+
+def describe(root: Path, path: str, name: str, depth: int = 0) -> Info | None:
+    """Return (kind, signature, doc, attrs) for the definition behind name, or None.
+
+    A load from another repository returns ("reexport", label, upstream name, []).
+    """
+    if depth > MAX_DESCRIBE_DEPTH:
+        return None
+    text = read(root, path)
+    if text is None:
+        return None
+    found = (
+        describe_macro(text, name)
+        or describe_rule(text, name)
+        or describe_factory(text, name)
+    )
+    if found is not None:
+        return found
+    return describe_indirect(root, path, text, name, depth)
+
+
+def describe_indirect(
+    root: Path, path: str, text: str, name: str, depth: int
+) -> Info | None:
+    """Describe name when text only aliases or loads it from elsewhere."""
+    imported = loads(text)
+    alias = re.search(rf"^{re.escape(name)}\s*=\s*(\w+)\s*$", text, re.MULTILINE)
     if alias and alias.group(1) != name:
         target = alias.group(1)
         if target in imported:
@@ -326,35 +380,38 @@ def describe(root, path, name, depth=0):
     return None
 
 
-def imported_describe(root, path, load, depth):
+def imported_describe(root: Path, path: str, load: Load, depth: int) -> Info | None:
+    """Describe a name that path loads from another file or repository."""
     label, remote = load
     if label.startswith("@"):
         return ("reexport", label, remote, [])
     target_path = label_path(label, path)
-    if target_path:
+    if target_path is not None and target_path != "":
         return describe(root, target_path, remote, depth + 1)
     return None
 
 
-def bullets(items, fmt="`%s`"):
+def bullets(items: Sequence[str], fmt: str = "`%s`") -> str:
+    """Render items as a Markdown bullet list, or "None." when empty."""
     return "\n".join("- " + fmt % item for item in items) + "\n" if items else "None.\n"
 
 
-def render(name, info):
-    out = []
+def render(name: str, info: Info | None) -> list[str]:
+    """Render the Markdown blocks documenting the definition info of name."""
+    out: list[str] = []
     if info is None:
         out.append("No documentation.\n")
         return out
     kind, signature, doc, attrs = info
     if kind == "reexport":
         out.append(
-            "Re-exported from `%s`.\n" % signature
+            f"Re-exported from `{signature}`.\n"
             if doc == name
-            else "Re-exported as `%s` from `%s`.\n" % (doc, signature)
+            else f"Re-exported as `{doc}` from `{signature}`.\n"
         )
         return out
     if signature:
-        out.append("```python\n%s(%s)\n```\n" % (name, signature))
+        out.append(f"```python\n{name}({signature})\n```\n")
     if doc:
         out.append(doc + "\n")
     if attrs:
@@ -363,8 +420,7 @@ def render(name, info):
         )
         for attr_name, attr_type, mandatory, text in attrs:
             out.append(
-                "| `%s` | `%s` | %s | %s |"
-                % (
+                "| `{}` | `{}` | {} | {} |".format(
                     attr_name,
                     attr_type,
                     "yes" if mandatory else "no",
@@ -377,14 +433,14 @@ def render(name, info):
     return out
 
 
-def rebase_links(text, lang):
-    """Rewrites the relative links of <lang>/README.md text to resolve from OUT.
+def rebase_links(text: str, lang: str) -> str:
+    """Rewrite the relative links of <lang>/README.md text to resolve from OUT.
 
     Links to Markdown files and to paths under docs/ stay relative; links to any
     other repository path become GitHub blob URLs.
     """
 
-    def rebase(match):
+    def rebase(match: re.Match[str]) -> str:
         target = match.group(1)
         if "://" in target or target.startswith(("mailto:", "/")):
             return match.group(0)
@@ -402,12 +458,12 @@ def rebase_links(text, lang):
     return "\n".join(out)
 
 
-def readme_sections(root, lang):
-    """Returns the `##` sections of <lang>/README.md as an ordered {heading: body} map."""
-    text = read(root, "%s/README.md" % lang)
-    sections = {}
+def readme_sections(root: Path, lang: str) -> dict[str, str]:
+    """Return the `##` sections of <lang>/README.md as an ordered {heading: body}."""
+    text = read(root, f"{lang}/README.md")
+    sections: dict[str, list[str]] = {}
     if text is None:
-        return sections
+        return {}
     heading = None
     fenced = False
     for line in text.splitlines():
@@ -423,76 +479,91 @@ def readme_sections(root, lang):
     }
 
 
-def with_readme(out, extra, heading):
+def with_readme(out: list[str], extra: dict[str, str], heading: str) -> list[str]:
+    """Append and consume the README section heading, if there is one."""
     body = extra.pop(heading, "")
     if body:
         out.append(body + "\n")
     return out
 
 
-def api_docs(root, lang, rows, extra):
+def api_docs(
+    root: Path,
+    lang: str,
+    rows: Mapping[str, Row],
+    extra: dict[str, str],
+) -> list[str]:
+    """Return the API docs section of a language page."""
     row = rows.get(lang)
     if row is None or row.get("doc_shard") is None:
         return []
     out = ["## API docs\n"]
     shard = row["doc_shard"]
-    if not shard:
+    if shard is None or shard == "":
         out.append("There is no API doc tool for this language yet.\n")
         return with_readme(out, extra, "API docs")
     owner = shard_owner(root, shard)
-    source = entry_bzl(root, owner, shard) if owner else shard_bzl(root, shard)
-    path = source if owner or not core_exports(root, shard) else CORE_DEFS
+    source = (
+        entry_bzl(root, owner, shard) if owner is not None else shard_bzl(root, shard)
+    )
+    path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
-        "`tools/dx docs` builds the API docs with `%s`; see [docs](../cli/commands/docs.md).\n"
-        % row["doc"]
+        (
+            "`tools/dx docs` builds the API docs with `{}`; "
+            "see [docs](../cli/commands/docs.md).\n"
+        ).format(row["doc"])
     )
     out.append("To declare a docs target yourself, load the rule behind it:\n")
     out.append(
-        '```python\nload("@rules_dx//%s", "%s")\n```\n'
-        % ("%s:%s" % os.path.split(path), shard)
+        '```python\nload("@rules_dx//{}", "{}")\n```\n'.format(
+            "{}:{}".format(*os.path.split(path)), shard
+        )
     )
     if owner != lang:
-        out.append("### `%s`\n" % shard)
+        out.append(f"### `{shard}`\n")
         out.extend(render(shard, describe(root, source, shard)))
     return with_readme(out, extra, "API docs")
 
 
-def without_markers(text):
-    """Drops the `# dx:` ownership comments that dx writes into files it creates."""
+def without_markers(text: str) -> str:
+    """Drop the `# dx:` ownership comments that dx writes into files it creates."""
     lines = [line for line in text.splitlines() if not line.startswith("# dx:")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
 
 
-def quick_start(root, lang, title):
-    """Returns the setup steps, using the consumer fixture that CI builds as the example."""
+def quick_start(root: Path, lang: str, title: str) -> list[str]:
+    """Return the setup steps, using the consumer fixture that CI builds as example."""
     out = ["## Quick start\n"]
-    consumer = "%s/tests/consumer" % lang
+    consumer = f"{lang}/tests/consumer"
     out.append(
-        "`MODULE.bazel` sits at the root of your repository and lists the Bazel modules,"
-        " meaning external dependencies, that your project uses. Add `rules_dx` to it:\n"
+        "`MODULE.bazel` sits at the root of your repository and lists the Bazel"
+        " modules, meaning external dependencies, that your project uses."
+        " Add `rules_dx` to it:\n"
     )
     out.append('```python\nbazel_dep(name = "rules_dx", version = "<release>")\n```\n')
     out.append(
-        "Then let dx set up the rest, as in the [Quickstart](../../README.md#quickstart):\n"
+        "Then let dx set up the rest, as in the"
+        " [Quickstart](../../README.md#quickstart):\n"
     )
     out.append("```sh\nbazel run @rules_dx//dx/launch:dx -- init --apply\n```\n")
-    module = read(root, "%s/consumer.MODULE.bazel" % consumer)
+    module = read(root, f"{consumer}/consumer.MODULE.bazel")
     if module is not None:
         module = re.sub(
             r'bazel_dep\(name = "rules_dx", version = "[^"]*"\)',
             'bazel_dep(name = "rules_dx", version = "<release>")',
             module,
         )
-        out.append("For a %s project, `MODULE.bazel` then looks like this:\n" % title)
-        out.append("```python\n%s\n```\n" % without_markers(module))
-    build = read(root, "%s/BUILD.bazel" % consumer)
+        out.append(f"For a {title} project, `MODULE.bazel` then looks like this:\n")
+        out.append(f"```python\n{without_markers(module)}\n```\n")
+    build = read(root, f"{consumer}/BUILD.bazel")
     if build is not None:
         out.append(
-            "A `BUILD.bazel` file declares targets: the libraries, binaries and tests that Bazel builds."
-            " This one is a small %s package from [`%s`](%s%s/BUILD.bazel):\n"
-            % (title, consumer, REPO_BLOB, consumer)
+            "A `BUILD.bazel` file declares targets: the libraries, binaries and tests"
+            " that Bazel builds."
+            f" This one is a small {title} package from [`{consumer}`]"
+            f"({REPO_BLOB}{consumer}/BUILD.bazel):\n"
         )
-        out.append("```python\n%s\n```\n" % without_markers(build))
+        out.append(f"```python\n{without_markers(build)}\n```\n")
     out.append(
         "Build and test everything. `//...` means every target in the repository:\n"
     )
@@ -500,61 +571,62 @@ def quick_start(root, lang, title):
     return out
 
 
-def table(rows):
+def table(rows: Sequence[tuple[str, Sequence[str], str]]) -> str:
+    """Render label/items/format rows as a two column Markdown table."""
     out = ["| | |", "| --- | --- |"]
     for label, items, fmt in rows:
         out.append(
-            "| %s | %s |"
-            % (label, ", ".join(fmt % item for item in items) if items else "none")
+            "| {} | {} |".format(
+                label, ", ".join(fmt % item for item in items) if items else "none"
+            )
         )
     return "\n".join(out) + "\n"
 
 
-def page(root, lang, rows):
-    meta = json.loads(read(root, "%s/lang.json" % lang))
-    defs = "%s/defs.bzl" % lang
+def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
+    """Return the generated Markdown page of a language."""
+    meta = json.loads(read(root, f"{lang}/lang.json") or "")
+    defs = f"{lang}/defs.bzl"
     title = meta["title"]
     names = meta["entry_points"]
     out = [
-        "# %s\n" % title,
-        "<!-- Generated by %s from %s/lang.json and %s. Do not edit. -->\n"
-        % (UPDATE, lang, defs),
+        f"# {title}\n",
+        (
+            f"<!-- Generated by {UPDATE} from {lang}/lang.json and {defs}."
+            " Do not edit. -->\n"
+        ),
     ]
     out.append(
-        "This page helps you build, test and check %s code with rules_dx.\n" % title
+        f"This page helps you build, test and check {title} code with rules_dx.\n"
     )
     out.extend(quick_start(root, lang, title))
     extra = readme_sections(root, lang)
     platforms = extra.pop("Platforms", "")
     api = api_docs(root, lang, rows, extra)
     for heading, body in extra.items():
-        out.append("## %s\n" % heading)
+        out.append(f"## {heading}\n")
         if body:
             out.append(body + "\n")
     out.append("## Rules\n")
     files = {name: entry_bzl(root, lang, name) for name in names}
     if names:
-        shown = ", ".join(
-            '"%s"' % n for n in [n for n in names if files[n] == defs][:3]
-        )
+        shown = ", ".join(f'"{n}"' for n in [n for n in names if files[n] == defs][:3])
         out.append(
-            "`load` brings rules into a `BUILD.bazel` file. Load the ones you use from `@rules_dx//%s:defs.bzl`:\n"
-            % lang
+            "`load` brings rules into a `BUILD.bazel` file."
+            f" Load the ones you use from `@rules_dx//{lang}:defs.bzl`:\n"
         )
-        out.append(
-            '```python\nload("@rules_dx//%s:defs.bzl", %s)\n```\n' % (lang, shown)
-        )
+        out.append(f'```python\nload("@rules_dx//{lang}:defs.bzl", {shown})\n```\n')
     else:
         out.append("None.\n")
     for name in names:
-        out.append("### `%s`\n" % name)
+        out.append(f"### `{name}`\n")
         if files[name] != defs:
             out.append(
-                "Load it from `@rules_dx//%s:%s`.\n" % os.path.split(files[name])
+                "Load it from `@rules_dx//{}:{}`.\n".format(*os.path.split(files[name]))
             )
         out.extend(render(name, describe(root, files[name], name)))
     out.append("## Tools and package files\n")
-    out.append("dx runs these tools and reads these package files for %s:\n" % title)
+    out.append(f"dx runs these tools and reads these package files for {title}:\n")
     out.append(
         table(
             [
@@ -566,7 +638,7 @@ def page(root, lang, rows):
         )
     )
     out.append("## Platforms\n")
-    out.append("%s builds and tests on:\n" % title)
+    out.append(f"{title} builds and tests on:\n")
     out.append(bullets([PLATFORM_NAMES.get(p, p) for p in meta["platforms"]], "%s"))
     if platforms:
         out.append(platforms + "\n")
@@ -574,47 +646,47 @@ def page(root, lang, rows):
     return "\n".join(out).rstrip("\n") + "\n"
 
 
-def pages(root):
-    rows = facts(root)
-    return {
-        "%s/%s.md" % (OUT, lang): page(root, lang, rows) for lang in languages(root)
-    }
+def pages(root: Path) -> dict[str, str]:
+    """Return the generated pages keyed by repository path."""
+    rows = facts()
+    return {f"{OUT}/{lang}.md": page(root, lang, rows) for lang in languages(root)}
 
 
-def find_root():
+def find_root() -> Path:
+    """Return the workspace root to read from."""
     if "BUILD_WORKSPACE_DIRECTORY" in os.environ:
-        return os.environ["BUILD_WORKSPACE_DIRECTORY"]
+        return Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
     if "DX_SOURCES_JSON" in os.environ:
         return snapshot_root()
-    return os.getcwd()
+    return Path.cwd()
 
 
-def main():
+def main() -> int:
+    """Check or regenerate the language pages and return the exit code."""
     root = find_root()
     want = pages(root)
     existing = set()
-    directory = os.path.join(root, OUT)
-    if os.path.isdir(directory):
+    directory = root / OUT
+    if directory.is_dir():
         existing = {
-            "%s/%s" % (OUT, n) for n in os.listdir(directory) if n.endswith(".md")
+            f"{OUT}/{child.name}"
+            for child in directory.iterdir()
+            if child.name.endswith(".md")
         }
     if "--write" in sys.argv:
-        os.makedirs(directory, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
         for path in existing - set(want):
-            os.remove(os.path.join(root, path))
+            (root / path).unlink()
         for path, text in want.items():
-            with open(
-                os.path.join(root, path), "w", encoding="utf-8", newline="\n"
-            ) as f:
-                f.write(text)
+            (root / path).write_text(text, encoding="utf-8", newline="\n")
         return 0
     stale = sorted(p for p, t in want.items() if read(root, p) != t) + sorted(
         existing - set(want)
     )
     if stale:
-        print("out of date: %s; run: %s" % (", ".join(stale), UPDATE), file=sys.stderr)
+        sys.stderr.write(f"out of date: {', '.join(stale)}; run: {UPDATE}\n")
         return 1
-    print("Language pages match lang.json and defs.bzl")
+    sys.stdout.write("Language pages match lang.json and defs.bzl\n")
     return 0
 
 

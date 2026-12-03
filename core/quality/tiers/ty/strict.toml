@@ -1,7 +1,6 @@
-# Raises every rule to error except division-by-zero, and fails on warnings.
 [rules]
 all = "error"
-division-by-zero = "ignore"
+redundant-condition-strict = "ignore"
 
 [terminal]
 error-on-warning = true

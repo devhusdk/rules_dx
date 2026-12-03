@@ -1,62 +1,81 @@
-import os
+# Copyright 2026 devhusdk
+"""Tests for upstream."""
+
 import tempfile
 import unittest
+from pathlib import Path
 
+import pytest
 import upstream
 
 
 class FakeGitHub:
-    def __init__(self, responses):
+    """Provide fake git hub."""
+
+    def __init__(self, responses: dict[str, upstream.Json]) -> None:
+        """Initialize the instance."""
         self._responses = responses
 
-    def get(self, path):
+    def get(self, path: str) -> upstream.Json | None:
+        """Return the canned response for path."""
         return self._responses.get(path)
 
 
-def _write(root, name, text):
-    path = os.path.join(root, name)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text)
+def _write(root: str, name: str, text: str) -> None:
+    """Write text to name under root, creating parent directories."""
+    path = Path(root) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 class HeaderTest(unittest.TestCase):
-    def test_reads_header_above_diff(self):
+    """Tests for header."""
+
+    def test_reads_header_above_diff(self) -> None:
+        """Check reads header above diff."""
         text = "Fixes a thing.\nUpstream: a/b#1, c/d#2\n--- a/x\n+++ b/x\n"
-        self.assertEqual(upstream.header(text), "a/b#1, c/d#2")
-        self.assertEqual(upstream.refs("a/b#1, c/d#2"), [("a/b", 1), ("c/d", 2)])
+        assert upstream.header(text) == "a/b#1, c/d#2"
+        assert upstream.refs("a/b#1, c/d#2") == [("a/b", 1), ("c/d", 2)]
 
-    def test_ignores_upstream_line_inside_diff(self):
-        self.assertIsNone(upstream.header("--- a/x\n+++ b/x\n+Upstream: a/b#1\n"))
+    def test_ignores_upstream_line_inside_diff(self) -> None:
+        """Check ignores upstream line inside diff."""
+        assert upstream.header("--- a/x\n+++ b/x\n+Upstream: a/b#1\n") is None
 
-    def test_none_needs_reason(self):
-        self.assertEqual(upstream.refs("none (rules_dx only)"), [])
-        with self.assertRaises(ValueError):
+    def test_none_needs_reason(self) -> None:
+        """Check none needs reason."""
+        assert upstream.refs("none (rules_dx only)") == []
+        with pytest.raises(ValueError, match="needs a reason"):
             upstream.refs("none")
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("https://github.com/a/b/pull/1")
 
-    def test_commit_ref_needs_full_lowercase_sha(self):
+    def test_commit_ref_needs_full_lowercase_sha(self) -> None:
+        """Check commit ref needs full lowercase sha."""
         sha = "b12fd3fbfb130bb1b90ba03c790f3a8ce101363f"
-        self.assertEqual(
-            upstream.refs("a/b@%s, c/d#2" % sha), [("a/b", sha), ("c/d", 2)]
-        )
-        with self.assertRaises(ValueError):
+        assert upstream.refs(f"a/b@{sha}, c/d#2") == [("a/b", sha), ("c/d", 2)]
+        with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("a/b@b12fd3f")
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("a/b@" + sha.upper())
 
-    def test_carry_headers(self):
-        text = "# Upstream: a/b#1\n    #Upstream:  c/d#2 \n# Upstream prebuilt on linux\nUpstream: e/f#3\n"
-        self.assertEqual(upstream.carry_headers(text), ["a/b#1", "c/d#2"])
-        self.assertTrue(upstream.is_carry_file("BUILD"))
-        self.assertTrue(upstream.is_carry_file("BUILD.bazel"))
-        self.assertTrue(upstream.is_carry_file("defs.bzl"))
-        self.assertFalse(upstream.is_carry_file("notes.txt"))
+    def test_carry_headers(self) -> None:
+        """Check carry headers."""
+        text = (
+            "# Upstream: a/b#1\n    #Upstream:  c/d#2 \n"
+            "# Upstream prebuilt on linux\nUpstream: e/f#3\n"
+        )
+        assert upstream.carry_headers(text) == ["a/b#1", "c/d#2"]
+        assert upstream.is_carry_file("BUILD")
+        assert upstream.is_carry_file("BUILD.bazel")
+        assert upstream.is_carry_file("defs.bzl")
+        assert not upstream.is_carry_file("notes.txt")
 
 
 class ReportTest(unittest.TestCase):
-    def test_sorts_patches_by_upstream_state(self):
+    """Tests for report."""
+
+    def test_sorts_patches_by_upstream_state(self) -> None:
+        """Check sorts patches by upstream state."""
         api = FakeGitHub(
             {
                 "/repos/o/r/issues/1": {"state": "closed", "pull_request": {}},
@@ -129,7 +148,7 @@ class ReportTest(unittest.TestCase):
             }
         )
         with tempfile.TemporaryDirectory() as tmp:
-            root = os.path.join(tmp, "patches")
+            root = str(Path(tmp) / "patches")
             _write(root, "m/released.patch", "Upstream: o/r#1\n--- a/x\n")
             _write(root, "m/closed.patch", "Upstream: o/r#2\n--- a/x\n")
             _write(root, "m/landed.patch", "Upstream: o/r#5\n--- a/x\n")
@@ -155,39 +174,40 @@ class ReportTest(unittest.TestCase):
             )
             _write(root, "m/unknown.patch", "Upstream: o/r@%s\n--- a/x\n" % ("3" * 40))
             text = upstream.report(api, root)
-        self.assertIn(
-            "`patches/m/released.patch`: [o/r#1](https://github.com/o/r/pull/1) is in v2",
-            text,
+        assert (
+            "`patches/m/released.patch`: "
+            "[o/r#1](https://github.com/o/r/pull/1) is in v2" in text
         )
-        self.assertIn(
-            "`patches/m/landed.patch`: [o/r#5](https://github.com/o/r/pull/5) is in v2",
-            text,
+        assert (
+            "`patches/m/landed.patch`: [o/r#5](https://github.com/o/r/pull/5) is in v2"
+            in text
         )
-        self.assertIn("`patches/m/fixed.patch`: fixed in v0.9.0", text)
-        self.assertIn(
+        assert "`patches/m/fixed.patch`: fixed in v0.9.0" in text
+        assert (
             "`patches/m/bcr.patch`: [bazelbuild/bazel-central-registry#7]"
-            "(https://github.com/bazelbuild/bazel-central-registry/pull/7) is in the BCR",
-            text,
+            "(https://github.com/bazelbuild/bazel-central-registry/pull/7) "
+            "is in the BCR" in text
         )
-        self.assertNotIn("bcr_open.patch", text)
-        self.assertIn(
-            "`patches/m/commit.patch`: [o/r@1111111](https://github.com/o/r/commit/%s) is in v2"
-            % ("1" * 40),
-            text,
+        assert "bcr_open.patch" not in text
+        assert (
+            "`patches/m/commit.patch`: "
+            "[o/r@1111111](https://github.com/o/r/commit/%s) is in v2"
+            % ("1" * 40)
+            in text
         )
-        self.assertNotIn("unreleased.patch", text)
-        self.assertIn(
-            "## Unreadable `Upstream:` header\n\n- `patches/m/unknown.patch`: o/r@%s does not exist"
-            % ("3" * 40),
-            text,
+        assert "unreleased.patch" not in text
+        assert (
+            "## Unreadable `Upstream:` header\n\n"
+            "- `patches/m/unknown.patch`: o/r@%s does not exist" % ("3" * 40) in text
         )
-        self.assertIn("## Upstream ref closed without a merge", text)
-        self.assertIn("`patches/m/closed.patch`", text)
-        self.assertIn("## No `Upstream:` header\n\n- `patches/m/missing.patch`", text)
-        self.assertNotIn("open.patch", text)
-        self.assertNotIn("local.patch", text)
+        assert "## Upstream ref closed without a merge" in text
+        assert "`patches/m/closed.patch`" in text
+        assert "## No `Upstream:` header\n\n- `patches/m/missing.patch`" in text
+        assert "open.patch" not in text
+        assert "local.patch" not in text
 
-    def test_released_tags_name_the_release_of_every_ref(self):
+    def test_released_tags_name_the_release_of_every_ref(self) -> None:
+        """Check released tags name the release of every ref."""
         api = FakeGitHub(
             {
                 "/repos/o/r/issues/1": {"state": "closed", "pull_request": {}},
@@ -221,34 +241,31 @@ class ReportTest(unittest.TestCase):
                 "Upstream: o/r#1, bazelbuild/bazel-central-registry#7\n--- a/x\n",
             )
             _write(tmp, "patches/m/part.patch", "Upstream: o/r#1, o/r#3\n--- a/x\n")
-            _write(
-                tmp, "patches/m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n"
-            )
+            _write(tmp, "patches/m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n")
             _write(tmp, "patches/m/local.patch", "Upstream: none (rules_dx only)\n")
             _write(tmp, "patches/m/bad.patch", "Upstream: see docs\n")
             _write(tmp, "patches/m/missing.patch", "--- a/x\n")
             names = [
-                "patches/m/%s.patch" % name
+                f"patches/m/{name}.patch"
                 for name in ("one", "two", "part", "fixed", "local", "bad", "missing")
             ]
             found = upstream.released_tags(api, tmp, names)
-        self.assertEqual(
-            found,
-            {
-                "patches/m/one.patch": ["v2"],
-                "patches/m/two.patch": ["v2", "the BCR"],
-                "patches/m/fixed.patch": ["v0.9.0"],
-            },
-        )
+        assert found == {
+            "patches/m/one.patch": ["v2"],
+            "patches/m/two.patch": ["v2", "the BCR"],
+            "patches/m/fixed.patch": ["v0.9.0"],
+        }
 
-    def test_empty_when_nothing_to_do(self):
+    def test_empty_when_nothing_to_do(self) -> None:
+        """Check empty when nothing to do."""
         api = FakeGitHub({"/repos/o/r/issues/3": {"state": "open"}})
         with tempfile.TemporaryDirectory() as tmp:
-            root = os.path.join(tmp, "patches")
+            root = str(Path(tmp) / "patches")
             _write(root, "m/open.patch", "Upstream: o/r#3\n--- a/x\n")
-            self.assertEqual(upstream.report(api, root), "")
+            assert upstream.report(api, root) == ""
 
-    def test_reports_carries(self):
+    def test_reports_carries(self) -> None:
+        """Check reports carries."""
         api = FakeGitHub(
             {
                 "/repos/o/r/issues/1": {"state": "closed", "pull_request": {}},
@@ -270,8 +287,8 @@ class ReportTest(unittest.TestCase):
             }
         )
         with tempfile.TemporaryDirectory() as tmp:
-            root = os.path.join(tmp, "patches")
-            os.makedirs(root)
+            root = str(Path(tmp) / "patches")
+            Path(root).mkdir(parents=True)
             _write(tmp, "cc/x/BUILD.bazel", "x = 1\n    # Upstream: o/r#1\n")
             _write(tmp, "cc/x/defs.bzl", "# Upstream: o/r#3\n")
             _write(tmp, "cc/y/BUILD.bazel", "# Upstream: see docs\n")
@@ -279,22 +296,24 @@ class ReportTest(unittest.TestCase):
             _write(tmp, ".git/BUILD.bazel", "# Upstream: o/r#1\n")
             _write(tmp, "cc/x/notes.txt", "# Upstream: o/r#1\n")
             text = upstream.report(api, root)
-        self.assertIn(
-            "## Upstream fix released: bump the module and delete the patch or carry\n\n"
-            "- `cc/x/BUILD.bazel`: [o/r#1](https://github.com/o/r/pull/1) is in v2\n",
-            text,
+        assert (
+            "## Upstream fix released: "
+            "bump the module and delete the patch or carry\n\n"
+            "- `cc/x/BUILD.bazel`: [o/r#1](https://github.com/o/r/pull/1) is in v2\n"
+            in text
         )
-        self.assertIn(
-            "## Unreadable `Upstream:` header\n\n- `cc/y/BUILD.bazel`: not an owner/repo#N ref",
-            text,
+        assert (
+            "## Unreadable `Upstream:` header\n\n"
+            "- `cc/y/BUILD.bazel`: not an owner/repo#N ref" in text
         )
-        self.assertNotIn("defs.bzl", text)
-        self.assertNotIn("cc/z", text)
-        self.assertNotIn(".git", text)
-        self.assertNotIn("notes.txt", text)
-        self.assertNotIn("No `Upstream:` header", text)
+        assert "defs.bzl" not in text
+        assert "cc/z" not in text
+        assert ".git" not in text
+        assert "notes.txt" not in text
+        assert "No `Upstream:` header" not in text
 
-    def test_reports_closed_consumer_fix_issues(self):
+    def test_reports_closed_consumer_fix_issues(self) -> None:
+        """Check reports closed consumer fix issues."""
         api = FakeGitHub(
             {
                 "/repos/devhusdk/rules_dx/issues/10": {"state": "open"},
@@ -310,13 +329,14 @@ class ReportTest(unittest.TestCase):
             "| `m` | 1.0 | `c.patch` | Root only. Fixes c |\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
-            root = os.path.join(tmp, "patches")
+            root = str(Path(tmp) / "patches")
             _write(root, "README.md", readme)
             text = upstream.report(api, root)
-        self.assertEqual(
-            text,
-            "## Consumer fix issue closed while the patch is applied: reclassify as Root only or name an open issue\n\n"
-            "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) is closed\n",
+        assert (
+            text == "## Consumer fix issue closed while the patch is applied: "
+            "reclassify as Root only or name an open issue\n\n"
+            "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) "
+            "is closed\n"
         )
 
 

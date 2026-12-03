@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """python_test runs with warnings raised as errors."""
 
 import sys
@@ -5,7 +6,7 @@ import warnings
 
 
 def main() -> int:
-    """Checks that a DeprecationWarning raises."""
+    """Check that a DeprecationWarning raises."""
     try:
         warnings.warn("deprecated", DeprecationWarning, stacklevel=1)
     except DeprecationWarning:

@@ -1,3 +1,4 @@
+# Copyright 2026 Acme
 """Tier clean fixture."""
 
 

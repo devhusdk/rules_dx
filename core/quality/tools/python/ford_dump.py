@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Parses staged Fortran sources with FORD and dumps their public API as JSON."""
 
 import argparse
@@ -7,10 +8,11 @@ import pathlib
 import platform
 import re
 import sys
+from collections.abc import Sequence
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import import_tool
+from tool_bootstrap import Dynamic, import_tool
 
 FORMAT = 1
 
@@ -26,70 +28,69 @@ _DECLARATIONS = {
 }
 
 
-def _parse(argv):
-    """Parses the command line."""
+def _parse(argv: Sequence[str]) -> argparse.Namespace:
+    """Parse the command line."""
     parser = argparse.ArgumentParser(prog="ford_dump")
     parser.add_argument("--root", required=True)
     parser.add_argument("--out", required=True)
     return parser.parse_args(argv)
 
 
-def _version():
-    """Returns the installed FORD version, or "unknown" without metadata."""
+def _version() -> str:
+    """Return the installed FORD version, or "unknown" without metadata."""
     metadata = import_tool("importlib.metadata", "version")
-    return metadata("FORD") or "unknown"
+    return str(metadata("FORD") or "unknown")
 
 
-def _doc(entity):
-    """Returns the doc comment lines of one entity as Markdown text."""
+def _doc(entity: Dynamic) -> str:
+    """Return the doc comment lines of one entity as Markdown text."""
     lines = [line.rstrip() for line in entity.doc_list]
     if lines and all(not line or line.startswith(" ") for line in lines):
-        lines = [line[1:] if line.startswith(" ") else line for line in lines]
-    return "\n".join(lines).strip()
+        lines = [line.removeprefix(" ") for line in lines]
+    return str("\n".join(lines).strip())
 
 
 class _Dumper:
     """Collects the public entities of the parsed project."""
 
-    def __init__(self, root):
+    def __init__(self, root: str) -> None:
         self.root = pathlib.Path(root)
-        self.names = {}
-        for current, _, files in os.walk(self.root):
-            for name in files:
-                path = pathlib.Path(current) / name
-                self.names[os.path.realpath(path)] = path.relative_to(
-                    self.root
-                ).as_posix()
-        self.sources = {}
-        self.objects = []
+        self.names = {
+            str(path.resolve()): path.relative_to(self.root).as_posix()
+            for path in self.root.rglob("*")
+            if not path.is_dir()
+        }
+        self.sources: dict[str, list[str]] = {}
+        self.objects: list[dict[str, Dynamic]] = []
 
-    def _file(self, entity):
-        """Returns the root-relative path of the file declaring the entity."""
+    def _file(self, entity: Dynamic) -> str:
+        """Return the root-relative path of the file declaring the entity."""
         source = entity.source_file
         path = pathlib.Path(source.path)
         if not path.is_absolute():
-            path = pathlib.Path(os.getcwd()) / path
-        real = os.path.realpath(path)
+            path = pathlib.Path.cwd() / path
+        real = str(path.resolve())
         if real in self.names:
             return self.names[real]
         try:
             return (
-                pathlib.Path(os.path.abspath(path))
+                pathlib.Path(os.path.normpath(path))
                 .relative_to(self.root.absolute())
                 .as_posix()
             )
         except ValueError as error:
-            raise RuntimeError(f"{source.path} is not under the staged root") from error
+            msg = f"{source.path} is not under the staged root"
+            raise RuntimeError(msg) from error
 
-    def _lines(self, file):
-        """Returns the source lines of one staged file."""
+    def _lines(self, file: str) -> list[str]:
+        """Return the source lines of one staged file."""
         if file not in self.sources:
             text = (self.root / file).read_text(encoding="utf-8", errors="replace")
             self.sources[file] = text.splitlines()
         return self.sources[file]
 
-    def _line(self, file, kind, name, start=0):
-        """Returns the 1-based line of the first declaration of a name from a line on."""
+    def _line(self, file: str, kind: str, name: str, start: int = 0) -> int:
+        """Return the 1-based line of the first declaration of a name from a line on."""
         word = re.compile(
             _DECLARATIONS[kind].format(name=re.escape(name)), re.IGNORECASE
         )
@@ -100,8 +101,16 @@ class _Dumper:
                 return index + 1
         return max(start, 1)
 
-    def _add(self, kind, path, entity, parent, signature, **extra):
-        """Records one object."""
+    def _add(
+        self,
+        kind: str,
+        path: str,
+        entity: Dynamic,
+        parent: str,
+        signature: str,
+        **extra: Dynamic,
+    ) -> dict[str, Dynamic]:
+        """Record one object."""
         file = self._file(entity)
         line = self._line(file, kind, entity.name, extra.pop("after", 0))
         record = {
@@ -121,23 +130,21 @@ class _Dumper:
         self.objects.append(record)
         return record
 
-    def _arguments(self, procedure):
-        """Returns the documented arguments of one procedure."""
-        params = []
-        for arg in procedure.args:
-            params.append(
-                {
-                    "name": arg.name,
-                    "type": arg.full_type,
-                    "intent": arg.intent or "",
-                    "optional": bool(arg.optional),
-                    "doc": _doc(arg),
-                }
-            )
-        return params
+    def _arguments(self, procedure: Dynamic) -> list[dict[str, Dynamic]]:
+        """Return the documented arguments of one procedure."""
+        return [
+            {
+                "name": arg.name,
+                "type": arg.full_type,
+                "intent": arg.intent or "",
+                "optional": bool(arg.optional),
+                "doc": _doc(arg),
+            }
+            for arg in procedure.args
+        ]
 
-    def _procedure(self, procedure, module, parent):
-        """Records one function, subroutine or abstract interface body."""
+    def _procedure(self, procedure: Dynamic, module: str, parent: str) -> None:
+        """Record one function, subroutine or abstract interface body."""
         is_function = procedure.proctype.lower() == "function"
         kind = "function" if is_function else "subroutine"
         path = f"{parent}.{procedure.name}"
@@ -164,8 +171,8 @@ class _Dumper:
             module=module,
         )
 
-    def _type(self, ftype, module):
-        """Records one derived type with its public components and bindings."""
+    def _type(self, ftype: Dynamic, module: str) -> None:
+        """Record one derived type with its public components and bindings."""
         path = f"{module}.{ftype.name}"
         extends = ""
         if ftype.extends is not None:
@@ -212,8 +219,8 @@ class _Dumper:
                 after=record["line"],
             )
 
-    def _variable(self, variable, module):
-        """Records one public module variable or named constant."""
+    def _variable(self, variable: Dynamic, module: str) -> None:
+        """Record one public module variable or named constant."""
         head = variable.full_type
         if variable.parameter:
             head += ", parameter"
@@ -229,8 +236,26 @@ class _Dumper:
             module=module,
         )
 
-    def module(self, module):
-        """Records one module and everything public in it."""
+    def _interface(self, interface: Dynamic, module: str) -> None:
+        """Record one generic interface with its member procedures."""
+        procedures = [
+            proc.name
+            for proc in list(interface.subroutines)
+            + list(interface.functions)
+            + list(getattr(interface, "modprocs", []))
+        ]
+        self._add(
+            "interface",
+            f"{module}.{interface.name}",
+            interface,
+            module,
+            f"interface {interface.name}",
+            module=module,
+            members=sorted(procedures),
+        )
+
+    def module(self, module: Dynamic) -> None:
+        """Record one module and everything public in it."""
         self._add(
             "module",
             module.name,
@@ -247,33 +272,16 @@ class _Dumper:
             if ftype.permission == "public":
                 self._type(ftype, name)
         for interface in module.interfaces:
-            if interface.permission != "public":
-                continue
-            procedures = [
-                proc.name
-                for proc in list(interface.subroutines)
-                + list(interface.functions)
-                + list(getattr(interface, "modprocs", []))
-            ]
-            self._add(
-                "interface",
-                f"{name}.{interface.name}",
-                interface,
-                name,
-                f"interface {interface.name}",
-                module=name,
-                members=sorted(procedures),
-            )
-        for procedure in list(module.functions) + list(module.subroutines):
-            if procedure.permission == "public":
-                self._procedure(procedure, name, name)
-        for procedure in module.absinterfaces:
+            if interface.permission == "public":
+                self._interface(interface, name)
+        procedures = [*module.functions, *module.subroutines, *module.absinterfaces]
+        for procedure in procedures:
             if procedure.permission == "public":
                 self._procedure(procedure, name, name)
 
 
-def dump(root):
-    """Returns the JSON text of the sources under one root, or raises on any failure."""
+def dump(root: str) -> str:
+    """Return the JSON text of the sources under one root, or raise on any failure."""
     settings_class = import_tool("ford.settings", "ProjectSettings")
     project_class = import_tool("ford.fortran_project", "Project")
     settings = settings_class(
@@ -285,7 +293,8 @@ def dump(root):
     )
     project = project_class(settings)
     if not project.files:
-        raise RuntimeError("no Fortran source files found")
+        msg = "no Fortran source files found"
+        raise RuntimeError(msg)
     project.correlate()
     dumper = _Dumper(root)
     for module in sorted(project.modules, key=lambda m: m.name):
@@ -299,13 +308,13 @@ def dump(root):
     return json.dumps(document, sort_keys=True, indent=1)
 
 
-def main(argv):
-    """Runs the dump and returns the exit code."""
+def main(argv: Sequence[str]) -> int:
+    """Run the dump and return the exit code."""
     args = _parse(argv)
     try:
         text = dump(args.root)
-    except Exception as error:
-        print(f"ford_dump: {error}", file=sys.stderr)
+    except (RuntimeError, OSError, ValueError, TypeError, LookupError) as error:
+        sys.stderr.write(f"ford_dump: {error}\n")
         return 1
     pathlib.Path(args.out).write_text(text, encoding="utf-8")
     return 0

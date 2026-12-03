@@ -1,9 +1,13 @@
+# Copyright 2026 devhusdk
+"""Checks that a re-run child interpreter is the venv interpreter."""
+
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 CHILD = (
     "import json, sys, hello; "
@@ -12,12 +16,16 @@ CHILD = (
 )
 
 
-def norm(path):
-    return os.path.normcase(os.path.realpath(path))
+def norm(path: str | Path) -> str:
+    """Return the case-normalized real path."""
+    return os.path.normcase(Path(path).resolve())
 
 
 class VenvRerunTest(unittest.TestCase):
-    def test_child_interpreter_is_the_venv(self):
+    """Venv re-run cases."""
+
+    def test_child_interpreter_is_the_venv(self) -> None:
+        """The child interpreter runs inside the venv."""
         with tempfile.TemporaryDirectory() as cwd:
             result = subprocess.run(
                 [sys.executable, "-c", CHILD],
@@ -27,11 +35,11 @@ class VenvRerunTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        assert result.returncode == 0, result.stderr
         child = json.loads(result.stdout.strip().splitlines()[-1])
-        self.assertEqual(norm(child["prefix"]), norm(sys.prefix))
-        self.assertTrue(os.path.exists(os.path.join(child["prefix"], "pyvenv.cfg")))
-        self.assertEqual(child["greeting"], "Hello, x!")
+        assert norm(child["prefix"]) == norm(sys.prefix)
+        assert (Path(child["prefix"]) / "pyvenv.cfg").exists()
+        assert child["greeting"] == "Hello, x!"
 
 
 if __name__ == "__main__":

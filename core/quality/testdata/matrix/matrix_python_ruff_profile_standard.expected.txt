@@ -4,8 +4,6 @@ stages 1
 stage ruff classes=python sources=matrix/ruff_profile_standard.py
 completed_rounds 1
 convergence STABLE
-initial 1
-initial WARNING ruff ARG001 matrix/ruff_profile_standard.py 40 46 fixable=false "Unused function argument: `unused`"
-terminal 1
-terminal WARNING ruff ARG001 matrix/ruff_profile_standard.py 40 46 fixable=false "Unused function argument: `unused`"
+initial 0
+terminal 0
 replacements 0

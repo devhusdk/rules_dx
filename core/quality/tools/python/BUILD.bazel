@@ -181,7 +181,10 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@dx_quality_pypi//cmakelint"],
+    deps = [
+        "@dx_quality_pypi//cmakelint",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 py_binary(
@@ -251,6 +254,8 @@ py_unittest_test(
         "ansible_windows.py",
         "tool_bootstrap.py",
     ],
+    dep_group = "dx-python-tools",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 py_binary(
@@ -295,7 +300,10 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@dx_quality_pypi//griffelib"],
+    deps = [
+        "@dx_quality_pypi//griffelib",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 py_binary(
@@ -328,6 +336,8 @@ py_unittest_test(
         "tool_bootstrap.py",
         "tool_bootstrap_test.py",
     ],
+    dep_group = "dx-python-tools",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 real_source_target(

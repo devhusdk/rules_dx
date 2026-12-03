@@ -24,6 +24,8 @@ py_unittest_test(
         "render.py",
         "render_test.py",
     ],
+    dep_group = "dx-python-tools",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 py_binary(
@@ -43,11 +45,13 @@ py_unittest_test(
         "//:BUILD.bazel",
         "//:MODULE.bazel",
     ] + _USER_PATCHES,
+    dep_group = "dx-python-tools",
     env = {
         "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
     },
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 py_unittest_test(
@@ -98,6 +102,8 @@ py_unittest_test(
         "upstream.py",
         "upstream_test.py",
     ],
+    dep_group = "dx-python-tools",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 genrule(

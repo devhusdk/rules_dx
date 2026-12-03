@@ -650,6 +650,7 @@ filegroup(
         "//core/quality/tools/python:module_srcs",
         "//core/quality/tools/python/docstrfmt:module_srcs",
         "//core/quality/tools/python/pypi_attestations:module_srcs",
+        "//core/quality/tools/python/pytest_deps:module_srcs",
         "//core/quality/tools/python/sqlfluff:module_srcs",
         "//core/quality/tools/xml:module_srcs",
         "//core/tests:module_srcs",

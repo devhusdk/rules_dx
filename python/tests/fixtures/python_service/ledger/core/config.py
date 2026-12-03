@@ -1,38 +1,56 @@
+# Copyright 2026 devhusdk
 """Configuration with file and environment overrides."""
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 CONFIG_ENV = "LEDGER_CONFIG"
 
 
+class ConfigError(ValueError):
+    """Raised when a config file has invalid content."""
+
+
 @dataclass(frozen=True)
 class Config:
+    """Ledger settings."""
+
     currency: str = "USD"
     tax_percent: int = 0
     items_path: str | None = None
 
 
-def load_config(path=None, environ=None):
+def load_config(
+    path: str | None = None, environ: Mapping[str, str] | None = None
+) -> Config:
+    """Load the config from path, the environment or the defaults."""
     environ = os.environ if environ is None else environ
-    path = path or environ.get(CONFIG_ENV)
-    if not path:
+    if path is None or path == "":
+        path = environ.get(CONFIG_ENV)
+    if path is None or path == "":
         return Config()
-    with open(path, encoding="utf-8") as handle:
-        raw = json.load(handle)
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        raise ValueError("config must be a JSON object")
+        msg = "config must be a JSON object"
+        raise ConfigError(msg)
     unknown = sorted(set(raw) - {"currency", "tax_percent", "items_path"})
     if unknown:
-        raise ValueError(f"unknown config keys: {', '.join(unknown)}")
+        msg = f"unknown config keys: {', '.join(unknown)}"
+        raise ConfigError(msg)
     config = Config(**raw)
     if not isinstance(config.currency, str):
-        raise ValueError("currency must be a string")
+        msg = "currency must be a string"
+        raise ConfigError(msg)
     if isinstance(config.tax_percent, bool) or not isinstance(config.tax_percent, int):
-        raise ValueError("tax_percent must be an integer")
+        msg = "tax_percent must be an integer"
+        raise ConfigError(msg)
     if config.tax_percent < 0:
-        raise ValueError("tax_percent must not be negative")
+        msg = "tax_percent must not be negative"
+        raise ConfigError(msg)
     if config.items_path is not None and not isinstance(config.items_path, str):
-        raise ValueError("items_path must be a string")
+        msg = "items_path must be a string"
+        raise ConfigError(msg)
     return config

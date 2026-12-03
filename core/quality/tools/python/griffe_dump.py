@@ -1,3 +1,4 @@
+# Copyright 2026 devhusdk
 """Loads one Python package statically with griffe and dumps its API as JSON."""
 
 import argparse
@@ -9,10 +10,13 @@ import pathlib
 import platform
 import shutil
 import sys
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import override
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
-from tool_bootstrap import import_tool
+from tool_bootstrap import Dynamic, import_tool
 
 FORMAT = 1
 DOCSTYLES = ("google", "numpy", "sphinx")
@@ -21,25 +25,27 @@ DOCSTYLES = ("google", "numpy", "sphinx")
 class _FailOnError(logging.Handler):
     """Remembers every record at ERROR or above."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(level=logging.ERROR)
-        self.errors = []
+        self.errors: list[str] = []
 
-    def emit(self, record):
-        """Stores the formatted message."""
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        """Store the formatted message."""
         self.errors.append(record.getMessage())
 
 
-def _encoder():
-    """Returns a JSON encoder that writes every griffe expression as source text."""
+def _encoder() -> Dynamic:
+    """Return a JSON encoder that writes every griffe expression as source text."""
     base = import_tool("griffe", "JSONEncoder")
     expression = import_tool("griffe", "Expr")
 
     class Encoder(base):
         """Renders expressions as strings so the mapper never parses their tree."""
 
-        def default(self, o):
-            """Encodes one object."""
+        @override
+        def default(self, o: object) -> object:
+            """Encode one object."""
             if isinstance(o, expression):
                 return str(o)
             return super().default(o)
@@ -47,8 +53,8 @@ def _encoder():
     return Encoder
 
 
-def _parse(argv):
-    """Parses the command line."""
+def _parse(argv: Sequence[str]) -> argparse.Namespace:
+    """Parse the command line."""
     parser = argparse.ArgumentParser(prog="griffe_dump")
     parser.add_argument("--root", required=True)
     parser.add_argument("--package", required=True)
@@ -67,21 +73,21 @@ class StageError(Exception):
     """A staging failure whose message is printed as is."""
 
 
-def _lines(path):
-    """Returns the non-empty lines of one multiline params file."""
+def _lines(path: str) -> list[str]:
+    """Return the non-empty lines of one multiline params file."""
     text = pathlib.Path(path).read_text(encoding="utf-8")
     return [line for line in text.splitlines() if line]
 
 
-def _rlocation_path(workspace, short_path):
-    """Returns one file's path below the runfiles root."""
+def _rlocation_path(workspace: str, short_path: str) -> str:
+    """Return one file's path below the runfiles root."""
     if short_path.startswith("../"):
         return short_path[3:]
     return f"{workspace}/{short_path}"
 
 
-def _repo_relative_path(short_path):
-    """Returns a File.short_path relative to the root of its own repository."""
+def _repo_relative_path(short_path: str) -> str:
+    """Return a File.short_path relative to the root of its own repository."""
     if short_path.startswith("../"):
         rest = short_path[3:]
         slash = rest.find("/")
@@ -89,11 +95,46 @@ def _repo_relative_path(short_path):
     return short_path
 
 
-def stage(rows, imports, workspace, package, root, label, library):
-    """Copies the package sources under root and returns the sorted srcs manifest lines."""
-    imports = sorted(imports, key=lambda imp: -len(imp))
-    originals = {}
-    lines = []
+@dataclass(frozen=True)
+class StageTarget:
+    """The package a staging run copies and where it copies it."""
+
+    workspace: str
+    package: str
+    root: str
+    label: str
+    library: str
+
+
+def stage(
+    rows: Iterable[Sequence[str]], imports: Iterable[str], target: StageTarget
+) -> list[str]:
+    """Copy the package sources under the root and return the sorted srcs lines.
+
+    Parameters
+    ----------
+    rows : Iterable[Sequence[str]]
+        One (path, short_path, generated) row per candidate file.
+    imports : Iterable[str]
+        Import roots below the runfiles root.
+    target : StageTarget
+        Package, destination and diagnostics labels.
+
+    Returns
+    -------
+    list[str]
+        The sorted manifest lines.
+
+    Raises
+    ------
+    StageError
+        If two files stage as one path or the library has no source for the package.
+
+    """
+    workspace, package, root = target.workspace, target.package, target.root
+    ordered = sorted(imports, key=lambda imp: -len(imp))
+    originals: dict[str, str] = {}
+    lines: list[str] = []
     for path, short_path, generated in rows:
         if not short_path.endswith((".py", ".pyi")):
             continue
@@ -101,7 +142,7 @@ def stage(rows, imports, workspace, package, root, label, library):
         rel = next(
             (
                 location[len(imp) + 1 :]
-                for imp in imports
+                for imp in ordered
                 if location.startswith(imp + "/")
             ),
             _repo_relative_path(short_path),
@@ -111,30 +152,34 @@ def stage(rows, imports, workspace, package, root, label, library):
         ):
             continue
         if rel in originals:
-            raise StageError(
-                f"python_doc_shard {label}: {originals[rel]} and {path} both stage as {rel}"
+            msg = (
+                f"python_doc_shard {target.label}: "
+                f"{originals[rel]} and {path} both stage as {rel}"
             )
+            raise StageError(msg)
         originals[rel] = path
         lines.append(f"{root}/{rel}\t{_repo_relative_path(short_path)}\t{generated}\n")
     if not originals:
-        raise StageError(
-            f"python_doc_shard {label}: library {library} has no Python source for package '{package}'"
+        msg = (
+            f"python_doc_shard {target.label}: library {target.library} "
+            f"has no Python source for package '{package}'"
         )
+        raise StageError(msg)
     for rel, path in originals.items():
-        target = pathlib.Path(root, rel)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, target)
+        destination = pathlib.Path(root, rel)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, destination)
     return sorted(lines)
 
 
-def _version():
-    """Returns the installed griffelib version, or "unknown" without metadata."""
+def _version() -> str:
+    """Return the installed griffelib version, or "unknown" without metadata."""
     metadata = import_tool("importlib.metadata", "version")
-    return metadata("griffelib") or "unknown"
+    return str(metadata("griffelib") or "unknown")
 
 
-def _check_sources(root, package):
-    """Parses every source of the package without running it."""
+def _check_sources(root: str, package: str) -> None:
+    """Parse every source of the package without running it."""
     base = pathlib.Path(root)
     paths = [base / package]
     paths += [base / f"{package}{suffix}" for suffix in (".py", ".pyi")]
@@ -144,20 +189,41 @@ def _check_sources(root, package):
             if not file.is_file():
                 continue
             if file.suffix in (".so", ".pyd"):
-                raise RuntimeError(
-                    f"compiled module {file.relative_to(base)} is not supported"
-                )
+                msg = f"compiled module {file.relative_to(base)} is not supported"
+                raise RuntimeError(msg)
             if file.suffix in (".py", ".pyi"):
                 try:
                     ast.parse(file.read_text(encoding="utf-8"), str(file))
                 except (SyntaxError, ValueError) as error:
-                    raise RuntimeError(f"{file.relative_to(base)}: {error}") from error
+                    msg = f"{file.relative_to(base)}: {error}"
+                    raise RuntimeError(msg) from error
 
 
-def dump(root, package, docstyle):
-    """Returns the JSON text of one package, or raises on any failure."""
-    _check_sources(root, package)
+def _load(root: str, package: str, docstyle: str) -> Dynamic:
+    """Load one package statically and return its griffe module.
+
+    Parameters
+    ----------
+    root : str
+        Directory holding the package sources.
+    package : str
+        Package name.
+    docstyle : str
+        Docstring parser name.
+
+    Returns
+    -------
+    Dynamic
+        The loaded griffe module.
+
+    Raises
+    ------
+    RuntimeError
+        If griffe fails or logs an error.
+
+    """
     loader_class = import_tool("griffe", "GriffeLoader")
+    griffe_error = import_tool("griffe", "GriffeError")
     handler = _FailOnError()
     logger = logging.getLogger("griffe")
     logger.addHandler(handler)
@@ -169,15 +235,44 @@ def dump(root, package, docstyle):
         )
         module = loader.load(package)
         loader.resolve_aliases(implicit=False, external=False)
+    except griffe_error as error:
+        raise RuntimeError(str(error)) from error
     finally:
         logger.removeHandler(handler)
     if handler.errors:
         raise RuntimeError("; ".join(handler.errors))
+    return module
+
+
+def dump(root: str, package: str, docstyle: str) -> str:
+    """Return the JSON text of one package, or raise on any failure.
+
+    Parameters
+    ----------
+    root : str
+        Directory holding the package sources.
+    package : str
+        Package name.
+    docstyle : str
+        Docstring parser name.
+
+    Returns
+    -------
+    str
+        The JSON document.
+
+    Raises
+    ------
+    RuntimeError
+        If the package cannot be loaded or is not a source package under root.
+
+    """
+    _check_sources(root, package)
+    module = _load(root, package, docstyle)
     path = module.filepath
     if not isinstance(path, pathlib.Path) or not _is_under(path, pathlib.Path(root)):
-        raise RuntimeError(
-            f"package '{package}' is not a source package under the root"
-        )
+        msg = f"package '{package}' is not a source package under the root"
+        raise RuntimeError(msg)
     document = {
         "format": FORMAT,
         "package": package,
@@ -189,36 +284,50 @@ def dump(root, package, docstyle):
     return json.dumps(document, cls=_encoder(), full=True, sort_keys=True)
 
 
-def _is_under(path, root):
-    """Compares lexically, as staged inputs are symlinks that must not be followed."""
-    path = pathlib.PurePath(os.path.abspath(path))
-    roots = {os.path.abspath(root), os.path.realpath(root)}
-    return any(path.is_relative_to(pathlib.PurePath(r)) for r in roots)
+def _is_under(path: pathlib.Path, root: pathlib.Path) -> bool:
+    """Compare lexically, as staged inputs are symlinks that must not be followed."""
+    lexical = pathlib.PurePath(os.path.normpath(path.absolute()))
+    roots = {os.path.normpath(root.absolute()), str(root.resolve())}
+    return any(lexical.is_relative_to(pathlib.PurePath(r)) for r in roots)
 
 
-def main(argv):
-    """Runs the dump and returns the exit code."""
+def main(argv: Sequence[str]) -> int:
+    """Run the dump and return the exit code.
+
+    Parameters
+    ----------
+    argv : Sequence[str]
+        Command line without the program name.
+
+    Returns
+    -------
+    int
+        0 on success, 1 on any failure.
+
+    """
     args = _parse(argv)
     if args.sources:
-        rows = [tuple(line.split("\t")) for line in _lines(args.sources)]
+        rows = [line.split("\t") for line in _lines(args.sources)]
+        target = StageTarget(
+            args.workspace, args.package, args.root, args.label, args.library
+        )
         try:
-            lines = stage(
-                rows,
-                _lines(args.imports),
-                args.workspace,
-                args.package,
-                args.root,
-                args.label,
-                args.library,
-            )
+            lines = stage(rows, _lines(args.imports), target)
         except StageError as error:
-            print(error, file=sys.stderr)
+            sys.stderr.write(f"{error}\n")
             return 1
         pathlib.Path(args.manifest).write_text("".join(lines), encoding="utf-8")
     try:
         text = dump(args.root, args.package, args.docstyle)
-    except Exception as error:
-        print(f"griffe_dump: {error}", file=sys.stderr)
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        TypeError,
+        LookupError,
+        ImportError,
+    ) as error:
+        sys.stderr.write(f"griffe_dump: {error}\n")
         return 1
     pathlib.Path(args.out).write_text(text, encoding="utf-8")
     return 0

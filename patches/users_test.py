@@ -1,8 +1,16 @@
+# Copyright 2026 devhusdk
+"""Tests for users."""
+
 import os
 import re
 import unittest
+from pathlib import Path
 
+import pytest
 import users
+
+MIN_PATCH_DIRECTORIES = 40
+MIN_USER_PATCHES = 20
 
 MODULE = """
 bazel_dep(name = "bar", version = "3.0")
@@ -30,114 +38,171 @@ single_version_override(
 
 
 class UsersTest(unittest.TestCase):
-    def test_patched_modules(self):
-        self.assertEqual(
-            users.patched_modules(MODULE),
-            [
-                ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False, False),
-                ("bar", "3.0", 0, [("bar", "c.patch")], False, False),
-            ],
-        )
+    """Tests for users."""
 
-    def test_one_line_override_stays_apart(self):
+    def test_patched_modules(self) -> None:
+        """Check patched modules."""
+        assert users.patched_modules(MODULE) == [
+            ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False, False),
+            ("bar", "3.0", 0, [("bar", "c.patch")], False, False),
+        ]
+
+    def test_one_line_override_stays_apart(self) -> None:
+        """Check one line override stays apart."""
         module = (
-            'single_version_override(module_name = "one", version = "1", patches = ["//patches/one:a.patch"])\n'
-            + MODULE
+            'single_version_override(module_name = "one", version = "1", '
+            'patches = ["//patches/one:a.patch"])\n' + MODULE
         )
         names = [found[0] for found in users.patched_modules(module)]
-        self.assertEqual(names, ["one", "foo", "bar"])
+        assert names == ["one", "foo", "bar"]
 
-    def test_rules_dx_label(self):
+    def test_rules_dx_label(self) -> None:
+        """Check rules dx label."""
         module = MODULE.replace('"//patches/bar', '"@rules_dx//patches/bar')
-        self.assertEqual(users.patched_modules(module)[1][3], [("bar", "c.patch")])
+        assert users.patched_modules(module)[1][3] == [("bar", "c.patch")]
 
-    def test_dev_dependency_marks_opt_in(self):
-        module = 'bazel_dep(name = "bar", version = "3.0", dev_dependency = True)\n' + MODULE.replace(
-            'bazel_dep(name = "bar", version = "3.0")\n', ""
+    def test_dev_dependency_marks_opt_in(self) -> None:
+        """Check dev dependency marks opt in."""
+        module = (
+            'bazel_dep(name = "bar", version = "3.0", dev_dependency = True)\n'
+            + MODULE.replace('bazel_dep(name = "bar", version = "3.0")\n', "")
         )
-        self.assertEqual(
-            users.plan(module, {"foo", "bar"})[1],
-            ("bar", "3.0", 0, True, [("bar", "c.patch")]),
-        )
-
-    def test_plan_lists_every_patched_module(self):
-        self.assertEqual(
-            [found[0] for found in users.plan(MODULE, {"foo", "bar"})],
-            ["foo", "bar"],
-        )
-
-    def test_plan_leaves_out_root_only_patches(self):
-        self.assertEqual(
-            users.plan(MODULE, {"foo", "bar"}, {("foo", "b.patch")})[0],
-            ("foo", "2.0", 1, False, [("foo", "a.patch")]),
+        assert users.plan(module, {"foo", "bar"})[1] == (
+            "bar",
+            "3.0",
+            0,
+            True,
+            [("bar", "c.patch")],
         )
 
-    def test_stale_root_only_patch(self):
-        with self.assertRaises(SystemExit):
+    def test_plan_lists_every_patched_module(self) -> None:
+        """Check plan lists every patched module."""
+        assert [found[0] for found in users.plan(MODULE, {"foo", "bar"})] == [
+            "foo",
+            "bar",
+        ]
+
+    def test_plan_leaves_out_root_only_patches(self) -> None:
+        """Check plan leaves out root only patches."""
+        assert users.plan(MODULE, {"foo", "bar"}, {("foo", "b.patch")})[0] == (
+            "foo",
+            "2.0",
+            1,
+            False,
+            [("foo", "a.patch")],
+        )
+
+    def test_stale_root_only_patch(self) -> None:
+        """Check stale root only patch."""
+        with pytest.raises(SystemExit):
             users.plan(MODULE, {"foo", "bar"}, {("foo", "gone.patch")})
 
-    def test_unlisted_module(self):
-        with self.assertRaises(SystemExit):
+    def test_unlisted_module(self) -> None:
+        """Check unlisted module."""
+        with pytest.raises(SystemExit):
             users.plan(MODULE, {"foo"})
 
-    def test_user_module_without_patches(self):
-        with self.assertRaises(SystemExit):
+    def test_user_module_without_patches(self) -> None:
+        """Check user module without patches."""
+        with pytest.raises(SystemExit):
             users.plan(MODULE, {"foo", "bar", "baz"})
 
-    def test_patch_cmds(self):
-        module = MODULE.replace("    version = \"2.0\",", "    patch_cmds = [\"x\"],\n    version = \"2.0\",")
-        with self.assertRaises(SystemExit):
+    def test_patch_cmds(self) -> None:
+        """Check patch cmds."""
+        module = MODULE.replace(
+            '    version = "2.0",', '    patch_cmds = ["x"],\n    version = "2.0",'
+        )
+        with pytest.raises(SystemExit):
             users.plan(module, {"foo", "bar"})
 
-    def test_every_patch_directory_is_applied(self):
-        with open(os.environ["ROOT_BUILD"], encoding="utf-8") as handle:
-            build = handle.read()
-        with open(os.environ["ROOT_MODULE"], encoding="utf-8") as handle:
-            module = handle.read()
+    def test_every_patch_directory_is_applied(self) -> None:
+        """Check every patch directory is applied."""
+        build = Path(os.environ["ROOT_BUILD"]).read_text(encoding="utf-8")
+        module = Path(os.environ["ROOT_MODULE"]).read_text(encoding="utf-8")
         directories = set(re.findall(r'"//patches/([^:"]+):module_srcs"', build))
-        self.assertGreater(len(directories), 40)
-        used = {package for package, _ in users._LABEL.findall(module)}
-        self.assertEqual(sorted(directories - used), [], "patches/ directories no MODULE.bazel label applies")
-        self.assertEqual(sorted(used - directories), [], "labels into patches/ directories the root BUILD.bazel does not list")
+        assert len(directories) > MIN_PATCH_DIRECTORIES
+        used = {package for package, _ in users.LABEL.findall(module)}
+        assert sorted(directories - used) == [], (
+            "patches/ directories no MODULE.bazel label applies"
+        )
+        assert sorted(used - directories) == [], (
+            "labels into patches/ directories the root BUILD.bazel does not list"
+        )
 
-    def test_consumer_patches_do_not_depend_on_rules_dx(self):
+    def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
+        """Check consumer patches do not depend on rules dx."""
         paths = os.environ["USER_PATCHES"].split()
-        self.assertGreater(len(paths), 20)
-        found = []
+        assert len(paths) > MIN_USER_PATCHES
+        found: list[str] = []
         for path in paths:
-            with open(path, encoding="utf-8") as handle:
-                found += ["%s: %s" % (path, text) for text in users.rules_dx_dependencies(handle.read())]
-        self.assertEqual(found, [], "a consumer's registry has no rules_dx at the version rules_dx calls itself; write rules_dx labels as @@//")
+            found += [
+                f"{path}: {text}"
+                for text in users.rules_dx_dependencies(
+                    Path(path).read_text(encoding="utf-8")
+                )
+            ]
+        assert found == [], (
+            "a consumer's registry has no rules_dx at the version rules_dx calls "
+            "itself; write rules_dx labels as @@//"
+        )
 
-    def test_rules_dx_dependencies(self):
-        def found(*added):
-            return users.rules_dx_dependencies("--- a/MODULE.bazel\n+++ b/MODULE.bazel\n" + "".join("+%s\n" % line for line in added))
+    def test_rules_dx_dependencies(self) -> None:
+        """Check rules dx dependencies."""
 
-        self.assertEqual(found('bazel_dep(name = "rules_dx", version = "0.0.1")'), ['bazel_dep(name = "rules_dx"'])
-        self.assertEqual(found("bazel_dep(name = 'rules_dx')"), ["bazel_dep(name = 'rules_dx'"])
-        self.assertEqual(found("bazel_dep(", '    name = "rules_dx",', '    version = "0.0.1",', ")"), ['bazel_dep(\n    name = "rules_dx"'])
-        self.assertEqual(found('bazel_dep(name = "rules_cc")', 'name = "rules_dx"'), [])
-        self.assertEqual(found('    actual = "@rules_dx//rust/toolchain:cargo",'), ['    actual = "@rules_dx//rust/toolchain:cargo",'])
-        self.assertEqual(found('    actual = "@@rules_dx//rust/toolchain:cargo",'), ['    actual = "@@rules_dx//rust/toolchain:cargo",'])
-        self.assertEqual(found("    actual = '@@rules_dx+//rust/toolchain:cargo',"), ["    actual = '@@rules_dx+//rust/toolchain:cargo',"])
-        self.assertEqual(found('    actual = "@@//rust/toolchain:cargo",'), [])
-        self.assertEqual(found('    """The targets that `@rules_dx//dart/private/toolchain` names."""'), [])
-        self.assertEqual(found('        if module.name == "rules_dx":'), [])
-        self.assertEqual(users.rules_dx_dependencies('--- a/x\n+++ b/x\n-bazel_dep(name = "rules_dx")\n "@rules_dx//x"\n'), [])
+        def found(*added: str) -> list[str]:
+            """Return the rules_dx dependencies in a patch adding the lines."""
+            return users.rules_dx_dependencies(
+                "--- a/MODULE.bazel\n+++ b/MODULE.bazel\n"
+                + "".join(f"+{line}\n" for line in added)
+            )
 
-    def test_rust(self):
+        assert found('bazel_dep(name = "rules_dx", version = "0.0.1")') == [
+            'bazel_dep(name = "rules_dx"'
+        ]
+        assert found("bazel_dep(name = 'rules_dx')") == ["bazel_dep(name = 'rules_dx'"]
+        assert found(
+            "bazel_dep(", '    name = "rules_dx",', '    version = "0.0.1",', ")"
+        ) == ['bazel_dep(\n    name = "rules_dx"']
+        assert found('bazel_dep(name = "rules_cc")', 'name = "rules_dx"') == []
+        assert found('    actual = "@rules_dx//rust/toolchain:cargo",') == [
+            '    actual = "@rules_dx//rust/toolchain:cargo",'
+        ]
+        assert found('    actual = "@@rules_dx//rust/toolchain:cargo",') == [
+            '    actual = "@@rules_dx//rust/toolchain:cargo",'
+        ]
+        assert found("    actual = '@@rules_dx+//rust/toolchain:cargo',") == [
+            "    actual = '@@rules_dx+//rust/toolchain:cargo',"
+        ]
+        assert found('    actual = "@@//rust/toolchain:cargo",') == []
+        assert (
+            found(
+                '    """The targets that `@rules_dx//dart/private/toolchain` names."""'
+            )
+            == []
+        )
+        assert found('        if module.name == "rules_dx":') == []
+        assert (
+            users.rules_dx_dependencies(
+                '--- a/x\n+++ b/x\n-bazel_dep(name = "rules_dx")\n "@rules_dx//x"\n'
+            )
+            == []
+        )
+
+    def test_rust(self) -> None:
+        """Check rust."""
         text = users.rust(
             [("foo", "2.0", 1, False, [("foo", "a.patch")])],
             "copies",
             "1.0",
             ["linux_amd64,go.tgz,abc"],
         )
-        self.assertIn(
-            'Module { name: "foo", version: "2.0", patch_strip: 1, opt_in: false, patches: &[Patch { file: "a.patch", text: include_str!("copies/foo/a.patch") }] }',
-            text,
+        assert (
+            'Module { name: "foo", version: "2.0", patch_strip: 1, opt_in: false, '
+            'patches: &[Patch { file: "a.patch", '
+            'text: include_str!("copies/foo/a.patch") }] }' in text
         )
-        self.assertIn('("linux_amd64", "go.tgz", "abc")', text)
-        self.assertNotIn("//", text)
+        assert '("linux_amd64", "go.tgz", "abc")' in text
+        assert "//" not in text
 
 
 if __name__ == "__main__":

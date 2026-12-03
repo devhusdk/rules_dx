@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+# Copyright 2026 devhusdk
 """Embed example files into docs pages.
 
 A line `<!-- snippet: PATH -->` is followed by a fenced block holding PATH,
@@ -9,55 +9,53 @@ indented to the marker. Run with no arguments to rewrite the pages, or with
 import os
 import re
 import sys
+from pathlib import Path
 
 PAGES = ["docs/github-ci.md"]
 MARKER = re.compile(
-    r"^( *)<!-- snippet: (\S+) -->\n( *)```(\w*)\n.*?^\3```\n", re.M | re.S
+    r"^( *)<!-- snippet: (\S+) -->\n( *)```(\w*)\n.*?^\3```\n", re.MULTILINE | re.DOTALL
 )
 
 
-def render(text, root):
-    def block(match):
+def render(text: str, root: Path) -> str:
+    """Return text with every snippet block refreshed from files under root."""
+
+    def block(match: re.Match[str]) -> str:
         indent, path, _, lang = match.groups()
-        with open(os.path.join(root, path)) as handle:
-            body = handle.read()
+        body = (root / path).read_text()
         lines = "".join(
-            indent + line if line.strip() else line for line in body.splitlines(True)
+            indent + line if line.strip() else line
+            for line in body.splitlines(keepends=True)
         )
-        return "%s<!-- snippet: %s -->\n%s```%s\n%s%s```\n" % (
-            indent,
-            path,
-            indent,
-            lang,
-            lines,
-            indent,
+        return (
+            f"{indent}<!-- snippet: {path} -->\n{indent}```{lang}\n{lines}{indent}```\n"
         )
 
     return MARKER.sub(block, text)
 
 
-def main():
+def main() -> None:
+    """Rewrite or check the pages that embed snippets."""
     check = "--check" in sys.argv[1:]
     if check:
-        root = os.path.join(os.environ["TEST_SRCDIR"], os.environ["TEST_WORKSPACE"])
+        root = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
     else:
-        root = os.environ["BUILD_WORKSPACE_DIRECTORY"]
+        root = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
     stale = []
     for page in PAGES:
-        path = os.path.join(root, page)
-        with open(path) as handle:
-            text = handle.read()
+        path = root / page
+        text = path.read_text()
         fresh = render(text, root)
         if fresh == text:
             continue
         stale.append(page)
         if not check:
-            with open(path, "w") as handle:
-                handle.write(fresh)
+            path.write_text(fresh)
     if check and stale:
         sys.exit(
-            "%s out of date; run bazel run //tools/docs/snippets:update"
-            % ", ".join(stale)
+            "{} out of date; run bazel run //tools/docs/snippets:update".format(
+                ", ".join(stale)
+            )
         )
 
 

@@ -1,9 +1,10 @@
+# Copyright 2026 devhusdk
 """cfn-lint entry point."""
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).absolute().parent))
 
 from tool_bootstrap import import_tool
 

@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_py//py:defs.bzl", "py_unittest_test")
 load("//core/quality:native_config.bzl", "ruff_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -29,6 +30,20 @@ ruff_config(
     name = "strict",
     src = "strict.toml",
     visibility = ["//visibility:public"],
+)
+
+py_unittest_test(
+    name = "strict_exclusions_test",
+    size = "small",
+    srcs = ["strict_exclusions_test.py"],
+    data = ["strict.toml"],
+    env = {"STRICT_TOML": "$(rootpath strict.toml)"},
+)
+
+real_source_target(
+    name = "corpus_python",
+    python_srcs = ["strict_exclusions_test.py"],
+    tags = ["corpus"],
 )
 
 real_source_target(

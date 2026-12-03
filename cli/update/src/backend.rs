@@ -588,16 +588,14 @@ pub fn plan_configured_bazel_lock(
             reason: "bazel-modules locks must be exactly the MODULE.bazel.lock beside the manifest",
         });
     }
-    let tail = strings(&["deps", "--lockfile_mode=update"]);
     if set.dir == "." {
-        let mut argv = head.argv("mod");
-        argv.extend(tail);
         return Ok(DirRun {
-            argv,
+            argv: dx_process::root_lock::argv(head),
             env: Vec::new(),
             dir: ".".to_owned(),
         });
     }
+    let tail = strings(&["deps", "--lockfile_mode=update"]);
     #[expect(
         clippy::disallowed_methods,
         reason = "the argv carries no build settings"

@@ -76,19 +76,21 @@ gh pr checks <n> --watch
 
 A second run for the same platform, task and scope on one commit replaces the status. In the merge queue, the `check` jobs fail when the newest `evidence/*` status on the pull request head is `pending`, `failure` or `error`.
 
-## Re-record the locks
+## Refresh the lock
 
-A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` re-records the locks in the same pull request. Run on any host:
+A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
 
 ```bash
-tools/dx run //tools/testing:locks
+tools/dx check --apply --affected
 ```
 
-It writes `MODULE.bazel.lock`, the nested test locks and the nested cache sets in `tools/testing/nested_cache`. Commit them all. Check them without writing:
+Commit the lock. Check that it matches a from-scratch record without writing:
 
 ```bash
 tools/dx run //tools/testing:locks -- --check
 ```
+
+`tools/dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge stops; run `tools/dx check --apply --affected` and commit the result.
 
 ## Use the remote cache
 

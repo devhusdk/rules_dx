@@ -1,0 +1,105 @@
+use super::*;
+use crate::ChildStatus;
+use std::cell::RefCell;
+
+struct FakeBazel {
+    exit: i32,
+    writes: RefCell<usize>,
+    argv: RefCell<Vec<String>>,
+}
+
+impl FakeBazel {
+    fn exiting(exit: i32) -> Self {
+        Self {
+            exit,
+            writes: RefCell::new(0),
+            argv: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Runner for FakeBazel {
+    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        *self.argv.borrow_mut() = argv.to_vec();
+        if self.exit == 0 {
+            let module = std::fs::read_to_string(cwd.join("MODULE.bazel"))?;
+            let lock = cwd.join(ROOT_LOCK);
+            let fresh = format!("lock of {module}");
+            if std::fs::read_to_string(&lock)? != fresh {
+                std::fs::write(&lock, fresh)?;
+                *self.writes.borrow_mut() += 1;
+            }
+        }
+        Ok(ChildStatus::exited(self.exit))
+    }
+}
+
+fn head() -> BazelHead {
+    BazelHead {
+        startup: Vec::new(),
+        options: Vec::new(),
+        settings: Vec::new(),
+    }
+}
+
+#[test]
+fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-").unwrap();
+    for (name, module, lock, exit, outcome, writes) in [
+        (
+            "edited",
+            "new",
+            Some("lock of old"),
+            0,
+            Ok(RootLock::Rewritten),
+            1,
+        ),
+        (
+            "unchanged",
+            "same",
+            Some("lock of same"),
+            0,
+            Ok(RootLock::Unchanged),
+            0,
+        ),
+        ("untracked", "same", None, 0, Ok(RootLock::Absent), 0),
+        (
+            "failed",
+            "new",
+            Some("lock of old"),
+            1,
+            Err("exited 1".to_owned()),
+            0,
+        ),
+    ] {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MODULE.bazel"), module).unwrap();
+        if let Some(lock) = lock {
+            std::fs::write(dir.join(ROOT_LOCK), lock).unwrap();
+        }
+        let bazel = FakeBazel::exiting(exit);
+        let got = refresh(&bazel, &dir, &head()).map_err(|error| {
+            error
+                .rsplit_once("` ")
+                .map_or(error.clone(), |(_, tail)| tail.to_owned())
+        });
+        assert_eq!(got, outcome, "{name}");
+        assert_eq!(*bazel.writes.borrow(), writes, "{name}");
+    }
+}
+
+#[test]
+fn the_refresh_runs_mod_deps_in_update_mode() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-argv-").unwrap();
+    std::fs::write(scratch.path().join("MODULE.bazel"), "m").unwrap();
+    std::fs::write(scratch.path().join(ROOT_LOCK), "lock of m").unwrap();
+    let bazel = FakeBazel::exiting(0);
+    refresh(&bazel, scratch.path(), &head()).unwrap();
+    let argv = bazel.argv.borrow();
+    let at = argv.iter().position(|arg| arg == "mod").unwrap();
+    assert_eq!(
+        argv.get(at..).unwrap(),
+        ["mod", "deps", "--lockfile_mode=update"]
+    );
+}

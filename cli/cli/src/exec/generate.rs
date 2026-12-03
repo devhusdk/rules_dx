@@ -59,6 +59,9 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     let mut wiring = Wiring::default();
     let workspace = env.workspace;
     let apply = request.applies();
+    if apply {
+        refresh_root_lock(request, env, &mut wiring);
+    }
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
         Err(error) => {
@@ -113,6 +116,23 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     }
     lock_sets(request, env, &mut wiring, &unlocked, resolved);
     wiring
+}
+
+fn refresh_root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    match dx_process::root_lock::refresh(env.runner, env.workspace, &request.bazel_head()) {
+        Ok(dx_process::root_lock::RootLock::Rewritten) => wiring.info(
+            env.err,
+            format!("refreshed {}", dx_process::root_lock::ROOT_LOCK),
+        ),
+        Ok(_) => {}
+        Err(error) => wiring.failed(
+            env.err,
+            format!(
+                "{} not refreshed: {error}",
+                dx_process::root_lock::ROOT_LOCK
+            ),
+        ),
+    }
 }
 
 fn lock_sets(

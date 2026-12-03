@@ -5,7 +5,8 @@ use super::{
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
+    CODE_UPDATE_FAILED, Env, check_stdout_write, emit_built, frozen_summary, offline_summary,
+    pre_exec, report_dx_error, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -74,6 +75,23 @@ pub(super) fn execute_configured(
     }
     gate.phase.release();
     drop(gate);
+    if invocation.applies()
+        && !invocation.offline
+        && !invocation.frozen
+        && let Err(error) =
+            dx_process::root_lock::refresh(runner, workspace, &invocation.bazel_head())
+    {
+        return report_dx_error(
+            invocation.output,
+            out,
+            err,
+            CODE_UPDATE_FAILED,
+            &dx_error::DxError::failure(format!(
+                "{} not refreshed: {error}",
+                dx_process::root_lock::ROOT_LOCK
+            )),
+        );
+    }
     let selected: Vec<String> = resolved
         .iter()
         .map(|target| target.set.name.clone())

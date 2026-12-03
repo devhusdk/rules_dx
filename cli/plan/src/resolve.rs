@@ -48,7 +48,7 @@ pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
-pub use repository_query::{RepositoryOptionsQuery, with_repository_options};
+pub use repository_query::{RepositoryOptionsQuery, with_analysis_query, with_repository_options};
 pub use rule_graph::RuleGraph;
 pub use run_deploy::{
     DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,

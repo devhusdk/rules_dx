@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 
 use super::selection::repository_options;
-use super::{QueryResult, QueryRunner};
+use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
 
 const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
 
@@ -53,6 +53,17 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
         .chain(argv.iter().skip(index + 1))
         .cloned()
         .collect()
+}
+
+/// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
+pub fn with_analysis_query<R>(
+    base: &dyn QueryRunner,
+    bazel_options: &[String],
+    f: impl FnOnce(&dyn QueryRunner) -> R,
+) -> R {
+    let info = CachedInfo::new(base);
+    let graph = PersistentGraphQuery::new(&info);
+    f(&RepositoryOptionsQuery::new(&graph, bazel_options))
 }
 
 impl QueryRunner for RepositoryOptionsQuery<'_> {
@@ -161,5 +172,28 @@ mod tests {
                 strings(&["bazel", "info", "output_base"]),
             ]
         );
+    }
+
+    #[test]
+    fn the_analysis_stack_caches_per_repository_options() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-analysis-stack-").unwrap();
+        let root = scratch.path();
+        dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        let argv = super::super::rule_graph::query_argv(root, &[]);
+        let fake = FakeQuery::new(vec![
+            FakeQuery::ok("one\n"),
+            FakeQuery::ok("two\n"),
+            FakeQuery::ok("three\n"),
+        ]);
+        let run = |options: &[&str]| {
+            with_analysis_query(&fake, &strings(options), |runner| {
+                runner.run_query(&argv, root).unwrap().stdout
+            })
+        };
+        assert_eq!(run(&["--package_path=a"]), b"one\n");
+        assert_eq!(run(&["--package_path=a"]), b"one\n");
+        assert_eq!(fake.calls().len(), 1, "same options reuse the cached graph");
+        assert_eq!(run(&["--package_path=b"]), b"two\n");
+        assert_eq!(fake.calls().len(), 2, "other options get their own graph");
     }
 }

@@ -590,12 +590,6 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
     };
-    let info_runner = dx_plan::resolve::CachedInfo::new(&bazel_query_runner);
-    let graph_runner = dx_plan::resolve::PersistentGraphQuery::new(&info_runner);
-    let query_runner = dx_plan::resolve::RepositoryOptionsQuery::new(
-        &graph_runner,
-        invocation.raw_bazel_options(),
-    );
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let mut err = io::stderr();
@@ -628,26 +622,32 @@ fn run() -> i32 {
     let audit_today = std::env::var(dx_cli::exec::AUDIT_TODAY_ENV).ok();
     let edit_commit_json = std::env::var(dx_cli::exec::EDIT_COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
-    let code = dx_plan::slots::with_gate(gate, || {
-        execute(
-            &invocation,
-            Env {
-                workspace: &workspace,
-                runner: slot_runner,
-                query_runner: &query_runner,
-                temp_dir: temp_dir.path(),
-                pid,
-                nonce,
-                out: &mut after_first,
-                err: &mut err,
-                ci: dx_process::is_ci(),
-                audit_today: audit_today.as_deref(),
-                actions: &actions,
-                proc_root: Path::new("/proc"),
-                edit_commit_json: edit_commit_json.as_deref(),
-            },
-        )
-    });
+    let code = dx_plan::resolve::with_analysis_query(
+        &bazel_query_runner,
+        invocation.raw_bazel_options(),
+        |query_runner| {
+            dx_plan::slots::with_gate(gate, || {
+                execute(
+                    &invocation,
+                    Env {
+                        workspace: &workspace,
+                        runner: slot_runner,
+                        query_runner,
+                        temp_dir: temp_dir.path(),
+                        pid,
+                        nonce,
+                        out: &mut after_first,
+                        err: &mut err,
+                        ci: dx_process::is_ci(),
+                        audit_today: audit_today.as_deref(),
+                        actions: &actions,
+                        proc_root: Path::new("/proc"),
+                        edit_commit_json: edit_commit_json.as_deref(),
+                    },
+                )
+            })
+        },
+    );
     print_actions(invocation.output, &actions, &mut err);
     remove_run_dir(temp_dir);
     code

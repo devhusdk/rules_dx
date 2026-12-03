@@ -65,8 +65,8 @@ mod tests {
     use crate::resolve::FakeQuery;
 
     fn graph_argv(startup: &[&str]) -> Vec<String> {
-        let mut argv: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
-        argv.push("bazel".to_owned());
+        let mut argv: Vec<String> = vec!["bazel".to_owned()];
+        argv.extend(startup.iter().map(|s| (*s).to_owned()));
         argv.extend(
             [
                 "query",
@@ -81,6 +81,7 @@ mod tests {
             ]
             .map(str::to_owned),
         );
+        assert!(is_graph_query(&argv), "{argv:?}");
         argv
     }
 

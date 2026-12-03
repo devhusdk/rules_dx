@@ -3066,7 +3066,8 @@ mod cmd {
             let repo = source_repo("dx-launcher-cmd-repo-flags-");
             let args = repo.base.join("args");
             let mut cmd = repo.command(&[], &repo.base.join("calls"));
-            cmd.env("STUB_ARGS", &args)
+            cmd.env_remove("BAZEL_TEST")
+                .env("STUB_ARGS", &args)
                 .env("DX_LAUNCHER_BAZEL_FLAGS", flags);
             let out = cmd.output().expect("launcher runs");
             assert_eq!(

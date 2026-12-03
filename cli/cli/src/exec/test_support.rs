@@ -85,7 +85,7 @@ pub(crate) struct ScriptQuery {
     pub(crate) images_outputs: RefCell<Vec<QueryResult>>,
     pub(crate) test_support_outputs: RefCell<Vec<QueryResult>>,
     pub(crate) test_support_expressions: RefCell<Vec<String>>,
-    pub(crate) standing_graph: RefCell<Option<String>>,
+    pub(crate) standing_sources: RefCell<Option<QueryResult>>,
 }
 
 impl ScriptQuery {
@@ -109,8 +109,16 @@ impl ScriptQuery {
         self.script_stdout(&dx_testing::cli::graph_stdout(rules));
     }
 
-    pub(crate) fn stand_graph(&self, rules: &[String]) {
-        *self.standing_graph.borrow_mut() = Some(dx_testing::cli::graph_stdout(rules));
+    pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
+        *self.standing_sources.borrow_mut() = Some(QueryResult {
+            code: Some(code),
+            stdout: labels
+                .iter()
+                .map(|label| format!("{label}\n"))
+                .collect::<String>()
+                .into_bytes(),
+            stderr: Vec::new(),
+        });
     }
 
     pub(crate) fn script_git(&self, code: i32, stdout: &str) {
@@ -217,14 +225,10 @@ impl QueryRunner for ScriptQuery {
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
-            if let Some(graph) = self.standing_graph.borrow().as_ref()
-                && expression == "kind('rule', //...)"
+            if let Some(sources) = self.standing_sources.borrow().as_ref()
+                && expression.contains("kind('source file'")
             {
-                return Ok(QueryResult {
-                    code: Some(0),
-                    stdout: graph.as_bytes().to_vec(),
-                    stderr: Vec::new(),
-                });
+                return Ok(sources.clone());
             }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
@@ -297,7 +301,7 @@ impl Harness {
                 images_outputs: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),
                 test_support_expressions: RefCell::new(Vec::new()),
-                standing_graph: RefCell::new(None),
+                standing_sources: RefCell::new(None),
             },
             intended: None,
             patch: None,
@@ -1085,13 +1089,9 @@ pub(crate) fn set_mode(path: &Path, mode: u32) {
     std::fs::set_permissions(path, permissions).expect("set mode");
 }
 
-fn corpus_rule() -> String {
-    graph_rule("//test:corpus", &["//src:a.py"], &[])
-}
-
 pub(crate) fn umbrella_clean(name: &str) -> Harness {
     let mut harness = Harness::new(name);
-    harness.query.stand_graph(&[corpus_rule()]);
+    harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
     harness.results.insert(
         "//test:corpus".to_owned(),
@@ -1103,7 +1103,7 @@ pub(crate) fn umbrella_clean(name: &str) -> Harness {
 
 pub(crate) fn umbrella_findings(name: &str) -> Harness {
     let mut harness = Harness::new(name);
-    harness.query.stand_graph(&[corpus_rule()]);
+    harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
     harness.results.insert(
         "//test:corpus".to_owned(),

@@ -2,7 +2,8 @@ use std::path::Path;
 
 use super::classify::normalize_rel;
 use super::packages::PackageCache;
-use super::{QueryRunner, ResolveError, RuleGraph};
+use super::query::run_partial_label_query_file;
+use super::{QueryRunner, ResolveError, RuleGraph, quote_set};
 
 const EVERYTHING: &str = "//...";
 
@@ -73,6 +74,8 @@ pub fn widen_config_scopes(
     Some(widened)
 }
 
+const SOURCES_LABEL: &str = "scoped sources";
+
 pub fn with_source_labels(
     scopes: &[String],
     workspace: &Path,
@@ -82,9 +85,19 @@ pub fn with_source_labels(
     if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
         return Ok(scopes.to_vec());
     }
-    let graph = RuleGraph::load(workspace, runner, startup_options)?;
+    let expression = format!(
+        "let scoped = deps(set({}), 1) in kind('source file', $scoped + deps(kind('^(alias|filegroup|genrule) rule$', $scoped), 1))",
+        quote_set(scopes)
+    );
+    let sources = run_partial_label_query_file(
+        &expression,
+        SOURCES_LABEL,
+        workspace,
+        runner,
+        startup_options,
+    )?;
     let mut widened = scopes.to_vec();
-    widened.extend(graph.source_labels(scopes));
+    widened.extend(sources.into_iter().filter(|label| label.starts_with("//")));
     widened.sort();
     widened.dedup();
     Ok(widened)

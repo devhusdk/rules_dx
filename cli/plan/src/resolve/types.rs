@@ -298,7 +298,27 @@ impl ResolveError {
         }
         Ok(result)
     }
+
+    pub(crate) fn run_partial(
+        runner: &dyn QueryRunner,
+        argv: &[String],
+        cwd: &Path,
+        label: &str,
+    ) -> Result<QueryResult, ResolveError> {
+        let result = runner
+            .run_query(argv, cwd)
+            .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?;
+        if !matches!(result.code, Some(0 | KEEP_GOING_PARTIAL)) {
+            return Err(ResolveError::query(
+                label,
+                Self::classify(runner, argv, cwd, &result),
+            ));
+        }
+        Ok(result)
+    }
 }
+
+const KEEP_GOING_PARTIAL: i32 = 3;
 
 fn list_with_more(candidates: &[String], total: usize) -> String {
     let mut text = candidates.join(", ");

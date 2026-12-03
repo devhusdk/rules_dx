@@ -1,5 +1,5 @@
 name: remote-cache-helper
-description: Write a credential helper for the remote cache so the key never reaches a command line or rc file.
+description: Write a credential helper for a custom remote cache host that needs REMOTE_CACHE_HEADER, so the header never reaches a command line or rc file.
 runs:
   using: node24
   main: helper.cjs

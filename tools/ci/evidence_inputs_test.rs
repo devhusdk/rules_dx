@@ -286,7 +286,7 @@ fn the_workflow_validates_with_the_remote_cache_when_it_has_one() {
         .expect("evidence.yml validates its inputs");
     let run = steps[validate]["run"].as_str().unwrap_or_default();
     assert!(
-        run.contains(r#"[ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS""#),
+        run.contains(r#"[ -z "${BUILDBUDDY_API_KEY:-}" ] || cache=(--config=ci)"#),
         "{run}"
     );
     let release_cell = steps

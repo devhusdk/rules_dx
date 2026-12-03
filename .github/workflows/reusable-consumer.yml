@@ -204,7 +204,7 @@ jobs:
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
-            ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
+            ${{ runner.os == 'Windows' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *preset-layers
       - name: Run the checks
@@ -540,7 +540,7 @@ jobs:
           disk-cache: false
           repository-cache: false
           external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && format('common --repository_cache={0}:/_bazel-repo', startsWith(github.workspace, 'D:') && 'D' || 'C') || '' }}
+          bazelrc: ${{ runner.os == 'Windows' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *preset-layers
       - name: Resolve hermetic Gitleaks

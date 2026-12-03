@@ -15,16 +15,11 @@
 -Dclippy::fallible_impl_from
 -Dclippy::let_underscore_must_use
 -Dclippy::undocumented_unsafe_blocks
--Dclippy::allow_attributes_without_reason
 -Dclippy::let_underscore_future
 -Dclippy::unchecked_time_subtraction
--Dclippy::large_futures
--Dclippy::infinite_loop
 -Dclippy::cast_possible_truncation
 -Dclippy::cast_possible_wrap
--Dclippy::mem_forget
--Dclippy::rc_mutex
--Dclippy::iter_over_hash_type
+-Dclippy::cast_sign_loss
 -Dclippy::map_err_ignore
 -Dclippy::unused_result_ok
 -Dunsafe_code

@@ -1777,3 +1777,29 @@ no_coverage_build_scripts_test(
     size = "small",
     target_under_test = ":matrix_gherkin_format_fail",
 )
+
+genrule(
+    name = "clippy_tiers_generated",
+    srcs = [
+        "//core/quality/tiers/clippy:standard.txt",
+        "//core/quality/tiers/clippy:strict.txt",
+    ],
+    outs = ["clippy_tiers.gen.bzl"],
+    cmd_bash = """{
+echo '\"\"\"Clippy flags of the standard and strict tiers, generated from core/quality/tiers/clippy.\"\"\"'
+echo
+echo 'CLIPPY_STANDARD = ['
+tr -d '\\r' < $(location //core/quality/tiers/clippy:standard.txt) | sed 's/.*/    "&",/'
+echo ']'
+echo
+echo 'CLIPPY_STRICT = ['
+tr -d '\\r' < $(location //core/quality/tiers/clippy:strict.txt) | sed 's/.*/    "&",/'
+echo ']'
+} > $@""",
+)
+
+write_source_files(
+    name = "update_clippy_tiers",
+    files = {"clippy_tiers.bzl": ":clippy_tiers_generated"},
+    visibility = ["//visibility:private"],
+)

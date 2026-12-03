@@ -31,6 +31,7 @@
 -Dclippy::infinite_loop
 -Dclippy::cast_possible_truncation
 -Dclippy::cast_possible_wrap
+-Dclippy::cast_sign_loss
 -Dclippy::mem_forget
 -Dclippy::rc_mutex
 -Dclippy::multiple_unsafe_ops_per_block
@@ -75,8 +76,10 @@
 -Aclippy::question_mark_used
 -Aclippy::ref_patterns
 -Aclippy::semicolon_outside_block
--Aclippy::big_endian_bytes
--Aclippy::little_endian_bytes
 -Aclippy::host_endian_bytes
 -Aclippy::single_call_fn
+-Aclippy::blanket_clippy_restriction_lints
+-Aclippy::redundant_feature_names
+-Aclippy::negative_feature_names
+-Aclippy::wildcard_dependencies
 -Dwarnings

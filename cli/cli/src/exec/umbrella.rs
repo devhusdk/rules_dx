@@ -638,6 +638,7 @@ fn verify_fix(
     context: &VerifyContext<'_>,
     through: usize,
     failed_during_apply: &[(Command, &'static str)],
+    mut shared: Option<&mut SharedChecks>,
 ) -> Verification {
     let mut outcome = Verification {
         failed_phase: None,
@@ -686,7 +687,9 @@ fn verify_fix(
                 execute_generate_request(&request.verify_generate_request(), phase_env)
             } else {
                 match request.verify_quality_request(*phase) {
-                    Ok(phase_request) => execute_quality_request(&phase_request, phase_env),
+                    Ok(phase_request) => {
+                        execute_quality_request(&phase_request, phase_env, shared.as_deref_mut())
+                    }
                     Err(message) => pre_exec(
                         request.common.output,
                         phase_env.out,
@@ -991,7 +994,7 @@ impl Run {
             quality_applied: false,
             generate_clean: false,
             rerun_planned: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            shared: Some(SharedChecks::new(request)),
         }
     }
 
@@ -1467,7 +1470,13 @@ fn finish_umbrella(
     if let Some(through) = verify_through {
         memo.invalidate();
         let context = base.verify_context(base.nonce.wrapping_add(run.phases.len() as u64));
-        let verification = verify_fix(request, &context, through, &run.failed_phases);
+        let verification = verify_fix(
+            request,
+            &context,
+            through,
+            &run.failed_phases,
+            run.shared.as_mut(),
+        );
         run.reports_ok &= verification.readable;
         verification_failed = verification.failed_phase.is_some();
         if let Err(exit) =

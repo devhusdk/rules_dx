@@ -10,13 +10,20 @@ use dx_plan::plan::{
 };
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub struct SharedChecks {
     pending: Vec<QualityRequest>,
     build: Option<SharedBuild>,
-    repo_mapping: Option<Option<BTreeMap<String, String>>>,
+    sharing: bool,
+    repo_mapping: Option<(ModuleBytes, Option<BTreeMap<String, String>>)>,
+}
+
+type ModuleBytes = [Option<Vec<u8>>; 2];
+
+fn module_bytes(workspace: &Path) -> ModuleBytes {
+    ["MODULE.bazel", "MODULE.bazel.lock"].map(|name| std::fs::read(workspace.join(name)).ok())
 }
 
 struct SharedBuild {
@@ -47,14 +54,16 @@ pub(crate) struct SharedRead {
 
 impl SharedChecks {
     pub fn new(request: &UmbrellaRequest) -> Self {
+        let sharing = !request.applies();
         let pending = [Command::Format, Command::Lint, Command::Typecheck]
             .into_iter()
             .filter(|phase| !request.selects_nothing(*phase))
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
         SharedChecks {
-            pending,
+            pending: if sharing { pending } else { Vec::new() },
             build: None,
+            sharing,
             repo_mapping: None,
         }
     }
@@ -64,8 +73,15 @@ impl SharedChecks {
         request: &QualityRequest,
         env: &Env<'_>,
     ) -> &Option<BTreeMap<String, String>> {
-        self.repo_mapping
-            .get_or_insert_with(|| dump_repo_mapping(request, env))
+        let modules = module_bytes(env.workspace);
+        if self
+            .repo_mapping
+            .as_ref()
+            .is_none_or(|(seen, _)| *seen != modules)
+        {
+            self.repo_mapping = Some((modules, dump_repo_mapping(request, env)));
+        }
+        self.repo_mapping.as_ref().map_or(&None, |(_, map)| map)
     }
 
     pub(crate) fn read(
@@ -77,6 +93,9 @@ impl SharedChecks {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
+        if !self.sharing {
+            return Ok(None);
+        }
         self.pending
             .retain(|pending| pending.command != raw.command);
         let mut actions = None;

@@ -1307,6 +1307,21 @@ pub(crate) fn target_aspect_events(
     finding: &str,
     success: bool,
 ) -> Vec<(Option<&'static str>, String)> {
+    let result = if finding.is_empty() {
+        harness.valid_result(vec![], vec![])
+    } else {
+        harness.valid_result(vec![Harness::diagnostic(finding, false)], vec![])
+    };
+    result_aspect_events(harness, label, aspect, &result, success)
+}
+
+pub(crate) fn result_aspect_events(
+    harness: &Harness,
+    label: &str,
+    aspect: &'static str,
+    result: &[u8],
+    success: bool,
+) -> Vec<(Option<&'static str>, String)> {
     let tool = dx_bep::aspect_key(aspect)
         .rsplit('%')
         .next()
@@ -1317,12 +1332,7 @@ pub(crate) fn target_aspect_events(
         .collect();
     let name = format!("{tool}{slug}");
     let name = name.as_str();
-    let result = if finding.is_empty() {
-        harness.valid_result(vec![], vec![])
-    } else {
-        harness.valid_result(vec![Harness::diagnostic(finding, false)], vec![])
-    };
-    let result_uri = write_bep_artifact(harness, &format!("{name}.pb"), &result);
+    let result_uri = write_bep_artifact(harness, &format!("{name}.pb"), result);
     let note = format!("{tool}-tool: skipped, not pinned for this platform\n");
     let skip_uri = write_bep_artifact(harness, &format!("{name}.skip"), note.as_bytes());
     let set = |id: String, uri: &str| {

@@ -61,17 +61,21 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    execute_quality_request(&request, env)
+    execute_quality_request(&request, env, None)
 }
 
-pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
+pub fn execute_quality_request(
+    request: &QualityRequest,
+    env: Env<'_>,
+    shared: Option<&mut SharedChecks>,
+) -> i32 {
     run_quality(
         request,
         env,
         &RealFileSystem,
         &mut PhaseKind::Selection,
         &mut PhaseEffects::default(),
-        None,
+        shared,
     )
 }
 

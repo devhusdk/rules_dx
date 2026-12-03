@@ -6,6 +6,7 @@ use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use dx_testing::cli::json_events;
+use quality_result::proto;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::io;
@@ -336,70 +337,173 @@ type Journal = Rc<RefCell<Vec<&'static str>>>;
 struct JournalQuery<'a> {
     inner: &'a dyn QueryRunner,
     journal: Journal,
+    mapping: Option<&'a str>,
 }
 
 impl QueryRunner for JournalQuery<'_> {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
-            self.journal.borrow_mut().push("mod");
+        if !argv.iter().any(|arg| arg == "dump_repo_mapping") {
+            return self.inner.run_query(argv, cwd);
         }
-        self.inner.run_query(argv, cwd)
+        self.journal.borrow_mut().push("mod");
+        match self.mapping {
+            Some(json) => Ok(QueryResult {
+                code: Some(0),
+                stdout: json.as_bytes().to_vec(),
+                stderr: Vec::new(),
+            }),
+            None => self.inner.run_query(argv, cwd),
+        }
     }
 }
 
-struct JournalRunner<R> {
+struct JournalRunner<'a, R> {
     inner: R,
     journal: Journal,
+    edit_module: Option<&'a Path>,
 }
 
-impl<R: Runner> Runner for JournalRunner<R> {
+impl<R: Runner> Runner for JournalRunner<'_, R> {
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         if argv.iter().any(|arg| arg.starts_with("--aspects=")) {
+            let first = !self.journal.borrow().contains(&"build");
             self.journal.borrow_mut().push("build");
+            if let Some(module) = self.edit_module.filter(|_| first) {
+                std::fs::write(module, "module(name = \"edited\")\n")?;
+            }
         }
         self.inner.run(argv, cwd, env)
     }
 }
 
+fn journal_run(
+    harness: &Harness,
+    events: Vec<(Option<&'static str>, String)>,
+    words: &[&str],
+    options: (Option<&str>, bool),
+) -> (Vec<&'static str>, String, i32) {
+    let (mapping, edit_module) = options;
+    let journal = Journal::default();
+    let module = harness.workspace.join("MODULE.bazel");
+    let runner = JournalRunner {
+        inner: AspectRunner {
+            inner: harness.runner(),
+            events,
+            builds: RefCell::new(Vec::new()),
+        },
+        journal: Rc::clone(&journal),
+        edit_module: edit_module.then_some(module.as_path()),
+    };
+    let query = JournalQuery {
+        inner: &harness.query,
+        journal: Rc::clone(&journal),
+        mapping,
+    };
+    let inv = umbrella_invocation(harness, words);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut env = harness.env(&runner, &mut out, &mut err);
+    env.query_runner = &query;
+    let code = super::execute(&inv, env);
+    let journal = journal.borrow().clone();
+    (journal, String::from_utf8(out).expect("stdout"), code)
+}
+
+fn clean_events(harness: &Harness) -> Vec<(Option<&'static str>, String)> {
+    let mut events = aspect_events(harness, FORMAT_ASPECT, "", true);
+    events.extend(aspect_events(harness, LINT_ASPECT, "", true));
+    events.extend(aspect_events(harness, TYPECHECK_ASPECT, "", true));
+    events
+}
+
 #[test]
-fn the_repo_mapping_is_read_once_before_the_quality_build() {
-    let cases: [(&str, &[&str]); 3] = [
-        ("shared-mod-check", &["check", "--output=json"]),
-        ("shared-mod-lint", &["lint", "--output=json"]),
-        ("shared-mod-format", &["format", "--output=json"]),
+fn the_repo_mapping_is_read_once_per_run_before_the_first_quality_build() {
+    let cases: [(&str, &[&str], bool, usize); 6] = [
+        ("mod-check", &["check", "--output=json"], false, 1),
+        ("mod-lint", &["lint", "--output=json"], false, 1),
+        ("mod-format", &["format", "--output=json"], false, 1),
+        (
+            "mod-apply",
+            &["check", "--apply", "--output=json"],
+            false,
+            1,
+        ),
+        (
+            "mod-apply-lint",
+            &["lint", "--apply", "--output=json"],
+            false,
+            1,
+        ),
+        (
+            "mod-apply-edit",
+            &["check", "--apply", "--output=json"],
+            true,
+            2,
+        ),
     ];
-    for (name, words) in cases {
-        let (harness, events) = mixed(name, true);
-        let journal = Journal::default();
-        let runner = JournalRunner {
-            inner: AspectRunner {
-                inner: harness.runner(),
-                events,
-                builds: RefCell::new(Vec::new()),
-            },
-            journal: Rc::clone(&journal),
-        };
-        let query = JournalQuery {
-            inner: &harness.query,
-            journal: Rc::clone(&journal),
-        };
-        let inv = umbrella_invocation(&harness, words);
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let mut env = harness.env(&runner, &mut out, &mut err);
-        env.query_runner = &query;
-        let code = crate::exec::execute(&inv, env);
-        let journal = journal.borrow();
+    for (name, words, edit_module, expected) in cases {
+        let harness = umbrella_clean(name);
+        harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+        let events = clean_events(&harness);
+        let (journal, out, _) = journal_run(&harness, events, words, (None, edit_module));
         let mods = journal.iter().filter(|call| **call == "mod").count();
-        assert_eq!(mods, 1, "{words:?} {journal:?} code {code}");
+        assert_eq!(mods, expected, "{words:?} {journal:?}\n{out}");
+        let first_mod = journal.iter().position(|call| *call == "mod");
         let first_build = journal.iter().position(|call| *call == "build");
-        let only_mod = journal.iter().position(|call| *call == "mod");
         assert!(
-            only_mod < first_build,
-            "{words:?}: mod must precede build: {journal:?}"
+            first_mod < first_build,
+            "{words:?}: mod must precede the first build: {journal:?}"
         );
     }
+}
+
+#[test]
+fn the_shared_build_names_external_dependencies_with_the_cached_mapping() {
+    let needed = |mapping: Option<&str>| -> Value {
+        let mut harness = umbrella_clean("mod-reaches-results");
+        harness.write_source(
+            "p/BUILD.bazel",
+            "rust_library(\n    name = \"lib\",\n    deps = [\n        \":used\",\n    ],\n)\n",
+        );
+        let mut diagnostic = Harness::diagnostic("dependency needed", false);
+        diagnostic.path = String::new();
+        diagnostic.start_byte = None;
+        diagnostic.end_byte = None;
+        diagnostic.build_dep = Some(proto::BuildDep {
+            package: "p".to_owned(),
+            target: "lib".to_owned(),
+            dependency: "needed".to_owned(),
+            missing: true,
+            label: "@@+maven+maven//:guava".to_owned(),
+        });
+        let found = vec![diagnostic];
+        let result = harness.result_full(found.clone(), found, vec![], vec![]);
+        harness
+            .results
+            .insert("//test:corpus".to_owned(), result.clone());
+        let mut events =
+            result_aspect_events(&harness, "//test:corpus", LINT_ASPECT, &result, true);
+        events.extend(aspect_events(&harness, FORMAT_ASPECT, "", true));
+        events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
+        let (_, out, code) = journal_run(
+            &harness,
+            events,
+            &["check", "--output=json"],
+            (mapping, false),
+        );
+        assert_eq!(code, 1, "{out}");
+        json_events(&out)
+            .into_iter()
+            .find(|event| event["message"] == "dependency needed")
+            .unwrap_or_default()
+    };
+    let mapped = needed(Some("{\"maven\": \"+maven+maven\"}"));
+    let unmapped = needed(None);
+    assert_ne!(
+        mapped["fixable"], unmapped["fixable"],
+        "{mapped} {unmapped}"
+    );
 }

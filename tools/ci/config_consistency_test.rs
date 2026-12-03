@@ -1475,3 +1475,20 @@ fn the_pull_request_gate_does_not_wait_for_the_disk_cleanup() {
         );
     }
 }
+
+#[test]
+fn every_run_of_the_gate_saves_the_rule_graph_so_a_new_pull_request_restores_main_s() {
+    let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").unwrap();
+    let setup = steps
+        .iter()
+        .find(|step| {
+            step.get("uses").and_then(serde_json::Value::as_str)
+                == Some("./.github/actions/setup-bazel")
+        })
+        .expect("check runs setup-bazel");
+    let persist = &setup["with"]["persist-rule-graph"];
+    assert!(
+        persist.as_bool() == Some(true) || persist.as_str() == Some("true"),
+        "persist-rule-graph must be on for every event, found {persist}"
+    );
+}

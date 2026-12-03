@@ -2,11 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use dx_error::DxError;
 use dx_module_bazel::Call;
-use dx_module_bazel::flow::{
-    Binding, Callee, FlowCall, ParamKind, Reads, Value, bindings, function,
-};
+use dx_module_bazel::flow::{Binding, Callee, FlowCall, ParamKind, Reads, Value};
 
-use super::{LoadGraph, label_path, read};
+use super::{LoadGraph, label_path};
 
 const QUIET_BUILTINS: &[&str] = &[
     "Label",
@@ -85,8 +83,6 @@ struct Frame {
 pub(super) struct Creators<'g, 'a> {
     graph: &'g LoadGraph<'a>,
     tags: &'g BTreeMap<String, Vec<&'g Call>>,
-    bindings: BTreeMap<String, BTreeMap<String, Binding>>,
-    closures: BTreeMap<(String, String), BTreeSet<String>>,
     out: Vec<Creator>,
 }
 
@@ -95,8 +91,6 @@ impl<'g, 'a> Creators<'g, 'a> {
         Self {
             graph,
             tags,
-            bindings: BTreeMap::new(),
-            closures: BTreeMap::new(),
             out: Vec::new(),
         }
     }
@@ -130,9 +124,10 @@ impl<'g, 'a> Creators<'g, 'a> {
         if self.binding(&impl_rel, &impl_name)? != Some(Binding::Def) {
             return Ok(None);
         }
-        let source = self.source(&rel)?;
-        let globals = dx_module_bazel::globals(&source)
-            .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+        let globals = self
+            .graph
+            .globals_of(&rel)?
+            .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))?;
         let mut header = chain;
         for name in globals.reads.get(&symbol).into_iter().flatten() {
             if *name != implementation && *name != symbol {
@@ -152,25 +147,8 @@ impl<'g, 'a> Creators<'g, 'a> {
         Ok(Some(self.out))
     }
 
-    fn source(&self, rel: &str) -> Result<String, DxError> {
-        read(self.graph.workspace, rel)?
-            .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))
-    }
-
     fn binding(&mut self, rel: &str, name: &str) -> Result<Option<Binding>, DxError> {
-        if !self.bindings.contains_key(rel) {
-            let parsed = match read(self.graph.workspace, rel)? {
-                Some(source) => bindings(&source)
-                    .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
-                None => BTreeMap::new(),
-            };
-            self.bindings.insert(rel.to_owned(), parsed);
-        }
-        Ok(self
-            .bindings
-            .get(rel)
-            .and_then(|bindings| bindings.get(name))
-            .cloned())
+        Ok(self.graph.bindings_of(rel)?.get(name).cloned())
     }
 
     fn definition(
@@ -239,13 +217,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         package: &str,
         name: &str,
     ) -> Result<BTreeSet<String>, DxError> {
-        let key = (rel.to_owned(), name.to_owned());
-        if let Some(files) = self.closures.get(&key) {
-            return Ok(files.clone());
-        }
-        let files = self.graph.symbol_closure(rel, package, name)?;
-        self.closures.insert(key, files.clone());
-        Ok(files)
+        self.graph.symbol_closure(rel, package, name)
     }
 
     fn files(&mut self, frame: &Frame, reads: &Reads) -> Result<BTreeSet<String>, DxError> {
@@ -323,9 +295,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         let mut here = inherited.clone();
         here.insert(frame.rel.clone());
         let key = (frame.rel.clone(), def.to_owned());
-        let source = self.source(&frame.rel)?;
-        let flow = function(&source, def)
-            .map_err(|error| DxError::failure(format!("{}: {error}", frame.rel)))?;
+        let flow = self.graph.function_of(&frame.rel, def)?;
         let (Some(flow), false) = (
             flow,
             frame.stack.contains(&key) || frame.stack.len() > MAX_DEPTH,
@@ -456,10 +426,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         package: &str,
         def: &str,
     ) -> Result<BTreeMap<String, (BTreeSet<String>, Known)>, DxError> {
-        let source = self.source(rel)?;
-        let Some(callee) =
-            function(&source, def).map_err(|error| DxError::failure(format!("{rel}: {error}")))?
-        else {
+        let Some(callee) = self.graph.function_of(rel, def)? else {
             return Ok(BTreeMap::new());
         };
         let unpacked = match &call.unpacked {

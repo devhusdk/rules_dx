@@ -1,9 +1,12 @@
 use dx_error::DxError;
 use dx_path::label::{Label, repo_of};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::rc::Rc;
 
-use dx_module_bazel::{Call, ModuleFile, Value, globals, load_labels};
+use dx_module_bazel::flow::{Binding, Function};
+use dx_module_bazel::{Call, Globals, ModuleFile, Value, load_labels};
 
 mod creators;
 
@@ -663,11 +666,22 @@ fn build_files(workspace: &Path) -> Result<Vec<(String, String)>, DxError> {
     Ok(found)
 }
 
+type Memo<K, V> = RefCell<BTreeMap<K, V>>;
+
+#[derive(Default)]
+struct Parsed {
+    globals: Memo<String, Option<Rc<Globals>>>,
+    functions: Memo<(String, String), Option<Rc<Function>>>,
+    bindings: Memo<String, Rc<BTreeMap<String, Binding>>>,
+    closures: Memo<(String, String, String), BTreeSet<String>>,
+}
+
 struct LoadGraph<'a> {
     workspace: &'a Path,
     names: Vec<String>,
     loads: BTreeMap<String, Vec<String>>,
     external: BTreeMap<String, BTreeSet<String>>,
+    parsed: Parsed,
 }
 
 impl LoadGraph<'_> {
@@ -714,12 +728,67 @@ impl LoadGraph<'_> {
         seen
     }
 
+    fn globals_of(&self, rel: &str) -> Result<Option<Rc<Globals>>, DxError> {
+        if let Some(cached) = self.parsed.globals.borrow().get(rel) {
+            return Ok(cached.clone());
+        }
+        let parsed = match read(self.workspace, rel)? {
+            Some(source) => Some(Rc::new(
+                dx_module_bazel::globals(&source)
+                    .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
+            )),
+            None => None,
+        };
+        self.parsed
+            .globals
+            .borrow_mut()
+            .insert(rel.to_owned(), parsed.clone());
+        Ok(parsed)
+    }
+
+    fn function_of(&self, rel: &str, name: &str) -> Result<Option<Rc<Function>>, DxError> {
+        let key = (rel.to_owned(), name.to_owned());
+        if let Some(cached) = self.parsed.functions.borrow().get(&key) {
+            return Ok(cached.clone());
+        }
+        let source = read(self.workspace, rel)?
+            .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))?;
+        let parsed = dx_module_bazel::flow::function(&source, name)
+            .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
+            .map(Rc::new);
+        self.parsed
+            .functions
+            .borrow_mut()
+            .insert(key, parsed.clone());
+        Ok(parsed)
+    }
+
+    fn bindings_of(&self, rel: &str) -> Result<Rc<BTreeMap<String, Binding>>, DxError> {
+        if let Some(cached) = self.parsed.bindings.borrow().get(rel) {
+            return Ok(cached.clone());
+        }
+        let parsed = Rc::new(match read(self.workspace, rel)? {
+            Some(source) => dx_module_bazel::flow::bindings(&source)
+                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
+            None => BTreeMap::new(),
+        });
+        self.parsed
+            .bindings
+            .borrow_mut()
+            .insert(rel.to_owned(), parsed.clone());
+        Ok(parsed)
+    }
+
     fn symbol_closure(
         &self,
         rel: &str,
         package: &str,
         symbol: &str,
     ) -> Result<BTreeSet<String>, DxError> {
+        let key = (rel.to_owned(), package.to_owned(), symbol.to_owned());
+        if let Some(cached) = self.parsed.closures.borrow().get(&key) {
+            return Ok(cached.clone());
+        }
         let mut files = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut pending = vec![(rel.to_owned(), package.to_owned(), symbol.to_owned())];
@@ -728,17 +797,16 @@ impl LoadGraph<'_> {
                 continue;
             }
             files.insert(rel.clone());
-            let Some(source) = read(self.workspace, &rel)? else {
+            let Some(globals) = self.globals_of(&rel)? else {
                 continue;
             };
-            let globals =
-                globals(&source).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
             for (module, symbol) in globals.needs(&symbol) {
                 if let Some((target, package)) = label_path(module, &package, &self.names) {
                     pending.push((target, package, symbol.to_owned()));
                 }
             }
         }
+        self.parsed.closures.borrow_mut().insert(key, files.clone());
         Ok(files)
     }
 }
@@ -752,6 +820,7 @@ pub fn external_repos(
         names: module_roots(workspace)?.names,
         loads: BTreeMap::new(),
         external: BTreeMap::new(),
+        parsed: Parsed::default(),
     };
     for rel in roots {
         let package = rel.rsplit_once('/').map_or("", |(package, _)| package);
@@ -850,6 +919,7 @@ fn impact_graph<'a>(
         names: roots.names.clone(),
         loads: BTreeMap::new(),
         external: BTreeMap::new(),
+        parsed: Parsed::default(),
     };
     for root in &roots.extensions {
         graph.add(&root.rel, &root.package)?;
@@ -1542,6 +1612,53 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-load-graph-bzl-dir-").unwrap();
         write(scratch.path(), "patches/tar.bzl/BUILD.bazel", "").unwrap();
         assert_eq!(read(scratch.path(), "patches/tar.bzl").unwrap(), None);
+    }
+
+    fn graph_over(workspace: &Path) -> LoadGraph<'_> {
+        LoadGraph {
+            workspace,
+            names: Vec::new(),
+            loads: BTreeMap::new(),
+            external: BTreeMap::new(),
+            parsed: Parsed::default(),
+        }
+    }
+
+    #[test]
+    fn a_graph_parses_each_file_once_however_often_it_is_asked() {
+        let scratch = dx_test_scratch::scratch("dx-load-graph-parse-once-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "a.bzl",
+            "load(\"//:b.bzl\", \"helper\")\ndef run():\n    helper()\n",
+        )
+        .unwrap();
+        write(root, "b.bzl", "def helper():\n    pass\n").unwrap();
+        let graph = graph_over(root);
+        let first = graph.symbol_closure("a.bzl", "", "run").unwrap();
+        assert_eq!(
+            first,
+            BTreeSet::from(["a.bzl".to_owned(), "b.bzl".to_owned()])
+        );
+        let first_function = graph.function_of("a.bzl", "run").unwrap().unwrap();
+        let first_bindings = graph.bindings_of("a.bzl").unwrap();
+        write(
+            root,
+            "a.bzl",
+            "def run():\n    pass\ndef other():\n    pass\n",
+        )
+        .unwrap();
+        assert_eq!(graph.symbol_closure("a.bzl", "", "run").unwrap(), first);
+        assert_eq!(
+            *graph.function_of("a.bzl", "run").unwrap().unwrap(),
+            *first_function
+        );
+        assert_eq!(graph.bindings_of("a.bzl").unwrap(), first_bindings);
+        assert_eq!(
+            graph_over(root).symbol_closure("a.bzl", "", "run").unwrap(),
+            BTreeSet::from(["a.bzl".to_owned()])
+        );
     }
 
     #[test]

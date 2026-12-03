@@ -30,12 +30,20 @@ _SCALA3_GUARDS = [
     "-Wnonunit-statement",
 ]
 
+_WARTREMOVER_VERSIONS = ["2.13.18", "3.3.9"]
+
+def wartremover_attr(version):
+    """Returns the attribute naming the wartremover plugin pinned for `version`, or None when none is pinned."""
+    if version not in _WARTREMOVER_VERSIONS:
+        return None
+    return "_wartremover_" + version.replace(".", "_")
+
 def _wartremover(ctx, version, scala3, tier):
-    """Returns (plugin jars, wart list files) for the toolchain's Scala version, or ([], []) when no plugin is pinned for it."""
-    plugin = getattr(ctx.attr, "_wartremover_" + version.replace(".", "_"), None)
-    if plugin == None:
-        return ([], [])
-    jars = plugin[JavaInfo].transitive_runtime_jars.to_list()
+    """Returns (plugin jars, wart list files) for the toolchain's Scala version; fails when no plugin is pinned for it."""
+    name = wartremover_attr(version)
+    if name == None:
+        fail("wartremover has no pinned plugin for Scala {}; the supported versions are {}".format(version, ", ".join(_WARTREMOVER_VERSIONS)))
+    jars = getattr(ctx.attr, name)[JavaInfo].transitive_runtime_jars.to_list()
     if tier == "standard":
         return (jars, [ctx.file._warts_standard])
     return (jars, [ctx.file._warts_strict, ctx.file._warts_strict_scala3 if scala3 else ctx.file._warts_strict_scala2])

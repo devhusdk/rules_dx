@@ -112,6 +112,10 @@ public final class JavacCheck {
         index++;
       }
       boolean werror = options.removeIf("-Werror"::equals);
+      // -Xep flags are plugin arguments, not javac options; they follow the tier flags so a
+      // consumer's own -Xep:Check:OFF wins.
+      List<String> consumerFlags = options.stream().filter(o -> o.startsWith("-Xep")).toList();
+      options.removeAll(consumerFlags);
       List<String> args = new ArrayList<>(options);
       args.addAll(
           List.of(
@@ -136,7 +140,9 @@ public final class JavacCheck {
       }
       if (!errorProne.isEmpty()) {
         args.add("-XDcompilePolicy=simple");
-        args.add("-Xplugin:ErrorProne " + String.join(" ", errorProne));
+        List<String> flags = new ArrayList<>(errorProne);
+        flags.addAll(consumerFlags);
+        args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
       }
       DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
       int exit;

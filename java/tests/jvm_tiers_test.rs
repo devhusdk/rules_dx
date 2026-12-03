@@ -37,73 +37,6 @@ const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
     "needs a license template the repo does not have",
 )];
 
-/// Checks whose name differs from the class that implements them.
-const ERROR_PRONE_CLASS: &[(&str, &str)] =
-    &[("EmptyIf", "EmptyIfStatement"), ("Var", "VarChecker")];
-
-/// Disabled-by-default Error Prone checks strict leaves off, grouped by reason.
-const ERROR_PRONE_EXCLUDED: &[(&str, &[&str])] = &[
-    (
-        "a nullness annotation library the repo does not use",
-        &[
-            "AddNullMarkedToClass",
-            "AddNullMarkedToPackageInfo",
-            "EqualsMissingNullable",
-            "FieldMissingNullable",
-            "ParameterMissingNullable",
-            "ReturnMissingNullable",
-            "VoidMissingNullable",
-        ],
-    ),
-    (
-        "targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use",
-        &[
-            "AssistedInjectAndInjectOnConstructors",
-            "AutoFactoryAtInject",
-            "BinderIdentityRestoredDangerously",
-            "BindingToUnqualifiedCommonType",
-            "CannotMockFinalClass",
-            "CannotMockMethod",
-            "ExpectedExceptionChecker",
-            "ExtendsAutoValue",
-            "FloggerLogWithCause",
-            "FloggerMessageFormat",
-            "FloggerRedundantIsEnabled",
-            "FloggerRequiredModifiers",
-            "FloggerWithCause",
-            "FloggerWithoutCause",
-            "HardCodedSdCardPath",
-            "ImmutableMemberCollection",
-            "ImmutableRefactoring",
-            "ImplementAssertionWithChaining",
-            "MockitoDoSetup",
-            "MoreThanOneQualifier",
-            "MutableGuiceModule",
-            "PrivateConstructorForNoninstantiableModule",
-            "QualifierWithTypeUse",
-            "RefersToDaggerCodegen",
-            "ScopeOnModule",
-            "StronglyTypeByteString",
-            "TestExceptionChecker",
-            "TruthContainsExactlyElementsInUsage",
-            "UnnecessarilyVisible",
-            "UsingJsr305CheckReturnValue",
-        ],
-    ),
-    (
-        "needs a minimum Android API level configured to do anything",
-        &["Java8ApiChecker", "StaticOrDefaultInterfaceMethod"],
-    ),
-    (
-        "fights the explicit-types and final-everywhere rules strict keeps",
-        &["Var", "UnnecessaryFinal"],
-    ),
-    (
-        "contradicts UnnecessaryDefaultInEnumSwitch, which stays",
-        &["MissingDefault"],
-    ),
-];
-
 /// Warts strict leaves off, grouped by reason; the others are listed in the strict files.
 const WART_EXCLUDED: &[(&str, &[&str])] = &[
     ("a group whose members strict lists one by one", &["Unsafe"]),
@@ -653,72 +586,85 @@ fn error_prone_standard_turns_every_warning_off() {
     );
 }
 
-#[test]
-fn error_prone_strict_names_real_checks_and_keeps_the_exclusions_out() {
-    let flags = lines("errorprone/strict.flags");
-    assert_eq!(flags[0], "-XepAllErrorsAsWarnings");
-    let enabled = unique(
-        flags[1..]
-            .iter()
-            .map(|flag| {
-                flag.strip_prefix("-Xep:")
-                    .and_then(|rest| rest.strip_suffix(":WARN"))
-                    .unwrap_or_else(|| panic!("{flag} is not -Xep:<Name>:WARN"))
-                    .to_owned()
-            })
-            .collect(),
-        "strict Error Prone",
-    );
-    let excluded = grouped(ERROR_PRONE_EXCLUDED);
-    assert_eq!(diff(&enabled, &Set::new()).len(), enabled.len());
-    assert_eq!(
-        enabled.intersection(&excluded).collect::<Vec<_>>(),
-        Vec::<&String>::new(),
-        "a check is both enabled and excluded"
-    );
-    let names = jar_names(&env_file("ERROR_PRONE_JAR"));
-    let known: Set = names
-        .iter()
-        .filter_map(|name| {
-            name.strip_prefix("com/google/errorprone/bugpatterns/")
-                .and_then(|rest| rest.strip_suffix(".class"))
-                .map(|rest| rest.rsplit('/').next().unwrap_or(rest).to_owned())
-        })
-        .collect();
-    let classes = |names: &Set| -> Set {
-        names
-            .iter()
-            .map(|name| {
-                ERROR_PRONE_CLASS
-                    .iter()
-                    .find(|(check, _)| check == name)
-                    .map_or(name.clone(), |(_, class)| (*class).to_owned())
-            })
-            .collect()
-    };
-    assert_eq!(
-        diff(&classes(&enabled), &known),
-        Vec::<String>::new(),
-        "enabled checks the pinned Error Prone lacks"
-    );
-    assert_eq!(
-        diff(&classes(&excluded), &known),
-        Vec::<String>::new(),
-        "excluded checks the pinned Error Prone lacks"
-    );
-    for (reason, names) in ERROR_PRONE_EXCLUDED {
-        assert!(!reason.is_empty() && !names.is_empty());
+/// The super class and interfaces a class file names.
+fn class_parents(class: &[u8]) -> Vec<String> {
+    let u16_at = |at: usize| usize::from(u16::from_be_bytes([class[at], class[at + 1]]));
+    let count = u16_at(8);
+    let mut utf8 = std::collections::BTreeMap::new();
+    let mut classes = std::collections::BTreeMap::new();
+    let mut at = 10;
+    let mut index = 1;
+    while index < count {
+        let tag = class[at];
+        at += match tag {
+            1 => {
+                let len = u16_at(at + 1);
+                utf8.insert(
+                    index,
+                    String::from_utf8_lossy(&class[at + 3..at + 3 + len]).into_owned(),
+                );
+                3 + len
+            }
+            7 => {
+                classes.insert(index, u16_at(at + 1));
+                3
+            }
+            8 | 16 | 19 | 20 => 3,
+            15 => 4,
+            3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => 5,
+            5 | 6 => {
+                index += 1;
+                9
+            }
+            other => panic!("unknown constant pool tag {other}"),
+        };
+        index += 1;
     }
+    let name = |entry: usize| classes.get(&entry).and_then(|n| utf8.get(n)).cloned();
+    let interfaces = u16_at(at + 6);
+    std::iter::once(name(u16_at(at + 4)))
+        .chain((0..interfaces).map(|n| name(u16_at(at + 8 + 2 * n))))
+        .flatten()
+        .collect()
 }
 
+/// The warts of a plugin jar (Scala 2.13 addresses a nested wart as `Outer.Inner`, Scala 3 as `Outer$Inner`): every `warts/<Name>$.class` module that is a `WartTraverser`.
 fn wart_names(jar_env: &str) -> Set {
-    jar_names(&env_file(jar_env))
+    let path = env_file(jar_env);
+    let file = std::fs::File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let mut archive =
+        zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let mut read = |entry: &str| -> Option<Vec<u8>> {
+        let mut member = archive.by_name(entry).ok()?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut member, &mut bytes).ok()?;
+        Some(bytes)
+    };
+    let mut is_wart = |class: &str| -> bool {
+        let mut pending = vec![class.to_owned()];
+        let mut seen = Set::new();
+        while let Some(next) = pending.pop() {
+            if next == "org/wartremover/WartTraverser" {
+                return true;
+            }
+            if let Some(bytes) = seen
+                .insert(next.clone())
+                .then(|| read(&format!("{next}.class")))
+                .flatten()
+            {
+                pending.extend(class_parents(&bytes));
+            }
+        }
+        false
+    };
+    jar_names(&path)
         .iter()
         .filter_map(|name| {
-            name.strip_prefix("org/wartremover/warts/")
-                .and_then(|rest| rest.strip_suffix("$.class"))
-                .filter(|rest| !rest.contains(['/', '$']))
-                .map(str::to_owned)
+            let wart = name
+                .strip_prefix("org/wartremover/warts/")?
+                .strip_suffix("$.class")?;
+            (!wart.contains('/') && !wart.contains("$anon") && is_wart(&name[..name.len() - 6]))
+                .then(|| wart.to_owned())
         })
         .collect()
 }
@@ -731,7 +677,16 @@ fn wartremover_strict_is_the_curated_set_of_each_pinned_plugin() {
         ("wartremover/strict_scala2.txt", "WARTREMOVER_2_13_JAR"),
         ("wartremover/strict_scala3.txt", "WARTREMOVER_3_JAR"),
     ] {
-        let all = wart_names(jar);
+        let all: Set = wart_names(jar)
+            .into_iter()
+            .map(|name| {
+                if jar == "WARTREMOVER_2_13_JAR" {
+                    name.replace('$', ".")
+                } else {
+                    name
+                }
+            })
+            .collect();
         assert!(all.len() > 50, "read only {} warts", all.len());
         let own = unique(lines(extras), extras);
         assert_eq!(

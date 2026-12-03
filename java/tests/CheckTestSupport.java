@@ -153,6 +153,20 @@ public final class CheckTestSupport {
           tier + " warts " + (strict ? "fail" : "accept") + " a style wart",
           log);
     }
+    Path bogus = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
+    Path ok = write(dir, "wart_bogus/Clean.scala", clean);
+    String failure;
+    try {
+      failure =
+          check.apply(
+              List.of("source=" + ok, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + bogus));
+    } catch (RuntimeException err) {
+      failure = "failed: " + err.getMessage();
+    }
+    expect(
+        failure.startsWith("failed: ") || failure.contains("\"exit\":1"),
+        "a wart name that does not load fails the check",
+        failure);
   }
 
   /** Returns {@code request} followed by {@code extra}. */

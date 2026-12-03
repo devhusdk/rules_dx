@@ -8,7 +8,6 @@
 -Xep:BanSerializableRead:WARN
 -Xep:BooleanParameter:WARN
 -Xep:BuilderReturnThis:WARN
--Xep:CanIgnoreReturnValueSuggester:WARN
 -Xep:CatchingUnchecked:WARN
 -Xep:CheckedExceptionNotThrown:WARN
 -Xep:ClassName:WARN
@@ -32,6 +31,7 @@
 -Xep:ImmutableSetForContains:WARN
 -Xep:InconsistentOverloads:WARN
 -Xep:InitializeInline:WARN
+-Xep:InsecureCryptoUsage:WARN
 -Xep:InterfaceWithOnlyStatics:WARN
 -Xep:InterruptedExceptionSwallowed:WARN
 -Xep:Interruption:WARN
@@ -45,6 +45,7 @@
 -Xep:MultiVariableDeclaration:WARN
 -Xep:MultipleTopLevelClasses:WARN
 -Xep:NegativeBoolean:WARN
+-Xep:NoAllocation:WARN
 -Xep:NonCanonicalStaticMemberImport:WARN
 -Xep:NonFinalStaticField:WARN
 -Xep:PackageLocation:WARN

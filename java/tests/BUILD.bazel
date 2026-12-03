@@ -32,9 +32,11 @@ java_test(
     data = [
         "//core/quality/tiers/errorprone:standard.flags",
         "//core/quality/tiers/errorprone:strict.flags",
+        "//core/quality/tiers/errorprone:strict_excluded.txt",
         "@dx_error_prone//jar",
     ],
     env = {
+        "ERROR_PRONE_EXCLUDED": "$(rlocationpath //core/quality/tiers/errorprone:strict_excluded.txt)",
         "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
         "ERROR_PRONE_STANDARD": "$(rlocationpath //core/quality/tiers/errorprone:standard.flags)",
         "ERROR_PRONE_STRICT": "$(rlocationpath //core/quality/tiers/errorprone:strict.flags)",

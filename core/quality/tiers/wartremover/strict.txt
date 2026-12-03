@@ -7,11 +7,10 @@ AutoUnboxing
 CaseClassPrivateApply
 CollectHeadOption
 DefaultArguments
-Discard
 DropTakeToSlice
 EitherProjectionPartial
-Enumeration
 EnumValueOf
+Enumeration
 FilterEmpty
 FilterHeadOption
 FilterSize
@@ -24,7 +23,6 @@ GetOrElseNull
 GlobalExecutionContext
 ImplicitConversion
 ImplicitParameter
-ImportTypeContainer
 IsInstanceOf
 IterableOps
 JavaNetURLConstructors
@@ -60,9 +58,9 @@ SeqUpdated
 Serializable
 SizeIs
 SizeToLength
+SortFilter
 SortedMaxMin
 SortedMaxMinOption
-SortFilter
 StringPlusAny
 SynchronizedValueBasedClasses
 ThreadSleep

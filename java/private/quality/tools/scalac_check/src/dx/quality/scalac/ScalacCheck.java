@@ -147,6 +147,10 @@ public final class ScalacCheck {
       for (String wart : warts) {
         args.add(WARTREMOVER_OPTION + "org.wartremover.warts." + wart);
       }
+      if (!warts.isEmpty()) {
+        // A name that does not load as a wart must fail the check, not drop out silently.
+        args.add("-P:wartremover:on-wart-load-error:failure");
+      }
       List<Entry> entries = new ArrayList<>();
       int exit = runOnBigStack(compiler, args, inputs, entries, names);
       Diagnostics.sort(entries);

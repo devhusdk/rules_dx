@@ -30,7 +30,7 @@ JVM_TIER_ATTRS = {
     "_policy": attr.label(default = "//config:workspace"),
 }
 
-_JAVABUILDER_ONLY_PREFIXES = ["-Xep", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
+_JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
 def javac_options(tokens):
     """Drops the toolchain flags that plain javac cannot take."""
@@ -121,7 +121,7 @@ def _jvm_check_impl(target, ctx):
     args.add_all(srcjars, format_each = "srcjar=%s")
     args.add_all(classpath, format_each = "classpath=%s")
     args.add_all(boot_classpath, format_each = "bootclasspath=%s")
-    args.add_all(depset(transitive = [processor_jars, error_prone_jars]), format_each = "processorpath=%s")
+    args.add_all(depset(transitive = [error_prone_jars, processor_jars], order = "preorder"), format_each = "processorpath=%s")
     args.add(error_prone_flags, format = "errorprone=%s")
     args.add_all(classes, format_each = "processor=%s")
     args.add_all(options, format_each = "javacopt=%s")

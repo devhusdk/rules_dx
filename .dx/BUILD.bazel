@@ -58,10 +58,13 @@ dx_generated_policy(
     name = "policy",
     bases = {
         "detekt": "@rules_dx//core/quality/tiers/detekt:standard",
+        "errcheck": "@rules_dx//core/quality/tiers/errcheck:standard",
+        "govet": "@rules_dx//core/quality/tiers/govet:standard",
         "pmd": "@rules_dx//core/quality/tiers/pmd:standard",
         "ruff": "@rules_dx//core/quality/tiers/ruff:standard",
         "rustfmt": "@rules_dx//core/quality/tiers/rustfmt:standard",
         "spotbugs": "@rules_dx//core/quality/tiers/spotbugs:standard",
+        "staticcheck": "@rules_dx//core/quality/tiers/staticcheck:standard",
         "ty": "@rules_dx//core/quality/tiers/ty:standard",
         "yamllint": "@rules_dx//core/quality/tiers/yamllint:standard",
     },
@@ -168,6 +171,7 @@ dx_generated_policy(
                 "staticcheck",
                 "typos",
             ],
+            "tier": "standard",
             "typecheck": ["gotype"],
         },
         "go_module": {

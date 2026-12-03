@@ -18,11 +18,14 @@ fn toml_scalar(text: &str, key: &str) -> String {
 }
 
 fn toml_list(text: &str, key: &str) -> Vec<String> {
+    toml_list_opt(text, key).unwrap_or_else(|| panic!("{key} is unset"))
+}
+
+fn toml_list_opt(text: &str, key: &str) -> Option<Vec<String>> {
     let prefix = format!("{key} = [");
     let start = text
         .lines()
-        .position(|line| line.trim().starts_with(prefix.as_str()))
-        .unwrap_or_else(|| panic!("{key} is unset"));
+        .position(|line| line.trim().starts_with(prefix.as_str()))?;
     let mut items = Vec::new();
     for (index, line) in text.lines().skip(start).enumerate() {
         let line = line.split('#').next().unwrap_or_default().trim();
@@ -46,7 +49,20 @@ fn toml_list(text: &str, key: &str) -> Vec<String> {
         }
     }
     items.sort();
-    items
+    Some(items)
+}
+
+const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
+
+fn ruff_effective_ignore(text: &str, base: &str) -> Vec<String> {
+    toml_list_opt(text, "ignore").unwrap_or_else(|| {
+        assert_eq!(
+            toml_scalar(text, "extend"),
+            RUFF_BASE,
+            "ruff config has no ignore list and does not extend {RUFF_BASE}"
+        );
+        toml_list(base, "ignore")
+    })
 }
 
 fn ini_value(text: &str, key: &str) -> String {
@@ -281,17 +297,32 @@ fn toml_list_reads_one_line_and_commented_lists() {
 }
 
 #[test]
+fn ruff_effective_ignore_falls_back_to_the_extended_base() {
+    let base = "[lint]\nignore = [\"S101\"]\n";
+    assert_eq!(toml_list_opt("[lint]\nselect = [\"E\"]\n", "ignore"), None);
+    assert_eq!(
+        ruff_effective_ignore("[lint]\nignore = [\"B\"]\n", base),
+        ["B"]
+    );
+    assert_eq!(
+        ruff_effective_ignore("extend = \".dx/config/ruff/base.toml\"\n", base),
+        ["S101"]
+    );
+}
+
+#[test]
 fn ruff_policy_matches_the_hinted_fixture() {
     let workspace = read_runfiles("ruff.toml");
     let fixture = read_runfiles("core/quality/testdata/ruff.toml");
+    let base = read_runfiles("core/quality/tiers/ruff/standard.toml");
     assert_eq!(
         toml_scalar(&workspace, "target-version"),
         toml_scalar(&fixture, "target-version"),
         "ruff.toml and core/quality/testdata/ruff.toml disagree on the Python floor"
     );
     assert_eq!(
-        toml_list(&workspace, "ignore"),
-        toml_list(&fixture, "ignore"),
+        ruff_effective_ignore(&workspace, &base),
+        ruff_effective_ignore(&fixture, &base),
         "ruff.toml and core/quality/testdata/ruff.toml disagree on the ignore list"
     );
 }

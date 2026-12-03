@@ -89,8 +89,12 @@ fn bootstrap_build_uses_the_build_flags_of_the_check() {
     ];
     for env in cases {
         let recorded = record(env);
-        let (build, selection) = recorded.check.split_at(recorded.launcher.len());
-        assert_eq!(recorded.launcher, build, "{env:?}");
+        let (shared, own) = recorded
+            .launcher
+            .split_at(recorded.launcher.len() - dx_process::BAZEL_SETTINGS.len());
+        assert_eq!(own, dx_process::BAZEL_SETTINGS, "{env:?}");
+        let (build, selection) = recorded.check.split_at(shared.len());
+        assert_eq!(shared, build, "{env:?}");
         assert!(selection.iter().all(|word| is_selection(word)), "{env:?}");
         assert!(
             recorded

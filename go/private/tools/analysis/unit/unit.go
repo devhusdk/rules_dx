@@ -395,14 +395,14 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 		return 1, err
 	}
 	var cfg Config
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return 1, fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.ImportPath == "" {
 		return 1, errors.New("config has no ImportPath")
 	}
 	if opts.Configure != nil {
-		if err := opts.Configure(extra); err != nil {
+		if err = opts.Configure(extra); err != nil {
 			return 1, err
 		}
 	}
@@ -410,7 +410,11 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	if err != nil {
 		return 1, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		if removeErr := os.RemoveAll(dir); removeErr != nil {
+			fmt.Fprintln(stderr, tool+":", removeErr)
+		}
+	}()
 	root := ""
 	if cfg.CgoGoSrcs != "" {
 		if root, err = os.Getwd(); err != nil {
@@ -505,7 +509,7 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 		return nil, "", err
 	}
 	cfgPath := filepath.Join(dir, "unit.cfg")
-	if err := os.WriteFile(cfgPath, encoded, 0o644); err != nil {
+	if err = os.WriteFile(cfgPath, encoded, 0o644); err != nil {
 		return nil, "", err
 	}
 	payload, err := json.Marshal(childPayload{Extra: extra, GOOS: cfg.GOOS, GOARCH: cfg.GOARCH})
@@ -521,7 +525,7 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 	cmd.Args[0] = os.Args[0]
 	cmd.Env = append(os.Environ(), ChildEnv+"="+string(payload))
 	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
+	if err = cmd.Run(); err != nil {
 		msg := errBuf.String()
 		if strings.TrimSpace(msg) == "" {
 			msg = err.Error()

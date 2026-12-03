@@ -503,3 +503,70 @@ fn deployables_mode_prints_labels_and_rejects_bad_lists() {
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
 }
+
+fn ci_check_job() -> Value {
+    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
+    document["jobs"]["check"].clone()
+}
+
+#[test]
+fn ci_check_fits_a_full_run_on_every_event() {
+    let job = ci_check_job();
+    assert_eq!(job["timeout-minutes"].as_u64(), Some(60));
+    let setup = ci_workflow::steps_of(&job)
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.ends_with("/setup-bazel"))
+        })
+        .expect("check sets up Bazel");
+    assert_eq!(setup["with"]["free-disk"].as_bool(), Some(true));
+}
+
+#[test]
+fn ci_check_on_push_compares_with_the_commit_before_the_push() {
+    let job = ci_check_job();
+    let scope = ci_workflow::text_at(&job["env"]["SCOPE"], "check SCOPE").unwrap();
+    assert!(scope.contains("github.event.before"), "{scope}");
+    assert!(scope.contains("--base=HEAD^1"), "{scope}");
+    let zeros = "0".repeat(40);
+    assert!(
+        scope.contains(&format!("github.event.before == '{zeros}' && ''")),
+        "{scope}"
+    );
+    let fetch = ci_workflow::steps_of(&job)
+        .iter()
+        .find(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("git fetch"))
+        })
+        .expect("check fetches the commit before the push");
+    assert_eq!(
+        fetch["env"]["BEFORE"].as_str(),
+        Some("${{ github.event.before }}")
+    );
+    assert!(fetch["if"].as_str().unwrap().contains(&zeros));
+}
+
+#[test]
+fn ci_nightly_issue_lookup_does_not_hide_gh_failures() {
+    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
+    for name in ["nightly-failed", "nightly-passed"] {
+        let find = ci_workflow::steps_of(&document["jobs"][name])
+            .iter()
+            .find(|step| step["id"].as_str() == Some("find"))
+            .unwrap();
+        let run = find["run"].as_str().unwrap();
+        assert!(!run.contains(r#"echo "number=$(gh"#), "{name}: {run}");
+        assert!(
+            run.lines().any(|line| line.starts_with("number=$(gh ")),
+            "{name}: {run}"
+        );
+        assert!(
+            run.contains(r#"echo "number=$number" >> "$GITHUB_OUTPUT""#),
+            "{name}: {run}"
+        );
+    }
+}

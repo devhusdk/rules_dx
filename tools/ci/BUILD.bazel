@@ -89,6 +89,20 @@ rust_test(
 )
 
 rust_test(
+    name = "e2e_scope_test",
+    size = "small",
+    srcs = ["e2e_scope_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "e2e_scope_test",
+    crate_root = "e2e_scope_test.rs",
+    deps = ["//tools/ci/e2e_scope"],
+)
+
+rust_test(
     name = "docs_scope_test",
     size = "small",
     srcs = ["docs_scope_test.rs"],

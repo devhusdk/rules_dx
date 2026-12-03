@@ -989,6 +989,7 @@ filegroup(
         "//tools/ci:module_srcs",
         "//tools/ci/ci_workflow:module_srcs",
         "//tools/ci/docs_scope:module_srcs",
+        "//tools/ci/e2e_scope:module_srcs",
         "//tools/ci/evidence_inputs:module_srcs",
         "//tools/ci/fill_pins:module_srcs",
         "//tools/ci/input_validation:module_srcs",

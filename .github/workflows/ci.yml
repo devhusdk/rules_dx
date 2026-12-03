@@ -27,52 +27,62 @@ jobs:
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 60 }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || 6 }}
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["linux_x86_64"]' || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
-      SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || '') }}
+      SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || '') || (github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' && '' || format('--affected --base={0}', github.event.before)) || '--affected --base=HEAD^1') }}
       TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
+      - name: Fetch the commit before the push
+        if: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: git fetch --no-tags --depth=1 origin "$BEFORE"
       - uses: ./.github/actions/setup-bazel
         with:
-          free-disk: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+          free-disk: true
           persist-rule-graph: true
       - name: dx check
         run: tools/ci/check.sh
-  warm:
-    name: warm (linux_x86_64)
-    if: ${{ github.event_name == 'push' }}
-    timeout-minutes: 30
+  e2e-scope:
+    name: e2e scope
+    if: ${{ github.event.action != 'closed' }}
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     defaults:
       run:
         shell: bash
-    env:
-      SCOPE: --affected --base=HEAD^1
-      TESTS: --test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1
+    outputs:
+      needed: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || steps.decide.outputs.needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         with:
           fetch-depth: 2
+          persist-credentials: false
       - uses: ./.github/actions/setup-bazel
-        with:
-          persist-rule-graph: true
-      - name: dx check
-        run: tools/ci/check.sh
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+      - name: List the changes that reach the files the consumer reads
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+      - name: Decide whether the consumer runs
+        id: decide
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //tools/ci/e2e_scope:e2e_scope_bin -- "$RUNNER_TEMP/affected.jsonl" >> "$GITHUB_OUTPUT"
   e2e:
     name: e2e (${{ matrix.platform }})
-    if: ${{ github.event_name != 'pull_request' }}
+    needs: e2e-scope
     timeout-minutes: 60
     defaults:
       run:
@@ -81,24 +91,82 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]' || '["linux_x86_64"]') }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
       - name: Use the Bazel version of this checkout
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: echo "USE_BAZEL_VERSION=$(cat ../../.bazelversion)" >> "$GITHUB_ENV"
       - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
       - name: Fail if dx generate changed or added a consumer file git keeps
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         uses: ./.github/actions/assert-clean-tree
         with:
           path: e2e/consumer
       - name: Test every target
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
       - name: Run dx check
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check
+  nightly-failed:
+    name: nightly failed (open or update the issue)
+    needs: [check, e2e]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: nightly CI failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Find the open nightly failure issue
+        id: find
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Open the nightly failure issue
+        if: ${{ steps.find.outputs.number == '' }}
+        run: gh issue create --title "$TITLE" --body "Nightly CI failed in $RUN_URL"
+      - name: Comment on the open nightly failure issue
+        if: ${{ steps.find.outputs.number != '' }}
+        env:
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: gh issue comment "$NUMBER" --body "Nightly CI failed again in $RUN_URL"
+  nightly-passed:
+    name: nightly passed (close the issue)
+    needs: [check, e2e]
+    if: ${{ success() && github.event_name == 'schedule' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: nightly CI failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Find the open nightly failure issue
+        id: find
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Close the nightly failure issue
+        if: ${{ steps.find.outputs.number != '' }}
+        env:
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: gh issue close "$NUMBER" --comment "Nightly CI passed in $RUN_URL"

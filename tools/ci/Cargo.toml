@@ -34,6 +34,10 @@ name = "docs_scope_test"
 path = "docs_scope_test.rs"
 
 [[test]]
+name = "e2e_scope_test"
+path = "e2e_scope_test.rs"
+
+[[test]]
 name = "evidence_inputs_test"
 path = "evidence_inputs_test.rs"
 

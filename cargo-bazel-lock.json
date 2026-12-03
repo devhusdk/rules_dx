@@ -1,5 +1,5 @@
 {
-  "checksum": "814411bbbe1e2040ea9504e7eadf6eab50113d21d249b73d34103a85ebae3f5b",
+  "checksum": "ce4d8d1ccceb499a68e33a9fdf319b9c1ff91c7e621143bbdd568043eed0d37c",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -3594,6 +3594,33 @@
         {
           "Library": {
             "crate_name": "docs_scope",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
+    "ci_e2e_scope 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "e2e_scope",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "ci_e2e_scope",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "e2e_scope",
             "crate_root": "src/lib.rs"
           }
         }
@@ -34293,6 +34320,7 @@
     "cc_tests_gcc_linux_x86_64 0.0.0": "cc/tests/cc_tests_gcc_linux_x86_64",
     "cc_tests_msvc_x86_64 0.0.0": "cc/tests/cc_tests_msvc_x86_64",
     "ci_docs_scope 0.0.0": "tools/ci/ci_docs_scope",
+    "ci_e2e_scope 0.0.0": "tools/ci/ci_e2e_scope",
     "ci_evidence_inputs 0.0.0": "tools/ci/ci_evidence_inputs",
     "ci_fill_pins 0.0.0": "tools/ci/ci_fill_pins",
     "ci_input_validation 0.0.0": "tools/ci/ci_input_validation",

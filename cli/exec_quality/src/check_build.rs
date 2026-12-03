@@ -1,7 +1,7 @@
 use crate::run_build;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, server_died,
+    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
 };
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
@@ -62,7 +62,6 @@ impl SharedChecks {
         raw: &QualityRequest,
         request: &QualityRequest,
         resolved: &ResolvedScope,
-        consumer: Option<Consumer<'_>>,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
@@ -85,7 +84,7 @@ impl SharedChecks {
                         shares_build(&scope, resolved).then_some((pending.command, scope))
                     }),
             );
-            match SharedBuild::run(&members, request, consumer, env, kind)? {
+            match SharedBuild::run(&members, request, env, kind)? {
                 Some((build, counts)) => {
                     self.build = Some(build);
                     actions = counts;
@@ -187,7 +186,6 @@ impl SharedBuild {
     fn run(
         members: &[(Command, ResolvedScope)],
         request: &QualityRequest,
-        consumer: Option<Consumer<'_>>,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<(SharedBuild, Option<ActionCounts>)>, i32> {
@@ -195,6 +193,20 @@ impl SharedBuild {
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
+        let extensions = match crate::quality_marks(&scope.targets, request, env) {
+            Ok(extensions) => extensions,
+            Err(error) => {
+                return Err(resolve_failed(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    &error,
+                ));
+            }
+        };
+        let consumer = Some(Consumer {
+            extensions: &extensions,
+        });
         let bep = env
             .temp_dir
             .join(format!("dx-bep-{}-{}-shared.json", env.pid, env.nonce));

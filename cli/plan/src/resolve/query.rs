@@ -54,6 +54,35 @@ pub fn run_label_query_file(
     })
 }
 
+#[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
+pub(crate) fn run_partial_label_query_file(
+    expression: &str,
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let file = write_query_file(expression, label)?;
+    let mut argv = dx_process::startup_argv(startup_options);
+    argv.push("query".to_owned());
+    argv.push("--keep_going".to_owned());
+    argv.push(format!("--query_file={}", file.path().display()));
+    let result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+    parse_owners(&result.stdout, label)
+}
+
+fn write_query_file(
+    expression: &str,
+    label: &str,
+) -> Result<tempfile::NamedTempFile, ResolveError> {
+    let prepare = |detail: String| ResolveError::query(label, QueryFailure::Prepare { detail });
+    let mut file = tempfile::NamedTempFile::new()
+        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
+    std::io::Write::write_all(&mut file, expression.as_bytes())
+        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
+    Ok(file)
+}
+
 pub(crate) fn run_query_file(
     expression: &str,
     label: &str,
@@ -65,11 +94,7 @@ pub(crate) fn run_query_file(
     if let Some(stdout) = cache.and_then(GraphCache::read) {
         return parse_owners(&stdout, label);
     }
-    let prepare = |detail: String| ResolveError::query(label, QueryFailure::Prepare { detail });
-    let mut file = tempfile::NamedTempFile::new()
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    std::io::Write::write_all(&mut file, expression.as_bytes())
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
+    let file = write_query_file(expression, label)?;
     let argv = argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
     let owners = parse_owners(&result.stdout, label)?;

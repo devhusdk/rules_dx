@@ -325,3 +325,41 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
     );
     assert!(leftover_events(&harness).is_empty());
 }
+
+#[test]
+fn the_shared_build_bundles_the_families_of_every_phase_scope() {
+    let harness = umbrella_clean("shared-union-families");
+    harness.write_source("docs/BUILD.bazel", "");
+    harness.write_source("docs/guide.md", "# Guide\n");
+    harness.write_source("tool/BUILD.bazel", "");
+    harness.write_source("tool/main.py", "x = 1\n");
+    let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    inv.targets = dx_testing::cli::strings(&["//docs:guide", "//tool:main"]);
+    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+        format: dx_testing::cli::strings(&["//docs:guide"]),
+        lint: dx_testing::cli::strings(&["//docs:guide", "//tool:main"]),
+        ..Default::default()
+    });
+    let (_, builds) = both_ways_for(&harness, &[], &inv);
+    let families = |argv: &[String]| -> Vec<String> {
+        argv.iter()
+            .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
+            .expect("quality set")
+            .split(',')
+            .map(str::to_owned)
+            .collect()
+    };
+    let format_alone = families(&builds[0][0]);
+    assert!(
+        format_alone.iter().any(|id| id == "markdown"),
+        "{format_alone:?}"
+    );
+    assert!(
+        !format_alone.iter().any(|id| id == "python"),
+        "{format_alone:?}"
+    );
+    let shared = families(&builds[1][0]);
+    for id in ["markdown", "python"] {
+        assert!(shared.iter().any(|family| family == id), "{id}: {shared:?}");
+    }
+}

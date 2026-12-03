@@ -47,7 +47,10 @@ use dx_output::{
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with};
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
-use dx_plan::resolve::{ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes};
+use dx_plan::resolve::{
+    MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
+    with_source_labels,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -123,12 +126,13 @@ fn run_quality(
         edit_commit_json,
     } = env;
     let mut latched = LatchedOut::new(out);
+    let graph_memo = MemoizedGraphQuery::new(query_runner);
     let code = run_quality_request(
         request,
         Env {
             workspace,
             runner,
-            query_runner,
+            query_runner: &graph_memo,
             temp_dir,
             pid,
             nonce,
@@ -310,18 +314,15 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    let extensions = match dx_adopt::consumer_quality_marks(env.workspace, &resolved.targets) {
+    let extensions = match quality_marks(&resolved.targets, request, &env) {
         Ok(extensions) => extensions,
         Err(error) => {
-            let error = ResolveError::Config {
-                message: error.to_string(),
-            };
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    let consumer = extensions
-        .as_ref()
-        .map(|extensions| Consumer { extensions });
+    let consumer = Some(Consumer {
+        extensions: &extensions,
+    });
     let planned = plan_quality_build(
         request,
         &mut env,
@@ -335,7 +336,7 @@ fn run_quality_request(
         Err(exit) => return exit,
     };
     let shared_read = match shared.as_deref_mut() {
-        Some(shared) => match shared.read(raw, request, &resolved, consumer, &mut env, kind) {
+        Some(shared) => match shared.read(raw, request, &resolved, &mut env, kind) {
             Ok(read) => read,
             Err(exit) => return exit,
         },
@@ -466,6 +467,22 @@ fn run_quality_build(
         actions: action_counts,
     };
     Ok((run, foreign, None))
+}
+
+pub(crate) fn quality_marks(
+    targets: &[String],
+    request: &QualityRequest,
+    env: &Env<'_>,
+) -> Result<BTreeSet<String>, ResolveError> {
+    let scope = with_source_labels(
+        targets,
+        env.workspace,
+        env.query_runner,
+        &request.bazel_startup_options,
+    )?;
+    dx_adopt::consumer_quality_marks(env.workspace, &scope).map_err(|error| ResolveError::Config {
+        message: error.to_string(),
+    })
 }
 
 pub(crate) fn run_build(

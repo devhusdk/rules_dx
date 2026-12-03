@@ -116,25 +116,75 @@ fn license_marks(module: &str) -> impl Iterator<Item = String> {
 pub fn consumer_quality_marks(
     root: &Path,
     targets: &[String],
-) -> Result<Option<BTreeSet<String>>, AdoptError> {
-    if crate::module_deps::is_rules_dx_root(root) {
-        return Ok(None);
-    }
-    let dirs: Vec<&str> = targets.iter().map(|target| target_dir(target)).collect();
-    let mut files = source_files(root);
-    files.retain(|path| {
-        dirs.iter().any(|dir| {
-            dir.is_empty()
-                || path
-                    .strip_prefix(dir)
-                    .is_some_and(|rest| rest.starts_with('/'))
+) -> Result<BTreeSet<String>, AdoptError> {
+    let all = source_files(root);
+    let packages = package_dirs(&all);
+    let scopes: Vec<PackageScope> = targets.iter().map(|target| package_scope(target)).collect();
+    let files: Vec<String> = all
+        .iter()
+        .filter(|path| {
+            let package = owning_package(path, &packages);
+            scopes.iter().any(|scope| scope.covers(path, package))
         })
-    });
+        .cloned()
+        .collect();
     let module = std::fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
         detail: error.to_string(),
     })?;
-    project_quality_marks(&files, &module, config.as_ref()).map(Some)
+    project_quality_marks(&files, &module, config.as_ref())
+}
+
+enum PackageScope<'a> {
+    Everything,
+    Tree(&'a str),
+    Package(&'a str),
+}
+
+impl PackageScope<'_> {
+    fn covers(&self, path: &str, package: &str) -> bool {
+        match self {
+            PackageScope::Everything => true,
+            PackageScope::Tree(dir) => {
+                dir.is_empty()
+                    || path
+                        .strip_prefix(dir)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            }
+            PackageScope::Package(dir) => package == *dir,
+        }
+    }
+}
+
+fn package_scope(target: &str) -> PackageScope<'_> {
+    use dx_path::label::{Label, Repo};
+    match Label::parse(target) {
+        Some(label) if label.repo == Repo::Local && !label.relative => {
+            match label.package.strip_suffix("...") {
+                Some(dir) => PackageScope::Tree(dir.trim_end_matches('/')),
+                None => PackageScope::Package(label.package),
+            }
+        }
+        _ => PackageScope::Everything,
+    }
+}
+
+fn package_dirs(files: &[String]) -> BTreeSet<&str> {
+    files
+        .iter()
+        .filter_map(|path| {
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+            matches!(name, "BUILD" | "BUILD.bazel").then_some(dir)
+        })
+        .collect()
+}
+
+fn owning_package<'a>(path: &'a str, packages: &BTreeSet<&str>) -> &'a str {
+    let mut dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    while !dir.is_empty() && !packages.contains(dir) {
+        dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
+    }
+    dir
 }
 
 pub fn project_quality_marks(
@@ -175,16 +225,6 @@ fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
         })
         .cloned()
         .collect()
-}
-
-fn target_dir(target: &str) -> &str {
-    use dx_path::label::{Label, Repo};
-    match Label::parse(target) {
-        Some(label) if label.repo == Repo::Local && !label.relative => {
-            label.package.trim_end_matches("...").trim_end_matches('/')
-        }
-        _ => "",
-    }
 }
 
 #[must_use]
@@ -575,32 +615,26 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_without_module_deps_is_a_consumer_and_rules_dx_is_not() {
+    fn every_workspace_marks_only_the_files_in_scope_rules_dx_included() {
         let dir = scratch("families").unwrap();
-        write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "src/a.py", "").unwrap();
-        let whole = ["//...".to_owned()];
-        let marks = consumer_quality_marks(dir.path(), &whole)
-            .expect("dx.toml")
-            .expect("consumer marks");
-        assert!(marks.contains(".py"), "{marks:?}");
-        assert!(!marks.contains(".rs"), "{marks:?}");
-        write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(
-            consumer_quality_marks(dir.path(), &whole).expect("dx.toml"),
-            None
-        );
+        write(dir.path(), "src/BUILD.bazel", "").unwrap();
+        write(dir.path(), "tools/b.rs", "").unwrap();
+        write(dir.path(), "tools/BUILD.bazel", "").unwrap();
+        for module in ["", "module(name = \"rules_dx\")\n"] {
+            write(dir.path(), MODULE_FILE, module).unwrap();
+            let marks =
+                consumer_quality_marks(dir.path(), &["//src:a".to_owned()]).expect("dx.toml");
+            assert!(marks.contains(".py"), "{module:?}: {marks:?}");
+            assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
+        }
     }
 
     #[test]
     fn consumer_quality_marks_name_the_tools_dx_toml_turns_on() {
         let dir = workspace(&["README.md"], false);
         let whole = ["//...".to_owned()];
-        let marks = || {
-            consumer_quality_marks(dir.path(), &whole)
-                .expect("dx.toml")
-                .expect("consumer marks")
-        };
+        let marks = || consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
         let defaults = marks();
         assert!(defaults.contains(".md"), "{defaults:?}");
         assert!(
@@ -629,25 +663,27 @@ mod tests {
             &[
                 "app/lib.rs",
                 "app/BUILD.bazel",
+                "app/sub/BUILD.bazel",
+                "app/sub/c.go",
                 "apple/x.json",
                 "web/a.ts",
+                "web/BUILD.bazel",
                 "README.md",
             ],
             false,
         );
         let marks = |targets: &[&str]| {
             let targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
-            consumer_quality_marks(dir.path(), &targets)
-                .expect("dx.toml")
-                .expect("consumer marks")
+            consumer_quality_marks(dir.path(), &targets).expect("dx.toml")
         };
-        for scope in [
-            &["//app/..."][..],
-            &["//app:app"],
-            &["//app"],
-            &["//app/...:all"],
+        for (scope, subpackages) in [
+            (&["//app/..."][..], true),
+            (&["//app:app"], false),
+            (&["//app"], false),
+            (&["//app/...:all"], true),
         ] {
             let scoped = marks(scope);
+            assert_eq!(scoped.contains(".go"), subpackages, "{scope:?}: {scoped:?}");
             assert!(
                 scoped.contains(".rs") && scoped.contains(".bazel"),
                 "{scope:?}: {scoped:?}"
@@ -660,12 +696,18 @@ mod tests {
         }
         let both = marks(&["//app/...", "//web:a"]);
         assert!(both.contains(".rs") && both.contains(".ts"), "{both:?}");
-        for whole in [&["//..."][..], &["//:all"], &["@other//x:y"]] {
-            let marks = marks(whole);
+        for (scope, subpackages) in [
+            (&["//..."][..], true),
+            (&["@other//x:y"], true),
+            (&["//:all"], false),
+            (&["//:readme"], false),
+        ] {
+            let marks = marks(scope);
             assert!(
                 marks.contains(".md") && marks.contains(".json"),
-                "{whole:?}: {marks:?}"
+                "{scope:?}: {marks:?}"
             );
+            assert_eq!(marks.contains(".rs"), subpackages, "{scope:?}: {marks:?}");
         }
     }
 

@@ -144,8 +144,12 @@ fn list(value: Option<&Value>) -> &[Value] {
         .unwrap_or_default()
 }
 
-/// Returns the input paths of the actions with `mnemonic` in an `aquery --output=jsonproto` result.
-pub fn action_inputs(aquery: &str, mnemonic: &str) -> Result<BTreeSet<String>, String> {
+/// Returns the input paths of the actions of `owner` with `mnemonic` in an `aquery --output=jsonproto` result.
+pub fn action_inputs(
+    aquery: &str,
+    owner: &str,
+    mnemonic: &str,
+) -> Result<BTreeSet<String>, String> {
     let graph: Value =
         serde_json::from_str(aquery).map_err(|error| format!("aquery jsonproto: {error}"))?;
     let entries = |key: &str| list(graph.get(key));
@@ -192,8 +196,19 @@ pub fn action_inputs(aquery: &str, mnemonic: &str) -> Result<BTreeSet<String>, S
     };
     let mut inputs = BTreeSet::new();
     let mut seen = BTreeSet::new();
+    let owners: BTreeSet<u64> = entries("targets")
+        .iter()
+        .filter(|target| {
+            target
+                .get("label")
+                .and_then(Value::as_str)
+                .is_some_and(|label| label.trim_start_matches('@') == owner)
+        })
+        .map(|target| id(target, "id"))
+        .collect();
     let mut pending: Vec<u64> = entries("actions")
         .iter()
+        .filter(|action| owners.contains(&id(action, "targetId")))
         .filter(|action| action.get("mnemonic").and_then(Value::as_str) == Some(mnemonic))
         .flat_map(|action| ids(action, "inputDepSetIds"))
         .collect();
@@ -275,8 +290,10 @@ pub fn check_prebuilt_runtimes(
     })
 }
 
+/// Checks the compile and link of a rules_dx `cc_binary`, which builds in its `<name>_upstream` target.
 pub fn assert_prebuilt_runtimes(case: &Case, target: &str) -> Result<(), String> {
-    let query = format!("mnemonic('CppCompile|CppLink', {target})");
+    let owner = format!("{target}_upstream");
+    let query = format!("mnemonic('CppCompile|CppLink', deps({target}, 1))");
     let run = run_ok(
         case,
         &[
@@ -287,9 +304,9 @@ pub fn assert_prebuilt_runtimes(case: &Case, target: &str) -> Result<(), String>
         ],
         "aquery runtimes",
     )?;
-    let compile = action_inputs(&run.stdout, "CppCompile")?;
-    let link = action_inputs(&run.stdout, "CppLink")?;
-    check_prebuilt_runtimes(&compile, &link).map_err(|error| format!("{target}: {error}"))
+    let compile = action_inputs(&run.stdout, &owner, "CppCompile")?;
+    let link = action_inputs(&run.stdout, &owner, "CppLink")?;
+    check_prebuilt_runtimes(&compile, &link).map_err(|error| format!("{owner}: {error}"))
 }
 
 fn run_ok(case: &Case, args: &[&str], what: &str) -> Result<dx_testing::Run, String> {
@@ -401,15 +418,22 @@ mod tests {
                 {"id": 1, "pathFragmentId": 3},
                 {"id": 2, "pathFragmentId": 5},
                 {"id": 3, "pathFragmentId": 6},
+                {"id": 4, "pathFragmentId": 7},
+            ],
+            "targets": [
+                {"id": 1, "label": "//main:app_upstream"},
+                {"id": 2, "label": "//main:app"},
             ],
             "actions": [
-                {"mnemonic": "CppCompile", "inputDepSetIds": [1]},
-                {"mnemonic": "CppLink", "inputDepSetIds": [2]},
+                {"targetId": 1, "mnemonic": "CppCompile", "inputDepSetIds": [1]},
+                {"targetId": 1, "mnemonic": "CppLink", "inputDepSetIds": [2]},
+                {"targetId": 2, "mnemonic": "CppLink", "inputDepSetIds": [4]},
             ],
             "depSetOfFiles": [
                 {"id": 1, "directArtifactIds": [1], "transitiveDepSetIds": [3]},
                 {"id": 2, "directArtifactIds": [2]},
                 {"id": 3, "directArtifactIds": [3]},
+                {"id": 4, "directArtifactIds": [4]},
             ],
             "pathFragments": [
                 {"id": 1, "label": "external"},
@@ -418,22 +442,26 @@ mod tests {
                 {"id": 4, "label": builtins, "parentId": 1},
                 {"id": 5, "label": "libclang_rt.builtins.a", "parentId": 4},
                 {"id": 6, "label": "main.cc"},
+                {"id": 7, "label": "libclang_rt.builtins.a", "parentId": 8},
+                {"id": 8, "label": "src"},
             ],
         })
         .to_string()
     }
 
     const PREBUILT: &str = "llvm++llvm+llvm_prebuilt_runtimes_linux_x86_64_gnu_2_28";
+    const OWNER: &str = "//main:app_upstream";
 
     fn runtimes(text: &str) -> Result<(), String> {
-        let compile = action_inputs(text, "CppCompile")?;
-        let link = action_inputs(text, "CppLink")?;
+        let compile = action_inputs(text, OWNER, "CppCompile")?;
+        let link = action_inputs(text, OWNER, "CppLink")?;
         check_prebuilt_runtimes(&compile, &link)
     }
 
     #[test]
     fn collects_direct_and_transitive_inputs() {
-        let inputs = action_inputs(&aquery(PREBUILT, PREBUILT), "CppCompile").expect("inputs");
+        let inputs =
+            action_inputs(&aquery(PREBUILT, PREBUILT), OWNER, "CppCompile").expect("inputs");
         assert_eq!(
             inputs.into_iter().collect::<Vec<_>>(),
             [
@@ -475,8 +503,12 @@ mod tests {
 
     #[test]
     fn rejects_a_dangling_depset() {
-        let text = json!({"actions": [{"mnemonic": "CppLink", "inputDepSetIds": [9]}]}).to_string();
-        let error = action_inputs(&text, "CppLink").expect_err("dangling");
+        let text = json!({
+            "targets": [{"id": 1, "label": "@@//main:app_upstream"}],
+            "actions": [{"targetId": 1, "mnemonic": "CppLink", "inputDepSetIds": [9]}],
+        })
+        .to_string();
+        let error = action_inputs(&text, OWNER, "CppLink").expect_err("dangling");
         assert!(error.contains("no depset 9"), "{error}");
     }
 

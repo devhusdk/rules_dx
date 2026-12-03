@@ -1,7 +1,7 @@
 use std::path::Path;
 
 const UNIT_DEPTH: usize = 3;
-const REFRESH: &str = "tools/dx check --apply --affected";
+const REFRESH: &str = "tools/dx check --apply";
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
@@ -162,15 +162,7 @@ fn merge_value(
             merged.push((key, value));
         }
     }
-    if depth > 0 {
-        merged.sort_by_cached_key(|(key, _)| sort_key(key));
-    }
     Ok(Some(render(&merged, depth)))
-}
-
-fn sort_key(key: &str) -> Vec<u16> {
-    let decoded = serde_json::from_str::<String>(key).unwrap_or_else(|_| plain(key).to_owned());
-    decoded.encode_utf16().collect()
 }
 
 fn render(members: &[(&str, String)], depth: usize) -> String {
@@ -194,6 +186,20 @@ pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize
         if members(text).is_none() {
             return Err(LockError::NotObject { side });
         }
+    }
+    let version = |text: &str| {
+        members(text).and_then(|all| find(&all, "\"lockFileVersion\"").map(|v| v.trim().to_owned()))
+    };
+    let (ours_version, theirs_version) = (version(ours), version(theirs));
+    let base_version = version(base);
+    if ours_version != theirs_version
+        || base_version
+            .as_ref()
+            .is_some_and(|v| Some(v) != ours_version.as_ref())
+    {
+        return Err(LockError::Collision {
+            path: "lockFileVersion".to_owned(),
+        });
     }
     let mut dropped = 0;
     let merged = merge_value(
@@ -226,14 +232,13 @@ fn merge_files(args: &[String]) -> Result<(), String> {
         .and_then(|path| Path::new(path).file_name())
         .and_then(|name| name.to_str())
         .unwrap_or("MODULE.bazel.lock");
-    let merged = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?).map_err(|error| {
-        format!("{name}: {error}; run `{REFRESH}` to regenerate it, then `git add {name}`")
-    })?;
+    let merged = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?)
+        .map_err(|error| format!("{name}: {error}; run {REFRESH}"))?;
     let (text, dropped) = merged;
     std::fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
     if dropped > 0 {
         dx_error::stdio::eprint_line(format_args!(
-            "{name}: dropped {dropped} conflicting entries; run tools/dx check --apply"
+            "{name}: dropped {dropped} conflicting entries; run {REFRESH}"
         ));
     }
     Ok(())
@@ -337,34 +342,67 @@ mod tests {
         assert_eq!(merged(&base(), &theirs, &ours), Ok((want, 0)));
     }
 
+    const ZIG: &str = "@@rules_zig+//zig:extensions.bzl%zig";
+    const ZLS: &str = "@@rules_zig+//zig/zls:extensions.bzl%zls";
+    const APPLE: &str = "@@apple_support+//crosstool:setup.bzl%apple_cc_configure_extension";
+
     #[test]
-    fn keys_both_sides_add_come_out_sorted() {
-        let cases: [(&[&str], &[&str]); 3] = [
-            (&["z"], &["y"]),
-            (&["b", "d"], &["bb", "e"]),
-            (&["z"], &["0"]),
-        ];
-        let hashes = |letters: &[&str]| {
-            let mut names: Vec<String> = BASE_HASHES
-                .iter()
-                .map(|(name, _)| (*name).to_owned())
-                .chain(
-                    letters
-                        .iter()
-                        .map(|letter| format!("{letter}/MODULE.bazel")),
-                )
-                .collect();
-            names.sort();
-            names.dedup();
-            let pairs: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "h")).collect();
-            lock(&pairs, &BASE_EXT)
+    fn disjoint_edits_keep_the_order_the_refresh_writes() {
+        let ext = |zig: &str, zls: &str| {
+            let (apple, zig, zls) = ([("general", "a1")], [("general", zig)], [("general", zls)]);
+            lock(
+                &BASE_HASHES,
+                &[(APPLE, &apple[..]), (ZIG, &zig[..]), (ZLS, &zls[..])],
+            )
         };
-        for (ours_adds, theirs_adds) in cases {
-            let merged = merge_lock(&base(), &hashes(ours_adds), &hashes(theirs_adds))
-                .unwrap()
-                .0;
-            let both: Vec<&str> = ours_adds.iter().chain(theirs_adds).copied().collect();
-            assert_eq!(merged, hashes(&both), "{ours_adds:?} {theirs_adds:?}");
+        let base = ext("z1", "l1");
+        let ours = ext("z2", "l1");
+        let theirs = ext("z1", "l2");
+        let want = ext("z2", "l2");
+        assert!(want.find(ZIG) < want.find(ZLS));
+        assert_eq!(merged(&base, &ours, &theirs), Ok((want.clone(), 0)));
+        assert_eq!(merged(&base, &theirs, &ours), Ok((want, 0)));
+    }
+
+    #[test]
+    fn a_key_only_theirs_has_lands_after_its_predecessor() {
+        let ours = lock(
+            &[("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")],
+            &BASE_EXT,
+        );
+        let theirs = lock(
+            &[
+                ("a/MODULE.bazel", "h1"),
+                ("b/MODULE.bazel", "h2"),
+                ("c/MODULE.bazel", "h3"),
+            ],
+            &BASE_EXT,
+        );
+        let base = lock(&[("a/MODULE.bazel", "h1")], &BASE_EXT);
+        let want = lock(
+            &[
+                ("a/MODULE.bazel", "h1"),
+                ("b/MODULE.bazel", "h2"),
+                ("c/MODULE.bazel", "h3"),
+            ],
+            &BASE_EXT,
+        );
+        assert_eq!(merged(&base, &ours, &theirs), Ok((want, 0)));
+    }
+
+    #[test]
+    fn a_lock_file_version_that_differs_is_refused() {
+        let at = |version: &str| base().replace("26", version);
+        for (base_v, ours_v, theirs_v) in
+            [("26", "26", "27"), ("26", "27", "26"), ("26", "27", "27")]
+        {
+            assert_eq!(
+                merged(&at(base_v), &at(ours_v), &at(theirs_v)),
+                Err(LockError::Collision {
+                    path: "lockFileVersion".to_owned()
+                }),
+                "{base_v} {ours_v} {theirs_v}"
+            );
         }
     }
 
@@ -481,6 +519,11 @@ mod tests {
         std::fs::write(path("ours"), "[]").unwrap();
         assert_eq!(run_process(&args), 1);
         assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), "[]");
+        let newer = base().replace("26", "27");
+        std::fs::write(path("ours"), &newer).unwrap();
+        std::fs::write(path("theirs"), base()).unwrap();
+        assert_eq!(run_process(&args), 1);
+        assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), newer);
         assert_eq!(run_process(args.get(..2).unwrap()), 1);
     }
 }

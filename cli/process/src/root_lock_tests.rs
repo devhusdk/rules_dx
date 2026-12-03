@@ -63,14 +63,7 @@ fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
             0,
         ),
         ("untracked", "same", None, 0, Ok(RootLock::Absent), 0),
-        (
-            "failed",
-            "new",
-            Some("lock of old"),
-            1,
-            Err("exited 1".to_owned()),
-            0,
-        ),
+        ("failed", "new", Some("lock of old"), 1, Err(1), 0),
     ] {
         let dir = scratch.path().join(name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -80,9 +73,10 @@ fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
         }
         let bazel = FakeBazel::exiting(exit);
         let got = refresh(&bazel, &dir, &head()).map_err(|error| {
-            error
-                .rsplit_once("` ")
-                .map_or(error.clone(), |(_, tail)| tail.to_owned())
+            let RefreshError::Exited { code, .. } = error else {
+                panic!("{name}: {error}");
+            };
+            code
         });
         assert_eq!(got, outcome, "{name}");
         assert_eq!(*bazel.writes.borrow(), writes, "{name}");

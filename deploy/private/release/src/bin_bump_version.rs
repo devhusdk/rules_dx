@@ -426,7 +426,7 @@ fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
     let runner = dx_process::BinaryRunner::new(true, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
         .map(|_| ())
-        .map_err(BumpError::Lock)
+        .map_err(|error| BumpError::Lock(error.to_string()))
 }
 
 fn main() {

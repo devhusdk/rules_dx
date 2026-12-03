@@ -1,5 +1,5 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "JAVA_MAJOR")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library", "java_test")
@@ -29,7 +29,20 @@ java_test(
     name = "javac_check_test",
     size = "small",
     srcs = ["JavacCheckTest.java"],
-    env = {"STRICT_FLAGS": " ".join(JAVAC_STRICT_FLAGS)},
+    data = [
+        "//core/quality/tiers/errorprone:standard.flags",
+        "//core/quality/tiers/errorprone:strict.flags",
+        "//core/quality/tiers/errorprone:strict_excluded.txt",
+        "@dx_error_prone//jar",
+    ],
+    env = {
+        "ERROR_PRONE_EXCLUDED": "$(rlocationpath //core/quality/tiers/errorprone:strict_excluded.txt)",
+        "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
+        "ERROR_PRONE_STANDARD": "$(rlocationpath //core/quality/tiers/errorprone:standard.flags)",
+        "ERROR_PRONE_STRICT": "$(rlocationpath //core/quality/tiers/errorprone:strict.flags)",
+        "STRICT_FLAGS": " ".join(JAVAC_STRICT_FLAGS),
+    },
+    jvm_flags = ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacCheckTest",
     use_testrunner = False,
     deps = [
@@ -77,8 +90,20 @@ java_test(
     size = "small",
     srcs = ["ScalacCheckTest.java"],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
-    data = [":scalac_compiler_jars"],
-    env = {"STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS)},
+    data = [
+        ":scalac_compiler_jars",
+        "//core/quality/tiers/wartremover:standard.txt",
+        "//core/quality/tiers/wartremover:strict.txt",
+        "//core/quality/tiers/wartremover:strict_scala2.txt",
+        "@dx_wartremover_2_13_18//jar",
+    ],
+    env = {
+        "STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS),
+        "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_2_13_18//jar)",
+        "WARTS_STANDARD": "$(rlocationpath //core/quality/tiers/wartremover:standard.txt)",
+        "WARTS_STRICT": "$(rlocationpath //core/quality/tiers/wartremover:strict.txt)",
+        "WARTS_STRICT_SCALA2": "$(rlocationpath //core/quality/tiers/wartremover:strict_scala2.txt)",
+    },
     main_class = "dx.quality.scalac.ScalacCheckTest",
     use_testrunner = False,
     deps = [
@@ -94,8 +119,20 @@ java_test(
     size = "small",
     srcs = ["Scala3CheckTest.java"],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
-    data = [":scala3_compiler_jars"],
-    env = {"STRICT_FLAGS": " ".join(SCALA3_STRICT_FLAGS)},
+    data = [
+        ":scala3_compiler_jars",
+        "//core/quality/tiers/wartremover:standard.txt",
+        "//core/quality/tiers/wartremover:strict.txt",
+        "//core/quality/tiers/wartremover:strict_scala3.txt",
+        "@dx_wartremover_3_3_9//jar",
+    ],
+    env = {
+        "STRICT_FLAGS": " ".join(SCALA3_STRICT_FLAGS),
+        "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_3_3_9//jar)",
+        "WARTS_STANDARD": "$(rlocationpath //core/quality/tiers/wartremover:standard.txt)",
+        "WARTS_STRICT": "$(rlocationpath //core/quality/tiers/wartremover:strict.txt)",
+        "WARTS_STRICT_SCALA3": "$(rlocationpath //core/quality/tiers/wartremover:strict_scala3.txt)",
+    },
     main_class = "dx.quality.scalac.Scala3CheckTest",
     use_testrunner = False,
     deps = [
@@ -112,13 +149,21 @@ rust_test(
     crate_root = "jvm_tiers_test.rs",
     data = [
         "//core/quality/tiers/detekt:files",
+        "//core/quality/tiers/errorprone:files",
         "//core/quality/tiers/pmd:files",
         "//core/quality/tiers/scalafix:files",
+        "//core/quality/tiers/wartremover:files",
+        "@dx_error_prone//jar",
+        "@dx_wartremover_2_13_18//jar",
+        "@dx_wartremover_3_3_9//jar",
         "@jvm_detekt//file",
         "@jvm_pmd_dist//:import",
     ],
     env = {
         "DETEKT_JAR": "$(rootpath @jvm_detekt//file)",
+        "ERROR_PRONE_JAR": "$(rootpath @dx_error_prone//jar)",
+        "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
+        "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
         "PMD_JARS": "$(rootpaths @jvm_pmd_dist//:import)",
     },
     deps = [

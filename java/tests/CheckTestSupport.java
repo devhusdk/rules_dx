@@ -106,6 +106,69 @@ public final class CheckTestSupport {
     }
   }
 
+  /** The runfiles path an environment variable names. */
+  public static String runfile(String variable) {
+    String path = System.getenv(variable);
+    if (path == null || path.isBlank()) {
+      throw new AssertionError(variable + " is not set");
+    }
+    return Path.of(System.getenv("TEST_SRCDIR"), path).toString();
+  }
+
+  /**
+   * Runs the wartremover tiers over a clean fixture, a bug fixture and a style fixture.
+   *
+   * <p>The bug fixture must fail both tiers, the style fixture only the strict tier. The
+   * environment names the plugin jar ({@code WARTREMOVER_JAR}) and the tier files; {@code extras}
+   * is the strict file of this Scala major.
+   */
+  public static void wartremoverCheck(
+      Function<List<String>, String> check,
+      Path dir,
+      String extras,
+      String clean,
+      String bug,
+      String style)
+      throws IOException {
+    for (String tier : List.of("standard", "strict")) {
+      boolean strict = tier.equals("strict");
+      List<String> request = new ArrayList<>();
+      request.add("plugin=" + runfile("WARTREMOVER_JAR"));
+      request.add("warts=" + runfile("WARTS_" + tier.toUpperCase(Locale.ROOT)));
+      if (strict) {
+        request.add("warts=" + runfile(extras));
+      }
+      Path ok = write(dir, "wart_" + tier + "/clean/Clean.scala", clean);
+      String log = check.apply(with(List.of("source=" + ok), request));
+      expect(log.contains("\"exit\":0"), tier + " warts accept clean code", log);
+      expect(log.contains("\"diagnostics\":[]"), tier + " warts are silent on clean code", log);
+      Path bad = write(dir, "wart_" + tier + "/bug/Bug.scala", bug);
+      log = check.apply(with(List.of("source=" + bad), request));
+      expect(log.contains("\"exit\":1"), tier + " warts fail a bug", log);
+      expect(log.contains("Null"), tier + " warts name the Null wart", log);
+      Path odd = write(dir, "wart_" + tier + "/style/Style.scala", style);
+      log = check.apply(with(List.of("source=" + odd), request));
+      expect(
+          log.contains(strict ? "\"exit\":1" : "\"exit\":0"),
+          tier + " warts " + (strict ? "fail" : "accept") + " a style wart",
+          log);
+    }
+    Path bogus = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
+    Path ok = write(dir, "wart_bogus/Clean.scala", clean);
+    String failure;
+    try {
+      failure =
+          check.apply(
+              List.of("source=" + ok, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + bogus));
+    } catch (RuntimeException err) {
+      failure = "failed: " + err.getMessage();
+    }
+    expect(
+        failure.startsWith("failed: ") || failure.contains("\"exit\":1"),
+        "a wart name that does not load fails the check",
+        failure);
+  }
+
   /** Returns {@code request} followed by {@code extra}. */
   public static List<String> with(List<String> request, List<String> extra) {
     List<String> all = new ArrayList<>(request);

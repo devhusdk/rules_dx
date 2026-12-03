@@ -2,6 +2,7 @@
 
 load("//core:hub.bzl", "render_select")
 load("//core:pins.bzl", "is_sha256")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
@@ -218,6 +219,8 @@ def _checks():
         expect_true("a pinned jar hub loads the java rules first", pinned_jars_build.startswith('load("@rules_java//java:defs.bzl", "java_binary", "java_import")\n')),
         expect_contains("a pinned jar is imported", pinned_jars_build, 'name = "javac_check_jar",\n    jars = ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"],'),
         expect_contains("a pinned jar runs its main class", pinned_jars_build, 'name = "javac_check_jvm",\n    main_class = "dx.quality.javac.Main",'),
+        expect_equal("the javac check jar runs with the Error Prone module flags", javac.jvm_flags, ERROR_PRONE_JVM_FLAGS),
+        expect_contains("a pinned jar writes its jvm flags", pinned_jars_build, "    jvm_flags = " + json.encode(ERROR_PRONE_JVM_FLAGS) + ","),
         expect_contains("a pinned jar tool aliases its java_binary", pinned_jars_build, 'name = "javac_check",\n    actual = ":javac_check_jvm",'),
         expect_equal("every pinned jar tool runs a suffixed java_binary", [t for t in JAR_TOOLS if 'java_binary(\n    name = "{}_jvm",'.format(t) not in all_jars_build], []),
         expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if 'name = "{}_jvm_deploy.jar"'.format(t) in all_jars_build], []),

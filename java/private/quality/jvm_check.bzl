@@ -30,7 +30,7 @@ JVM_TIER_ATTRS = {
     "_policy": attr.label(default = "//config:workspace"),
 }
 
-_JAVABUILDER_ONLY_PREFIXES = ["-Xep", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
+_JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
 def javac_options(tokens):
     """Drops the toolchain flags that plain javac cannot take."""
@@ -106,8 +106,11 @@ def _jvm_check_impl(target, ctx):
     classpath = depset(transitive = [_depset(info.compilation_classpath), android_sdk_jars(target)])
     boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
-    if real_family_tier(ctx, "java") == "strict":
+    tier = real_family_tier(ctx, "java")
+    if tier == "strict":
         options += JAVAC_STRICT_FLAGS
+    error_prone_flags = ctx.file._error_prone_strict if tier == "strict" else ctx.file._error_prone_standard
+    error_prone_jars = ctx.attr._error_prone[JavaInfo].transitive_runtime_jars
 
     log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
     args = ctx.actions.args()
@@ -118,7 +121,8 @@ def _jvm_check_impl(target, ctx):
     args.add_all(srcjars, format_each = "srcjar=%s")
     args.add_all(classpath, format_each = "classpath=%s")
     args.add_all(boot_classpath, format_each = "bootclasspath=%s")
-    args.add_all(processor_jars, format_each = "processorpath=%s")
+    args.add_all(depset(transitive = [error_prone_jars, processor_jars], order = "preorder"), format_each = "processorpath=%s")
+    args.add(error_prone_flags, format = "errorprone=%s")
     args.add_all(classes, format_each = "processor=%s")
     args.add_all(options, format_each = "javacopt=%s")
     ctx.actions.run(
@@ -127,8 +131,8 @@ def _jvm_check_impl(target, ctx):
         executable = ctx.attr._javac_check.files_to_run,
         arguments = [args],
         inputs = depset(
-            sources + srcjars,
-            transitive = [classpath, boot_classpath, processor_jars, processor_data],
+            sources + srcjars + [error_prone_flags],
+            transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
         ),
         outputs = [log],
         execution_requirements = JVM_CHECK_WORKER,
@@ -146,5 +150,15 @@ jvm_check_aspect = aspect(
         default = "@dx_prebuilt//:javac_check",
         executable = True,
         cfg = "exec",
+    ), _error_prone = attr.label(
+        default = "@dx_error_prone//jar",
+        providers = [JavaInfo],
+        cfg = "exec",
+    ), _error_prone_standard = attr.label(
+        default = "//core/quality/tiers/errorprone:standard.flags",
+        allow_single_file = True,
+    ), _error_prone_strict = attr.label(
+        default = "//core/quality/tiers/errorprone:strict.flags",
+        allow_single_file = True,
     )),
 )

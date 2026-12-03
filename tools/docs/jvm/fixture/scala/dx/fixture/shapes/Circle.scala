@@ -41,7 +41,7 @@ class Circle(val radius: Double) extends Shape {
 }
 
 /** A point on the plane. */
-case class Point(x: Double, y: Double)
+final case class Point(x: Double, y: Double)
 
 /** Holds the factories of points. */
 object Point {

@@ -6,16 +6,25 @@ import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
 
 import dx.quality.checktest.CheckTestSupport;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.tools.ToolProvider;
 
 /** Self-checking test for {@link JavacCheck}; exits non-zero on the first failed expectation. */
 public final class JavacCheckTest {
   private JavacCheckTest() {}
 
-  public static void main(String[] args) throws IOException {
+  public static void main(String[] args) throws Exception {
     Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
     strictFlags(dir);
@@ -25,6 +34,10 @@ public final class JavacCheckTest {
     sourceTarget(dir);
     srcjar(dir);
     sorted(dir);
+    errorProne(dir);
+    errorProneConsumerFlags(dir);
+    errorProneStrictAccountsForEveryCheck();
+    errorProneBeforeConsumerProcessors(dir);
     System.out.println("ok");
   }
 
@@ -43,6 +56,155 @@ public final class JavacCheckTest {
         "class Clean { int f() { return 1; } }\n",
         "import java.util.*;\nclass Dirty { List l = new ArrayList(); }\n",
         "compiler.warn.raw.class.use");
+  }
+
+  private static String errorProneCheck(Path source, String tier, boolean werror)
+      throws IOException {
+    return errorProneCheck(source, tier, werror, List.of());
+  }
+
+  private static String errorProneCheck(
+      Path source, String tier, boolean werror, List<String> javacopts) throws IOException {
+    List<String> request = new ArrayList<>();
+    request.add("source=" + source);
+    for (String option : javacopts) {
+      request.add("javacopt=" + option);
+    }
+    request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
+    request.add("errorprone=" + runfile("ERROR_PRONE_" + tier));
+    if (werror) {
+      request.add("javacopt=-Werror");
+    }
+    return JavacCheck.check(request);
+  }
+
+  private static String runfile(String variable) {
+    return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
+  }
+
+  /** Error Prone: the standard tier fails real bugs only, the strict tier fails warnings too. */
+  private static void errorProne(Path dir) throws Exception {
+    Path clean =
+        write(
+            dir,
+            "ep_clean/p/Clean.java",
+            "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
+    Path bug =
+        write(
+            dir,
+            "ep_bug/p/Bug.java",
+            "package p;\nfinal class Bug {\n  void f() {\n    \"s\".trim();\n  }\n}\n");
+    Path style =
+        write(
+            dir,
+            "ep_style/p/Style.java",
+            "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
+    for (String tier : List.of("STANDARD", "STRICT")) {
+      boolean strict = tier.equals("STRICT");
+      String log = errorProneCheck(clean, tier, strict);
+      expect(log.contains("\"exit\":0"), tier + " Error Prone accepts clean code", log);
+      expect(
+          log.contains("\"diagnostics\":[]"), tier + " Error Prone is silent on clean code", log);
+      log = errorProneCheck(bug, tier, strict);
+      expect(log.contains("\"exit\":1"), tier + " Error Prone fails a real bug", log);
+      expect(log.contains("ReturnValueIgnored"), tier + " reports the check name", log);
+      log = errorProneCheck(style, tier, strict);
+      expect(
+          log.contains(strict ? "\"exit\":1" : "\"exit\":0"),
+          tier + " Error Prone " + (strict ? "fails" : "ignores") + " a warning-level check",
+          log);
+      expect(
+          log.contains("MissingBraces") == strict,
+          tier + " reports the warning check only when strict",
+          log);
+    }
+  }
+
+  private static void errorProneConsumerFlags(Path dir) throws IOException {
+    Path style =
+        write(
+            dir,
+            "ep_off/p/Style.java",
+            "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
+    String log = errorProneCheck(style, "STRICT", true, List.of("-Xep:MissingBraces:OFF"));
+    expect(log.contains("\"exit\":0"), "a consumer -Xep:Check:OFF is respected", log);
+    log = errorProneCheck(style, "STANDARD", true, List.of("-Xep:MissingBraces:ERROR"));
+    expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
+  }
+
+  /** An old Guava on a consumer's processor path must not shadow the one Error Prone brings. */
+  private static void errorProneBeforeConsumerProcessors(Path dir) throws IOException {
+    Path stub =
+        write(
+            dir,
+            "old_guava/com/google/common/collect/ImmutableList.java",
+            "package com.google.common.collect;\npublic final class ImmutableList {}\n");
+    Path classes = Files.createDirectories(dir.resolve("old_guava_classes"));
+    int status =
+        ToolProvider.getSystemJavaCompiler()
+            .run(null, null, null, "-d", classes.toString(), stub.toString());
+    expect(status == 0, "the stub Guava compiles", String.valueOf(status));
+    Path jar = dir.resolve("old_guava.jar");
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+      out.putNextEntry(new JarEntry("com/google/common/collect/ImmutableList.class"));
+      out.write(
+          Files.readAllBytes(classes.resolve("com/google/common/collect/ImmutableList.class")));
+      out.closeEntry();
+    }
+    Path clean =
+        write(
+            dir,
+            "ep_old/p/Clean.java",
+            "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
+    String log =
+        JavacCheck.check(
+            List.of(
+                "source=" + clean,
+                "processorpath=" + runfile("ERROR_PRONE_JAR"),
+                "processorpath=" + jar,
+                "errorprone=" + runfile("ERROR_PRONE_STRICT")));
+    expect(log.contains("\"exit\":0"), "Error Prone runs ahead of an old Guava", log);
+    expect(log.contains("\"diagnostics\":[]"), "no crash diagnostics", log);
+  }
+
+  /** Strict names every off-by-default check of the pinned Error Prone: enabled or excluded. */
+  private static void errorProneStrictAccountsForEveryCheck() throws Exception {
+    Set<String> disabled = new TreeSet<>();
+    try (URLClassLoader loader =
+        new URLClassLoader(
+            new URL[] {Path.of(runfile("ERROR_PRONE_JAR")).toUri().toURL()},
+            ClassLoader.getPlatformClassLoader())) {
+      Class<?> suppliers =
+          loader.loadClass("com.google.errorprone.scanner.BuiltInCheckerSuppliers");
+      for (Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
+        disabled.add((String) info.getClass().getMethod("canonicalName").invoke(info));
+      }
+    }
+    Set<String> enabled = new TreeSet<>();
+    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_STRICT")))) {
+      Matcher flag = Pattern.compile("-Xep:(\\w+):WARN").matcher(line);
+      if (flag.matches()) {
+        enabled.add(flag.group(1));
+      }
+    }
+    Set<String> excluded = new TreeSet<>();
+    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_EXCLUDED")))) {
+      int colon = line.indexOf(": ");
+      expect(colon > 0 && line.length() > colon + 2, "an exclusion has a reason", line);
+      excluded.add(line.substring(0, colon));
+    }
+    Set<String> overlap = new TreeSet<>(enabled);
+    overlap.retainAll(excluded);
+    expect(overlap.isEmpty(), "no check is both enabled and excluded", overlap.toString());
+    Set<String> missing = new TreeSet<>(disabled);
+    missing.removeAll(enabled);
+    missing.removeAll(excluded);
+    expect(
+        missing.isEmpty(), "every off-by-default check is enabled or excluded", missing.toString());
+    Set<String> unknown = new TreeSet<>(enabled);
+    unknown.addAll(excluded);
+    unknown.removeAll(disabled);
+    expect(unknown.isEmpty(), "strict names only off-by-default checks", unknown.toString());
   }
 
   private static void clean(Path dir) throws IOException {

@@ -1,0 +1,7 @@
+Discard.Either
+Discard.Future
+Discard.Try
+ExplicitImplicitTypes
+JavaConversions
+JavaSerializable
+PublicInference

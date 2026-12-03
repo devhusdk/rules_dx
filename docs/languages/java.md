@@ -87,8 +87,15 @@ private methods, fields, locals, parameters and assignments as info. See the
 
 | Tier | `javac` | `pmd` | `spotbugs` |
 | --- | --- | --- | --- |
-| `standard` | Compile flags above | Error-prone and best-practice rules that find bugs | Ranks 1 to 14 at medium and high confidence, default analysis effort |
-| `strict` | Compile flags above plus `-Xlint:all,-processing` and `-Werror` | Every rule in every PMD category except `AtLeastOneConstructor`, `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+| `standard` | Compile flags above, plus Error Prone's default error checks | Error-prone and best-practice rules that find bugs | Ranks 1 to 14 at medium and high confidence, default analysis effort |
+| `strict` | Compile flags above plus `-Xlint:all,-processing` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+
+Strict Error Prone leaves out checks for libraries you may not use (nullness
+annotations, Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue),
+checks that need an Android API level or the errorprone annotations library,
+and `Var`, `Varifier`, `UnnecessaryFinal` and `MissingDefault`, which contradict
+other strict rules. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
+overrides the tier for that check.
 
 ### Warnings
 

@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Hands out the class loader over a toolchain's compiler jars and keeps the last one.
@@ -20,20 +21,23 @@ import java.util.List;
 @SuppressWarnings("PMD.CloseResource") // the cached loader is closed when it is replaced
 public final class CompilerLoader {
   private static final Object LOCK = new Object();
-  private static List<String> key;
-  private static URLClassLoader loader;
+  private static final AtomicReference<Cached> CACHE = new AtomicReference<>();
+
+  private static final class Cached {
+    private final List<String> key;
+    private final URLClassLoader loader;
+
+    private Cached(List<String> key, URLClassLoader loader) {
+      this.key = key;
+      this.loader = loader;
+    }
+  }
 
   private CompilerLoader() {}
 
   /** The loader for {@code jars}; callers must not close it. */
   public static ClassLoader get(List<String> jars) throws IOException {
     return get(jars, URLClassLoader::new);
-  }
-
-  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
-  @FunctionalInterface
-  interface Factory {
-    URLClassLoader open(URL[] urls, ClassLoader parent);
   }
 
   static ClassLoader get(List<String> jars, Factory factory) throws IOException {
@@ -45,20 +49,25 @@ public final class CompilerLoader {
       urls[i] = jar.toUri().toURL();
     }
     synchronized (LOCK) {
-      if (loader != null && wanted.equals(key)) {
-        return loader;
+      Cached held = CACHE.get();
+      if (held != null && wanted.equals(held.key)) {
+        return held.loader;
       }
       // Forget the old loader before closing it: a close that throws must not leave a dead loader
       // cached for the next request with the same jars.
-      URLClassLoader old = loader;
-      loader = null;
-      key = null;
-      if (old != null) {
-        old.close();
+      CACHE.set(null);
+      if (held != null) {
+        held.loader.close();
       }
-      key = wanted;
-      loader = factory.open(urls, ClassLoader.getPlatformClassLoader());
-      return loader;
+      URLClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
+      CACHE.set(new Cached(wanted, opened));
+      return opened;
     }
+  }
+
+  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
+  @FunctionalInterface
+  interface Factory {
+    URLClassLoader open(URL[] urls, ClassLoader parent);
   }
 }

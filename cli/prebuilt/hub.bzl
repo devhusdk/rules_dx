@@ -173,6 +173,7 @@ def plan_jars(version, pins, url_template, overrides = {}):
             sha256, url = override.sha256, override.url
         planned.append(struct(
             asset = asset,
+            jvm_flags = TOOLS[tool].jvm_flags,
             main_class = TOOLS[tool].main_class,
             repo = "dx_prebuilt_" + tool if sha256 else "",
             sha256 = sha256,
@@ -207,6 +208,7 @@ def with_jars(build, jars):
             ]
             continue
         loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")']
+        flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
         lines += [
             "",
             "java_import(",
@@ -217,6 +219,7 @@ def with_jars(build, jars):
             "java_binary(",
             '    name = "{}_jvm",'.format(jar.tool),
             '    main_class = "{}",'.format(jar.main_class),
+        ] + flags + [
             '    runtime_deps = [":{}_jar"],'.format(jar.tool),
             ")",
             "",

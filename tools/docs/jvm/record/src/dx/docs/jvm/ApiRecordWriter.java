@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Writes the "jvm api v1" JSON that {@code jvm_convert} reads, for every JVM doc adapter.
@@ -94,6 +95,33 @@ public final class ApiRecordWriter {
           memberOf,
           implementsTypes,
           null);
+    }
+
+    /** A symbol whose absent parts are empty optionals, for callers that never write null. */
+    public static Symbol ofOptionals(
+        String qualified,
+        Optional<List<String>> overload,
+        String kind,
+        String signature,
+        String doc,
+        Optional<List<Param>> params,
+        Optional<Returns> returns,
+        String file,
+        int line,
+        Optional<String> memberOf,
+        List<String> implementsTypes) {
+      return new Symbol(
+          qualified,
+          overload.orElse(null),
+          kind,
+          signature,
+          doc,
+          params.orElse(null),
+          returns.orElse(null),
+          file,
+          line,
+          memberOf.orElse(null),
+          implementsTypes);
     }
 
     /** As above, with the erased receiver type of a Kotlin extension property, or null. */

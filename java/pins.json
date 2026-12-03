@@ -1,5 +1,13 @@
 {
   "archives": {
+    "dx_error_prone": {
+      "version": "2.49.0",
+      "type": "jar",
+      "sha256": "0b5a5cbf2b0c99137dcd654e9cf38d3abd9a9aaac1e7e58b059d0a5215f5196b",
+      "urls": [
+        "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/2.49.0/error_prone_core-2.49.0-with-dependencies.jar"
+      ]
+    },
     "dx_jazzer": {
       "version": "0.30.0",
       "type": "jar",

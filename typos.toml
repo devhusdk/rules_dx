@@ -6,6 +6,7 @@ extend-ignore-re = ["~2E\\w+", "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"]
 [default.extend-words]
 intoto = "intoto"
 PAKET = "PAKET"
+Varifier = "Varifier"
 paket = "paket"
 Paket = "Paket"
 anc = "anc"

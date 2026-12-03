@@ -148,3 +148,11 @@ JVM_TOOL_VERSIONS = {
 
 JAVA_MAJOR = "25"
 JAVA_RUNTIME_VERSION = "remotejdk_" + JAVA_MAJOR
+
+ERROR_PRONE_JVM_FLAGS = [
+    "--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % package
+    for package in ["api", "code", "comp", "file", "main", "model", "parser", "processing", "tree", "util"]
+] + [
+    "--add-opens=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % package
+    for package in ["code", "comp"]
+]

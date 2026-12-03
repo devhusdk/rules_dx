@@ -37,6 +37,30 @@ const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
     "needs a license template the repo does not have",
 )];
 
+/// Warts strict leaves off, grouped by reason; the others are listed in the strict files.
+const WART_EXCLUDED: &[(&str, &[&str])] = &[
+    ("a group whose members strict lists one by one", &["Unsafe"]),
+    (
+        "bans every == and has no alternative without a typeclass library",
+        &["Equals"],
+    ),
+    (
+        "bans every non-tail recursive walk of a tree, with no simple alternative",
+        &["Recursion"],
+    ),
+];
+
+const WART_STANDARD: &[&str] = &[
+    "ArrayEquals",
+    "ArrayToString",
+    "EitherProjectionPartial",
+    "IterableOps",
+    "Null",
+    "OptionPartial",
+    "Return",
+    "TryPartial",
+];
+
 const PMD_STANDARD: &[&str] = &[
     "bestpractices/AvoidMessageDigestField",
     "bestpractices/CheckResultSet",
@@ -520,5 +544,179 @@ fn scalafix_strict_adds_syntax_bans_standard_leaves_out() {
         diff(&strict, &standard),
         added.into_iter().collect::<Vec<_>>()
     );
+    assert_eq!(diff(&standard, &strict), Vec::<String>::new());
+}
+
+fn lines(file: &str) -> Vec<String> {
+    tier(file)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn jar_names(jar: &std::path::Path) -> Vec<String> {
+    let file = std::fs::File::open(jar).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index_raw(index)
+                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .name()
+                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .into_owned()
+        })
+        .collect()
+}
+
+fn grouped(groups: &[(&str, &[&str])]) -> Set {
+    groups
+        .iter()
+        .flat_map(|(_, names)| names.iter().map(|name| (*name).to_owned()))
+        .collect()
+}
+
+#[test]
+fn error_prone_standard_turns_every_warning_off() {
+    assert_eq!(
+        lines("errorprone/standard.flags"),
+        ["-XepDisableAllWarnings"]
+    );
+}
+
+/// The super class and interfaces a class file names.
+fn class_parents(class: &[u8]) -> Vec<String> {
+    let u16_at = |at: usize| usize::from(u16::from_be_bytes([class[at], class[at + 1]]));
+    let count = u16_at(8);
+    let mut utf8 = std::collections::BTreeMap::new();
+    let mut classes = std::collections::BTreeMap::new();
+    let mut at = 10;
+    let mut index = 1;
+    while index < count {
+        let tag = class[at];
+        at += match tag {
+            1 => {
+                let len = u16_at(at + 1);
+                utf8.insert(
+                    index,
+                    String::from_utf8_lossy(&class[at + 3..at + 3 + len]).into_owned(),
+                );
+                3 + len
+            }
+            7 => {
+                classes.insert(index, u16_at(at + 1));
+                3
+            }
+            8 | 16 | 19 | 20 => 3,
+            15 => 4,
+            3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => 5,
+            5 | 6 => {
+                index += 1;
+                9
+            }
+            other => panic!("unknown constant pool tag {other}"),
+        };
+        index += 1;
+    }
+    let name = |entry: usize| classes.get(&entry).and_then(|n| utf8.get(n)).cloned();
+    let interfaces = u16_at(at + 6);
+    std::iter::once(name(u16_at(at + 4)))
+        .chain((0..interfaces).map(|n| name(u16_at(at + 8 + 2 * n))))
+        .flatten()
+        .collect()
+}
+
+/// The warts of a plugin jar (Scala 2.13 addresses a nested wart as `Outer.Inner`, Scala 3 as `Outer$Inner`): every `warts/<Name>$.class` module that is a `WartTraverser`.
+fn wart_names(jar_env: &str) -> Set {
+    let path = env_file(jar_env);
+    let file = std::fs::File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let mut archive =
+        zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let mut read = |entry: &str| -> Option<Vec<u8>> {
+        let mut member = archive.by_name(entry).ok()?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut member, &mut bytes).ok()?;
+        Some(bytes)
+    };
+    let mut is_wart = |class: &str| -> bool {
+        let mut pending = vec![class.to_owned()];
+        let mut seen = Set::new();
+        while let Some(next) = pending.pop() {
+            if next == "org/wartremover/WartTraverser" {
+                return true;
+            }
+            if let Some(bytes) = seen
+                .insert(next.clone())
+                .then(|| read(&format!("{next}.class")))
+                .flatten()
+            {
+                pending.extend(class_parents(&bytes));
+            }
+        }
+        false
+    };
+    jar_names(&path)
+        .iter()
+        .filter_map(|name| {
+            let wart = name
+                .strip_prefix("org/wartremover/warts/")?
+                .strip_suffix("$.class")?;
+            (!wart.contains('/') && !wart.contains("$anon") && is_wart(&name[..name.len() - 6]))
+                .then(|| wart.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn wartremover_strict_is_the_curated_set_of_each_pinned_plugin() {
+    let excluded = grouped(WART_EXCLUDED);
+    let common = unique(lines("wartremover/strict.txt"), "common warts");
+    for (extras, jar) in [
+        ("wartremover/strict_scala2.txt", "WARTREMOVER_2_13_JAR"),
+        ("wartremover/strict_scala3.txt", "WARTREMOVER_3_JAR"),
+    ] {
+        let all: Set = wart_names(jar)
+            .into_iter()
+            .map(|name| {
+                if jar == "WARTREMOVER_2_13_JAR" {
+                    name.replace('$', ".")
+                } else {
+                    name
+                }
+            })
+            .collect();
+        assert!(all.len() > 50, "read only {} warts", all.len());
+        let own = unique(lines(extras), extras);
+        assert_eq!(
+            common.intersection(&own).collect::<Vec<_>>(),
+            Vec::<&String>::new(),
+            "{extras} repeats a common wart"
+        );
+        let strict: Set = common.union(&own).cloned().collect();
+        assert_eq!(
+            diff(&excluded, &all),
+            Vec::<String>::new(),
+            "{jar}: excluded warts it lacks"
+        );
+        assert_eq!(
+            diff(&strict, &all),
+            Vec::<String>::new(),
+            "{jar}: strict lists unknown warts"
+        );
+        assert_eq!(
+            diff(&all, &strict),
+            diff(&excluded, &Set::new()),
+            "{jar}: strict misses a wart that is not excluded"
+        );
+    }
+}
+
+#[test]
+fn wartremover_standard_is_the_exact_bug_only_list_inside_strict() {
+    let standard = unique(lines("wartremover/standard.txt"), "standard warts");
+    assert_eq!(standard, strings(WART_STANDARD));
+    let strict = unique(lines("wartremover/strict.txt"), "common warts");
     assert_eq!(diff(&standard, &strict), Vec::<String>::new());
 }

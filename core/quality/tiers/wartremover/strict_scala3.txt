@@ -1,0 +1,11 @@
+Discard$Either
+Discard$Future
+Discard$Try
+Matchable
+OrTypeLeastUpperBound$All
+OrTypeLeastUpperBound$Any
+OrTypeLeastUpperBound$AnyRef
+OrTypeLeastUpperBound$AnyVal
+OrTypeLeastUpperBound$Matchable
+OrTypeLeastUpperBound$Product
+OrTypeLeastUpperBound$Serializable

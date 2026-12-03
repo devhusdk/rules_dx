@@ -20204,6 +20204,14 @@ ARCHIVES = {
         ],
         "version": "1.8.0",
     },
+    "dx_error_prone": {
+        "sha256": "0b5a5cbf2b0c99137dcd654e9cf38d3abd9a9aaac1e7e58b059d0a5215f5196b",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/2.49.0/error_prone_core-2.49.0-with-dependencies.jar",
+        ],
+        "version": "2.49.0",
+    },
     "dx_flatbuffers": {
         "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",
         "strip_prefix": "flatbuffers-25.12.19",
@@ -20441,6 +20449,22 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar",
         ],
         "version": "2.0.17",
+    },
+    "dx_wartremover_2_13_18": {
+        "sha256": "664ca85db1aca4c7b490e31d6bba542294f53141ba9c190aa51613a8d3863373",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_2.13.18/3.6.3/wartremover_2.13.18-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
+    "dx_wartremover_3_3_9": {
+        "sha256": "ba34f810de13d8d8882e63d809d056c35b09c74e30a867855bf3f76fda44f126",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.3.9/3.6.3/wartremover_3.3.9-3.6.3.jar",
+        ],
+        "version": "3.6.3",
     },
     "dx_windows_support": {
         "sha256": "98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890",

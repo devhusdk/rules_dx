@@ -32,6 +32,7 @@ public final class ScalacCheckTest {
     Path dir = Files.createTempDirectory("scalac_check_test");
     clean(dir);
     strictFlags(dir);
+    wartremover(dir);
     typeError();
     deprecation(dir);
     werror(dir);
@@ -52,6 +53,22 @@ public final class ScalacCheckTest {
 
   private static String check(List<String> request) throws IOException {
     return ScalacCheck.check(with(request, jars));
+  }
+
+  private static void wartremover(Path dir) throws IOException {
+    CheckTestSupport.wartremoverCheck(
+        request -> {
+          try {
+            return check(request);
+          } catch (IOException err) {
+            throw new IllegalStateException(err);
+          }
+        },
+        dir,
+        "WARTS_STRICT_SCALA2",
+        "object Clean { def f: Int = 1 }\n",
+        "object Bug { val x: String = null }\n",
+        "object Style { var n: Int = 0 }\n");
   }
 
   private static void strictFlags(Path dir) throws IOException {

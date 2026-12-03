@@ -2,12 +2,14 @@ package dx.quality.javac;
 
 import dx.quality.worker.Diagnostics;
 import dx.quality.worker.Diagnostics.Entry;
+import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,8 +43,10 @@ public final class JavacCheck {
    * Checks the request and returns the JSON log.
    *
    * <p>Each request line is {@code key=value}. Keys are {@code source}, {@code srcjar}, {@code
-   * classpath}, {@code bootclasspath}, {@code processorpath}, {@code processor} and {@code
-   * javacopt}; they may repeat. Without a {@code processor} the check runs with {@code -proc:none}.
+   * classpath}, {@code bootclasspath}, {@code processorpath}, {@code processor}, {@code javacopt}
+   * and {@code errorprone}; they may repeat. Without a {@code processor} the check runs with {@code
+   * -proc:none}. Each {@code errorprone} value is a file with one Error Prone flag per line; the
+   * plugin itself must be on the {@code processorpath}.
    */
   public static String check(List<String> request) throws IOException {
     List<String> sources = new ArrayList<>();
@@ -52,6 +56,7 @@ public final class JavacCheck {
     List<String> processorpath = new ArrayList<>();
     List<String> processors = new ArrayList<>();
     List<String> options = new ArrayList<>();
+    List<String> errorProne = new ArrayList<>();
     for (String line : request) {
       if (line.isEmpty()) {
         continue;
@@ -83,6 +88,9 @@ public final class JavacCheck {
         case "javacopt":
           options.add(value);
           break;
+        case "errorprone":
+          errorProne.addAll(flagLines(Path.of(value)));
+          break;
         default:
           throw new IOException("unknown request key: " + line.substring(0, split));
       }
@@ -95,7 +103,7 @@ public final class JavacCheck {
     try {
       Path classes = Files.createDirectory(work.resolve("classes"));
       List<String> inputs = new ArrayList<>(sources);
-      Map<String, String> names = new java.util.LinkedHashMap<>();
+      Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
         inputs.addAll(
@@ -104,6 +112,10 @@ public final class JavacCheck {
         index++;
       }
       boolean werror = options.removeIf("-Werror"::equals);
+      // -Xep flags are plugin arguments, not javac options; they follow the tier flags so a
+      // consumer's own -Xep:Check:OFF wins.
+      List<String> consumerFlags = options.stream().filter(o -> o.startsWith("-Xep")).toList();
+      options.removeAll(consumerFlags);
       List<String> args = new ArrayList<>(options);
       args.addAll(
           List.of(
@@ -112,7 +124,7 @@ public final class JavacCheck {
               "-d",
               classes.toString()));
       if (!classpath.isEmpty()) {
-        args.addAll(List.of("-classpath", String.join(java.io.File.pathSeparator, classpath)));
+        args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
       }
       if (!bootclasspath.isEmpty()) {
         // A platform class path stands in for --system, which javac warns about under -source.
@@ -122,10 +134,15 @@ public final class JavacCheck {
         args.add("-proc:none");
       } else {
         args.addAll(List.of("-processor", String.join(",", processors)));
-        if (!processorpath.isEmpty()) {
-          args.addAll(
-              List.of("-processorpath", String.join(java.io.File.pathSeparator, processorpath)));
-        }
+      }
+      if (!processorpath.isEmpty()) {
+        args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
+      }
+      if (!errorProne.isEmpty()) {
+        args.add("-XDcompilePolicy=simple");
+        List<String> flags = new ArrayList<>(errorProne);
+        flags.addAll(consumerFlags);
+        args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
       }
       DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
       int exit;
@@ -140,9 +157,9 @@ public final class JavacCheck {
           }
           files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, boot);
         }
-        List<java.io.File> units = new ArrayList<>();
+        List<File> units = new ArrayList<>();
         for (String input : inputs) {
-          units.add(new java.io.File(input));
+          units.add(new File(input));
         }
         boolean ok =
             compiler
@@ -172,6 +189,13 @@ public final class JavacCheck {
     } finally {
       Diagnostics.delete(work);
     }
+  }
+
+  private static List<String> flagLines(Path file) throws IOException {
+    return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+        .map(String::strip)
+        .filter(flag -> !flag.isEmpty())
+        .toList();
   }
 
   private static Entry entry(Diagnostic<? extends JavaFileObject> d, Map<String, String> names) {

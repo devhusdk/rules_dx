@@ -63,7 +63,7 @@ runs:
           report+=(--affected --lint-scope closure)
           filters="-network-consumer,-requires-network,-audit"
           [ "$SKIP_NESTED" != true ] || filters+=",-resources:nested_bazel:1"
-          tests+=("--test_tag_filters=$filters")
+          tests+=("--test_tag_filters=$filters" "--build_tag_filters=$filters")
           if [[ " $COMMAND_LINE " == *" --coverage "* && -n "$LCOV" ]]; then
             mkdir -p "$(dirname "$LCOV")"
             report+=(--report "lcov=$LCOV")

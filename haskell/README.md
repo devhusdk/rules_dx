@@ -67,13 +67,24 @@ flags and family setup.
 `config_tier` warning set ahead of your `ghcopts`. Warnings are errors unless
 `warnings_as_errors = False`.
 
-The `strict` tier, the default, passes `-Wall`, `-Wcompat`,
-`-Wredundant-constraints`, `-Widentities`, `-Wredundant-bang-patterns`,
-`-Wunticked-promoted-constructors`, `-Woperator-whitespace`,
-`-Wincomplete-uni-patterns`, `-Wincomplete-record-updates`, `-Wx-partial`,
-`-Wpartial-fields`, `-Wmissing-deriving-strategies`, `-Wunused-packages` and
-`-Wmissing-home-modules`. Libraries also get `-Wmissing-export-lists`. The
-`standard` tier passes `-Wall`.
+The `strict` tier, the default, passes `-Weverything` and turns off only the
+warnings that no source can satisfy: `-Wimplicit-prelude`,
+`-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`, `-Wtrustworthy-safe`,
+`-Winferred-safe-imports`, `-Wmissed-specialisations` and
+`-Wall-missed-specialisations`. Binaries also turn off `-Wmissing-export-lists`,
+since a `Main` module has no export list to give. The `standard` tier passes only
+the warnings that point at bugs, such as `-Wincomplete-patterns`,
+`-Woverlapping-patterns`, `-Wmissing-fields`, `-Wmissing-methods`,
+`-Wunused-do-bind` and `-Wtyped-holes`. Style and unused-code warnings stay in
+`strict`.
+
+The same split applies to `dx lint`. The `strict` hlint tier enables every hint
+group the pinned hlint ships except `testing` and `monomorphic`, and bans the
+partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`,
+`error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`,
+the unsafe and debug modules, and per-file `OPTIONS_GHC` flags. The `standard`
+tier reports only hlint hints that are bugs and the partial and unsafe
+functions.
 
 ## Coverage
 

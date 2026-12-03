@@ -1,6 +1,6 @@
 module Main (main) where
 
-import System.Exit (ExitCode (..), exitWith)
+import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitWith)
 import System.IO (hPutStr, stderr)
 
 import Cli (run)

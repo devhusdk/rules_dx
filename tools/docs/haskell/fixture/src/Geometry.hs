@@ -7,15 +7,20 @@ module Geometry
   , unitCircle
   ) where
 
+import Data.Kind (Constraint, Type)
+
+type Circle :: Type
 -- | A circle.
-data Circle = Circle
+newtype Circle = Circle
   { radius :: Double
   -- ^ The radius.
   }
 
+type Shape :: Type
 -- | A shape with an area.
 data Shape = Square Double | Round Circle
 
+type Area :: Type -> Constraint
 -- | Things that have an area.
 class Area a where
   -- | The area.

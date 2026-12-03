@@ -3,8 +3,9 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_main_candidates")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//dart/private:defs.bzl", "DART_SOURCE_SPECS")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
+load("//rust:defs.bzl", "rust_test")
 
 exports_files(["padded_archive.pubspec.lock"])
 
@@ -87,6 +88,25 @@ dx_wrapper_contract_tests(
         ),
     ],
     file_classes = [file_class for file_class, _ in DART_SOURCE_SPECS],
+)
+
+rust_test(
+    name = "dart_tiers_test",
+    size = "medium",
+    srcs = ["dart_tiers_test.rs"],
+    crate_name = "dart_tiers_test",
+    crate_root = "dart_tiers_test.rs",
+    data = [
+        "//core/quality/tiers/dart:files",
+        "//dart/private/tools:dart",
+    ],
+    env = {"DART": "$(rootpath //dart/private/tools:dart)"},
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+        "@crates//:yaml_serde",
+    ],
 )
 
 test_suite(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 void main() {
-  print('hello from dart web');
+  Zone.current.print('hello from dart web');
 }

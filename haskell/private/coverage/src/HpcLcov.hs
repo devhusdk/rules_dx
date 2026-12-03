@@ -3,14 +3,16 @@
 -- Usage: hpc-lcov OUTPUT TIX MIXDIR...
 module Main (main) where
 
+import Data.Kind (Type)
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as Map
+import Data.Map.Strict qualified as Map
 import System.Environment (getArgs)
 import System.Exit (die)
 import Trace.Hpc.Mix (BoxLabel (ExpBox), Mix (Mix), readMix)
 import Trace.Hpc.Tix (Tix (Tix), TixModule, readTix, tixModuleTixs)
 import Trace.Hpc.Util (fromHpcPos)
 
+type LineHits :: Type
 type LineHits = Map Int Integer
 
 main :: IO ()
@@ -18,7 +20,7 @@ main = do
   args <- getArgs
   case args of
     output : tixPath : mixDirs@(_ : _) -> do
-      Tix modules <- readTix tixPath >>= maybe (die ("cannot read " ++ tixPath)) pure
+      Tix modules <- readTix tixPath >>= maybe (die ("cannot read " <> tixPath)) pure
       files <- mapM (moduleHits mixDirs) modules
       writeFile output (render (Map.unionsWith (Map.unionWith max) files))
     _ -> die "usage: hpc-lcov OUTPUT TIX MIXDIR..."
@@ -32,8 +34,9 @@ moduleHits mixDirs tixModule = do
 render :: Map FilePath LineHits -> String
 render files = concatMap record (Map.toList files)
   where
+    record :: (FilePath, LineHits) -> String
     record (source, hits) =
       unlines $
-        ["TN:", "SF:" ++ source]
-          ++ [concat ["DA:", show line, ",", show count] | (line, count) <- Map.toList hits]
-          ++ ["LF:" ++ show (Map.size hits), "LH:" ++ show (Map.size (Map.filter (> 0) hits)), "end_of_record"]
+        ["TN:", "SF:" <> source]
+          <> [concat ["DA:", show line, ",", show count] | (line, count) <- Map.toList hits]
+          <> ["LF:" <> show (Map.size hits), "LH:" <> show (Map.size (Map.filter (> 0) hits)), "end_of_record"]

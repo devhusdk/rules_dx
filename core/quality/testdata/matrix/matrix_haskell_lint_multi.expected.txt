@@ -4,10 +4,8 @@ stages 1
 stage hlint classes=haskell sources=matrix/haskell_lint_multi/Clean.hs,matrix/haskell_lint_multi/Dirty.hs
 completed_rounds 1
 convergence STABLE
-initial 2
-initial WARNING hlint Evaluate matrix/haskell_lint_multi/Dirty.hs 35 51 fixable=false "Evaluate: found `map (\\ x -> x) []`, perhaps `[]`"
-initial WARNING hlint Use id matrix/haskell_lint_multi/Dirty.hs 40 47 fixable=false "Use id: found `\\ x -> x`, perhaps `id`"
-terminal 2
-terminal WARNING hlint Evaluate matrix/haskell_lint_multi/Dirty.hs 35 51 fixable=false "Evaluate: found `map (\\ x -> x) []`, perhaps `[]`"
-terminal WARNING hlint Use id matrix/haskell_lint_multi/Dirty.hs 40 47 fixable=false "Use id: found `\\ x -> x`, perhaps `id`"
+initial 1
+initial ERROR hlint Avoid restricted function matrix/haskell_lint_multi/Dirty.hs 33 37 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
+terminal 1
+terminal ERROR hlint Avoid restricted function matrix/haskell_lint_multi/Dirty.hs 33 37 fixable=false "Avoid restricted function: found `head`, perhaps remove it"
 replacements 0

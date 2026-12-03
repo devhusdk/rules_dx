@@ -1,8 +1,10 @@
+ambiguous_constructors
 camel_cased_types
 camel_extra_dollar
 dont_disable_all_warnings
 eta_reduction
 exc_error_swallowing
+exc_failwith
 expect_tests_no_names
 forbid_many_nested_if_expressions
 format_module_usage
@@ -21,6 +23,7 @@ no_toplevel_eval
 physical_equality
 propose_function
 record_punning
+string_concat
 string_concat_fold
 tuple_matching
 use_guard_instead_of_if

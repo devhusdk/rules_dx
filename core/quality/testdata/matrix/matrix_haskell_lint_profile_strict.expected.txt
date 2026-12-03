@@ -4,12 +4,14 @@ stages 1
 stage hlint classes=haskell sources=matrix/hlint_profile_strict.hs
 completed_rounds 1
 convergence STABLE
-initial 3
+initial 4
 initial WARNING hlint Use fmap matrix/hlint_profile_strict.hs 52 55 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Avoid partial function matrix/hlint_profile_strict.hs 56 60 fixable=false "Avoid partial function: found `succ`, perhaps `undefined`"
 initial WARNING hlint Redundant lambda matrix/hlint_profile_strict.hs 81 95 fixable=false "Redundant lambda: found `same = \\ x -> x`, perhaps `same x = x`"
 initial WARNING hlint Use id matrix/hlint_profile_strict.hs 88 95 fixable=false "Use id: found `\\ x -> x`, perhaps `id`"
-terminal 3
+terminal 4
 terminal WARNING hlint Use fmap matrix/hlint_profile_strict.hs 52 55 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Avoid partial function matrix/hlint_profile_strict.hs 56 60 fixable=false "Avoid partial function: found `succ`, perhaps `undefined`"
 terminal WARNING hlint Redundant lambda matrix/hlint_profile_strict.hs 81 95 fixable=false "Redundant lambda: found `same = \\ x -> x`, perhaps `same x = x`"
 terminal WARNING hlint Use id matrix/hlint_profile_strict.hs 88 95 fixable=false "Use id: found `\\ x -> x`, perhaps `id`"
 replacements 0

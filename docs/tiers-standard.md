@@ -335,101 +335,59 @@ filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitesp
 Source: dx. Native file: `analysis_options.yaml`.
 
 ```yaml
-# Rules of package:lints 6.1.0 recommended.yaml (which includes core.yaml), inlined.
 linter:
   rules:
-    - annotate_overrides
+    - avoid_dynamic_calls
     - avoid_empty_else
-    - avoid_function_literals_in_foreach_calls
-    - avoid_init_to_null
     - avoid_relative_lib_imports
-    - avoid_renaming_method_parameters
     - avoid_returning_null_for_void
-    - avoid_return_types_on_setters
     - avoid_shadowing_type_parameters
-    - avoid_single_cascade_in_expression_statements
+    - avoid_slow_async_io
+    - avoid_type_to_string
     - avoid_types_as_parameter_names
+    - avoid_void_async
+    - avoid_catching_errors
     - await_only_futures
-    - camel_case_extensions
-    - camel_case_types
+    - cancel_subscriptions
+    - cast_nullable_to_non_nullable
+    - close_sinks
     - collection_methods_unrelated_type
-    - constant_identifier_names
     - control_flow_in_finally
-    - curly_braces_in_flow_control_structures
-    - dangling_library_doc_comments
     - depend_on_referenced_packages
+    - discarded_futures
     - empty_catches
-    - empty_constructor_bodies
     - empty_statements
     - exhaustive_cases
-    - file_names
     - hash_and_equals
     - implementation_imports
     - implicit_call_tearoffs
+    - invalid_case_patterns
     - invalid_runtime_check_with_js_interop_types
-    - library_annotations
-    - library_prefixes
-    - library_private_types_in_public_api
+    - literal_only_boolean_expressions
+    - no_adjacent_strings_in_list
     - no_duplicate_case_values
-    - no_leading_underscores_for_library_prefixes
-    - no_leading_underscores_for_local_identifiers
-    - non_constant_identifier_names
-    - no_wildcard_variable_uses
+    - no_logic_in_create_state
+    - noop_primitive_operations
     - null_check_on_nullable_type_parameter
     - null_closures
+    - only_throw_errors
     - overridden_fields
-    - package_names
-    - prefer_adjacent_string_concatenation
-    - prefer_collection_literals
-    - prefer_conditional_assignment
-    - prefer_contains
-    - prefer_final_fields
-    - prefer_for_elements_to_map_fromIterable
-    - prefer_function_declarations_over_variables
-    - prefer_generic_function_type_aliases
-    - prefer_if_null_operators
-    - prefer_initializing_formals
-    - prefer_inlined_adds
-    - prefer_interpolation_to_compose_strings
-    - prefer_is_empty
-    - prefer_is_not_empty
-    - prefer_is_not_operator
-    - prefer_iterable_whereType
-    - prefer_null_aware_operators
-    - prefer_spread_collections
     - prefer_typing_uninitialized_variables
-    - provide_deprecation_message
     - recursive_getters
     - secure_pubspec_urls
-    - slash_for_doc_comments
-    - strict_top_level_inference
-    - type_init_formals
+    - test_types_in_equals
+    - throw_in_finally
     - type_literal_in_constant_pattern
-    - unintended_html_in_doc_comment
-    - unnecessary_brace_in_string_interps
-    - unnecessary_const
-    - unnecessary_constructor_name
-    - unnecessary_getters_setters
-    - unnecessary_late
-    - unnecessary_library_name
-    - unnecessary_new
-    - unnecessary_nullable_for_final_variable_declarations
-    - unnecessary_null_aware_assignments
+    - unawaited_futures
     - unnecessary_null_in_if_null_operators
-    - unnecessary_overrides
-    - unnecessary_string_escapes
-    - unnecessary_string_interpolations
-    - unnecessary_this
-    - unnecessary_to_list_in_spreads
-    - unnecessary_underscores
+    - unnecessary_statements
     - unrelated_type_equality_checks
-    - use_function_type_syntax_for_parameters
-    - use_null_aware_elements
+    - avoid_web_libraries_in_flutter
+    - use_build_context_synchronously
     - use_rethrow_when_possible
-    - use_string_in_part_of_directives
-    - use_super_parameters
     - valid_regexps
     - void_checks
+    - prefer_void_to_null
 ```
 
 ### docstrfmt
@@ -679,12 +637,64 @@ warn_about_unknown_commands: false
 Source: dx. Native file: `.hlint.yaml`.
 
 ```yaml
-- ignore: {name: Use camelCase}
-- ignore: {name: Use section}
-- ignore: {name: Use lambda-case}
-- ignore: {name: Use tuple-section}
-- ignore: {name: Redundant bracket}
-- ignore: {name: Move brackets to avoid $}
+- ignore: {}
+- functions:
+    - {name: head, within: []}
+    - {name: tail, within: []}
+    - {name: init, within: []}
+    - {name: last, within: []}
+    - {name: fromJust, within: []}
+    - {name: "!!", within: []}
+    - {name: read, within: []}
+    - {name: undefined, within: []}
+    - {name: unsafePerformIO, within: []}
+    - {name: unsafeCoerce, within: []}
+    - {name: foldl1, within: []}
+    - {name: foldr1, within: []}
+    - {name: maximum, within: []}
+    - {name: minimum, within: []}
+    - {name: genericIndex, within: []}
+    - {name: trace, within: []}
+    - {name: traceShow, within: []}
+    - {name: traceM, within: []}
+- modules:
+    - {name: Debug.Trace, within: []}
+    - {name: System.IO.Unsafe, within: []}
+    - {name: Unsafe.Coerce, within: []}
+- error: {name: Avoid restricted function}
+- error: {name: Avoid restricted module}
+- error: {name: Missing NOINLINE pragma}
+- error: {name: Take on a non-positive}
+- error: {name: Drop on a non-positive}
+- error: {name: Length always non-negative}
+- error: {name: Use nestedAtomically}
+- error: {name: Use nonTermination}
+- error: {name: "Using <$> on tuple"}
+- error: {name: "Using <&> on tuple"}
+- error: {name: Using all on tuple}
+- error: {name: Using and on tuple}
+- error: {name: Using any on tuple}
+- error: {name: Using concat on tuple}
+- error: {name: Using concatMap on tuple}
+- error: {name: Using elem on tuple}
+- error: {name: Using fmap on tuple}
+- error: {name: Using fold on tuple}
+- error: {name: Using foldMap on tuple}
+- error: {name: Using foldl on tuple}
+- error: {name: "Using foldl' on tuple"}
+- error: {name: Using foldl1 on tuple}
+- error: {name: Using foldr on tuple}
+- error: {name: "Using foldr' on tuple"}
+- error: {name: Using foldr1 on tuple}
+- error: {name: Using length on tuple}
+- error: {name: Using maximum on tuple}
+- error: {name: Using minimum on tuple}
+- error: {name: Using notElem on tuple}
+- error: {name: Using null on tuple}
+- error: {name: Using or on tuple}
+- error: {name: Using product on tuple}
+- error: {name: Using sum on tuple}
+- error: {name: Using toList on tuple}
 ```
 
 ### lychee

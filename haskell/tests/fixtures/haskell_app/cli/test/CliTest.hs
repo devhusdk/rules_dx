@@ -9,7 +9,7 @@ import Cli (run, stockLimit)
 
 check :: String -> Bool -> IO Bool
 check name ok = do
-  unless ok (putStrLn ("FAIL: " ++ name))
+  unless ok (putStrLn ("FAIL: " <> name))
   pure ok
 
 main :: IO ()

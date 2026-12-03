@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use dx_testing::{Run, command_for, env_file, env_text, path_text, read, scratch_dir, write};
@@ -114,4 +115,149 @@ fn corrupt_cmt_fails() {
     rewrite_cmt(&env_file("CLEAN_LIST"), &path_text(&cmt), &list);
     let out = lint(&list, &scratch.join("corrupt.jsonl"));
     assert!(!out.status.success(), "{}", out.combined());
+}
+
+/// Lints strict leaves out. The tier files go into user projects, so none may be a house rule.
+const EXCLUDED: &[(&str, &str)] = &[
+    (
+        "top_file_license",
+        "ceremony: a license header on every file",
+    ),
+    (
+        "on_offer_prologue",
+        "another codebase's convention: a course-specific file layout",
+    ),
+    (
+        "on_offer_epilogue",
+        "another codebase's convention: a course-specific file layout",
+    ),
+];
+
+fn tier(var: &str) -> BTreeSet<String> {
+    let lines: Vec<String> = read(&env_file(var))
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let set: BTreeSet<String> = lines.iter().cloned().collect();
+    assert_eq!(set.len(), lines.len(), "{var} lists a lint twice");
+    set
+}
+
+fn real_lints() -> BTreeSet<String> {
+    let out = zanuda(&["-help"]);
+    out.combined()
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("-no-"))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter(|id| *id != "check-filesystem")
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn strict_is_every_lint_of_the_pinned_zanuda_minus_the_documented_exclusions() {
+    let all = real_lints();
+    assert!(all.len() > 20, "the lint list did not parse: {all:?}");
+    let excluded: BTreeSet<String> = EXCLUDED.iter().map(|(id, _)| (*id).to_owned()).collect();
+    let strict = tier("STRICT_TIER");
+    assert_eq!(
+        excluded.difference(&all).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "excluded lints the pinned zanuda lacks"
+    );
+    let want: BTreeSet<String> = all.difference(&excluded).cloned().collect();
+    assert_eq!(
+        want.difference(&strict).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "strict misses lints"
+    );
+    assert_eq!(
+        strict.difference(&want).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "strict lists lints that are excluded or unknown"
+    );
+}
+
+#[test]
+fn standard_is_a_subset_of_strict_made_of_real_lints() {
+    let all = real_lints();
+    let standard = tier("STANDARD_TIER");
+    let strict = tier("STRICT_TIER");
+    assert!(!standard.is_empty(), "standard enables nothing");
+    assert_eq!(
+        standard.difference(&all).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "standard lists lints the pinned zanuda lacks"
+    );
+    assert_eq!(
+        standard.difference(&strict).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "standard lists lints strict lacks"
+    );
+    assert!(
+        standard.len() < strict.len(),
+        "standard is not smaller than strict"
+    );
+}
+
+fn lint_with(
+    enabled: &BTreeSet<String>,
+    all: &BTreeSet<String>,
+    list: &Path,
+    report: &Path,
+) -> Run {
+    let off: Vec<String> = all
+        .iter()
+        .filter(|id| !enabled.contains(*id))
+        .map(|id| format!("-no-{id}"))
+        .collect();
+    let mut args: Vec<&str> = vec!["-cmt-list"];
+    let list_text = path_text(list);
+    args.push(&list_text);
+    args.extend(off.iter().map(String::as_str));
+    args.push("-no-check-filesystem");
+    args.push("-ordjsonl");
+    let report_text = path_text(report);
+    args.push(&report_text);
+    zanuda(&args)
+}
+
+#[test]
+fn the_dirty_fixture_fails_strict_and_standard_ignores_its_style() {
+    let all = real_lints();
+    let scratch = scratch_dir("tiers");
+    let strict = scratch.join("strict.jsonl");
+    let out = lint_with(&tier("STRICT_TIER"), &all, &env_file("DIRTY_LIST"), &strict);
+    assert!(out.status.success(), "{}", out.combined());
+    let found = read(&strict);
+    assert!(
+        found.contains("\"value\":\"if_bool\""),
+        "strict is silent:\n{found}"
+    );
+    let standard = scratch.join("standard.jsonl");
+    let out = lint_with(
+        &tier("STANDARD_TIER"),
+        &all,
+        &env_file("DIRTY_LIST"),
+        &standard,
+    );
+    assert!(out.status.success(), "{}", out.combined());
+    let quiet = std::fs::read_to_string(&standard).unwrap_or_default();
+    assert!(
+        !quiet.contains("\"value\":\"if_bool\""),
+        "standard reports style:\n{quiet}"
+    );
+}
+
+#[test]
+fn strict_accepts_the_clean_fixture() {
+    let all = real_lints();
+    let scratch = scratch_dir("strict_clean");
+    let report = scratch.join("strict.jsonl");
+    let out = lint_with(&tier("STRICT_TIER"), &all, &env_file("CLEAN_LIST"), &report);
+    assert!(out.status.success(), "{}", out.combined());
+    let found = std::fs::read_to_string(&report).unwrap_or_default();
+    assert!(found.is_empty(), "unexpected findings:\n{found}");
 }

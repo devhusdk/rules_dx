@@ -3,11 +3,11 @@ module Main (main) where
 import Control.Monad (unless)
 import System.Exit (exitFailure)
 
-import Stock
+import Stock (Item (Item), checksumOf, grandTotal, parseItems, version)
 
 check :: String -> Bool -> IO Bool
 check name ok = do
-  unless ok (putStrLn ("FAIL: " ++ name))
+  unless ok (putStrLn ("FAIL: " <> name))
   pure ok
 
 main :: IO ()

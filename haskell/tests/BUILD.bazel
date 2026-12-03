@@ -1,9 +1,11 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "STANDARD_GHCOPTS", "STRICT_GHCOPTS", "STRICT_LIBRARY_GHCOPTS", "with_gmp")
 load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
+load("//rust:defs.bzl", "rust_test")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
 load(":profile_tests.bzl", "profile_ghcopts_tests")
@@ -38,34 +40,19 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     extra_checks = [
         expect_equal(
-            "the standard ghcopts are -Wall",
-            STANDARD_GHCOPTS,
-            ["-Wall"],
+            "the standard ghcopts name only warnings, never -Weverything",
+            [opt for opt in STANDARD_GHCOPTS if not opt.startswith("-W") or opt == "-Weverything"],
+            [],
         ),
         expect_equal(
-            "the strict ghcopts add the extra warnings",
+            "strict libraries start from -Weverything",
+            STRICT_LIBRARY_GHCOPTS[0],
+            "-Weverything",
+        ),
+        expect_equal(
+            "strict binaries also drop the export list warning",
             STRICT_GHCOPTS,
-            [
-                "-Wall",
-                "-Wcompat",
-                "-Wredundant-constraints",
-                "-Widentities",
-                "-Wredundant-bang-patterns",
-                "-Wunticked-promoted-constructors",
-                "-Woperator-whitespace",
-                "-Wincomplete-uni-patterns",
-                "-Wincomplete-record-updates",
-                "-Wx-partial",
-                "-Wpartial-fields",
-                "-Wmissing-deriving-strategies",
-                "-Wunused-packages",
-                "-Wmissing-home-modules",
-            ],
-        ),
-        expect_equal(
-            "strict libraries also need export lists",
-            STRICT_LIBRARY_GHCOPTS,
-            STRICT_GHCOPTS + ["-Wmissing-export-lists"],
+            STRICT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
         ),
         expect_equal(
             "the default ghcopts follow the profile",
@@ -210,4 +197,40 @@ real_source_target(
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
+)
+
+write_file(
+    name = "ghcopts_json",
+    out = "ghcopts.json",
+    content = [json.encode({
+        "standard": STANDARD_GHCOPTS,
+        "strict": STRICT_GHCOPTS,
+        "strict_library": STRICT_LIBRARY_GHCOPTS,
+    })],
+)
+
+rust_test(
+    name = "haskell_tiers_test",
+    size = "medium",
+    srcs = ["haskell_tiers_test.rs"],
+    crate_name = "haskell_tiers_test",
+    crate_root = "haskell_tiers_test.rs",
+    data = [
+        ":ghcopts_json",
+        "//core/quality/tiers/hlint:files",
+        "//haskell:ghc_exe",
+        "//haskell:ghc_files",
+        "//haskell/private/tools/hlint/bin",
+    ],
+    env = {
+        "GHC": "$(rootpath //haskell:ghc_exe)",
+        "GHCOPTS": "$(rootpath :ghcopts_json)",
+        "HLINT": "$(rootpath //haskell/private/tools/hlint/bin)",
+    },
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+        "@crates//:yaml_serde",
+    ],
 )

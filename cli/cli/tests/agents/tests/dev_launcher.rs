@@ -26,7 +26,7 @@ fn bazelisk_accepts_patched_version(version: &str) -> bool {
 
 #[test]
 fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
-    assert!(bazelisk_accepts_patched_version("9.4.0-dx5"));
+    assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
     assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
     assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
     let pin = std::fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
@@ -2130,7 +2130,7 @@ mod sh {
     #[test]
     fn a_fork_pin_probes_the_fork_release() {
         let repo = bazelisk_host("dx-launcher-fork-bazel-", true);
-        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.4.0-dx5\n")
+        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.4.0-dx6\n")
             .expect("bazelversion");
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
         std::fs::create_dir_all(&dir).expect("bazelisk dir");
@@ -2147,7 +2147,7 @@ mod sh {
         assert_eq!(code, Some(1), "{err}");
         assert_eq!(
             std::fs::read_to_string(&probes).expect("probe log"),
-            "https://github.com/devhusdk/bazel/releases/download/9.4.0-dx5/bazel-9.4.0-dx5-linux-x86_64.sha256\n"
+            "https://github.com/devhusdk/bazel/releases/download/9.4.0-dx6/bazel-9.4.0-dx6-linux-x86_64.sha256\n"
         );
     }
 

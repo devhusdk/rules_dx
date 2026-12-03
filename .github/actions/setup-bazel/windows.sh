@@ -11,11 +11,10 @@ for dir in c/bz c/_bazel d/bz d/_bazel; do
   fi
   [ -d "$dir" ] || mkdir -p "$dir" || { echo "::error::cannot create $dir"; exit 1; }
 done
-bin="$(cygpath -w "$(dirname "${BAZEL_SH:-/usr/bin/bash.exe}")")"
-root="${bin%\\usr\\bin}"
-if [ "$root" != "$bin" ] && [ -f "$(cygpath -u "$root\\cmd\\git.exe")" ]; then
-  system="$(cygpath -w "${SYSTEMROOT:-C:\\Windows}")"
-  path="$bin;$root\\bin;$root\\cmd;$system;$system\\System32;$system\\System32\\WindowsPowerShell\\v1.0"
+if [ -f "$mounts/c/Program Files/Git/cmd/git.exe" ]; then
+  git='C:\Program Files\Git'
+  system='C:\Windows'
+  path="$git\usr\bin;$git\bin;$git\cmd;$system;$system\System32;$system\System32\WindowsPowerShell\v1.0"
   echo "test:windows '--test_env=PATH=${path//\\/\\\\}'" >> user.bazelrc
 fi
 if [ -d "$mounts/d" ]; then

@@ -208,6 +208,7 @@ fn helper_path(written: &str) -> String {
 }
 
 fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
+
     let temp = dir.join("temp");
     std::fs::create_dir_all(&temp).expect("create temp");
     let github_env = dir.join("github_env");
@@ -216,7 +217,7 @@ fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
         .arg(dx_testing::env_file("DX_HELPER_JS"))
         .current_dir(dir)
         .env_clear()
-        .env("RUNNER_OS", "Linux")
+        .env("RUNNER_OS", if cfg!(windows) { "Windows" } else { "Linux" })
         .env("RUNNER_TEMP", &temp)
         .env("GITHUB_ENV", &github_env);
     keep_system_vars(&mut command);
@@ -287,7 +288,48 @@ fn helper_action_writes_a_working_helper() {
             written.starts_with("BB_ARGS=") && written.contains(args),
             "{name}: {written}"
         );
-        let helper = std::fs::read_to_string(helper_path(&written)).expect("read helper");
-        assert_eq!(helper, read_runfiles(LOCAL_HELPER), "{name}");
+        if cfg!(unix) {
+            let helper = std::fs::read_to_string(helper_path(&written)).expect("read helper");
+            assert_eq!(helper, read_runfiles(LOCAL_HELPER), "{name}");
+        }
     }
+}
+
+#[cfg(unix)]
+fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
+    let done = Command::new(helper)
+        .env_remove("BUILDBUDDY_API_KEY")
+        .env_remove("REMOTE_CACHE_HEADER")
+        .envs(env.iter().copied())
+        .output()
+        .expect("run helper");
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+#[cfg(unix)]
+#[test]
+fn every_helper_prints_the_header_json_bazel_reads() {
+    let dir = dx_test_scratch::scratch("helper-action-run").unwrap();
+    let header = [("REMOTE_CACHE_HEADER", "x-t=s3cr3t")];
+    let (code, output, written) = run_helper_node(
+        dir.path(),
+        &[
+            header[0],
+            ("DX_REMOTE_CACHE_ARG", "--remote_cache=grpcs://cache.example.com"),
+        ],
+    );
+    assert_eq!(code, 0, "{output}");
+    let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
+    assert_eq!(helper_json(Path::new(&helper_path(&written)), &header), want);
+    let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER_SH");
+    assert_eq!(helper_json(&repo_helper, &header), want);
+    assert_eq!(
+        helper_json(&repo_helper, &[("BUILDBUDDY_API_KEY", "k3y")]),
+        r#"{"headers":{"x-buildbuddy-api-key":["k3y"]}}"#
+    );
 }

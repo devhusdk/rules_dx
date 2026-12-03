@@ -110,7 +110,6 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
-          repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
           persist-rule-graph: true
       - name: Show free disk before the gate
         if: ${{ runner.os != 'Windows' }}

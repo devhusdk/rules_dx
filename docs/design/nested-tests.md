@@ -54,7 +54,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - No slot root on the host. `DX_NESTED_BAZEL_ROOT`, `DX_NESTED_BAZEL_DISK_CACHE` and `DX_NESTED_BAZEL_REPOSITORY_CACHE` are deleted.
 - The nested Bazel reads one rc file that the harness writes. It reads no host home, system or workspace rc.
 - The nested Bazel uses no remote cache.
-- setup-bazel passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env`. Servers share its install base and disk cache; fetch caches are per cache set. A starting test trims it to 6 GB, oldest first, sparing what running tests hold.
+- setup-bazel passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env` that is the same constant on every runner of an OS (`/var/tmp/dx-nested`, `D:/dx-nested` on Windows), so it never splits the remote cache key. Servers share its install base and disk cache; fetch caches are per cache set. A starting test trims it to 6 GB, oldest first, sparing what running tests hold.
 - `nested_bazel_test(caches = "private")` opts out, for cold or fetch-failure tests. Record mode shares the install base and disk cache and keeps its fetch caches private.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 

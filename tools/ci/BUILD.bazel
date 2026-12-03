@@ -212,6 +212,7 @@ rust_test(
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {
+        "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
         "DX_HELPER_JS": "$(rootpath //.github:actions/remote-cache-helper/helper.cjs)",
         "DX_NODE": "$(rootpath //core/env:node)",
         "DX_SCAN_CJS": "$(rootpath //.github:actions/assert-no-secret/scan.cjs)",

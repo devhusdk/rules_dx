@@ -17,7 +17,6 @@ rust_library(
         "src/footprint.rs",
         "src/hosts.rs",
         "src/lib.rs",
-        "src/plain_consumer.rs",
         "src/plain_fixture.rs",
         "src/record.rs",
         "src/shared.rs",

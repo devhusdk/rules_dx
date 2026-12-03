@@ -10,7 +10,6 @@ _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(US
 exports_files([
     "README.md",
     "users.bzl",
-    "users_pending.json",
 ])
 
 py_binary(

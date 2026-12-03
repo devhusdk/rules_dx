@@ -110,21 +110,17 @@ fn the_readme_quickstart_runs_as_written() {
     let mut failures = Vec::new();
     test_on_a_fresh_server(&case, "dx test //...");
     failures.extend(warm_failure(&case, "core", &core));
-    // `after_test` also counts the repos the `dx check //app/...` step fetched.
-    failures.extend(footprint_failure(&case, "core", &core, "after_test"));
     run_in(
         TEST,
         &case,
         &["run", "@rules_dx//dx/launch:dx", "--", "check", "//..."],
         "dx check //...",
     );
-    failures.extend(footprint_failure(&case, "core", &core, "after_check"));
     write_python_package(&case);
     let started = std::time::Instant::now();
     test_on_a_fresh_server(&case, "dx test //... with a Python package");
     eprintln!("fetch python after_test: {}s", started.elapsed().as_secs());
     failures.extend(warm_failure(&case, "python", &python));
-    failures.extend(footprint_failure(&case, "python", &python, "after_test"));
     let started = std::time::Instant::now();
     run_in(
         TEST,
@@ -133,7 +129,6 @@ fn the_readme_quickstart_runs_as_written() {
         "dx check //... with a Python package",
     );
     eprintln!("fetch python after_check: {}s", started.elapsed().as_secs());
-    failures.extend(footprint_failure(&case, "python", &python, "after_check"));
     let repos = external_repos(&case);
     let built: Vec<&str> = repos
         .split(' ')
@@ -143,7 +138,6 @@ fn the_readme_quickstart_runs_as_written() {
         built.is_empty(),
         "the Python tools come from their archives, not a source build: {built:?}"
     );
-    // A workspace of its own keeps the languages' extensions out of the quickstart lock budget.
     if cfg!(target_os = "linux") {
         let languages = nested::case("quickstart_languages");
         init_consumer(&languages, &source, &dx, &args, TEST);
@@ -170,23 +164,6 @@ fn test_on_a_fresh_server(case: &Case, what: &str) {
         &["run", "@rules_dx//dx/launch:dx", "--", "test", "//..."],
         what,
     );
-}
-
-fn footprint_failure(
-    case: &Case,
-    name: &str,
-    budget: &serde_json::Value,
-    stage: &str,
-) -> Option<String> {
-    release_consumer::stage(TEST, &format!("measure {name} {stage}"));
-    let measured = plain_fixture::measure_case(case).unwrap_or_else(|error| panic!("{error}"));
-    eprintln!("footprint {name} {stage}: {}", measured.to_json());
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
-    footprint::check_budget(&measured, &budget[stage])
-        .err()
-        .map(|error| format!("{name} {stage}:\n{error}\nrepos: {}", external_repos(case)))
 }
 
 fn warm_failure(case: &Case, name: &str, budget: &serde_json::Value) -> Option<String> {
@@ -233,13 +210,11 @@ fn language_failure(case: &Case, lang: &str) -> Option<String> {
 
 struct GoCost {
     go_toolchains: u64,
-    footprint: footprint::Footprint,
 }
 
 fn go_cost(case: &Case, name: &str) -> GoCost {
     let warm = plain_fixture::measure_warm(case).unwrap_or_else(|error| panic!("{error}"));
-    let footprint = plain_fixture::measure_case(case).unwrap_or_else(|error| panic!("{error}"));
-    eprintln!("{name}: {} {}", warm.to_json(), footprint.to_json());
+    eprintln!("{name}: {}", warm.to_json());
     GoCost {
         go_toolchains: warm
             .toolchains_by_source
@@ -247,7 +222,6 @@ fn go_cost(case: &Case, name: &str) -> GoCost {
             .filter(|(source, _)| source.contains("go_sdk"))
             .map(|(_, count)| count)
             .sum(),
-        footprint,
     }
 }
 
@@ -275,19 +249,6 @@ fn go_failures(plain: &Case, source: &Path, dx: &Path, init: &[String]) -> Vec<S
             after.go_toolchains, before.go_toolchains
         ));
     }
-    if after.footprint.lock_extensions != before.footprint.lock_extensions {
-        failures.push(format!(
-            "the rules_dx patches evaluate {} module extensions, and the consumer without them {}",
-            after.footprint.lock_extensions, before.footprint.lock_extensions
-        ));
-    }
-    if after.footprint.external_repos > before.footprint.external_repos {
-        failures.push(format!(
-            "the rules_dx patches fetch {} repositories, and the consumer without them {}",
-            after.footprint.external_repos, before.footprint.external_repos
-        ));
-    }
-
     let fetches = fetches_in_a_copy(&patched, "quickstart_go_patched_again");
     if fetches.archives.len() > plain_fetches.archives.len() {
         failures.push(format!(

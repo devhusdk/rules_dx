@@ -14,7 +14,6 @@ pub mod cache;
 pub mod compose;
 pub mod footprint;
 mod hosts;
-pub mod plain_consumer;
 pub mod plain_fixture;
 pub mod record;
 pub mod shared;

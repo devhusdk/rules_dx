@@ -111,14 +111,9 @@ public final class KotlincCheck {
       Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
-        inputs.addAll(
-            Diagnostics.extract(
-                srcjar,
-                Files.createDirectory(work.resolve("srcjar" + index++)),
-                names,
-                ".kt",
-                ".kts",
-                ".java"));
+        Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
+        index++;
+        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".kt", ".kts", ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-no-stdlib", "-no-reflect", "-d", classes.toString()));
@@ -181,10 +176,10 @@ public final class KotlincCheck {
               .getMethod("exec", collectorClass, servicesClass, commonArguments)
               .invoke(compiler, collector, services, arguments);
       String code = String.valueOf(result);
-      if (code.equals("OK")) {
+      if ("OK".equals(code)) {
         return 0;
       }
-      if (code.equals("COMPILATION_ERROR")) {
+      if ("COMPILATION_ERROR".equals(code)) {
         return 1;
       }
       throw new IOException("kotlinc ended with " + code + ": " + describe(entries));
@@ -217,7 +212,7 @@ public final class KotlincCheck {
     }
 
     // A proxy's equals is identity: the proxy equals only itself.
-    @SuppressWarnings("ReferenceEquality")
+    @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"})
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
       switch (method.getName()) {
@@ -257,7 +252,7 @@ public final class KotlincCheck {
         default:
           return; // LOGGING and OUTPUT are not diagnostics.
       }
-      if (severity.equals("error")) {
+      if ("error".equals(severity)) {
         errors = true;
       }
       String message = String.valueOf(args[1]);
@@ -281,7 +276,7 @@ public final class KotlincCheck {
       if (named.matches()) {
         code = named.group(1);
         message = named.group(2);
-      } else if (severity.equals("error") && file.isEmpty() && message.contains("-Werror")) {
+      } else if ("error".equals(severity) && file.isEmpty() && message.contains("-Werror")) {
         code = WERROR_CODE;
       }
       entries.add(

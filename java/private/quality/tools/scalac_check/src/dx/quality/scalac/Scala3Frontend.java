@@ -56,7 +56,7 @@ final class Scala3Frontend {
 
     InvocationHandler handler =
         (proxy, method, args) -> {
-          if (method.getName().equals("report")) {
+          if ("report".equals(method.getName())) {
             Object diagnostic = args[0];
             try {
               Entry found =
@@ -125,7 +125,7 @@ final class Scala3Frontend {
       }
     }
     String code = ScalacCheck.GENERIC_CODE;
-    if (severity.equals("error") && file.isEmpty() && text.contains("-Werror")) {
+    if ("error".equals(severity) && file.isEmpty() && text.contains("-Werror")) {
       code = ScalacCheck.WERROR_CODE;
     }
     return new Entry(file, lineNumber, column, severity, code, Diagnostics.stable(text, names));

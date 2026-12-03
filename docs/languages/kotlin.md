@@ -94,6 +94,13 @@ Set it to override. Other attributes pass through to `kt_jvm_library`,
 
 None of them needs a config file.
 
+### Tiers
+
+| Tier | `detekt` | `kotlinc` |
+| --- | --- | --- |
+| `standard` | 74 rules that find bugs; findings are warnings | Compiler warnings |
+| `strict` | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra` and `-Xreport-all-warnings` |
+
 ## Bench and fuzz
 
 `kotlin_fuzz_test` builds a Jazzer fuzz target for `dx fuzz`, like

@@ -28,4 +28,4 @@ val Shape.diameter: Double
 /** A function for shapes that is not public. */
 internal fun secret(): Int = 1
 
-private fun hiddenHelper(): Int = 2
+@Suppress("UnusedPrivateMember") private fun hiddenHelper(): Int = 2

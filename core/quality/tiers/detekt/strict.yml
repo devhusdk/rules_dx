@@ -1,6 +1,3 @@
-# Every rule active, except these: formatting-only rules that fight ktfmt,
-# and AbsentOrWrongFileLicense, which needs a license template file.
-# AbsentOrWrongFileLicense MaxLineLength NewLineAtEndOfFile WildcardImport TrailingWhitespace NoTabs SpacingBetweenPackageAndImports
 build:
   maxIssues: 0
   excludeCorrectable: false
@@ -11,7 +8,7 @@ build:
   # comments: 1
 config:
   validation: true
-  warningsAsErrors: false
+  warningsAsErrors: true
   checkExhaustiveness: false
   # when writing own rules with new properties, exclude the property path e.g.: 'my_rule_set,.*>.*>[my_property]'
   excludes: ''
@@ -639,7 +636,7 @@ style:
     active: true
     maxChainedCalls: 5
   MaxLineLength:
-    active: false
+    active: true
     maxLineLength: 120
     excludePackageStatements: true
     excludeImportStatements: true
@@ -660,9 +657,9 @@ style:
   NestedClassesVisibility:
     active: true
   NewLineAtEndOfFile:
-    active: false
+    active: true
   NoTabs:
-    active: false
+    active: true
   NullableBooleanCheck:
     active: true
   ObjectLiteralToLambda:
@@ -694,7 +691,7 @@ style:
   SerialVersionUIDInSerializableClass:
     active: true
   SpacingBetweenPackageAndImports:
-    active: false
+    active: true
   StringShouldBeRawString:
     active: true
     maxEscapedCharacterCount: 2
@@ -704,7 +701,7 @@ style:
     max: 2
     excludeGuardClauses: false
   TrailingWhitespace:
-    active: false
+    active: true
   TrimMultilineRawString:
     active: true
     trimmingMethods:
@@ -788,6 +785,5 @@ style:
     active: true
     ignoreLateinitVar: false
   WildcardImport:
-    active: false
-    excludeImports:
-      - 'java.util.*'
+    active: true
+    excludeImports: []

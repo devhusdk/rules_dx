@@ -18,13 +18,14 @@ import java.util.List;
  * toolchain per language, and holding several compilers would multiply the worker's heap.
  */
 public final class CompilerLoader {
+  private static final Object LOCK = new Object();
   private static List<String> key;
   private static URLClassLoader loader;
 
   private CompilerLoader() {}
 
   /** The loader for {@code jars}; callers must not close it. */
-  public static synchronized ClassLoader get(List<String> jars) throws IOException {
+  public static ClassLoader get(List<String> jars) throws IOException {
     List<String> wanted = new ArrayList<>();
     URL[] urls = new URL[jars.size()];
     for (int i = 0; i < urls.length; i++) {
@@ -32,16 +33,16 @@ public final class CompilerLoader {
       wanted.add(jar + "\0" + Files.size(jar) + "\0" + Files.getLastModifiedTime(jar).toMillis());
       urls[i] = jar.toUri().toURL();
     }
-    if (loader != null && wanted.equals(key)) {
+    synchronized (LOCK) {
+      if (loader != null && wanted.equals(key)) {
+        return loader;
+      }
+      if (loader != null) {
+        loader.close();
+      }
+      key = wanted;
+      loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
       return loader;
     }
-    URLClassLoader old = loader;
-    loader = null;
-    if (old != null) {
-      old.close();
-    }
-    key = wanted;
-    loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
-    return loader;
   }
 }

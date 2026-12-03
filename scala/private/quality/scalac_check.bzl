@@ -3,8 +3,9 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
-load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JvmCheckInfo", "unused_deps_map")
+load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JVM_TIER_ATTRS", "JvmCheckInfo", "unused_deps_map")
 
 visibility(["//scala/..."])
 
@@ -24,6 +25,19 @@ _SCALA3_GUARDS = [
     "-Wunused:all",
     "-Wvalue-discard",
     "-Wnonunit-statement",
+]
+
+_SCALA2_STRICT_GUARDS = [
+    "-Wdead-code",
+    "-Wextra-implicit",
+    "-Wnumeric-widen",
+    "-Woctal-literal",
+    "-Wself-implicit",
+    "-Xlint:_",
+]
+
+_SCALA3_STRICT_GUARDS = [
+    "-Wsafe-init",
 ]
 
 def _is_scala3(version):
@@ -140,6 +154,8 @@ def _scalac_check(target, ctx, attrs):
     if not [f for f in sources if f.extension == "scala"] and not srcjars:
         return []
     guards = _SCALA3_GUARDS if jars.scala3 else _SCALA2_GUARDS
+    if real_family_tier(ctx, "scala") == "strict":
+        guards = guards + (_SCALA3_STRICT_GUARDS if jars.scala3 else _SCALA2_STRICT_GUARDS)
     options = guards + list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", []))
 
     # rules_scala loads the semanticdb plugin itself; this compile does not, and
@@ -201,15 +217,12 @@ scalac_check_aspect = aspect(
     doc = "Runs scalac (rules_scala, Scala 2.13 and 3.3+) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = {
-        "_scalac_check": attr.label(
-            default = "@dx_prebuilt//:scalac_check",
-            executable = True,
-            cfg = "exec",
-        ),
-        "_dependency_analyzer": attr.label(
-            default = "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
-            cfg = "exec",
-        ),
-    },
+    attrs = dict(JVM_TIER_ATTRS, _scalac_check = attr.label(
+        default = "@dx_prebuilt//:scalac_check",
+        executable = True,
+        cfg = "exec",
+    ), _dependency_analyzer = attr.label(
+        default = "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
+        cfg = "exec",
+    )),
 )

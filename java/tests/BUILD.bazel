@@ -99,6 +99,20 @@ java_test(
     ],
 )
 
+rust_test(
+    name = "jvm_tiers_test",
+    size = "small",
+    srcs = ["jvm_tiers_test.rs"],
+    crate_name = "jvm_tiers_test",
+    crate_root = "jvm_tiers_test.rs",
+    data = [
+        "//core/quality/tiers/detekt:files",
+        "//core/quality/tiers/pmd:files",
+        "//core/quality/tiers/scalafix:files",
+    ],
+    deps = ["//tools/testing:dx_testing"],
+)
+
 # keep
 rust_test(
     name = "pkl_lsp_smoke_test",

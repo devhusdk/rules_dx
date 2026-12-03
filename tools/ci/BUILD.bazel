@@ -437,3 +437,24 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+rust_test(
+    name = "check_flags_test",
+    size = "small",
+    srcs = ["check_flags_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "check_flags_test",
+    crate_root = "check_flags_test.rs",
+    data = ["check.sh"],
+    env = {"DX_CHECK_SCRIPT": "$(rootpath check.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)

@@ -373,7 +373,7 @@ fn workflows_read_the_host_table() {
 }
 
 #[test]
-fn ci_cancels_superseded_pull_request_and_push_runs_only() {
+fn ci_cancels_superseded_pull_request_runs_only() {
     let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
     let concurrency = &document["concurrency"];
     let group = ci_workflow::text_at(&concurrency["group"], "ci concurrency group").unwrap();
@@ -382,10 +382,7 @@ fn ci_cancels_superseded_pull_request_and_push_runs_only() {
     assert!(group.contains("github.ref"), "{group}");
     let cancel =
         ci_workflow::text_at(&concurrency["cancel-in-progress"], "ci cancel-in-progress").unwrap();
-    assert_eq!(
-        cancel,
-        "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"
-    );
+    assert_eq!(cancel, "${{ github.event_name == 'pull_request' }}");
 }
 
 #[test]

@@ -42,7 +42,7 @@ pub(crate) fn findings(
             }
             continue;
         };
-        let staged = git_output(runner, workspace, "show", &["show", &format!(":{path}")]).ok();
+        let staged = git_output(runner, workspace, "show", &["show", &format!(":./{path}")]).ok();
         let on_disk = std::fs::read(workspace.join(path)).ok();
         if staged.as_ref() != Some(bytes)
             || on_disk.as_ref() != Some(bytes)
@@ -112,25 +112,25 @@ mod tests {
     }
 
     fn committed() -> dx_test_scratch::TempDir {
+        committed_in("")
+    }
+
+    fn committed_in(dir: &str) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-drift-").unwrap();
-        let root = scratch.path();
-        dx_test_scratch::write(root, "MODULE.bazel", "").unwrap();
-        dx_test_scratch::write(root, "dx.toml", "schema_version = 1\n").unwrap();
-        dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
+        let repo = scratch.path();
+        let root = repo.join(dir);
+        dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
+        dx_test_scratch::write(&root, "dx.toml", "schema_version = 1\n").unwrap();
+        dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
         dx_generate::sync(
-            root,
+            &root,
             dx_generate::Mode::Full,
             &mut dx_adopt::detected_families,
         )
         .expect("sync");
-        dx_test_scratch::git(root, root, &["init", "--quiet"]).unwrap();
-        dx_test_scratch::git(
-            root,
-            root,
-            &["add", ".dx", "MODULE.bazel", "dx.toml", "pkg"],
-        )
-        .unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
+        dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
+        dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
+        dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
         scratch
     }
 
@@ -149,6 +149,20 @@ mod tests {
             "{:?}",
             rules(scratch.path(), &[])
         );
+    }
+
+    #[test]
+    fn a_workspace_below_the_repository_root_reads_its_own_dx() {
+        let scratch = committed_in("e2e/consumer");
+        let repo = scratch.path();
+        dx_test_scratch::write(repo, BASE, "root\n").unwrap();
+        dx_test_scratch::git(repo, repo, &["add", BASE]).unwrap();
+        dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "root"]).unwrap();
+        let root = repo.join("e2e/consumer");
+        assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
+        dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        assert_eq!(rules(&root, &[]), want);
     }
 
     #[test]

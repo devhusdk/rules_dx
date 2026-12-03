@@ -59,8 +59,8 @@ runs:
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         real="$(command -v bazel)"
         mkdir -p "$RUNNER_TEMP/probe"
-        printf '%s\n' '#!/bin/bash' 'echo "PROBE $(date +%T.%N) bazel start $*" | cut -c1-200 >&2' "\"$real\" \"\$@\"; rc=\$?" 'echo "PROBE $(date +%T.%N) bazel end rc=$rc $2" >&2' 'exit $rc' >"$RUNNER_TEMP/probe/bazel"
-        printf '%s\n' '#!/bin/bash' 'echo "PROBE $(date +%T.%N) generate start" >&2' "\"$DX_GENERATE_CHECK_BIN\" \"\$@\"; rc=\$?" 'echo "PROBE $(date +%T.%N) generate end rc=$rc" >&2' 'exit $rc' >"$RUNNER_TEMP/probe/gc"
+        printf '%s\n' '#!/bin/bash' 'echo "PROBE $(date +%T.%N) bazel start $*" | cut -c1-220 >>"$RUNNER_TEMP/probe.log"' "\"$real\" \"\$@\"; rc=\$?" 'echo "PROBE $(date +%T.%N) bazel end rc=$rc $2" >>"$RUNNER_TEMP/probe.log"' 'exit $rc' >"$RUNNER_TEMP/probe/bazel"
+        printf '%s\n' '#!/bin/bash' 'echo "PROBE $(date +%T.%N) generate start" >>"$RUNNER_TEMP/probe.log"' "\"$DX_GENERATE_CHECK_BIN\" \"\$@\"; rc=\$?" 'echo "PROBE $(date +%T.%N) generate end rc=$rc" >>"$RUNNER_TEMP/probe.log"' 'exit $rc' >"$RUNNER_TEMP/probe/gc"
         chmod +x "$RUNNER_TEMP/probe/bazel" "$RUNNER_TEMP/probe/gc"
         export PATH="$RUNNER_TEMP/probe:$PATH" DX_GENERATE_CHECK_BIN="$RUNNER_TEMP/probe/gc"
         echo "PROBE $(date +%T.%N) dx start" >&2
@@ -80,7 +80,8 @@ runs:
         else
           COMMAND=("${COMMAND[0]}")
         fi
-        "$dx" "${COMMAND[@]}" --output=json "${report[@]}" -- "$@" --keep_going "${tests[@]}" < /dev/null | tee "$out"
+        "$dx" "${COMMAND[@]}" --output=json "${report[@]}" -- "$@" --keep_going "${tests[@]}" < /dev/null | tee "$out" || true
+        cat "$RUNNER_TEMP/probe.log"
     - name: dx ${{ contains(inputs.command, '--coverage') && 'coverage' || 'test' }} ${{ inputs.scope }}
       id: tests
       if: ${{ !cancelled() && inputs.affected != 'true' && inputs.scope != '' && steps.tools.outcome == 'success' }}
@@ -98,8 +99,8 @@ runs:
         out="${RUNNER_TEMP:-/tmp}/gate.json"
         real="$(command -v bazel)"
         mkdir -p "$RUNNER_TEMP/probe"
-        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) bazel start $*" | cut -c1-200 >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) bazel end rc=$rc $2" >&2\nexit $rc\n' "$real" >"$RUNNER_TEMP/probe/bazel"
-        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) generate start" >&2\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) generate end rc=$rc" >&2\nexit $rc\n' "$DX_GENERATE_CHECK_BIN" >"$RUNNER_TEMP/probe/gc"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) bazel start $*" | cut -c1-220 >>"$RUNNER_TEMP/probe.log"\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) bazel end rc=$rc $2" >>"$RUNNER_TEMP/probe.log"\nexit $rc\n' "$real" >"$RUNNER_TEMP/probe/bazel"
+        printf '#!/bin/bash\necho "PROBE $(date +%T.%N) generate start" >>"$RUNNER_TEMP/probe.log"\n"%s" "$@"; rc=$?\necho "PROBE $(date +%T.%N) generate end rc=$rc" >>"$RUNNER_TEMP/probe.log"\nexit $rc\n' "$DX_GENERATE_CHECK_BIN" >"$RUNNER_TEMP/probe/gc"
         chmod +x "$RUNNER_TEMP/probe/bazel" "$RUNNER_TEMP/probe/gc"
         export PATH="$RUNNER_TEMP/probe:$PATH" DX_GENERATE_CHECK_BIN="$RUNNER_TEMP/probe/gc"
         echo "PROBE $(date +%T.%N) dx start" >&2

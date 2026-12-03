@@ -1,4 +1,5 @@
 // Linux corpus test; SQLite plus OpenSSL plus ring shapes.
+#include <array>
 #include <cassert>
 #include <string>
 
@@ -6,23 +7,37 @@
 #include "cc/tests/fixtures/linux_corpus/ring.h"
 #include "cc/tests/fixtures/linux_corpus/sqlite.h"
 
-int main() {
-  dx_sqlite_db db = 0;
-  assert(dx_sqlite_open(":memory:", &db) == 0);
-  assert(dx_sqlite_exec(db, "CREATE TABLE t(x)") == 0);
-  assert(dx_sqlite_close(db) == 0);
-  assert(dx_sqlite_open(NULL, &db) != 0);
+namespace {
+
+using HexDigest = std::array<char, 65>;
+
+void CheckCorpus() {
+  dx_sqlite_db handle = 0;
+  assert(dx_sqlite_open(":memory:", &handle) == 0);
+  assert(dx_sqlite_exec(handle, "CREATE TABLE t(x)") == 0);
+  assert(dx_sqlite_close(handle) == 0);
+  assert(dx_sqlite_open(nullptr, &handle) != 0);
 
   assert(dx_openssl_version() == 30000000);
-  char digest[65];
-  assert(dx_openssl_digest("abc", digest) == 0);
-  assert(std::string(digest).size() == 64);
-  assert(dx_openssl_digest(NULL, digest) != 0);
+  HexDigest digest{};
+  assert(dx_openssl_digest("abc", digest.data()) == 0);
+  assert(std::string(digest.data()).size() == 64);
+  assert(dx_openssl_digest(nullptr, digest.data()) != 0);
 
-  char ring_out[65];
-  assert(dx_ring_hash("abc", ring_out) == 0);
-  assert(std::string(ring_out).size() == 64);
-  assert(std::string(digest) != std::string(ring_out));
+  HexDigest ring_out{};
+  assert(dx_ring_hash("abc", ring_out.data()) == 0);
+  assert(std::string(ring_out.data()).size() == 64);
+  assert(std::string(digest.data()) != std::string(ring_out.data()));
   assert(dx_ring_asm_add(2, 3) == 5);
+}
+
+} // namespace
+
+int main() {
+  try {
+    CheckCorpus();
+  } catch (...) {
+    return 1;
+  }
   return 0;
 }

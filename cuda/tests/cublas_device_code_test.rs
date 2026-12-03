@@ -48,7 +48,7 @@ fn binary_holds_device_code_and_links_cublas_without_libcudart() {
         format!("libcublasLt.so.{major}"),
     ] {
         assert!(
-            needed.iter().any(|lib| *lib == soname),
+            needed.contains(&soname),
             "{soname} must be linked from the pinned component: {needed:?}"
         );
     }

@@ -16,6 +16,7 @@ cc_library(
 cc_test(
     name = "greeter_test",
     srcs = ["greeter_test.cc"],
+    aspect_hints = ["//cc/tests/fixtures/cpp_app:gtest_tidy"],
     copts = ["-std=c++17"],
     deps = [
         ":greeter_lib",

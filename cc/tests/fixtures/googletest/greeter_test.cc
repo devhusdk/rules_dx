@@ -17,14 +17,13 @@ TEST(GreeterTest, GreetsWorld) { EXPECT_EQ(Greet("world"), "hello world"); }
 
 TEST(GreeterTest, MaybeGreetEmptyIsNullopt) {
   EXPECT_FALSE(MaybeGreet("").has_value());
-  ASSERT_TRUE(MaybeGreet("world").has_value());
-  EXPECT_EQ(MaybeGreet("world").value(), "hello world");
+  EXPECT_EQ(MaybeGreet("world"), std::optional<std::string>("hello world"));
 }
 
 TEST(GreeterTest, StructuredBindingsFloor) {
   // Structured bindings are C++17-only; this fails to compile below C++17.
-  auto [greeted, ok] = std::make_tuple(Greet("world"), true);
-  EXPECT_TRUE(ok);
+  auto [greeted, greeted_ok] = std::make_tuple(Greet("world"), true);
+  EXPECT_TRUE(greeted_ok);
   EXPECT_EQ(greeted, "hello world");
 }
 

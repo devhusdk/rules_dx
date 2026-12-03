@@ -1,3 +1,4 @@
+// Package unit runs analysis passes over one compiled Go package.
 package unit
 
 import (
@@ -13,6 +14,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,44 +30,44 @@ import (
 const ChildEnv = "DX_UNIT_CHILD"
 
 type Config struct {
-	ID          string
-	ImportPath  string
-	GoFiles     []string
-	OwnedFiles  []string
 	ImportMap   map[string]string
 	PackageFile map[string]string
 	Standard    map[string]bool
 	PackageVetx map[string]string
+	ID          string
+	ImportPath  string
 	StdlibDir   string
 	GoVersion   string
 	GOOS        string
 	GOARCH      string
+	CgoGoSrcs   string
+	VetxOutput  string
+	GoFiles     []string
+	OwnedFiles  []string
 	Tags        []string
 	Cgo         bool
-	CgoGoSrcs   string
 	VetxOnly    bool
-	VetxOutput  string
 }
 
 type checkerConfig struct {
-	ID          string
-	Compiler    string
-	ImportPath  string
-	GoVersion   string
-	GoFiles     []string
 	ImportMap   map[string]string
 	PackageFile map[string]string
 	Standard    map[string]bool
 	PackageVetx map[string]string
-	VetxOnly    bool
+	ID          string
+	Compiler    string
+	ImportPath  string
+	GoVersion   string
 	VetxOutput  string
 	Stdout      string
+	GoFiles     []string
+	VetxOnly    bool
 }
 
 type childPayload struct {
-	Extra  []string
 	GOOS   string
 	GOARCH string
+	Extra  []string
 }
 
 type diagnostic struct {
@@ -277,12 +279,16 @@ func exportFile(cfg *Config, resolved string) string {
 	return file
 }
 
-func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, resolved, out string) error {
+func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, resolved, out string) (retErr error) {
 	file, err := os.Open(export)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
+		}
+	}()
 	reader, err := gcexportdata.NewReader(file)
 	if err != nil {
 		return err
@@ -412,7 +418,7 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	}
 	defer func() {
 		if removeErr := os.RemoveAll(dir); removeErr != nil {
-			fmt.Fprintln(stderr, tool+":", removeErr)
+			log.New(stderr, "", 0).Println(tool+":", removeErr)
 		}
 	}()
 	root := ""
@@ -471,9 +477,9 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 type pass struct {
 	id         string
 	importPath string
+	vetxOutput string
 	files      []string
 	vetxOnly   bool
-	vetxOutput string
 }
 
 func splitExternal(files []string) ([]string, []string) {
@@ -600,7 +606,7 @@ func Run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	}
 	code, err := run(tool, analyzers, opts, args, stdout, stderr)
 	if err != nil {
-		fmt.Fprintln(stderr, tool+":", err)
+		log.New(stderr, "", 0).Println(tool+":", err)
 		if code == 0 {
 			code = 1
 		}

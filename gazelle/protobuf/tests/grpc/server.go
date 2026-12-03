@@ -23,7 +23,11 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(lis.Addr().(*net.TCPAddr).Port)
+	addr, ok := lis.Addr().(*net.TCPAddr)
+	if !ok {
+		panic("listener address is not TCP")
+	}
+	fmt.Println(addr.Port)
 	s := grpc.NewServer()
 	pb.RegisterGreeterServer(s, greeter{})
 	if err := s.Serve(lis); err != nil {

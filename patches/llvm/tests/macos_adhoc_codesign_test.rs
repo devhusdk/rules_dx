@@ -27,19 +27,32 @@ fn load_commands(bytes: &[u8]) -> Result<Vec<u32>, String> {
     Ok(commands)
 }
 
+fn has_signature(binary: &std::path::Path) -> bool {
+    let bytes =
+        std::fs::read(binary).unwrap_or_else(|error| panic!("{}: {error}", binary.display()));
+    load_commands(&bytes)
+        .unwrap_or_else(|error| panic!("{}: {error}", binary.display()))
+        .contains(&LC_CODE_SIGNATURE)
+}
+
 #[test]
 fn macos_executables_are_ad_hoc_signed() {
     let binaries = dx_testing::env_files("DX_MACOS_SIGNED_BINARIES");
     assert_eq!(binaries.len(), 2, "{binaries:?}");
     for binary in binaries {
-        let bytes =
-            std::fs::read(&binary).unwrap_or_else(|error| panic!("{}: {error}", binary.display()));
-        let commands =
-            load_commands(&bytes).unwrap_or_else(|error| panic!("{}: {error}", binary.display()));
         assert!(
-            commands.contains(&LC_CODE_SIGNATURE),
-            "{} has no code signature: {commands:x?}",
+            has_signature(&binary),
+            "{} has no code signature",
             binary.display()
         );
+    }
+}
+
+#[test]
+fn opting_out_of_ad_hoc_signing_leaves_x86_64_unsigned() {
+    let binaries = dx_testing::env_files("DX_MACOS_UNSIGNED_BINARIES");
+    assert_eq!(binaries.len(), 1, "{binaries:?}");
+    for binary in binaries {
+        assert!(!has_signature(&binary), "{} is signed", binary.display());
     }
 }

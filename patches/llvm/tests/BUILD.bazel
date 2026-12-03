@@ -227,6 +227,22 @@ write_file(
     ]
 ]
 
+cc_binary(
+    name = "macos_unsigned_x86_64_bin",
+    testonly = True,
+    srcs = ["macos_signed.c"],
+    linkopts = ["-Wl,-no_adhoc_codesign"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+platform_transition_filegroup(
+    name = "macos_unsigned_x86_64",
+    testonly = True,
+    srcs = [":macos_unsigned_x86_64_bin"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "@llvm//platforms:macos_x86_64",
+)
+
 [
     platform_transition_filegroup(
         name = "macos_signed_" + arch,
@@ -248,8 +264,12 @@ rust_test(
     data = [
         ":macos_signed_aarch64",
         ":macos_signed_x86_64",
+        ":macos_unsigned_x86_64",
     ],
-    env = {"DX_MACOS_SIGNED_BINARIES": "$(rootpaths :macos_signed_aarch64) $(rootpaths :macos_signed_x86_64)"},
+    env = {
+        "DX_MACOS_SIGNED_BINARIES": "$(rootpaths :macos_signed_aarch64) $(rootpaths :macos_signed_x86_64)",
+        "DX_MACOS_UNSIGNED_BINARIES": "$(rootpaths :macos_unsigned_x86_64)",
+    },
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )

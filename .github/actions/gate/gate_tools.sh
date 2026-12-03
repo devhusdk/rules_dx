@@ -61,20 +61,12 @@ fetch() {
     return 1
   fi
   key="$(tree_key "$work/dirs")"
-  # The archive and its checksum are independent downloads, so fetch them together.
-  curl --fail --silent --show-error --location --retry 2 -o "$work/tools.tar" "$base_url/$name-$tag-$key.tar" &
-  tar_pid=$!
-  curl --fail --silent --show-error --location --retry 2 -o "$work/tools.sha256" "$base_url/$name-$tag-$key.tar.sha256" &
-  sha_pid=$!
-  tar_ok=0 sha_ok=0
-  wait "$tar_pid" || tar_ok=1
-  wait "$sha_pid" || sha_ok=1
-  if [ "$tar_ok" != 0 ]; then
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.tar" "$base_url/$name-$tag-$key.tar"; then
     echo "gate-tools: no prebuilt $name for inputs $key" >&2
     rm -rf "$work"
     return 1
   fi
-  if [ "$sha_ok" != 0 ]; then
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.sha256" "$base_url/$name-$tag-$key.tar.sha256"; then
     echo "gate-tools: no $name checksum for inputs $key" >&2
     rm -rf "$work"
     return 1
@@ -175,16 +167,8 @@ publish() {
 }
 
 install() {
-  # The two bundles are independent, so fetch the generate runner while the gate tools download or build.
-  local log pid fetched=0
-  log="$(mktemp)"
-  fetch generate-check >"$log" 2>&1 &
-  pid=$!
   fetch gate-tools || build gate-tools
-  wait "$pid" || fetched=1
-  cat "$log"
-  rm -f "$log"
-  if [ "$fetched" = 0 ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  if fetch generate-check && [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "generate_check=$bin/generate_check" >>"$GITHUB_OUTPUT"
   fi
 }

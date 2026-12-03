@@ -1,11 +1,17 @@
 #include "cc/tests/fixtures/c_app/cli/cli.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "cc/tests/fixtures/c_app/store/store.h"
 
-enum { PATH_MAX_LEN = 4096 };
+enum {
+  PATH_MAX_LEN = 4096,
+  DIGITS_LEN = 24,
+  DECIMAL_BASE = 10,
+  MESSAGE_LEN = 64,
+};
 
 static int is_file(const char *path) {
   FILE *file = fopen(path, "rb");
@@ -31,17 +37,22 @@ static int join(char *buf, const char *dir, const char *rest) {
          append(buf, &used, rest);
 }
 
-static int from_manifest(char *buf, const char *manifest, const char *key) {
+static int from_manifest(char *buf, const char *manifest) {
   FILE *file = fopen(manifest, "r");
   if (file == NULL) {
     return 0;
   }
+  const char *key = STOCK_RLOCATION;
   size_t len = strlen(key);
   char line[2 * PATH_MAX_LEN];
   int found = 0;
   while (!found && fgets(line, sizeof(line), file) != NULL) {
-    if (strncmp(line, key, len) == 0 && line[len] == ' ') {
-      line[strcspn(line, "\r\n")] = '\0';
+    if (strncmp(line, key, len) == 0 && len + 1 < sizeof(line) &&
+        line[len] == ' ') {
+      char *eol = strpbrk(line, "\r\n");
+      if (eol != NULL) {
+        *eol = '\0';
+      }
       size_t used = 0;
       found = append(buf, &used, line + len + 1);
     }
@@ -58,7 +69,7 @@ static const char *packaged_stock(const char *argv0, char *buf) {
     }
   }
   const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
-  if (manifest != NULL && from_manifest(buf, manifest, STOCK_RLOCATION)) {
+  if (manifest != NULL && from_manifest(buf, manifest)) {
     return buf;
   }
   char tree[PATH_MAX_LEN];
@@ -86,12 +97,12 @@ static int put(FILE *stream, const char *text) {
 
 static int put_number(FILE *stream, const char *prefix,
                       unsigned long long value) {
-  char digits[24];
+  char digits[DIGITS_LEN];
   size_t pos = sizeof(digits) - 1;
   digits[pos] = '\0';
   for (unsigned long long rest = value; pos == sizeof(digits) - 1 || rest != 0;
-       rest /= 10) {
-    digits[--pos] = (char)('0' + rest % 10);
+       rest /= DECIMAL_BASE) {
+    digits[--pos] = (char)('0' + (rest % DECIMAL_BASE));
   }
   return put(stream, prefix) && put(stream, digits + pos);
 }
@@ -113,7 +124,7 @@ static int finish(FILE *out, FILE *err, int written, int code) {
   return written && out_ok && err_ok ? code : 1;
 }
 
-int cli_run(int argc, char **argv, FILE *out, FILE *err) {
+int cli_run(int argc, const char *const *argv, FILE *out, FILE *err) {
   char packaged[PATH_MAX_LEN];
   char resolved[PATH_MAX_LEN];
   const char *path = getenv("STOCK_FILE");
@@ -127,7 +138,7 @@ int cli_run(int argc, char **argv, FILE *out, FILE *err) {
   const char *command = arg < argc ? argv[arg] : "list";
 
   store_t store;
-  char message[64] = "";
+  char message[MESSAGE_LEN] = "";
   if (store_load(path, &store, message, sizeof(message)) != 0) {
     return finish(out, err,
                   put(err, "stock: ") && put(err, message) && put(err, "\n"),

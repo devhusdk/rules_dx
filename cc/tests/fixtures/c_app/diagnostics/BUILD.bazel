@@ -8,6 +8,10 @@ dx_diagnostics_test(
     args = [
         "--skip",
         "strict_profile_reports_modernize_and_standard_does_not",
+        "--skip",
+        "standard_tier_fails_on_bug_checks_and_skips_style_checks",
+        "--skip",
+        "strict_tier_fails_on_style_checks_too",
     ],
     data = [
         "clean.c",

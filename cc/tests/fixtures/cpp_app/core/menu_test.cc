@@ -1,21 +1,25 @@
 #include "cc/tests/fixtures/cpp_app/core/menu.h"
 
 #include <sstream>
+#include <vector>
 
 #include "cc/tests/fixtures/cpp_app/core/group.h"
-#include "gtest/gtest.h"
+#include <gtest/gtest.h>
 
 namespace pantry {
 namespace {
 
-static_assert(__cplusplus >= 201703L, "cpp-app builds as C++17 or newer");
+constexpr long kCxx17 = 201703L;
+constexpr double kWeight = 1.5;
+
+static_assert(__cplusplus >= kCxx17, "cpp-app builds as C++17 or newer");
 
 TEST(MenuTest, ParsesRows) {
   std::istringstream input("name,category,price_cents\nsoup,starter,650\n");
   const auto dishes = parse_menu(input);
   ASSERT_EQ(dishes.size(), 1U);
-  EXPECT_EQ(dishes[0].name, "soup");
-  EXPECT_EQ(dishes[0].price_cents, 650);
+  EXPECT_EQ(dishes.at(0).name, "soup");
+  EXPECT_EQ(dishes.at(0).price_cents, 650);
 }
 
 TEST(MenuTest, RejectsBadPrice) {
@@ -64,7 +68,8 @@ TEST(GroupTest, SumsByCategoryWithTemplates) {
 TEST(GroupTest, WorksForOtherRowTypes) {
   const std::vector<int> numbers = {1, 2, 3, 4, 5};
   const auto totals = group_sum(
-      numbers, [](int n) { return n % 2 == 0; }, [](int n) { return n * 1.5; });
+      numbers, [](int n) { return n % 2 == 0; },
+      [](int n) { return n * kWeight; });
   EXPECT_DOUBLE_EQ(totals.at(true), 9.0);
   EXPECT_DOUBLE_EQ(totals.at(false), 13.5);
 }

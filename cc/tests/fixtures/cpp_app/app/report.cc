@@ -1,7 +1,12 @@
 #include "cc/tests/fixtures/cpp_app/app/report.h"
 
+#include <fmt/format.h>
+
+#include <string>
+#include <vector>
+
 #include "cc/tests/fixtures/cpp_app/core/group.h"
-#include "fmt/format.h"
+#include "cc/tests/fixtures/cpp_app/core/menu.h"
 
 namespace pantry {
 

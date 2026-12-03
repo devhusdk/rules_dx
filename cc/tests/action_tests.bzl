@@ -16,6 +16,8 @@ def _expect_strict(env, action, flags):
     for flag in flags:
         asserts.true(env, flag in action.argv, "%s missing from %s: %s" % (flag, action.mnemonic, action.argv))
 
+_STRICT_FLAGS = ["-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Wsign-conversion", "-Wcast-qual", "-Wundef", "-Wformat=2"]
+
 def _gcc_impl(ctx):
     env = analysistest.begin(ctx)
     for action in _actions(env, ctx.attr.mnemonics):
@@ -24,7 +26,7 @@ def _gcc_impl(ctx):
             asserts.false(env, arg.startswith("/usr/") or arg.startswith("/lib"), "host path in %s: %s" % (action.mnemonic, arg))
         if action.mnemonic == "CppCompile":
             asserts.true(env, action.argv[0].endswith("/xbin/gcc"), "compiler is not xbin/gcc: " + action.argv[0])
-            _expect_strict(env, action, ["-Wall", "-Wextra"])
+            _expect_strict(env, action, _STRICT_FLAGS + ["-Wlogical-op", "-Wduplicated-cond", "-Wnull-dereference"])
         if action.mnemonic == "CppLink":
             linkers = [f for f in action.inputs.to_list() if "dx_gcc_linux_x86_64" in f.path and f.path.endswith("/xbin/ld")]
             asserts.true(env, len(linkers) > 0, "link action does not use the pinned GCC linker")
@@ -54,7 +56,15 @@ def _llvm_impl(ctx):
     for action in _actions(env, ctx.attr.mnemonics):
         asserts.false(env, "dx_gcc" in action.argv[0], "GCC tool under llvm: " + action.argv[0])
         if action.mnemonic == "CppCompile":
-            _expect_strict(env, action, ["-Wall", "-Wextra"])
+            _expect_strict(env, action, _STRICT_FLAGS + ["-Wcomma", "-Wthread-safety"])
+    return analysistest.end(env)
+
+def _standard_impl(ctx):
+    env = analysistest.begin(ctx)
+    for action in _actions(env, ["CppCompile"]):
+        _expect_strict(env, action, ["-Wall", "-Wextra"])
+        for flag in ["-Wpedantic", "-Wshadow", "-Wconversion", "-Wsign-conversion"]:
+            asserts.false(env, flag in action.argv, "%s in standard tier %s: %s" % (flag, action.mnemonic, action.argv))
     return analysistest.end(env)
 
 _ATTRS = {"mnemonics": attr.string_list()}
@@ -100,6 +110,9 @@ _gcc_arm64_test = analysistest.make(
 )
 _gcc_arm64_native_test = analysistest.make(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _llvm_test = analysistest.make(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
+_TIER = str(Label("//config:config_tier"))
+_gcc_standard_test = analysistest.make(_standard_impl, config_settings = {_COMPILER: "gcc", _TIER: "standard"})
+_llvm_standard_test = analysistest.make(_standard_impl, config_settings = {_COMPILER: "llvm", _TIER: "standard"})
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 _LINUX_ARM64 = ["@platforms//os:linux", "@platforms//cpu:arm64"]
@@ -124,6 +137,16 @@ def cc_action_tests(name, compile_target, link_target):
                 target_under_test = target,
             )
             tests.append(test)
+    for compiler, rule in [("gcc", _gcc_standard_test), ("llvm", _llvm_standard_test)]:
+        test = "%s_compile_%s_standard" % (name, compiler)
+        rule(
+            name = test,
+            size = "small",
+            testonly = True,
+            target_compatible_with = _LINUX_X86_64,
+            target_under_test = compile_target,
+        )
+        tests.append(test)
     _compile_env(name = name + "_compile_env", testonly = True)
     _gcc_path_test(
         name = name + "_compile_gcc_path",
@@ -148,7 +171,7 @@ def _check_msvc(env, mnemonics, bin_dir, lib_suffix):
         asserts.true(env, bin_dir in tool, "tool not under %s: %s" % (bin_dir, tool))
         asserts.true(env, tool.endswith("/" + _MSVC_TOOLS[action.mnemonic]), "unexpected tool for %s: %s" % (action.mnemonic, tool))
         if action.mnemonic == "CppCompile":
-            _expect_strict(env, action, ["/W4"])
+            _expect_strict(env, action, ["/W4", "/Wall", "/permissive-", "/external:W0", "/external:anglebrackets", "/external:env:INCLUDE"])
         for key in ["INCLUDE", "LIB"]:
             for entry in (action.env or {}).get(key, "").split(";"):
                 if entry:

@@ -4,6 +4,13 @@
 
 #include "cc/tests/fixtures/c_app/cli/cli.h"
 
+enum {
+  BUF_LEN = 512,
+  PATH_LEN = 4096,
+  LISTING_LEN = 8192,
+  RUNFILES_SUFFIX_LEN = sizeof(".runfiles") - 1,
+};
+
 #define TEXT(value) #value
 #define LINE_TEXT(value) TEXT(value)
 #define CHECK(cond)                                                            \
@@ -25,11 +32,17 @@ static int read_back(FILE *file, char *buf, size_t len) {
   return ferror(file) == 0;
 }
 
-static int run(char **argv, int argc, char *out, size_t out_len, char *err,
-               size_t err_len) {
+static int run(const char *const *argv, int argc, char *out, size_t out_len,
+               char *err, size_t err_len) {
   FILE *out_file = tmpfile();
   FILE *err_file = tmpfile();
   if (out_file == NULL || err_file == NULL) {
+    if (out_file != NULL) {
+      (void)fclose(out_file);
+    }
+    if (err_file != NULL) {
+      (void)fclose(err_file);
+    }
     return -1;
   }
   int code = cli_run(argc, argv, out_file, err_file);
@@ -40,7 +53,7 @@ static int run(char **argv, int argc, char *out, size_t out_len, char *err,
   return captured && closed ? code : -1;
 }
 
-static int run_unwritable(char **argv, int argc) {
+static int run_unwritable(const char *const *argv, int argc) {
   FILE *sink = fopen("cc/tests/fixtures/c_app/store/stock.json", "rb");
   if (sink == NULL) {
     return -1;
@@ -49,7 +62,7 @@ static int run_unwritable(char **argv, int argc) {
   return fclose(sink) == 0 ? code : -1;
 }
 
-static int run_full(char **argv, int argc) {
+static int run_full(const char *const *argv, int argc) {
   FILE *sink = fopen("/dev/full", "w");
   if (sink == NULL) {
     return 1;
@@ -85,85 +98,101 @@ static void set_env(const char *name, const char *value) {
 #endif
 }
 
-static int write_file(const char *path, const char *text) {
-  FILE *file = fopen(path, "wb");
+typedef struct {
+  const char *path;
+  const char *text;
+} file_spec;
+
+static int write_file(const file_spec spec) {
+  FILE *file = fopen(spec.path, "wb");
   if (file == NULL) {
     return 0;
   }
-  int written = fputs(text, file) != EOF;
+  int written = fputs(spec.text, file) != EOF;
   return fclose(file) == 0 && written;
 }
 
-static int lists_stock(char **argv, int argc) {
-  char out[512];
-  char err[512];
+static int lists_stock(const char *const *argv, int argc) {
+  char out[BUF_LEN];
+  char err[BUF_LEN];
   return run(argv, argc, out, sizeof(out), err, sizeof(err)) == 0 &&
          strstr(out, "bolt-m6 120 @ 35") != NULL;
 }
 
-static int lacks_stock(char **argv, int argc) {
-  char out[512];
-  char err[512];
+static int lacks_stock(const char *const *argv, int argc) {
+  char out[BUF_LEN];
+  char err[BUF_LEN];
   return run(argv, argc, out, sizeof(out), err, sizeof(err)) == 3;
 }
 
 static int check_commands(void) {
-  char out[512];
-  char err[512];
+  char out[BUF_LEN];
+  char err[BUF_LEN];
 
-  char *list[] = {"stock", "list"};
+  const char *list[] = {"stock", "list"};
   CHECK(run(list, 2, out, sizeof(out), err, sizeof(err)) == 0);
   CHECK(strcmp(out, "bolt-m6 120 @ 35\nwasher-m6 300 @ 8\nnut-m6 0 @ 22\n") ==
         0);
 
-  char *total[] = {"stock", "total"};
+  const char *total[] = {"stock", "total"};
   CHECK(run(total, 2, out, sizeof(out), err, sizeof(err)) == 0);
   CHECK(strcmp(out, "total 6600\n") == 0);
 
-  char *get[] = {"stock", "get", "washer-m6"};
+  const char *get[] = {"stock", "get", "washer-m6"};
   CHECK(run(get, 3, out, sizeof(out), err, sizeof(err)) == 0);
   CHECK(strcmp(out, "washer-m6 300\n") == 0);
   return 0;
 }
 
 static int check_failures(void) {
-  char out[512];
-  char err[512];
+  char out[BUF_LEN];
+  char err[BUF_LEN];
 
-  char *missing[] = {"stock", "get", "rivet"};
+  const char *missing[] = {"stock", "get", "rivet"};
   CHECK(run(missing, 3, out, sizeof(out), err, sizeof(err)) == 4);
   CHECK(strcmp(err, "stock: no item rivet\n") == 0 && out[0] == '\0');
 
-  char *bad_cmd[] = {"stock", "sell"};
+  const char *bad_cmd[] = {"stock", "sell"};
   CHECK(run(bad_cmd, 2, out, sizeof(out), err, sizeof(err)) == 2);
   CHECK(strstr(err, "usage:") == err);
 
-  char *no_file[] = {"stock", "--file",
-                     "cc/tests/fixtures/c_app/store/absent.json", "list"};
+  const char *no_file[] = {
+      "stock",
+      "--file",
+      "cc/tests/fixtures/c_app/store/absent.json",
+      "list",
+  };
   CHECK(run(no_file, 4, out, sizeof(out), err, sizeof(err)) == 3);
   CHECK(strcmp(err, "stock: cannot read stock file\n") == 0);
 
-  char *bad_file[] = {"stock", "--file",
-                      "cc/tests/fixtures/c_app/store/malformed/negative.json",
-                      "list"};
+  const char *bad_file[] = {
+      "stock",
+      "--file",
+      "cc/tests/fixtures/c_app/store/malformed/negative.json",
+      "list",
+  };
   CHECK(run(bad_file, 4, out, sizeof(out), err, sizeof(err)) == 3);
   CHECK(strcmp(err, "stock: stock item is malformed\n") == 0);
   return 0;
 }
 
 static int check_unwritable(void) {
-  char *list[] = {"stock", "list"};
+  const char *list[] = {"stock", "list"};
   CHECK(run_unwritable(list, 2) == 1);
-  char *total[] = {"stock", "total"};
+  const char *total[] = {"stock", "total"};
   CHECK(run_unwritable(total, 2) == 1);
-  char *get[] = {"stock", "get", "washer-m6"};
+  const char *get[] = {"stock", "get", "washer-m6"};
   CHECK(run_unwritable(get, 3) == 1);
-  char *missing[] = {"stock", "get", "rivet"};
+  const char *missing[] = {"stock", "get", "rivet"};
   CHECK(run_unwritable(missing, 3) == 1);
-  char *bad_cmd[] = {"stock", "sell"};
+  const char *bad_cmd[] = {"stock", "sell"};
   CHECK(run_unwritable(bad_cmd, 2) == 1);
-  char *no_file[] = {"stock", "--file",
-                     "cc/tests/fixtures/c_app/store/absent.json", "list"};
+  const char *no_file[] = {
+      "stock",
+      "--file",
+      "cc/tests/fixtures/c_app/store/absent.json",
+      "list",
+  };
   CHECK(run_unwritable(no_file, 4) == 1);
   CHECK(run_full(list, 2) == 1);
   CHECK(run_full(missing, 3) == 1);
@@ -172,15 +201,16 @@ static int check_unwritable(void) {
 
 static int check_tree_and_working_dir(const char *root) {
   size_t root_len = strlen(root);
-  if (root_len > 9 && strcmp(root + root_len - 9, ".runfiles") == 0) {
-    char binary[4096];
+  if (root_len > RUNFILES_SUFFIX_LEN &&
+      strcmp(root + root_len - RUNFILES_SUFFIX_LEN, ".runfiles") == 0) {
+    char binary[PATH_LEN];
     CHECK(concat(binary, sizeof(binary), root, ""));
-    binary[root_len - 9] = '\0';
-    char *tree[] = {binary, "list"};
+    binary[root_len - RUNFILES_SUFFIX_LEN] = '\0';
+    const char *tree[] = {binary, "list"};
     CHECK(lists_stock(tree, 2));
   }
 
-  char *plain[] = {"stock", "list"};
+  const char *plain[] = {"stock", "list"};
   set_env("BUILD_WORKING_DIRECTORY", root);
   set_env("STOCK_FILE", STOCK_RLOCATION);
   CHECK(lists_stock(plain, 2));
@@ -188,8 +218,8 @@ static int check_tree_and_working_dir(const char *root) {
 }
 
 static int check_runfiles_fallbacks(void) {
-  char root[4096];
-  char tmp[4096];
+  char root[PATH_LEN];
+  char tmp[PATH_LEN];
   const char *found = getenv("RUNFILES_DIR");
   if (found == NULL) {
     found = getenv("TEST_SRCDIR");
@@ -198,10 +228,10 @@ static int check_runfiles_fallbacks(void) {
   const char *tmp_env = getenv("TEST_TMPDIR");
   CHECK(tmp_env != NULL && concat(tmp, sizeof(tmp), tmp_env, ""));
 
-  char stock[4096];
-  char manifest[4096];
-  char absent[4096];
-  char listing[8192];
+  char stock[PATH_LEN];
+  char manifest[PATH_LEN];
+  char absent[PATH_LEN];
+  char listing[LISTING_LEN];
   CHECK(concat(stock, sizeof(stock), root, "/" STOCK_RLOCATION));
   CHECK(concat(manifest, sizeof(manifest), tmp, "/stock.manifest"));
   CHECK(concat(absent, sizeof(absent), tmp, "/absent.manifest"));
@@ -209,18 +239,20 @@ static int check_runfiles_fallbacks(void) {
   set_env("RUNFILES_DIR", "/nonexistent");
   set_env("TEST_SRCDIR", "/nonexistent");
 
-  char *plain[] = {"stock", "list"};
+  const char *plain[] = {"stock", "list"};
   size_t used = 0;
   CHECK(append(listing, sizeof(listing), &used,
                "other /nowhere\r\n" STOCK_RLOCATION
                ".bak /nowhere\n" STOCK_RLOCATION " ") &&
         append(listing, sizeof(listing), &used, stock) &&
         append(listing, sizeof(listing), &used, "\r\n"));
-  CHECK(write_file(manifest, listing));
+  const file_spec listing_spec = {manifest, listing};
+  CHECK(write_file(listing_spec));
   set_env("RUNFILES_MANIFEST_FILE", manifest);
   CHECK(lists_stock(plain, 2));
 
-  CHECK(write_file(manifest, "other /nowhere\n"));
+  const file_spec other_spec = {manifest, "other /nowhere\n"};
+  CHECK(write_file(other_spec));
   CHECK(lacks_stock(plain, 2));
   set_env("RUNFILES_MANIFEST_FILE", absent);
   CHECK(lacks_stock(plain, 2));

@@ -9,8 +9,14 @@
 
 // C++17 floor proof: GoogleTest 1.18.x requires C++17 or newer; this
 // assertion fails the compile below the floor.
-static_assert(__cplusplus >= 201703L, "GoogleTest v1.18.0 requires C++17");
+namespace {
+
+constexpr long kCxx17 = 201703L;
+
+static_assert(__cplusplus >= kCxx17, "GoogleTest v1.18.0 requires C++17");
 
 TEST(GreetTest, GreetsWorld) { EXPECT_EQ(Greet("dx"), "hello dx world"); }
 
 TEST(GreetTest, HelperSuffix) { EXPECT_EQ(HelperSuffix(), " world"); }
+
+} // namespace

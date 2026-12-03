@@ -8,6 +8,7 @@ package(
 
 exports_files([
     "Sample.c",
+    "Sample.h",
 ])
 
 real_source_target(
@@ -23,4 +24,5 @@ cc_library(
     name = "clang_format",
     testonly = True,
     srcs = ["Sample.c"],
+    hdrs = ["Sample.h"],
 )

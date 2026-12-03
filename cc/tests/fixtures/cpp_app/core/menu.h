@@ -16,6 +16,7 @@ struct Dish {
 
 class ParseError : public std::runtime_error {
 public:
+  ParseError() = delete;
   using std::runtime_error::runtime_error;
 };
 

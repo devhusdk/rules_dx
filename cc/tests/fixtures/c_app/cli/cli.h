@@ -3,6 +3,6 @@
 
 #include <stdio.h>
 
-int cli_run(int argc, char **argv, FILE *out, FILE *err);
+int cli_run(int argc, const char *const *argv, FILE *out, FILE *err);
 
 #endif

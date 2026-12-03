@@ -1,3 +1,5 @@
 #include "greet.h"
 
-std::string greet(const std::string &name) { return "hello " + name; }
+#include <string>
+
+auto greet(const std::string &name) -> std::string { return "hello " + name; }

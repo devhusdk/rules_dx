@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 // AddC returns the sum of a and b.
-int AddC(int a, int b);
+int AddC(int lhs, int rhs);
 
 #ifdef __cplusplus
 }

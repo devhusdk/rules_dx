@@ -1,8 +1,14 @@
+#include <exception>
 #include <iostream>
 
 #include "greet.h"
 
 int main() {
-  std::cout << greet("world") << std::endl;
+  try {
+    std::cout << greet("world") << '\n';
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
   return 0;
 }

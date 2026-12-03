@@ -146,15 +146,109 @@ _cc_forward_test = dx_executable_forward_rule(
     ),
 )
 
-_CC_STRICT_WARNINGS = select({
+_CC_WARNINGS = select({
     Label("@rules_cc//cc/compiler:clang-cl"): ["/W4"],
     Label("@rules_cc//cc/compiler:msvc-cl"): ["/W4"],
     "//conditions:default": ["-Wall", "-Wextra"],
 })
 
+_GNU_COMMON_WARNINGS = [
+    "-Wpedantic",
+    "-Wshadow",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wcast-align",
+    "-Wcast-qual",
+    "-Wdouble-promotion",
+    "-Wfloat-equal",
+    "-Wformat=2",
+    "-Wimplicit-fallthrough",
+    "-Wmissing-declarations",
+    "-Wpointer-arith",
+    "-Wredundant-decls",
+    "-Wundef",
+    "-Wvla",
+    "-Wwrite-strings",
+]
+
+_CLANG_WARNINGS = _GNU_COMMON_WARNINGS + [
+    "-Wcomma",
+    "-Wconditional-uninitialized",
+    "-Wextra-semi",
+    "-Wmissing-variable-declarations",
+    "-Wnewline-eof",
+    "-Wnull-dereference",
+    "-Wthread-safety",
+    "-Wunreachable-code",
+    "-Wunused-exception-parameter",
+]
+
+_GCC_WARNINGS = _GNU_COMMON_WARNINGS + [
+    "-Wduplicated-branches",
+    "-Wduplicated-cond",
+    "-Wlogical-op",
+    "-Wnull-dereference",
+]
+
+_GNU_CXX_WARNINGS = [
+    "-Wnon-virtual-dtor",
+    "-Wold-style-cast",
+    "-Woverloaded-virtual",
+    "-Wsuggest-override",
+    "-Wzero-as-null-pointer-constant",
+]
+
+_GCC_CXX_WARNINGS = _GNU_CXX_WARNINGS + [
+    "-Wextra-semi",
+    "-Wuseless-cast",
+]
+
+_GNU_C_WARNINGS = [
+    "-Wbad-function-cast",
+    "-Wmissing-prototypes",
+    "-Wnested-externs",
+    "-Wold-style-definition",
+    "-Wstrict-prototypes",
+]
+
+_MSVC_WARNINGS = [
+    "/permissive-",
+    "/Wall",
+    "/external:W0",
+    "/external:anglebrackets",
+    "/external:env:INCLUDE",
+    "/wd4514",
+    "/wd4668",
+    "/wd4710",
+    "/wd4711",
+    "/wd4820",
+    "/wd5045",
+]
+
+def _clang_cl(flags):
+    return ["/clang:" + flag for flag in flags]
+
+CC_STRICT_WARNINGS = {
+    "clang": struct(both = _CLANG_WARNINGS, cxx = _GNU_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "clang-cl": struct(both = _clang_cl(_CLANG_WARNINGS), cxx = _clang_cl(_GNU_CXX_WARNINGS), c = _clang_cl(_GNU_C_WARNINGS)),
+    "gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "mingw-gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "msvc-cl": struct(both = _MSVC_WARNINGS, cxx = [], c = []),
+}
+
+def _strict_select(language):
+    conditions = {Label("//cc/private:strict_" + compiler.replace("-", "_")): getattr(flags, language) for compiler, flags in CC_STRICT_WARNINGS.items()}
+    return select(conditions | {"//conditions:default": []})
+
+_STRICT_EXTRA_WARNINGS = _strict_select("both")
+_STRICT_CXX_WARNINGS = _strict_select("cxx")
+_STRICT_C_WARNINGS = _strict_select("c")
+
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    rest["copts"] = _CC_STRICT_WARNINGS + (rest.get("copts") or [])
+    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + (rest.get("copts") or [])
+    rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
+    rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
 
 _PARAM_FILE_ATTRS = ["textual_hdrs", "includes", "copts", "conlyopts", "cxxopts", "defines", "local_defines"]
@@ -171,8 +265,8 @@ def cc_param_file_features(kwargs, srcs, hdrs):
     return []
 
 def _cc_kwargs(kwargs, srcs, hdrs = None):
-    kwargs = _cc_warnings_as_errors(kwargs)
     features = cc_param_file_features(kwargs, srcs, hdrs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     return dx_append_flags(kwargs, "features", features) if features else kwargs
 
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):

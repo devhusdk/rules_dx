@@ -137,65 +137,6 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "toolchains_pending_test",
-    size = "small",
-    srcs = ["toolchains_pending_test.rs"],
-    aliases = aliases(
-        package_name = "core/modules_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "toolchains_pending_test",
-    crate_root = "toolchains_pending_test.rs",
-    data = [
-        ":toolchains_pending.json",
-        "//:MODULE.bazel",
-        "//:lang_json",
-        "//toolchains/d:BUILD.bazel",
-        "//toolchains/dotnet:BUILD.bazel",
-        "//toolchains/elixir:BUILD.bazel",
-        "//toolchains/erlang:BUILD.bazel",
-        "//toolchains/fortran:BUILD.bazel",
-        "//toolchains/haskell:BUILD.bazel",
-        "//toolchains/lua:BUILD.bazel",
-        "//toolchains/msix:BUILD.bazel",
-        "//toolchains/perl:BUILD.bazel",
-        "//toolchains/php:BUILD.bazel",
-        "//toolchains/powershell:BUILD.bazel",
-        "//toolchains/ruby:BUILD.bazel",
-        "//toolchains/swift:BUILD.bazel",
-        "//toolchains/zig:BUILD.bazel",
-    ],
-    deps = all_crate_deps(
-        package_name = "core/modules_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/module_bazel:dx_module_bazel",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "users_pending_test",
-    size = "small",
-    srcs = ["users_pending_test.rs"],
-    crate_name = "users_pending_test",
-    crate_root = "users_pending_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//patches:users.bzl",
-        "//patches:users_pending.json",
-    ],
-    deps = [
-        "//cli/module_bazel:dx_module_bazel",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
 rust_binary(
     name = "lang_projections",
     srcs = ["lang_projections.rs"],
@@ -402,15 +343,12 @@ test_suite(
         ":consumer_deps_test",
         ":lang_json_test",
         ":lang_projections_test",
-        ":toolchains_pending_test",
         ":toolchains_test",
-        ":users_pending_test",
         ":versions_contract",
     ],
 )
 
 exports_files([
-    "toolchains_pending.json",
     "cold_start_byte_budget.json",
     "consumer_deps.bzl",
     "core_budget.json",

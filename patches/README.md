@@ -13,9 +13,8 @@ This page helps you add, change or drop a patch that rules_dx applies to another
 
    Name several with commas. When the fix landed upstream without a pull request, name its commit with the full sha: `Upstream: aran/rules_flutter@b12fd3fbfb130bb1b90ba03c790f3a8ce101363f`. When the fix will never go upstream, say why: `Upstream: none (rules_dx only: gates the toolchains behind //config:toolchains_on)`. Every Monday `.github/workflows/patch-upstream.yml` checks these lines and opens an issue when an upstream fix is in a release, so you know which patch to drop. A `bazelbuild/bazel-central-registry#N` ref counts as released once the pull request merges, so bump the module to the `.bcr.N` version it adds.
 2. Add its label, such as `//patches/rules_rust:my_fix.patch`, to the `patches` list of the module's `single_version_override` in `MODULE.bazel`.
-3. Add the patch to `patches/users_pending.json` with its upstream status.
-4. Add a row to the table below. Leave the Version cell as it is; the next step fills it in.
-5. Refresh the page:
+3. Add a row to the table below. Leave the Version cell as it is; the next step fills it in.
+4. Refresh the page:
 
    ```sh
    bazel run //patches:update_readme

@@ -39,6 +39,14 @@ const SOURCE_EDGES: [&str; 6] = [
 
 const FORWARDING_KINDS: [&str; 2] = ["filegroup", "genrule"];
 
+const UNCHECKED_KINDS: [&str; 5] = [
+    "filegroup",
+    "genquery",
+    "genrule",
+    "starlark_doc_extract",
+    "test_suite",
+];
+
 const QUERY_FLAGS: [&str; 8] = [
     "query",
     "--keep_going",
@@ -416,6 +424,12 @@ impl RuleGraph {
         }
         reached.extend(users);
         self.keep(reached, |rule| !self.manual.contains(rule))
+    }
+
+    #[must_use]
+    pub fn checked(&self, mut rules: Vec<String>) -> Vec<String> {
+        rules.retain(|rule| !UNCHECKED_KINDS.iter().any(|kind| self.is_kind(rule, kind)));
+        rules
     }
 
     fn is_kind(&self, rule: &str, kind: &str) -> bool {

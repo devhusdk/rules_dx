@@ -150,6 +150,7 @@ fn affected_scopes(harness: &Harness) -> Invocation {
     inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
         format: dx_testing::cli::strings(&[FORMAT_TARGET]),
         lint: dx_testing::cli::strings(&[FORMAT_TARGET, LINT_TARGET]),
+        typecheck: dx_testing::cli::strings(&[FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]),
         ..Default::default()
     });
     inv
@@ -338,6 +339,7 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
     inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
         format: dx_testing::cli::strings(&["//docs:guide"]),
         lint: dx_testing::cli::strings(&["//docs:guide", "//tool:main"]),
+        typecheck: dx_testing::cli::strings(&["//docs:guide", "//tool:main"]),
         ..Default::default()
     });
     let (_, builds) = both_ways_for(&harness, &[], &inv);

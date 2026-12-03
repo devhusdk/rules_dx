@@ -11,6 +11,7 @@ pub struct AffectedHandoff {
     pub generate: Vec<String>,
     pub format: Vec<String>,
     pub lint: Vec<String>,
+    pub typecheck: Vec<String>,
     pub writable: Option<Vec<String>>,
     pub whole_repo_tests: bool,
 }
@@ -97,6 +98,7 @@ pub struct UmbrellaRequest {
     pub generate_targets: Vec<String>,
     pub format_targets: Vec<String>,
     pub lint_targets: Vec<String>,
+    pub typecheck_targets: Vec<String>,
     pub test: Option<Box<Invocation>>,
     pub coverage: Option<Box<Invocation>>,
     pub bazel_options: Vec<String>,
@@ -178,6 +180,8 @@ impl UmbrellaRequest {
             &self.format_targets
         } else if phase == Command::Lint {
             &self.lint_targets
+        } else if phase == Command::Typecheck {
+            &self.typecheck_targets
         } else if phase == Command::Generate {
             &self.generate_targets
         } else {
@@ -252,7 +256,7 @@ impl UmbrellaRequest {
             } else if phase == Command::Lint {
                 self.lint_targets.clone()
             } else {
-                self.targets.clone()
+                self.typecheck_targets.clone()
             },
             bazel_options: self.bazel_options.clone(),
             bazel_startup_options: self.bazel_startup_options.clone(),
@@ -621,6 +625,10 @@ impl Invocation {
             },
             lint_targets: match &self.affected_handoff {
                 Some(handoff) => handoff.lint.clone(),
+                None => self.targets.clone(),
+            },
+            typecheck_targets: match &self.affected_handoff {
+                Some(handoff) => handoff.typecheck.clone(),
                 None => self.targets.clone(),
             },
             test,
@@ -1000,6 +1008,7 @@ mod tests {
             generate: vec!["//a/...".to_owned()],
             format: vec!["//a:x".to_owned()],
             lint: vec!["//a:x".to_owned(), "//a:y".to_owned()],
+            typecheck: vec!["//a:x".to_owned(), "//b:user".to_owned()],
             ..AffectedHandoff::default()
         });
         let request = affected.umbrella_request().expect("umbrella");
@@ -1041,11 +1050,7 @@ mod tests {
                 .phase_quality_request(Command::Typecheck, Vec::new())
                 .expect("phase")
                 .targets,
-            vec![
-                "//a:x".to_owned(),
-                "//a:y".to_owned(),
-                "//b:user".to_owned()
-            ]
+            vec!["//a:x".to_owned(), "//b:user".to_owned()]
         );
         assert_eq!(
             request.phase_generate_request(Vec::new()).targets,
@@ -1082,7 +1087,7 @@ mod tests {
         let request = affected.umbrella_request().expect("umbrella");
         assert!(request.selects_nothing(Command::Format));
         assert!(request.selects_nothing(Command::Lint));
-        assert!(!request.selects_nothing(Command::Typecheck));
+        assert!(request.selects_nothing(Command::Typecheck));
         assert!(request.selects_nothing(Command::Generate));
         let plain = invocation_for(Command::Check, &[]);
         let request = plain.umbrella_request().expect("umbrella");

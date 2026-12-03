@@ -67,6 +67,7 @@ pub(crate) struct Harness {
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
     pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
+    pub(crate) recorded_lock: Option<Vec<u8>>,
 }
 
 pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
@@ -296,6 +297,7 @@ impl Harness {
             build_argv: Rc::new(RefCell::new(Vec::new())),
             launch_codes: Vec::new(),
             pinned_tools: BTreeMap::new(),
+            recorded_lock: None,
         }
     }
 
@@ -395,6 +397,7 @@ impl Harness {
                 build_argv: Rc::clone(&self.build_argv),
                 launch_codes: self.launch_codes.clone(),
                 pinned_tools: self.pinned_tools.clone(),
+                recorded_lock: self.recorded_lock.clone(),
             };
         }
         let staged = self.staged_artifacts();
@@ -456,6 +459,7 @@ impl Harness {
             build_argv: Rc::clone(&self.build_argv),
             launch_codes: self.launch_codes.clone(),
             pinned_tools: self.pinned_tools.clone(),
+            recorded_lock: self.recorded_lock.clone(),
         }
     }
 
@@ -655,6 +659,7 @@ pub(crate) struct FakeRunner {
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
     pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
+    pub(crate) recorded_lock: Option<Vec<u8>>,
 }
 
 impl Runner for FakeRunner {
@@ -704,6 +709,12 @@ impl Runner for FakeRunner {
             if let Some(code) = self.generate_code {
                 return Ok(ChildStatus::exited(code));
             }
+        }
+        if let Some(lock) = &self.recorded_lock
+            && bazel_subcommand(argv) == Some("mod")
+            && argv.iter().any(|arg| arg == "--lockfile_mode=update")
+        {
+            std::fs::write(cwd.join("MODULE.bazel.lock"), lock)?;
         }
         if bazel_subcommand(argv) == Some("run")
             || argv.first().map(String::as_str) != Some(dx_process::launcher_argv0())

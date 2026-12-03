@@ -24,7 +24,6 @@ filegroup(
         "consumer_labels.json",
         "row_labels.json",
         ":facts",
-        "//.github:workflows/audit.yml",
         "//.github:workflows/ci.yml",
         "//cli/exec_reports:src/unsupported.json",
         "//tools/ci/input_validation:hosts.txt",

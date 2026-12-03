@@ -1,10 +1,9 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-load(":foreign_repos.bzl", "FOREIGN_PATTERNS", "FOREIGN_REPOS")
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
@@ -37,7 +36,6 @@ rust_test(
     data = [
         ":input_validation_fixtures",
         "//.github:actionlint.yaml",
-        "//.github:workflows/audit.yml",
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",
         "//.github:workflows/hosts.yml",
@@ -104,25 +102,6 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/docs_scope",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "gate_base_test",
-    size = "small",
-    srcs = ["gate_base_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "gate_base_test",
-    crate_root = "gate_base_test.rs",
-    data = ["//tools/ci/gate_base:gate_base_bin"],
-    env = {"DX_GATE_BASE": "$(rootpath //tools/ci/gate_base:gate_base_bin)"},
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
@@ -224,28 +203,6 @@ rust_test(
 )
 
 rust_test(
-    name = "needs_gate_test",
-    size = "small",
-    srcs = ["needs_gate_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "needs_gate_test",
-    crate_root = "needs_gate_test.rs",
-    data = [
-        "//.github:actions/needs-gate/gate.cjs",
-        "//core/env:node",
-    ],
-    env = {
-        "DX_NEEDS_GATE_CJS": "$(rootpath //.github:actions/needs-gate/gate.cjs)",
-        "DX_NODE": "$(rootpath //core/env:node)",
-    },
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
     name = "setup_bazel_windows_test",
     size = "small",
     srcs = ["setup_bazel_windows_test.rs"],
@@ -258,26 +215,6 @@ rust_test(
     crate_root = "setup_bazel_windows_test.rs",
     data = ["//.github:actions/setup-bazel/windows.sh"],
     env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "gate_tools_test",
-    size = "small",
-    srcs = ["gate_tools_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "gate_tools_test",
-    crate_root = "gate_tools_test.rs",
-    data = ["//.github:actions/gate/gate_tools.sh"],
-    env = {"DX_GATE_TOOLS_SH": "$(rootpath //.github:actions/gate/gate_tools.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -456,7 +393,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "foreign_repos.bzl",
         "repos.bzl",
         "repos_tests.bzl",
     ],
@@ -489,23 +425,6 @@ real_source_target(
 )
 
 repos_tests(name = "repos_walk_test")
-
-rust_binary(
-    name = "foreign_repos_check",
-    srcs = ["foreign_repos_check.rs"],
-    crate_name = "foreign_repos_check",
-    crate_root = "foreign_repos_check.rs",
-    env = {
-        "DX_FOREIGN_PATTERNS": " ".join(FOREIGN_PATTERNS),
-        "DX_FOREIGN_REPOS": " ".join(FOREIGN_REPOS),
-    },
-)
-
-rust_test(
-    name = "foreign_repos_check_test",
-    size = "small",
-    crate = ":foreign_repos_check",
-)
 
 filegroup(
     name = "module_srcs",

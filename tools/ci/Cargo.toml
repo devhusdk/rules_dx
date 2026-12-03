@@ -38,10 +38,6 @@ name = "evidence_inputs_test"
 path = "evidence_inputs_test.rs"
 
 [[test]]
-name = "gate_base_test"
-path = "gate_base_test.rs"
-
-[[test]]
 name = "input_validation_test"
 path = "input_validation_test.rs"
 

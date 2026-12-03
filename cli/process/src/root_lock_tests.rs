@@ -97,3 +97,30 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
         ["mod", "deps", "--lockfile_mode=update"]
     );
 }
+
+#[test]
+fn the_check_reports_a_stale_lock_and_keeps_it() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-check-").unwrap();
+    for (name, module, exit, outcome) in [
+        ("stale", "new", 0, Ok(RootLock::Rewritten)),
+        ("current", "old", 0, Ok(RootLock::Unchanged)),
+        ("failed", "new", 1, Err(1)),
+    ] {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MODULE.bazel"), module).unwrap();
+        std::fs::write(dir.join(ROOT_LOCK), "lock of old").unwrap();
+        let got = check(&FakeBazel::exiting(exit), &dir, &head()).map_err(|error| {
+            let RefreshError::Exited { code, .. } = error else {
+                panic!("{name}: {error}");
+            };
+            code
+        });
+        assert_eq!(got, outcome, "{name}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(ROOT_LOCK)).unwrap(),
+            "lock of old",
+            "{name}"
+        );
+    }
+}

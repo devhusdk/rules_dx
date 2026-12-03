@@ -25,9 +25,6 @@ filegroup(
 
 exports_files([
     "actions/assert-no-secret/scan.cjs",
-    "actions/gate/action.yml",
-    "actions/gate/gate_tools.sh",
-    "actions/needs-gate/gate.cjs",
     "actions/remote-cache-helper/helper.cjs",
     "actions/setup-bazel/windows.sh",
     "actionlint.yaml",

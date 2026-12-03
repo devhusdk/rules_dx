@@ -28,6 +28,8 @@ pub enum RefreshError {
     Exited { argv: String, code: i32 },
     #[error("`{argv}` was stopped by a signal")]
     Signaled { argv: String },
+    #[error("cannot restore {path}: {message}")]
+    Restore { path: String, message: String },
 }
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
@@ -68,6 +70,25 @@ pub fn refresh(
     } else {
         RootLock::Rewritten
     })
+}
+
+pub fn check(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+) -> Result<RootLock, RefreshError> {
+    let path = workspace.join(ROOT_LOCK);
+    let Some(kept) = read(&path)? else {
+        return Ok(RootLock::Absent);
+    };
+    let outcome = refresh(runner, workspace, head);
+    if read(&path)?.as_deref() != Some(kept.as_slice()) {
+        dx_atomic_fs::write_atomic(&path, &kept).map_err(|error| RefreshError::Restore {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        })?;
+    }
+    outcome
 }
 
 #[cfg(test)]

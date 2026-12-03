@@ -694,19 +694,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "ci_gate_base"
-version = "0.0.0"
-
-[[package]]
 name = "ci_input_validation"
 version = "0.0.0"
 
 [[package]]
 name = "ci_producers"
 version = "0.0.0"
-dependencies = [
- "serde_json",
-]
 
 [[package]]
 name = "ci_tests"

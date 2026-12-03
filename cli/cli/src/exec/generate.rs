@@ -2,7 +2,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::{
     CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
     PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
-    kept_child, operational_output, pre_exec, refusal, resolve_failed, run_bazel_output,
+    kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
 };
 use dx_output::{
     FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
@@ -11,9 +11,8 @@ use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_CHECK_BIN, GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
-    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
-    plan_generate_check_runner,
+    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
@@ -115,20 +114,27 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     wiring
 }
 
-fn refresh_root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    match dx_process::root_lock::refresh(env.runner, env.workspace, &request.bazel_head()) {
-        Ok(dx_process::root_lock::RootLock::Rewritten) => wiring.info(
+fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    use dx_process::root_lock::{ROOT_LOCK, RootLock};
+    let head = dx_process::BazelHead {
+        startup: request.bazel_head().startup,
+        ..dx_process::BazelHead::default()
+    };
+    if request.applies() {
+        match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
+            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
+            Ok(_) => {}
+            Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}")),
+        }
+        return;
+    }
+    match dx_process::root_lock::check(env.runner, env.workspace, &head) {
+        Ok(RootLock::Rewritten) => wiring.pending(
             env.err,
-            format!("refreshed {}", dx_process::root_lock::ROOT_LOCK),
+            format!("{ROOT_LOCK} is stale; run dx generate --apply"),
         ),
         Ok(_) => {}
-        Err(error) => wiring.failed(
-            env.err,
-            format!(
-                "{} not refreshed: {error}",
-                dx_process::root_lock::ROOT_LOCK
-            ),
-        ),
+        Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
     }
 }
 
@@ -648,7 +654,7 @@ fn run_generate_request(
         bazel_code,
         projected,
         gazelle,
-    } = match launch_generate(request, &mut env, kind, &resolved, &mut wiring) {
+    } = match launch_generate(request, &mut env, kind, &resolved) {
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
@@ -661,8 +667,8 @@ fn run_generate_request(
         "a bazel_dep for each rule set the BUILD files load",
         dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
     );
-    if apply {
-        refresh_root_lock(request, &mut env, &mut wiring);
+    if apply || generate_scope_visits(&resolved, ".") {
+        root_lock(request, &mut env, &mut wiring);
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,
@@ -712,78 +718,27 @@ fn launch_generate(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
-    wiring: &mut Wiring,
 ) -> Result<Generated, i32> {
     let apply = gazelle_writes(request);
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
     let patch_arg = (!apply).then(|| patch.display().to_string());
     dx_atomic_fs::discard_file(&patch);
-    let runner = if apply {
-        dx_process::PinnedVar::Unset
-    } else {
-        env.runner.pinned_tool(GENERATE_CHECK_BIN)
-    };
-    let (plan, prebuilt) = match runner {
-        dx_process::PinnedVar::Path(runner) if !runner.is_file() => {
-            return Err(refusal(
-                request.common.output,
-                env.out,
-                env.err,
-                &format!(
-                    "{GENERATE_CHECK_BIN} names {}, which is not a file",
-                    runner.display()
-                ),
-            ));
-        }
-        dx_process::PinnedVar::Path(runner) => {
-            let unused: Vec<&str> = request
-                .bazel_startup_options
-                .iter()
-                .chain(&request.bazel_options)
-                .map(String::as_str)
-                .collect();
-            if !unused.is_empty() {
-                wiring.say(
-                    env.err,
-                    dx_output::NoticeEvent::info(
-                        "generate_prebuilt",
-                        format!(
-                            "{GENERATE_CHECK_BIN} runs the prebuilt runner without Bazel, so these Bazel options do not apply to generate: {}",
-                            unused.join(" ")
-                        ),
-                    ),
-                );
-            }
-            (
-                plan_generate_check_runner(resolved, &runner, patch_arg.as_deref()),
-                true,
-            )
-        }
-        dx_process::PinnedVar::NotAbsolute => {
+    let plan = match plan_generate(
+        resolved,
+        &request.bazel_options,
+        !apply,
+        &request.bazel_startup_options,
+        patch_arg.as_deref(),
+    ) {
+        Ok(plan) => plan,
+        Err(error) => {
             return Err(pre_exec(
                 request.common.output,
                 env.out,
                 env.err,
-                &format!("invalid_usage: {GENERATE_CHECK_BIN} must be an absolute path"),
+                &format!("{error}"),
             ));
         }
-        dx_process::PinnedVar::Unset => match plan_generate(
-            resolved,
-            &request.bazel_options,
-            !apply,
-            &request.bazel_startup_options,
-            patch_arg.as_deref(),
-        ) {
-            Ok(plan) => (plan, false),
-            Err(error) => {
-                return Err(pre_exec(
-                    request.common.output,
-                    env.out,
-                    env.err,
-                    &format!("{error}"),
-                ));
-            }
-        },
     };
     *kind = PhaseKind::Tool;
     let mode = if apply { "default" } else { "check" };
@@ -800,15 +755,11 @@ fn launch_generate(
     let intended = intended_path(env.temp_dir, env.pid, env.nonce);
     let intended_str = intended.display().to_string();
     let scope_json = generate_scope_json(resolved);
-    let workspace = env.workspace.display().to_string();
-    let mut dispatch = vec![
+    let dispatch = [
         (GENERATE_ENV_INTENDED, intended_str.as_str()),
         (GENERATE_ENV_SCOPE, scope_json.as_str()),
         (GENERATE_ENV_MODE, mode),
     ];
-    if prebuilt {
-        dispatch.push(("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()));
-    }
     let bazel_code = match run_bazel_output(
         request.common.output,
         env.out,
@@ -1124,6 +1075,49 @@ mod tests {
         assert_eq!(module, "module(name = \"app\")\n");
     }
 
+    fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
+        let mut harness = Harness::new(name);
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("BUILD.bazel", "");
+        harness.write_source("MODULE.bazel.lock", "kept\n");
+        harness.intended = Some(intended_witness(mode, true, "", ""));
+        harness.recorded_lock = Some(recorded.as_bytes().to_vec());
+        harness
+    }
+
+    fn module_lock(harness: &Harness) -> String {
+        std::fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
+    }
+
+    #[test]
+    fn generate_check_reports_a_stale_module_lock_and_keeps_it() {
+        let harness = module_lock_workspace("generate-module-lock-stale", "check", "fresh\n");
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("MODULE.bazel.lock is stale; run dx generate --apply"),
+            "{err}"
+        );
+        assert_eq!(module_lock(&harness), "kept\n");
+        assert!(
+            harness.build_argv.borrow().iter().any(|argv| {
+                argv.iter().any(|arg| arg == "mod")
+                    && argv.iter().any(|arg| arg == "--lockfile_mode=update")
+                    && !argv.iter().any(|arg| arg.starts_with("--config="))
+            }),
+            "{:?}",
+            harness.build_argv.borrow()
+        );
+    }
+
+    #[test]
+    fn generate_check_passes_a_current_module_lock() {
+        let harness = module_lock_workspace("generate-module-lock-current", "check", "kept\n");
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(!err.contains("MODULE.bazel.lock"), "{err}");
+    }
+
     fn cargo_workspace(name: &str, mode: &str) -> Harness {
         let mut harness = Harness::new(name);
         harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
@@ -1364,6 +1358,32 @@ mod tests {
             "{err}"
         );
         assert!(!err.contains("is stale"), "{code}{err}");
+    }
+
+    #[test]
+    fn a_crashed_lock_tools_probe_fails_the_check() {
+        for (code, args) in [
+            (33, &["check"][..]),
+            (37, &["check"][..]),
+            (33, &["check", "--apply"][..]),
+            (37, &["check", "--apply"][..]),
+        ] {
+            let (harness, hub) = composer_set(&format!("check-lock-probe-{code}-{}", args.len()));
+            let resolver = hub.resolver.as_deref().expect("resolver");
+            harness
+                .query
+                .script_failure(code, "FATAL: bazel ran out of memory and crashed\n");
+            let (exit, out, err) = harness.run(args);
+            assert_ne!(exit, 0, "{args:?} probe exit {code}\n{out}{err}");
+            assert!(
+                err.contains(&format!(
+                    "lock of web not {}: {resolver} has no probe answer: bazel cquery exited {code}",
+                    if args.len() == 1 { "checked" } else { "written" }
+                )),
+                "{args:?} probe exit {code}\n{err}"
+            );
+            assert!(resolver_runs(&harness, resolver).is_empty(), "{err}");
+        }
     }
 
     fn launcher_path(resolver: &str) -> String {
@@ -2236,113 +2256,6 @@ mod tests {
             Some("check"),
             "{seen:?}"
         );
-    }
-
-    fn pin_runner(harness: &mut Harness, name: &str, exists: bool) -> String {
-        let runner = harness.temp.join(name);
-        if exists {
-            std::fs::write(&runner, "#!/bin/sh\n").expect("write the runner");
-        }
-        harness.pinned_tools.insert(
-            GENERATE_CHECK_BIN.to_owned(),
-            dx_process::PinnedVar::Path(runner.clone()),
-        );
-        runner.display().to_string()
-    }
-
-    #[test]
-    fn generate_check_runs_the_pinned_runner_in_place_of_bazel() {
-        let mut check = Harness::new("generate-pinned-runner");
-        check.intended = Some(intended_witness("check", true, "", ""));
-        let runner = pin_runner(&mut check, "generate_check", true);
-        let (code, out, err) = check.run(&["generate", "//a:one", "--output=text"]);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!err.contains("do not apply"), "{err}");
-        let argv = check.build_argv.borrow();
-        assert_eq!(argv.len(), 1, "{argv:?}");
-        let launched = &argv[0];
-        assert_eq!(launched[0], runner, "{launched:?}");
-        assert!(launched[1].starts_with("-patch="), "{launched:?}");
-        assert_eq!(launched[2..], ["-r=false", "a"], "{launched:?}");
-        let seen = check.seen_env.borrow();
-        let workspace = seen[0].iter().find_map(|(key, value)| {
-            (key == "BUILD_WORKSPACE_DIRECTORY").then_some(value.as_str())
-        });
-        assert_eq!(
-            workspace
-                .map(Path::new)
-                .map(Path::canonicalize)
-                .transpose()
-                .expect("workspace"),
-            Some(check.workspace.canonicalize().expect("workspace")),
-            "{seen:?}"
-        );
-    }
-
-    #[test]
-    fn generate_apply_ignores_the_pinned_check_runner() {
-        let mut apply = Harness::new("generate-pinned-apply");
-        apply.intended = Some(intended_witness("default", true, "", ""));
-        apply.pinned_tools.insert(
-            GENERATE_CHECK_BIN.to_owned(),
-            dx_process::PinnedVar::Path("/opt/generate_check".into()),
-        );
-        let (code, out, err) = apply.run(&["generate", "--apply", "--output=text"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let argv = apply.build_argv.borrow();
-        assert!(
-            argv[0].iter().any(|arg| arg == "@rules_dx//dx:generate"),
-            "{argv:?}"
-        );
-        assert!(
-            !argv[0].iter().any(|arg| arg == "/opt/generate_check"),
-            "{argv:?}"
-        );
-    }
-
-    #[test]
-    fn generate_check_names_the_bazel_options_the_pinned_runner_does_not_take() {
-        let mut check = Harness::new("generate-pinned-options");
-        check.intended = Some(intended_witness("check", true, "", ""));
-        pin_runner(&mut check, "generate_check", true);
-        let (code, out, err) =
-            check.run(&["generate", "//a:one", "--output=text", "--", "--keep_going"]);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(
-            err.contains("these Bazel options do not apply to generate: --keep_going"),
-            "{err}"
-        );
-        let argv = check.build_argv.borrow();
-        assert!(!argv[0].iter().any(|arg| arg == "--keep_going"), "{argv:?}");
-    }
-
-    #[test]
-    fn generate_check_names_a_missing_pinned_runner() {
-        let mut check = Harness::new("generate-pinned-missing");
-        let runner = pin_runner(&mut check, "absent", false);
-        let (code, out, err) = check.run(&["generate", "--output=text"]);
-        assert_ne!(code, 0, "{out}{err}");
-        assert!(
-            err.contains(&format!(
-                "{GENERATE_CHECK_BIN} names {runner}, which is not a file"
-            )),
-            "{err}"
-        );
-        assert!(!err.contains("Bazel"), "{err}");
-        assert!(check.build_argv.borrow().is_empty());
-    }
-
-    #[test]
-    fn generate_check_rejects_a_relative_pinned_runner() {
-        let mut check = Harness::new("generate-pinned-relative");
-        check.pinned_tools.insert(
-            GENERATE_CHECK_BIN.to_owned(),
-            dx_process::PinnedVar::NotAbsolute,
-        );
-        let (code, out, err) = check.run(&["generate", "--output=text"]);
-        assert_ne!(code, 0, "{out}{err}");
-        assert!(err.contains(GENERATE_CHECK_BIN), "{err}");
-        assert!(check.build_argv.borrow().is_empty());
     }
 
     #[test]

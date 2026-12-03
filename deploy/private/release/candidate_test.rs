@@ -43,11 +43,9 @@ struct Fixture {
     head: String,
 }
 
-const UNSHIPPED: [&str; 8] = [
+const UNSHIPPED: [&str; 6] = [
     ".github/workflows/ci.yml",
-    "bcr_test_module/MODULE.bazel",
     "docs/guide.md",
-    "e2e/consumer/MODULE.bazel",
     "examples/demo/BUILD.bazel",
     "MODULE.bazel.lock",
     "core/quality/testdata/case.txt",
@@ -214,6 +212,94 @@ fn live_run(fixture: &Fixture, commit: &str) -> Result<String, String> {
     failed_detail(release_run(TAG, Some(commit), "1", false, || {
         read_git_state(Some(&fixture.repo), TAG)
     }))
+}
+
+const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
+bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
+include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
+local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
+
+/// Commits a consumer like e2e/consumer, without the files dx generates into it.
+fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
+    let consumer = fixture.repo.join("e2e/consumer");
+    write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE.as_bytes());
+    write(&consumer.join("BUILD.bazel"), b"");
+    write(&consumer.join("tool.py"), b"print(1)\n");
+    for (path, data) in extra {
+        write(&consumer.join(path), data);
+    }
+    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
+    dx_test_scratch::git(
+        &fixture.repo,
+        &fixture.repo,
+        &["commit", "-q", "-m", "consumer"],
+    )
+    .unwrap();
+    fixture.head = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_owned();
+}
+
+#[test]
+fn archive_ships_the_consumer_with_the_files_dx_generates() {
+    let mut fixture = Fixture::new();
+    commit_consumer(&mut fixture, &[]);
+    let archive = fixture.archive("consumer.tar.gz");
+    let listing = dx_deploy_tools::archive_listing(&archive).expect("listing");
+    let names: Vec<&str> = listing.iter().map(|entry| entry.0.as_str()).collect();
+    let member = |path: &str| format!("rules_dx-{VERSION}/e2e/consumer/{path}");
+    for path in [
+        "MODULE.bazel",
+        ".dx/BUILD.bazel",
+        ".dx/bazelrc/correctness.bazelrc",
+        ".dx/config/ruff/base.toml",
+        "third_party/rules_dx/BUILD.bazel",
+        "third_party/rules_dx/rules_dx.MODULE.bazel",
+    ] {
+        assert!(
+            names.contains(&member(path).as_str()),
+            "{path} missing: {names:?}"
+        );
+    }
+    let include = dx_deploy_tools::archive_read_member(
+        &archive,
+        &member("third_party/rules_dx/rules_dx.MODULE.bazel"),
+    )
+    .expect("include");
+    let include = String::from_utf8(include).expect("utf8");
+    let patch = include
+        .split('"')
+        .find_map(|part| part.strip_prefix("//third_party/rules_dx:"))
+        .expect("the include names a patch");
+    assert!(
+        names.contains(&member(&format!("third_party/rules_dx/{patch}")).as_str()),
+        "{patch} missing"
+    );
+    assert!(
+        !names.contains(&member(".dx/pins").as_str()),
+        "the archive carries a version pin"
+    );
+    source_archive_error(&archive, &fixture.repo, &fixture.candidate(), &[]).expect("verifies");
+}
+
+#[test]
+fn a_committed_consumer_dx_file_is_refused_so_no_stale_pin_can_ship() {
+    for path in [".dx/pins", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
+        let mut fixture = Fixture::new();
+        commit_consumer(&mut fixture, &[(path, b"0.0.2\n")]);
+        let error = build_source_archive(
+            &fixture.repo,
+            &fixture.candidate(),
+            &fixture.path("stale.tar.gz"),
+            &[],
+        )
+        .expect_err(path);
+        assert!(
+            matches!(&error, CandidateError::CommittedGenerated { path: got } if *got == format!("e2e/consumer/{path}")),
+            "{error}"
+        );
+    }
 }
 
 #[test]

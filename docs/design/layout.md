@@ -78,6 +78,7 @@ examples/   tested examples
 - `core/` holds providers, the quality framework, `dx_wrap` and the toolchain and pins factory, and no language code.
 - `cli/` holds every Rust crate.
 - `dx/` holds only a `BUILD.bazel` with the targets `dx` runs in a consumer workspace.
+- `e2e/consumer/` keeps no `.dx` or `third_party/rules_dx`: the CI job writes them with this checkout's dx, and the release candidate generates them into the source archive for the BCR presubmit.
 - `ci/` holds one directory per CI system. Its file paths are public URLs.
 - `patches/` holds upstream patches and the rules_dx registry; the patch table is generated from them.
 - The root holds only language directories with a `lang.json` and the directories above.

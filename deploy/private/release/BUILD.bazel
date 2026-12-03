@@ -78,6 +78,7 @@ rust_library(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
     ) + [
+        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
@@ -85,6 +86,7 @@ rust_library(
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
+        "//cli/generate:dx_generate",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -148,6 +150,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
@@ -156,6 +159,7 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/fingerprint:dx_fingerprint",
+        "//cli/generate:dx_generate",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",

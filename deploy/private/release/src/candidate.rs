@@ -163,6 +163,12 @@ pub enum CandidateError {
     EmptyTree {
         commit: String,
     },
+    CommittedGenerated {
+        path: String,
+    },
+    ConsumerNotWired {
+        detail: String,
+    },
     ScratchDir(io::Error),
     BatchRead(io::Error),
     BlobMissing {
@@ -314,6 +320,14 @@ impl fmt::Display for CandidateError {
                 write!(f, "candidate: path {path:?} contains a newline")
             }
             Self::EmptyTree { commit } => write!(f, "candidate: commit {commit} has an empty tree"),
+            Self::CommittedGenerated { path } => write!(
+                f,
+                "candidate: {path} is committed, but the candidate generates it; remove it from the commit"
+            ),
+            Self::ConsumerNotWired { detail } => write!(
+                f,
+                "candidate: cannot generate the {E2E_CONSUMER} dx files: {detail}"
+            ),
             Self::ScratchDir(source) => write!(f, "candidate: create scratch dir: {source}"),
             Self::BatchRead(source) => write!(f, "candidate: git cat-file output: {source}"),
             Self::BlobMissing { commit, path } => {
@@ -444,6 +458,8 @@ impl std::error::Error for CandidateError {
             | Self::NotRegularFile { .. }
             | Self::NewlineInPath { .. }
             | Self::EmptyTree { .. }
+            | Self::CommittedGenerated { .. }
+            | Self::ConsumerNotWired { .. }
             | Self::BlobMissing { .. }
             | Self::BadHeader { .. }
             | Self::SizeMismatch { .. }
@@ -554,14 +570,23 @@ struct TreeFile {
     data: Vec<u8>,
 }
 
-const NOT_SHIPPED_DIRS: [&str; 6] = [
+const NOT_SHIPPED_DIRS: [&str; 4] = [
     ".github/",
-    "bcr_test_module/",
     "docs/",
-    "e2e/",
     "examples/",
     "tools/testing/nested_cache/",
 ];
+
+/// The workspace `.bcr/presubmit.yml` names as `module_path`. It ships so the BCR can run it.
+const E2E_CONSUMER: &str = "e2e/consumer/";
+/// What dx writes into the consumer. The repository gitignores these and the candidate generates
+/// them with the dx of this commit, so the archive never carries a copy that lags rules_dx.
+const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
+
+fn e2e_generated(path: &str) -> bool {
+    path.strip_prefix(E2E_CONSUMER)
+        .is_some_and(|rel| E2E_GENERATED.iter().any(|dir| rel.starts_with(dir)))
+}
 
 #[must_use]
 pub fn is_shipped(path: &str) -> bool {
@@ -620,6 +645,11 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
                 path: path.to_owned(),
             });
         }
+        if e2e_generated(path) {
+            return Err(CandidateError::CommittedGenerated {
+                path: path.to_owned(),
+            });
+        }
         if is_shipped(path) {
             entries.push((path.to_owned(), mode));
         }
@@ -630,11 +660,75 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
         });
     }
     let blobs = cat_blobs(repo, commit, &entries)?;
-    Ok(entries
+    let mut files: Vec<TreeFile> = entries
         .into_iter()
         .zip(blobs)
         .map(|((path, mode), data)| TreeFile { path, mode, data })
-        .collect())
+        .collect();
+    let generated = consumer_files(&files)?;
+    files.extend(generated);
+    Ok(files)
+}
+
+/// Writes the committed consumer to a scratch dir and returns what `dx generate --apply` would
+/// add there: the `.dx` preset layers and the rules_dx patch wiring.
+fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
+    let consumer: Vec<(&str, &TreeFile)> = files
+        .iter()
+        .filter_map(|file| Some((file.path.strip_prefix(E2E_CONSUMER)?, file)))
+        .collect();
+    if consumer.is_empty() {
+        return Ok(Vec::new());
+    }
+    let scratch = Scratch(
+        dx_deploy_tools::tempfile_stage_dir("dx-candidate-consumer-")
+            .map_err(CandidateError::ScratchDir)?,
+    );
+    for (rel, file) in &consumer {
+        let path = scratch.0.join(rel);
+        if let Some(parent) = path.parent() {
+            path_io::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, &file.data).map_err(|source| PathIoError::Write { path, source })?;
+    }
+    let not_wired = |detail: String| CandidateError::ConsumerNotWired { detail };
+    let planned = dx_generate::plan(&scratch.0, &mut dx_adopt::detected_families)
+        .map_err(|error| not_wired(error.to_string()))?;
+    let patches =
+        dx_adopt::plan_user_patches(&scratch.0).map_err(|error| not_wired(error.to_string()))?;
+    let mut out: Vec<TreeFile> = planned
+        .into_iter()
+        .filter(|(rel, _)| rel.starts_with(E2E_GENERATED[0]))
+        .chain(
+            patches
+                .edits
+                .into_iter()
+                .map(|edit| (edit.path, edit.new.into_bytes())),
+        )
+        .map(|(rel, data)| TreeFile {
+            path: format!("{E2E_CONSUMER}{rel}"),
+            mode: 0o644,
+            data,
+        })
+        .collect();
+    // Every patch edit must land in the generated directory; an edit to MODULE.bazel means the
+    // committed consumer is not wired and BCR would run something other than what CI ran.
+    if let Some(file) = out.iter().find(|file| !e2e_generated(&file.path)) {
+        return Err(not_wired(format!(
+            "{} needs an edit; run dx generate --apply in {E2E_CONSUMER}",
+            file.path
+        )));
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(out)
+}
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        dx_atomic_fs::discard_dir(&self.0);
+    }
 }
 
 const FILTER_ATTRS: [&str; 4] = ["eol", "filter", "ident", "working-tree-encoding"];

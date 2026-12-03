@@ -52,7 +52,6 @@ async function main() {
 
   const files = [];
   const generated = new Map();
-  const names = new Set();
   for (const entry of args.entries) {
     const file = posix(path.resolve(entry));
     if (!fs.existsSync(file)) {

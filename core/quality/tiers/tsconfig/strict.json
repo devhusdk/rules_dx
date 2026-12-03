@@ -9,6 +9,9 @@
 		"noImplicitReturns": true,
 		"noImplicitOverride": true,
 		"allowUnreachableCode": false,
-		"allowUnusedLabels": false
+		"allowUnusedLabels": false,
+		"noPropertyAccessFromIndexSignature": true,
+		"verbatimModuleSyntax": true,
+		"noUncheckedSideEffectImports": true
 	}
 }

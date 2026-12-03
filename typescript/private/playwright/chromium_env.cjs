@@ -8,12 +8,12 @@ const { PLAYWRIGHT_BROWSERS_PATH: browsers, DX_PLAYWRIGHT_CLOSURE: closure } = p
 
 if (browsers && closure) {
   const spawn = childProcess.spawn;
-  childProcess.spawn = function (command, args, options) {
+  childProcess.spawn = function (command, args, options, ...rest) {
     if (typeof command !== "string" || !command.startsWith(browsers + path.sep)) {
-      return spawn.apply(this, arguments);
+      return spawn.call(this, command, args, options, ...rest);
     }
     const given = Array.isArray(args) ? options : args;
-    const env = { ...((given && given.env) || process.env), LD_LIBRARY_PATH: closure };
+    const env = { ...(given?.env || process.env), LD_LIBRARY_PATH: closure };
     return spawn.call(this, command, Array.isArray(args) ? args : [], { ...given, env });
   };
   syncBuiltinESMExports();

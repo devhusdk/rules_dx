@@ -144,7 +144,6 @@
 				"noSolidDestructuredProps": "error",
 				"noStringCaseMismatch": "error",
 				"noSwitchDeclarations": "error",
-				"noUndeclaredDependencies": "error",
 				"noUndeclaredVariables": "error",
 				"noUnknownFunction": "error",
 				"noUnknownMediaFeatureName": "error",
@@ -156,7 +155,6 @@
 				"noUnmatchableAnbSelector": "error",
 				"noUnreachable": "error",
 				"noUnreachableSuper": "error",
-				"noUnresolvedImports": "error",
 				"noUnsafeFinally": "error",
 				"noUnsafeOptionalChaining": "error",
 				"noUnusedFunctionParameters": "error",
@@ -772,5 +770,24 @@
 				"useWhileLoopCondition": "error"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": [
+				"**/*.config.{js,mjs,cjs,ts,mts,cts}",
+				"**/*.config.*.{js,mjs,cjs,ts,mts,cts}",
+				"**/eslint*.{js,mjs,cjs,ts,mts,cts}",
+				"**/stylelint*.{js,mjs,cjs,ts,mts,cts}",
+				"**/*transform.{js,mjs,cjs,ts,mts,cts}",
+				"**/.*rc.{js,mjs,cjs}"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noDefaultExport": "off"
+					}
+				}
+			}
+		}
+	]
 }

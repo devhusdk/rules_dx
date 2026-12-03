@@ -1,0 +1,2 @@
+typescript/tests/typecheck_profiles/src/main.ts(7,9): error TS2532: Object is possibly 'undefined'.
+typescript/tests/typecheck_profiles/src/main.ts(10,38): error TS7030: Not all code paths return a value.

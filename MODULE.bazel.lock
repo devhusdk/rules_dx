@@ -2496,7 +2496,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "MBt3TTFqcuSVEPITH8pv1fRDgudAxZxOBDe2ZyBKlwo=",
+        "bzlTransitiveDigest": "KL/HTlp4pxzeD8qJrZ3ys0aqHHmxzUyUE/VG0gJGk8k=",
         "usagesDigest": "YypoOs6jg7B2F/DvYL5cz/g5dl1O+x0K/dsXP04XnnQ=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -15264,13 +15264,13 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/9.4.0-dx5": {
-        "darwin-arm64": "5e8562dc14ec4658dc8f602dd0f34ffc777b990105cd41730ac2881e772ec25a",
-        "darwin-x86_64": "cd17d6d13d843018c2b7563547a0dbf9878697bd67099d8da24585a5566e524e",
-        "linux-arm64": "efc1f7cbf292d832f7efddba95a66d582cf199045e75c68d7f7db198fa159de3",
-        "linux-x86_64": "8f2897656c4b678f993331cc359d67c50a94aea6f0e632f697c93b914490ddb8",
-        "windows-arm64": "91ce3a3518434e4d8b85a36705cb2fc35911e545f4ba47dd561cd659366f8713",
-        "windows-x86_64": "0612a83d705740c25a012ce221bccb09ab0dacd14c5b873e476396be1f19a555"
+      "devhusdk/9.4.0-dx6": {
+        "darwin-arm64": "2a7f9edd3ee03b9a08352992edd04420d444d503173a85c645f704d49cea3739",
+        "darwin-x86_64": "cdf59f310e85f30c75f646b890f7cfd1d2467322c1ef26e5a09fd259b2e5f54a",
+        "linux-arm64": "eec08dd138a166a13541e425a11dd740445feec7719f20ac290ac4011a17a643",
+        "linux-x86_64": "35d66c29f1aa5294e40f04851b39d8d788241457cba9fc80e7b8a89402077a85",
+        "windows-arm64": "3abac57b3ee2092bd78045f8bcdeaa1efbcfef4a985f90291ff2686564ef64a2",
+        "windows-x86_64": "aa6a696be084a62fd5d5f6e819b791265c2fb73163ee1b47c73c397493ad54d4"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

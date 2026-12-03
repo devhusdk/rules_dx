@@ -2497,7 +2497,7 @@
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
         "bzlTransitiveDigest": "WVuTSZNg/xMDvsy0nqZXsv6HH+js3pZ+Nya2NBW4hlY=",
-        "usagesDigest": "zNKJZCHYyDC6S456WotLTtLxdBfSXnuYqs4lW3Xe57U=",
+        "usagesDigest": "YypoOs6jg7B2F/DvYL5cz/g5dl1O+x0K/dsXP04XnnQ=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",

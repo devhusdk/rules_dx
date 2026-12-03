@@ -11,6 +11,8 @@ SDK_NAME = "dx_windows_sdk"
 LICENSE = "visual-studio-build-tools"
 LICENSE_URL = "https://visualstudio.microsoft.com/license-terms/"
 
+VCRUNTIME_NOTICE_FILE = "vcruntime_NOTICE.txt"
+
 UNACCEPTED = unaccepted("dx_msvc", "Visual Studio Build Tools license", LICENSE_URL, LICENSE)
 
 RUNTIME_DIRECTORIES = [
@@ -52,6 +54,16 @@ def cell_files(vc_repo, sdk_repo, host, target):
         for d in ["ucrt", "um"]
     ] + [sdk + "winsdk_bin_" + host]
 
+def vcruntime_notice():
+    """Returns the notice shipped with the app-local Visual C++ Redistributable files."""
+    return (
+        "vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, msvcp140_1.dll and msvcp140_2.dll are the Microsoft Visual\n" +
+        "C++ Redistributable files from the Visual Studio Build Tools. They are shipped\n" +
+        "app-local under the distributable code terms of the Visual Studio license:\n" +
+        LICENSE_URL + "\n\n" +
+        "Copyright (c) Microsoft Corporation. All rights reserved.\n"
+    )
+
 def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET_VERSION, sdk_version = WINDOWS_SDK_INCLUDE_VERSION, redist_version = VC_REDIST_VERSION):
     """Returns the BUILD text of the hub repository."""
     text = 'load("{}", "native_runtime")\n\npackage(default_visibility = ["//visibility:public"])\n\n'.format(str(Label("//deploy/private:native_runtime.bzl")))
@@ -90,7 +102,7 @@ def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET
     if accepted:
         text += 'native_runtime(\n    name = "msvc_vcruntime",\n    srcs = {},\n    notice = "{}",\n    redistribution = "app_local",\n    source = "Visual C++ Redistributable",\n    version = "{}",\n)\n\n'.format(
             render_select([(":windows_arm64", [":vcruntime_arm64"])], default = [":vcruntime_x64"]),
-            str(Label("//cc/private/toolchain:msvc_vcruntime_notice")),
+            ":" + VCRUNTIME_NOTICE_FILE,
             redist_version,
         )
     else:

@@ -132,10 +132,14 @@ rust_test(
     data = [
         ":hello_cxx_release",
         ":hello_gcc_release",
+        "@dx_gcc_runtime_notice//:COPYING.RUNTIME",
+        "@dx_gcc_runtime_notice//:COPYING3",
     ],
     env = {
         "ARCHIVE_C": "$(rootpath :hello_gcc_release)",
         "ARCHIVE_CXX": "$(rootpath :hello_cxx_release)",
+        "GCC_COPYING3": "$(rootpath @dx_gcc_runtime_notice//:COPYING3)",
+        "GCC_RUNTIME_EXCEPTION": "$(rootpath @dx_gcc_runtime_notice//:COPYING.RUNTIME)",
     },
     target_compatible_with = [
         "@platforms//os:linux",

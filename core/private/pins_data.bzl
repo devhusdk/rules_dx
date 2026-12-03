@@ -711,6 +711,20 @@ DATA = {
                 ],
                 "version": "16.2.0",
             },
+            "gcc_runtime_copying3": {
+                "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+                "urls": [
+                    "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-16.2.0/COPYING3",
+                ],
+                "version": "16.2.0",
+            },
+            "gcc_runtime_exception": {
+                "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+                "urls": [
+                    "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-16.2.0/COPYING.RUNTIME",
+                ],
+                "version": "16.2.0",
+            },
             "windows_support": {
                 "sha256": "98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890",
                 "strip_prefix": "windows_support-0.4.1",
@@ -3122,6 +3136,24 @@ DATA = {
                     "https://github.com/apple/tree-sitter-pkl/archive/refs/tags/v{version}.tar.gz",
                 ],
                 "version": "0.22.0",
+            },
+            "write_good": {
+                "build_file": "//core/quality/artifacts:write_good.BUILD.bazel",
+                "kind": "archive",
+                "licenses": [
+                    {
+                        "name": "MIT",
+                        "source": "https://github.com/errata-ai/write-good/blob/v{version}/LICENSE",
+                    },
+                ],
+                "repo": "dx_vale_write_good",
+                "sha256": "2960ef10861ddc7dc76292a4967eb3789bf05ca24f862042f6d15f53332887f0",
+                "strip_prefix": "write-good",
+                "tool": "write-good",
+                "urls": [
+                    "https://github.com/errata-ai/write-good/releases/download/v{version}/write-good.zip",
+                ],
+                "version": "0.4.1",
             },
             "zanuda": {
                 "kind": "duniverse",

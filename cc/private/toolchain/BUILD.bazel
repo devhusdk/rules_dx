@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
@@ -60,6 +59,7 @@ real_source_target(
         "select.bzl",
         "unavailable.bzl",
         "runtime_libs.bzl",
+        "runtime_notice.bzl",
     ],
     tags = ["corpus"],
 )
@@ -67,11 +67,6 @@ real_source_target(
 exports_files(
     ["pins.bzl"],
     visibility = ["//cc/tests/gcc_linux_x86_64:__pkg__"],
-)
-
-exports_files(
-    ["notices/MSVC_REDISTRIBUTABLE.txt"],
-    visibility = ["//qt/private/toolchain:__pkg__"],
 )
 
 native_runtime(
@@ -93,17 +88,10 @@ gcc_runtime_libs(
 native_runtime(
     name = "gcc_linux_libstdcxx",
     srcs = [":gcc_linux_libstdcxx_libs"],
-    notice = "gcc_linux_libstdcxx_NOTICE.txt",
+    notice = "@dx_gcc_runtime_notice//:NOTICE.txt",
     redistribution = "app_local",
     source = "gcc " + GCC_VERSION,
     version = GCC_VERSION,
-    visibility = ["//visibility:public"],
-)
-
-copy_file(
-    name = "msvc_vcruntime_notice",
-    src = "notices/MSVC_REDISTRIBUTABLE.txt",
-    out = "msvc_vcruntime_NOTICE.txt",
     visibility = ["//visibility:public"],
 )
 

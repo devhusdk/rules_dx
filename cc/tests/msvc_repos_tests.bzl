@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
-load("//cc/private/toolchain/msvc:repos.bzl", "HUB_NAME", "LICENSE", "RUNTIME_DIRECTORIES", "SDK_DIRECTORIES", "UNACCEPTED", "cell_files", "hub_build")
+load("//cc/private/toolchain/msvc:repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "RUNTIME_DIRECTORIES", "SDK_DIRECTORIES", "UNACCEPTED", "VCRUNTIME_NOTICE_FILE", "cell_files", "hub_build", "vcruntime_notice")
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
@@ -34,6 +34,9 @@ def _checks():
             UNACCEPTED,
             "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel",
         ),
+        expect_contains("vcruntime notice carries the copyright line", vcruntime_notice(), "Copyright (c) Microsoft Corporation. All rights reserved."),
+        expect_contains("vcruntime notice carries the license url", vcruntime_notice(), LICENSE_URL),
+        expect_contains("accepted hub ships the vcruntime notice", accepted_hub, 'notice = ":' + VCRUNTIME_NOTICE_FILE + '"'),
         expect_equal("license name", LICENSE, "visual-studio-build-tools"),
         expect_contains("x64 cell", accepted_hub, 'name = "cc_toolchain_x64_x64",\n    msvc_version = "14.44.35207",\n    sdk_version = "10.0.26100.0",\n    vc_repo = "' + _VC + '",\n    sdk_repo = "' + _SDK + '",\n    files = ' + json.encode(cell_files(_VC, _SDK, "x64", "x64")) + ',\n    exec_cpu = "x64",\n    target_cpu = "x64",'),
         expect_contains("native arm64 cell", accepted_hub, "files = " + json.encode(cell_files(_VC, _SDK, "arm64", "arm64")) + ',\n    exec_cpu = "arm64",\n    target_cpu = "arm64",'),

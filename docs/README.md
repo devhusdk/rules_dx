@@ -38,7 +38,6 @@ Read these in order:
 - [Use JetBrains IDEs and other editors](editors.md)
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)
-- [Licenses](licenses.md)
 - [Support matrix](support-matrix.md)
 - [Supported surface](supported-surface.md)
 - [Standard tiers](tiers-standard.md)

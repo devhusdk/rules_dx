@@ -3,7 +3,8 @@
 load("//cc/private/toolchain/gcc_repo:defs.bzl", "gcc_declare_toolchain")
 load("//cc/private/toolchain/msvc:extensions.bzl", "msvc_hub")
 load(":hub.bzl", "cc_hub_files")
-load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_VERSION")
+load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION", "GCC_VERSION")
+load(":runtime_notice.bzl", "gcc_runtime_notice")
 
 _LDFLAGS = ["-static-libasan", "-static-libtsan", "-static-libubsan", "-lm"]
 
@@ -67,6 +68,13 @@ def _cc_impl(mctx):
         extra_ldflags = _LDFLAGS,
         extra_enabled_features = _EXTRA_ENABLED,
         extra_known_features = _EXTRA_KNOWN,
+    )
+    gcc_runtime_notice(
+        name = "dx_gcc_runtime_notice",
+        exception_sha256 = GCC_RUNTIME_EXCEPTION["sha256"],
+        exception_urls = [GCC_RUNTIME_EXCEPTION["url"]],
+        license_sha256 = GCC_RUNTIME_COPYING3["sha256"],
+        license_urls = [GCC_RUNTIME_COPYING3["url"]],
     )
     msvc_hub(mctx)
     _hub(name = "dx_cc_toolchains", files = cc_hub_files(mctx.getenv("DX_CC_TOOLCHAINS")))

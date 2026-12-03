@@ -1,5 +1,5 @@
 use dx_testing::env_file;
-use dx_testing_image::consumer_archive::{GccArchive, assert_gcc_archive};
+use dx_testing_image::consumer_archive::{GccArchive, assert_gcc_archive, unpack};
 
 const GLIBC: [&str; 3] = ["gcc_linux_glibc", "2.28", "os_supplied"];
 const LIBSTDCXX: [&str; 3] = ["gcc_linux_libstdcxx", "16.2.0", "app_local"];
@@ -41,4 +41,15 @@ fn dynamic_libstdcxx_app_ships_its_runtime_and_runs_from_the_archive() {
             stdout: "hello from c++",
         },
     );
+}
+
+#[test]
+fn libstdcxx_notice_carries_the_gcc_runtime_exception_and_the_gpl() {
+    let unpacked = unpack(&env_file("ARCHIVE_CXX"), "gcc-libstdcxx-notice");
+    let notice = std::fs::read_to_string(unpacked.dir.join("notices/gcc_linux_libstdcxx"))
+        .expect("read the shipped notice");
+    for var in ["GCC_RUNTIME_EXCEPTION", "GCC_COPYING3"] {
+        let text = std::fs::read_to_string(env_file(var)).expect("read the license text");
+        assert!(notice.contains(&text), "the notice lacks the text of {var}");
+    }
 }

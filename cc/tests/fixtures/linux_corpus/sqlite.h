@@ -10,8 +10,8 @@ extern "C" {
 #endif
 
 int dx_sqlite_open(const char *path, dx_sqlite_db *out);
-int dx_sqlite_exec(dx_sqlite_db db, const char *sql);
-int dx_sqlite_close(dx_sqlite_db db);
+int dx_sqlite_exec(dx_sqlite_db handle, const char *sql);
+int dx_sqlite_close(dx_sqlite_db handle);
 
 #ifdef __cplusplus
 }

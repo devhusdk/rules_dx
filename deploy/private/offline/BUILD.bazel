@@ -69,7 +69,6 @@ rust_test(
     tags = ["no-coverage"],
     deps = [
         "//cli/digest:dx_digest",
-        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

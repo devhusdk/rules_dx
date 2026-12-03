@@ -6,6 +6,10 @@
 #include "cc/tests/fixtures/strict_generation/strict.h"
 
 int main() {
-  assert(StrictGreet("world") == "strict hello world");
+  try {
+    assert(StrictGreet("world") == "strict hello world");
+  } catch (...) {
+    return 1;
+  }
   return 0;
 }

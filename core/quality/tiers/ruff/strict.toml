@@ -22,6 +22,3 @@ preview = false
 "*_test.py" = ["S101", "ARG"]
 "test_*.py" = ["S101", "ARG"]
 "*.ipynb" = ["T201"]
-
-[lint.flake8-copyright]
-notice-rgx = "Copyright \\d{4} devhusdk"

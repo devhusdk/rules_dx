@@ -4,3 +4,6 @@ target-version = "py312"
 
 [lint]
 extend-select = ["E4", "E7", "E9", "W", "I"]
+
+[lint.flake8-copyright]
+notice-rgx = "Copyright \\d{4} devhusdk"

@@ -2781,6 +2781,11 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
+    lock = "//core/quality/tools/python/pytest_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/pytest_deps:pyproject.toml",
+)
+dx_quality_uv.project(
+    hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/sqlfluff:uv.lock",
     pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
 )

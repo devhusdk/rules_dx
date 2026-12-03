@@ -527,12 +527,30 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 ```diff
 --- a/core/quality/tiers/ruff/strict.toml
 +++ b/core/quality/tiers/ruff/strict.toml
-@@ -1,119 +1,27 @@
+@@ -1,108 +1,24 @@
  [lint]
 -select = [
 -  "S",
 -  "PLE",
--  "PLW",
+-  "PLW0120",
+-  "PLW0127",
+-  "PLW0128",
+-  "PLW0129",
+-  "PLW0131",
+-  "PLW0133",
+-  "PLW0177",
+-  "PLW0245",
+-  "PLW0406",
+-  "PLW0602",
+-  "PLW0642",
+-  "PLW0711",
+-  "PLW1501",
+-  "PLW1507",
+-  "PLW1508",
+-  "PLW1509",
+-  "PLW1510",
+-  "PLW1641",
+-  "PLW2101",
 -  "PT010",
 -  "PT011",
 -  "PT015",
@@ -540,7 +558,6 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 -  "PT025",
 -  "PT026",
 -  "PT030",
--  "TRY",
 -  # syntax errors
 -  "E902",
 -  # pyflakes
@@ -565,7 +582,6 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 -  "F523",
 -  "F524",
 -  "F525",
--  "F541",
 -  "F601",
 -  "F602",
 -  "F621",
@@ -593,13 +609,8 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 -  "B004",
 -  "B005",
 -  "B006",
--  "B007",
 -  "B008",
--  "B009",
--  "B010",
--  "B011",
 -  "B012",
--  "B013",
 -  "B014",
 -  "B015",
 -  "B016",
@@ -610,11 +621,8 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 -  "B021",
 -  "B022",
 -  "B023",
--  "B024",
 -  "B025",
 -  "B026",
--  "B027",
--  "B028",
 -  "B029",
 -  "B030",
 -  "B031",
@@ -623,23 +631,8 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 -  "B034",
 -  "B035",
 -  "B039",
--  "B904",
--  "B905",
--  "B911",
--  "B912",
 -  # deprecated APIs
 -  "UP005",
--  "UP019",
--  "UP026",
--  "UP035",
--  "UP036",
--  # unused
--  "ARG001",
--  "ARG002",
--  "ARG003",
--  "ARG004",
--  "ARG005",
--  "RUF059",
 +select = ["ALL"]
 +ignore = [
 +  "COM812",
@@ -657,18 +650,13 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 +  "S603",
 +  "W191",
  ]
--ignore = ["S101", "S603", "TRY003", "TRY300", "TRY301", "TRY400"]
+-ignore = ["S101", "S603"]
  preview = false
- 
- [lint.per-file-ignores]
--"*_test.py" = ["ARG"]
--"test_*.py" = ["ARG"]
++
++[lint.per-file-ignores]
 +"*_test.py" = ["S101", "ARG"]
 +"test_*.py" = ["S101", "ARG"]
 +"*.ipynb" = ["T201"]
-+
-+[lint.flake8-copyright]
-+notice-rgx = "Copyright \\d{4} devhusdk"
 ```
 
 ### shfmt

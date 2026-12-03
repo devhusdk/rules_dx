@@ -50,6 +50,10 @@ class StrictExclusionsTest(unittest.TestCase):
         """Ignoring a preview-only rule does nothing."""
         assert not set(PREVIEW_ONLY) & set(self.lint["ignore"])
 
+    def test_copyright_pattern_is_left_to_the_consumer(self) -> None:
+        """Strict sets no notice pattern, so ruff's default applies to consumers."""
+        assert "flake8-copyright" not in self.lint
+
 
 if __name__ == "__main__":
     unittest.main()

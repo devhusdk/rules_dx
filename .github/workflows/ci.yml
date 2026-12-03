@@ -64,7 +64,6 @@ jobs:
         platform: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]' || '["linux_x86_64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     env:
-      # The consumer's --config=ci names no cache, so the credential helper action puts this one in BB_ARGS.
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,8 +74,10 @@ jobs:
         run: echo "USE_BAZEL_VERSION=$(cat ../../.bazelversion)" >> "$GITHUB_ENV"
       - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
-      - name: Fail if dx generate changed a committed consumer file
-        run: git diff --exit-code -- .
+      - name: Fail if dx generate changed or added a consumer file git keeps
+        uses: ./.github/actions/assert-clean-tree
+        with:
+          path: e2e/consumer
       - name: Test every target
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
       - name: Run dx check

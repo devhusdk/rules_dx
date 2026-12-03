@@ -577,10 +577,7 @@ const NOT_SHIPPED_DIRS: [&str; 4] = [
     "tools/testing/nested_cache/",
 ];
 
-/// The workspace `.bcr/presubmit.yml` names as `module_path`. It ships so the BCR can run it.
 const E2E_CONSUMER: &str = "e2e/consumer/";
-/// What dx writes into the consumer. The repository gitignores these and the candidate generates
-/// them with the dx of this commit, so the archive never carries a copy that lags rules_dx.
 const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
 fn e2e_generated(path: &str) -> bool {
@@ -670,8 +667,6 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
     Ok(files)
 }
 
-/// Writes the committed consumer to a scratch dir and returns what `dx generate --apply` would
-/// add there: the `.dx` preset layers and the rules_dx patch wiring.
 fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
     let consumer: Vec<(&str, &TreeFile)> = files
         .iter()
@@ -711,8 +706,6 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
             data,
         })
         .collect();
-    // Every patch edit must land in the generated directory; an edit to MODULE.bazel means the
-    // committed consumer is not wired and BCR would run something other than what CI ran.
     if let Some(file) = out.iter().find(|file| !e2e_generated(&file.path)) {
         return Err(not_wired(format!(
             "{} needs an edit; run dx generate --apply in {E2E_CONSUMER}",

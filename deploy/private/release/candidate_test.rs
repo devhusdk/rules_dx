@@ -219,7 +219,6 @@ bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
 include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
-/// Commits a consumer like e2e/consumer, without the files dx generates into it.
 fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
     let consumer = fixture.repo.join("e2e/consumer");
     write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE.as_bytes());

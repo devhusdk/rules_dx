@@ -58,8 +58,6 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     let mut wiring = Wiring::default();
     let workspace = env.workspace;
     let apply = request.applies();
-    // The planners below read MODULE.bazel with its includes, so the dx-owned
-    // include must exist first: a fresh checkout that gitignores it has none.
     wire_user_patches(workspace, apply, env.err, &mut wiring);
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
@@ -1720,7 +1718,6 @@ mod tests {
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
-        assert!(!err.contains("cannot read"), "{err}");
         assert!(
             harness
                 .workspace

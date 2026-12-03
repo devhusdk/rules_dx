@@ -263,6 +263,7 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude typescript/tests/fixtures/proto/v1
 # gazelle:exclude vue/tests/fixtures/app
 # gazelle:exclude vue/tests/fixtures/typecheck
+# gazelle:exclude .github/actions/assert-clean-tree
 # gazelle:exclude .github/actions/assert-no-secret
 # gazelle:exclude .github/actions/remote-cache-helper
 # gazelle:exclude asciidoc/tests/fixtures

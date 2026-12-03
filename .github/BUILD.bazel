@@ -24,6 +24,7 @@ filegroup(
 )
 
 exports_files([
+    "actions/assert-clean-tree/clean.cjs",
     "actions/assert-no-secret/scan.cjs",
     "actions/remote-cache-helper/helper.cjs",
     "actions/setup-bazel/windows.sh",

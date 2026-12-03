@@ -78,13 +78,18 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
+    let tail = &QUERY_FLAGS[1..];
+    let Some(head_len) = flags.len().checked_sub(tail.len()) else {
+        return false;
+    };
+    let (head, have) = flags.split_at(head_len);
     [EXPRESSION, ROOT_EXPRESSION].contains(&last.as_str())
-        && flags.len() >= QUERY_FLAGS.len()
-        && flags
+        && have.iter().zip(tail).all(|(have, want)| have == want)
+        && head
             .iter()
-            .rev()
-            .zip(QUERY_FLAGS.iter().rev())
-            .all(|(have, want)| have == want)
+            .skip(1)
+            .find(|arg| !arg.starts_with('-'))
+            .is_some_and(|verb| verb == QUERY_FLAGS[0])
 }
 
 fn is_test_kind(kind: &str) -> bool {

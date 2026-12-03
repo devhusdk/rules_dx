@@ -590,12 +590,12 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
     };
-    let repository_runner = dx_plan::resolve::RepositoryOptionsQuery::new(
-        &bazel_query_runner,
+    let info_runner = dx_plan::resolve::CachedInfo::new(&bazel_query_runner);
+    let graph_runner = dx_plan::resolve::PersistentGraphQuery::new(&info_runner);
+    let query_runner = dx_plan::resolve::RepositoryOptionsQuery::new(
+        &graph_runner,
         invocation.raw_bazel_options(),
     );
-    let info_runner = dx_plan::resolve::CachedInfo::new(&repository_runner);
-    let query_runner = dx_plan::resolve::PersistentGraphQuery::new(&info_runner);
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let mut err = io::stderr();

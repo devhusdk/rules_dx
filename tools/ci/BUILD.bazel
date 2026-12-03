@@ -399,25 +399,6 @@ real_source_target(
     tags = ["corpus"],
 )
 
-rust_test(
-    name = "coverage_cells_test",
-    size = "small",
-    srcs = ["coverage_cells_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "coverage_cells_test",
-    crate_root = "coverage_cells_test.rs",
-    data = ["//tools/coverage:cells.txt"],
-    deps = [
-        "//tools/ci/coverage_cells",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
 real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],

@@ -1,4 +1,4 @@
-# What the //tools/testing/consumer go_prebuilt_guard_test, rust_prebuilt_guard_test, java_prebuilt_guard_test and in_graph_prebuilt_guard let a consumer compile.
+# What the //tools/testing/consumer go_prebuilt_guard_test, rust_prebuilt_guard_test and java_prebuilt_guard_test let a consumer compile.
 # `label <canonical label> [<lang>...]  # reason`: a rules_dx binary the consumer may build;
 # with languages, only a consumer of one of those languages.
 # `repo rules_dx++dx_pins+rules_<name> <lang>...  # reason`: an upstream rule set whose binaries

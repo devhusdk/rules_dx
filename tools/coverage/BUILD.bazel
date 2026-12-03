@@ -7,11 +7,6 @@ package(default_visibility = VIS_TOOLS)
 # gazelle:exclude haskell
 # gazelle:exclude ocaml
 
-exports_files(
-    ["cells.txt"],
-    visibility = VIS_TOOLS,
-)
-
 filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),

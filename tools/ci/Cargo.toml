@@ -22,10 +22,6 @@ name = "config_consistency_test"
 path = "config_consistency_test.rs"
 
 [[test]]
-name = "coverage_cells_test"
-path = "coverage_cells_test.rs"
-
-[[test]]
 name = "crate_platform_pins_test"
 path = "crate_platform_pins_test.rs"
 

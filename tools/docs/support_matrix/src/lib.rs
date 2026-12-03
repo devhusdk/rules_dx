@@ -399,8 +399,6 @@ pub fn row_platforms(
     )?;
     let check = workflows::check_job(CI_WORKFLOW, &ci)?;
     let ids: Vec<&str> = facts.platforms.iter().map(|p| p.id.as_str()).collect();
-    // A host may run CI before languages.bzl claims it, so the matrix only needs
-    // every platform it lists to be a host, and the check matrix to name hosts.
     let hosts: Vec<&str> = runners.values().map(String::as_str).collect();
     for platform in ids
         .iter()

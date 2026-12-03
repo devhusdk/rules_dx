@@ -669,13 +669,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ci_coverage_cells"
-version = "0.0.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "ci_docs_scope"
 version = "0.0.0"
 

@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "clang_cl_profile_no_mingw.patch",
     "profile_wasi.patch",
-    "unwatched_overlay_inputs.patch",
     "msvc_source_directories.patch",
     "lse_atomic_sources.patch",
     "stage0_runtime_features.patch",

@@ -345,7 +345,7 @@ dx lints `main` with the target's sources, unless you set it to a label.
 other file is private: do not load it or depend on it.
 
 The Bazel version in `.bazelversion` is the tested baseline.
-Bazel 9.3.3 or later is required.
+Bazel 9.4.0 or later is required.
 
 Language rules:
 

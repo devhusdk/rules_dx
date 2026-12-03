@@ -281,7 +281,7 @@
     },
     "@@rules_dx+//rust:extensions.bzl%cargo": {
       "general": {
-        "bzlTransitiveDigest": "IJ2HnkgetwYtPu+u6+ZauXG1co18BPs7Bc/1HCRa6pA=",
+        "bzlTransitiveDigest": "dj4CdT758ZB0+RvQy3zfxQe1GEXz+cFycKIK50jWcsw=",
         "usagesDigest": "p1XGG4ZV41/18zEC0jVqGFE4K7IqVKXeeLjCY/8F1GE=",
         "recordedInputs": [
           "ENV:CARGO_BAZEL_DEBUG \\0",
@@ -333,7 +333,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "WVuTSZNg/xMDvsy0nqZXsv6HH+js3pZ+Nya2NBW4hlY=",
+        "bzlTransitiveDigest": "LrSUMEbgkPJMzx364QtFneabcKy7Fvm/Vax7OXd1w3Y=",
         "usagesDigest": "4ux/CddFIJSlLMBz7sYXxbWjSQCVi4GMKsBPhxnHWQY=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",

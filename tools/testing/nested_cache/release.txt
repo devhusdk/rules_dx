@@ -311,6 +311,12 @@ https://cdn.azul.com/zulu/bin/zulu25.36.15-ca-jdk25.0.4-win_x64.zip a91265f0f0fb
 https://dl.google.com/android/repository/android-ndk-r27-darwin.zip 2f2ef00b22fe22c1c9c78fda1b38ea7ffa6528e25eac0b70a92f8cb0093143be
 https://dl.google.com/android/repository/android-ndk-r27-linux.zip 2f17eb8bcbfdc40201c0b36e9a70826fcd2524ab7a2a235e2c71186c302da1dc
 https://dl.google.com/android/repository/android-ndk-r27-windows.zip 342ceafd7581ae26a0bd650a5e0bbcd0aa2ee15eadfd7508b3dedeb1372d7596
+https://dl.google.com/go/go1.26.7.darwin-amd64.tar.gz 92e8b34bff3c89ab16404c595669ac8cb004cc2f676dcbd1f5b87a6b8def3b47
+https://dl.google.com/go/go1.26.7.darwin-arm64.tar.gz 020a1e8224811be75163e920bc77e0926a1390a6aeea19bdcf23f74b9d749f6d
+https://dl.google.com/go/go1.26.7.linux-amd64.tar.gz ffb5f8de10c62550dfddab66b36b57030721e0a44a3218e9e1181d7b59f121ca
+https://dl.google.com/go/go1.26.7.linux-arm64.tar.gz 5a4ec883379d51ee9ce1040d5e87f8d35e20387574dd8c947feb01eabc3c1b37
+https://dl.google.com/go/go1.26.7.windows-amd64.zip f4f534a486e4bc3387fa18f08208f2f854b7aaea8a08f2a2d829a914a05abb11
+https://dl.google.com/go/go1.26.7.windows-arm64.zip 6f1b08de9e2dd94f69c52e524ab6834737275253291e8fd7f1c12ed4eceeda89
 https://dl.google.com/go/go1.27.4.darwin-amd64.tar.gz 2b799377704ef12db39bd254995d5c348c9cc8d86562ca817724390e56c38f43
 https://dl.google.com/go/go1.27.4.darwin-arm64.tar.gz 91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4
 https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
@@ -545,6 +551,7 @@ https://github.com/aspect-build/zstd-prebuilt/releases/download/v1.5.6-bcr1/zstd
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-apple-darwin-install_only.tar.gz 2c01f29e9e4ddbd57e0319fedecf1f3e222558fce394a3ed4e39d0f750c11988
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-pc-windows-msvc-install_only.tar.gz f003d15139e0baa39563388b7e29c44a6c4dda3987dbd7cec2050eca32450d4f
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-aarch64-unknown-linux-gnu-install_only.tar.gz 15c00b489fb89c7e3dc433800cd8b932ab3f8825870c1919fbe747f493edf81d
+https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-apple-darwin-install_only.tar.gz 8ad52a15de26e67d53f5c14f338433c59d5a2711852adc59043a20ec8da71a52
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-pc-windows-msvc-install_only.tar.gz 43990976c8de6b72a7525cb509eedaf869a8dd116167e708af08bca50cd8ef00
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.12.13+20260303-x86_64-unknown-linux-gnu-install_only.tar.gz 4e5ac5a04afc4fe164e92e3844d6dbda03b33baeb62e032b5c9a8198280221e2
 https://github.com/astral-sh/python-build-standalone/releases/download/20260303/cpython-3.13.12+20260303-x86_64-apple-darwin-install_only.tar.gz 07833bcaf50c80065db8a21d7ae0459939d95e3cf399ce8f7df908ddfc4d275f
@@ -765,6 +772,11 @@ https://mirror.bazel.build/bazel_java_tools/releases/java/v21.0/java_tools_darwi
 https://mirror.bazel.build/bazel_java_tools/releases/java/v21.0/java_tools_linux-v21.0.zip cf585d7dddf524672815bb09d92bcc8a54f55e5ee7b7e5c862756b6e5ef1be1d
 https://mirror.bazel.build/bazel_java_tools/releases/java/v21.0/java_tools_linux_aarch64-v21.0.zip e44592d23b88a6773f558a7b19437f42d3fe72cef02a2d3da591c0e304b5cc8d
 https://mirror.bazel.build/bazel_java_tools/releases/java/v21.0/java_tools_windows-v21.0.zip 6dc3eba1567b700622e77523af397a9d2fb314706243318981459a1e980abe3a
+https://mirror.bazel.build/bazel_java_tools/releases/java/v23.0/java_tools_darwin_arm64-v23.0.zip 19ae285d613c7ae6ac48934e3eb4b1369f71be78d73f7a2ec0cb65fe3a4d547e
+https://mirror.bazel.build/bazel_java_tools/releases/java/v23.0/java_tools_darwin_x86_64-v23.0.zip 23c55ad8290b418629363635a9e731fcd40f2bf61d1fdd770a3e3e8f076af105
+https://mirror.bazel.build/bazel_java_tools/releases/java/v23.0/java_tools_linux-v23.0.zip 736012c3a4001eaace7bb256550f2e0bb22a7c070a2291a10bcee785f6f3c607
+https://mirror.bazel.build/bazel_java_tools/releases/java/v23.0/java_tools_linux_aarch64-v23.0.zip 787e1acbe823ee9f66072db153d96f495ff63763e450ee9858545a41b1711229
+https://mirror.bazel.build/bazel_java_tools/releases/java/v23.0/java_tools_windows-v23.0.zip a1f7cb82d1e672c8ae4111b181f82c3d9748bc003255a53c5a5bd43e9f3596ad
 https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.40/LICENCE 87d884eceb7fc54611470ce9f74280d28612b0c877adfc767e9676892a638987
 https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.44/LICENCE 030087e2e8dd7c1bdd26057d25d4ded8f45bbf01ad458d68665ad04b8b0fbedf
 https://raw.githubusercontent.com/qt/qtbase/5a1194b2d368e2d72c230205c464b04a2f23eccd/LICENSES/GPL-2.0-only.txt 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643

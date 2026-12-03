@@ -236,6 +236,26 @@ fn read_events<R: BufRead>(
     Ok(())
 }
 
+impl OutputAccount {
+    #[must_use]
+    pub fn without(&self, foreign: &crate::Foreign) -> OutputAccount {
+        let own =
+            |target: &&TargetOutput| !foreign.covers(Some(&target.label), target.aspect.as_deref());
+        OutputAccount {
+            targets: self.targets.iter().filter(own).cloned().collect(),
+            no_work: self.no_work.iter().filter(own).cloned().collect(),
+            ended: self.ended,
+            gaps: self
+                .gaps
+                .iter()
+                .filter(|gap| !foreign.covers(gap.label.as_deref(), gap.aspect.as_deref()))
+                .cloned()
+                .collect(),
+            problem: self.problem.clone(),
+        }
+    }
+}
+
 impl OutputEvents {
     pub fn account(
         &self,

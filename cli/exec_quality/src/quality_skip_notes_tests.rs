@@ -1,4 +1,5 @@
 use super::{read_skip_notes, skip_notice};
+use crate::walk::Walk;
 use dx_exec_core::common::read_output_events;
 
 fn target(label: &str, set: &str) -> [String; 1] {
@@ -33,7 +34,7 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
     std::fs::write(&bep, lines.join("\n")).expect("bep");
     assert_eq!(
         read_skip_notes(
-            &read_output_events(&bep).expect("events"),
+            &Walk::new(read_output_events(&bep).expect("events")),
             &dx_bep::Foreign::default(),
             dir.path()
         ),
@@ -54,7 +55,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
         labels: std::collections::BTreeSet::new(),
     };
     let events = read_output_events(&bep).expect("events");
-    assert!(read_skip_notes(&events, &foreign, dir.path()).is_empty());
+    assert!(read_skip_notes(&Walk::new(events), &foreign, dir.path()).is_empty());
 }
 
 #[test]

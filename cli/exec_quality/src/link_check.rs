@@ -42,17 +42,15 @@ pub(crate) struct Outcome {
     pub(crate) problems: Vec<String>,
 }
 
+use crate::walk::Walk;
+
 pub(crate) fn read_requests(
-    events: &dx_bep::OutputEvents,
+    walk: &Walk,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> Vec<(String, Vec<u8>)> {
-    let Ok(account) = dx_exec_core::common::own_account(
-        events,
-        dx_plan::plan::LINK_REQUEST_OUTPUT_GROUP,
-        workspace,
-        foreign,
-    ) else {
+    let Ok(account) = walk.account(dx_plan::plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)
+    else {
         return Vec::new();
     };
     let mut seen = BTreeSet::new();

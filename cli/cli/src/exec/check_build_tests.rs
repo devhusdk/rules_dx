@@ -325,3 +325,21 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
     );
     assert!(leftover_events(&harness).is_empty());
 }
+
+#[test]
+fn an_unreadable_lint_result_leaves_format_and_typecheck_as_their_own_builds_report() {
+    let (harness, events) = mixed("shared-unreadable-lint", true);
+    for (_, line) in &events {
+        let event: Value = serde_json::from_str(line).unwrap_or_default();
+        let uri = event["namedSetOfFiles"]["files"][0]["uri"].as_str();
+        if let Some(path) = uri.and_then(|uri| uri.strip_prefix("file://"))
+            && path.contains("lint")
+            && path.ends_with(".pb")
+        {
+            std::fs::remove_file(path).expect("remove lint result");
+        }
+    }
+    let (runs, _) = both_ways(&harness, &events, &["check", "--output=json"]);
+    assert_eq!(runs[1], runs[0]);
+    assert_eq!(finding_messages(&runs[1][0].1), ["format finding"]);
+}

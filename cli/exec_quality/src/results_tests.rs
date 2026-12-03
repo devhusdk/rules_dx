@@ -2,6 +2,7 @@ use super::{
     Collected, Unstable, collect_results_in, map_diagnostic, map_severity, stage_artifact,
     stage_result,
 };
+use crate::walk::Walk;
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full, temp_dir};
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
@@ -203,8 +204,8 @@ fn invalid_output_group_rejected() {
     assert!(error.message().contains("invalid BEP config"));
 }
 
-fn events(bep: &Path) -> dx_bep::OutputEvents {
-    read_output_events(bep).expect("events")
+fn events(bep: &Path) -> Walk {
+    Walk::new(read_output_events(bep).expect("events"))
 }
 
 const ASPECT: &str = "//core/quality:families/core.bzl%real_lint_aspect";

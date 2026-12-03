@@ -16,6 +16,7 @@ mod quality_reconcile;
 mod quality_reports;
 mod quality_security;
 mod results;
+mod walk;
 
 use crate::check_build::{SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
@@ -25,6 +26,7 @@ use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
 use crate::results::{Collected, collect_results, invert_repo_mapping};
+use crate::walk::Walk;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
@@ -32,7 +34,7 @@ use dx_exec_core::common::{
     CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects,
     PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
-    findings_summary, operational_output, own_account, pre_exec, preset_rewritten, read_actions,
+    findings_summary, operational_output, pre_exec, preset_rewritten, read_actions,
     read_output_events, remove_scratch, report_dx_error, report_failure, resolve_failed,
     run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
@@ -204,11 +206,11 @@ pub fn guard_build_output(
 }
 
 pub(crate) fn read_skip_notes(
-    events: &dx_bep::OutputEvents,
+    walk: &Walk,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> Vec<String> {
-    let Ok(account) = own_account(events, SKIP_OUTPUT_GROUP, workspace, foreign) else {
+    let Ok(account) = walk.account(SKIP_OUTPUT_GROUP, workspace, foreign) else {
         return Vec::new();
     };
     let mut seen = BTreeSet::new();
@@ -246,7 +248,7 @@ struct BepRead {
     path: PathBuf,
     foreign: dx_bep::Foreign,
     owned: bool,
-    events: Option<Rc<dx_bep::OutputEvents>>,
+    events: Option<Rc<Walk>>,
 }
 
 impl BepRead {
@@ -444,7 +446,7 @@ fn run_quality_build(
     kind: &mut PhaseKind,
     build: &BuildPlan,
     bep: &Path,
-) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
+) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<Walk>>), i32> {
     let mut action_counts = None;
     let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
     let foreign = dx_bep::Foreign::default();
@@ -661,7 +663,7 @@ fn collect_run(
     };
     let stream = match &events.events {
         Some(stream) => Ok(Rc::clone(stream)),
-        None => read_output_events(bep).map(Rc::new),
+        None => read_output_events(bep).map(|events| Rc::new(Walk::new(events))),
     };
     let collected = stream.and_then(|stream| {
         collect_results(&stream, foreign, workspace, &repo_mapping).map(|done| (stream, done))

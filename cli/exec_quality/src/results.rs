@@ -7,7 +7,7 @@ use dx_plan::resolve::path_in_filter;
 use quality_result::{build_deps, decode_validated, proto};
 
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
-use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
+use dx_exec_core::common::{FileChange, apply_to_bytes};
 
 #[derive(Default)]
 struct Staged {
@@ -479,6 +479,8 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
+use crate::walk::Walk;
+
 pub(crate) type RepoMapping<'a> = &'a dyn Fn() -> Option<BTreeMap<String, String>>;
 
 pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
@@ -511,12 +513,12 @@ fn name_external_repos(
 }
 
 pub(crate) fn collect_results(
-    events: &dx_bep::OutputEvents,
+    walk: &Walk,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
     repo_mapping: RepoMapping<'_>,
 ) -> Result<Collected, dx_error::DxError> {
-    collect_results_in(events, foreign, OUTPUT_GROUP, workspace, repo_mapping)
+    collect_results_in(walk, foreign, OUTPUT_GROUP, workspace, repo_mapping)
 }
 
 fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
@@ -599,13 +601,13 @@ fn mark_removals_fixable(
 }
 
 pub(crate) fn collect_results_in(
-    events: &dx_bep::OutputEvents,
+    walk: &Walk,
     foreign: &dx_bep::Foreign,
     group: &str,
     workspace: &Path,
     repo_mapping: RepoMapping<'_>,
 ) -> Result<Collected, dx_error::DxError> {
-    let account = own_account(events, group, workspace, foreign)?;
+    let account = walk.account(group, workspace, foreign)?;
     let mut tools = BTreeSet::new();
     let mut initial = Vec::new();
     let mut producers = Vec::new();

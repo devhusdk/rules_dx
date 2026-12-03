@@ -1,8 +1,7 @@
 use crate::run_build;
+use crate::walk::Walk;
 use dx_bep::{Foreign, aspect_key, target_key};
-use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, server_died,
-};
+use dx_exec_core::common::{BAZEL_INTERRUPTED, Env, PhaseKind, read_output_events, server_died};
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
@@ -20,7 +19,7 @@ pub struct SharedChecks {
 
 struct SharedBuild {
     bep: PathBuf,
-    events: Option<Rc<dx_bep::OutputEvents>>,
+    events: Option<Rc<Walk>>,
     members: Vec<Member>,
     bazel_options: Vec<String>,
     code: i32,
@@ -38,7 +37,7 @@ type Failing = (Option<String>, Option<String>);
 
 pub(crate) struct SharedRead {
     pub(crate) bep: PathBuf,
-    pub(crate) events: Option<Rc<dx_bep::OutputEvents>>,
+    pub(crate) events: Option<Rc<Walk>>,
     pub(crate) foreign: Foreign,
     pub(crate) code: i32,
     pub(crate) actions: Option<ActionCounts>,
@@ -217,7 +216,9 @@ impl SharedBuild {
         };
         let mut actions = None;
         let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
-        let events = read_output_events(&bep).ok().map(Rc::new);
+        let events = read_output_events(&bep)
+            .ok()
+            .map(|events| Rc::new(Walk::new(events)));
         let failing = failing_targets(events.as_deref(), code, env);
         let members = members
             .iter()
@@ -291,18 +292,16 @@ impl SharedBuild {
     }
 }
 
-fn failing_targets(
-    events: Option<&dx_bep::OutputEvents>,
-    code: i32,
-    env: &Env<'_>,
-) -> Option<BTreeSet<Failing>> {
+fn failing_targets(walk: Option<&Walk>, code: i32, env: &Env<'_>) -> Option<BTreeSet<Failing>> {
     if code == 0 {
         return Some(BTreeSet::new());
     }
     if server_died(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
-    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;
+    let account = walk?
+        .account(OUTPUT_GROUP, env.workspace, &Foreign::default())
+        .ok()?;
     if account.problem.is_some() || !account.ended {
         return None;
     }

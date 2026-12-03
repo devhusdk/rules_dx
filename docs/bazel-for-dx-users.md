@@ -4,7 +4,7 @@ This page explains the Bazel words and messages you meet in your first hour
 with `dx`, and what to do about each. `dx` runs Bazel for you, so its output
 and errors use Bazel's terms.
 
-rules_dx needs the patched Bazel that `.bazelversion` names, `devhusdk/9.4.0-dx1`; any other Bazel stops at the `--rules_dx_requires_patched_bazel` flag in `.dx/bazelrc`.
+rules_dx needs the patched Bazel that `.bazelversion` names, `devhusdk/9.4.0-dx4`; any other Bazel stops at the `--rules_dx_requires_patched_bazel` flag in `.dx/bazelrc`.
 
 ## Workspace, module, package, target, label
 

@@ -3234,6 +3234,7 @@ crate.from_cargo(
         "//tools/ci:Cargo.toml",
         "//tools/ci/input_validation:Cargo.toml",
         "//tools/ci/evidence_inputs:Cargo.toml",
+        "//tools/ci/e2e_scope:Cargo.toml",
         "//tools/ci/docs_scope:Cargo.toml",
         "//tools/ci/ci_workflow:Cargo.toml",
         "//tools/ci/producers:Cargo.toml",

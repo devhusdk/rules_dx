@@ -1,0 +1,16 @@
+[package]
+license = "Apache-2.0"
+name = "ci_e2e_scope"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+serde_json = "1"
+
+[lib]
+name = "e2e_scope"
+path = "src/lib.rs"
+
+[[bin]]
+name = "e2e_scope_bin"
+path = "src/main.rs"

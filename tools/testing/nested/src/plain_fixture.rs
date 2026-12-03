@@ -137,16 +137,17 @@ pub fn assert_own_cc(case: &Case, target: &str) -> Result<(), String> {
 
 const PREBUILT_RUNTIMES_REPO: &str = "llvm_prebuilt_runtimes_";
 
+fn list(value: Option<&Value>) -> &[Value] {
+    value
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
 /// Returns the input paths of the actions with `mnemonic` in an `aquery --output=jsonproto` result.
 pub fn action_inputs(aquery: &str, mnemonic: &str) -> Result<BTreeSet<String>, String> {
     let graph: Value =
         serde_json::from_str(aquery).map_err(|error| format!("aquery jsonproto: {error}"))?;
-    let list = |value: Option<&Value>| {
-        value
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-    };
     let entries = |key: &str| list(graph.get(key));
     let id = |entry: &Value, key: &str| entry.get(key).and_then(Value::as_u64).unwrap_or(0);
     let ids = |entry: &Value, key: &str| -> Vec<u64> {

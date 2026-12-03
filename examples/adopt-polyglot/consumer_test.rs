@@ -141,9 +141,16 @@ fn the_polyglot_example_adopts_and_tests_green() {
     timed("dx init --apply", || dx(&case, init));
     timed("bazel shutdown", || case.bazel(&["shutdown"]));
     timed("dx test //...", || dx(&case, &["test", "//..."]));
-    if cfg!(target_os = "linux") {
+    let warm = cfg!(target_os = "linux").then(|| {
         let warm = plain_fixture::measure_warm(&case).unwrap_or_else(|error| panic!("{error}"));
         eprintln!("warm adopt_polyglot after_test: {}", warm.to_json());
+        warm
+    });
+    if cfg!(any(target_os = "linux", target_os = "macos")) {
+        plain_fixture::assert_prebuilt_runtimes(&case, "//native_cpp/main:shapes_main")
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
+    if let Some(warm) = warm {
         let budget: dx_testing::serde_json::Value =
             dx_testing::serde_json::from_str(&read_text(&resolve_runfiles(
                 &std::env::var("DX_ADOPT_POLYGLOT_BUDGET")
@@ -153,10 +160,6 @@ fn the_polyglot_example_adopts_and_tests_green() {
         if let Err(error) = footprint::check_warm_budget(&warm, &budget["after_test"]) {
             panic!("adopt_polyglot warm after_test:\n{error}");
         }
-    }
-    if cfg!(any(target_os = "linux", target_os = "macos")) {
-        plain_fixture::assert_prebuilt_runtimes(&case, "//native_cpp/main:shapes_main")
-            .unwrap_or_else(|error| panic!("{error}"));
     }
 
     let before = snapshot(&root);

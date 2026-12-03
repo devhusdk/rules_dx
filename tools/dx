@@ -332,9 +332,20 @@ rc_unq() {
   *) ;;
   esac
 }
-# Scans one bazelrc file and the files it imports. Prints cache and returns 0 when a disk cache option is set; prints gc
-# when only a disk cache gc option is set. Always run it in a command substitution: it sets -f and its variables are
-# not restored.
+# Succeeds when the newline separated words in $2 include $1.
+rc_has() {
+  case "
+$2
+" in
+  *"
+$1
+"*) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+# Scans one bazelrc file and the files it imports. Prints one word per line: cache when a disk cache option is set, gc
+# when a disk cache gc option is set, cgc when a repository contents cache gc option is set. Always run it in a command
+# substitution: it sets -f and its variables are not restored.
 rc_scan() {
   set -f
   rs_file=$1
@@ -353,6 +364,8 @@ $rs_file
   rs_ws=" 	$rs_cr"
   rs_tok='%workspace%'
   rs_gc=
+  rs_cache=
+  rs_cgc=
   while IFS= read -r rs_line || [ -n "$rs_line" ]; do
     case $rs_line in
     *[!"$rs_ws"]*) ;;
@@ -385,14 +398,9 @@ $rs_file
       *) rs_t=$root/$rs_t ;;
       esac
       rs_sub=$(rc_scan "$rs_t" "$((rs_depth + 1))") || true
-      case $rs_sub in
-      *cache*)
-        echo cache
-        return 0
-        ;;
-      *gc*) rs_gc=1 ;;
-      *) ;;
-      esac
+      ! rc_has cache "$rs_sub" || rs_cache=1
+      ! rc_has gc "$rs_sub" || rs_gc=1
+      ! rc_has cgc "$rs_sub" || rs_cgc=1
       continue
       ;;
     *) ;;
@@ -407,34 +415,31 @@ $rs_file
         esac
       done
       case $rs_t in
-      --disk_cache* | --nodisk_cache*)
-        echo cache
-        return 0
-        ;;
+      --disk_cache* | --nodisk_cache*) rs_cache=1 ;;
       --experimental_disk_cache_gc_max_size | --experimental_disk_cache_gc_max_size=* | --experimental_disk_cache_gc_max_age | --experimental_disk_cache_gc_max_age=*) rs_gc=1 ;;
+      --repo_contents_cache_gc_max_age | --repo_contents_cache_gc_max_age=*) rs_cgc=1 ;;
       *) ;;
       esac
     done
   done <"$rs_file"
+  [ -z "$rs_cache" ] || echo cache
   [ -z "$rs_gc" ] || echo gc
-  return 1
+  [ -z "$rs_cgc" ] || echo cgc
+  return 0
 }
 rc_scan_all() {
   rc_seen='
 '
-  rsa_gc=
+  rsa_all=
   for rsa_f in "$@"; do
     rsa_o=$(rc_scan "$rsa_f" 0) || true
-    case $rsa_o in
-    *cache*)
-      echo cache
-      return 0
-      ;;
-    *gc*) rsa_gc=1 ;;
-    *) ;;
-    esac
+    rsa_all="$rsa_all
+$rsa_o"
   done
-  if [ -n "$rsa_gc" ]; then echo gc; else echo none; fi
+  rc_has cache "$rsa_all" && echo cache
+  rc_has gc "$rsa_all" && echo gc
+  rc_has cgc "$rsa_all" && echo cgc
+  return 0
 }
 tag_state() {
   { printf '%s\n%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' '# Rebuildable copy of dx kept by tools/dx; see https://bford.info/cachedir/' >"$state/CACHEDIR.TAG.$$" && mv -f "$state/CACHEDIR.TAG.$$" "$state/CACHEDIR.TAG"; } 2>/dev/null || rm -f "$state/CACHEDIR.TAG.$$"
@@ -556,13 +561,15 @@ if stale; then
   home=${HOME:-${USERPROFILE:-}}
   sysrc=/etc/bazel.bazelrc
   [ "$os" != windows ] || sysrc=${ProgramData:+$ProgramData/bazel.bazelrc}
-  [ -n "$rc" ] || [ -z "$cache" ] || found=$(rc_scan_all "$root/.bazelrc" "${home:+$home/.bazelrc}" "$sysrc" 2>/dev/null) || found=
-  if [ -z "$rc" ] && ! is_ci && [ -n "$cache" ] && [ "${found:-}" != cache ]; then
+  [ -n "$rc" ] || found=$(rc_scan_all "$root/.bazelrc" "${home:+$home/.bazelrc}" "$sysrc" 2>/dev/null) || found=
+  if [ -z "$rc" ] && ! is_ci && [ -n "$cache" ] && ! rc_has cache "$found"; then
     dc="--disk_cache=$cache/dx/disk-cache"
     [ "$os" != windows ] || dc="--disk_cache=$(cygpath -w "$cache/dx/disk-cache")" || exit
     # Keep in sync with DISK_CACHE_GC_MAX_SIZE and DISK_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
-    [ "${found:-}" = gc ] || gc="--experimental_disk_cache_gc_max_size=20G --experimental_disk_cache_gc_max_age=14d"
+    rc_has gc "$found" || gc="--experimental_disk_cache_gc_max_size=20G --experimental_disk_cache_gc_max_age=14d"
   fi
+  # Keep in sync with CONTENTS_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
+  if [ -z "$rc" ] && ! is_ci && ! rc_has cgc "$found"; then gc="$gc --repo_contents_cache_gc_max_age=3d"; fi
   if [ -z "$rc" ] && ! is_ci; then local_strategy=--spawn_strategy=worker,sandboxed,local; fi
   echo "dx: building //cli/cli:dx" >&2
   built=

@@ -77,7 +77,6 @@ rust_test(
         "//cli/os_sys:dx_os_sys",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
 )

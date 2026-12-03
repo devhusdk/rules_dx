@@ -628,20 +628,10 @@ fn host_dependent_values_name_crlf_text_and_absolute_inputs() {
 
 #[test]
 fn every_committed_lock_locks_each_extension_once_for_all_platforms() {
-    let mut locks = vec![(
-        "MODULE.bazel.lock".to_owned(),
-        read_runfiles("MODULE.bazel.lock"),
-    )];
-    locks.extend(dx_testing::env_files("DX_NESTED_LOCKS").iter().map(|path| {
-        (
-            dx_testing::path_text(path),
-            std::fs::read_to_string(path).expect("read the nested lock"),
-        )
-    }));
-    assert!(locks.len() > 1, "DX_NESTED_LOCKS names no nested lock");
-    for (name, text) in locks {
-        let lock: serde_json::Value =
-            serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let name = "MODULE.bazel.lock";
+    let lock: serde_json::Value = serde_json::from_str(&read_runfiles(name))
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    {
         let per_platform = per_platform_entries(&lock);
         assert!(
             per_platform.is_empty(),
@@ -802,7 +792,7 @@ fn config_needs_doc_stanza(config: &str, rc: &str, preset: &str) -> Result<bool,
 
 const STARTER_CONFIGS: &[&str] = &["android"];
 
-const REPO_ONLY_CONFIGS: &[&str] = &["ci-cov", "nested_record", "rbe"];
+const REPO_ONLY_CONFIGS: &[&str] = &["ci-cov", "rbe"];
 
 #[test]
 fn every_workflow_bazel_config_is_defined_and_documented() {

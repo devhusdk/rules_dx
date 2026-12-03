@@ -3,7 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
-load(":hosts_env.bzl", "hosts_rustc_env")
 load(":sh_env.bzl", "sh_rustc_env")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -12,12 +11,8 @@ rust_library(
     name = "dx_nested",
     testonly = True,
     srcs = [
-        "src/cache.rs",
         "src/compose.rs",
-        "src/footprint.rs",
-        "src/hosts.rs",
         "src/lib.rs",
-        "src/plain_fixture.rs",
         "src/record.rs",
         "src/shared.rs",
     ],
@@ -27,10 +22,7 @@ rust_library(
     ),
     crate_name = "dx_nested",
     crate_root = "src/lib.rs",
-    rustc_env_files = [
-        ":hosts_rustc_env",
-        ":sh_rustc_env",
-    ],
+    rustc_env_files = [":sh_rustc_env"],
     visibility = VIS_TOOLS_PUBLIC,
     deps = all_crate_deps(
         package_name = "tools/testing/dx_nested",
@@ -47,44 +39,6 @@ rust_library(
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
     ],
-)
-
-rust_library(
-    name = "dx_nested_lock",
-    srcs = ["src/lock.rs"],
-    crate_name = "dx_nested_lock",
-    crate_root = "src/lock.rs",
-    visibility = VIS_TOOLS_PUBLIC,
-    deps = [
-        "@crates//:serde",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "dx_nested_lock_test",
-    size = "small",
-    crate = ":dx_nested_lock",
-)
-
-rust_library(
-    name = "dx_nested_fixtures",
-    testonly = True,
-    srcs = ["src/fixtures.rs"],
-    crate_name = "dx_nested_fixtures",
-    crate_root = "src/fixtures.rs",
-    visibility = VIS_TOOLS_PUBLIC,
-    deps = [
-        ":dx_nested",
-        "//core/modules:dx_versions",
-        "//tools/testing:dx_testing",
-        "//tools/testing/hermetic",
-    ],
-)
-
-hosts_rustc_env(
-    name = "hosts_rustc_env",
-    testonly = True,
 )
 
 sh_rustc_env(
@@ -133,7 +87,6 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/test_wait:dx_test_wait",
-        "//core/modules:dx_platforms",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
@@ -144,7 +97,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "hosts_env.bzl",
         "sh_env.bzl",
     ],
     tags = ["corpus"],
@@ -167,10 +119,4 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
-)
-
-alias(
-    name = "built_gazelle",
-    actual = "@dx_gazelle//:gazelle",
-    visibility = VIS_TOOLS_PUBLIC,
 )

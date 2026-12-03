@@ -10,8 +10,6 @@ common --local_resources=msix_package_store=1
 common --local_resources=android_emulator=1
 common --local_resources=ios_simulator=1
 test --test_env=DX_NESTED_BAZEL_HEAP
-test:nested_record --test_env=DX_NESTED_BAZEL_NETWORK=1
-test:nested_record --test_tag_filters=nested-cache --build_tests_only --nocache_test_results --nozip_undeclared_test_outputs --test_timeout=3000
 common --repo_env=DX_QUALITY_SET=rust,text
 common --registry=https://bcr.bazel.build
 

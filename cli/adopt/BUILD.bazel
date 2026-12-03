@@ -61,7 +61,6 @@ rust_library(
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",
-        "//deploy/private/release/tests:__pkg__",
         "//tools/ci/fill_pins:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
         "//tools/testing:__pkg__",

@@ -1,116 +1,11 @@
-//! Offline self-tests of the nested Bazel harness: the pinned binary runs without bazelisk, a locked consumer resolves `rules_dx` extensions from its repository cache sets, and nested servers stop with their test binary, and a restarted server refetches no repository rule unless its declared environment changed, which the probe proves the guard catches, a consumer cannot load an internal `.bzl`, a consumer with only the `rules_dx` dependency resolves every toolchain rules_dx registers, a root-only extension warns about the tags a dependency sets, and a consumer fetches the toolchain repositories of no migrated language it does not use, and a root that changes the default Dart SDK without registering the SDK hub fails naming `register_toolchains`, and a root that has not accepted the MSVC license resolves the C++ toolchain for Windows without fetching the MSVC runtime but fails a Windows C++ build with the license error.
-
 use std::time::Duration;
 
 use dx_nested as nested;
-use dx_nested_fixtures as fixtures;
-use dx_testing::{read_runfiles, resolve_runfiles, run};
-use {dx_nested::Case, dx_testing::rlocation};
-
-/// The facts key `rules_py`'s `python_interpreters` extension stores its SHA256SUMS under.
-const PYTHON_FACTS: &str = "@@rules_py+//py:extensions.bzl%python_interpreters";
-
-/// Starts the harness consumer with its checked-in lock.
-fn locked_consumer() -> (Case, String) {
-    let case = fixtures::locked("harness");
-    let lock = if nested::recording() {
-        String::new()
-    } else {
-        dx_testing::read_text(&case.root().join("MODULE.bazel.lock"))
-    };
-    (case, lock)
-}
-
-#[test]
-fn seeded_consumer_resolves_python_interpreters_offline() {
-    let (case, lock) = locked_consumer();
-    let run = case.bazel(nested::HARNESS_QUERY);
-    assert!(run.status.success(), "{}", run.combined());
-    if nested::recording() {
-        return;
-    }
-
-    assert_eq!(
-        dx_testing::read_text(&case.root().join("MODULE.bazel.lock")),
-        lock,
-        "the offline run rewrote the consumer lock"
-    );
-    let lock: serde_json::Value = serde_json::from_str(&lock).expect("lock json");
-    assert!(
-        lock["facts"].get(PYTHON_FACTS).is_some(),
-        "the consumer lock lost the python_interpreters facts: {lock}"
-    );
-}
-
-fn dep() -> String {
-    fixtures::rules_dx_dep().unwrap_or_else(|error| panic!("{error}"))
-}
-
-fn bazel(case: &Case, args: &[String]) -> dx_testing::Run {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    case.bazel(&args)
-}
-
-/// The `Selected` lines of the C++ toolchain resolution of `//:probe`.
-fn selected_cc(case: &Case, flags: &[&str]) -> Vec<String> {
-    let run = bazel(case, &fixtures::selected_cc(flags));
-    assert!(run.status.success(), "{}", run.combined());
-    run.combined()
-        .lines()
-        .filter(|line| line.contains("Selected") && line.contains("tools/cpp:toolchain_type"))
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn an_indirect_consumer_builds_with_its_own_cc_toolchain_unless_rules_dx_toolchains_are_on() {
-    let case = fixtures::locked("indirect");
-    let selected = selected_cc(&case, &[]);
-    assert!(
-        !selected.is_empty() && selected.iter().all(|line| line.contains("@@own_cc+//:cc")),
-        "{selected:?}"
-    );
-    let enabled = selected_cc(&case, &[fixtures::TOOLCHAINS_ON]);
-    let rules_dx_cc = if cfg!(target_os = "macos") {
-        "@@apple_support+//toolchain:"
-    } else {
-        "@@llvm+//toolchain:"
-    };
-    assert!(
-        !enabled.is_empty() && enabled.iter().all(|line| line.contains(rules_dx_cc)),
-        "{enabled:?}"
-    );
-    let run = bazel(&case, &fixtures::indirect_build());
-    assert!(run.status.success(), "{}", run.combined());
-    let files = bazel(&case, &fixtures::indirect_files());
-    assert!(files.status.success(), "{}", files.combined());
-    let binary = files
-        .stdout
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_else(|| panic!("no output file: {}", files.combined()));
-    let text = dx_testing::read_text(&case.root().join(binary));
-    assert_eq!(text.trim(), "own_cc", "{binary}");
-}
-
-#[test]
-fn a_server_restart_refetches_no_repository() {
-    if nested::recording() {
-        return;
-    }
-    let (case, _) = locked_consumer();
-    let run = case.bazel(nested::HARNESS_QUERY);
-    assert!(run.status.success(), "{}", run.combined());
-    case.assert_no_refetch(nested::HARNESS_QUERY);
-}
+use dx_testing::{read_runfiles, resolve_runfiles, rlocation, run};
 
 #[test]
 fn a_changed_repo_env_refetches_the_probe() {
-    if nested::recording() {
-        return;
-    }
-    let (case, _) = locked_consumer();
+    let case = nested::case("refetch");
     case.write(
         "probe.bzl",
         r#"def _impl(rctx):
@@ -121,10 +16,9 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
 "#,
     );
     case.write("BUILD.bazel", "");
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
     case.write(
         "MODULE.bazel",
-        &format!("{module}\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\nprobe(name = \"probe\")\n"),
+        "module(name = \"refetch\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\nprobe(name = \"probe\")\n",
     );
     let query = |value: &str| {
         vec![
@@ -147,337 +41,6 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         "a changed repo env did not refetch the probe: {changed:?}"
     );
     case.assert_no_refetch(&second);
-}
-
-#[test]
-fn a_consumer_that_loads_an_internal_bzl_fails() {
-    if nested::recording() {
-        return;
-    }
-    let (case, _) = locked_consumer();
-    case.write(
-        "BUILD.bazel",
-        "load(\"@rules_dx//core/quality:taxonomy.bzl\", \"TAXONOMY\")\n\nfilegroup(name = \"all\", tags = [str(len(TAXONOMY))])\n",
-    );
-    case.build_fails_with("//:all", &["is not visible for loading"]);
-}
-
-#[test]
-fn a_root_only_tag_in_a_dependency_warns_and_is_ignored() {
-    // Its lock adds `mid` to the harness lock, so the plain harness consumer records the set.
-    if nested::recording() {
-        return;
-    }
-    let case = nested::harness_consumer("root_only");
-    let dep = dep();
-    let module = dx_testing::read_text(&case.root().join("MODULE.bazel"));
-    case.write(
-        "MODULE.bazel",
-        &format!(
-            "{module}bazel_dep(name = \"mid\", version = \"0.0.0\")\nlocal_path_override(module_name = \"mid\", path = \"mid\")\n"
-        ),
-    );
-    // The version is not pinned, so the run fails if the extension reads the tag.
-    case.write(
-        "mid/MODULE.bazel",
-        &format!(
-            "module(name = \"mid\", version = \"0.0.0\")\n{dep}python = use_extension(\"@rules_dx//python:extensions.bzl\", \"python\")\npython.toolchain(python_version = \"0.0\")\n"
-        ),
-    );
-    case.write("mid/BUILD.bazel", "");
-    case.use_lock("harness");
-    // The hub repo comes from the python extension alone, so the query runs no other extension.
-    let run = case.bazel(&[
-        "query",
-        "--color=no",
-        "--curses=no",
-        "@@rules_dx++python+dx_python_toolchains//:all",
-    ]);
-    assert!(run.status.success(), "{}", run.combined());
-    let warning = "WARNING: python: module 'mid' sets python.toolchain(...), which is ignored because only the root module's toolchain tags count";
-    assert_eq!(
-        run.combined().matches(warning).count(),
-        1,
-        "{}",
-        run.combined()
-    );
-}
-
-#[test]
-fn a_bare_consumer_resolves_every_registered_toolchain() {
-    let case = fixtures::locked("bare");
-    let run = case.bazel(fixtures::PROBE_BUILD);
-    assert!(run.status.success(), "{}", run.combined());
-}
-
-/// A language whose toolchains are generated into `toolchains/<lang>` and resolved lazily.
-struct Migrated {
-    lang: String,
-    hub: String,
-    per_platform: bool,
-    platforms: Vec<String>,
-    /// Some platforms take their toolchain from the upstream `rules_<lang>` module, which its own registration fetches.
-    upstream_toolchains: bool,
-}
-
-impl Migrated {
-    /// Whether the repository named by `canonical` belongs to this language.
-    fn owns(&self, canonical: &str) -> bool {
-        let name = canonical
-            .rsplit('+')
-            .find(|part| !part.is_empty())
-            .unwrap_or(canonical);
-        name == self.hub
-            || (self.per_platform && name.starts_with(&self.hub))
-            || (!self.upstream_toolchains && name == format!("rules_{}", self.lang))
-            || name == self.lang
-            || name.starts_with(&format!("{}_", self.lang))
-    }
-}
-
-/// Every `toolchains/<lang>` package, with the repositories its `lang.json` `toolchains` block names.
-fn migrated() -> Vec<Migrated> {
-    let root = fixtures::rules_dx_root().unwrap_or_else(|error| panic!("{error}"));
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(root.join("toolchains")).expect("read toolchains") {
-        let entry = entry.expect("toolchains entry");
-        if !entry.file_type().expect("file type").is_dir() {
-            continue;
-        }
-        let lang = entry.file_name().to_string_lossy().into_owned();
-        let manifest: serde_json::Value =
-            serde_json::from_str(&dx_testing::read_text(&root.join(&lang).join("lang.json")))
-                .unwrap_or_else(|error| panic!("{lang}/lang.json: {error}"));
-        let block = &manifest["toolchains"];
-        let target = block["target"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{lang}/lang.json has no toolchains.target"));
-        let hub = target
-            .strip_prefix('@')
-            .and_then(|rest| rest.split("//").next())
-            .unwrap_or_else(|| panic!("{lang}: toolchains.target {target} names no repository"));
-        // A target inside rules_dx names no repository of its own.
-        let hub = if hub == "rules_dx" { "" } else { hub };
-        let platforms = block["platforms"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|platform| platform.as_str().expect("platform name").to_owned())
-            .collect();
-        let upstream_toolchains = block["external"]
-            .as_array()
-            .is_some_and(|external| !external.is_empty());
-        found.push(Migrated {
-            lang,
-            upstream_toolchains,
-            per_platform: hub.contains("{platform}"),
-            hub: hub.split("{platform}").next().unwrap_or(hub).to_owned(),
-            platforms,
-        });
-    }
-    assert!(!found.is_empty(), "no toolchains/<lang> package");
-    found.sort_by(|a, b| a.lang.cmp(&b.lang));
-    found
-}
-
-/// The canonical names of the repositories `bazel args` fetches in `case`.
-fn fetched(case: &Case, args: &[&str]) -> Vec<String> {
-    let mut fetches = nested::record::Fetches::default();
-    let run = case.bazel_logged(case.root(), args, &mut fetches);
-    assert!(run.status.success(), "{}", run.combined());
-    fetches.ran.into_iter().collect()
-}
-
-#[test]
-fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
-    let case = fixtures::locked("bare_cc");
-    let ran = fetched(&case, fixtures::FETCH_GUARD_BUILD);
-    if nested::recording() {
-        return;
-    }
-    assert!(ran.iter().any(|repo| repo == "rules_dx+"), "{ran:?}");
-    let protobuf: Vec<&String> = ran
-        .iter()
-        .filter(|repo| repo.starts_with("protobuf+"))
-        .collect();
-    assert!(
-        protobuf.is_empty(),
-        "a consumer that uses no proto fetched protobuf: {protobuf:?}"
-    );
-    for (module, used) in [
-        ("rules_apple+", "Apple"),
-        ("rules_rust_wasm_bindgen+", "wasm-bindgen"),
-        ("rules_dart+", "Dart"),
-        ("rules_flutter+", "Flutter"),
-    ] {
-        let fetched_repos: Vec<&String> =
-            ran.iter().filter(|repo| repo.starts_with(module)).collect();
-        assert!(
-            fetched_repos.is_empty(),
-            "a consumer that uses no {used} fetched {module}: {fetched_repos:?}"
-        );
-    }
-    for language in migrated() {
-        let owned: Vec<&String> = ran.iter().filter(|repo| language.owns(repo)).collect();
-        assert!(
-            owned.is_empty(),
-            "a consumer that uses no {} fetched its repositories: {owned:?}",
-            language.lang
-        );
-    }
-}
-
-const MSVC_UNACCEPTED: &str = "dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel";
-
-#[test]
-fn an_unaccepted_msvc_license_fails_only_a_windows_cc_build() {
-    let case = fixtures::locked("bare_cc_msvc");
-    let ran = fetched(&case, fixtures::MSVC_PROBE_BUILD);
-    let built = case.bazel(fixtures::MSVC_APP_BUILD);
-    if nested::recording() {
-        return;
-    }
-    assert!(
-        ran.iter().any(|repo| repo.ends_with("+cc+dx_msvc")),
-        "the probe did not analyse clang-cl through the dx_msvc hub: {ran:?}"
-    );
-    let payload: Vec<&String> = ran
-        .iter()
-        .filter(|repo| repo.ends_with("+dx_msvc_runtime") || repo.ends_with("+dx_windows_sdk"))
-        .collect();
-    assert!(
-        payload.is_empty(),
-        "resolving the optional C++ toolchain for Windows fetched {payload:?}"
-    );
-    let output = built.combined();
-    assert_eq!(built.status.code(), Some(1), "{output}");
-    assert!(output.contains(MSVC_UNACCEPTED), "{output}");
-    assert!(output.contains("DxLicenseUnaccepted"), "{output}");
-}
-
-#[test]
-fn a_changed_default_dart_sdk_without_the_hub_registered_fails_naming_it() {
-    let case = fixtures::locked("dart_default_sdk");
-    let run = case.bazel(fixtures::PROBE_BUILD);
-    if nested::recording() {
-        return;
-    }
-    assert!(!run.status.success(), "{}", run.combined());
-    let output = run.combined();
-    for fragment in [
-        "chooses the Dart SDK \"alt\"",
-        "register_toolchains(\"@dart_toolchains//:all\"",
-    ] {
-        assert!(output.contains(fragment), "missing {fragment}: {output}");
-    }
-}
-
-#[test]
-fn a_consumer_of_one_migrated_language_fetches_only_its_toolchain_repositories() {
-    let case = fixtures::locked("ruby_only");
-    let ran = fetched(&case, fixtures::FETCH_GUARD_BUILD);
-    if nested::recording() {
-        return;
-    }
-    let languages = migrated();
-    let used = languages
-        .iter()
-        .find(|language| language.lang == "ruby")
-        .expect("toolchains/ruby");
-    assert!(
-        ran.iter()
-            .any(|repo| repo.ends_with(&format!("+{}", used.hub))),
-        "the ruby consumer did not fetch {}: {ran:?}",
-        used.hub
-    );
-    for other in languages
-        .iter()
-        .filter(|language| language.lang != used.lang)
-    {
-        let owned: Vec<&String> = ran.iter().filter(|repo| other.owns(repo)).collect();
-        assert!(
-            owned.is_empty(),
-            "a {} consumer fetched {} repositories: {owned:?}",
-            used.lang,
-            other.lang
-        );
-    }
-    let host = host_platform();
-    for platform in used.platforms.iter().filter(|platform| **platform != host) {
-        let tags = platform_tags(platform);
-        let foreign: Vec<&String> = ran
-            .iter()
-            .filter(|repo| used.owns(repo) && tags.iter().any(|tag| repo.contains(tag.as_str())))
-            .collect();
-        assert!(
-            foreign.is_empty(),
-            "a {} consumer on {host} fetched repositories for {platform}: {foreign:?}",
-            used.lang
-        );
-    }
-}
-
-/// The `<os>_<cpu>` name `platforms.json` gives the host.
-fn host_platform() -> String {
-    let os = std::env::consts::OS;
-    let cpu = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        other => other,
-    };
-    format!("{os}_{cpu}")
-}
-
-/// The repository-name spellings of a platform: `<os>_<cpu>` and `<cpu>_<os>`, with `darwin` for macOS.
-fn platform_tags(platform: &str) -> Vec<String> {
-    let (os, cpu) = platform.split_once('_').expect("platform is <os>_<cpu>");
-    let mut tags = Vec::new();
-    for os in [os, if os == "macos" { "darwin" } else { os }] {
-        for cpu in [cpu, if cpu == "arm64" { "aarch64" } else { cpu }] {
-            tags.push(format!("{os}_{cpu}"));
-            tags.push(format!("{cpu}_{os}"));
-        }
-    }
-    tags.sort();
-    tags.dedup();
-    tags
-}
-
-#[test]
-fn a_consumer_without_the_rules_rust_override_loads_the_rust_rules() {
-    let case = fixtures::locked("stock_rules_rust");
-    let run = case.bazel(fixtures::STOCK_QUERY);
-    assert!(run.status.success(), "{}", run.combined());
-}
-
-#[test]
-fn a_download_outside_the_cache_sets_fails_with_its_url() {
-    if nested::recording() {
-        return;
-    }
-    let (case, _) = locked_consumer();
-    let rules_py = "4e50948fbb8564a8b3a3b1f354cd9ec7ffdfe304f63c6a5feb1fdbcfbfc782bd";
-    let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
-    let declared: Vec<_> = config
-        .cache
-        .into_iter()
-        .filter(|download| download.digest != rules_py)
-        .collect();
-    let private = tmpdir().join("undeclared-cache");
-    nested::cache::install(&private, &declared).expect("install the private cache");
-    let cache_flag = format!("--repository_cache={}", private.display());
-    let mut query = nested::HARNESS_QUERY.to_vec();
-    query.insert(1, "--repo_contents_cache=");
-    query.insert(1, &cache_flag);
-    let message =
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| case.bazel(&query))) {
-            Ok(run) => panic!("no panic: {}", run.combined()),
-            Err(panic) => panic.downcast_ref::<String>().cloned().unwrap_or_default(),
-        };
-    assert!(
-        message.contains("https://github.com/aspect-build/rules_py/releases/download/v2.0.0-alpha.11/rules_py-v2.0.0-alpha.11.tar.gz"),
-        "{message}"
-    );
-    assert!(message.contains("nested_repository_cache"), "{message}");
 }
 
 #[cfg(target_os = "linux")]
@@ -558,47 +121,17 @@ fn tmpdir() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
 }
 
-/// The environment of one probe run. Record mode keeps the network, so the probe fetches and
-/// records what the checked-in set lacks, and points the record at `record_outputs`, a directory of
-/// its own under the test's outputs, so the probe's record does not overwrite the test's.
-fn probe_env(
-    shared: &str,
-    tmp: &std::path::Path,
-    record_outputs: Option<&std::path::Path>,
-) -> Vec<(&'static str, String)> {
-    let mut env = vec![
-        ("TEST_TMPDIR", tmp.to_string_lossy().into_owned()),
-        (nested::SHARED_ENV, shared.to_owned()),
-        (nested::CACHES_ENV, String::new()),
-        (nested::SHARED_LIMIT_ENV, String::new()),
-    ];
-    match record_outputs {
-        Some(outputs) => {
-            env.push(("DX_NESTED_BAZEL_NETWORK", "1".to_owned()));
-            env.push((OUTPUTS_ENV, outputs.to_string_lossy().into_owned()));
-        }
-        None => env.push(("DX_NESTED_BAZEL_NETWORK", String::new())),
-    }
-    env
-}
-
-const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
-
 fn probe(shared: &str) -> dx_testing::Run {
     let rel = std::env::var("DX_NESTED_PROBE")
         .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
     let version = read_runfiles(".bazelversion");
     let probe_tmp = dx_test_scratch::scratch("probe").unwrap().keep();
-    let record_outputs = nested::recording().then(|| {
-        let outputs = std::env::var_os(OUTPUTS_ENV)
-            .unwrap_or_else(|| panic!("{OUTPUTS_ENV} is not set in record mode"));
-        let name = probe_tmp
-            .file_name()
-            .expect("the scratch directory has a name");
-        std::path::PathBuf::from(outputs).join("probe").join(name)
-    });
-    let mut env = probe_env(shared, &probe_tmp, record_outputs.as_deref());
-    env.push(("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()));
+    let env = [
+        ("TEST_TMPDIR", probe_tmp.to_string_lossy().into_owned()),
+        (nested::SHARED_ENV, shared.to_owned()),
+        (nested::SHARED_LIMIT_ENV, String::new()),
+        ("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()),
+    ];
     let env: Vec<(&str, &str)> = env
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
@@ -607,32 +140,6 @@ fn probe(shared: &str) -> dx_testing::Run {
         .unwrap_or_else(|error| panic!("run probe: {error}"));
     assert!(probe.status.success(), "{}", probe.combined());
     probe
-}
-
-#[test]
-fn a_recording_probe_fetches_and_records_beside_the_test() {
-    let tmp = std::path::Path::new("/t");
-    let outputs = std::path::Path::new("/o/probe/p");
-    let value = |env: &[(&str, String)], key: &str| {
-        env.iter()
-            .find(|(name, _)| *name == key)
-            .map(|(_, value)| value.clone())
-    };
-    let recording = probe_env("", tmp, Some(outputs));
-    assert_eq!(
-        value(&recording, "DX_NESTED_BAZEL_NETWORK").as_deref(),
-        Some("1")
-    );
-    assert_eq!(
-        value(&recording, OUTPUTS_ENV).as_deref(),
-        Some("/o/probe/p")
-    );
-    let offline = probe_env("", tmp, None);
-    assert_eq!(
-        value(&offline, "DX_NESTED_BAZEL_NETWORK").as_deref(),
-        Some("")
-    );
-    assert_eq!(value(&offline, OUTPUTS_ENV), None);
 }
 
 fn probe_line<'a>(probe: &'a dx_testing::Run, key: &str) -> &'a str {
@@ -666,9 +173,7 @@ fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
         "{}",
         second.combined()
     );
-    if !nested::recording() {
-        assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
-    }
+    assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
 }
 
 #[test]

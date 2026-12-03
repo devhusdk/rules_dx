@@ -76,6 +76,13 @@ through to `rules_scala`.
 `scalafmt` needs a `.scalafmt.conf` bound with `scalafmt_config`. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
+### Tiers
+
+| Tier | `scalac` | `scalafix` |
+| --- | --- | --- |
+| `standard` | Compiler warnings, fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `DisableSyntax` with `noFinalize`, `noReturns` and `noValInAbstract` |
+| `strict` | Scala 2: `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 3: `-Ysafe-init` and `-Wall`. Warnings are fatal | Standard rules plus `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option |
+
 ## Bench and fuzz
 
 ### Fuzzing

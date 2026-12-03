@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -56,6 +58,52 @@ public final class CheckTestSupport {
       }
     }
     return request;
+  }
+
+  /** The {@code STRICT_FLAGS} environment variable as one {@code <prefix>=<flag>} line each. */
+  public static List<String> strictFlags(String prefix) {
+    String flags = System.getenv("STRICT_FLAGS");
+    if (flags == null || flags.isBlank()) {
+      throw new AssertionError("STRICT_FLAGS is not set");
+    }
+    List<String> lines = new ArrayList<>();
+    for (String flag : flags.trim().split(" +")) {
+      lines.add(prefix + "=" + flag);
+    }
+    return lines;
+  }
+
+  /**
+   * Runs the strict tier's flags over a clean and a dirty fixture.
+   *
+   * <p>The clean one must pass with no diagnostics, which also fails on a flag the compiler does
+   * not know or has deprecated. The dirty one must fail with {@code message}, and that run must not
+   * complain about a flag either.
+   */
+  public static void strictFlagsCheck(
+      Function<List<String>, String> check,
+      String prefix,
+      Path dir,
+      String extension,
+      String clean,
+      String dirty,
+      String message)
+      throws IOException {
+    List<String> flags = strictFlags(prefix);
+    Path ok = write(dir, "strict_clean/Clean." + extension, clean);
+    String okLog = check.apply(with(List.of("source=" + ok), flags));
+    expect(okLog.contains("\"exit\":0"), "strict flags accept clean code", okLog);
+    expect(
+        okLog.contains("\"diagnostics\":[]"), "strict flags report nothing on clean code", okLog);
+    Path bad = write(dir, "strict_dirty/Dirty." + extension, dirty);
+    String badLog = check.apply(with(List.of("source=" + bad), flags));
+    expect(badLog.contains("\"exit\":1"), "strict flags fail dirty code", badLog);
+    expect(badLog.contains(message), "dirty code reports " + message, badLog);
+    String lower = badLog.toLowerCase(Locale.ROOT);
+    for (String complaint :
+        List.of("bad option", "unknown option", "invalid flag", "unrecognized", "deprecated")) {
+      expect(!lower.contains(complaint), "no flag complaint: " + complaint, badLog);
+    }
   }
 
   /** Returns {@code request} followed by {@code extra}. */

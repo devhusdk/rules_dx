@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use serde_sarif::sarif::Location;
+use serde_sarif::sarif::{Location, Region};
 
 use super::sarif::{read_sarif, sarif_findings};
 use super::{FileFinding, ParseError, check_output_size};
@@ -30,6 +30,11 @@ fn package_relative(uri: &str, files: &[&str]) -> Option<String> {
 
 fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     for location in locations.into_iter().flatten() {
+        if let Some(physical) = location.physical_location.as_mut()
+            && physical.region.is_none()
+        {
+            physical.region = Some(Region::builder().start_line(1).build());
+        }
         let Some(artifact) = location
             .physical_location
             .as_mut()
@@ -50,9 +55,41 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
+/// Path components that only generated output lives under: Bazel output trees, fetched
+/// external repositories and the JMH annotation processor's source directory.
+const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
+
+/// Whether the result sits in generated code no checked file owns, such as sources an annotation
+/// processor wrote. A finding in any other unmatched file stays, so it still fails as unknown.
+fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> bool {
+    let uris: Vec<&str> = result
+        .locations
+        .iter()
+        .flatten()
+        .filter_map(|location| {
+            location
+                .physical_location
+                .as_ref()?
+                .artifact_location
+                .as_ref()?
+                .uri
+                .as_deref()
+        })
+        .collect();
+    !uris.is_empty()
+        && uris.iter().all(|uri| {
+            let spelled = uri.replace('\\', "/");
+            let generated = spelled
+                .split('/')
+                .any(|part| GENERATED_COMPONENTS.contains(&part));
+            let name = spelled.rsplit('/').next().unwrap_or(&spelled);
+            generated && !files.iter().any(|file| file_name(file) == Some(name))
+        })
+}
+
 pub fn parse_spotbugs(
     stdout: &[u8],
-    code: Option<i32>,
+    mut code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size("spotbugs", stdout)?;
@@ -61,6 +98,14 @@ pub fn parse_spotbugs(
         for result in run.results.iter_mut().flatten() {
             relocate(result.locations.as_mut(), files);
             relocate(result.related_locations.as_mut(), files);
+        }
+        if let Some(results) = run.results.as_mut() {
+            let before = results.len();
+            results.retain(|result| !in_generated_source(result, files));
+            // The nonzero exit came from the findings just dropped.
+            if before > 0 && results.is_empty() {
+                code = Some(0);
+            }
         }
     }
     sarif_findings("spotbugs", &log, code, files, ColumnEncoding::Utf16)
@@ -86,6 +131,52 @@ mod tests {
             .expect_err("incomplete");
         assert!(err.to_string().contains("example.Dependency"), "{err}");
         assert!(parse_spotbugs(b"not json", Some(1), &["/s/Dirty.java"]).is_err());
+    }
+
+    #[test]
+    fn a_class_level_finding_without_a_region_lands_on_the_first_line() {
+        let classwide = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"SE_NO_SERIALVERSIONID","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/Dirty.java"}}}]}]}]}"#;
+        let findings =
+            parse_spotbugs(classwide.as_bytes(), Some(1), &["/s/Dirty.java"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].finding.start.line, 1);
+    }
+
+    fn sarif_at(uri: &str) -> String {
+        format!(
+            r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"SpotBugs"}}}},"results":[{{"ruleId":"R","message":{{"text":"m"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{uri}"}},"region":{{"startLine":5}}}}}}]}}]}}]}}"#
+        )
+    }
+
+    #[test]
+    fn a_finding_in_a_generated_output_directory_is_dropped() {
+        for uri in [
+            "bench/jmh_generated/Sum_jmhType_B1.java",
+            "bazel-out/k8/bin/G.java",
+        ] {
+            let findings = parse_spotbugs(sarif_at(uri).as_bytes(), Some(1), &["/s/Dirty.java"])
+                .expect("parsed");
+            assert!(findings.is_empty(), "{uri}: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn a_finding_in_any_other_unmatched_file_is_still_unknown() {
+        let err = parse_spotbugs(
+            sarif_at("bench/Other.java").as_bytes(),
+            Some(1),
+            &["/s/Dirty.java"],
+        )
+        .expect_err("unknown file");
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        // A look-alike name is not a generated-output component.
+        let err = parse_spotbugs(
+            sarif_at("externals/Other.java").as_bytes(),
+            Some(1),
+            &["/s/Dirty.java"],
+        )
+        .expect_err("unknown file");
+        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 
     const PACKAGED: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dx/a/Dirty.java"},"region":{"startLine":5}}}]}]}]}"#;

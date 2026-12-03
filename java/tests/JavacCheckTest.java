@@ -4,6 +4,7 @@ import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.write;
 import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
 
+import dx.quality.checktest.CheckTestSupport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ public final class JavacCheckTest {
   public static void main(String[] args) throws IOException {
     Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
+    strictFlags(dir);
     typeError(dir);
     werror(dir);
     unmatchedProcessorOption(dir);
@@ -24,6 +26,23 @@ public final class JavacCheckTest {
     srcjar(dir);
     sorted(dir);
     System.out.println("ok");
+  }
+
+  private static void strictFlags(Path dir) throws IOException {
+    CheckTestSupport.strictFlagsCheck(
+        request -> {
+          try {
+            return JavacCheck.check(request);
+          } catch (IOException err) {
+            throw new IllegalStateException(err);
+          }
+        },
+        "javacopt",
+        dir,
+        "java",
+        "class Clean { int f() { return 1; } }\n",
+        "import java.util.*;\nclass Dirty { List l = new ArrayList(); }\n",
+        "compiler.warn.raw.class.use");
   }
 
   private static void clean(Path dir) throws IOException {

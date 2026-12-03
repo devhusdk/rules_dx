@@ -7,6 +7,7 @@ import static dx.quality.checktest.CheckTestSupport.with;
 import static dx.quality.checktest.CheckTestSupport.write;
 import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
 
+import dx.quality.checktest.CheckTestSupport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,7 @@ public final class Scala3CheckTest {
             args, part -> part.contains("scala-library") || part.contains("scala3-library"));
     Path dir = Files.createTempDirectory("scala3_check_test");
     clean(dir);
+    strictFlags(dir);
     typeError();
     deprecation(dir);
     werror(dir);
@@ -45,6 +47,23 @@ public final class Scala3CheckTest {
 
   private static String check(List<String> request) throws IOException {
     return ScalacCheck.check(with(request, jars));
+  }
+
+  private static void strictFlags(Path dir) throws IOException {
+    CheckTestSupport.strictFlagsCheck(
+        request -> {
+          try {
+            return check(request);
+          } catch (IOException err) {
+            throw new IllegalStateException(err);
+          }
+        },
+        "scalacopt",
+        dir,
+        "scala",
+        "object Clean { def f: Int = 1 }\n",
+        "import scala.collection.mutable\nobject Dirty { def f: Int = 1 }\n",
+        "nused");
   }
 
   private static void clean(Path dir) throws IOException {

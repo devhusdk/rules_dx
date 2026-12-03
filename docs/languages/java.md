@@ -83,6 +83,13 @@ package path has no Java root, the build fails and asks you to set
 private methods, fields, locals, parameters and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
+### Tiers
+
+| Tier | `javac` | `pmd` | `spotbugs` |
+| --- | --- | --- | --- |
+| `standard` | Compile flags above | Error-prone and best-practice rules that find bugs | Ranks 1 to 14 at medium and high confidence, default analysis effort |
+| `strict` | Compile flags above plus `-Xlint:all,-processing` and `-Werror` | Every rule in every PMD category except `AtLeastOneConstructor`, `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+
 ### Warnings
 
 `java_library`, `java_binary` and `java_test` compile with

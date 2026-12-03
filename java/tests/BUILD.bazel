@@ -5,6 +5,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
+load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -28,6 +29,7 @@ java_test(
     name = "javac_check_test",
     size = "small",
     srcs = ["JavacCheckTest.java"],
+    env = {"STRICT_FLAGS": " ".join(JAVAC_STRICT_FLAGS)},
     main_class = "dx.quality.javac.JavacCheckTest",
     use_testrunner = False,
     deps = [
@@ -53,6 +55,7 @@ java_test(
     srcs = ["KotlincCheckTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
+    env = {"STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS)},
     main_class = "dx.quality.kotlinc.KotlincCheckTest",
     use_testrunner = False,
     deps = [
@@ -75,6 +78,7 @@ java_test(
     srcs = ["ScalacCheckTest.java"],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [":scalac_compiler_jars"],
+    env = {"STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS)},
     main_class = "dx.quality.scalac.ScalacCheckTest",
     use_testrunner = False,
     deps = [
@@ -91,11 +95,37 @@ java_test(
     srcs = ["Scala3CheckTest.java"],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
     data = [":scala3_compiler_jars"],
+    env = {"STRICT_FLAGS": " ".join(SCALA3_STRICT_FLAGS)},
     main_class = "dx.quality.scalac.Scala3CheckTest",
     use_testrunner = False,
     deps = [
         ":tests",
         "//java/private/quality/tools/scalac_check:scalac_check_lib",
+    ],
+)
+
+rust_test(
+    name = "jvm_tiers_test",
+    size = "small",
+    srcs = ["jvm_tiers_test.rs"],
+    crate_name = "jvm_tiers_test",
+    crate_root = "jvm_tiers_test.rs",
+    data = [
+        "//core/quality/tiers/detekt:files",
+        "//core/quality/tiers/pmd:files",
+        "//core/quality/tiers/scalafix:files",
+        "@jvm_detekt//file",
+        "@jvm_pmd_dist//:import",
+    ],
+    env = {
+        "DETEKT_JAR": "$(rootpath @jvm_detekt//file)",
+        "PMD_JARS": "$(rootpaths @jvm_pmd_dist//:import)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:quick-xml",
+        "@crates//:yaml_serde",
+        "@crates//:zip",
     ],
 )
 

@@ -5,6 +5,7 @@ import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.with;
 import static dx.quality.checktest.CheckTestSupport.write;
 
+import dx.quality.checktest.CheckTestSupport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,7 @@ public final class KotlincCheckTest {
     compiler = compilerRequest(args, part -> part.endsWith("kotlin-stdlib.jar"));
     Path dir = Files.createTempDirectory("kotlinc_check_test");
     clean(dir);
+    strictFlags(dir);
     typeError();
     werror(dir);
     javaSource(dir);
@@ -34,6 +36,25 @@ public final class KotlincCheckTest {
 
   private static String check(List<String> request) throws IOException {
     return KotlincCheck.check(with(request, compiler));
+  }
+
+  private static void strictFlags(Path dir) throws IOException {
+    CheckTestSupport.strictFlagsCheck(
+        KotlincCheckTest::checkUnchecked,
+        "kotlincopt",
+        dir,
+        "kt",
+        "fun f(): Int = 1\n",
+        "fun f(): Int {\n    val unused = 1\n    return 2\n}\n",
+        "UNUSED_VARIABLE");
+  }
+
+  private static String checkUnchecked(List<String> request) {
+    try {
+      return check(request);
+    } catch (IOException err) {
+      throw new IllegalStateException(err);
+    }
   }
 
   private static void clean(Path dir) throws IOException {

@@ -217,7 +217,7 @@ public final class KotlincCheck {
     }
 
     // A proxy's equals is identity: the proxy equals only itself.
-    @SuppressWarnings("ReferenceEquality")
+    @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"})
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
       switch (method.getName()) {

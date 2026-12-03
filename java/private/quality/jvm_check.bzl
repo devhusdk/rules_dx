@@ -4,8 +4,10 @@ load("@rules_java//java:java_utils.bzl", "utils")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
+load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
 visibility(["//android/...", "//java/...", "//kotlin/...", "//scala/..."])
 
@@ -22,6 +24,11 @@ JvmCheckInfo = provider(
         "unused_deps": "[File]: the direct dependency map and the compiler's jdeps file, or empty when the target has no jdeps.",
     },
 )
+
+JVM_TIER_ATTRS = {
+    "_config_tier": attr.label(default = "//config:config_tier"),
+    "_policy": attr.label(default = "//config:workspace"),
+}
 
 _JAVABUILDER_ONLY_PREFIXES = ["-Xep", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
@@ -99,6 +106,8 @@ def _jvm_check_impl(target, ctx):
     classpath = depset(transitive = [_depset(info.compilation_classpath), android_sdk_jars(target)])
     boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
+    if real_family_tier(ctx, "java") == "strict":
+        options += JAVAC_STRICT_FLAGS
 
     log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
     args = ctx.actions.args()
@@ -133,11 +142,9 @@ jvm_check_aspect = aspect(
     doc = "Runs javac (rules_java) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
     required_aspect_providers = [[JvmAndroidSdkInfo]],
-    attrs = {
-        "_javac_check": attr.label(
-            default = "@dx_prebuilt//:javac_check",
-            executable = True,
-            cfg = "exec",
-        ),
-    },
+    attrs = dict(JVM_TIER_ATTRS, _javac_check = attr.label(
+        default = "@dx_prebuilt//:javac_check",
+        executable = True,
+        cfg = "exec",
+    )),
 )

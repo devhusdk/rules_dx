@@ -15,6 +15,7 @@ public final class WorkerTest {
 
   public static void main(String[] args) throws IOException {
     Path dir = Files.createTempDirectory("worker_test");
+    closeFailureDropsTheCachedLoader(dir);
     Path first = dir.resolve("first.json");
     Path second = dir.resolve("second.json");
     // Bazel may pretty-print a request over several lines; the second is on one line.
@@ -61,6 +62,32 @@ public final class WorkerTest {
     }
     System.out.println("printed");
     return String.join("\n", request);
+  }
+
+  // The loader is closed by CompilerLoader, which is what this test exercises.
+  @SuppressWarnings("PMD.CloseResource")
+  private static void closeFailureDropsTheCachedLoader(Path dir) throws IOException {
+    Path one = Files.write(dir.resolve("one.jar"), new byte[] {1});
+    Path two = Files.write(dir.resolve("two.jar"), new byte[] {2, 2});
+    List<String> first = List.of(one.toString());
+    List<String> second = List.of(two.toString());
+    java.net.URLClassLoader dead =
+        new java.net.URLClassLoader(new java.net.URL[0]) {
+          @Override
+          public void close() throws IOException {
+            throw new IOException("close failed");
+          }
+        };
+    ClassLoader cached = CompilerLoader.get(first, (urls, parent) -> dead);
+    expect(cached.equals(dead), "the loader is cached", "");
+    try {
+      CompilerLoader.get(second);
+      expect(false, "the failed close is reported", "");
+    } catch (IOException expected) {
+      expect("close failed".equals(expected.getMessage()), "the close error surfaces", "");
+    }
+    ClassLoader fresh = CompilerLoader.get(first);
+    expect(!fresh.equals(dead), "a loader whose close failed is not served again", "");
   }
 
   private static String json(Path path) {

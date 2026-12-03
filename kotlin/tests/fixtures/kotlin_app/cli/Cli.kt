@@ -64,7 +64,7 @@ object Cli {
         val students =
             try {
                 load(file, env["BUILD_WORKING_DIRECTORY"])
-            } catch (e: IOException) {
+            } catch (ignored: IOException) {
                 err.println("grades: cannot read grade file")
                 return BAD_FILE
             } catch (e: GradeException) {

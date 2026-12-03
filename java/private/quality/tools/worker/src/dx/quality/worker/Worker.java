@@ -37,6 +37,7 @@ public final class Worker {
     String run(List<String> request) throws IOException;
   }
 
+  @SuppressWarnings("PMD.CloseResource") // System.out is the process's stream, never ours to close
   public static void main(String name, String[] args, Check check) {
     if (args.length == 1 && args[0].equals("--persistent_worker")) {
       // stdout carries the protocol; anything a compiler prints there would corrupt it.
@@ -61,6 +62,7 @@ public final class Worker {
   }
 
   /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
+  @SuppressWarnings("PMD.CloseResource") // the process streams are restored, not closed
   public static void serve(String name, InputStream in, OutputStream out, Check check)
       throws IOException {
     Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));

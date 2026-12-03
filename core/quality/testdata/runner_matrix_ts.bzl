@@ -279,6 +279,28 @@ TS_CASES = [
         config_rels = ["eslint.config.mjs"],
     ),
     matrix_case(
+        name = "matrix_typescript_biome_standard_bugs",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "typescript",
+        generated = {
+            "matrix/biome_standard_bugs.ts": "export function run(box: { value: number }, other: number | null): number {\n\tbox.value;\n\tif (other == null) {\n\t\treturn 0;\n\t}\n\treturn box.value = other;\n}\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_profiles/standard/biome.json",
+            "//core/quality/tiers/biome:standard.json",
+        ],
+        toolfile_rels = [
+            "",
+            "core/quality/testdata/biome_profiles/standard/.dx/config/biome/standard.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_profiles/standard/biome.json"],
+    ),
+    matrix_case(
         name = "matrix_typescript_biome_tier_clean_standard",
         capability = "lint",
         tool = "biome",

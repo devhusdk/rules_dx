@@ -147,7 +147,7 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
 ```diff
 --- a/core/quality/tiers/eslint/strict.mjs
 +++ b/core/quality/tiers/eslint/strict.mjs
-@@ -1,13 +1,44 @@
+@@ -1,7 +1,7 @@
  import { defineConfig } from "eslint/config";
  import globals from "globals";
  import tseslint from "typescript-eslint";
@@ -156,60 +156,40 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
  
  const typed = process.env.DX_ESLINT_TYPED === "1";
  const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
+@@ -23,14 +23,22 @@
  
-+// Focused and skipped tests that a runner would silently narrow.
-+const testOnly = [
-+	{
-+		selector:
-+			"CallExpression[callee.object.name=/^(describe|it|test|suite)$/][callee.property.name=/^(only|skip)$/]",
-+		message: "Remove .only and .skip before committing; every test runs.",
-+	},
-+	{
-+		selector:
-+			"CallExpression[callee.name=/^(fdescribe|fit|xdescribe|xit|xtest)$/]", // spellchecker:disable-line
-+		message:
-+			"Remove focused and disabled test calls before committing; every test runs.",
-+	},
-+];
-+
  const core = {
  	"constructor-super": "error",
 +	curly: "error",
-+	eqeqeq: ["error", "always"],
+ 	eqeqeq: ["error", "always"],
 +	"no-alert": "error",
 +	"no-await-in-loop": "error",
 +	"no-console": "error",
-+	"no-eval": "error",
-+	"no-implied-eval": "error",
-+	"no-new-func": "error",
+ 	"no-eval": "error",
+ 	"no-implied-eval": "error",
+ 	"no-new-func": "error",
 +	"no-param-reassign": ["error", { props: true }],
-+	"no-restricted-syntax": ["error", ...testOnly],
-+	"no-throw-literal": "error",
+ 	"no-restricted-syntax": ["error", ...testOnly],
+ 	"no-throw-literal": "error",
 +	"no-var": "error",
 +	"prefer-const": "error",
-+	"prefer-promise-reject-errors": "error",
-+	"require-atomic-updates": "error",
+ 	"prefer-promise-reject-errors": "error",
+ 	"require-atomic-updates": "error",
 +	"require-await": "error",
  	"for-direction": "error",
  	"getter-return": "error",
  	"no-async-promise-executor": "error",
-@@ -92,39 +123,66 @@
- 	"no-undef": "off",
- 	"no-unreachable": "off",
- 	"no-unsafe-negation": "off",
--	"no-var": "error",
- 	"no-with": "off",
--	"prefer-const": "error",
+@@ -119,25 +127,38 @@
  	"prefer-rest-params": "error",
  	"prefer-spread": "error",
  	"@typescript-eslint/await-thenable": "error",
--	"@typescript-eslint/ban-ts-comment": "error",
 +	"@typescript-eslint/consistent-type-imports": "error",
 +	"@typescript-eslint/no-import-type-side-effects": "error",
-+	"@typescript-eslint/switch-exhaustiveness-check": [
-+		"error",
-+		{ requireDefaultForNonUnion: true },
-+	],
+ 	"@typescript-eslint/switch-exhaustiveness-check": [
+ 		"error",
+ 		{ requireDefaultForNonUnion: true },
+ 	],
+-	"@typescript-eslint/ban-ts-comment": "error",
 +	"@typescript-eslint/ban-ts-comment": [
 +		"error",
 +		{
@@ -221,7 +201,7 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
  	"@typescript-eslint/no-array-delete": "error",
  	"@typescript-eslint/no-base-to-string": "error",
 +	"@typescript-eslint/no-confusing-void-expression": "error",
-+	"@typescript-eslint/no-deprecated": "error",
+ 	"@typescript-eslint/no-deprecated": "error",
  	"@typescript-eslint/no-duplicate-enum-values": "error",
  	"@typescript-eslint/no-duplicate-type-constituents": "error",
 +	"@typescript-eslint/no-dynamic-delete": "error",
@@ -238,17 +218,17 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
 +	"@typescript-eslint/no-meaningless-void-operator": "error",
  	"@typescript-eslint/no-misused-new": "error",
  	"@typescript-eslint/no-misused-promises": "error",
-+	"@typescript-eslint/no-misused-spread": "error",
-+	"@typescript-eslint/no-mixed-enums": "error",
+ 	"@typescript-eslint/no-misused-spread": "error",
+@@ -145,12 +166,18 @@
  	"@typescript-eslint/no-namespace": "error",
-+	"@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
+ 	"@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
  	"@typescript-eslint/no-non-null-asserted-optional-chain": "error",
 +	"@typescript-eslint/no-non-null-assertion": "error",
  	"@typescript-eslint/no-redundant-type-constituents": "error",
  	"@typescript-eslint/no-require-imports": "error",
  	"@typescript-eslint/no-this-alias": "error",
 +	"@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
-+	"@typescript-eslint/no-unnecessary-condition": "error",
+ 	"@typescript-eslint/no-unnecessary-condition": "error",
 +	"@typescript-eslint/no-unnecessary-template-expression": "error",
 +	"@typescript-eslint/no-unnecessary-type-arguments": "error",
  	"@typescript-eslint/no-unnecessary-type-assertion": "error",
@@ -258,18 +238,13 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
  	"@typescript-eslint/no-unsafe-argument": "error",
  	"@typescript-eslint/no-unsafe-assignment": "error",
  	"@typescript-eslint/no-unsafe-call": "error",
- 	"@typescript-eslint/no-unsafe-declaration-merging": "error",
-+	"@typescript-eslint/no-unsafe-enum-assignment": "error",
- 	"@typescript-eslint/no-unsafe-enum-comparison": "error",
- 	"@typescript-eslint/no-unsafe-function-type": "error",
- 	"@typescript-eslint/no-unsafe-member-access": "error",
-@@ -134,19 +192,52 @@
+@@ -165,19 +192,43 @@
  	"@typescript-eslint/no-unused-expressions": "error",
  	"no-unused-vars": "off",
  	"@typescript-eslint/no-unused-vars": "error",
 +	"no-useless-constructor": "off",
 +	"@typescript-eslint/no-useless-constructor": "error",
-+	"@typescript-eslint/no-useless-default-assignment": "error",
+ 	"@typescript-eslint/no-useless-default-assignment": "error",
  	"@typescript-eslint/no-wrapper-object-types": "error",
  	"no-throw-literal": "off",
  	"@typescript-eslint/only-throw-error": "error",
@@ -280,7 +255,7 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
  	"@typescript-eslint/prefer-promise-reject-errors": "error",
 +	"@typescript-eslint/prefer-reduce-type-parameter": "error",
 +	"@typescript-eslint/prefer-return-this-type": "error",
-+	"@typescript-eslint/related-getter-setter-pairs": "error",
+ 	"@typescript-eslint/related-getter-setter-pairs": "error",
  	"require-await": "off",
  	"@typescript-eslint/require-await": "error",
 -	"@typescript-eslint/restrict-plus-operands": "error",
@@ -306,24 +281,23 @@ Source: dx. Native file: `eslint.config.mjs, eslint.config.js, eslint.config.cjs
 +			allowRegExp: false,
 +		},
 +	],
-+	"no-return-await": "off",
-+	"@typescript-eslint/return-await": [
-+		"error",
-+		"error-handling-correctness-only",
-+	],
+ 	"no-return-await": "off",
+ 	"@typescript-eslint/return-await": [
+ 		"error",
+@@ -185,6 +236,7 @@
+ 	],
  	"@typescript-eslint/triple-slash-reference": "error",
  	"@typescript-eslint/unbound-method": "error",
 +	"@typescript-eslint/unified-signatures": "error",
-+	"@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
+ 	"@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
  };
  
- export default defineConfig(
-@@ -172,4 +263,6 @@
+@@ -211,5 +263,6 @@
  			: {},
  	},
  	frameworks,
 +	frameworkRules,
-+	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
+ 	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
  );
 ```
 
@@ -1604,19 +1578,17 @@ Source: dx. Native file: `tsconfig.json`.
 ```diff
 --- a/core/quality/tiers/tsconfig/strict.json
 +++ b/core/quality/tiers/tsconfig/strict.json
-@@ -1,1 +1,11 @@
--{ "compilerOptions": { "strict": true } }
-+{
-+	"compilerOptions": {
-+		"strict": true,
-+		"noUncheckedIndexedAccess": true,
-+		"exactOptionalPropertyTypes": true,
-+		"noFallthroughCasesInSwitch": true,
+@@ -6,6 +6,9 @@
+ 		"noUnusedLocals": true,
+ 		"noUnusedParameters": true,
+ 		"noFallthroughCasesInSwitch": true,
+-		"noImplicitReturns": true
++		"noImplicitReturns": true,
 +		"noImplicitOverride": true,
-+		"noUnusedLocals": true,
-+		"noUnusedParameters": true
-+	}
-+}
++		"allowUnreachableCode": false,
++		"allowUnusedLabels": false
+ 	}
+ }
 ```
 
 ### typos

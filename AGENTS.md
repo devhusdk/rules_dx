@@ -33,7 +33,7 @@ This repository uses Bazel.
 
 <!-- dx:begin -->
 - Start: `tools/dx worktree add <branch>`. Finish: `tools/dx worktree release`. Work in the slot it prints, not in the main checkout.
-- Fix first: `tools/dx check --apply`.
+- Fix first: `tools/dx check --apply --affected`.
 - Then verify: `tools/dx test --affected`.
 - Before a PR: `tools/dx check --affected`. It is the gate.
 - One file: `tools/dx test <file>`.

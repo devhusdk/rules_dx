@@ -167,6 +167,24 @@ const RC_CASES: &[RcCase] = &[
         &[(Rc::Home, "build:cfg --disk_cache=/x\n")],
         Expect::Unset,
     ),
+    case(
+        "rc contents cache age",
+        &[],
+        &[(Rc::Home, "common --repo_contents_cache_gc_max_age=60d\n")],
+        Expect::Default,
+    ),
+    case(
+        "imported contents cache age with a disk cache",
+        &[],
+        &[
+            (Rc::Workspace, WS_USER),
+            (
+                Rc::Extra("user.bazelrc"),
+                "build --disk_cache=/x\ncommon --repo_contents_cache_gc_max_age=9d\n",
+            ),
+        ],
+        Expect::Unset,
+    ),
     RcCase {
         rc_gc: true,
         ..case(

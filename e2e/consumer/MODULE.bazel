@@ -13,6 +13,7 @@ local_path_override(
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = [
     "android-sdk-license",
+    "apple-xcode-license",
     "visual-studio-build-tools",
 ])
 

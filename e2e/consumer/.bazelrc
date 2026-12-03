@@ -6,5 +6,6 @@ try-import %workspace%/.dx/bazelrc/resources.bazelrc
 
 common --lockfile_mode=off
 common:ci --lockfile_mode=off
+startup:windows --windows_enable_symlinks
 
 try-import %workspace%/user.bazelrc

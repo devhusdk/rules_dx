@@ -36,6 +36,7 @@ invokable = "invokable"
 implicits = "implicits"
 mis = "mis"
 mak = "mak"
+xdescribe = "xdescribe"
 
 [files]
 extend-exclude = [

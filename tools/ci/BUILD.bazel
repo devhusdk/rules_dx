@@ -360,6 +360,7 @@ rust_test(
         "//core/quality/testdata:ruff.toml",
         "//core/quality/testdata:styles/Dx/Markers.yml",
         "//core/quality/testdata:vale_test.ini",
+        "//core/quality/tiers/ruff:standard.toml",
         "//core/quality/tiers/scalafmt:standard.conf",
         "//core/quality/tiers/scalafmt:strict.conf",
         "//deploy/private:config.bzl",

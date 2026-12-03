@@ -306,6 +306,7 @@ fn a_bare_consumer_fetches_no_repository_of_a_migrated_language() {
     );
     for (module, used) in [
         ("rules_apple+", "Apple"),
+        ("rules_rust_wasm_bindgen+", "wasm-bindgen"),
         ("rules_dart+", "Dart"),
         ("rules_flutter+", "Flutter"),
     ] {

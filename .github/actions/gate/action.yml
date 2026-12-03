@@ -48,6 +48,7 @@ runs:
         COMMAND_LINE: ${{ inputs.command }}
         LCOV: ${{ inputs.lcov }}
         DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+        DX_GENERATE_CHECK_BIN: ${{ steps.tools.outputs.generate_check }}
       shell: bash
       run: |
         # shellcheck disable=SC2086

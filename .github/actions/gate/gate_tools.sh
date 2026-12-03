@@ -168,8 +168,8 @@ publish() {
 
 install() {
   fetch gate-tools || build gate-tools
-  if fetch generate-check && [ -n "${GITHUB_ENV:-}" ]; then
-    echo "DX_GENERATE_CHECK_BIN=$bin/generate_check" >>"$GITHUB_ENV"
+  if fetch generate-check && [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo "generate_check=$bin/generate_check" >>"$GITHUB_OUTPUT"
   fi
 }
 
@@ -177,7 +177,10 @@ case "${1:-}" in
 install) install ;;
 fetch) fetch "${2:-gate-tools}" ;;
 build) build "${2:-gate-tools}" ;;
-publish) publish gate-tools && publish generate-check ;;
+publish)
+  publish gate-tools
+  publish generate-check
+  ;;
 *)
   echo "usage: gate_tools.sh install | fetch [bundle] | build [bundle] | publish" >&2
   exit 2

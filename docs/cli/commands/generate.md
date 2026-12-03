@@ -68,8 +68,6 @@ dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-optio
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-Without `--apply`, set `DX_GENERATE_CHECK_BIN` to the absolute path of a prebuilt `@rules_dx//dx:generate_check` runner to skip its Bazel build. dx runs that file in place of `bazel run @rules_dx//dx:generate_check`. It passes the same arguments and sets `BUILD_WORKSPACE_DIRECTORY` to the workspace. The runner must already carry the target's own `args`. A relative path is a usage error. `--apply` ignores the variable.
-
 ## Scopes
 
 A scope says which directories to generate. It is one of:

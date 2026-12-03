@@ -23,7 +23,8 @@ query)
   case "$*" in
   *streamed_jsonproto*) echo '{"type":"RULE","rule":{"attribute":[{"name":"args","stringListValue":["update","-exclude=**/node_modules"]}]}}' ;;
   *generate_check*) printf '\ngazelle\n' ;;
-  *) printf '\npkg\n@external\n' ;;
+  *) [ -z "${FAKE_QUERY_FAIL:-}" ] || exit 1
+    printf '\npkg\n@external\n' ;;
   esac
   ;;
 esac
@@ -100,13 +101,13 @@ impl Fixture {
             .all(|tool| self.work.join("bin").join(tool).is_file())
     }
 
-    fn github_env(&self) -> String {
-        fs::read_to_string(self.work.join("github_env")).unwrap_or_default()
+    fn github_output(&self) -> String {
+        fs::read_to_string(self.work.join("github_output")).unwrap_or_default()
     }
 
     fn reset(&self) {
         fs::remove_dir_all(self.work.join("bin")).unwrap();
-        for file in ["log", "github_env"] {
+        for file in ["log", "github_output"] {
             let path = self.work.join(file);
             if path.exists() {
                 fs::remove_file(path).unwrap();
@@ -115,6 +116,10 @@ impl Fixture {
     }
 
     fn run(&self, command: &str) -> bool {
+        self.run_with(command, &[])
+    }
+
+    fn run_with(&self, command: &str, extra: &[(&str, &str)]) -> bool {
         let work = &self.work;
         let path = format!("{}:/usr/bin:/bin", work.join("fake").display());
         let done = Command::new("bash")
@@ -134,7 +139,8 @@ impl Fixture {
             .env("FAKE_LOG", work.join("log"))
             .env("FAKE_RELEASE", work.join("release"))
             .env("FAKE_BIN_DIR", work.join("exec"))
-            .env("GITHUB_ENV", work.join("github_env"))
+            .env("GITHUB_OUTPUT", work.join("github_output"))
+            .envs(extra.iter().copied())
             .output()
             .expect("run bash");
         done.status.success()
@@ -167,10 +173,7 @@ fn published_tools_are_fetched_only_while_their_inputs_are_unchanged() {
     }
 }
 
-#[test]
-fn a_corrupt_download_is_rejected_and_install_builds_from_source() {
-    let fixture = Fixture::new("gate_tools_corrupt");
-    assert!(fixture.run("publish"));
+fn corrupt(fixture: &Fixture, bundle: &str) {
     let tar = fs::read_dir(fixture.work.join("release"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -178,10 +181,17 @@ fn a_corrupt_download_is_rejected_and_install_builds_from_source() {
             path.extension().is_some_and(|ext| ext == "tar")
                 && path
                     .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with("gate-tools-"))
+                    .is_some_and(|name| name.to_string_lossy().starts_with(&format!("{bundle}-")))
         })
         .unwrap();
     fs::write(&tar, "not a tar").unwrap();
+}
+
+#[test]
+fn a_corrupt_download_is_rejected_and_install_builds_from_source() {
+    let fixture = Fixture::new("gate_tools_corrupt");
+    assert!(fixture.run("publish"));
+    corrupt(&fixture, "gate-tools");
     fs::remove_dir_all(fixture.work.join("bin")).unwrap();
     assert!(!fixture.run("fetch"));
     assert!(!fixture.installed());
@@ -228,8 +238,8 @@ fn install_points_dx_at_the_published_generate_check_with_the_rule_args() {
     assert!(fixture.generate_check_installed());
     let runner = fixture.work.join("bin/generate_check");
     assert_eq!(
-        fixture.github_env(),
-        format!("DX_GENERATE_CHECK_BIN={}\n", runner.display())
+        fixture.github_output(),
+        format!("generate_check={}\n", runner.display())
     );
     let ran = Command::new(&runner)
         .args(["-patch=/t/x.patch", "a"])
@@ -252,7 +262,7 @@ fn each_bundle_misses_only_on_its_own_inputs() {
     assert!(fixture.installed());
     assert!(!fixture.log().contains("bazel build"));
     assert!(!fixture.generate_check_installed());
-    assert_eq!(fixture.github_env(), "");
+    assert_eq!(fixture.github_output(), "");
 
     let fixture = Fixture::new("gate_tools_bundles_gate");
     assert!(fixture.run("publish"));
@@ -261,4 +271,31 @@ fn each_bundle_misses_only_on_its_own_inputs() {
     assert!(!fixture.run("fetch gate-tools"));
     assert!(fixture.run("fetch generate-check"));
     assert!(fixture.generate_check_installed());
+}
+
+#[test]
+fn a_corrupt_generate_check_download_points_dx_at_nothing() {
+    let fixture = Fixture::new("gate_tools_corrupt_generate");
+    assert!(fixture.run("publish"));
+    corrupt(&fixture, "generate-check");
+    fixture.reset();
+    assert!(fixture.run("install"));
+    assert!(fixture.installed());
+    assert!(!fixture.generate_check_installed());
+    assert_eq!(fixture.github_output(), "");
+}
+
+#[test]
+fn a_failure_during_publish_uploads_nothing() {
+    let fixture = Fixture::new("gate_tools_publish_fails");
+    assert!(!fixture.run_with("publish", &[("FAKE_QUERY_FAIL", "1")]));
+    assert!(
+        !fixture.log().contains("gh release upload"),
+        "{}",
+        fixture.log()
+    );
+    assert_eq!(
+        fs::read_dir(fixture.work.join("release")).unwrap().count(),
+        0
+    );
 }

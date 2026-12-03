@@ -72,6 +72,18 @@ pub(super) fn execute_configured(
             return dx_exec_core::failure::slot_stop(invocation.output, out, err, stop);
         }
     }
+    let refresh_failure = if invocation.applies()
+        && !invocation.offline
+        && !invocation.frozen
+        && outcomes
+            .attempted
+            .iter()
+            .any(|outcome| outcome.status == dx_update::outcome::SetStatus::Updated)
+    {
+        dx_process::root_lock::refresh(runner, workspace, &invocation.bazel_head()).err()
+    } else {
+        None
+    };
     gate.phase.release();
     drop(gate);
     let selected: Vec<String> = resolved
@@ -92,6 +104,12 @@ pub(super) fn execute_configured(
         verbose,
         mode,
         locks,
+        refresh_failure: refresh_failure.map(|error| {
+            format!(
+                "{} not refreshed: {error}",
+                dx_process::root_lock::ROOT_LOCK
+            )
+        }),
     })
 }
 

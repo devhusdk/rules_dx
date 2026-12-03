@@ -5,7 +5,7 @@ use dx_process::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret and remote-cache-helper action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret and remote-cache-helper actions.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret and remote-cache-helper action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret and remote-cache-helper actions.";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
 const SCAN_ACTION: &str = ".github/actions/assert-no-secret";
@@ -145,6 +145,7 @@ enum BumpError {
     },
     Usage,
     Workspace,
+    Lock(String),
 }
 
 impl fmt::Display for BumpError {
@@ -165,6 +166,7 @@ impl fmt::Display for BumpError {
             Self::WorkflowRefValue => f.write_str("--workflow-ref needs a commit"),
             Self::Unexpected { arg } => write!(f, "unexpected argument `{arg}`\n{USAGE}"),
             Self::Usage => f.write_str(USAGE),
+            Self::Lock(message) => write!(f, "{}: {message}", dx_process::root_lock::ROOT_LOCK),
             Self::Workspace => f.write_str(
                 "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)",
             ),
@@ -185,6 +187,7 @@ impl std::error::Error for BumpError {
             | Self::WorkflowRefValue
             | Self::Unexpected { .. }
             | Self::Usage
+            | Self::Lock(_)
             | Self::Workspace => None,
         }
     }
@@ -413,10 +416,25 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
     ))
 }
 
+fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
+    let root = workspace.ok_or(BumpError::Workspace)?;
+    let head = dx_process::BazelHead {
+        startup: Vec::new(),
+        options: Vec::new(),
+        settings: Vec::new(),
+    };
+    let runner = dx_process::BinaryRunner::new(true, |_| {});
+    dx_process::root_lock::refresh(&runner, root, &head)
+        .map(|_| ())
+        .map_err(|error| BumpError::Lock(error.to_string()))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
-    match run(&args, workspace) {
+    match run(&args, workspace.clone())
+        .and_then(|message| refresh_lock(workspace.as_deref()).map(|()| message))
+    {
         Ok(message) => println!("{message}"),
         Err(message) => {
             eprintln!("bump_version: {message}");

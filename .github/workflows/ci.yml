@@ -136,9 +136,6 @@ jobs:
       - name: Check the locks are current
         if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && github.event_name != 'pull_request' }}
         run: read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS" && DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check -- "${remote[@]}"
-      - name: Check the apple lock is current
-        if: ${{ !cancelled() && startsWith(matrix.platform, 'macos') }}
-        run: read -ra remote <<< "$BAZEL_CONFIG $BB_ARGS"; DX_HERMETIC_BAZELISK="$(command -v bazel)" bazel run --lockfile_mode=error "${remote[@]}" //tools/testing:locks -- --check apple -- "${remote[@]}" || { echo "::error::apple.MODULE.bazel.lock is stale; regenerate it on a Mac with tools/dx run //tools/testing:locks"; exit 1; }
       - name: Check MODULE.bazel is tidy
         if: ${{ !cancelled() && matrix.platform == 'linux_x86_64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         run: |

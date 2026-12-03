@@ -18,6 +18,7 @@ use std::process::Command;
 
 pub mod bazel_sh;
 pub mod rc;
+pub mod root_lock;
 mod runner;
 pub mod slot_pool;
 mod stderr_tail;

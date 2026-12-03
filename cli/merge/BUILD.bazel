@@ -10,6 +10,7 @@ exports_files([
     "src/block.rs",
     "src/jsonc.rs",
     "src/lib.rs",
+    "src/lock.rs",
     "src/merge3.rs",
     "src/yaml_scalar.rs",
 ])
@@ -20,6 +21,7 @@ rust_library(
         "src/block.rs",
         "src/jsonc.rs",
         "src/lib.rs",
+        "src/lock.rs",
         "src/merge3.rs",
         "src/yaml_scalar.rs",
     ],
@@ -32,7 +34,10 @@ rust_library(
     deps = all_crate_deps(
         package_name = "cli/dx_merge",
         normal = True,
-    ) + ["@crates//:serde_json"],
+    ) + [
+        "//cli/error:dx_error",
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(
@@ -48,7 +53,30 @@ rust_test(
         package_name = "cli/dx_merge",
         normal = True,
         normal_dev = True,
-    ) + ["@crates//:serde_json"],
+    ) + [
+        "//cli/error:dx_error",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "lock_merge_script_test",
+    size = "small",
+    srcs = ["tests/lock_merge_script.rs"],
+    aliases = aliases(
+        package_name = "cli/dx_merge",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "lock_merge_script_test",
+    crate_root = "tests/lock_merge_script.rs",
+    data = ["//tools:lock-merge"],
+    env = {"DX_LOCK_MERGE": "$(rootpath //tools:lock-merge)"},
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 real_source_target(

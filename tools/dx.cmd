@@ -9,6 +9,9 @@ if /i "%~1"=="worktree" if /i "%~2"=="hook" if /i "%~3"=="git" exit /b 0
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if exist "%DX_STATE%\dx.exe" set "BIN=%DX_STATE%\dx.exe"
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if exist "%BIN%" goto run
 if /i "%~1"=="worktree" if /i "%~2"=="hook" if /i "%~3"=="bazel" exit /b 0
+set "DX_MD="
+if exist "%DX_ROOT%\.git" for /f "delims=" %%G in ('git -C "%DX_ROOT%" config --get merge.dx-module-lock.driver 2^>nul') do set "DX_MD=%%G"
+if exist "%DX_ROOT%\.git" if not "%DX_MD%"=="sh tools/lock-merge %%O %%A %%B %%P" git -C "%DX_ROOT%" config merge.dx-module-lock.driver "sh tools/lock-merge %%O %%A %%B %%P" >nul 2>&1
 for %%P in ("%DX_ROOT%") do set "DX_SELF=%%~fP"
 set "DX_HERE=%CD%"
 :dxup

@@ -127,6 +127,11 @@ root_p=$(cd -P -- "$root" && pwd -P) || root_p=
 if [ "$here" != / ] && [ "$here" != "$root_p" ] && [ -x "$here/tools/dx" ]; then
   exec "$here/tools/dx" "$@"
 fi
+if [ -e "$root/.git" ] && command -v git >/dev/null 2>&1; then
+  md_want='sh tools/lock-merge %O %A %B %P'
+  md_have=$(git -C "$root" config --get merge.dx-module-lock.driver 2>/dev/null) || md_have=
+  [ "$md_have" = "$md_want" ] || git -C "$root" config merge.dx-module-lock.driver "$md_want" 2>/dev/null || :
+fi
 # Without bazel on PATH, the Bazelisk pinned in tools/bazelisk/pin.env is kept under the user cache and used as
 # bazel. dx runs bazel from PATH, so its directory goes on PATH for dx too. Sets bz_dir; fails when there is no pin.
 bazelisk_pin() {

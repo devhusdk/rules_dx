@@ -79,7 +79,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Each ending case rewrites the record from every workspace registered so far, so a failing test still uploads it. The exit hook rewrites it once more and fails on a missing lock.
 - `bazel run //tools/testing:nested_cache_update -- <dir>...` unions the `<set>.txt` of every `nested_cache` directory under the given directories by URL, fails on a URL with two digests, and rewrites each `tools/testing/nested_cache/<set>.txt`. `--out <dir>` writes elsewhere. It ignores the locks.
 - `bazel run //tools/testing:consumer_locks` records the fixture locks. `--records <dir>` takes the locks no fixture records from the test records. Every committed lock keeps one `general` entry per extension.
-- `tools/dx run //tools/testing:locks` runs the root lock update, the record, `nested_cache_update` and `consumer_locks` in that order. `-- --check [<fixture>...]` records the root lock from scratch, restores it, fails on a diff, and checks the named fixture locks offline.
+- `tools/dx run //tools/testing:locks -- --check` records the root lock from scratch, restores it and fails on a diff.
 - The list is the registry files, module archives, patches and overlays of the lock, and every checksummed download in the Bazel workspace rules log. None is hand-edited.
 - `//core/modules:consumer_deps_test` fails a PR that bumps a registry `bazel_dep` until the same PR re-records every nested cache set.
 

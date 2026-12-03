@@ -1,0 +1,9 @@
+#!/bin/sh
+bin=bazel-bin/cli/cli/dx
+[ -x "$bin" ] || bin=$bin.exe
+if [ -x "$bin" ]; then
+  exec "$bin" lock_merge "$@"
+fi
+cp "$3" "$2" || exit 1
+echo "MODULE.bazel.lock: took the incoming lock; run tools/dx check --apply" >&2
+exit 0

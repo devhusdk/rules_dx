@@ -2,6 +2,7 @@
 
 pub mod block;
 pub mod jsonc;
+pub mod lock;
 pub mod merge3;
 pub mod yaml_scalar;
 

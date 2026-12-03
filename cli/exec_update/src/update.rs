@@ -266,6 +266,7 @@ struct FinishUpdate<'a> {
     verbose: bool,
     mode: RunMode,
     locks: BTreeMap<String, Vec<String>>,
+    refresh_failure: Option<String>,
 }
 
 fn finish_update(finish: FinishUpdate<'_>) -> i32 {
@@ -275,13 +276,14 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         err,
         selected,
         attempted,
-        details,
+        mut details,
         verbose,
         mode,
         locks,
+        refresh_failure,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let report = match dx_update::outcome::aggregate(&selected, &attempted, &depends) {
+    let mut report = match dx_update::outcome::aggregate(&selected, &attempted, &depends) {
         Ok(report) => report,
         Err(error) => {
             return report_dx_error(
@@ -294,6 +296,21 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         }
     };
     let recovery = dx_update::recovery::plan(&report, mode.retry_mode(), &locks);
+    if let Some(message) = refresh_failure {
+        let set = dx_process::root_lock::ROOT_LOCK.to_owned();
+        report.outcomes.push(dx_update::outcome::ReportedOutcome {
+            set: set.clone(),
+            status: dx_update::outcome::ReportedStatus::Failed,
+        });
+        report.overall_failure = true;
+        details.insert(
+            set,
+            SetDetail {
+                message,
+                failure_code: None,
+            },
+        );
+    }
     if invocation.output == OutputMode::Json {
         emit_update_json(out, err, &report, &details, verbose, recovery.as_ref())
     } else {

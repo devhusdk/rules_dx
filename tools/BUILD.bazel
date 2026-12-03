@@ -9,6 +9,7 @@ exports_files(
         "bazel.ps1",
         "dx",
         "dx.cmd",
+        "lock-merge",
     ],
     visibility = VIS_TOOLS_CLI_TEST,
 )

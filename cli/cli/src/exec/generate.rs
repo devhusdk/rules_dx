@@ -115,6 +115,23 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     wiring
 }
 
+fn refresh_root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    match dx_process::root_lock::refresh(env.runner, env.workspace, &request.bazel_head()) {
+        Ok(dx_process::root_lock::RootLock::Rewritten) => wiring.info(
+            env.err,
+            format!("refreshed {}", dx_process::root_lock::ROOT_LOCK),
+        ),
+        Ok(_) => {}
+        Err(error) => wiring.failed(
+            env.err,
+            format!(
+                "{} not refreshed: {error}",
+                dx_process::root_lock::ROOT_LOCK
+            ),
+        ),
+    }
+}
+
 fn lock_sets(
     request: &GenerateRequest,
     env: &mut Env<'_>,
@@ -644,6 +661,9 @@ fn run_generate_request(
         "a bazel_dep for each rule set the BUILD files load",
         dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
     );
+    if apply {
+        refresh_root_lock(request, &mut env, &mut wiring);
+    }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,
         GazelleStatus::Completed => 0,
@@ -1704,6 +1724,56 @@ mod tests {
         assert_eq!(code, 0, "{out}{err}");
         let again = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
+    }
+
+    struct ModuleAtRefresh<'a> {
+        inner: FakeRunner,
+        workspace: &'a std::path::Path,
+        seen: std::cell::RefCell<Vec<std::collections::BTreeSet<String>>>,
+    }
+
+    impl dx_process::Runner for ModuleAtRefresh<'_> {
+        fn free_disk_bytes(&self, path: &std::path::Path) -> Option<u64> {
+            self.inner.free_disk_bytes(path)
+        }
+
+        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+            self.inner.pinned_tool(var)
+        }
+
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &std::path::Path,
+            env: &[(&str, &str)],
+        ) -> std::io::Result<dx_process::ChildStatus> {
+            if argv.iter().any(|arg| arg == "--lockfile_mode=update") {
+                self.seen
+                    .borrow_mut()
+                    .push(dx_adopt::module_deps(self.workspace));
+            }
+            self.inner.run(argv, cwd, env)
+        }
+    }
+
+    #[test]
+    fn generate_apply_refreshes_the_root_lock_after_the_module_is_edited() {
+        let harness = loading_workspace("generate-loaded-refresh", "default");
+        harness.write_source("MODULE.bazel.lock", "{}\n");
+        let runner = ModuleAtRefresh {
+            inner: harness.runner(),
+            workspace: &harness.workspace,
+            seen: std::cell::RefCell::new(Vec::new()),
+        };
+        let inv = invocation(&["generate", "--apply"]);
+        let code = harness.run_streams(&inv, &runner, &mut Vec::new(), &mut Vec::new());
+        assert_eq!(code, 0);
+        let seen = runner.seen.borrow();
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert!(
+            seen.iter().all(|deps| deps.contains("aspect_rules_ts")),
+            "{seen:?}"
+        );
     }
 
     #[test]

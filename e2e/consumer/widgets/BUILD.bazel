@@ -1,0 +1,23 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "widgets",
+    srcs = ["widgets.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "widgets_test",
+    srcs = ["widgets_test.js"],
+    config = "jest.config.cjs",
+    data = [":widgets"],
+    node_modules = "//:node_modules",
+    node_options = ["--experimental-vm-modules"],
+    package_json = "//:package_json",
+)

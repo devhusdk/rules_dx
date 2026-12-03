@@ -1,4 +1,5 @@
 node_modules
+e2e
 javascript/private/quality/node_modules
 javascript/tests/fixtures/node_app/node_modules
 javascript/tests/fixtures/node_app/registry/node_modules

@@ -29,9 +29,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 | `//core/quality/tests:quality_check_smoke_test` | `dx check` reports each phase and diagnostic | Unit test for the events, in-graph fixtures for the diagnostics |
 | `//deploy/private/release/tests:quickstart_consumer_test` | The README quickstart (`dx init --no-generate`) runs as written | Stays nested, on the harness |
 | `//deploy/private/release/tests:candidate_consumer_test` | A release archive works through a registry with no override, with a Swift package on BCR rules_swift (Linux x86_64) | Stays nested, on the harness |
-| `//deploy/private/release/tests:bcr_consumer_test` | `bcr_test_module` runs its presubmit targets | Stays nested, on the harness |
 | `//deploy/private/release/tests:dx_commands_test` | Every `dx` command runs on one consumer. `release_consumer_lib_test` checks that each command has a case | Stays nested, on the harness |
-| `//examples/adopt-polyglot:consumer_test` | `dx init` and `dx generate` adopt a tree with no BUILD files, twice with no change | Stays nested, on the harness |
 
 - `tools/docs/support_matrix` lists the in-graph test of a language once its nested test is converted.
 

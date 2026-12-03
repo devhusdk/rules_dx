@@ -18,6 +18,10 @@ name = "cargo_deny_test"
 path = "cargo_deny_test.rs"
 
 [[test]]
+name = "clean_tree_test"
+path = "clean_tree_test.rs"
+
+[[test]]
 name = "config_consistency_test"
 path = "config_consistency_test.rs"
 

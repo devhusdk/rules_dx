@@ -1,0 +1,8 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "native_cpp",
+    srcs = ["shapes.cc"],
+    hdrs = ["shapes.h"],
+    visibility = ["//visibility:public"],
+)

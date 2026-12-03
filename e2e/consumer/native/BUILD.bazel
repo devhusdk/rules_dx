@@ -1,0 +1,28 @@
+load("@crates//:crates.bzl", "aliases")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "native",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(
+        package_name = "native",
+        normal = True,
+    ),
+    crate_name = "native",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+rust_test(
+    name = "native_test",
+    size = "small",
+    aliases = aliases(
+        package_name = "native",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":native",
+    deps = [],
+)

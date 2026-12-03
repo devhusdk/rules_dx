@@ -32,7 +32,7 @@ def site_unit_tests(name):
                         ["README.md", "docs/README.md", "docs/adopting-existing-bazel.md"],
                         [None, "//docs:README.md", "//docs:adopting-existing-bazel.md"],
                     ],
-                    [44],
+                    [43],
                 ],
             ),
             expect_equal(
@@ -77,7 +77,7 @@ def site_unit_tests(name):
                 ],
                 [
                     False,
-                    ["- [Adopt Polyglot](examples/adopt-polyglot/README.md)", "# API Reference", ""],
+                    ["- [GitLab CI](examples/gitlab-ci/README.md)", "# API Reference", ""],
                 ],
             ),
             expect_equal(

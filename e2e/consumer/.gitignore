@@ -1,0 +1,10 @@
+# dx: yours; dx adds its missing lines
+target/
+/bazel-*
+node_modules/
+__pycache__/
+*.pyc
+.gradle/
+/build/
+/.dx/local/
+/.vscode/.rules_rust_analyzer/

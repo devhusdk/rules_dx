@@ -365,8 +365,6 @@ mod tests {
     use super::*;
 
     const PENDING: &[&str] = &[
-        "adopt_polyglot",
-        "release_bcr",
         "release_candidate",
         "release_commands",
         "release_quickstart",

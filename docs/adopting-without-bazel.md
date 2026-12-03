@@ -61,10 +61,6 @@ dx test //pytools/...
 test. `//pytools/...` is a scope: it limits the run to the `pytools`
 directory and everything under it.
 
-[examples/adopt-polyglot](https://github.com/devhusdk/rules_dx/blob/main/examples/adopt-polyglot/README.md)
-is a mixed tree inside the rules_dx repository. It is built from the rules_dx
-root, so it shows the layout and not a standalone consumer.
-
 ## Commands
 
 | You ran | Run |

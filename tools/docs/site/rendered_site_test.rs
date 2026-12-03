@@ -170,7 +170,7 @@ fn the_site_publishes_every_allowed_user_page() {
         "docs/index.html",
         "docs/github-ci.html",
         "examples/index.html",
-        "examples/adopt-polyglot/index.html",
+        "examples/gitlab-ci/index.html",
     ] {
         assert!(
             routes.contains(&page.to_string()),
@@ -448,13 +448,13 @@ fn every_page_declares_a_mobile_viewport_and_a_language() {
 #[test]
 fn example_pages_render_their_own_route_and_links() {
     let root = site(USER_SITE);
-    let page = read(&root, "examples/adopt-polyglot/index.html");
+    let page = read(&root, "examples/gitlab-ci/index.html");
     assert!(
         page.contains("<h1 id="),
         "the example page must render its own heading"
     );
     let examples = read(&root, "examples/index.html");
-    for target in ["adopt-polyglot/", "docs-ci/", "gitlab-ci/"] {
+    for target in ["docs-ci/", "gitlab-ci/"] {
         assert!(
             examples.contains(&format!("href=\"{target}")),
             "the examples page must link {target}"

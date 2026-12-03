@@ -312,37 +312,6 @@
     ]
   },
   {
-    "label": "//bcr_test_module:hello_test",
-    "kind": "_rust_forward_test",
-    "function": "rust_test",
-    "attrs": [
-      "crt_static",
-      "libstdcxx",
-      "msvc",
-      "size",
-      "srcs",
-      "testonly",
-      "upstream"
-    ]
-  },
-  {
-    "label": "//bcr_test_module:hello_test_upstream",
-    "kind": "rust_test",
-    "function": "rust_test",
-    "attrs": [
-      "compile_data",
-      "crate_name",
-      "edition",
-      "link_deps",
-      "rustc_flags",
-      "size",
-      "srcs",
-      "tags",
-      "target_compatible_with",
-      "visibility"
-    ]
-  },
-  {
     "label": "//cc/tests/consumer:greet_test",
     "kind": "_cc_forward_test",
     "function": "cc_test",

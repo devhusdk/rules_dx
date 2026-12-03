@@ -14,7 +14,7 @@ const DESKTOP: (u64, u64) = (1280, 900);
 const REPRESENTATIVE_ROUTES: [&str; 4] = [
     "docs/cli/commands/docs.html",
     "docs/github-ci.html",
-    "examples/adopt-polyglot/index.html",
+    "examples/gitlab-ci/index.html",
     "404.html",
 ];
 

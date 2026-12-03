@@ -18408,7 +18408,6 @@
               "link_deps",
               "rustc_flags",
               "size",
-              "srcs",
               "tags",
               "target_compatible_with",
               "visibility"

@@ -1,0 +1,63 @@
+module(name = "e2e_consumer")
+
+bazel_dep(name = "apple_support", version = "2.12.0")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_dx", dev_dependency = True)
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+local_path_override(
+    module_name = "rules_dx",
+    path = "../..",
+)
+
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = [
+    "android-sdk-license",
+    "apple-xcode-license",
+    "visual-studio-build-tools",
+])
+
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    manifests = [
+        "//:Cargo.toml",
+        "//native:Cargo.toml",
+    ],
+)
+cargo.annotation(
+    build_script_env = {
+        "CFLAGS": "$(DX_BS_CFLAGS)",
+        "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+        "HOST_AR": "$(DX_BS_HOST_AR)",
+        "HOST_CC": "$(DX_BS_HOST_CC)",
+        "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+        "HOST_CXX": "$(DX_BS_HOST_CXX)",
+        "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+        "TARGET_AR": "$(DX_BS_TARGET_AR)",
+        "TARGET_CC": "$(DX_BS_TARGET_CC)",
+        "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
+    },
+    build_script_toolchains = ["@rules_dx//rust:build_script_cc_env"],
+    crate = "*",
+)
+use_repo(cargo, "crates")
+
+uv = use_extension("@rules_dx//python:extensions.bzl", "uv")
+uv.declare_hub(
+    hub_name = "pypi",
+)
+uv.project(
+    hub_name = "pypi",
+    pyproject = "//:pyproject.toml",
+    lock = "//:uv.lock",
+)
+use_repo(uv, "pypi")
+
+npm = use_extension("@rules_dx//javascript:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")

@@ -9,7 +9,6 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use dx_cli::{ActionTally, Env, execute, print_actions};
-use dx_exec_core::bazel_restart::{RestartingQueryRunner, RestartingRunner};
 use dx_exec_core::common::flush_out;
 use dx_output::{OutputMode, write_stderr};
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};
@@ -587,11 +586,10 @@ fn run() -> i32 {
     }
     dx_plan::plan::remove_stale_run_dirs(&temp_base);
     let reaped = dx_process::groups::reap_orphans();
-    let runner =
-        RestartingRunner::new(dx_process::BinaryRunner::new(inherit_stdout, die_by_signal));
-    let bazel_query_runner = RestartingQueryRunner::new(BinaryQueryRunner {
+    let runner = dx_process::BinaryRunner::new(inherit_stdout, die_by_signal);
+    let bazel_query_runner = BinaryQueryRunner {
         runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
-    });
+    };
     let repository_runner = dx_plan::resolve::RepositoryOptionsQuery::new(
         &bazel_query_runner,
         invocation.raw_bazel_options(),

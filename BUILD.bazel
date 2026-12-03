@@ -55,7 +55,6 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude core/quality/testdata
 # gazelle:exclude deploy/private/release/consumer
 # gazelle:exclude tools/docs/typescript/fixture
-# gazelle:exclude tools/platforms/no_winsdk
 # gazelle:exclude core/quality/tests/testdata
 # gazelle:exclude tools/docs/jvm/dokka
 # gazelle:exclude tools/docs/jvm/fixture

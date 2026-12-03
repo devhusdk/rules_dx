@@ -110,20 +110,9 @@ if not defined DX_RC if not defined DX_CI call powershell -NoProfile -NonInterac
 if exist "%DX_STATE%\dc.%DX_TAG%" set /p DX_DC=<"%DX_STATE%\dc.%DX_TAG%"
 del /q "%DX_STATE%\dc.%DX_TAG%" 2>nul
 echo dx: building //cli/cli:dx 1>&2
-REM Exit 33 or 37 means the Bazel server crashed; retry once. Keep in sync with tools/dx.
 REM DX_LAUNCHER_BAZEL_FLAGS holds plain flags, no cmd metacharacters. Keep in sync with tools/dx.
-:dxbuildrun
 call bazel %DX_RC% build %DX_DC% --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info %DX_LS% %DX_LAUNCHER_BAZEL_FLAGS% //cli/cli:dx 1>&2
 set "DX_EC=%errorlevel%"
-if not defined DX_BRETRY if "%DX_EC%"=="33" goto dxbcrash
-if not defined DX_BRETRY if "%DX_EC%"=="37" goto dxbcrash
-goto dxbdone
-:dxbcrash
-set "DX_BRETRY=1"
-echo dx: the Bazel server crashed (exit %DX_EC%); trying //cli/cli:dx again 1>&2
-powershell -NoProfile -NonInteractive -Command "[Threading.Thread]::Sleep(2000)"
-goto dxbuildrun
-:dxbdone
 set "DX_FAIL=%DX_EC%"
 set "DX_REPIN="
 if not "%DX_FAIL%"=="0" call :dxwantsrepin %*
@@ -154,7 +143,6 @@ if "%errorlevel%"=="0" set "DX_COPY=1"
 set "DX_REPO_FLAGS="
 set "DX_REPO=@($env:DX_LAUNCHER_BAZEL_FLAGS -split '\s+' | Where-Object { $_ -match '^--(no)?(lockfile_mode|repo_env|override_repository|override_module|registry|vendor_dir|distdir|repository_cache|repo_contents_cache|repository_disable_download|downloader_config|check_direct_dependencies|ignore_dev_dependency|allow_yanked_versions|enable_platform_specific_config|check_bazel_compatibility|deleted_packages|package_path)(=|$)' }) -join ' '"
 if defined DX_LAUNCHER_BAZEL_FLAGS for /f "delims=" %%F in ('powershell -NoProfile -NonInteractive -Command "%DX_REPO%"') do set "DX_REPO_FLAGS=%%F"
-:dxqueryrun
 REM A plain query follows every select() branch and fetches repos only other platforms use. Keep in sync with tools/dx.
 > "%DX_STATE%\deps.%DX_TAG%" echo let s = set(//cli/cli:dx
 call bazel %DX_RC% cquery --noshow_progress --ui_event_filters=-info %DX_LAUNCHER_BAZEL_FLAGS% --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" "deps(//cli/cli:dx)" >> "%DX_STATE%\deps.%DX_TAG%"
@@ -164,15 +152,6 @@ if not "%DX_EC%"=="0" goto dxqchk
 call bazel %DX_RC% query --noshow_progress --ui_event_filters=-info,-warning %DX_REPO_FLAGS% "--query_file=%DX_STATE%\deps.%DX_TAG%" > "%DX_STATE%\query.%DX_TAG%"
 set "DX_EC=%errorlevel%"
 :dxqchk
-if not defined DX_QRETRY if "%DX_EC%"=="33" goto dxqcrash
-if not defined DX_QRETRY if "%DX_EC%"=="37" goto dxqcrash
-goto dxqdone
-:dxqcrash
-set "DX_QRETRY=1"
-echo dx: the Bazel server crashed (exit %DX_EC%); trying //cli/cli:dx again 1>&2
-powershell -NoProfile -NonInteractive -Command "[Threading.Thread]::Sleep(2000)"
-goto dxqueryrun
-:dxqdone
 if not "%DX_EC%"=="0" (
   popd
   echo dx: bazel query for the inputs of //cli/cli:dx failed; running the fresh dx anyway 1>&2

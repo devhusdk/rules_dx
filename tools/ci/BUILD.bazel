@@ -330,9 +330,6 @@ rust_test(
         "//deploy/private/offline/bootstrap:src/lib.rs",
         "//docs:github-ci.md",
         "//tools/bazelisk:pin.env",
-        "//tools/platforms/no_winsdk:BUILD.bazel",
-        "//tools/platforms/no_winsdk:REPO.bazel",
-        "//tools/platforms/no_winsdk:toolchains.bzl",
         "//tools/workspace:clippy.toml",
     ],
     env = {

@@ -96,22 +96,9 @@ fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
     assert!(run.status.success(), "{}", run.combined());
     let pin = version.trim();
     let tag = pin.rsplit_once('/').map_or(pin, |(_, tag)| tag);
-    // The fork tag has no dot in its suffix (Bazelisk's pattern forbids one), but the binary's
-    // embedded label is `<base> dx.N`, so a patched pin compares the base version only.
-    let (base, suffix) = tag
-        .split_once('-')
-        .map_or((tag, None), |(b, s)| (b, Some(s)));
-    let prefix = format!("Build label: {base}");
+    let expected = format!("Build label: {tag}");
     assert!(
-        run.stdout.lines().any(|line| {
-            let line = line.trim();
-            if suffix.is_some() {
-                line.strip_prefix(&prefix)
-                    .is_some_and(|rest| rest.starts_with(" dx"))
-            } else {
-                line == prefix
-            }
-        }),
+        run.stdout.lines().any(|line| line.trim() == expected),
         "{}",
         run.combined()
     );

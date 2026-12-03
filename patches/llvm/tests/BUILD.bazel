@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
@@ -212,4 +212,44 @@ write_file(
     out = "layout_platforms.txt",
     content = PREBUILT_RUNTIMES_PLATFORMS + [""],
     visibility = ["//cli/prebuilt:__pkg__"],
+)
+
+[
+    cc_binary(
+        name = "macos_signed_%s_bin" % arch,
+        testonly = True,
+        srcs = ["macos_signed.c"],
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for arch in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+[
+    platform_transition_filegroup(
+        name = "macos_signed_" + arch,
+        testonly = True,
+        srcs = [":macos_signed_%s_bin" % arch],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = "@llvm//platforms:macos_" + arch,
+    )
+    for arch in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+rust_test(
+    name = "macos_adhoc_codesign_test",
+    size = "small",
+    srcs = ["macos_adhoc_codesign_test.rs"],
+    data = [
+        ":macos_signed_aarch64",
+        ":macos_signed_x86_64",
+    ],
+    env = {"DX_MACOS_SIGNED_BINARIES": "$(rootpaths :macos_signed_aarch64) $(rootpaths :macos_signed_x86_64)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
 )

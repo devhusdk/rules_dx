@@ -11,6 +11,9 @@ AGENTS.local.md
 .claude/*
 !.claude/settings.json
 
+# e2e workspaces resolve against this checkout, so their locks are not kept.
+e2e/**/MODULE.bazel.lock
+
 # dx managed state.
 **/.dx/local/
 

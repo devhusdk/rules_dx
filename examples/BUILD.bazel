@@ -15,11 +15,6 @@ test_suite(
 )
 
 test_suite(
-    name = "adopt_polyglot_tests",
-    tests = ["//examples/adopt-polyglot:consumer_test"],
-)
-
-test_suite(
     name = "shared_rust_tests",
     tests = [
         "//examples/shared-rust:asset_test",
@@ -41,7 +36,6 @@ test_suite(
 test_suite(
     name = "tests",
     tests = [
-        ":adopt_polyglot_tests",
         ":consumer_ci_tests",
         ":shared_rust_tests",
     ],
@@ -51,7 +45,6 @@ real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
         "//docs:github-ci.md",
-        "//examples/adopt-polyglot:README.md",
         "//examples/shared-rust:README.md",
     ],
     markdown_srcs = [

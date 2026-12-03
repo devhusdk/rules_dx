@@ -1,0 +1,7 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "shapes_main",
+    srcs = ["shapes_main.cc"],
+    deps = ["//native_cpp"],
+)

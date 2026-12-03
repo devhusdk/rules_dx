@@ -1,0 +1,49 @@
+Upstream: none (rules_dx-only: rules_dx registers the Rust toolchains through @dx_rust_toolchains and owns the test_browser setting)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -7,8 +7,9 @@
+     "webdriver.json",
+ ])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@rules_dx+//rust/toolchain:wasm_bindgen",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -52,10 +52,6 @@
+     "safaridriver",
+ )
+ 
+-register_toolchains(
+-    "//:default_wasm_bindgen_toolchain",
+-)
+-
+ bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
+ 
+ rust_ext_dev = use_extension(
+diff -ruN a/settings/BUILD.bazel b/settings/BUILD.bazel
+--- a/settings/BUILD.bazel
++++ b/settings/BUILD.bazel
+@@ -1,13 +1,6 @@
+-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+-
+-string_flag(
++alias(
+     name = "test_browser",
+-    build_setting_default = "chrome",
+-    values = [
+-        "chrome",
+-        "firefox",
+-        "safari",
+-    ],
++    actual = "@@rules_dx+//rust/private/toolchain:test_browser",
+     visibility = ["//visibility:public"],
+ )
+ 

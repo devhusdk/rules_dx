@@ -70,7 +70,7 @@ tools/      maintainer-only scripts and generators
 patches/    upstream patches
 platforms/  platform names, flags and hub
 third_party/ dependency manifests and lock files
-bcr_test_module/ the BCR presubmit module
+e2e/        consumer workspaces CI tests against this checkout, and the BCR presubmit module
 docs/       user docs
 examples/   tested examples
 ```

@@ -1,0 +1,19 @@
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "rectangles",
+    srcs = ["rectangles.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "rectangles_test",
+    srcs = ["rectangles_test.py"],
+    dep_group = "dev",
+    imports = ["."],
+    deps = [
+        ":rectangles",
+        "@pypi//pytest",
+    ],
+)

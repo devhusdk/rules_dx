@@ -1,0 +1,67 @@
+Upstream: hermeticbuild/hermetic-llvm#971
+diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+index 4524b43..e1e4ce8 100644
+--- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+@@ -931,6 +931,9 @@ cc_library(
+             "@llvm-project//libcxxabi:headers",
+             ":linux_libc_headers",
+         ],
++        ":windows_msvc": [
++            "@llvm-project//libcxx:headers",
++        ],
+         "@platforms//os:windows": [
+             "@llvm-project//libcxx:headers",
+             "@llvm-project//libcxxabi:headers",
+diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
+index 95b96d0..a52cc77 100644
+--- a/runtimes/BUILD.bazel
++++ b/runtimes/BUILD.bazel
+@@ -239,6 +239,15 @@ alias(
+     visibility = ["//visibility:public"],
+ )
+ 
++config_setting(
++    name = "fuzzer_windows_msvc_enabled",
++    constraint_values = [
++        "//constraints/windows/abi:msvc",
++        "@platforms//os:windows",
++    ],
++    flag_values = {"//config:fuzzer_selected_config": "true"},
++)
++
+ resource_directory(
+     name = "resource_directory_default",
+     srcs = select({
+@@ -254,6 +263,11 @@ resource_directory(
+             "//runtimes/compiler-rt:clang_rt.builtins.static": "libclang_rt.builtins",
+         },
+     }) | select({
++        ":fuzzer_windows_msvc_enabled": {
++            "//runtimes/compiler-rt:clang_rt.fuzzer.static": "clang_rt.fuzzer",
++            "//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static": "clang_rt.fuzzer_no_main",
++            "//runtimes/compiler-rt:clang_rt.fuzzer_interceptors.static": "clang_rt.fuzzer_interceptors",
++        },
+         "//config:fuzzer_enabled": {
+             "//runtimes/compiler-rt:clang_rt.fuzzer.static": "libclang_rt.fuzzer",
+             "//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static": "libclang_rt.fuzzer_no_main",
+diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD.bazel
+index 91ddc90..ccc9073 100644
+--- a/toolchain/features/msvc/BUILD.bazel
++++ b/toolchain/features/msvc/BUILD.bazel
+@@ -28,7 +28,6 @@ _UNSUPPORTED_FEATURES = [
+     "fission",
+     "fdo_optimize",
+     "fully_static_link",
+-    "fuzzer",
+     "gcc_coverage_map_format",
+     "llvm_coverage_map_format",
+     "lsan",
+@@ -94,6 +93,7 @@ msvc_configuration_validation(
+     unsupported_build_settings = [
+         "//config:" + sanitizer
+         for sanitizer in SANITIZERS
++        if sanitizer != "fuzzer"
+     ],
+     unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"],
+ )

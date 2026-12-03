@@ -1,5 +1,5 @@
 bcr_test_module:
-  module_path: "bcr_test_module"
+  module_path: "e2e/consumer"
   matrix:
     platform:
       - debian11

@@ -180,17 +180,10 @@ def _api_fixtures_impl(rctx):
                 rctx.file(child, text)
     if pending:
         fail("the consumer fixtures hold more than %d directories" % _MAX_DIRS)
-    for entry in root.get_child("bcr_test_module").readdir(watch = "yes"):
-        if entry.is_dir or entry.basename == "MODULE.bazel":
-            continue
-        text = rctx.read(entry, watch = "yes")
-        if entry.basename == "BUILD.bazel":
-            text += _API_SCOPE
-        rctx.file("bcr_test_module/" + entry.basename, text)
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 
 api_fixtures = repository_rule(
     implementation = _api_fixtures_impl,
-    doc = "Copies every file under each <lang>/tests/consumer directory but consumer.MODULE.bazel, and the top-level files of bcr_test_module but MODULE.bazel, appending to each BUILD.bazel a dx_api_forwards_scope filegroup of the targets a public macro created, watching each directory and file it reads.",
+    doc = "Copies every file under each <lang>/tests/consumer directory but consumer.MODULE.bazel, appending to each BUILD.bazel a dx_api_forwards_scope filegroup of the targets a public macro created, watching each directory and file it reads.",
 )

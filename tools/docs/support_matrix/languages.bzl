@@ -545,7 +545,7 @@ DOC_TOOLS = {
 NOT_LANGUAGES = [
     "api",
     "containers",
-    "bcr_test_module",
+    "e2e",
     "ci",
     "cli",
     "config",

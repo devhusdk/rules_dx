@@ -125,9 +125,4 @@ USER_BOOK = [
         "examples/gitlab-ci/README.md",
         "//examples:gitlab-ci/README.md",
     ),
-    mdbook_page(
-        "Adopt Polyglot",
-        "examples/adopt-polyglot/README.md",
-        "//examples/adopt-polyglot:README.md",
-    ),
 ]

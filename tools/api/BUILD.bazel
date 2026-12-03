@@ -293,7 +293,7 @@ _FORWARDS_PACKAGES = [
     package
     for lang in CONSUMER_FIXTURES
     for package in ["%s/tests/consumer" % lang] + ["%s/tests/consumer/%s" % (lang, sub) for sub in _FORWARDS_SUBPACKAGES.get(lang, [])]
-] + ["bcr_test_module"]
+]
 
 rust_binary(
     name = "update",

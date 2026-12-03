@@ -67,24 +67,6 @@ fn adopt_locks_consistent() {
         &env_file("DX_PY_LOCK"),
         "adopt-python pyproject.toml plus uv.lock",
     );
-    check_pair(
-        "js",
-        &env_file("DX_PG_JS_MANIFEST"),
-        &env_file("DX_PG_JS_LOCK"),
-        "adopt-polyglot package.json plus pnpm-lock.yaml",
-    );
-    check_pair(
-        "python",
-        &env_file("DX_PG_PY_MANIFEST"),
-        &env_file("DX_PG_PY_LOCK"),
-        "adopt-polyglot pyproject.toml plus uv.lock",
-    );
-    check_pair(
-        "rust",
-        &env_file("DX_PG_RUST_MANIFEST"),
-        &env_file("DX_PG_RUST_LOCK"),
-        "adopt-polyglot Cargo.toml plus Cargo.lock",
-    );
 
     let scratch_tmp = dx_test_scratch::scratch("adopt-locks-").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();

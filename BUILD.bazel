@@ -26,8 +26,7 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude go/private/tools/modfmt
 # gazelle:exclude go/private/tools/gofumpt
 # gazelle:exclude tools/docs/components/fixture
-# gazelle:exclude bcr_test_module/qt_hello
-# gazelle:exclude bcr_test_module/main_in_dep
+# gazelle:exclude e2e
 # gazelle:exclude d/tests/fixtures
 # gazelle:exclude android/tests
 # gazelle:exclude cli/cli/tests/fake_generate
@@ -52,7 +51,6 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude tools/docs/rust/fixture
 # gazelle:exclude tools/docs/components/tests/fixture
 # gazelle:exclude gazelle/protobuf/tests/roundtrip
-# gazelle:exclude examples/adopt-polyglot
 # gazelle:exclude lua/tests/fixtures/selene
 # gazelle:exclude core/quality/testdata
 # gazelle:exclude deploy/private/release/consumer
@@ -167,7 +165,6 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude haskell/tests/fixtures/haskell_app
 # gazelle:exclude ocaml/tests/fixtures/ocaml_app
 # gazelle:exclude appimage/tests/fixtures/appimage_app
-# gazelle:exclude examples/adopt-polyglot/native_cpp/main
 # gazelle:exclude go/tests/fixtures/hello
 # gazelle:exclude cuda/tests/consumer
 # gazelle:exclude go/tests/consumer

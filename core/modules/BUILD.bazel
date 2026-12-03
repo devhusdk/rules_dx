@@ -365,7 +365,6 @@ exports_files([
     "platforms.bzl",
     "toolchain_indexes.bzl",
     "python_consumer_budget.json",
-    "adopt_polyglot_budget.json",
     "versions.bzl",
 ])
 

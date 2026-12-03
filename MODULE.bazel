@@ -3514,10 +3514,6 @@ use_repo(nested_bazel, "nested_bazel_darwin_arm64", "nested_bazel_darwin_x86_64"
 
 nested_repository_cache = use_extension("//tools/testing:extensions.bzl", "nested_repository_cache", dev_dependency = True)
 nested_repository_cache.set(
-    name = "nested_cache_adopt_polyglot",
-    list = "//tools/testing/nested_cache:adopt_polyglot.txt",
-)
-nested_repository_cache.set(
     name = "nested_cache_cpp_rust",
     list = "//tools/testing/nested_cache:cpp_rust.txt",
 )
@@ -3533,7 +3529,7 @@ nested_repository_cache.set(
     name = "nested_cache_release",
     list = "//tools/testing/nested_cache:release.txt",
 )
-use_repo(nested_repository_cache, "nested_cache_adopt_polyglot", "nested_cache_apple", "nested_cache_cpp_rust", "nested_cache_harness", "nested_cache_release")
+use_repo(nested_repository_cache, "nested_cache_apple", "nested_cache_cpp_rust", "nested_cache_harness", "nested_cache_release")
 
 _fixture_repo(
     name = "shared_consumer",

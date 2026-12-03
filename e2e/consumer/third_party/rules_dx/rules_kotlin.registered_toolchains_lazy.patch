@@ -1,0 +1,29 @@
+Upstream: none (rules_dx only: rules_dx registers the Kotlin toolchain through @dx_toolchains//kotlin)
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index 168be08..6ce4f06 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -35,5 +35,3 @@ use_repo(
+     "kotlinx_serialization_json",
+     "kotlinx_serialization_json_jvm",
+ )
+-
+-register_toolchains("//kotlin:default_toolchain")
+diff --git a/kotlin/BUILD.bazel b/kotlin/BUILD.bazel
+index 697d160..162221c 100755
+--- a/kotlin/BUILD.bazel
++++ b/kotlin/BUILD.bazel
+@@ -12,9 +12,10 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
+-# Keep registration separate from the implementation's compiler-dependent loads.
+-toolchain_type(
++# The type lives in rules_dx, so registering a toolchain of it does not fetch this repository.
++alias(
+     name = "kt_toolchain_type",
++    actual = "@@rules_dx+//kotlin/toolchain:kt_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

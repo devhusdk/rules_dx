@@ -58,8 +58,7 @@ fn the_readme_quickstart_runs_as_written() {
 
     let case = nested::case("quickstart_readme");
     let dx = resolve_runfiles(&std::env::var("DX_BIN").expect("DX_BIN must name dx"));
-    // The unreleased rules_dx resolves only after the overrides; adopt-polyglot's
-    // consumer_test covers generate.
+    // The unreleased rules_dx resolves only after the overrides; the e2e/consumer job covers generate.
     let mut args = init_args(&blocks);
     args.push("--no-generate".to_owned());
     init_consumer(&case, &source, &dx, &args, TEST);

@@ -77,7 +77,7 @@ def site_unit_tests(name):
                 ],
                 [
                     False,
-                    ["- [Adopt Polyglot](examples/adopt-polyglot/README.md)", "# API Reference", ""],
+                    ["- [GitLab CI](examples/gitlab-ci/README.md)", "# API Reference", ""],
                 ],
             ),
             expect_equal(

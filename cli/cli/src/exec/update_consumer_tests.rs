@@ -420,17 +420,39 @@ fn consumer_update_refreshes_the_root_lock_only_after_an_applied_set() {
 #[test]
 fn consumer_update_reports_its_sets_when_the_refresh_fails() {
     let refresh = refresh_call(&["update", "--apply"]);
-    let runner = ScriptRunner::new(&[(&ScriptRunner::key_for(&refresh), Some(3))]);
-    let (code, out, err) = run_with(&["update", "--apply"], &runner, &locked_harness());
-    assert_ne!(code, 0, "{out}{err}");
-    assert!(
-        out.contains("updated deps-worker (services/worker/uv.lock)"),
-        "{out}{err}"
-    );
-    assert!(
-        err.contains("MODULE.bazel.lock not refreshed"),
-        "{out}{err}"
-    );
+    let key = ScriptRunner::key_for(&refresh);
+    for output in ["text", "json"] {
+        let runner = ScriptRunner::new(&[(&key, Some(3))]);
+        let flag = format!("--output={output}");
+        let (code, out, err) = run_with(&["update", "--apply", &flag], &runner, &locked_harness());
+        assert_eq!(code, 1, "{output}: {out}{err}");
+        assert_eq!(runner.calls.borrow().last(), Some(&refresh), "{output}");
+        if output == "json" {
+            let events = json_events(&out);
+            let kinds = event_kinds(&events);
+            assert_eq!(
+                kinds
+                    .iter()
+                    .filter(|kind| **kind == "command_finished")
+                    .count(),
+                1,
+                "{kinds:?}"
+            );
+            assert_eq!(kinds.last().copied(), Some("command_finished"));
+            let finished = events.last().expect("events");
+            assert_eq!(finished["exit_code"], 1);
+            let failed = events.iter().find(|event| event["event"] == "error");
+            assert_eq!(
+                failed.map(|event| &event["correlation"]),
+                Some(&serde_json::json!("update:MODULE.bazel.lock"))
+            );
+            let updated = events
+                .iter()
+                .filter(|event| event["correlation"] == "update:deps-worker")
+                .count();
+            assert_eq!(updated, 1, "{kinds:?}");
+        }
+    }
 }
 
 #[test]

@@ -1729,7 +1729,7 @@ mod tests {
     struct ModuleAtRefresh<'a> {
         inner: FakeRunner,
         workspace: &'a std::path::Path,
-        seen: std::cell::RefCell<Vec<String>>,
+        seen: std::cell::RefCell<Vec<std::collections::BTreeSet<String>>>,
     }
 
     impl dx_process::Runner for ModuleAtRefresh<'_> {
@@ -1748,8 +1748,9 @@ mod tests {
             env: &[(&str, &str)],
         ) -> std::io::Result<dx_process::ChildStatus> {
             if argv.iter().any(|arg| arg == "--lockfile_mode=update") {
-                let module = std::fs::read_to_string(self.workspace.join("MODULE.bazel"))?;
-                self.seen.borrow_mut().push(module);
+                self.seen
+                    .borrow_mut()
+                    .push(dx_adopt::module_deps(self.workspace));
             }
             self.inner.run(argv, cwd, env)
         }
@@ -1770,7 +1771,7 @@ mod tests {
         let seen = runner.seen.borrow();
         assert_eq!(seen.len(), 1, "{seen:?}");
         assert!(
-            seen.iter().all(|module| module.contains("aspect_rules_ts")),
+            seen.iter().all(|deps| deps.contains("aspect_rules_ts")),
             "{seen:?}"
         );
     }

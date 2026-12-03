@@ -1,5 +1,5 @@
 * text=auto eol=lf
-MODULE.bazel.lock merge=dx-module-lock
+/MODULE.bazel.lock merge=dx-module-lock
 *.bat text eol=crlf
 *.cmd text eol=crlf
 tools/docs/ruby/fixture/crlf/shapes.rb -text

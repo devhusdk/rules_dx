@@ -5,8 +5,7 @@ use super::{
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{
-    CODE_UPDATE_FAILED, Env, check_stdout_write, emit_built, frozen_summary, offline_summary,
-    pre_exec, report_dx_error, windows_env,
+    Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -95,30 +94,23 @@ pub(super) fn execute_configured(
         .iter()
         .map(|target| (target.set.name.clone(), target.set.locks.clone()))
         .collect();
-    let code = super::finish_update(super::FinishUpdate {
+    super::finish_update(super::FinishUpdate {
         invocation,
-        out: &mut *out,
-        err: &mut *err,
+        out,
+        err,
         selected,
         attempted: outcomes.attempted,
         details: outcomes.details,
         verbose,
         mode,
         locks,
-    });
-    match refresh_failure {
-        Some(error) => report_dx_error(
-            invocation.output,
-            out,
-            err,
-            CODE_UPDATE_FAILED,
-            &dx_error::DxError::failure(format!(
+        refresh_failure: refresh_failure.map(|error| {
+            format!(
                 "{} not refreshed: {error}",
                 dx_process::root_lock::ROOT_LOCK
-            )),
-        ),
-        None => code,
-    }
+            )
+        }),
+    })
 }
 
 #[derive(Default)]

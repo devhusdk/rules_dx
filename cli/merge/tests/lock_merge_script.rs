@@ -24,18 +24,12 @@ fn drive(dir: &Path) -> std::process::Output {
 }
 
 #[test]
-fn without_a_built_dx_the_driver_leaves_conflict_markers_and_fails() {
+fn without_a_built_dx_the_driver_takes_the_incoming_lock_and_succeeds() {
     let scratch = dx_test_scratch::scratch("lock-merge-fallback").unwrap();
     let output = drive(scratch.path());
-    assert!(!output.status.success());
+    assert!(output.status.success());
     let ours = std::fs::read_to_string(scratch.path().join("ours")).unwrap();
-    for marker in ["<<<<<<< ours", "=======", ">>>>>>> theirs"] {
-        assert!(ours.contains(marker), "{ours}");
-    }
-    assert!(
-        ours.contains("ours\n") && ours.contains("theirs\n"),
-        "{ours}"
-    );
+    assert_eq!(ours, THEIRS);
 }
 
 #[test]

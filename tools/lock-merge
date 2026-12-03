@@ -4,5 +4,6 @@ bin=bazel-bin/cli/cli/dx
 if [ -x "$bin" ]; then
   exec "$bin" lock_merge "$@"
 fi
-git merge-file -L ours -L base -L theirs "$2" "$1" "$3"
-exit 1
+cp "$3" "$2" || exit 1
+echo "MODULE.bazel.lock: took the incoming lock; run tools/dx check --apply" >&2
+exit 0

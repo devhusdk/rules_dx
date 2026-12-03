@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 use std::path::Path;
 
 const UNIT_DEPTH: usize = 3;
@@ -123,6 +122,7 @@ fn merge_value(
     (base, ours, theirs): (Option<&str>, Option<&str>, Option<&str>),
     depth: usize,
     path: &mut Vec<String>,
+    dropped: &mut usize,
 ) -> Result<Option<String>, LockError> {
     let same = |a: Option<&str>, b: Option<&str>| a.map(str::trim) == b.map(str::trim);
     if same(ours, theirs) || same(theirs, base) {
@@ -140,6 +140,10 @@ fn merge_value(
         Some(text) => members(text),
     };
     let (Some((ours, theirs)), Some(base)) = (objects, base_members) else {
+        if depth > 1 {
+            *dropped += 1;
+            return Ok(None);
+        }
         return Err(LockError::Collision {
             path: path.join(" "),
         });
@@ -151,6 +155,7 @@ fn merge_value(
             (find(&base, key), find(&ours, key), find(&theirs, key)),
             depth + 1,
             path,
+            dropped,
         )?;
         path.pop();
         if let Some(value) = value {
@@ -176,29 +181,36 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
     let mut out = String::from("{\n");
     for (at, (key, value)) in members.iter().enumerate() {
         let comma = if at + 1 == members.len() { "" } else { "," };
-        let _ = writeln!(out, "{inner}{key}: {value}{comma}");
+        out.push_str(&format!("{inner}{key}: {value}{comma}\n"));
     }
     out.push_str(&"  ".repeat(depth));
     out.push('}');
     out
 }
 
-pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<String, LockError> {
+pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
     let base = if base.trim().is_empty() { "{}" } else { base };
     for (side, text) in [("base", base), ("ours", ours), ("theirs", theirs)] {
         if members(text).is_none() {
             return Err(LockError::NotObject { side });
         }
     }
-    let merged = merge_value((Some(base), Some(ours), Some(theirs)), 0, &mut Vec::new())?
-        .unwrap_or_else(|| "{}".to_owned());
+    let mut dropped = 0;
+    let merged = merge_value(
+        (Some(base), Some(ours), Some(theirs)),
+        0,
+        &mut Vec::new(),
+        &mut dropped,
+    )?
+    .unwrap_or_else(|| "{}".to_owned());
     serde_json::from_str::<serde_json::Value>(&merged)
         .map_err(|error| LockError::Invalid(error.to_string()))?;
-    Ok(if ours.ends_with('\n') {
+    let text = if ours.ends_with('\n') {
         format!("{merged}\n")
     } else {
         merged
-    })
+    };
+    Ok((text, dropped))
 }
 
 fn read(path: &str) -> Result<String, String> {
@@ -217,7 +229,14 @@ fn merge_files(args: &[String]) -> Result<(), String> {
     let merged = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?).map_err(|error| {
         format!("{name}: {error}; run `{REFRESH}` to regenerate it, then `git add {name}`")
     })?;
-    std::fs::write(ours, merged).map_err(|error| format!("cannot write {ours}: {error}"))
+    let (text, dropped) = merged;
+    std::fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
+    if dropped > 0 {
+        dx_error::stdio::eprint_line(format_args!(
+            "{name}: dropped {dropped} conflicting entries; run tools/dx check --apply"
+        ));
+    }
+    Ok(())
 }
 
 #[must_use]
@@ -268,6 +287,14 @@ mod tests {
         )
     }
 
+    fn merged(base: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
+        merge_lock(base, ours, theirs)
+    }
+
+    fn value(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).unwrap()
+    }
+
     const BASE_HASHES: [(&str, &str); 2] = [("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")];
     const BASE_EXT: [(&str, &[(&str, &str)]); 2] = [
         ("@@x//:e.bzl%x", &[("general", "d1")]),
@@ -306,8 +333,8 @@ mod tests {
                 ("@@y//:e.bzl%y", &[("general", "d3")]),
             ],
         );
-        assert_eq!(merge_lock(&base(), &ours, &theirs), Ok(want.clone()));
-        assert_eq!(merge_lock(&base(), &theirs, &ours), Ok(want));
+        assert_eq!(merged(&base(), &ours, &theirs), Ok((want.clone(), 0)));
+        assert_eq!(merged(&base(), &theirs, &ours), Ok((want, 0)));
     }
 
     #[test]
@@ -333,49 +360,57 @@ mod tests {
             lock(&pairs, &BASE_EXT)
         };
         for (ours_adds, theirs_adds) in cases {
-            let merged = merge_lock(&base(), &hashes(ours_adds), &hashes(theirs_adds)).unwrap();
+            let merged = merge_lock(&base(), &hashes(ours_adds), &hashes(theirs_adds))
+                .unwrap()
+                .0;
             let both: Vec<&str> = ours_adds.iter().chain(theirs_adds).copied().collect();
             assert_eq!(merged, hashes(&both), "{ours_adds:?} {theirs_adds:?}");
         }
     }
 
     #[test]
-    fn the_same_entry_changed_on_both_sides_collides() {
-        let ours = lock(
-            &BASE_HASHES,
-            &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])],
-        );
-        let theirs = lock(
-            &BASE_HASHES,
-            &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d4")])],
-        );
-        assert_eq!(
-            merge_lock(&base(), &ours, &theirs),
-            Err(LockError::Collision {
-                path: "moduleExtensions @@y//:e.bzl%y general".to_owned()
-            })
-        );
-        let same = merge_lock(&base(), &ours, &ours);
-        assert_eq!(same, Ok(ours));
+    fn entries_both_sides_changed_are_dropped_and_counted() {
+        let y = |digest| {
+            lock(
+                &BASE_HASHES,
+                &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", digest)])],
+            )
+        };
+        let (ours, theirs) = (y("d3"), y("d4"));
+        let (text, dropped) = merge_lock(&base(), &ours, &theirs).unwrap();
+        assert_eq!(dropped, 1);
+        let mut want = value(&lock(&BASE_HASHES, &[BASE_EXT[0]]));
+        want["moduleExtensions"]["@@y//:e.bzl%y"] = serde_json::json!({});
+        assert_eq!(value(&text), want);
+        assert_eq!(merged(&base(), &ours, &ours), Ok((ours, 0)));
     }
 
     #[test]
-    fn a_delete_beside_an_untouched_entry_wins_and_beside_an_edit_collides() {
+    fn a_delete_beside_an_untouched_entry_wins_and_beside_an_edit_is_dropped() {
         let deleted = lock(&[BASE_HASHES[0]], &BASE_EXT);
         let edited = lock(
             &BASE_HASHES,
             &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])],
         );
-        let merged = lock(
+        let want = lock(
             &[BASE_HASHES[0]],
             &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])],
         );
-        assert_eq!(merge_lock(&base(), &deleted, &edited), Ok(merged));
+        assert_eq!(merged(&base(), &deleted, &edited), Ok((want, 0)));
         let changed = lock(&[BASE_HASHES[0], ("c/MODULE.bazel", "h4")], &BASE_EXT);
+        let (text, dropped) = merge_lock(&base(), &deleted, &changed).unwrap();
+        assert_eq!(dropped, 1);
+        assert_eq!(value(&text), value(&deleted));
+    }
+
+    #[test]
+    fn a_top_level_conflict_is_refused() {
+        let other = base().replace("26", "27");
+        let older = base().replace("26", "25");
         assert_eq!(
-            merge_lock(&base(), &deleted, &changed),
+            merged(&base(), &other, &older),
             Err(LockError::Collision {
-                path: "registryFileHashes c/MODULE.bazel".to_owned()
+                path: "lockFileVersion".to_owned()
             })
         );
     }
@@ -386,15 +421,15 @@ mod tests {
         let ours = lock(&[BASE_HASHES[0], d], &[]);
         let theirs = lock(&BASE_HASHES, &[]);
         assert_eq!(
-            merge_lock("", &ours, &theirs),
-            Ok(lock(&[BASE_HASHES[0], BASE_HASHES[1], d], &[]))
+            merged("", &ours, &theirs),
+            Ok((lock(&[BASE_HASHES[0], BASE_HASHES[1], d], &[]), 0))
         );
     }
 
     #[test]
     fn text_that_is_not_an_object_is_refused() {
         assert_eq!(
-            merge_lock(&base(), "[]", &base()),
+            merged(&base(), "[]", &base()),
             Err(LockError::NotObject { side: "ours" })
         );
     }
@@ -408,36 +443,44 @@ mod tests {
     }
 
     #[test]
-    fn the_driver_writes_the_merge_to_the_ours_file_and_keeps_it_on_a_collision() {
+    fn the_driver_writes_the_merge_to_the_ours_file_even_on_a_conflict() {
         let dir = scratch("lock-merge-driver");
         let path = |name: &str| dir.join(name).to_str().unwrap().to_owned();
-        let ours = lock(
-            &BASE_HASHES,
-            &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])],
-        );
-        let theirs = lock(&[BASE_HASHES[0]], &BASE_EXT);
-        std::fs::write(path("base"), base()).unwrap();
-        std::fs::write(path("ours"), &ours).unwrap();
-        std::fs::write(path("theirs"), &theirs).unwrap();
         let args: Vec<String> = ["base", "ours", "theirs", "MODULE.bazel.lock"]
             .map(path)
             .into();
-        assert_eq!(run_process(&args), 0);
-        assert_eq!(
-            std::fs::read_to_string(path("ours")).unwrap(),
+        let y = |digest| {
             lock(
-                &[BASE_HASHES[0]],
-                &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])]
+                &BASE_HASHES,
+                &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", digest)])],
             )
-        );
-        let clash = lock(
-            &BASE_HASHES,
-            &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d4")])],
-        );
-        std::fs::write(path("ours"), &ours).unwrap();
-        std::fs::write(path("theirs"), &clash).unwrap();
+        };
+        let cases = [
+            (
+                y("d3"),
+                lock(&[BASE_HASHES[0]], &BASE_EXT),
+                lock(
+                    &[BASE_HASHES[0]],
+                    &[BASE_EXT[0], ("@@y//:e.bzl%y", &[("general", "d3")])],
+                ),
+            ),
+            (y("d3"), y("d4"), {
+                let mut want = value(&lock(&BASE_HASHES, &[BASE_EXT[0]]));
+                want["moduleExtensions"]["@@y//:e.bzl%y"] = serde_json::json!({});
+                want.to_string()
+            }),
+        ];
+        for (ours, theirs, want) in cases {
+            std::fs::write(path("base"), base()).unwrap();
+            std::fs::write(path("ours"), &ours).unwrap();
+            std::fs::write(path("theirs"), &theirs).unwrap();
+            assert_eq!(run_process(&args), 0);
+            let got = std::fs::read_to_string(path("ours")).unwrap();
+            assert_eq!(value(&got), value(&want));
+        }
+        std::fs::write(path("ours"), "[]").unwrap();
         assert_eq!(run_process(&args), 1);
-        assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), ours);
+        assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), "[]");
         assert_eq!(run_process(args.get(..2).unwrap()), 1);
     }
 }

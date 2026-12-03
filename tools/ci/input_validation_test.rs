@@ -382,10 +382,7 @@ fn ci_cancels_superseded_pull_request_runs_only() {
     assert!(group.contains("github.ref"), "{group}");
     let cancel =
         ci_workflow::text_at(&concurrency["cancel-in-progress"], "ci cancel-in-progress").unwrap();
-    assert_eq!(
-        cancel,
-        "${{ github.event_name == 'pull_request' }}"
-    );
+    assert_eq!(cancel, "${{ github.event_name == 'pull_request' }}");
 }
 
 #[test]

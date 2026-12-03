@@ -3,7 +3,6 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use std::collections::BTreeSet;
 use std::process::Command;
 
 const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
@@ -18,8 +17,11 @@ fn record(env: &[(&str, &str)]) -> Recorded {
     let recorder = dir.path().join("dx");
     let record = dir.path().join("record");
     dx_testing::write(&recorder, RECORDER);
-    std::fs::set_permissions(&recorder, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("make the recorder executable");
+    std::fs::set_permissions(
+        &recorder,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("make the recorder executable");
     let mut command = Command::new("bash");
     command
         .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
@@ -54,18 +56,30 @@ fn record(env: &[(&str, &str)]) -> Recorded {
     recorded
 }
 
-fn set(words: &[String]) -> BTreeSet<&str> {
-    words.iter().map(String::as_str).collect()
+fn is_selection(word: &str) -> bool {
+    [
+        "--test_tag_filters=",
+        "--build_tag_filters=",
+        "--keep_going",
+    ]
+    .iter()
+    .any(|prefix| word.starts_with(prefix))
 }
 
 #[test]
-fn bootstrap_build_uses_the_flags_of_the_check() {
+fn bootstrap_build_uses_the_build_flags_of_the_check() {
     let cases: &[&[(&str, &str)]] = &[
         &[],
         &[
             ("BAZEL_CONFIG", "--config=ci"),
-            ("BB_ARGS", "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh"),
-            ("TESTS", "--test_tag_filters=-audit --build_tag_filters=-resources:nested_bazel:1"),
+            (
+                "BB_ARGS",
+                "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
+            ),
+            (
+                "TESTS",
+                "--test_tag_filters=-audit --build_tag_filters=-resources:nested_bazel:1",
+            ),
             ("SCOPE", "--affected --base=HEAD^1"),
         ],
         &[
@@ -75,9 +89,14 @@ fn bootstrap_build_uses_the_flags_of_the_check() {
     ];
     for env in cases {
         let recorded = record(env);
-        assert_eq!(recorded.launcher, recorded.check, "{env:?}");
+        let (build, selection) = recorded.check.split_at(recorded.launcher.len());
+        assert_eq!(recorded.launcher, build, "{env:?}");
+        assert!(selection.iter().all(|word| is_selection(word)), "{env:?}");
         assert!(
-            set(&recorded.launcher).contains("--lockfile_mode=error"),
+            recorded
+                .launcher
+                .iter()
+                .any(|word| word == "--lockfile_mode=error"),
             "{env:?}"
         );
     }
@@ -86,5 +105,5 @@ fn bootstrap_build_uses_the_flags_of_the_check() {
 #[test]
 fn config_flags_reach_the_bootstrap_build() {
     let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--affected")]);
-    assert!(set(&recorded.launcher).contains("--config=ci"));
+    assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
 }

@@ -3044,6 +3044,56 @@ mod cmd {
     }
 
     #[test]
+    fn cmd_launcher_inputs_query_gets_only_repository_flags_with_their_values() {
+        let cases: [(&str, &str, &[&str]); 3] = [
+            ("split value", "--repo_env A=1 --jobs=4", &[]),
+            (
+                "joined value",
+                "--repo_env=A=1 --jobs=4",
+                &["--repo_env=A=1"],
+            ),
+            (
+                "boolean forms",
+                "--norepository_disable_download --ignore_dev_dependency --lockfile_mode=error",
+                &[
+                    "--norepository_disable_download",
+                    "--ignore_dev_dependency",
+                    "--lockfile_mode=error",
+                ],
+            ),
+        ];
+        for (name, flags, want) in cases {
+            let repo = source_repo("dx-launcher-cmd-repo-flags-");
+            let args = repo.base.join("args");
+            let mut cmd = repo.command(&[], &repo.base.join("calls"));
+            cmd.env_remove("BAZEL_TEST")
+                .env("STUB_ARGS", &args)
+                .env("DX_LAUNCHER_BAZEL_FLAGS", flags);
+            let out = cmd.output().expect("launcher runs");
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let logged = std::fs::read_to_string(&args).expect("bazel argv");
+            let query: Vec<&str> = logged
+                .lines()
+                .find(|line| line.contains("--query_file="))
+                .unwrap_or_else(|| panic!("{name}: no inputs query: {logged}"))
+                .split_whitespace()
+                .filter(|arg| {
+                    arg.starts_with("--")
+                        && !arg.starts_with("--query_file=")
+                        && !arg.starts_with("--noshow_progress")
+                        && !arg.starts_with("--ui_event_filters")
+                })
+                .collect();
+            assert_eq!(query, want, "{name}: {logged}");
+        }
+    }
+
+    #[test]
     fn cmd_launcher_reads_rc_and_cache_from_home_not_userprofile() {
         let repo = source_repo("dx-launcher-cmd-home-profile-");
         let root = repo.root();

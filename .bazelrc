@@ -11,6 +11,7 @@ common --local_resources=android_emulator=1
 common --local_resources=ios_simulator=1
 test --test_env=DX_NESTED_BAZEL_HEAP
 common --repo_env=DX_QUALITY_SET=rust,text
+common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
 
 common --incompatible_exclude_starlark_flags_from_exec_config
@@ -92,8 +93,6 @@ common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader_local_fallback
 common:ci --experimental_repository_downloader_retries=5
-# A pipe falls back to the second Go proxy on any error, so one proxy.golang.org timeout does not fail a go_deps fetch; go.sum still pins every module hash.
-common:ci --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 # Only bazel coverage under --config=ci is instrumented, so local coverage keeps its options and cache.

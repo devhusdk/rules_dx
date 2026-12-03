@@ -148,6 +148,7 @@ mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
     use dx_test_scratch::write;
+    use dx_testing::cli::strings;
 
     fn graph_argv() -> Vec<String> {
         crate::resolve::rule_graph::query_argv(Path::new("/w"), &[])
@@ -279,5 +280,27 @@ mod tests {
             "startup options are part of the key"
         );
         assert_eq!(fake.calls().len(), 3);
+    }
+
+    #[test]
+    fn repository_options_above_the_cache_key_separate_graphs() {
+        let cases: [(&[&str], &[&str], usize); 3] = [
+            (&["--deleted_packages=//foo"], &[], 2),
+            (&["--package_path=a"], &["--package_path=b"], 2),
+            (&["--lockfile_mode=error"], &["--lockfile_mode=error"], 1),
+        ];
+        for (first, second, calls) in cases {
+            let scratch = workspace();
+            let root = scratch.path();
+            let fake = answers();
+            let argv = graph_argv();
+            for options in [first, second] {
+                let cache = PersistentGraphQuery::new(&fake);
+                crate::resolve::RepositoryOptionsQuery::new(&cache, &strings(options))
+                    .run_query(&argv, root)
+                    .unwrap();
+            }
+            assert_eq!(fake.calls().len(), calls, "{first:?} then {second:?}");
+        }
     }
 }

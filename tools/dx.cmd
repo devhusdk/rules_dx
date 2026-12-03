@@ -141,7 +141,7 @@ if not "%DX_FAIL%"=="0" (
 call powershell -NoProfile -NonInteractive -Command "%DX_SYNC%"
 if "%errorlevel%"=="0" set "DX_COPY=1"
 set "DX_REPO_FLAGS="
-set "DX_REPO=@($env:DX_LAUNCHER_BAZEL_FLAGS -split '\s+' | Where-Object { $_ -match '^--(no)?(lockfile_mode|repo_env|override_repository|override_module|registry|vendor_dir|distdir|repository_cache|repo_contents_cache|repository_disable_download|downloader_config|check_direct_dependencies|ignore_dev_dependency|allow_yanked_versions|enable_platform_specific_config|check_bazel_compatibility|deleted_packages|package_path)(=|$)' }) -join ' '"
+set "DX_REPO=@($env:DX_LAUNCHER_BAZEL_FLAGS -split '\s+' | Where-Object { $_ -match '^--((lockfile_mode|repo_env|override_repository|override_module|registry|vendor_dir|distdir|repository_cache|repo_contents_cache|downloader_config|check_direct_dependencies|allow_yanked_versions|check_bazel_compatibility|deleted_packages|package_path)=|(no)?(repository_disable_download|ignore_dev_dependency|enable_platform_specific_config)(=|$))' }) -join ' '"
 if defined DX_LAUNCHER_BAZEL_FLAGS for /f "delims=" %%F in ('powershell -NoProfile -NonInteractive -Command "%DX_REPO%"') do set "DX_REPO_FLAGS=%%F"
 REM A plain query follows every select() branch and fetches repos only other platforms use. Keep in sync with tools/dx.
 > "%DX_STATE%\deps.%DX_TAG%" echo let s = set(//cli/cli:dx

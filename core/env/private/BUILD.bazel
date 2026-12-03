@@ -27,7 +27,6 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]),
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

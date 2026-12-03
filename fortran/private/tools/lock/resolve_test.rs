@@ -1,6 +1,7 @@
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::{FixtureFetch, NoFetch};
 use fpm_lock::{Fpm, read_archive};
+use toml as _;
 
 const STDLIB: &str = "https://github.com/fortran-lang/stdlib/archive/v0.7.0.tar.gz";
 const FSPARSE: &str = "https://github.com/jalvesz/FSPARSE/archive/v1.2.0.tar.gz";

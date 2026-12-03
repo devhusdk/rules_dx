@@ -474,7 +474,6 @@ impl Resolver for Zig<'_> {
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

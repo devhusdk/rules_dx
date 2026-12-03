@@ -1,5 +1,8 @@
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::{FixtureFetch, NoFetch};
+use lzma_rs as _;
+use ruzstd as _;
+use serde_json as _;
 use zig_lock::Zig;
 
 const MINI: &str = "https://example.com/mini-1.tar.gz";

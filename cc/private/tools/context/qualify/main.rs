@@ -4,8 +4,10 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use serde as _;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use thiserror as _;
 
 use cc_context::{AqueryGraph, Error};
 
@@ -176,7 +178,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         })?;
     match output {
         Some(path) => {
-            std::fs::write(&path, text + "\n").map_err(|err| Error::UnwritableOutput {
+            std::fs::write(&path, format!("{text}\n")).map_err(|err| Error::UnwritableOutput {
                 path,
                 reason: err.to_string(),
             })?;

@@ -1,5 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use clap as _;
+use prost as _;
+use tracing as _;
+
 pub mod build_deps;
 
 use proto::{

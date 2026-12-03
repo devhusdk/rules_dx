@@ -1,3 +1,5 @@
+"""Validation of the Apple bundle attributes."""
+
 _ID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
 _DIGITS = "0123456789"

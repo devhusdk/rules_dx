@@ -225,7 +225,7 @@ impl Parser<'_> {
                 self.at += 1;
                 self.table()
             }
-            other => Err(format!("unsupported expression at {other:?}")),
+            other @ Token::Punct(_) => Err(format!("unsupported expression at {other:?}")),
         }
     }
 

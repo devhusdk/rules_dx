@@ -1,3 +1,8 @@
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use starlark_syntax::syntax::ast::{

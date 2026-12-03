@@ -390,7 +390,10 @@ fn slash_markers_are_not_honored_for_erlang() {
 #[test]
 fn hash_comment_markers_are_honored_for_ruby() {
     let source = file_lines(&[
-        "x = 1  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 1055.",
+        format!(
+            "x = 1  # {} - reason: fixture, issue: 1055.",
+            marker("_LINE")
+        ),
         "y = 2".to_string(),
     ]);
     let ignores = find_ignores("t.rb", &source).unwrap();
@@ -401,7 +404,10 @@ fn hash_comment_markers_are_honored_for_ruby() {
 #[test]
 fn hash_comment_markers_are_honored_for_perl() {
     let source = file_lines(&[
-        "my $x = 1;  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 7324.",
+        format!(
+            "my $x = 1;  # {} - reason: fixture, issue: 7324.",
+            marker("_LINE")
+        ),
         "my $y = 2;".to_string(),
     ]);
     let ignores = find_ignores("t.pm", &source).unwrap();
@@ -413,7 +419,10 @@ fn hash_comment_markers_are_honored_for_perl() {
 fn hash_comment_markers_are_honored_for_powershell() {
     for path in ["t.ps1", "t.psm1"] {
         let source = file_lines(&[
-            "$x = 1  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 7328.",
+            format!(
+                "$x = 1  # {} - reason: fixture, issue: 7328.",
+                marker("_LINE")
+            ),
             "$y = 2".to_string(),
         ]);
         let ignores = find_ignores(path, &source).unwrap();
@@ -425,7 +434,10 @@ fn hash_comment_markers_are_honored_for_powershell() {
 #[test]
 fn slash_comment_markers_are_honored_for_kts() {
     let source = file_lines(&[
-        "val x = 1 // ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 1055.",
+        format!(
+            "val x = 1 // {} - reason: fixture, issue: 1055.",
+            marker("_LINE")
+        ),
         "val y = 2".to_string(),
     ]);
     let ignores = find_ignores("t.kts", &source).unwrap();

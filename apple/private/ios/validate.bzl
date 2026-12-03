@@ -1,3 +1,5 @@
+"""Validation of the iOS attributes."""
+
 load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 

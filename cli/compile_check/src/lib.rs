@@ -65,7 +65,7 @@ fn parse(args: &[String]) -> Result<Replay, String> {
             [flag, idx, dest, tail @ ..] if flag == "--append" => {
                 let idx = idx
                     .parse()
-                    .map_err(|_| format!("--append index {idx:?} is not a number"))?;
+                    .map_err(|err| format!("--append index {idx:?} is not a number: {err}"))?;
                 append = Some((idx, dest.clone()));
                 rest = tail;
             }

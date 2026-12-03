@@ -6,13 +6,6 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
 
 package(default_visibility = VIS_QUALITY_ENV)
 
-_LIB_SRCS = [
-    "src/cli.rs",
-    "src/entry.rs",
-    "src/lib.rs",
-    "src/outputs.rs",
-]
-
 rust_library(
     name = "quality_notebook_lib",
     srcs = [

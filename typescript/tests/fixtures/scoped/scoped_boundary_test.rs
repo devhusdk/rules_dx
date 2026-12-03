@@ -44,19 +44,19 @@ fn list_files(dir: &Path, config: &str) -> (bool, Vec<String>, String) {
 fn scoped_tsconfig_lists_only_its_own_sources() {
     let dir_guard = dx_test_scratch::scratch("scoped-boundary").unwrap();
     let dir = dir_guard.path();
-    stage(&dir);
+    stage(dir);
 
-    let (_, inherited, _) = list_files(&dir, "tsconfig.json");
+    let (_, inherited, _) = list_files(dir, "tsconfig.json");
     assert!(
         inherited.iter().any(|f| f == "bad.ts"),
         "control: inherited include must see bad.ts, saw {inherited:?}"
     );
 
-    let (ok, good, output) = list_files(&dir, "tsconfig_good.json");
+    let (ok, good, output) = list_files(dir, "tsconfig_good.json");
     assert!(ok, "good must typecheck beside bad.ts:\n{output}");
     assert_eq!(good, vec!["good.ts"], "good root files");
 
-    let (ok, clean, output) = list_files(&dir, "tsconfig_clean.json");
+    let (ok, clean, output) = list_files(dir, "tsconfig_clean.json");
     assert!(ok, "clean must typecheck beside bad.ts:\n{output}");
     assert_eq!(clean, vec!["clean.ts"], "clean root files");
 }

@@ -399,7 +399,11 @@ fn a_system_rpath_passes() {
         "MacOS/Ledger",
         mach_o(
             "arm64",
-            &loads(&(rpath("/usr/lib/swift") + &load("/usr/lib/swift/libswiftCore.dylib"))),
+            &loads(&format!(
+                "{}{}",
+                rpath("/usr/lib/swift"),
+                load("/usr/lib/swift/libswiftCore.dylib")
+            )),
         ),
     );
     let checked = check(&bundle);

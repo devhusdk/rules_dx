@@ -83,7 +83,6 @@ impl Resolver for Powershell {
         Ok(Resolution {
             groups: std::collections::BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

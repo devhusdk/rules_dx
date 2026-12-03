@@ -218,10 +218,12 @@ fn locked_versions_are_kept_and_unchanged_gems_are_not_downloaded() {
     let dir = set(GEMFILE);
     assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
     let state = dir.path().join("Gemfile.lock");
-    let pinned = std::fs::read_to_string(&state)
-        .expect("state")
-        .replace("rainbow (3.1.1)\n", "rainbow (3.0.0)\n")
-        + "\nBUNDLED WITH\n   2.6.9\n";
+    let pinned = format!(
+        "{}\nBUNDLED WITH\n   2.6.9\n",
+        std::fs::read_to_string(&state)
+            .expect("state")
+            .replace("rainbow (3.1.1)\n", "rainbow (3.0.0)\n")
+    );
     std::fs::write(&state, pinned).expect("state");
     std::fs::write(dir.path().join("Gemfile"), format!("{GEMFILE}\n")).expect("Gemfile");
     let index = Index::new();

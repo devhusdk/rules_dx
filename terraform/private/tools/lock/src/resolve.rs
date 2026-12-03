@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_semver::Version;
 
+type Candidate = (Version, String, Vec<(String, String)>);
+
 pub const HOST: &str = "registry.terraform.io";
 
 const PLATFORMS: [(&str, &str, &str); 6] = [
@@ -342,7 +344,7 @@ impl<'a> Terraform<'a> {
     ) -> Result<(String, Vec<(String, String)>), Error> {
         let url = format!("{}/versions", Self::api(source));
         let listing = json(&self.registry.get(&url)?, &url)?;
-        let mut best: Option<(Version, String, Vec<(String, String)>)> = None;
+        let mut best: Option<Candidate> = None;
         for entry in listing
             .get("versions")
             .and_then(serde_json::Value::as_array)
@@ -538,7 +540,6 @@ impl Resolver for Terraform<'_> {
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

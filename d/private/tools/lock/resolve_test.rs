@@ -1,3 +1,4 @@
+use serde_json as _;
 use std::cell::RefCell;
 
 use dub_lock::Dub;

@@ -160,6 +160,7 @@ _apk_manifest = rule(
     outputs = {"manifest": "%{name}.xml"},
 )
 
+# buildifier: disable=unnamed-macro
 def abis_for_platforms(platforms):
     """Returns the ABI name of each platform label; an unknown label stays as its text for abi_errors."""
     if type(platforms) != "list":

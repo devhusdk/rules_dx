@@ -41,8 +41,7 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]) + [
+    ]) + ["BUILD.bazel"] + [
         "dx_bench_plugin.py",
         "grpc_protoc.py",
     ],

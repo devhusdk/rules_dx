@@ -1,3 +1,4 @@
+use flate2 as _;
 use std::io::{self, Write};
 
 pub struct RawTar {
@@ -32,7 +33,10 @@ impl RawTar {
                 "tar member name {name:?} exceeds 100 bytes"
             )));
         }
-        field[..name.len()].copy_from_slice(name.as_bytes());
+        let Some(slot) = field.get_mut(..name.len()) else {
+            return Err(io::Error::other("tar member name field is too short"));
+        };
+        slot.copy_from_slice(name.as_bytes());
         header.set_entry_type(kind);
         header.set_size(data.len() as u64);
         header.set_mode(if kind == tar::EntryType::Symlink {

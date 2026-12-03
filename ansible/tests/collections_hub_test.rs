@@ -6,10 +6,10 @@ fn find(dir: &Path, suffix: &Path) -> Option<PathBuf> {
         if path.ends_with(suffix) {
             return Some(path);
         }
-        if path.is_dir() {
-            if let Some(found) = find(&path, suffix) {
-                return Some(found);
-            }
+        if path.is_dir()
+            && let Some(found) = find(&path, suffix)
+        {
+            return Some(found);
         }
     }
     None

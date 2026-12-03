@@ -1,3 +1,6 @@
+use dx_semver as _;
+use md5 as _;
+use serde_json as _;
 use std::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};

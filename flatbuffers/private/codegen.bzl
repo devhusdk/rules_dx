@@ -32,8 +32,8 @@ def _check_deps(ctx, libraries):
     srcs = depset(transitive = [lib[FlatBuffersInfo].transitive_srcs for lib in libraries]).to_list()
     check_import_paths("flatbuffers", ctx.label, [struct(path = f.short_path, file = f) for f in srcs])
 
-def _stage_info(provider, libraries):
-    return provider(
+def _stage_info(stage_provider, libraries):
+    return stage_provider(
         stage_roots = depset(transitive = [lib[FlatBuffersInfo].stage_roots for lib in libraries]),
         staged = depset(transitive = [lib[FlatBuffersInfo].staged for lib in libraries]),
     )

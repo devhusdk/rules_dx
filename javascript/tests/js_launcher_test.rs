@@ -75,7 +75,7 @@ fn a_descriptor_names_every_launch_input() {
     let scratch = dx_test_scratch::scratch("descriptor").unwrap();
     let dir = scratch.path();
     let path = write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/a/entry.mjs\nnode=_main/a/node\nrequire=_main/a/patches\nwrapper=_main/a/wrap\nnode_option=--preserve-symlinks-main\n",
     );
@@ -102,7 +102,7 @@ fn an_incomplete_descriptor_names_the_missing_key() {
                 body.push_str(&format!("{key}=_main/a/{key}\n"));
             }
         }
-        let path = write(&dir, "tool.launcher.txt", &body);
+        let path = write(dir, "tool.launcher.txt", &body);
         let error = descriptor(&path).expect_err("no key");
         let message = error.to_string();
         assert!(
@@ -118,7 +118,7 @@ fn a_repeated_single_key_fails() {
     let scratch = dx_test_scratch::scratch("repeated").unwrap();
     let dir = scratch.path();
     let path = write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/a\nentry=_main/b\nnode=_main/n\nrequire=_main/r\nwrapper=_main/w\n",
     );
@@ -133,13 +133,13 @@ fn a_repeated_single_key_fails() {
 fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
     let scratch = dx_test_scratch::scratch("flags").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let args = [
         "--node_options=--max-old-space-size=4096".to_owned(),
         "--fix".to_owned(),
         "a.js".to_owned(),
     ];
-    let planned = plan_in(&fix.exe, &args, &dir).expect("plan");
+    let planned = plan_in(&fix.exe, &args, dir).expect("plan");
     assert_eq!(planned.program, fix.node);
     assert_eq!(
         planned.node_args,
@@ -177,15 +177,15 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
 fn a_launcher_reads_its_own_descriptor_and_not_another_tools() {
     let scratch = dx_test_scratch::scratch("own-descriptor").unwrap();
     let dir = scratch.path();
-    let first = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
-    let other = staged(&dir, "other", "_main/pkg/bin/other.mjs");
+    let first = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
+    let other = staged(dir, "other", "_main/pkg/bin/other.mjs");
     assert_ne!(first.exe, other.exe);
     assert_eq!(
-        plan_in(&first.exe, &[], &dir).expect("plan").entry,
+        plan_in(&first.exe, &[], dir).expect("plan").entry,
         first.entry
     );
     assert_eq!(
-        plan_in(&other.exe, &[], &dir).expect("plan").entry,
+        plan_in(&other.exe, &[], dir).expect("plan").entry,
         other.entry
     );
 }
@@ -194,8 +194,8 @@ fn a_launcher_reads_its_own_descriptor_and_not_another_tools() {
 fn a_tool_whose_package_path_has_spaces_runs() {
     let scratch = dx_test_scratch::scratch("spaced").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg with space/bin/tool.mjs");
-    let planned = plan_in(&fix.exe, &[], &dir).expect("plan");
+    let fix = staged(dir, "tool", "_main/pkg with space/bin/tool.mjs");
+    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     assert_eq!(planned.entry, dir.join("pkg with space/bin/tool.mjs"));
     assert_eq!(
         planned.argv().len(),
@@ -208,8 +208,8 @@ fn a_tool_whose_package_path_has_spaces_runs() {
 fn a_launcher_sets_the_execution_environment() {
     let scratch = dx_test_scratch::scratch("env").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
-    let planned = plan_in(&fix.exe, &[], &dir).expect("plan");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
+    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     let set = |name: &str| {
         planned
             .env_set
@@ -222,10 +222,10 @@ fn a_launcher_sets_the_execution_environment() {
     assert_eq!(set("JS_BINARY__NODE_BINARY"), lossy(&fix.node));
     assert_eq!(set("JS_BINARY__NODE_PATCHES"), lossy(&fix.patches));
     assert_eq!(set("JS_BINARY__NODE_WRAPPER"), lossy(&fix.wrapper));
-    assert_eq!(set("JS_BINARY__EXECROOT"), lossy(&dir));
+    assert_eq!(set("JS_BINARY__EXECROOT"), lossy(dir));
     assert_eq!(
         set("JS_BINARY__FS_PATCH_ROOTS"),
-        format!("{}:{}", lossy(&dir), lossy(&dir))
+        format!("{}:{}", lossy(dir), lossy(dir))
     );
     assert_eq!(planned.path_prefix, dir.join("wrap"));
     let defaults: Vec<(&str, &str)> = planned
@@ -241,9 +241,9 @@ fn a_launcher_sets_the_execution_environment() {
 fn a_key_below_a_mapped_directory_resolves() {
     let scratch = dx_test_scratch::scratch("mapped-dir").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     write(
-        &dir,
+        dir,
         "tool.exe.runfiles_manifest",
         &format!(
             "{}{}{}_main/pkg {}\n",
@@ -253,7 +253,7 @@ fn a_key_below_a_mapped_directory_resolves() {
             dir.join("pkg").display(),
         ),
     );
-    let planned = plan_in(&fix.exe, &[], &dir).expect("plan");
+    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     assert_eq!(planned.entry, fix.entry);
 }
 
@@ -261,14 +261,14 @@ fn a_key_below_a_mapped_directory_resolves() {
 fn a_dotted_key_below_a_mapped_directory_resolves() {
     let scratch = dx_test_scratch::scratch("mapped-dotted").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/pkg/./bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
     write(
-        &dir,
+        dir,
         "tool.exe.runfiles_manifest",
         &format!(
             "{}{}{}_main/pkg {}\n",
@@ -278,7 +278,7 @@ fn a_dotted_key_below_a_mapped_directory_resolves() {
             dir.join("pkg").display(),
         ),
     );
-    let planned = plan_in(&fix.exe, &[], &dir).expect("plan");
+    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     assert_eq!(
         planned.entry,
         dir.join("pkg/./bin/tool.mjs"),
@@ -291,14 +291,14 @@ fn a_dotted_key_below_a_mapped_directory_resolves() {
 fn a_missing_file_below_a_mapped_directory_says_so() {
     let scratch = dx_test_scratch::scratch("mapped-absent").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
     write(
-        &dir,
+        dir,
         "tool.exe.runfiles_manifest",
         &format!(
             "{}{}{}_main/pkg {}\n",
@@ -324,7 +324,7 @@ fn a_missing_file_below_a_mapped_directory_says_so() {
 fn a_launcher_without_a_descriptor_names_the_file_it_read() {
     let scratch = dx_test_scratch::scratch("no-descriptor").unwrap();
     let dir = scratch.path();
-    let exe = write(&dir, "tool.exe", "launcher\n");
+    let exe = write(dir, "tool.exe", "launcher\n");
     let error = plan(&exe, &[]).expect_err("no descriptor");
     assert!(
         error
@@ -338,13 +338,13 @@ fn a_launcher_without_a_descriptor_names_the_file_it_read() {
 fn a_key_the_manifest_does_not_name_says_so() {
     let scratch = dx_test_scratch::scratch("absent-key").unwrap();
     let dir = scratch.path();
-    let exe = write(&dir, "tool.exe", "launcher\n");
+    let exe = write(dir, "tool.exe", "launcher\n");
     write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
-    write(&dir, "tool.exe.runfiles_manifest", "_main/node/node /n\n");
+    write(dir, "tool.exe.runfiles_manifest", "_main/node/node /n\n");
     let error = plan(&exe, &[]).expect_err("no such key");
     let message = error.to_string();
     assert!(
@@ -361,9 +361,9 @@ fn a_key_the_manifest_does_not_name_says_so() {
 fn a_launcher_without_its_own_runfiles_says_so() {
     let scratch = dx_test_scratch::scratch("no-runfiles").unwrap();
     let dir = scratch.path();
-    let exe = write(&dir, "tool.exe", "launcher\n");
+    let exe = write(dir, "tool.exe", "launcher\n");
     write(
-        &dir,
+        dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
@@ -383,7 +383,7 @@ fn a_launcher_without_its_own_runfiles_says_so() {
 fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
     let scratch = dx_test_scratch::scratch("tree").unwrap();
     let dir = scratch.path();
-    let fix = staged(&dir, "tool", "_main/pkg/bin/tool.mjs");
+    let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     std::fs::remove_file(dir.join("tool.exe.runfiles_manifest")).expect("drop manifest");
     for (key, file) in [
         ("_main/pkg/bin/tool.mjs", &fix.entry),
@@ -395,7 +395,7 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
         std::fs::create_dir_all(target.parent().expect("parent")).expect("parent");
         std::fs::copy(file, &target).expect("stage tree");
     }
-    let planned = plan_in(&fix.exe, &[], &dir).expect("plan");
+    let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     assert_eq!(
         planned.entry,
         dir.join("tool.exe.runfiles/_main/pkg/bin/tool.mjs")
@@ -456,7 +456,7 @@ exit "${PROBE_EXIT:-0}"
         let launcher = declared("DX_JS_LAUNCHER");
         link(&launcher, &fix.exe);
         let out = dir.join(format!("{name}.out"));
-        let _: std::io::Result<()> = std::fs::remove_file(&out);
+        drop(std::fs::remove_file(&out));
         let mut command = std::process::Command::new(&fix.exe);
         command
             .args(args)
@@ -487,7 +487,7 @@ exit "${PROBE_EXIT:-0}"
 
     fn link(target: &Path, name: &Path) {
         let absolute = target.canonicalize().expect("launcher source resolves");
-        let _: std::io::Result<()> = std::fs::remove_file(name);
+        drop(std::fs::remove_file(name));
         std::os::unix::fs::symlink(absolute, name).expect("stage launcher");
     }
 
@@ -533,7 +533,7 @@ exit "${PROBE_EXIT:-0}"
         let sub = dir.join("work");
         std::fs::create_dir_all(&sub).expect("work");
         let (run, entry, _) = run_launcher(
-            &dir,
+            dir,
             "tool",
             "_main/pkg/bin/tool.mjs",
             &["--node_options=--stack-trace-limit=10", "--fix", "a.js"],
@@ -588,7 +588,7 @@ exit "${PROBE_EXIT:-0}"
         let scratch = dx_test_scratch::scratch("ambient").unwrap();
         let dir = scratch.path();
         let (run, _, _) = run_launcher(
-            &dir,
+            dir,
             "tool",
             "_main/pkg/bin/tool.mjs",
             &[],
@@ -608,7 +608,7 @@ exit "${PROBE_EXIT:-0}"
         let scratch = dx_test_scratch::scratch("exit").unwrap();
         let dir = scratch.path();
         let (run, _, _) = run_launcher(
-            &dir,
+            dir,
             "tool",
             "_main/pkg/bin/tool.mjs",
             &[],
@@ -631,7 +631,7 @@ exit "${PROBE_EXIT:-0}"
             &format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
         );
         let (run, entry, _) = run_launcher(
-            &dir,
+            dir,
             "tool",
             "_main/pkg/bin/tool.mjs",
             &[],

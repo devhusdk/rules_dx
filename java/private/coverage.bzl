@@ -4,7 +4,7 @@ load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
 DX_JVM_TEST_RUNNER = "com.google.testing.junit.runner.BazelTestRunner"
 
-def dx_jvm_test_coverage(ctx, upstream):
+def dx_jvm_test_coverage(_ctx, upstream):
     """Collects the instrumented files and run environment of the upstream test."""
     if InstrumentedFilesInfo not in upstream:
         fail("upstream target has no InstrumentedFilesInfo: " + str(upstream.label))

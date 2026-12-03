@@ -1,3 +1,5 @@
+"""Validation of the msix package attributes."""
+
 load("//core:packaging.bzl", "only_chars")
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"

@@ -17,6 +17,7 @@ def platform_constraints(key):
     platform_key(key)
     return list(PLATFORMS[key]["constraints"])
 
+# buildifier: disable=unnamed-macro
 def platform_settings(names, visibility = None):
     """Declares one config_setting per platform key, named after the key."""
     for name in names:

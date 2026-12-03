@@ -208,7 +208,6 @@ fn helper_path(written: &str) -> String {
 }
 
 fn run_helper_node(dir: &Path, env: &[(&str, &str)]) -> (i32, String, String) {
-
     let temp = dir.join("temp");
     std::fs::create_dir_all(&temp).expect("create temp");
     let github_env = dir.join("github_env");
@@ -320,12 +319,18 @@ fn every_helper_prints_the_header_json_bazel_reads() {
         dir.path(),
         &[
             header[0],
-            ("DX_REMOTE_CACHE_ARG", "--remote_cache=grpcs://cache.example.com"),
+            (
+                "DX_REMOTE_CACHE_ARG",
+                "--remote_cache=grpcs://cache.example.com",
+            ),
         ],
     );
     assert_eq!(code, 0, "{output}");
     let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
-    assert_eq!(helper_json(Path::new(&helper_path(&written)), &header), want);
+    assert_eq!(
+        helper_json(Path::new(&helper_path(&written)), &header),
+        want
+    );
     let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER_SH");
     assert_eq!(helper_json(&repo_helper, &header), want);
     assert_eq!(

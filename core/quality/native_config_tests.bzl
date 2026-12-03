@@ -351,7 +351,7 @@ def native_config_unit_tests(name):
             ),
             expect_equal(
                 "missing_required_config_error uses the tool hint for kubeconform",
-                missing_required_config_error("kubeconform", "lint", {}, "//q:t"),
+                missing_required_config_error("kubeconform", {}),
                 "kubeconform needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint.",
             ),
             expect_equal(
@@ -366,7 +366,7 @@ def native_config_unit_tests(name):
             ),
             expect_equal(
                 "missing_required_config_error names kubernetes_schemas for helm",
-                missing_required_config_error("helm", "lint", {}, "//q:t"),
+                missing_required_config_error("helm", {}),
                 "helm needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint. helm validates its rendered manifests with the same schemas.",
             ),
             expect_equal(
@@ -399,7 +399,7 @@ def native_config_unit_tests(name):
                 sorted([
                     tool
                     for tool in _RUNNER_CONFIG_REQUIRED_TOOLS
-                    if missing_required_config_error(tool, "lint", {}, "//q:t") == ""
+                    if missing_required_config_error(tool, {}) == ""
                 ]),
                 [],
             ),
@@ -414,9 +414,9 @@ def native_config_unit_tests(name):
             expect_equal(
                 "missing_required_config_error leaves tools with a tier base and bound tools alone",
                 [
-                    missing_required_config_error(tool, "lint", {}, "//q:t")
+                    missing_required_config_error(tool, {})
                     for tool in ["biome", "buildifier", "eslint", "graphql_eslint", "ruff", "ty", "vale"]
-                ] + [missing_required_config_error("kubeconform", "lint", {"kubeconform": _HINTS[0]}, "//q:t")],
+                ] + [missing_required_config_error("kubeconform", {"kubeconform": _HINTS[0]})],
                 ["", "", "", "", "", "", "", ""],
             ),
         ],

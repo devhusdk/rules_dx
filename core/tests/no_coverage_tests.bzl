@@ -96,6 +96,7 @@ def no_coverage_build_scripts_test(name, target_under_test, size, **kwargs):
     _build_scripts_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
 
 def no_coverage_tests(name):
+    """Declares the coverage-off probes and the test that reads them, all prefixed with name."""
     _reader(name = name + "_reader")
     _probe(name = name + "_probe", dep = ":" + name + "_reader")
     _off_test(name = name + "_edge", size = "small", target_under_test = ":" + name + "_probe")

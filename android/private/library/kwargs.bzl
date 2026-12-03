@@ -1,3 +1,5 @@
+"""Attributes the Android library macros forward to the rules they wrap."""
+
 _SHARED_KWARGS = [
     "compatible_with",
     "deprecation",

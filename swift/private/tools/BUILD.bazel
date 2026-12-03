@@ -161,7 +161,6 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]) + ["swift_format_windows_test.ps1"],
+    ]) + ["BUILD.bazel"] + ["swift_format_windows_test.ps1"],
     visibility = ["//:__subpackages__"],
 )

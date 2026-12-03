@@ -91,9 +91,9 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+    ]) + [
         "BUILD.bazel",
         "pins.json",
-    ]) + [
         "//android/private/library:module_srcs",
         "//android/private/packaging:module_srcs",
         "//android/private/platforms:module_srcs",

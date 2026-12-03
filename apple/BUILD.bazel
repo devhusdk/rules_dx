@@ -14,9 +14,9 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+    ]) + [
         "BUILD.bazel",
         "pins.json",
-    ]) + [
         "//apple/private/bundle:module_srcs",
         "//apple/private/ios:module_srcs",
         "//apple/private/macos:module_srcs",

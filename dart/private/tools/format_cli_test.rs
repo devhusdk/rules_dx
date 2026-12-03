@@ -3,6 +3,7 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 use dx_testing::env_file;
+use serde_json as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 

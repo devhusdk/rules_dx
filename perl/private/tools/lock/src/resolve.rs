@@ -177,7 +177,6 @@ impl Resolver for Cpan {
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

@@ -62,7 +62,6 @@
         },
         "text": {
           "default": null,
-          "description": "Workspace-relative path of the vendored license words; implies\n`text_present`.",
           "type": [
             "string",
             "null"

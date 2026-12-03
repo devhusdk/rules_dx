@@ -1,3 +1,8 @@
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the YAML event stream has many variants and only tag-carrying ones matter"
+)]
+
 use saphyr_parser::{Event, Parser};
 
 use crate::commands::plain_relative;

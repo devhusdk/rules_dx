@@ -33,7 +33,7 @@ impl GitHub {
             github.graphql = graphql;
         }
         if let Some(name) = env("GITHUB_REPOSITORY") {
-            let _ = github.repo.set(name);
+            github.repo.get_or_init(|| name);
         }
         github
     }
@@ -54,10 +54,14 @@ impl GitHub {
 
     #[must_use]
     pub fn with_repo(self, repo: &str) -> Self {
-        let _ = self.repo.set(repo.to_owned());
+        self.repo.get_or_init(|| repo.to_owned());
         self
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reads the origin remote of a local checkout, and git exits on its own"
+    )]
     pub fn repo(&self) -> Result<&str, Error> {
         if let Some(repo) = self.repo.get() {
             return Ok(repo);

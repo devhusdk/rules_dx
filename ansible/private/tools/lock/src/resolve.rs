@@ -151,7 +151,6 @@ impl Resolver for Ansible {
         Ok(Resolution {
             groups: std::collections::BTreeMap::new(),
             packages,
-            ..Resolution::default()
         })
     }
 }

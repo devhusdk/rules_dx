@@ -19,6 +19,7 @@ rust_static_library(
     srcs = ["src/lib.rs"],
     crate_name = "adopt_core",
     crate_root = "src/lib.rs",
+    tags = ["no-lint"],
     visibility = _VISIBILITY,
 )
 

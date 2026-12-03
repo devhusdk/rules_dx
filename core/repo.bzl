@@ -96,6 +96,7 @@ def _pinned_archive_impl(rctx):
         canonical_id = " ".join(rctx.attr.urls),
         download_as = rctx.attr.download_as,
         executable = rctx.attr.executable,
+        output = rctx.attr.extract_to,
         strip_prefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,
     )
@@ -143,6 +144,7 @@ pinned_archive = repository_rule(
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "dropped": attr.string_list(doc = "Paths deleted after extraction."),
         "executable": attr.bool(doc = "Marks the file named by download_as executable."),
+        "extract_to": attr.string(doc = "Directory the archive is extracted into; the repository root when empty."),
         "file_labels": attr.label_keyed_string_dict(allow_files = True, doc = "File to the repository path it is written to after pruning, before patching."),
         "files": attr.string_dict(doc = "Repository path to file content."),
         "integrity": attr.string(doc = "Subresource integrity of the archive, such as sha512-<base64>, used when there is no sha256."),

@@ -77,6 +77,7 @@ def _dx_pins_impl(mctx):
                 download_as = download_as,
                 dropped = tag.dropped,
                 executable = pin.get("executable", False),
+                extract_to = pin.get("output", ""),
                 file_labels = {label: path for path, label in tag.files.items()},
                 files = files,
                 patches = tag.patches,

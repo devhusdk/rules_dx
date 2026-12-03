@@ -1490,6 +1490,12 @@ dx_pins.archive(
     pins = "//ocaml:pins.json",
 )
 dx_pins.archive(
+    name = "dx_psscriptanalyzer",
+    build = "//powershell/private:psscriptanalyzer.BUILD.bazel",
+    key = "psscriptanalyzer",
+    pins = "//powershell:pins.json",
+)
+dx_pins.archive(
     name = "rules_powershell",
     patches = [
         "//patches/rules_powershell:inline_runfiles_sh.patch",
@@ -1812,6 +1818,7 @@ use_repo(
     "dx_powershell_toolchains__macos_x86_64",
     "dx_powershell_toolchains__windows_arm64",
     "dx_powershell_toolchains__windows_x86_64",
+    "dx_psscriptanalyzer",
     "dx_rebar3",
     "dx_selene_src",
     "dx_sorbet",

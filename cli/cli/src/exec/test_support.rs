@@ -66,6 +66,7 @@ pub(crate) struct Harness {
     pub(crate) edit_commit_json: Option<String>,
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
+    pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
 }
 
 pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
@@ -294,6 +295,7 @@ impl Harness {
             edit_commit_json: None,
             build_argv: Rc::new(RefCell::new(Vec::new())),
             launch_codes: Vec::new(),
+            pinned_tools: BTreeMap::new(),
         }
     }
 
@@ -392,6 +394,7 @@ impl Harness {
                 free_disk_bytes: self.free_disk_bytes,
                 build_argv: Rc::clone(&self.build_argv),
                 launch_codes: self.launch_codes.clone(),
+                pinned_tools: self.pinned_tools.clone(),
             };
         }
         let staged = self.staged_artifacts();
@@ -452,6 +455,7 @@ impl Harness {
             free_disk_bytes: self.free_disk_bytes,
             build_argv: Rc::clone(&self.build_argv),
             launch_codes: self.launch_codes.clone(),
+            pinned_tools: self.pinned_tools.clone(),
         }
     }
 
@@ -650,11 +654,19 @@ pub(crate) struct FakeRunner {
     pub(crate) free_disk_bytes: Option<u64>,
     pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub(crate) launch_codes: Vec<i32>,
+    pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
 }
 
 impl Runner for FakeRunner {
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         self.free_disk_bytes
+    }
+
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        self.pinned_tools
+            .get(var)
+            .cloned()
+            .unwrap_or(dx_process::PinnedVar::Unset)
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {

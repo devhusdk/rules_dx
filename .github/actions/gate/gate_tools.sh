@@ -5,8 +5,20 @@ release="${GATE_TOOLS_RELEASE:-gate-tools}"
 base_url="${GATE_TOOLS_BASE_URL:-https://github.com/${GITHUB_REPOSITORY:-}/releases/download/$release}"
 bin="${GATE_TOOLS_BIN:-${RUNNER_TEMP:-/tmp}/dx-bin}"
 keep="${GATE_TOOLS_KEEP:-20}"
-tools=(@rules_dx//tools/ci/gate_base:gate_base_bin @rules_dx//dx/launch:dx @rules_dx//tools/ci/producers:producers_bin)
-files=(gate_base_bin dx producers_bin)
+generate_check=@rules_dx//dx:generate_check
+
+bundle() {
+  case "$1" in
+  gate-tools)
+    tools=(@rules_dx//tools/ci/gate_base:gate_base_bin @rules_dx//dx/launch:dx @rules_dx//tools/ci/producers:producers_bin)
+    files=(gate_base_bin dx producers_bin)
+    ;;
+  generate-check)
+    tools=("$generate_check")
+    files=(generate_check generate_check.bin)
+    ;;
+  esac
+}
 
 platform_tag() {
   [ "${RUNNER_OS:-}" = Linux ] && [ "${RUNNER_ARCH:-}" = X64 ] || return 1
@@ -36,30 +48,31 @@ tree_key() {
 }
 
 fetch() {
-  local tag work key
+  local name="$1" tag work key
+  bundle "$name"
   tag="$(platform_tag)" || {
     echo "gate-tools: no prebuilt tools for this host" >&2
     return 1
   }
   work="$(mktemp -d)"
-  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/dirs" "$base_url/gate-tools-$tag-dirs.txt"; then
-    echo "gate-tools: no published tools yet" >&2
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/dirs" "$base_url/$name-$tag-dirs.txt"; then
+    echo "gate-tools: no published $name yet" >&2
     rm -rf "$work"
     return 1
   fi
   key="$(tree_key "$work/dirs")"
-  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.tar" "$base_url/gate-tools-$tag-$key.tar"; then
-    echo "gate-tools: no prebuilt tools for inputs $key" >&2
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.tar" "$base_url/$name-$tag-$key.tar"; then
+    echo "gate-tools: no prebuilt $name for inputs $key" >&2
     rm -rf "$work"
     return 1
   fi
-  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.sha256" "$base_url/gate-tools-$tag-$key.tar.sha256"; then
-    echo "gate-tools: no checksum for inputs $key" >&2
+  if ! curl --fail --silent --show-error --location --retry 2 -o "$work/tools.sha256" "$base_url/$name-$tag-$key.tar.sha256"; then
+    echo "gate-tools: no $name checksum for inputs $key" >&2
     rm -rf "$work"
     return 1
   fi
   if ! echo "$(cut -d' ' -f1 "$work/tools.sha256")  $work/tools.tar" | sha256sum --check --status; then
-    echo "gate-tools: the prebuilt archive for $key fails its checksum" >&2
+    echo "gate-tools: the prebuilt $name archive for $key fails its checksum" >&2
     rm -rf "$work"
     return 1
   fi
@@ -71,19 +84,24 @@ fetch() {
   rm -rf "$work"
   for file in "${files[@]}"; do
     [ -x "$bin/$file" ] || {
-      echo "gate-tools: the prebuilt archive for $key lacks $file" >&2
+      echo "gate-tools: the prebuilt $name archive for $key lacks $file" >&2
       return 1
     }
   done
-  echo "gate-tools: using the prebuilt tools for inputs $key"
+  echo "gate-tools: using the prebuilt $name for inputs $key"
 }
 
 build() {
   local flags bin_dir shown built file
+  bundle "$1"
   bazel_flags
   shown="$(bazel build "${flags[@]}" --show_result=100 "${tools[@]}" 2>&1 | tee /dev/stderr)"
   bin_dir="$(bazel info "${flags[@]}" bazel-bin)"
   mkdir -p "$bin"
+  if [ "$1" = generate-check ]; then
+    build_generate_check "$bin_dir"
+    return
+  fi
   sed -n 's/^  bazel-bin\///p' <<<"$shown" | grep -E '(^|/)(gate_base_bin|dx|producers_bin)(\.exe)?$' | while read -r built; do
     cp -L "$bin_dir/$built" "$bin/${built##*/}"
   done
@@ -95,8 +113,25 @@ build() {
   done
 }
 
+build_generate_check() {
+  local args
+  cp -L "$1/dx/generate_check" "$bin/generate_check.bin"
+  mapfile -t args < <(bazel query "${flags[@]}" --output=streamed_jsonproto "$generate_check" | jq -r '.rule.attribute[] | select(.name == "args") | .stringListValue[]')
+  [ "${#args[@]}" -gt 0 ] || {
+    echo "gate-tools: could not read the args of $generate_check" >&2
+    return 1
+  }
+  {
+    echo '#!/usr/bin/env bash'
+    printf 'exec "$(dirname "${BASH_SOURCE[0]}")/generate_check.bin"'
+    printf ' %q' "${args[@]}"
+    echo ' "$@"'
+  } >"$bin/generate_check"
+  chmod +x "$bin/generate_check"
+}
+
 prune() {
-  gh release view "$release" --json assets --jq "[.assets[] | select(.name | endswith(\".tar\"))] | sort_by(.createdAt) | reverse | .[$keep:] | .[].name" |
+  gh release view "$release" --json assets --jq "[.assets[] | select((.name | startswith(\"$1-\")) and (.name | endswith(\".tar\")))] | sort_by(.createdAt) | reverse | .[$keep:] | .[].name" |
     while read -r name; do
       gh release delete-asset "$release" "$name" --yes
       gh release delete-asset "$release" "$name.sha256" --yes
@@ -104,12 +139,12 @@ prune() {
 }
 
 publish() {
-  local flags tag work key query
+  local name="$1" flags tag work key query
   tag="$(platform_tag)"
-  if fetch; then
+  if fetch "$name"; then
     return 0
   fi
-  build
+  build "$name"
   bazel_flags
   work="$(mktemp -d)"
   query="$(printf ' + deps(%s)' "${tools[@]}")"
@@ -117,27 +152,37 @@ publish() {
   {
     echo
     bazel query "${flags[@]}" --output=package "$query"
-  } | grep -v '^@' | sort -u >"$work/gate-tools-$tag-dirs.txt"
-  key="$(tree_key "$work/gate-tools-$tag-dirs.txt")"
-  tar -cf "$work/gate-tools-$tag-$key.tar" -C "$bin" "${files[@]}"
-  sha256sum "$work/gate-tools-$tag-$key.tar" | cut -d' ' -f1 >"$work/gate-tools-$tag-$key.tar.sha256"
+  } | grep -v '^@' | sort -u >"$work/$name-$tag-dirs.txt"
+  key="$(tree_key "$work/$name-$tag-dirs.txt")"
+  tar -cf "$work/$name-$tag-$key.tar" -C "$bin" "${files[@]}"
+  sha256sum "$work/$name-$tag-$key.tar" | cut -d' ' -f1 >"$work/$name-$tag-$key.tar.sha256"
   gh release view "$release" >/dev/null 2>&1 ||
     gh release create "$release" --prerelease --title "Gate tools" --notes "Prebuilt gate tools keyed by the content of their inputs. Published by ci.yml." --target "${GITHUB_SHA:-main}" ||
     gh release view "$release" >/dev/null
-  gh release upload "$release" --clobber "$work/gate-tools-$tag-$key.tar"
-  gh release upload "$release" --clobber "$work/gate-tools-$tag-$key.tar.sha256"
-  gh release upload "$release" --clobber "$work/gate-tools-$tag-dirs.txt"
-  prune
+  gh release upload "$release" --clobber "$work/$name-$tag-$key.tar"
+  gh release upload "$release" --clobber "$work/$name-$tag-$key.tar.sha256"
+  gh release upload "$release" --clobber "$work/$name-$tag-dirs.txt"
+  prune "$name"
   rm -rf "$work"
 }
 
+install() {
+  fetch gate-tools || build gate-tools
+  if fetch generate-check && [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo "generate_check=$bin/generate_check" >>"$GITHUB_OUTPUT"
+  fi
+}
+
 case "${1:-}" in
-install) fetch || build ;;
-fetch) fetch ;;
-build) build ;;
-publish) publish ;;
+install) install ;;
+fetch) fetch "${2:-gate-tools}" ;;
+build) build "${2:-gate-tools}" ;;
+publish)
+  publish gate-tools
+  publish generate-check
+  ;;
 *)
-  echo "usage: gate_tools.sh install|fetch|build|publish" >&2
+  echo "usage: gate_tools.sh install | fetch [bundle] | build [bundle] | publish" >&2
   exit 2
   ;;
 esac

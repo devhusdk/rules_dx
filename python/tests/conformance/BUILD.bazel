@@ -71,6 +71,16 @@ python_test(
 )
 
 python_test(
+    name = "rootdir_test",
+    size = "small",
+    srcs = ["rootdir_test.py"],
+    data = ["pytest.ini"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_test(
     name = "fail_subject_test",
     size = "small",
     srcs = ["fail_test.py"],

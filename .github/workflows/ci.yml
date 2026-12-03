@@ -21,7 +21,7 @@ env:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -49,7 +49,27 @@ jobs:
           free-disk: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
           persist-rule-graph: true
       - name: dx check
-        run: read -ra scope <<< "$SCOPE" && read -ra options <<< "$BAZEL_CONFIG $BB_ARGS $TESTS" && tools/dx check "${scope[@]}" -- --lockfile_mode=error "${options[@]}" --keep_going < /dev/null
+        run: tools/ci/check.sh
+  warm:
+    name: warm (linux_x86_64)
+    if: ${{ github.event_name == 'push' }}
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      SCOPE: --affected --base=HEAD^1
+      TESTS: --test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-bazel
+        with:
+          persist-rule-graph: true
+      - name: dx check
+        run: tools/ci/check.sh
   e2e:
     name: e2e (${{ matrix.platform }})
     if: ${{ github.event_name != 'pull_request' }}

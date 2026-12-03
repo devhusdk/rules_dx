@@ -28,12 +28,12 @@ This repository uses Bazel.
 - Bazel bugs get fixed in Bazel, not worked around in rules_dx. No retries, sleeps, restarts, flag downgrades, or tags that hide a Bazel bug. Open a bazelbuild/bazel issue and a PR with a regression test. Put the fix on the `devhusdk/bazel` fork branch, cut a new fork build (`<version>-dxN`), and move `.bazelversion` to it. Delete the fork patch once an upstream release carries the fix.
 - Patches only shrink. Every patch's `Upstream:` line names the upstream issue or pull request; `none` only for a rules_dx-only change. Bump to a release with the fix instead of patching, and delete the patch once the pinned release carries it.
 - No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the issue or PR. It dispatches `evidence.yml` and replies with the run URL. Wait with `gh pr checks <n> --watch`.
-- Changed a lock input (`MODULE.bazel`, a `bazel_dep`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `tools/dx check --apply --affected` refreshes the root `MODULE.bazel.lock`; commit it in the same PR. Every extension keeps one `general` lock entry. CI runs `tools/dx run //tools/testing:locks -- --check` after the merge (push to main, nightly) and fails on a diff; PRs only enforce `--lockfile_mode=error`. A lock merge conflict resolves itself when the two sides edit different entries; otherwise run `tools/dx check --apply --affected`.
+- Changed a lock input (`MODULE.bazel`, a `bazel_dep`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `tools/dx check --apply` refreshes the root `MODULE.bazel.lock`; commit it in the same PR. Every extension keeps one `general` lock entry. CI runs `tools/dx run //tools/testing:locks -- --check` after the merge (push to main, nightly) and fails on a diff; PRs only enforce `--lockfile_mode=error`. A lock merge conflict resolves itself when the two sides edit different entries; otherwise run `tools/dx check --apply`.
 - Fresh container or clone: run `tools/dx --version` first. It fetches Bazelisk when `bazel` is missing and builds dx. See "Work in a cloud container" in CONTRIBUTING.md.
 
 <!-- dx:begin -->
 - Start: `tools/dx worktree add <branch>`. Finish: `tools/dx worktree release`. Work in the slot it prints, not in the main checkout.
-- Fix first: `tools/dx check --apply --affected`.
+- Fix first: `tools/dx check --apply`.
 - Then verify: `tools/dx test --affected`.
 - Before a PR: `tools/dx check --affected`. It is the gate.
 - One file: `tools/dx test <file>`.

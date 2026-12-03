@@ -100,16 +100,27 @@ fn find<'a>(all: &Members<'a>, key: &str) -> Option<&'a str> {
 }
 
 fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
-    let mut order: Vec<&str> = ours.iter().map(|(key, _)| *key).collect();
-    let mut after: Option<&str> = None;
-    for (key, _) in theirs {
-        if !order.contains(key) {
-            let at = after
-                .and_then(|prev| order.iter().position(|seen| *seen == prev))
-                .map_or(0, |at| at + 1);
-            order.insert(at, key);
+    let shared = |key: &str| find(ours, key).is_some() && find(theirs, key).is_some();
+    let mut gaps: std::collections::BTreeMap<Option<&str>, Vec<&'a str>> =
+        std::collections::BTreeMap::new();
+    for side in [ours, theirs] {
+        let mut anchor: Option<&str> = None;
+        for (key, _) in side {
+            if shared(key) {
+                anchor = Some(key);
+            } else {
+                gaps.entry(anchor).or_default().push(key);
+            }
         }
-        after = Some(key);
+    }
+    for keys in gaps.values_mut() {
+        keys.sort_by_key(|key| plain(key));
+        keys.dedup();
+    }
+    let mut order = gaps.remove(&None).unwrap_or_default();
+    for (key, _) in ours.iter().filter(|(key, _)| shared(key)) {
+        order.push(key);
+        order.extend(gaps.remove(&Some(*key)).unwrap_or_default());
     }
     order
 }
@@ -362,6 +373,33 @@ mod tests {
         assert!(want.find(ZIG) < want.find(ZLS));
         assert_eq!(merged(&base, &ours, &theirs), Ok((want.clone(), 0)));
         assert_eq!(merged(&base, &theirs, &ours), Ok((want, 0)));
+    }
+
+    #[test]
+    fn new_keys_in_one_gap_come_out_the_same_whichever_side_is_ours() {
+        let with = |keys: &[&str]| {
+            let names: Vec<String> = keys
+                .iter()
+                .map(|key| format!("{key}/MODULE.bazel"))
+                .collect();
+            let pairs: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "h")).collect();
+            lock(&pairs, &BASE_EXT)
+        };
+        let base = with(&["a", "c"]);
+        let cases: [(&[&str], &[&str], &[&str]); 3] = [
+            (&["a", "x", "c"], &["a", "y", "c"], &["a", "x", "y", "c"]),
+            (&["x", "a", "c"], &["y", "a", "c"], &["x", "y", "a", "c"]),
+            (
+                &["a", "c", "y", "x"],
+                &["a", "c", "z"],
+                &["a", "c", "x", "y", "z"],
+            ),
+        ];
+        for (ours, theirs, want) in cases {
+            let (ours, theirs, want) = (with(ours), with(theirs), with(want));
+            assert_eq!(merged(&base, &ours, &theirs), Ok((want.clone(), 0)));
+            assert_eq!(merged(&base, &theirs, &ours), Ok((want, 0)));
+        }
     }
 
     #[test]

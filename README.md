@@ -1,6 +1,6 @@
 # rules_dx
 
-`rules_dx` gives you one `dx` command to build, test, lint, typecheck,
+`rules_dx` gives you a single `dx` command to build, test, lint, typecheck,
 format, generate, audit and release code in many languages. It runs on
 Bazel, a build tool that caches every step, and it fetches each language's
 toolchain for you, so you install nothing per language.

@@ -99,7 +99,7 @@ export BUILDBUDDY_API_KEY=<key>
 tools/dx test --affected -- --config=bb
 ```
 
-`--config=bb` reads the key from the environment through `tools/buildbuddy-credential-helper.sh` on Linux and macOS and `tools/buildbuddy-credential-helper.bat` on Windows. Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
+`--config=bb` reads the key from the environment through `tools/buildbuddy-credential-helper.sh` on Linux and macOS. Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
 
 With a read-only key, Bazel warns on every build that it cannot upload results. Use `--config=bb-ro` instead.
 

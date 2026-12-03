@@ -295,18 +295,7 @@ fn helper_action_writes_a_working_helper() {
     }
 }
 
-#[test]
-fn a_checkout_with_its_own_buildbuddy_helper_gets_no_second_one() {
-    let key = ("BUILDBUDDY_API_KEY", "k3y");
-    let dir = dx_test_scratch::scratch("helper-action-own").unwrap();
-    let helper = dir.path().join("tools/buildbuddy-credential-helper.sh");
-    std::fs::create_dir_all(helper.parent().unwrap()).expect("tools dir");
-    std::fs::write(&helper, "").expect("helper");
-    let (code, output, written) = run_helper_node(dir.path(), &[key]);
-    assert_eq!(code, 0, "{output}");
-    assert!(written.is_empty(), "wrote {written:?}");
-}
-
+#[cfg(unix)]
 fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
     let done = Command::new(helper)
         .env_remove("BUILDBUDDY_API_KEY")
@@ -322,7 +311,7 @@ fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
     String::from_utf8_lossy(&done.stdout).trim().to_owned()
 }
 
-/// Runs, for the OS it is on, the helper the action writes and the one `.bazelrc` names.
+#[cfg(unix)]
 #[test]
 fn every_helper_prints_the_header_json_bazel_reads() {
     let dir = dx_test_scratch::scratch("helper-action-run").unwrap();
@@ -337,11 +326,7 @@ fn every_helper_prints_the_header_json_bazel_reads() {
     assert_eq!(code, 0, "{output}");
     let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
     assert_eq!(helper_json(Path::new(&helper_path(&written)), &header), want);
-    let repo_helper = dx_testing::env_file(if cfg!(windows) {
-        "DX_BUILDBUDDY_HELPER_BAT"
-    } else {
-        "DX_BUILDBUDDY_HELPER_SH"
-    });
+    let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER_SH");
     assert_eq!(helper_json(&repo_helper, &header), want);
     assert_eq!(
         helper_json(&repo_helper, &[("BUILDBUDDY_API_KEY", "k3y")]),

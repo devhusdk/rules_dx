@@ -43,18 +43,16 @@ if (configured !== "" || key !== "") {
     host = host.slice(host.lastIndexOf("@") + 1);
     host = host.split(":")[0] || "remote.buildbuddy.io";
   }
-  if (host !== "remote.buildbuddy.io" || !fs.existsSync("tools/buildbuddy-credential-helper.sh")) {
-    const dir = path.join(process.env.RUNNER_TEMP, "dx-credential-helper");
-    fs.mkdirSync(dir, { recursive: true });
-    const windows = process.env.RUNNER_OS === "Windows";
-    let helper = path.join(dir, windows ? "helper.bat" : "helper.sh");
-    fs.writeFileSync(helper, windows ? batch : shell, { mode: 0o700 });
-    fs.chmodSync(helper, 0o700);
-    if (windows) {
-      helper = helper.replace(/\\/g, "/");
-    }
-    args = `${args === "" ? "" : `${args} `}--credential_helper=${host}=${helper}`;
+  const dir = path.join(process.env.RUNNER_TEMP, "dx-credential-helper");
+  fs.mkdirSync(dir, { recursive: true });
+  const windows = process.env.RUNNER_OS === "Windows";
+  let helper = path.join(dir, windows ? "helper.bat" : "helper.sh");
+  fs.writeFileSync(helper, windows ? batch : shell, { mode: 0o700 });
+  fs.chmodSync(helper, 0o700);
+  if (windows) {
+    helper = helper.replace(/\\/g, "/");
   }
+  args = `${args === "" ? "" : `${args} `}--credential_helper=${host}=${helper}`;
 }
 if (args !== "") {
   fs.appendFileSync(process.env.GITHUB_ENV, `BB_ARGS=${args}\n`);

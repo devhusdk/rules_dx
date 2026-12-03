@@ -142,7 +142,7 @@ jobs:
           # A cold producers_bin build takes minutes, so this command reads the remote cache. The release
           # cell step must build uncached, so user.bazelrc turns the cache on only after it.
           cache=()
-          [ -z "${BUILDBUDDY_API_KEY:-}" ] || cache=(--config=ci)
+          [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS"
           bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs
       - name: Build and qualify the release cell
         if: ${{ inputs.release_cell }}
@@ -166,8 +166,11 @@ jobs:
         env:
           DX_PLATFORM: ${{ matrix.platform }}
         run: |
-          [ -n "${BUILDBUDDY_API_KEY:-}" ] || exit 0
-          echo "common --config=ci" >> user.bazelrc
+          [ -n "${BB_ARGS:-}" ] || exit 0
+          {
+            echo "common --config=ci"
+            echo "common $BB_ARGS"
+          } >> user.bazelrc
           [ "$DX_PLATFORM" != linux_x86_64 ] || echo "common --config=rbe" >> user.bazelrc
       - name: Enable KVM
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}

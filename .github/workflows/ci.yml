@@ -94,7 +94,7 @@ jobs:
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
       - uses: ./.github/actions/setup-bazel
         with:
-          free-disk: true
+          free-disk: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
           repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
           persist-rule-graph: ${{ github.event_name == 'pull_request' }}
       - name: Show free disk before the gate

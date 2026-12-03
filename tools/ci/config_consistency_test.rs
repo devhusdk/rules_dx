@@ -1454,3 +1454,24 @@ fn no_workflow_pushes_to_main() {
         );
     }
 }
+
+#[test]
+fn the_pull_request_gate_does_not_wait_for_the_disk_cleanup() {
+    let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").unwrap();
+    let setup = steps
+        .iter()
+        .find(|step| {
+            step.get("uses").and_then(serde_json::Value::as_str)
+                == Some("./.github/actions/setup-bazel")
+        })
+        .expect("check runs setup-bazel");
+    let free = setup["with"]["free-disk"]
+        .as_str()
+        .expect("free-disk is an expression");
+    for event in ["pull_request", "merge_group"] {
+        assert!(
+            free.contains(&format!("github.event_name != '{event}'")),
+            "free-disk must be off for {event}: {free}"
+        );
+    }
+}

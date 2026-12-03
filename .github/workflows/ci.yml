@@ -96,7 +96,7 @@ jobs:
         with:
           free-disk: true
           repository-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || matrix.platform == 'linux_x86_64' }}
-          persist-caches: none
+          persist-caches: ${{ matrix.platform == 'linux_x86_64' && (github.event_name == 'push' || github.event_name == 'pull_request') && 'save' || 'none' }}
       - name: Show free disk before the gate
         if: ${{ runner.os != 'Windows' }}
         run: df -h

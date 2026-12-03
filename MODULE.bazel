@@ -3229,8 +3229,6 @@ crate.from_cargo(
         "//tools/ci/input_validation:Cargo.toml",
         "//tools/ci/evidence_inputs:Cargo.toml",
         "//tools/ci/docs_scope:Cargo.toml",
-        "//tools/ci/gate_base:Cargo.toml",
-        "//tools/ci/coverage_cells:Cargo.toml",
         "//tools/ci/ci_workflow:Cargo.toml",
         "//tools/ci/producers:Cargo.toml",
         "//tools/ci/fill_pins:Cargo.toml",

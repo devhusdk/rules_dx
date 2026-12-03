@@ -590,6 +590,15 @@ impl Invocation {
                     super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS),
                 ),
             ),
+            None if !self.applies() && self.targets == ["//..."] => (
+                self.test_phase(
+                    Command::Test,
+                    &self.targets,
+                    Vec::new(),
+                    self.bazel_options.clone(),
+                ),
+                None,
+            ),
             _ => (None, None),
         };
         Ok(UmbrellaRequest {
@@ -958,6 +967,30 @@ mod tests {
         let request = check.umbrella_request().expect("umbrella");
         assert!(request.test.is_none());
         assert!(request.coverage.is_none());
+    }
+
+    #[test]
+    fn full_repo_check_tests_everything_unless_applying() {
+        let check = invocation_for(Command::Check, &["//..."]);
+        let request = check.umbrella_request().expect("umbrella");
+        let test = request.test.expect("test phase");
+        assert_eq!(test.command, Command::Test);
+        assert_eq!(test.targets, ["//..."]);
+        assert!(request.coverage.is_none());
+
+        let narrowed = invocation_for(Command::Check, &["//a/..."]);
+        assert!(
+            narrowed
+                .umbrella_request()
+                .expect("umbrella")
+                .test
+                .is_none()
+        );
+
+        let mut fix = invocation_for(Command::Check, &["//..."]);
+        fix.apply = true;
+        let request = fix.umbrella_request().expect("umbrella");
+        assert!(request.test.is_none());
     }
 
     #[test]

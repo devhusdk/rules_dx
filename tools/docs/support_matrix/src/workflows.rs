@@ -14,7 +14,7 @@ pub enum Problem {
     Yaml(yaml_serde::Error),
     NotString(&'static str),
     NotList(&'static str),
-    DogfoodList(serde_json::Error),
+    CheckList(serde_json::Error),
     HostLine(String),
     MatrixPlatform { job: String },
     NoJobs,
@@ -33,8 +33,8 @@ impl fmt::Display for Problem {
             Self::Yaml(source) => write!(f, "not valid workflow YAML: {source}"),
             Self::NotString(field) => write!(f, "{field} is not a string"),
             Self::NotList(field) => write!(f, "{field} is not a list"),
-            Self::DogfoodList(source) => {
-                write!(f, "dogfood platforms are not a JSON list: {source}")
+            Self::CheckList(source) => {
+                write!(f, "a check platform list is not a JSON list: {source}")
             }
             Self::HostLine(line) => write!(f, "host line {line:?} is not `platform runner`"),
             Self::MatrixPlatform { job } => write!(
@@ -77,7 +77,7 @@ impl std::error::Error for WorkflowError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.problem {
             Problem::Yaml(source) => Some(source),
-            Problem::DogfoodList(source) => Some(source),
+            Problem::CheckList(source) => Some(source),
             Problem::NotString(_)
             | Problem::NotList(_)
             | Problem::HostLine(_)
@@ -114,27 +114,67 @@ pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
 const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
 const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
 
-/// Every host in `HOSTS_TABLE` when the dogfood call passes the hosts job output.
-pub fn dogfood_platforms(
-    path: &str,
-    text: &str,
-    runners: &BTreeMap<String, String>,
-) -> Result<Vec<String>, WorkflowError> {
+#[derive(Debug)]
+pub struct CheckJob {
+    pub platforms: Vec<String>,
+    pub skipped_tags: Vec<String>,
+}
+
+pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
-    let Some(platforms) = field(
-        field(field(field(&document, "jobs"), "dogfood"), "with"),
-        "platforms",
-    )
-    .as_str() else {
+    let job = field(field(&document, "jobs"), "check");
+    let Some(axis) = field(field(field(job, "strategy"), "matrix"), "platform").as_str() else {
         return Err(error(
             path,
-            Problem::NotString("jobs.dogfood.with.platforms"),
+            Problem::NotString("jobs.check.strategy.matrix.platform"),
         ));
     };
-    if platforms.contains(HOSTS_PLATFORMS) {
-        return Ok(every_host(runners));
+    let mut platforms = Vec::new();
+    for list in axis
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .filter(|quoted| quoted.starts_with('['))
+    {
+        let listed: Vec<String> =
+            serde_json::from_str(list).map_err(|source| error(path, Problem::CheckList(source)))?;
+        for platform in listed {
+            if !platforms.contains(&platform) {
+                platforms.push(platform);
+            }
+        }
     }
-    serde_json::from_str(platforms).map_err(|source| error(path, Problem::DogfoodList(source)))
+    let mut skipped: Option<Vec<String>> = None;
+    for value in field(job, "env")
+        .as_object()
+        .into_iter()
+        .flat_map(|env| env.values())
+    {
+        let Some(value) = value.as_str() else {
+            continue;
+        };
+        for filter in value.split("--test_tag_filters=").skip(1) {
+            let excluded: Vec<String> = filter
+                .split(|c: char| c.is_whitespace() || c == '\'')
+                .next()
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|tag| tag.strip_prefix('-'))
+                .map(str::to_owned)
+                .collect();
+            skipped = Some(match skipped {
+                None => excluded,
+                Some(kept) => kept
+                    .into_iter()
+                    .filter(|tag| excluded.contains(tag))
+                    .collect(),
+            });
+        }
+    }
+    Ok(CheckJob {
+        platforms,
+        skipped_tags: skipped.unwrap_or_default(),
+    })
 }
 
 /// Every platform in the host table, sorted, for jobs that read the whole table.
@@ -376,12 +416,12 @@ mod tests {
 
     const CI: &str = r#"
 jobs:
-  hosts:
-    uses: ./.github/workflows/hosts.yml
-  dogfood:
-    uses: ./.github/workflows/reusable-consumer.yml
-    with:
-      platforms: '["linux_x86_64"]'
+  check:
+    strategy:
+      matrix:
+        platform: ${{ fromJSON(github.event_name == 'pull_request' && '["linux_x86_64"]' || '["linux_x86_64","macos_arm64"]') }}
+    env:
+      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-a,-nested --build_tag_filters=-nested' || '--test_tag_filters=-a,-b' }}
 "#;
 
     fn hosts() -> BTreeMap<String, String> {
@@ -389,23 +429,17 @@ jobs:
     }
 
     #[test]
-    fn reads_the_dogfood_platforms() {
-        assert_eq!(
-            dogfood_platforms("ci.yml", CI, &hosts()).expect("platforms"),
-            ["linux_x86_64"]
-        );
+    fn reads_the_check_platforms_and_skipped_tags() {
+        let check = check_job("ci.yml", CI).expect("check");
+        assert_eq!(check.platforms, ["linux_x86_64", "macos_arm64"]);
+        assert_eq!(check.skipped_tags, ["a"]);
     }
 
     #[test]
-    fn reads_the_hosts_output_as_every_host() {
-        let ci = CI.replace(
-            "'[\"linux_x86_64\"]'",
-            "${{ needs.hosts.outputs.platforms }}",
-        );
-        assert_eq!(
-            dogfood_platforms("ci.yml", &ci, &hosts()).expect("platforms"),
-            ["linux_x86_64", "macos_arm64"]
-        );
+    fn rejects_a_check_list_that_is_not_json() {
+        let broken = CI.replace("'[\"linux_x86_64\"]'", "'[linux_x86_64]'");
+        let error = check_job("ci.yml", &broken).expect_err("not json");
+        assert!(matches!(error.problem, Problem::CheckList(_)), "{error}");
     }
 
     #[test]

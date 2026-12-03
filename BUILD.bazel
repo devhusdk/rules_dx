@@ -268,7 +268,6 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude vue/tests/fixtures/typecheck
 # gazelle:exclude .github/actions/assert-no-secret
 # gazelle:exclude .github/actions/remote-cache-helper
-# gazelle:exclude .github/actions/needs-gate
 # gazelle:exclude asciidoc/tests/fixtures
 # gazelle:exclude bicep/tests/fixtures
 # gazelle:exclude dockerfile/tests/fixtures
@@ -990,11 +989,9 @@ filegroup(
         "//tools/bazelrc:module_srcs",
         "//tools/ci:module_srcs",
         "//tools/ci/ci_workflow:module_srcs",
-        "//tools/ci/coverage_cells:module_srcs",
         "//tools/ci/docs_scope:module_srcs",
         "//tools/ci/evidence_inputs:module_srcs",
         "//tools/ci/fill_pins:module_srcs",
-        "//tools/ci/gate_base:module_srcs",
         "//tools/ci/input_validation:module_srcs",
         "//tools/ci/producers:module_srcs",
         "//tools/coverage:module_srcs",

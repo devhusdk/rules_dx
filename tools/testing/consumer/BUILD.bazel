@@ -3,7 +3,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "CONSUMER_FIXTURES", "GO_GUARD_LANGS", "GUARD_PENDING", "IN_GRAPH_GUARD_LANGS", "JAVA_GUARD_LANGS", "MACOS_IN_GRAPH_GUARD_LANGS", "RUST_GUARD_LANGS", "WINDOWS_IN_GRAPH_GUARD_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
 consumer_fixture_tests(
     name = "fixture_tests",
@@ -59,54 +59,6 @@ rust_test(
     size = "small",
     compile_data = ["prebuilt_guard_allowlist.txt"],
     crate = ":prebuilt_guard",
-)
-
-IN_GRAPH_GUARD_ENV = {
-    "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
-    "DX_IN_GRAPH_GUARD_LANGS": " ".join(IN_GRAPH_GUARD_LANGS),
-    "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",
-}
-
-rust_binary(
-    name = "in_graph_prebuilt_guard",
-    testonly = True,
-    srcs = ["in_graph_prebuilt_guard.rs"],
-    crate_name = "in_graph_prebuilt_guard",
-    crate_root = "in_graph_prebuilt_guard.rs",
-    data = [
-        "prebuilt_guard_allowlist.txt",
-        "@dx_consumer_fixtures//:consumer.json",
-    ],
-    env = select({
-        "@platforms//os:macos": IN_GRAPH_GUARD_ENV | {"DX_IN_GRAPH_GUARD_LANGS": " ".join(MACOS_IN_GRAPH_GUARD_LANGS)},
-        "@platforms//os:windows": IN_GRAPH_GUARD_ENV | {"DX_IN_GRAPH_GUARD_LANGS": " ".join(WINDOWS_IN_GRAPH_GUARD_LANGS)},
-        "//conditions:default": IN_GRAPH_GUARD_ENV,
-    }),
-    deps = [
-        ":prebuilt_guard",
-        "//cli/adopt:dx_adopt",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "in_graph_prebuilt_guard_test",
-    size = "small",
-    crate = ":in_graph_prebuilt_guard",
-    data = [
-        "prebuilt_guard_allowlist.txt",
-        "@dx_consumer_fixtures//:consumer.json",
-    ],
-    env = IN_GRAPH_GUARD_ENV | {
-        "DX_CONSUMER_FIXTURES": " ".join(CONSUMER_FIXTURES),
-        "DX_GO_GUARD_LANGS": " ".join(GO_GUARD_LANGS),
-        "DX_GUARD_PENDING": " ".join(GUARD_PENDING),
-        "DX_JAVA_GUARD_LANGS": " ".join(JAVA_GUARD_LANGS),
-        "DX_MACOS_IN_GRAPH_GUARD_LANGS": " ".join(MACOS_IN_GRAPH_GUARD_LANGS),
-        "DX_RUST_GUARD_LANGS": " ".join(RUST_GUARD_LANGS),
-        "DX_WINDOWS_IN_GRAPH_GUARD_LANGS": " ".join(WINDOWS_IN_GRAPH_GUARD_LANGS),
-    },
 )
 
 rust_library(

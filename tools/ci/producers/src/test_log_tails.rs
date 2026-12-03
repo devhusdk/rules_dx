@@ -3,7 +3,6 @@ use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 
 use dx_bep::{OutputLocations, TestResultRecord};
-use serde_json::Value;
 
 const TAIL_LINES: usize = 80;
 
@@ -11,17 +10,14 @@ const TAIL_BYTES: usize = 16 * 1024;
 
 const GROUP_LIMIT: usize = 20;
 
-const PASSING_OUTCOMES: [&str; 3] = ["passed", "passed_after_retry", "no_cases"];
-
 #[derive(Debug, PartialEq, Eq)]
 struct Failure {
     title: String,
-    log: Option<PathBuf>,
-    tail: Option<String>,
+    log: PathBuf,
 }
 
 pub fn print(args: &[String]) -> Result<(), String> {
-    const USAGE: &str = "usage: producers_bin --test-log-tails (--bep FILE | --dx FILE)...";
+    const USAGE: &str = "usage: producers_bin --test-log-tails (--bep FILE)...";
     let (pairs, []) = args.as_chunks::<2>() else {
         return Err(USAGE.to_owned());
     };
@@ -41,7 +37,6 @@ pub fn print(args: &[String]) -> Result<(), String> {
         }
         let read = match kind.as_str() {
             "--bep" => bep_failures(path, &workspace),
-            "--dx" => dx_failures(path),
             _ => return Err(USAGE.to_owned()),
         };
         match read {
@@ -103,53 +98,7 @@ fn bep_failures(path: &Path, workspace: &Path) -> Result<(Vec<Failure>, usize), 
         };
         found.push(Failure {
             title,
-            log: Some(log.exec_path.clone()),
-            tail: None,
-        });
-    }
-    Ok((found, without_log))
-}
-
-fn dx_failures(path: &Path) -> Result<(Vec<Failure>, usize), String> {
-    let text = std::fs::read_to_string(path).map_err(|err| err.to_string())?;
-    let mut found = Vec::new();
-    let mut without_log = 0;
-    for line in text.lines() {
-        let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if event.get("event").and_then(Value::as_str) != Some("test_outcome")
-            || event.get("final").and_then(Value::as_bool) == Some(false)
-        {
-            continue;
-        }
-        let outcome = event
-            .get("outcome")
-            .and_then(Value::as_str)
-            .unwrap_or("unknown");
-        if PASSING_OUTCOMES.contains(&outcome) {
-            continue;
-        }
-        let log = event
-            .get("log_path")
-            .and_then(Value::as_str)
-            .map(PathBuf::from);
-        let tail = event
-            .get("log_tail")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        if log.is_none() && tail.is_none() {
-            without_log += 1;
-            continue;
-        }
-        let target = event
-            .get("target")
-            .and_then(Value::as_str)
-            .unwrap_or("(unknown target)");
-        found.push(Failure {
-            title: format!("{target} {}", outcome.to_uppercase()),
-            log,
-            tail,
+            log: log.exec_path.clone(),
         });
     }
     Ok((found, without_log))
@@ -193,12 +142,7 @@ fn render(
 }
 
 fn tail_of(failure: &Failure) -> (String, Option<String>) {
-    let Some(log) = &failure.log else {
-        return (
-            "tail kept by dx (log path unknown):".to_owned(),
-            failure.tail.clone(),
-        );
-    };
+    let log = &failure.log;
     match std::fs::read(log) {
         Ok(bytes) => match dx_bep::log_tail(&bytes, TAIL_LINES, TAIL_BYTES) {
             Some(tail) => (
@@ -207,10 +151,6 @@ fn tail_of(failure: &Failure) -> (String, Option<String>) {
             ),
             None => (format!("{} is empty", log.display()), None),
         },
-        Err(err) if failure.tail.is_some() => (
-            format!("cannot read {} ({err}); tail kept by dx:", log.display()),
-            failure.tail.clone(),
-        ),
         Err(err) => (format!("cannot read {}: {err}", log.display()), None),
     }
 }
@@ -231,7 +171,7 @@ fn stop_token() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failure, GROUP_LIMIT, bep_failures, dx_failures, render};
+    use super::{Failure, GROUP_LIMIT, bep_failures, render};
     use std::path::Path;
 
     fn result_event(label: &str, attempt: u32, status: &str, log: &Path) -> String {
@@ -268,8 +208,7 @@ mod tests {
             found,
             vec![Failure {
                 title: "//a:broken TIMEOUT".to_owned(),
-                log: Some(log),
-                tail: None,
+                log,
             }]
         );
     }
@@ -289,35 +228,6 @@ mod tests {
     }
 
     #[test]
-    fn dx_reads_final_failing_outcomes() {
-        let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
-        let events = dir.path().join("gate.json");
-        std::fs::write(
-            &events,
-            [
-                r#"{"event":"test_outcome","target":"//a:t","outcome":"failed","log_path":"/x/test.log","log_tail":"why"}"#,
-                r#"{"event":"test_outcome","target":"//a:t","outcome":"failed","final":false,"log_path":"/x/old.log"}"#,
-                r#"{"event":"test_outcome","target":"//a:ok","outcome":"passed"}"#,
-                r#"{"event":"test_outcome","target":"//a:gone","outcome":"aborted"}"#,
-                "not json",
-                r#"{"event":"command_finished","exit_code":1}"#,
-            ]
-            .join("\n"),
-        )
-        .expect("events");
-        let (found, without_log) = dx_failures(&events).expect("read");
-        assert_eq!(without_log, 1);
-        assert_eq!(
-            found,
-            vec![Failure {
-                title: "//a:t FAILED".to_owned(),
-                log: Some("/x/test.log".into()),
-                tail: Some("why".to_owned()),
-            }]
-        );
-    }
-
-    #[test]
     fn render_groups_the_tail_and_fences_workflow_commands() {
         let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
         let log = dir.path().join("test.log");
@@ -326,8 +236,7 @@ mod tests {
         let text = rendered(
             &[Failure {
                 title: "//a:t FAILED".to_owned(),
-                log: Some(log),
-                tail: None,
+                log,
             }],
             0,
         );
@@ -338,20 +247,19 @@ mod tests {
     }
 
     #[test]
-    fn render_falls_back_to_the_dx_tail_and_caps_the_groups() {
+    fn render_names_an_unreadable_log_and_caps_the_groups() {
         let missing = Failure {
             title: "//a:t FAILED".to_owned(),
-            log: Some("/no/such/test.log".into()),
-            tail: Some("kept".to_owned()),
+            log: "/no/such/test.log".into(),
         };
         let text = rendered(&[missing], 0);
-        assert!(text.contains("tail kept by dx:\n::stop-commands::TOKEN\nkept\n::TOKEN::\n"));
+        assert!(text.contains("cannot read /no/such/test.log: "), "{text}");
+        assert!(!text.contains("::stop-commands::"), "{text}");
 
         let many: Vec<Failure> = (0..GROUP_LIMIT + 2)
             .map(|n| Failure {
                 title: format!("//a:t{n} FAILED"),
-                log: None,
-                tail: Some("x".to_owned()),
+                log: "/no/such/test.log".into(),
             })
             .collect();
         let text = rendered(&many, 3);

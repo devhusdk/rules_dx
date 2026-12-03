@@ -11,12 +11,10 @@ rust_binary(
     testonly = True,
     srcs = [
         "src/blocker_refs.rs",
-        "src/coverage_shards.rs",
         "src/evidence_inputs.rs",
         "src/main.rs",
         "src/release_cell.rs",
         "src/test_log_tails.rs",
-        "src/upgrade_e2e.rs",
     ],
     aliases = aliases(
         package_name = "tools/ci/ci_producers",
@@ -28,13 +26,10 @@ rust_binary(
         package_name = "tools/ci/ci_producers",
         normal = True,
     ) + [
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
-        "//cli/module_bazel:dx_module_bazel",
         "//cli/process:dx_process",
         "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
     ],
 )
 
@@ -47,14 +42,9 @@ rust_test(
         normal_dev = True,
     ),
     crate = ":producers_bin",
-    deps = all_crate_deps(
-        package_name = "tools/ci/ci_producers",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:serde_json",
     ],
 )
 

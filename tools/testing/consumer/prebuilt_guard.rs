@@ -202,41 +202,6 @@ pub fn stale(
         .collect()
 }
 
-pub fn consumer_label(label: &str, fixtures: &str) -> String {
-    if let Some(rest) = label.strip_prefix(&format!("@@{fixtures}//")) {
-        format!("//{rest}")
-    } else if let Some(rest) = label
-        .strip_prefix("@@//")
-        .or_else(|| label.strip_prefix("//"))
-    {
-        format!("@@rules_dx+//{rest}")
-    } else if let Some(rest) = label.strip_prefix("@@+") {
-        format!("@@rules_dx++{rest}")
-    } else {
-        label.to_owned()
-    }
-}
-
-pub fn root_label(label: &str) -> String {
-    if let Some(rest) = label.strip_prefix("@@rules_dx+//") {
-        format!("@@//{rest}")
-    } else if let Some(rest) = label.strip_prefix("@@rules_dx++") {
-        format!("@@+{rest}")
-    } else {
-        label.to_owned()
-    }
-}
-
-pub fn consumer_line(line: &str, fixtures: &str) -> String {
-    let Some((kind, rest)) = line.split_once(" rule ") else {
-        return line.to_owned();
-    };
-    let (label, tail) = rest.split_once(' ').unwrap_or((rest, ""));
-    format!("{kind} rule {} {tail}", consumer_label(label, fixtures))
-        .trim_end()
-        .to_owned()
-}
-
 pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
     let consumer = Consumer { extensions };
     let mut check: Vec<&'static str> = Vec::new();
@@ -599,22 +564,6 @@ mod tests {
     }
 
     #[test]
-    fn root_label_inverts_consumer_label() {
-        let fixtures = "+_repo_rules+dx_api_fixtures";
-        for root in [
-            "@@//java/private/quality/tools/kotlinc_check:kotlinc_check",
-            "@@+dx_prebuilt+dx_prebuilt//:javac_check",
-            "@@rules_java+//toolchains:singlejar",
-        ] {
-            assert_eq!(root_label(&consumer_label(root, fixtures)), root);
-        }
-        assert_eq!(
-            root_label("@@rules_dx++dx_prebuilt+dx_prebuilt//:javac_check"),
-            "@@+dx_prebuilt+dx_prebuilt//:javac_check"
-        );
-    }
-
-    #[test]
     fn bundle_tools_read_the_name_and_launcher() {
         let tools =
             bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n\n").expect("parses");
@@ -712,16 +661,6 @@ mod tests {
         assert_eq!(
             unlisted(&nested, &list.labels_for(&["go"])),
             ["compiles go_binary rule @@rules_dx+//go/private/tools:go_source (exec)"]
-        );
-
-        assert!(command_roots("", &["dart"]).contains(&"//dart/private/tools:dart".to_owned()));
-        let in_graph = compiled_binaries(&consumer_line(
-            "rust_binary rule @@//dart/private/tools:dart_source (exec)",
-            "+_repo_rules+dx_api_fixtures",
-        ));
-        assert_eq!(
-            unlisted(&in_graph, &list.labels_for(&["dart"])),
-            ["compiles rust_binary rule @@rules_dx+//dart/private/tools:dart_source (exec)"]
         );
     }
 
@@ -940,50 +879,6 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             ]
         );
         assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), [] as [&str; 0]);
-    }
-
-    #[test]
-    fn root_mode_labels_map_to_consumer_labels() {
-        let fixtures = "+_repo_rules+dx_api_fixtures";
-        assert_eq!(
-            consumer_label(
-                "@@+_repo_rules+dx_api_fixtures//rego/tests/consumer:greet",
-                fixtures
-            ),
-            "//rego/tests/consumer:greet"
-        );
-        assert_eq!(
-            consumer_label("@@//cli/runtime:dx_runtime", fixtures),
-            "@@rules_dx+//cli/runtime:dx_runtime"
-        );
-        assert_eq!(
-            consumer_label("//cli/cli:dx", fixtures),
-            "@@rules_dx+//cli/cli:dx"
-        );
-        assert_eq!(
-            consumer_label("@@+dx_prebuilt+dx_prebuilt//:javac_check", fixtures),
-            "@@rules_dx++dx_prebuilt+dx_prebuilt//:javac_check"
-        );
-        assert_eq!(
-            consumer_label("@@rules_go+//go/tools/builders:builder", fixtures),
-            "@@rules_go+//go/tools/builders:builder"
-        );
-        assert_eq!(
-            consumer_line(
-                "rust_binary rule @@//cli/runtime:dx_runtime (abc)",
-                fixtures
-            ),
-            "rust_binary rule @@rules_dx+//cli/runtime:dx_runtime (abc)"
-        );
-        assert_eq!(
-            consumer_line("source file @@//a:b.rs (null)", fixtures),
-            "source file @@//a:b.rs (null)"
-        );
-        let found = compiled_binaries(&consumer_line(
-            "java_binary rule @@+dx_prebuilt+dx_prebuilt//:javac_check (exec)",
-            fixtures,
-        ));
-        assert!(found.is_empty());
     }
 
     #[test]

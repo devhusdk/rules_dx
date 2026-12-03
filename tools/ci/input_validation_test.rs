@@ -14,15 +14,12 @@ const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 /// Workflows that fan out over the hosts through the `hosts` job.
-const HOST_WORKFLOWS: [&str; 5] = [
-    CI_WORKFLOW,
+const HOST_WORKFLOWS: [&str; 4] = [
     ".github/workflows/evidence.yml",
     ".github/workflows/release-cells.yml",
     ".github/workflows/release-consumer.yml",
     ".github/workflows/release.yml",
 ];
-/// Its `network` job fans out over the hosts; its other jobs target one OS each.
-const AUDIT_WORKFLOW: &str = ".github/workflows/audit.yml";
 const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
 const DOCS: &str = "docs/github-ci.md";
 const INPUTS: [&str; 4] = [
@@ -334,12 +331,6 @@ fn host_drift(workflows: &[(&str, String)], consumer: &str, actionlint: &str) ->
             problems.push(format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"));
         }
         problems.extend(host_copies(path, text));
-        if *path == CI_WORKFLOW
-            && document["jobs"]["dogfood"]["with"]["platforms"].as_str()
-                != Some("${{ needs.hosts.outputs.platforms }}")
-        {
-            problems.push(format!("{path} dogfood does not request every host"));
-        }
     }
     problems.extend(host_copies(CONSUMER_WORKFLOW, consumer));
     let labels: Vec<&str> = actionlint
@@ -370,6 +361,10 @@ fn workflows_read_the_host_table() {
         host_drift(&workflows, &consumer, &actionlint),
         Vec::<String>::new()
     );
+    assert_eq!(
+        host_copies(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)),
+        Vec::<String>::new()
+    );
     let reader = read_runfiles(HOSTS_WORKFLOW);
     assert!(
         reader.contains("tools/ci/input_validation/hosts.txt"),
@@ -390,24 +385,6 @@ fn ci_cancels_superseded_pull_request_and_push_runs_only() {
     assert_eq!(
         cancel,
         "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"
-    );
-}
-
-#[test]
-fn audit_network_runs_on_every_host() {
-    let document = ci_workflow::parse(AUDIT_WORKFLOW, &read_runfiles(AUDIT_WORKFLOW)).unwrap();
-    assert_eq!(
-        document["jobs"]["hosts"]["uses"].as_str(),
-        Some(format!("./{HOSTS_WORKFLOW}").as_str())
-    );
-    let network = &document["jobs"]["network"];
-    assert_eq!(
-        network["strategy"]["matrix"]["platform"].as_str(),
-        Some("${{ fromJSON(needs.hosts.outputs.platforms) }}")
-    );
-    assert_eq!(
-        network["runs-on"].as_str(),
-        Some("${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}")
     );
 }
 
@@ -447,11 +424,6 @@ fn host_drift_catches_a_copied_host_list() {
         "uses: ./.github/workflows/x.yml",
     );
     catches(&unhosted, &consumer, &actionlint, "has no hosts job");
-    let dogfood = edit(
-        "platforms: ${{ needs.hosts.outputs.platforms }}",
-        "platforms: '[\"linux_x86_64\"]'",
-    );
-    catches(&dogfood, &consumer, &actionlint, "dogfood");
     let consumer = consumer.replacen(
         "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
         "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",

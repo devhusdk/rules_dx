@@ -3,13 +3,11 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//cc:defs.bzl", "cc_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")
 load(":fail.bzl", "dx_unavailable")
 load(":gazelle_hub_tests.bzl", "dx_gazelle_hub_tests")
-load(":guard_view_tests.bzl", "guard_view_tests")
 load(":hub.bzl", "GO_TOOLS", "unsupported_message")
 load(":hub_tests.bzl", "dx_prebuilt_hub_tests")
 load(":tools.bzl", "DX_SUBCOMMANDS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
@@ -37,7 +35,6 @@ filegroup(
         "gazelle.bzl",
         "gazelle_hub.bzl",
         "gazelle_hub_tests.bzl",
-        "guard_view_tests.bzl",
         "hub.bzl",
         "hub_tests.bzl",
         "inputs.json",
@@ -51,39 +48,6 @@ filegroup(
 dx_prebuilt_hub_tests(name = "hub_test")
 
 dx_gazelle_hub_tests(name = "gazelle_hub_test")
-
-guard_view_tests(
-    name = "guard_view_test",
-    size = "small",
-)
-
-bool_flag(
-    name = "guard_view",
-    build_setting_default = False,
-    scope = "universal",
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
-    name = "guard_view_set",
-    flag_values = {":guard_view": "true"},
-    visibility = ["//visibility:public"],
-)
-
-write_file(
-    name = "guard_stub_src",
-    out = "guard_stub.c",
-    content = [
-        "int main(void) { return 1; }",
-        "",
-    ],
-)
-
-cc_binary(
-    name = "guard_stub",
-    srcs = [":guard_stub_src"],
-    visibility = ["//visibility:public"],
-)
 
 write_file(
     name = "registry",
@@ -241,7 +205,6 @@ real_source_target(
         "gazelle.bzl",
         "gazelle_hub.bzl",
         "gazelle_hub_tests.bzl",
-        "guard_view_tests.bzl",
         "hub.bzl",
         "hub_tests.bzl",
         "launcher.bzl",

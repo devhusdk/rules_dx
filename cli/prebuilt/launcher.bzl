@@ -24,7 +24,7 @@ def launcher_hub(name, modules, ext, pins):
                 return struct(error = ext + ": only the root module may set from_source tags; {} sets them".format(mod.name), assets = [], build = "")
             from_source = True
     assets = plan_assets("launcher", DX_VERSION, {} if root or from_source else pins, URL_TEMPLATE, {}, exe = "launcher", repo_prefix = name + "_")
-    build = with_native_tools("", {"launcher": assets}, consumer = not root, guard = root)
+    build = with_native_tools("", {"launcher": assets}, consumer = not root)
     return struct(error = "", assets = assets, build = build)
 
 def native_launcher_repos(name, modules, ext):

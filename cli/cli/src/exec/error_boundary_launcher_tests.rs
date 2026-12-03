@@ -668,7 +668,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let outcome = consumer.run(
         &[
             "check",
-            "//...",
+            "//test:corpus",
             "--output=json",
             "--report",
             "sarif=rep.sarif",

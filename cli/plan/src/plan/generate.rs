@@ -1,7 +1,6 @@
 use dx_error::DxError;
 use dx_path::label::{Label, Repo};
 use dx_process::describe_scope;
-use std::path::Path;
 
 use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
@@ -18,7 +17,6 @@ pub fn generate_target(check: bool) -> String {
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
-pub const GENERATE_CHECK_BIN: &str = "DX_GENERATE_CHECK_BIN";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateScopeElement {
@@ -230,20 +228,6 @@ pub fn plan_generate(
     })
 }
 
-#[must_use]
-pub fn plan_generate_check_runner(
-    resolved: &ResolvedScope,
-    runner: &Path,
-    patch: Option<&str>,
-) -> BuildPlan {
-    let mut argv = vec![runner.display().to_string()];
-    argv.extend(gazelle_args(resolved, patch));
-    BuildPlan {
-        argv,
-        summary: generate_summary(resolved),
-    }
-}
-
 fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
     let walks = generate_traversals(resolved);
     let root_only = walks.iter().any(Traversal::is_repo_wide);
@@ -377,28 +361,6 @@ mod tests {
             "check keeps scoped traversal: {scoped:?}"
         );
         assert!(scoped.argv.contains(&generate_target(true)), "{scoped:?}");
-    }
-
-    #[test]
-    fn generate_check_runner_takes_the_gazelle_args_without_bazel() {
-        let runner = Path::new("/opt/generate_check");
-        let scoped = plan_generate_check_runner(
-            &resolved(&["//b/...", "//a:one"]),
-            runner,
-            Some("/t/x.patch"),
-        );
-        assert_eq!(
-            scoped.argv,
-            strings(&["/opt/generate_check", "-patch=/t/x.patch", "a", "b"])
-        );
-        assert_eq!(scoped.summary, "Running generate for //b/... //a:one");
-        let mut repo = resolved(&[]);
-        repo.excluded = strings(&["//third_party/..."]);
-        let wide = plan_generate_check_runner(&repo, runner, None);
-        assert_eq!(
-            wide.argv,
-            strings(&["/opt/generate_check", "-exclude=third_party"])
-        );
     }
 
     #[test]

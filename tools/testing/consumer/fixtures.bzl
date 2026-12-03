@@ -81,61 +81,6 @@ JAVA_GUARD_LANGS = [
     "java",
 ]
 
-IN_GRAPH_GUARD_LANGS = [
-    "android",
-    "ansible",
-    "appimage",
-    "asciidoc",
-    "astro",
-    "bicep",
-    "cloudformation",
-    "cmake",
-    "csharp",
-    "cuda",
-    "d",
-    "dart",
-    "dockerfile",
-    "elixir",
-    "erlang",
-    "flutter",
-    "fortran",
-    "fsharp",
-    "haskell",
-    "helm",
-    "javascript",
-    "julia",
-    "kotlin",
-    "kubernetes",
-    "make",
-    "mdx",
-    "ocaml",
-    "perl",
-    "php",
-    "powershell",
-    "qt",
-    "rego",
-    "rst",
-    "ruby",
-    "scala",
-    "sql",
-    "svelte",
-    "terraform",
-    "typescript",
-    "vue",
-    "zig",
-]
-
-MACOS_IN_GRAPH_GUARD_LANGS = [
-    "apple",
-    "swift",
-]
-
-WINDOWS_IN_GRAPH_GUARD_LANGS = [
-    "msix",
-]
-
-GUARD_PENDING = []
-
 CONSUMER_ROWS = [
     "android",
     "astro",

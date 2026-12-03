@@ -1,5 +1,5 @@
 {
-  "checksum": "595e91b1328f2b0b60d75d2b644e2f5f3bdc655ab95671720509dfe5871531b3",
+  "checksum": "f2018210d611244c717f62796fb17a8f4fd57b9683bc8e16b1d34cb10ac85bb8",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -3579,33 +3579,6 @@
       ],
       "version": "0.4.45"
     },
-    "ci_coverage_cells 0.0.0": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "serde_json 1.0.151",
-            "target": "serde_json"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "coverage_cells",
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "ci_coverage_cells",
-      "repository": null,
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "coverage_cells",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.0.0"
-    },
     "ci_docs_scope 0.0.0": {
       "common_attrs": {
         "edition": "2024"
@@ -3681,27 +3654,6 @@
       ],
       "version": "0.0.0"
     },
-    "ci_gate_base 0.0.0": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "library_target_name": "gate_base",
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "ci_gate_base",
-      "repository": null,
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "gate_base",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.0.0"
-    },
     "ci_input_validation 0.0.0": {
       "common_attrs": {
         "edition": "2024"
@@ -3725,12 +3677,6 @@
     },
     "ci_producers 0.0.0": {
       "common_attrs": {
-        "deps": [
-          {
-            "id": "serde_json 1.0.151",
-            "target": "serde_json"
-          }
-        ],
         "edition": "2024"
       },
       "license": "Apache-2.0",
@@ -34346,11 +34292,9 @@
     "cc_tests_gcc_linux_arm64 0.0.0": "cc/tests/cc_tests_gcc_linux_arm64",
     "cc_tests_gcc_linux_x86_64 0.0.0": "cc/tests/cc_tests_gcc_linux_x86_64",
     "cc_tests_msvc_x86_64 0.0.0": "cc/tests/cc_tests_msvc_x86_64",
-    "ci_coverage_cells 0.0.0": "tools/ci/ci_coverage_cells",
     "ci_docs_scope 0.0.0": "tools/ci/ci_docs_scope",
     "ci_evidence_inputs 0.0.0": "tools/ci/ci_evidence_inputs",
     "ci_fill_pins 0.0.0": "tools/ci/ci_fill_pins",
-    "ci_gate_base 0.0.0": "tools/ci/ci_gate_base",
     "ci_input_validation 0.0.0": "tools/ci/ci_input_validation",
     "ci_producers 0.0.0": "tools/ci/ci_producers",
     "ci_tests 0.0.0": "tools/ci_tests",

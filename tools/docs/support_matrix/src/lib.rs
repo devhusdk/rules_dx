@@ -149,8 +149,6 @@ pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
 
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 
-const AUDIT_WORKFLOW: &str = ".github/workflows/audit.yml";
-
 pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
 pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
 pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
@@ -305,7 +303,7 @@ fn read_labels(
 struct Context {
     platforms: Vec<String>,
     row_tests: BTreeMap<String, RowTests>,
-    dogfood: Vec<String>,
+    check: workflows::CheckJob,
     tag_jobs: BTreeMap<String, Vec<String>>,
     extra: BTreeMap<String, (Vec<String>, String)>,
 }
@@ -344,7 +342,8 @@ impl Context {
                 {
                     continue;
                 }
-                if !manual && self.dogfood.contains(platform) {
+                let skipped = tags.iter().any(|tag| self.check.skipped_tags.contains(tag));
+                if !manual && !skipped && self.check.platforms.contains(platform) {
                     on.insert(platform.clone());
                 }
                 for tag in tags {
@@ -398,15 +397,13 @@ pub fn row_platforms(
         workflows::HOSTS_TABLE,
         &source.read(workflows::HOSTS_TABLE)?,
     )?;
-    let dogfood = workflows::dogfood_platforms(CI_WORKFLOW, &ci, &runners)?;
+    let check = workflows::check_job(CI_WORKFLOW, &ci)?;
     let ids: Vec<&str> = facts.platforms.iter().map(|p| p.id.as_str()).collect();
-    // A host may run CI before languages.bzl claims it, so the matrix only needs
-    // every platform it lists to be a host, and the dogfood list to name hosts.
     let hosts: Vec<&str> = runners.values().map(String::as_str).collect();
     for platform in ids
         .iter()
         .copied()
-        .chain(dogfood.iter().map(String::as_str))
+        .chain(check.platforms.iter().map(String::as_str))
     {
         if !hosts.contains(&platform) {
             return Err(SupportMatrixError::UnknownPlatform {
@@ -414,12 +411,7 @@ pub fn row_platforms(
             });
         }
     }
-    let mut tag_jobs = workflows::tag_job_platforms(CI_WORKFLOW, &ci, &runners)?;
-    let audit = source.read(AUDIT_WORKFLOW)?;
-    merge_tag_jobs(
-        &mut tag_jobs,
-        workflows::tag_job_platforms(AUDIT_WORKFLOW, &audit, &runners)?,
-    );
+    let mut tag_jobs = BTreeMap::new();
     let mut extra = BTreeMap::new();
     for workflow in facts.rows.iter().flat_map(|row| row.workflows.iter()) {
         if extra.contains_key(workflow) {
@@ -437,7 +429,7 @@ pub fn row_platforms(
     let context = Context {
         platforms: ids.iter().map(|id| (*id).to_owned()).collect(),
         row_tests: read_row_tests(facts, source)?,
-        dogfood,
+        check,
         tag_jobs,
         extra,
     };

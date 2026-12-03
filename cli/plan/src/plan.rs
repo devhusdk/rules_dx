@@ -14,9 +14,8 @@ use std::sync::OnceLock;
 use dx_process::ProtectedFlag;
 
 pub use generate::{
-    GENERATE_CHECK_BIN, GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
-    generate_package_scope, generate_package_scope_within, generate_scope_json,
-    generate_scope_visits, plan_generate, plan_generate_check_runner,
+    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_package_scope,
+    generate_package_scope_within, generate_scope_json, generate_scope_visits, plan_generate,
 };
 pub use managed::{managed_aspects, plan_managed, plan_managed_with_roots};
 pub use quality::{

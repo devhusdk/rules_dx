@@ -13,9 +13,20 @@ pub enum RootLock {
 
 #[must_use]
 pub fn argv(head: &BazelHead) -> Vec<String> {
+    mod_deps(head, "update")
+}
+
+fn mod_deps(head: &BazelHead, mode: &str) -> Vec<String> {
     let mut argv = head.argv("mod");
-    argv.extend(["deps".to_owned(), "--lockfile_mode=update".to_owned()]);
+    argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     argv
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    Absent,
+    Current,
+    Stale { code: i32 },
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -68,6 +79,29 @@ pub fn refresh(
     } else {
         RootLock::Rewritten
     })
+}
+
+pub fn check(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+) -> Result<Freshness, RefreshError> {
+    if read(&workspace.join(ROOT_LOCK))?.is_none() {
+        return Ok(Freshness::Absent);
+    }
+    let argv = mod_deps(head, "error");
+    let joined = argv.join(" ");
+    let status = runner
+        .run(&argv, workspace, &[])
+        .map_err(|error| RefreshError::Spawn {
+            argv: joined.clone(),
+            message: error.to_string(),
+        })?;
+    match status.code {
+        Some(0) => Ok(Freshness::Current),
+        Some(code) => Ok(Freshness::Stale { code }),
+        None => Err(RefreshError::Signaled { argv: joined }),
+    }
 }
 
 #[cfg(test)]

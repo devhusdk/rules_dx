@@ -36,9 +36,6 @@ GO_TOOLS = {tool: _GO_PACKAGE + tool for tool in [
     "dx_staticcheck",
 ]}
 
-GUARD_VIEW = "@rules_dx//cli/prebuilt:guard_view_set"
-GUARD_STUB = "@rules_dx//cli/prebuilt:guard_stub"
-
 def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
@@ -95,17 +92,17 @@ def plan_hub(plan, version, pins, url_template):
     jars = plan_jars(version, pins, url_template, plan.overrides)
     native_tools = plan_native_tools(version, pins, url_template, plan.overrides)
     python_tools = plan_python_tools(version, pins, url_template, plan.overrides)
-    build = alias_build(SOURCE_LABEL, guard = True) if plan.root else consumer_build(assets, go_assets)
-    build = with_native_tools(build, native_tools, consumer = not plan.root, guard = plan.root)
-    build = with_python_tools(build, python_tools, guard = plan.root)
+    build = alias_build(SOURCE_LABEL) if plan.root else consumer_build(assets, go_assets)
+    build = with_native_tools(build, native_tools, consumer = not plan.root)
+    build = with_python_tools(build, python_tools)
     return struct(
         downloads = [a for a in assets + go_assets + [a for tool in sorted(native_tools) for a in native_tools[tool]] if a.repo],
         jars = [jar for jar in jars if jar.repo],
         bundles = [a for tool in sorted(python_tools) for a in python_tools[tool] if a.repo],
         files = {
-            "BUILD.bazel": with_jars(build, jars, guard = plan.root),
+            "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
-            "dx/BUILD.bazel": dx_subcommand_build(consumer = not plan.root, guard = plan.root),
+            "dx/BUILD.bazel": dx_subcommand_build(consumer = not plan.root),
         },
     )
 
@@ -185,10 +182,10 @@ def plan_jars(version, pins, url_template, overrides = {}):
         ))
     return planned
 
-def _source_actual(source, guard):
-    return render_select([(GUARD_VIEW, GUARD_STUB)], source) if guard else '"{}"'.format(source)
+def _source_actual(source):
+    return '"{}"'.format(source)
 
-def with_jars(build, jars, guard = False):
+def with_jars(build, jars):
     """Returns the hub BUILD text build plus `<tool>_jvm`, `<tool>` and `<tool>_deploy.jar` per jar tool."""
     loads = []
     lines = []
@@ -198,13 +195,13 @@ def with_jars(build, jars, guard = False):
                 "",
                 "alias(",
                 '    name = "{}",'.format(jar.tool),
-                "    actual = " + _source_actual(jar.source, guard) + ",",
+                "    actual = " + _source_actual(jar.source) + ",",
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",
                 "alias(",
                 '    name = "{}_deploy.jar",'.format(jar.tool),
-                "    actual = " + _source_actual("@rules_dx" + deploy_jar(jar.tool), guard) + ",",
+                "    actual = " + _source_actual("@rules_dx" + deploy_jar(jar.tool)) + ",",
                 '    visibility = ["//visibility:public"],',
                 ")",
             ]
@@ -246,7 +243,7 @@ def plan_native_tools(version, pins, url_template, overrides):
 
 _NATIVE_BINARY_LOAD = 'load("@bazel_skylib//rules:native_binary.bzl", "native_binary")'
 
-def with_native_tools(build, native_tools, consumer = False, guard = False):
+def with_native_tools(build, native_tools, consumer = False):
     """Returns the hub BUILD text build plus one target per native tool."""
     lines = []
     keys = {}
@@ -256,7 +253,7 @@ def with_native_tools(build, native_tools, consumer = False, guard = False):
         source = DEV_SOURCE_FALLBACK.get(tool, TOOLS[tool].source) if consumer else TOOLS[tool].source
         library = TOOLS[tool].library
         if not pinned:
-            actual = _source_actual(source, guard)
+            actual = _source_actual(source)
         elif library:
             actual = render_select([(":native_" + a.key, "@{}//file:{}".format(a.repo, a.exe)) for a in pinned], source)
         else:
@@ -301,28 +298,28 @@ def downloads_bzl(native_tools):
         lines.append("DOWNLOADED = {}")
     return "\n".join(lines + [""])
 
-def alias_build(actual, guard = False):
-    """Returns the hub BUILD text that points dx at one label and the tools at their sources; with guard, each selects GUARD_STUB under GUARD_VIEW."""
+def alias_build(actual):
+    """Returns the hub BUILD text that points dx at one label and the tools at their sources."""
     lines = []
     for name, label in [("dx", actual)] + sorted(SOURCE_TOOLS.items()) + sorted(GO_TOOLS.items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),
-            "    actual = " + _source_actual(label, guard) + ",",
+            "    actual = " + _source_actual(label) + ",",
             '    visibility = ["//visibility:public"],',
             ")",
             "",
         ]
     return "\n".join(lines)
 
-def dx_subcommand_build(consumer, guard = False):
+def dx_subcommand_build(consumer):
     """Returns the hub dx/BUILD.bazel text: per DX_SUBCOMMANDS and DX_ARGV0_TOOLS name, an alias of //:dx in a consumer, else of the tool's own binary."""
     lines = []
     for name, source in sorted((DX_SUBCOMMANDS | DX_ARGV0_TOOLS).items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),
-            "    actual = " + ('"//:dx"' if consumer else _source_actual(source, guard)) + ",",
+            "    actual = " + ('"//:dx"' if consumer else _source_actual(source)) + ",",
             '    visibility = ["//visibility:public"],',
             ")",
             "",
@@ -345,7 +342,7 @@ def python_tool_select(name, assets):
     branches = [(":python_" + a.key, ":python_tool_{}_{}".format(name, a.key)) for a in assets if a.repo]
     return branches, ":python_tool_{}_unavailable".format(name)
 
-def with_python_tools(build, python_tools, guard = False):
+def with_python_tools(build, python_tools):
     """Returns the hub BUILD text build plus python_tool_<name> for each Python tool, each from its own archive."""
     lines = []
     keys = {}
@@ -353,7 +350,7 @@ def with_python_tools(build, python_tools, guard = False):
         source = PYTHON_BUNDLE_TOOLS[name].source
         pinned = [a for a in assets if a.repo]
         branches, unavailable = python_tool_select(name, assets)
-        actual = render_select(branches, unavailable) if pinned else _source_actual(source, guard)
+        actual = render_select(branches, unavailable) if pinned else _source_actual(source)
         lines += [
             "",
             "alias(",

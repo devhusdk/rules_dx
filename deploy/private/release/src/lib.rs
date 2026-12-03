@@ -576,6 +576,7 @@ pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<Stri
 
 pub fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError> {
     pretty_json(&serde_json::json!({
+        "docs_url": bcr_docs_url(module, version),
         "integrity": "<integrity-filled-at-release>",
         "strip_prefix": bcr_strip_prefix(module, version),
         "url": bcr_source_url(module, version),
@@ -739,6 +740,11 @@ pub fn bcr_source_url(module: &str, version: &str) -> String {
 }
 
 #[must_use]
+pub fn bcr_docs_url(module: &str, version: &str) -> String {
+    format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.docs.tar.gz")
+}
+
+#[must_use]
 pub fn bcr_strip_prefix(module: &str, version: &str) -> String {
     format!("{module}-{version}")
 }
@@ -756,6 +762,7 @@ pub fn render_bcr_source_for_digest(
     bcr_candidate_version_error(version)?;
     let integrity = bcr_integrity_of_digest(digest)?;
     pretty_json(&serde_json::json!({
+        "docs_url": bcr_docs_url(module, version),
         "integrity": integrity,
         "strip_prefix": bcr_strip_prefix(module, version),
         "url": bcr_source_url(module, version),

@@ -42,6 +42,7 @@ exports_files([
     "signing_tests.bzl",
     "src/bin_bcr_ledger.rs",
     "src/bin_bump_version.rs",
+    "src/bin_docs_archive.rs",
     "src/bin_publish_dry_run_check.rs",
     "src/bin_release_cell.rs",
     "src/bin_release_deploy_tool.rs",
@@ -327,6 +328,43 @@ rust_binary(
     deps = [
         ":dx_release_tools",
         "//cli/atomic_fs:dx_atomic_fs",
+    ],
+)
+
+rust_binary(
+    name = "docs_archive",
+    srcs = ["src/bin_docs_archive.rs"],
+    aliases = aliases(
+        package_name = "deploy/private/dx_release_tools",
+        normal = True,
+    ),
+    crate_name = "docs_archive",
+    crate_root = "src/bin_docs_archive.rs",
+    data = ["//tools/api:starlark_docs"],
+    env = {"DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)"},
+    deps = [
+        ":dx_release_tools",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//deploy/private:dx_deploy_tools",
+    ],
+)
+
+rust_test(
+    name = "docs_archive_bin_test",
+    size = "small",
+    aliases = aliases(
+        package_name = "deploy/private/dx_release_tools",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":docs_archive",
+    deps = all_crate_deps(
+        package_name = "deploy/private/dx_release_tools",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":dx_release_tools",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

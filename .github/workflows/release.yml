@@ -277,6 +277,10 @@ jobs:
             done
           )
           ls -l "$SOURCE_DIR"
+      - name: Build the docs archive
+        env:
+          SOURCE_DIR: ${{ runner.temp }}/source
+        run: bazel run //deploy/private/release:docs_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source
@@ -444,6 +448,7 @@ jobs:
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
           test -s "out/$src"
           test -s "out/$src.sha256"
+          test -s "out/rules_dx-${RELEASE_TAG#v}.docs.tar.gz"
           test -s out/source.json
           test -s out/files.list
       - name: Reuse or plan the attestation
@@ -464,6 +469,9 @@ jobs:
             gh release download "$RELEASE_TAG" --pattern dx-sha256sums.txt.sigstore.json --dir out
             if printf '%s\n' "$existing_names" | grep -Fxq "rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl"; then
               gh release download "$RELEASE_TAG" --pattern "rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl" --dir out
+            fi
+            if printf '%s\n' "$existing_names" | grep -Fxq "rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl"; then
+              gh release download "$RELEASE_TAG" --pattern "rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl" --dir out
             fi
             echo "attest=false" >> "$GITHUB_OUTPUT"
           else
@@ -491,17 +499,26 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: out/rules_dx-${{ needs.cells.outputs.version }}.tar.gz
+      - name: Attest the docs archive
+        id: attest_docs
+        if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/rules_dx-${{ needs.cells.outputs.version }}.docs.tar.gz
       - name: Keep the attestation bundles
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' }}
         env:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
           SOURCE_BUNDLE_PATH: ${{ steps.attest_source.outputs.bundle-path }}
+          DOCS_BUNDLE_PATH: ${{ steps.attest_docs.outputs.bundle-path }}
         run: |
           set -euo pipefail
           test -n "$BUNDLE_PATH"
           test -n "$SOURCE_BUNDLE_PATH"
+          test -n "$DOCS_BUNDLE_PATH"
           cp "$BUNDLE_PATH" out/dx-sha256sums.txt.sigstore.json
           cp "$SOURCE_BUNDLE_PATH" "out/rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl"
+          cp "$DOCS_BUNDLE_PATH" "out/rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl"
       - name: Verify the archives against the bundle
         if: ${{ !inputs.dry_run }}
         env:
@@ -568,11 +585,12 @@ jobs:
         run: |
           set -euo pipefail
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
+          docs="rules_dx-${RELEASE_TAG#v}.docs.tar.gz"
           sources=$(cd out && ls source.json)
           : > "$RUNNER_TEMP/paths.txt"
-          for file in $(cat out/files.list) "$src" "$src.sha256" "$src.intoto.jsonl" $sources; do
+          for file in $(cat out/files.list) "$src" "$src.sha256" "$src.intoto.jsonl" "$docs" "$docs.intoto.jsonl" $sources; do
             if [ "$DRY_RUN" = true ]; then
-              case "$file" in dx-sha256sums.txt.sigstore.json | "$src.intoto.jsonl") continue ;; esac
+              case "$file" in dx-sha256sums.txt.sigstore.json | "$src.intoto.jsonl" | "$docs.intoto.jsonl") continue ;; esac
             fi
             test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
             echo "$PWD/out/$file" >> "$RUNNER_TEMP/paths.txt"

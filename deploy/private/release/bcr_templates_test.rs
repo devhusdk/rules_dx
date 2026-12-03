@@ -30,6 +30,7 @@ fn source_template_matches_the_bcr_source_output() {
     let want = json(&render_bcr_source_for_digest("rules_dx", "1.2.3", &digest).unwrap());
     let got = json(&fill(&template("source.template.json"), "1.2.3"));
     assert_eq!(got["url"], want["url"]);
+    assert_eq!(got["docs_url"], want["docs_url"]);
     assert_eq!(got["strip_prefix"], want["strip_prefix"]);
 }
 

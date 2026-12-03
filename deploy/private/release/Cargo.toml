@@ -40,6 +40,10 @@ path = "src/bin_bump_version.rs"
 name = "source_archive"
 path = "src/bin_source_archive.rs"
 
+[[bin]]
+name = "docs_archive"
+path = "src/bin_docs_archive.rs"
+
 [dependencies]
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }

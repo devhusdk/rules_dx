@@ -1,4 +1,5 @@
 {
+  "docs_url": "https://github.com/{OWNER}/{REPO}/releases/download/{TAG}/rules_dx-{VERSION}.docs.tar.gz",
   "integrity": "",
   "strip_prefix": "rules_dx-{VERSION}",
   "url": "https://github.com/{OWNER}/{REPO}/releases/download/{TAG}/rules_dx-{VERSION}.tar.gz"

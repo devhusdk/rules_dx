@@ -21,6 +21,7 @@ pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
+    data_readers: HashMap<String, HashSet<String>>,
 }
 
 struct Reached<'a> {
@@ -43,7 +44,7 @@ const QUERY_FLAGS: [&str; 8] = [
     "query",
     "--keep_going",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,size,tags,upstream",
+    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,data,dx_tfm_variants,size,tags,upstream",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -91,6 +92,10 @@ fn attribute<'a>(rule: &'a Value, wanted: &str) -> Option<&'a Value> {
 }
 
 fn source_edge_labels(rule: &Value) -> Vec<String> {
+    attribute_labels(rule, &SOURCE_EDGES)
+}
+
+fn attribute_labels(rule: &Value, names: &[&str]) -> Vec<String> {
     let attributes = rule.get("attribute").and_then(Value::as_array);
     attributes
         .into_iter()
@@ -99,7 +104,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
             attribute
                 .get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| SOURCE_EDGES.contains(&name))
+                .is_some_and(|name| names.contains(&name))
         })
         .flat_map(|attribute| {
             let branches = attribute
@@ -228,6 +233,7 @@ impl RuleGraph {
             filter_tags: HashMap::new(),
             test_tags: HashMap::new(),
             source_readers: HashMap::new(),
+            data_readers: HashMap::new(),
         };
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -286,6 +292,13 @@ impl RuleGraph {
                     .entry(read)
                     .or_default()
                     .push(name.to_owned());
+            }
+            for read in attribute_labels(rule, &["data"]) {
+                graph
+                    .data_readers
+                    .entry(read)
+                    .or_default()
+                    .insert(name.to_owned());
             }
             if has_manual_tag(rule) {
                 graph.manual.insert(name.to_owned());
@@ -348,6 +361,42 @@ impl RuleGraph {
         owners.sort();
         owners.dedup();
         owners
+    }
+
+    #[must_use]
+    pub fn redundant_data_users(&self, changed: &[String], owners: &[String]) -> Vec<String> {
+        let covered = |label: &String, owner: &String| {
+            self.data_readers
+                .get(label)
+                .is_some_and(|readers| readers.contains(owner))
+                && self.users.get(label).into_iter().flatten().any(|other| {
+                    other != owner
+                        && !self.manual.contains(other)
+                        && !self
+                            .data_readers
+                            .get(label)
+                            .is_some_and(|readers| readers.contains(other))
+                        && !self.is_kind(other, "alias")
+                        && !FORWARDING_KINDS
+                            .iter()
+                            .any(|kind| self.is_kind(other, kind))
+                })
+        };
+        owners
+            .iter()
+            .filter(|owner| {
+                let read: Vec<&String> = changed
+                    .iter()
+                    .filter(|label| {
+                        self.users
+                            .get(label.as_str())
+                            .is_some_and(|users| users.contains(owner))
+                    })
+                    .collect();
+                !read.is_empty() && read.into_iter().all(|label| covered(label, owner))
+            })
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {

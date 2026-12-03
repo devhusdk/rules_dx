@@ -174,16 +174,26 @@ fn scope_to_graph(
         Vec::new()
     };
     let quality = matches!(command, Command::Format | Command::Lint | Command::Check);
+    let seeds: Vec<String> = selection
+        .targets
+        .iter()
+        .filter(|target| !selection.data_only.contains(target))
+        .cloned()
+        .collect();
     let mut owners = if quality {
-        graph.own_sources(&selection.targets)
+        graph.own_sources(&seeds)
     } else {
         Vec::new()
     };
     owners.retain(|rule| !exclude::covered(&excludes, rule));
     let mut lint = if quality && lint_scope(selection, requested_lint) == LintScope::Dependents {
-        rules.clone()
+        if seeds.len() == selection.targets.len() {
+            rules.clone()
+        } else {
+            graph.affected(&seeds)
+        }
     } else if quality {
-        graph.own_sources_and_direct_users(&selection.targets)
+        graph.own_sources_and_direct_users(&seeds)
     } else {
         Vec::new()
     };
@@ -269,6 +279,7 @@ pub(crate) fn plan(
             targets: Vec::new(),
             widened: Vec::new(),
             aspect_widened: Vec::new(),
+            data_only: Vec::new(),
             graph: None,
         }
     } else {
@@ -2172,6 +2183,45 @@ mod tests {
         assert_eq!(plan.targets, ["//a:lib", "//a:serde_user"]);
         assert_eq!(plan.format, ["//a:lib"]);
         assert_eq!(plan.lint, ["//a:lib", "//a:serde_user"]);
+    }
+
+    fn reads_as_data(name: &str, class: &str, file: &str) -> Value {
+        json!({
+            "name": name,
+            "ruleClass": class,
+            "ruleInput": [file],
+            "attribute": [{"name": "data", "stringListValue": [file]}],
+        })
+    }
+
+    #[test]
+    fn check_leaves_a_data_reader_out_of_format_and_lint_when_another_rule_owns_the_file() {
+        let dir = repo();
+        let root = dir.path();
+        write(root, "a/a.txt", "changed\n").unwrap();
+        let graph = rules_graph(&[
+            json!({"name": "//a:docs", "ruleClass": "real_source_target", "ruleInput": ["//a:a.txt"]}),
+            reads_as_data("//a:big_test", "rust_test", "//a:a.txt"),
+        ]);
+        let (plan, _) = run_linting(root, Command::Check, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan.targets, ["//a:big_test", "//a:docs"]);
+        assert_eq!(plan.tests, ["//a:big_test"]);
+        assert_eq!(plan.format, ["//a:docs"]);
+        assert_eq!(plan.lint, ["//a:docs"]);
+    }
+
+    #[test]
+    fn check_keeps_a_data_reader_in_format_and_lint_when_no_other_rule_owns_the_file() {
+        let dir = repo();
+        let root = dir.path();
+        write(root, "a/a.txt", "changed\n").unwrap();
+        let graph = rules_graph(&[
+            json!({"name": "//a:group", "ruleClass": "filegroup", "ruleInput": ["//a:a.txt"]}),
+            reads_as_data("//a:big_test", "rust_test", "//a:a.txt"),
+        ]);
+        let (plan, _) = run_linting(root, Command::Check, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan.format, ["//a:big_test", "//a:group"]);
+        assert_eq!(plan.lint, ["//a:big_test", "//a:group"]);
     }
 
     #[test]

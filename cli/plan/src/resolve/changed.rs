@@ -24,6 +24,7 @@ pub struct AffectedSelection {
     pub targets: Vec<String>,
     pub widened: Vec<WidenedScope>,
     pub aspect_widened: Vec<WidenedScope>,
+    pub data_only: Vec<String>,
     pub graph: Option<RuleGraph>,
 }
 
@@ -1547,6 +1548,7 @@ pub fn resolve_affected(
     }
     candidates.sort();
     candidates.dedup();
+    let mut data_only: Vec<String> = Vec::new();
     let mut graph = None;
     if !candidates.is_empty()
         || !narrowed.is_empty()
@@ -1730,6 +1732,8 @@ pub fn resolve_affected(
             .map(|(_, label, _)| label.clone())
             .collect();
         let owners = loaded.owners_of(&labels);
+        data_only = loaded.redundant_data_users(&labels, &owners);
+        data_only.retain(|owner| !targets.contains(owner));
         let users = Users {
             workspace,
             aspect_labels,
@@ -1742,6 +1746,7 @@ pub fn resolve_affected(
             &mut aspect_widened,
             &mut targets,
         );
+        data_only.retain(|owner| !targets.contains(owner));
         if owners.is_empty() {
             for (path, _, fallback) in &candidates {
                 if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
@@ -1782,6 +1787,7 @@ pub fn resolve_affected(
         targets,
         widened,
         aspect_widened,
+        data_only,
         graph,
     })
 }

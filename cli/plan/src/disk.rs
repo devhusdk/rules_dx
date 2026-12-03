@@ -8,6 +8,19 @@ pub const WARN_BELOW_BYTES: u64 = 20 << 30;
 
 #[must_use]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
+    disk_paths_with(workspace, argv, configured_temp_dir())
+}
+
+fn configured_temp_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return Some(std::env::temp_dir());
+    }
+    std::env::var_os("TMPDIR")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> Vec<PathBuf> {
     let mut paths = vec![workspace.to_path_buf()];
     let mut args = argv.iter();
     while let Some(arg) = args.next() {
@@ -22,10 +35,10 @@ pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
             }
         }
     }
-    paths.push(std::env::temp_dir());
     if let Some(home) = dx_process::home_dir() {
         paths.push(home);
     }
+    paths.extend(temp);
     let mut seen: Vec<std::ffi::OsString> = Vec::new();
     paths.retain(|path| {
         let key = match path.components().next() {
@@ -111,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn disk_paths_cover_the_workspace_output_roots_and_temp_dir() {
+    fn disk_paths_cover_the_workspace_and_output_roots() {
         let paths = disk_paths(
             Path::new("/ws"),
             &[
@@ -123,8 +136,46 @@ mod tests {
         assert_eq!(paths[0], PathBuf::from("/ws"));
         assert!(paths.contains(&PathBuf::from("/root")), "{paths:?}");
         assert!(paths.contains(&PathBuf::from("/ob")), "{paths:?}");
-        #[cfg(unix)]
-        assert!(paths.contains(&std::env::temp_dir()), "{paths:?}");
+    }
+
+    #[test]
+    fn disk_paths_probe_temp_only_when_configured() {
+        let argv = ["--output_base=/ob".to_owned()];
+        let cases = [
+            (None, false),
+            (Some("/small-tmpfs"), true),
+            (Some("/ob"), false),
+        ];
+        for (temp, probed) in cases {
+            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
+            assert_eq!(
+                paths.contains(&PathBuf::from("/small-tmpfs")),
+                probed,
+                "{temp:?} {paths:?}"
+            );
+            assert_eq!(
+                paths.iter().filter(|p| **p == Path::new("/ob")).count(),
+                1,
+                "{temp:?} {paths:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_small_unconfigured_tmp_does_not_trigger_the_low_disk_warning() {
+        let argv = ["--output_base=/ob".to_owned()];
+        let probe = |path: &Path| {
+            Some(if path == Path::new("/tmp") {
+                3 << 30
+            } else {
+                100 << 30
+            })
+        };
+        for (temp, low_expected) in [(None, false), (Some("/tmp"), true)] {
+            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
+            let tightest = paths.iter().filter_map(|p| probe(p)).min().expect("probe");
+            assert_eq!(tightest < WARN_BELOW_BYTES, low_expected, "{temp:?}");
+        }
     }
 
     #[test]

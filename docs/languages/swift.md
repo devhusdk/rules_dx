@@ -58,9 +58,11 @@ tools/dx test //...
 ### Format and lint
 
 `swift_format` formats and `swift_lint` lints Swift sources with `swift-format`
-from the pinned toolchain. Both are on by default. The `standard` tier lints with
-`NeverForceUnwrap`, `NeverUseForceTry` and `NeverUseImplicitlyUnwrappedOptionals`
-on, next to the layout and syntax rules. The `strict` tier enables every
+from the pinned toolchain. Both are on by default. The `standard` tier lints only
+for real bugs, with `NeverForceUnwrap`, `NeverUseForceTry`,
+`NeverUseImplicitlyUnwrappedOptionals`, `AmbiguousTrailingClosureOverload`,
+`AvoidRetroactiveConformances`, `NoAssignmentInExpressions` and
+`UseLetInEveryBoundCaseVariable`; every style rule is off. The `strict` tier enables every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`.
 The compiler runs with `-warnings-as-errors` and `-strict-concurrency=complete`.

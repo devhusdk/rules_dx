@@ -112,6 +112,7 @@ CLIPPY_STRICT = [
     "-Aclippy::semicolon_outside_block",
     "-Aclippy::host_endian_bytes",
     "-Aclippy::single_call_fn",
+    "-Aclippy::missing_docs_in_private_items",
     "-Aclippy::blanket_clippy_restriction_lints",
     "-Aclippy::redundant_feature_names",
     "-Aclippy::negative_feature_names",

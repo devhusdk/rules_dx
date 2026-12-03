@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Typed namespace-package probe."""
 
 import importlib.resources

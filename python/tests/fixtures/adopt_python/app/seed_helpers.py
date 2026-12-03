@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Shared helpers that stay libraries."""
 
 import envelopes

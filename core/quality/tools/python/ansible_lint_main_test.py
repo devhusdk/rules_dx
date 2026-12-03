@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Tests for the ansible-lint entry point."""
 
 import ctypes

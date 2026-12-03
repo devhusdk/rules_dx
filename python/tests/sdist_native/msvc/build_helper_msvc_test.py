@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """The sdist build helper drives cl.exe through the environment, not GNU vars."""
 
 import importlib.util

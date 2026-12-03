@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md.
 
 A language gets a page once <lang>/lang.json and <lang>/defs.bzl both exist.

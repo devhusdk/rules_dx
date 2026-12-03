@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Write the build_info module from the packaged item data."""
 
 import hashlib

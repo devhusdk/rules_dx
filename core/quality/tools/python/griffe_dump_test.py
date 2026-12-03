@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Covers the fail-closed, import-free behavior of the griffe driver."""
 
 import contextlib

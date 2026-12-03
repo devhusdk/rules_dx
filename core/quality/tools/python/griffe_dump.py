@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Loads one Python package statically with griffe and dumps its API as JSON."""
 
 import argparse

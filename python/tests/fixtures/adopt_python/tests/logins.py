@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Login helpers (library)."""
 
 import hashlib

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Runs `griffe check <package> --against <ref> --search <dir>` on pinned griffe."""
 
 import argparse

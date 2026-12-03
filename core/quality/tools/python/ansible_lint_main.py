@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """ansible-lint entry point with ansible-* shims on PATH."""
 
 import importlib

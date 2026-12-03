@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Keep the Rule names table in docs/cli/commands/README.md in step with lang.json.
 
 Rows with an upstream rule are written by hand. Every other entry point listed

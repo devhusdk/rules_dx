@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """pytest plugin that turns the pytest-benchmark JSON into dx-bench.json."""
 
 import json

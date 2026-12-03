@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Covers the runfiles fallback that keeps the pinned wheels importable."""
 
 import os

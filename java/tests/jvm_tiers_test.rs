@@ -11,12 +11,13 @@ use quick_xml::{Reader, XmlVersion};
 
 type Set = BTreeSet<String>;
 
-/// PMD rules strict leaves out. Each one is incorrect to enforce next to another strict check.
+/// PMD rules strict leaves out: incorrect next to another strict check, or against Java idiom.
 const PMD_EXCLUDED: &[(&str, &str)] = &[
     (
         "codestyle/AtLeastOneConstructor",
         "contradicts UnnecessaryConstructor",
     ),
+    ("codestyle/OnlyOneReturn", "forbids early returns"),
     (
         "codestyle/LocalVariableDeclarationShouldBeAtStartOfBlock",
         "contradicts PrematureDeclaration and VariableDeclarationUsageDistance",

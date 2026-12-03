@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Failing conformance subject."""
 
 import greet

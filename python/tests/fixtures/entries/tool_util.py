@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Shared helper for the inferred-main fixtures."""
 
 

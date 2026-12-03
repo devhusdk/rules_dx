@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Writes the Rust source that embeds the patches dx generate gives consumers."""
 
 import argparse

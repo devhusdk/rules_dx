@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Passing conformance subject."""
 
 import greet

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """openapi-python-client entry point."""
 
 import sys

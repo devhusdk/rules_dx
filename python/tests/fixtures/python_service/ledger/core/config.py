@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Configuration with file and environment overrides."""
 
 import json

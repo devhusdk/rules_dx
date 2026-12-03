@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Run the pinned pydoclint entry point with exit-code propagation."""
 
 import sys

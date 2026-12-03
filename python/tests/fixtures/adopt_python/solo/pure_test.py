@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Tests for the manifest-free module."""
 
 import pure

@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """pytest roots itself in the runfiles tree, never in the execroot above it."""
 
 import stat

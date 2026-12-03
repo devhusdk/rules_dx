@@ -687,6 +687,7 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
     common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
     common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
+    common --@rules_dx//config:clippy_flag=-Aclippy::missing_docs_in_private_items
     common --@rules_dx//config:clippy_flag=-Aclippy::blanket_clippy_restriction_lints
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_feature_names
     common --@rules_dx//config:clippy_flag=-Aclippy::negative_feature_names
@@ -1477,6 +1478,7 @@ fn renders_rust() {
     common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
     common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
     common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
+    common --@rules_dx//config:clippy_flag=-Aclippy::missing_docs_in_private_items
     common --@rules_dx//config:clippy_flag=-Aclippy::blanket_clippy_restriction_lints
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_feature_names
     common --@rules_dx//config:clippy_flag=-Aclippy::negative_feature_names

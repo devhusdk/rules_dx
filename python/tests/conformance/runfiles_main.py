@@ -1,4 +1,3 @@
-# Copyright 2026 devhusdk
 """Prints the runfile named by the first argument."""
 
 import sys

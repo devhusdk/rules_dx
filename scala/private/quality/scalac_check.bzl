@@ -30,6 +30,16 @@ _SCALA3_GUARDS = [
     "-Wnonunit-statement",
 ]
 
+def _wartremover(ctx, version, scala3, tier):
+    """Returns (plugin jars, wart list files) for the toolchain's Scala version, or ([], []) when no plugin is pinned for it."""
+    plugin = getattr(ctx.attr, "_wartremover_" + version.replace(".", "_"), None)
+    if plugin == None:
+        return ([], [])
+    jars = plugin[JavaInfo].transitive_runtime_jars.to_list()
+    if tier == "standard":
+        return (jars, [ctx.file._warts_standard])
+    return (jars, [ctx.file._warts_strict, ctx.file._warts_strict_scala3 if scala3 else ctx.file._warts_strict_scala2])
+
 def _is_scala3(version):
     parts = version.split(".")
     return len(parts) >= 2 and parts[0] == "3" and parts[1].isdigit() and int(parts[1]) >= 3
@@ -144,7 +154,9 @@ def _scalac_check(target, ctx, attrs):
     if not [f for f in sources if f.extension == "scala"] and not srcjars:
         return []
     guards = _SCALA3_GUARDS if jars.scala3 else _SCALA2_GUARDS
-    if real_family_tier(ctx, "scala") == "strict":
+    tier = real_family_tier(ctx, "scala")
+    wart_jars, wart_files = _wartremover(ctx, toolchain.scala_version, jars.scala3, tier)
+    if tier == "strict":
         # -Wall already enables -Wunused:all, and scalac warns (fatally) when it is set twice.
         guards = [g for g in guards if not (jars.scala3 and g == "-Wunused:all")] + (SCALA3_STRICT_FLAGS if jars.scala3 else SCALA2_STRICT_FLAGS)
     options = guards + list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", []))
@@ -177,6 +189,8 @@ def _scalac_check(target, ctx, attrs):
     args.add_all(classpath, format_each = "classpath=%s")
     args.add_all(jars.compiler, format_each = "compiler=%s")
     args.add_all(plugin_jars, format_each = "plugin=%s")
+    args.add_all(wart_jars, format_each = "plugin=%s")
+    args.add_all(wart_files, format_each = "warts=%s")
     args.add_all(analyzer_jars, format_each = "analyzer=%s")
     args.add_all(options, format_each = "scalacopt=%s")
     if analyzer:
@@ -186,7 +200,7 @@ def _scalac_check(target, ctx, attrs):
         progress_message = "scalac check %{label}",
         executable = ctx.attr._scalac_check.files_to_run,
         arguments = [args],
-        inputs = depset(sources + srcjars, transitive = [classpath, jars.compiler, plugin_jars, analyzer_jars]),
+        inputs = depset(sources + srcjars + wart_jars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, analyzer_jars]),
         outputs = [log],
         execution_requirements = JVM_CHECK_WORKER,
         resource_set = dx_heavy_resources,
@@ -211,7 +225,25 @@ scalac_check_aspect = aspect(
     doc = "Runs scalac (rules_scala, Scala 2.13 and 3.3+) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = dict(JVM_TIER_ATTRS, _scalac_check = attr.label(
+    attrs = dict(JVM_TIER_ATTRS, _wartremover_2_13_18 = attr.label(
+        default = "@dx_wartremover_2_13_18//jar",
+        cfg = "exec",
+    ), _wartremover_3_3_9 = attr.label(
+        default = "@dx_wartremover_3_3_9//jar",
+        cfg = "exec",
+    ), _warts_standard = attr.label(
+        default = "//core/quality/tiers/wartremover:standard.txt",
+        allow_single_file = True,
+    ), _warts_strict = attr.label(
+        default = "//core/quality/tiers/wartremover:strict.txt",
+        allow_single_file = True,
+    ), _warts_strict_scala2 = attr.label(
+        default = "//core/quality/tiers/wartremover:strict_scala2.txt",
+        allow_single_file = True,
+    ), _warts_strict_scala3 = attr.label(
+        default = "//core/quality/tiers/wartremover:strict_scala3.txt",
+        allow_single_file = True,
+    ), _scalac_check = attr.label(
         default = "@dx_prebuilt//:scalac_check",
         executable = True,
         cfg = "exec",

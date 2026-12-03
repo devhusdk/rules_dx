@@ -950,6 +950,10 @@ dx_pins.data(
     pins = "//cuda:pins.json",
 )
 dx_pins.archive(
+    name = "dx_error_prone",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_jazzer",
     pins = "//java:pins.json",
 )
@@ -1437,6 +1441,14 @@ dx_pins.archive(
     pins = "//cuda:pins.json",
 )
 dx_pins.archive(
+    name = "dx_wartremover_2_13_18",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_3_9",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "rules_scala",
     dropped = [
         ".bazelci",
@@ -1768,6 +1780,7 @@ use_repo(
     "dx_d_libdparse",
     "dx_elvis",
     "dx_erlfmt",
+    "dx_error_prone",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
@@ -1805,6 +1818,8 @@ use_repo(
     "dx_swift_format",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
+    "dx_wartremover_2_13_18",
+    "dx_wartremover_3_3_9",
     "dx_windows_support",
     "gh_linux_arm64",
     "gh_linux_x86_64",

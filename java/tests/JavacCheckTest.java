@@ -8,6 +8,7 @@ import dx.quality.checktest.CheckTestSupport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import javax.tools.ToolProvider;
 
@@ -25,6 +26,7 @@ public final class JavacCheckTest {
     sourceTarget(dir);
     srcjar(dir);
     sorted(dir);
+    errorProne(dir);
     System.out.println("ok");
   }
 
@@ -43,6 +45,60 @@ public final class JavacCheckTest {
         "class Clean { int f() { return 1; } }\n",
         "import java.util.*;\nclass Dirty { List l = new ArrayList(); }\n",
         "compiler.warn.raw.class.use");
+  }
+
+  private static String errorProneCheck(Path source, String tier, boolean werror)
+      throws IOException {
+    List<String> request = new ArrayList<>();
+    request.add("source=" + source);
+    request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
+    request.add("errorprone=" + runfile("ERROR_PRONE_" + tier));
+    if (werror) {
+      request.add("javacopt=-Werror");
+    }
+    return JavacCheck.check(request);
+  }
+
+  private static String runfile(String variable) {
+    return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
+  }
+
+  /** Error Prone: the standard tier fails real bugs only, the strict tier fails warnings too. */
+  private static void errorProne(Path dir) throws IOException {
+    Path clean =
+        write(
+            dir,
+            "ep_clean/p/Clean.java",
+            "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
+    Path bug =
+        write(
+            dir,
+            "ep_bug/p/Bug.java",
+            "package p;\nfinal class Bug {\n  void f() {\n    \"s\".trim();\n  }\n}\n");
+    Path style =
+        write(
+            dir,
+            "ep_style/p/Style.java",
+            "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
+    for (String tier : List.of("STANDARD", "STRICT")) {
+      boolean strict = tier.equals("STRICT");
+      String log = errorProneCheck(clean, tier, strict);
+      expect(log.contains("\"exit\":0"), tier + " Error Prone accepts clean code", log);
+      expect(
+          log.contains("\"diagnostics\":[]"), tier + " Error Prone is silent on clean code", log);
+      log = errorProneCheck(bug, tier, strict);
+      expect(log.contains("\"exit\":1"), tier + " Error Prone fails a real bug", log);
+      expect(log.contains("ReturnValueIgnored"), tier + " reports the check name", log);
+      log = errorProneCheck(style, tier, strict);
+      expect(
+          log.contains(strict ? "\"exit\":1" : "\"exit\":0"),
+          tier + " Error Prone " + (strict ? "fails" : "ignores") + " a warning-level check",
+          log);
+      expect(
+          log.contains("MissingBraces") == strict,
+          tier + " reports the warning check only when strict",
+          log);
+    }
   }
 
   private static void clean(Path dir) throws IOException {

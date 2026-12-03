@@ -37,6 +37,97 @@ const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
     "needs a license template the repo does not have",
 )];
 
+/// Checks whose name differs from the class that implements them.
+const ERROR_PRONE_CLASS: &[(&str, &str)] =
+    &[("EmptyIf", "EmptyIfStatement"), ("Var", "VarChecker")];
+
+/// Disabled-by-default Error Prone checks strict leaves off, grouped by reason.
+const ERROR_PRONE_EXCLUDED: &[(&str, &[&str])] = &[
+    (
+        "a nullness annotation library the repo does not use",
+        &[
+            "AddNullMarkedToClass",
+            "AddNullMarkedToPackageInfo",
+            "EqualsMissingNullable",
+            "FieldMissingNullable",
+            "ParameterMissingNullable",
+            "ReturnMissingNullable",
+            "VoidMissingNullable",
+        ],
+    ),
+    (
+        "targets Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue or Guava code the repo does not use",
+        &[
+            "AssistedInjectAndInjectOnConstructors",
+            "AutoFactoryAtInject",
+            "BinderIdentityRestoredDangerously",
+            "BindingToUnqualifiedCommonType",
+            "CannotMockFinalClass",
+            "CannotMockMethod",
+            "ExpectedExceptionChecker",
+            "ExtendsAutoValue",
+            "FloggerLogWithCause",
+            "FloggerMessageFormat",
+            "FloggerRedundantIsEnabled",
+            "FloggerRequiredModifiers",
+            "FloggerWithCause",
+            "FloggerWithoutCause",
+            "HardCodedSdCardPath",
+            "ImmutableMemberCollection",
+            "ImmutableRefactoring",
+            "ImplementAssertionWithChaining",
+            "MockitoDoSetup",
+            "MoreThanOneQualifier",
+            "MutableGuiceModule",
+            "PrivateConstructorForNoninstantiableModule",
+            "QualifierWithTypeUse",
+            "RefersToDaggerCodegen",
+            "ScopeOnModule",
+            "StronglyTypeByteString",
+            "TestExceptionChecker",
+            "TruthContainsExactlyElementsInUsage",
+            "UnnecessarilyVisible",
+            "UsingJsr305CheckReturnValue",
+        ],
+    ),
+    (
+        "needs a minimum Android API level configured to do anything",
+        &["Java8ApiChecker", "StaticOrDefaultInterfaceMethod"],
+    ),
+    (
+        "fights the explicit-types and final-everywhere rules strict keeps",
+        &["Var", "UnnecessaryFinal"],
+    ),
+    (
+        "contradicts UnnecessaryDefaultInEnumSwitch, which stays",
+        &["MissingDefault"],
+    ),
+];
+
+/// Warts strict leaves off, grouped by reason; the others are listed in the strict files.
+const WART_EXCLUDED: &[(&str, &[&str])] = &[
+    ("a group whose members strict lists one by one", &["Unsafe"]),
+    (
+        "bans every == and has no alternative without a typeclass library",
+        &["Equals"],
+    ),
+    (
+        "bans every non-tail recursive walk of a tree, with no simple alternative",
+        &["Recursion"],
+    ),
+];
+
+const WART_STANDARD: &[&str] = &[
+    "ArrayEquals",
+    "ArrayToString",
+    "EitherProjectionPartial",
+    "IterableOps",
+    "Null",
+    "OptionPartial",
+    "Return",
+    "TryPartial",
+];
+
 const PMD_STANDARD: &[&str] = &[
     "bestpractices/AvoidMessageDigestField",
     "bestpractices/CheckResultSet",
@@ -520,5 +611,157 @@ fn scalafix_strict_adds_syntax_bans_standard_leaves_out() {
         diff(&strict, &standard),
         added.into_iter().collect::<Vec<_>>()
     );
+    assert_eq!(diff(&standard, &strict), Vec::<String>::new());
+}
+
+fn lines(file: &str) -> Vec<String> {
+    tier(file)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn jar_names(jar: &std::path::Path) -> Vec<String> {
+    let file = std::fs::File::open(jar).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index_raw(index)
+                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .name()
+                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .into_owned()
+        })
+        .collect()
+}
+
+fn grouped(groups: &[(&str, &[&str])]) -> Set {
+    groups
+        .iter()
+        .flat_map(|(_, names)| names.iter().map(|name| (*name).to_owned()))
+        .collect()
+}
+
+#[test]
+fn error_prone_standard_turns_every_warning_off() {
+    assert_eq!(
+        lines("errorprone/standard.flags"),
+        ["-XepDisableAllWarnings"]
+    );
+}
+
+#[test]
+fn error_prone_strict_names_real_checks_and_keeps_the_exclusions_out() {
+    let flags = lines("errorprone/strict.flags");
+    assert_eq!(flags[0], "-XepAllErrorsAsWarnings");
+    let enabled = unique(
+        flags[1..]
+            .iter()
+            .map(|flag| {
+                flag.strip_prefix("-Xep:")
+                    .and_then(|rest| rest.strip_suffix(":WARN"))
+                    .unwrap_or_else(|| panic!("{flag} is not -Xep:<Name>:WARN"))
+                    .to_owned()
+            })
+            .collect(),
+        "strict Error Prone",
+    );
+    let excluded = grouped(ERROR_PRONE_EXCLUDED);
+    assert_eq!(diff(&enabled, &Set::new()).len(), enabled.len());
+    assert_eq!(
+        enabled.intersection(&excluded).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "a check is both enabled and excluded"
+    );
+    let names = jar_names(&env_file("ERROR_PRONE_JAR"));
+    let known: Set = names
+        .iter()
+        .filter_map(|name| {
+            name.strip_prefix("com/google/errorprone/bugpatterns/")
+                .and_then(|rest| rest.strip_suffix(".class"))
+                .map(|rest| rest.rsplit('/').next().unwrap_or(rest).to_owned())
+        })
+        .collect();
+    let classes = |names: &Set| -> Set {
+        names
+            .iter()
+            .map(|name| {
+                ERROR_PRONE_CLASS
+                    .iter()
+                    .find(|(check, _)| check == name)
+                    .map_or(name.clone(), |(_, class)| (*class).to_owned())
+            })
+            .collect()
+    };
+    assert_eq!(
+        diff(&classes(&enabled), &known),
+        Vec::<String>::new(),
+        "enabled checks the pinned Error Prone lacks"
+    );
+    assert_eq!(
+        diff(&classes(&excluded), &known),
+        Vec::<String>::new(),
+        "excluded checks the pinned Error Prone lacks"
+    );
+    for (reason, names) in ERROR_PRONE_EXCLUDED {
+        assert!(!reason.is_empty() && !names.is_empty());
+    }
+}
+
+fn wart_names(jar_env: &str) -> Set {
+    jar_names(&env_file(jar_env))
+        .iter()
+        .filter_map(|name| {
+            name.strip_prefix("org/wartremover/warts/")
+                .and_then(|rest| rest.strip_suffix("$.class"))
+                .filter(|rest| !rest.contains(['/', '$']))
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+#[test]
+fn wartremover_strict_is_the_curated_set_of_each_pinned_plugin() {
+    let excluded = grouped(WART_EXCLUDED);
+    let common = unique(lines("wartremover/strict.txt"), "common warts");
+    for (extras, jar) in [
+        ("wartremover/strict_scala2.txt", "WARTREMOVER_2_13_JAR"),
+        ("wartremover/strict_scala3.txt", "WARTREMOVER_3_JAR"),
+    ] {
+        let all = wart_names(jar);
+        assert!(all.len() > 50, "read only {} warts", all.len());
+        let own = unique(lines(extras), extras);
+        assert_eq!(
+            common.intersection(&own).collect::<Vec<_>>(),
+            Vec::<&String>::new(),
+            "{extras} repeats a common wart"
+        );
+        let strict: Set = common.union(&own).cloned().collect();
+        assert_eq!(
+            diff(&excluded, &all),
+            Vec::<String>::new(),
+            "{jar}: excluded warts it lacks"
+        );
+        assert_eq!(
+            diff(&strict, &all),
+            Vec::<String>::new(),
+            "{jar}: strict lists unknown warts"
+        );
+        assert_eq!(
+            diff(&all, &strict),
+            diff(&excluded, &Set::new()),
+            "{jar}: strict misses a wart that is not excluded"
+        );
+    }
+}
+
+#[test]
+fn wartremover_standard_is_the_exact_bug_only_list_inside_strict() {
+    let standard = unique(lines("wartremover/standard.txt"), "standard warts");
+    assert_eq!(standard, strings(WART_STANDARD));
+    let strict = unique(lines("wartremover/strict.txt"), "common warts");
     assert_eq!(diff(&standard, &strict), Vec::<String>::new());
 }

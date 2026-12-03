@@ -1,3 +1,4 @@
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_binary", "java_library")
 
@@ -12,6 +13,7 @@ java_library(
 java_binary(
     name = "javac_check",
     srcs = ["src/dx/quality/javac/Main.java"],
+    jvm_flags = ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.Main",
     visibility = [
         "//:__subpackages__",

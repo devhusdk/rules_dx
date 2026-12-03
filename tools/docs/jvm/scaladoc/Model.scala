@@ -2,9 +2,9 @@ package dx.docs.scaladoc
 
 import dx.docs.jvm.ApiRecordWriter.{Param, Returns, Symbol}
 import java.nio.file.Paths
-import scala.collection.mutable
 import scala.language.existentials
 import scala.jdk.CollectionConverters._
+import scala.jdk.OptionConverters._
 import scala.tools.nsc.doc.Universe
 import scala.tools.nsc.doc.base.comment.Comment
 import scala.tools.nsc.doc.model._
@@ -13,12 +13,14 @@ import scala.tools.nsc.doc.model._
   * symbol.
   */
 final class Model(files: Map[String, String]) {
-  private val docs = new Docs(key)
-  private val out = mutable.LinkedHashMap.empty[String, Symbol]
+  private val docs = new Docs((target: Any) => key(target))
+  private val out = new java.util.LinkedHashMap[String, Symbol]()
+  private val problems = new java.util.ArrayList[String]()
 
-  def symbols(universe: Universe): List[Symbol] = {
+  /** The public symbols, or the first problem met while walking the model. */
+  def symbols(universe: Universe): Either[String, List[Symbol]] = {
     visit(universe.rootPackage)
-    out.values.toList
+    problems.asScala.headOption.toLeft(out.values.asScala.toList)
   }
 
   private def visit(owner: DocTemplateEntity): Unit =
@@ -55,9 +57,13 @@ final class Model(files: Map[String, String]) {
     a.qualifiedName == b.qualifiedName && a.isObject == b.isObject
 
   private def sym(entity: Entity) =
-    entity.asInstanceOf[ModelFactory#EntityImpl].sym
+    entity match {
+      case impl: ModelFactory#EntityImpl => Some(impl.sym)
+      case _                             => None
+    }
 
-  private def synthetic(member: MemberEntity): Boolean = sym(member).isSynthetic
+  private def synthetic(member: MemberEntity): Boolean =
+    sym(member).exists(_.isSynthetic)
 
   // Names and keys
 
@@ -65,10 +71,10 @@ final class Model(files: Map[String, String]) {
     tpl.qualifiedName + (if (tpl.isObject) "$" else "")
 
   private def erase(text: String): String = {
-    var type0 = text.trim
-    if (type0.startsWith("=> ")) type0 = type0.drop(3)
-    val repeated = type0.endsWith("*")
-    if (repeated) type0 = type0.dropRight(1)
+    val trimmed = text.trim
+    val byName = if (trimmed.startsWith("=> ")) trimmed.drop(3) else trimmed
+    val repeated = byName.endsWith("*")
+    val type0 = if (repeated) byName.dropRight(1) else byName
     val erased =
       if (type0.contains("=>")) "Function"
       else if (type0.startsWith("(")) "Tuple"
@@ -135,22 +141,27 @@ final class Model(files: Map[String, String]) {
       )
     }.asJava
 
-  private def where(entity: Entity): (String, Int) = {
-    val position = entity match {
-      case t: DocTemplateEntity if t.inSource.isDefined =>
-        Some((t.inSource.get._1.path, t.inSource.get._2))
-      case _ =>
-        val p = sym(entity).pos
-        if (p.isDefined) Some((p.source.file.path, p.line)) else None
+  private def where(entity: Entity): Option[(String, Int)] = {
+    val fromSource = entity match {
+      case t: DocTemplateEntity =>
+        t.inSource.map { case (file, line) => (file.path, line) }
+      case _ => None
     }
-    val (path, line) = position.getOrElse(
-      throw new IllegalStateException(
-        s"no source position for ${entity.qualifiedName}"
-      )
+    val position = fromSource.orElse(
+      sym(entity)
+        .map(_.pos)
+        .filter(_.isDefined)
+        .map(p => (p.source.file.path, p.line))
     )
-    val resolved =
-      files.getOrElse(Paths.get(path).toAbsolutePath.normalize.toString, path)
-    (resolved, line)
+    position.map { case (path, line) =>
+      (
+        files.getOrElse(
+          Paths.get(path).toAbsolutePath.normalize.toString,
+          path
+        ),
+        line
+      )
+    }
   }
 
   private def add(
@@ -160,31 +171,37 @@ final class Model(files: Map[String, String]) {
       over: Option[List[String]],
       kind: String,
       signature: String,
-      parameters: java.util.List[Param] = null,
-      returns: Option[Returns] = None,
-      parents: List[String] = Nil
-  ): Unit = {
-    val (file, line) = where(member)
-    val memberOf =
-      if (owner.isRootPackage || owner.isPackage) null else typeName(owner)
-    val symbol = new Symbol(
-      qualified,
-      over.map(_.asJava).orNull,
-      kind,
-      signature,
-      docs.render(member.comment),
-      parameters,
-      returns.orNull,
-      file,
-      line,
-      memberOf,
-      parents.asJava
-    )
-    out.update(
-      qualified + over.fold("")(_.mkString("(", ",", ")")) + "#" + kind,
-      symbol
-    )
-  }
+      parameters: Option[java.util.List[Param]],
+      returns: Option[Returns],
+      parents: List[String]
+  ): Unit =
+    where(member) match {
+      case None =>
+        problems.add(s"no source position for ${member.qualifiedName}") match {
+          case _ => ()
+        }
+      case Some((file, line)) =>
+        val memberOf =
+          if (owner.isRootPackage || owner.isPackage) None
+          else Some(typeName(owner))
+        val symbol = Symbol.ofOptionals(
+          qualified,
+          over.map(_.asJava).toJava,
+          kind,
+          signature,
+          docs.render(member.comment),
+          parameters.toJava,
+          returns.toJava,
+          file,
+          line,
+          memberOf.toJava,
+          parents.asJava
+        )
+        out.put(
+          qualified + over.fold("")(_.mkString("(", ",", ")")) + "#" + kind,
+          symbol
+        ) match { case _ => () }
+    }
 
   private def template(
       owner: DocTemplateEntity,
@@ -193,13 +210,14 @@ final class Model(files: Map[String, String]) {
     val (kind, word) =
       if (tpl.isObject) ("object", "object")
       else if (tpl.isTrait) ("trait", "trait")
-      else if (sym(tpl).isCaseClass) ("class", "case class")
+      else if (sym(tpl).exists(_.isCaseClass)) ("class", "case class")
       else ("class", "class")
     val extra = tpl match {
       case h: HigherKinded => tparams(h)
       case _               => ""
     }
-    val parents = tpl.parentTypes.map(_._1).filter(_ != null).map(typeName)
+    val parents =
+      tpl.parentTypes.flatMap(parent => Option(parent._1)).map(typeName)
     add(
       owner,
       tpl,
@@ -207,7 +225,9 @@ final class Model(files: Map[String, String]) {
       None,
       kind,
       s"$word ${tpl.name}$extra",
-      parents = parents.distinct
+      None,
+      None,
+      parents.distinct
     )
   }
 
@@ -220,7 +240,9 @@ final class Model(files: Map[String, String]) {
       Some(overload(c.valueParams)),
       "constructor",
       "new " + owner.name + paramLists(c.valueParams),
-      parameters = params(c.valueParams, comment)
+      Some(params(c.valueParams, comment)),
+      None,
+      Nil
     )
   }
 
@@ -237,8 +259,9 @@ final class Model(files: Map[String, String]) {
       "def " + d.name + tparams(d) + paramLists(
         d.valueParams
       ) + ": " + d.resultType.name,
-      parameters = params(d.valueParams, d.comment),
-      returns = returns
+      Some(params(d.valueParams, d.comment)),
+      returns,
+      Nil
     )
   }
 
@@ -250,7 +273,10 @@ final class Model(files: Map[String, String]) {
       typeName(owner) + "." + v.name,
       None,
       "property",
-      s"$word ${v.name}: ${v.resultType.name}"
+      s"$word ${v.name}: ${v.resultType.name}",
+      None,
+      None,
+      Nil
     )
   }
 
@@ -261,7 +287,10 @@ final class Model(files: Map[String, String]) {
       typeName(owner) + "." + a.name,
       None,
       "typealias",
-      "type " + a.name + tparams(a) + " = " + a.alias.name
+      "type " + a.name + tparams(a) + " = " + a.alias.name,
+      None,
+      None,
+      Nil
     )
 
   private def abstractType(owner: DocTemplateEntity, a: AbstractType): Unit =
@@ -273,6 +302,9 @@ final class Model(files: Map[String, String]) {
       "typealias",
       "type " + a.name + tparams(a) + a.lo
         .map(" >: " + _.name)
-        .getOrElse("") + a.hi.map(" <: " + _.name).getOrElse("")
+        .getOrElse("") + a.hi.map(" <: " + _.name).getOrElse(""),
+      None,
+      None,
+      Nil
     )
 }

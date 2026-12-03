@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +42,43 @@ class ApiRecordWriterTest {
     assertFalse(json.contains("member_of"), json);
     assertFalse(json.contains("implements"), json);
     assertTrue(json.startsWith("{\"format\":1,\"language\":\"java\""), json);
+  }
+
+  @Test
+  void optionalsRenderLikeNulls() {
+    ApiRecordWriter.Symbol absent =
+        ApiRecordWriter.Symbol.ofOptionals(
+            "a.X",
+            Optional.empty(),
+            "class",
+            "class X",
+            "d",
+            Optional.empty(),
+            Optional.empty(),
+            "a/X.java",
+            3,
+            Optional.empty(),
+            List.of());
+    assertEquals(
+        ApiRecordWriter.render("java", "javadoc", "21", List.of(type("a.X", "d"))),
+        ApiRecordWriter.render("java", "javadoc", "21", List.of(absent)));
+    ApiRecordWriter.Symbol present =
+        ApiRecordWriter.Symbol.ofOptionals(
+            "a.X.m",
+            Optional.of(List.of("int")),
+            "method",
+            "int m(int a)",
+            "doc",
+            Optional.of(List.of(new ApiRecordWriter.Param("a", "int", "the a"))),
+            Optional.of(new ApiRecordWriter.Returns("int", "the result")),
+            "a/X.java",
+            9,
+            Optional.of("a.X"),
+            List.of());
+    String json = ApiRecordWriter.render("java", "javadoc", "21", List.of(present));
+    assertTrue(json.contains("\"overload\":[\"int\"]"), json);
+    assertTrue(json.contains("\"returns\":{\"type\":\"int\",\"doc\":\"the result\"}"), json);
+    assertTrue(json.contains("\"member_of\":\"a.X\""), json);
   }
 
   @Test

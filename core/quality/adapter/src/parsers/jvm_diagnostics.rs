@@ -37,6 +37,24 @@ struct Diagnostic {
     message: String,
 }
 
+/// The check name in a leading `[Name]` of an Error Prone (javac) or wartremover (scalac, `[wartremover:Name]`) message.
+fn check_name(tool: &str, code: &str, message: &str) -> Option<String> {
+    let tagged = match tool {
+        "javac" => code.ends_with(".error.prone"),
+        "scalac" => message.starts_with("[wartremover:"),
+        _ => false,
+    };
+    if !tagged {
+        return None;
+    }
+    let name = message.strip_prefix('[')?.split_once(']')?.0;
+    let valid = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == ':' || c == '_');
+    valid.then(|| name.to_owned())
+}
+
 pub fn parse_jvm_diagnostics(
     tool: &'static str,
     bytes: &[u8],
@@ -91,11 +109,13 @@ pub fn parse_jvm_diagnostics(
             }
             continue;
         }
+        let rule_id =
+            check_name(tool, &diagnostic.code, &diagnostic.message).unwrap_or(diagnostic.code);
         findings.push(FileFinding {
             file: diagnostic.file,
             finding: Finding {
                 tool_id: tool.to_owned(),
-                rule_id: diagnostic.code,
+                rule_id,
                 message: diagnostic.message,
                 severity,
                 start: TextPosition {
@@ -151,6 +171,51 @@ mod tests {
             .into_bytes();
         let found = parse_jvm_diagnostics("scalac", &scala_log, Some(0), &["s/A.scala"]).unwrap();
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    fn named(tool: &str, file: &str, code: &str, message: &str) -> Vec<u8> {
+        format!(
+            r#"{{"tool":"{tool}","exit":0,"diagnostics":[{{"file":"{file}","line":4,"column":3,"severity":"warning","code":"{code}","message":"{message}"}}]}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn error_prone_check_name_is_the_rule_id() {
+        let bytes = named(
+            "javac",
+            "j/A.java",
+            "compiler.warn.error.prone",
+            "[UnnamedVariable] Consider renaming",
+        );
+        let found = parse_jvm_diagnostics("javac", &bytes, Some(0), &["j/A.java"]).unwrap();
+        assert_eq!(found[0].finding.rule_id, "UnnamedVariable");
+    }
+
+    #[test]
+    fn untagged_or_foreign_messages_keep_their_code() {
+        for (tool, code, message) in [
+            ("javac", "compiler.warn.error.prone", "no tag"),
+            ("javac", "compiler.warn.error.prone", "[bad name] x"),
+            ("javac", "compiler.warn.raw.class.use", "[Tagged] x"),
+            ("scalac", "scalac", "[Tagged] x"),
+        ] {
+            let bytes = named(tool, "j/A.java", code, message);
+            let found = parse_jvm_diagnostics(tool, &bytes, Some(0), &["j/A.java"]).unwrap();
+            assert_eq!(found[0].finding.rule_id, code);
+        }
+    }
+
+    #[test]
+    fn wartremover_wart_is_the_rule_id() {
+        let bytes = named(
+            "scalac",
+            "s/A.scala",
+            "scalac",
+            "[wartremover:Null] null is disabled",
+        );
+        let found = parse_jvm_diagnostics("scalac", &bytes, Some(0), &["s/A.scala"]).unwrap();
+        assert_eq!(found[0].finding.rule_id, "wartremover:Null");
     }
 
     #[test]

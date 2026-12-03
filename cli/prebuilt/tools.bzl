@@ -1,6 +1,7 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
 load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci"])
 
@@ -46,8 +47,9 @@ def _hackage(tool, platforms):
         library = "",
     )
 
-def _jar(tool, source, main_class):
+def _jar(tool, source, main_class, jvm_flags = []):
     return struct(
+        jvm_flags = jvm_flags,
         asset = "dx-" + tool.replace("_", "-") + "-any.jar",
         role = "exec",
         platforms = ["any"],
@@ -277,7 +279,7 @@ TOOLS = {
     "topiary": _exec_native("topiary"),
     "avro_union": _jar("avro_union", "@rules_dx//avro/private/tools/avro_union", "dx.avro.tools.AvroUnion"),
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.Main"),
-    "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.Main"),
+    "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.Main", ERROR_PRONE_JVM_FLAGS),
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.Main"),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain"),

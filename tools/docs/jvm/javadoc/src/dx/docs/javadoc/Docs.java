@@ -3,6 +3,7 @@ package dx.docs.javadoc;
 import com.sun.source.doctree.DeprecatedTree;
 import com.sun.source.doctree.DocCommentTree;
 import com.sun.source.doctree.DocTree;
+import com.sun.source.doctree.EndElementTree;
 import com.sun.source.doctree.EntityTree;
 import com.sun.source.doctree.LinkTree;
 import com.sun.source.doctree.LiteralTree;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
@@ -122,7 +124,7 @@ final class Docs {
     return doc;
   }
 
-  private void block(Renderer renderer, Doc doc, DocTree tag) {
+  private static void block(Renderer renderer, Doc doc, DocTree tag) {
     switch (tag.getKind()) {
       case PARAM:
         ParamTree param = (ParamTree) tag;
@@ -160,8 +162,7 @@ final class Docs {
 
   private ExecutableElement overridden(ExecutableElement method) {
     Element owner = method.getEnclosingElement();
-    if (!(owner instanceof TypeElement)
-        || method.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)) {
+    if (!(owner instanceof TypeElement) || method.getModifiers().contains(Modifier.STATIC)) {
       return null;
     }
     return search(method, (TypeElement) owner, (TypeElement) owner, new TreeSet<>());
@@ -303,7 +304,7 @@ final class Docs {
           start((StartElementTree) node);
           break;
         case END_ELEMENT:
-          end(((com.sun.source.doctree.EndElementTree) node).getName().toString());
+          end(((EndElementTree) node).getName().toString());
           break;
         case CODE:
         case LITERAL:

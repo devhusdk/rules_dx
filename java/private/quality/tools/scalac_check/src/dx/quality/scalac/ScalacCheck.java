@@ -47,6 +47,8 @@ public final class ScalacCheck {
 
   private static final String ANALYZER_OPTION = "-P:dependency-analyzer:";
 
+  private static final String WARTREMOVER_OPTION = "-P:wartremover:traverser:";
+
   private static final long STACK_BYTES = 64L * 1024 * 1024;
 
   private ScalacCheck() {}
@@ -56,8 +58,9 @@ public final class ScalacCheck {
    *
    * <p>Each request line is {@code key=value}. Keys are {@code source} (.scala, or .java only to
    * resolve symbols), {@code srcjar}, {@code classpath}, {@code compiler} (the toolchain's compiler
-   * jars), {@code plugin}, {@code analyzer} (the dependency analyzer plugin jars), {@code direct}
-   * (a direct dep jar and its dep label, split by a tab) and {@code scalacopt}; they may repeat.
+   * jars), {@code plugin}, {@code analyzer} (the dependency analyzer plugin jars), {@code warts} (a
+   * tier file of wartremover wart names), {@code direct} (a direct dep jar and its dep label, split
+   * by a tab) and {@code scalacopt}; they may repeat.
    */
   public static String check(List<String> request) throws IOException {
     List<String> sources = new ArrayList<>();
@@ -68,6 +71,7 @@ public final class ScalacCheck {
     List<String> analyzer = new ArrayList<>();
     List<String> direct = new ArrayList<>();
     List<String> options = new ArrayList<>();
+    List<String> warts = new ArrayList<>();
     for (String line : request) {
       if (line.isEmpty()) {
         continue;
@@ -98,6 +102,9 @@ public final class ScalacCheck {
           break;
         case "direct":
           direct.add(value);
+          break;
+        case "warts":
+          warts.addAll(wartNames(Path.of(value)));
           break;
         case "scalacopt":
           options.add(value);
@@ -137,6 +144,9 @@ public final class ScalacCheck {
       } else if (!direct.isEmpty()) {
         throw new IOException("request has direct= lines but no analyzer= jars");
       }
+      for (String wart : warts) {
+        args.add(WARTREMOVER_OPTION + "org.wartremover.warts." + wart);
+      }
       List<Entry> entries = new ArrayList<>();
       int exit = runOnBigStack(compiler, args, inputs, entries, names);
       Diagnostics.sort(entries);
@@ -144,6 +154,18 @@ public final class ScalacCheck {
     } finally {
       Diagnostics.delete(work);
     }
+  }
+
+  /** The wart names in a tier file: one per line. */
+  static List<String> wartNames(Path file) throws IOException {
+    List<String> names = new ArrayList<>();
+    for (String line : Files.readAllLines(file)) {
+      String name = line.strip();
+      if (!name.isEmpty()) {
+        names.add(name);
+      }
+    }
+    return names;
   }
 
   /**

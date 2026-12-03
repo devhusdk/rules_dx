@@ -33,7 +33,10 @@ func reporting(base *lint.Analyzer) *lint.Analyzer {
 		if err != nil {
 			return nil, err
 		}
-		found := result.(unused.Result)
+		found, ok := result.(unused.Result)
+		if !ok {
+			return nil, fmt.Errorf("unused returned %T", result)
+		}
 		used := map[token.Position]bool{}
 		for _, object := range found.Used {
 			used[object.Position] = true
@@ -66,12 +69,7 @@ func position(fset *token.FileSet, at token.Position) token.Pos {
 
 func defaultConfig() config.Config {
 	cfg := config.DefaultConfig
-	cfg.Checks = []string{"all"}
-	for _, a := range allAnalyzers() {
-		if a.Doc.NonDefault {
-			cfg.Checks = append(cfg.Checks, "-"+a.Analyzer.Name)
-		}
-	}
+	cfg.Checks = []string{"SA*", "-SA9003", "U1000"}
 	return cfg
 }
 

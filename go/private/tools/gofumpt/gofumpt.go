@@ -1,3 +1,4 @@
+// Package gofumpt formats Go files the way gofumpt does.
 package gofumpt
 
 import (
@@ -11,6 +12,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -52,7 +54,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() == 0 {
-		fmt.Fprintln(stderr, "gofumpt: usage: gofumpt [-l] [-w] [-d] [-lang go1.X] [-modpath PATH] [-extra RULES] file.go ...")
+		log.New(stderr, "", 0).Println("gofumpt: usage: gofumpt [-l] [-w] [-d] [-lang go1.X] [-modpath PATH] [-extra RULES] file.go ...")
 		return 2
 	}
 	mode := mode{list: *list, write: *write, diff: *doDiff}

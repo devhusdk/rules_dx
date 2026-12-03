@@ -20,14 +20,18 @@ func has(list []*analysis.Analyzer, name string) bool {
 	return false
 }
 
-var strictNames = []string{"bodyclose", "errorlint", "exhaustive", "forvar", "nilness", "noctx", "shadow", "sqlclosecheck", "unusedwrite"}
+var strictNames = []string{"bodyclose", "errorlint", "exhaustive", "fieldalignment", "forvar", "noctx", "shadow", "sqlclosecheck"}
+
+var standardNames = []string{"atomicalign", "deepequalerrors", "httpmux", "nilness", "printf", "reflectvaluecompare", "scannererr", "sortslice", "sqlrowserr", "unusedwrite"}
 
 func TestStandardRunsTheDefaults(t *testing.T) {
 	if err := configure([]string{"-profile=standard"}); err != nil {
 		t.Fatal(err)
 	}
-	if !has(active, "printf") {
-		t.Error("printf should run")
+	for _, name := range standardNames {
+		if !has(active, name) {
+			t.Errorf("%s should run under standard", name)
+		}
 	}
 	for _, name := range strictNames {
 		if has(active, name) {
@@ -40,13 +44,10 @@ func TestStrictAddsStrictOnly(t *testing.T) {
 	if err := configure([]string{"-profile=strict"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append([]string{"printf"}, strictNames...) {
+	for _, name := range append(append([]string{}, standardNames...), strictNames...) {
 		if !has(active, name) {
 			t.Errorf("%s should run under strict", name)
 		}
-	}
-	if has(active, "fieldalignment") {
-		t.Error("fieldalignment stays off")
 	}
 }
 

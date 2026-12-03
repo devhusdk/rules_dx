@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -60,11 +59,11 @@ func TestInherit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(cfg.Checks, "-ST1000") || cfg.Checks[len(cfg.Checks)-1] != "ST1003" {
+	if !slices.Contains(cfg.Checks, "SA*") || cfg.Checks[len(cfg.Checks)-1] != "ST1003" {
 		t.Errorf("checks = %v", cfg.Checks)
 	}
 	if !slices.Contains(names2(selectAnalyzers(cfg)), "ST1003") || slices.Contains(names2(selectAnalyzers(cfg)), "ST1000") {
-		t.Error("ST1003 must be on and ST1000 must stay off")
+		t.Error("ST1003 must be on and ST1000 must stay off the inherited default")
 	}
 }
 
@@ -104,10 +103,6 @@ func names2(list []*analysis.Analyzer) []string {
 
 func TestDefaultMatchesStandardProfile(t *testing.T) {
 	conf := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("STANDARD_CONF"))
-	data, err := os.ReadFile(conf)
-	if err != nil {
-		t.Fatal(err)
-	}
 	profile, err := loadConfig(conf)
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +112,14 @@ func TestDefaultMatchesStandardProfile(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("default checks differ from standard.conf:\n%v\n%v", got, want)
 	}
-	for _, off := range []string{"ST1000", "ST1003", "SA9003"} {
-		if slices.Contains(got, off) || strings.Contains(string(data), "\""+off+"\"") {
-			t.Errorf("%s should be off in both", off)
+	for _, off := range []string{"S1000", "ST1000", "ST1005", "SA9003"} {
+		if slices.Contains(got, off) {
+			t.Errorf("%s should be off in standard", off)
+		}
+	}
+	for _, on := range []string{"SA1000", "SA4006", "U1000"} {
+		if !slices.Contains(got, on) {
+			t.Errorf("%s should run in standard", on)
 		}
 	}
 }
@@ -129,7 +129,7 @@ func TestStrictProfileIsAllButTheExcluded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	excluded := []string{"SA9003", "ST1000", "ST1003", "ST1016", "ST1020", "ST1021", "ST1022", "ST1023"}
+	excluded := []string{"SA9003"}
 	var want []string
 	for _, a := range allAnalyzers() {
 		if !slices.Contains(excluded, a.Analyzer.Name) {

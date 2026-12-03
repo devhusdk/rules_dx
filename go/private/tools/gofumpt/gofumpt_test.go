@@ -50,14 +50,14 @@ func tree(t *testing.T, mod string) string {
 }
 
 type result struct {
+	files          map[string]string
 	stdout, stderr string
 	code           int
-	files          map[string]string
 }
 
 func runUpstream(t *testing.T, bin, dir string, args []string) result {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(t.Context(), bin, args...)
 	cmd.Dir = dir
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -69,7 +69,7 @@ func runUpstream(t *testing.T, bin, dir string, args []string) result {
 		}
 		code = exit.ExitCode()
 	}
-	return result{out.String(), errOut.String(), code, read(t, dir)}
+	return result{files: read(t, dir), stdout: out.String(), stderr: errOut.String(), code: code}
 }
 
 func runMain(t *testing.T, dir string, args []string) result {
@@ -88,7 +88,7 @@ func runMain(t *testing.T, dir string, args []string) result {
 	}()
 	var out, errOut bytes.Buffer
 	code := Main(args, &out, &errOut)
-	return result{out.String(), errOut.String(), code, read(t, dir)}
+	return result{files: read(t, dir), stdout: out.String(), stderr: errOut.String(), code: code}
 }
 
 func read(t *testing.T, dir string) map[string]string {

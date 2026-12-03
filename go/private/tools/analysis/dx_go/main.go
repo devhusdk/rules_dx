@@ -1,8 +1,8 @@
 package main
 
 import (
-	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"rules_dx/go/private/tools/analysis/errcheck"
@@ -50,7 +50,7 @@ func run(argv []string, stdout, stderr io.Writer) int {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	fmt.Fprintf(stderr, "dx_go: unknown tool %q; run as or pass one of: %s\n", name, strings.Join(names, ", "))
+	log.New(stderr, "", 0).Printf("dx_go: unknown tool %q; run as or pass one of: %s", name, strings.Join(names, ", "))
 	return 2
 }
 

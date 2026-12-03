@@ -128,10 +128,13 @@ func TestRunWritesReportAndRejectsBadConfig(t *testing.T) {
 	}
 	cfg := write(t, dir, "cfg.json", `{"ImportPath":"example.com/p","GoFiles":`+string(files)+`,"GOOS":"linux","GOARCH":"amd64"}`)
 	out := filepath.Join(dir, "out.json")
-	if err := run(cfg, out); err != nil {
+	if err = run(cfg, out); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(out)
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(string(raw), `"typecheck":[{"posn"`) || !strings.Contains(string(raw), `"example.com/p"`) {
 		t.Fatalf("unexpected report %s", raw)
 	}

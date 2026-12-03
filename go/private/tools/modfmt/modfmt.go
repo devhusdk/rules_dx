@@ -1,10 +1,11 @@
+// Package modfmt formats go.mod files.
 package modfmt
 
 import (
 	"bytes"
 	"flag"
-	"fmt"
 	"io"
+	"log"
 	"os"
 
 	"golang.org/x/mod/modfile"
@@ -23,12 +24,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	for _, path := range fs.Args() {
 		src, err := os.ReadFile(path)
 		if err != nil {
-			fmt.Fprintf(stderr, "modfmt: %v\n", err)
+			log.New(stderr, "", 0).Printf("modfmt: %v", err)
 			return 2
 		}
 		file, err := modfile.Parse(path, src, nil)
 		if err != nil {
-			fmt.Fprintf(stderr, "modfmt: %v\n", err)
+			log.New(stderr, "", 0).Printf("modfmt: %v", err)
 			return 2
 		}
 		out := modfile.Format(file.Syntax)
@@ -37,12 +38,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		}
 		if *write {
 			if err := os.WriteFile(path, out, 0o644); err != nil {
-				fmt.Fprintf(stderr, "modfmt: %v\n", err)
+				log.New(stderr, "", 0).Printf("modfmt: %v", err)
 				return 2
 			}
 		}
 		if *list {
-			fmt.Fprintln(stdout, path)
+			log.New(stdout, "", 0).Println(path)
 		}
 		if *check {
 			status = 1

@@ -1,3 +1,4 @@
+// Package cgo calls C++ code through cgo.
 package cgo
 
 // #include "adder.h"

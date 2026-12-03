@@ -295,9 +295,23 @@ _FORWARDS_PACKAGES = [
     for package in ["%s/tests/consumer" % lang] + ["%s/tests/consumer/%s" % (lang, sub) for sub in _FORWARDS_SUBPACKAGES.get(lang, [])]
 ]
 
+_FORWARDS_SCOPES = ["@dx_api_fixtures//%s:dx_api_forwards_scope" % package for package in _FORWARDS_PACKAGES]
+
+genquery(
+    name = "forwards_query",
+    expression = "attr(generator_function, '.', deps(%s, 1))" % " + ".join(_FORWARDS_SCOPES),
+    opts = [
+        "--output=streamed_jsonproto",
+        "--proto:default_values=false",
+        "--proto:rule_inputs_and_outputs=false",
+    ],
+    scope = _FORWARDS_SCOPES,
+)
+
 rust_binary(
     name = "update",
     srcs = [
+        "forwards.rs",
         "page.rs",
         "snapshot.rs",
         "update.rs",
@@ -306,11 +320,12 @@ rust_binary(
     crate_name = "update",
     crate_root = "update.rs",
     data = [
+        ":forwards_query",
         ":public_builds",
         ":starlark_docs",
     ] + _LANG_BUILDS + _COMMAND_BUILDS,
     env = _BUILDS_ENV | {
-        "DX_API_FORWARDS_PACKAGES": " ".join(_FORWARDS_PACKAGES),
+        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
         "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
     },
     deps = _DEPS + ["@rules_rust//rust/runfiles"],
@@ -328,6 +343,7 @@ rust_test(
     size = "small",
     srcs = [
         "api_test.rs",
+        "forwards.rs",
         "page.rs",
         "snapshot.rs",
     ],
@@ -335,6 +351,7 @@ rust_test(
     crate_name = "api_test",
     crate_root = "api_test.rs",
     data = [
+        ":forwards_query",
         ":public_builds",
         ":public_bzl",
         ":starlark_docs",
@@ -344,6 +361,7 @@ rust_test(
     ] + _LANG_BUILDS + _COMMAND_BUILDS,
     env = _BUILDS_ENV | {
         "DX_API_FORWARDS": "$(rlocationpath //api:forwards.json)",
+        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
         "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
         "DX_API_NOT_EXTRACTED": " ".join(_NOT_EXTRACTED),
         "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",

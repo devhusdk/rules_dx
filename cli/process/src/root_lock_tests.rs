@@ -21,6 +21,19 @@ impl FakeBazel {
 impl Runner for FakeBazel {
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
+        if argv.iter().any(|arg| arg == "tidy") {
+            let module = cwd.join(ROOT_MODULE);
+            let text = std::fs::read_to_string(&module)?;
+            if text.contains("untidy") {
+                std::fs::write(&module, text.replace("untidy", "tidy"))?;
+            }
+            return Ok(ChildStatus::exited(self.exit));
+        }
+        if argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)
+            && std::fs::read_to_string(cwd.join("cargo-bazel-lock.json"))? != "digest of crates"
+        {
+            return Ok(ChildStatus::exited(41));
+        }
         if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
             let module = std::fs::read_to_string(cwd.join("MODULE.bazel"))?;
             let current =
@@ -135,5 +148,76 @@ fn the_check_fails_a_stale_lock_without_writing_it() {
     assert_eq!(
         check(&FakeBazel::exiting(0), &absent, &head()),
         Ok(Freshness::Absent)
+    );
+}
+
+#[test]
+fn the_crate_digest_check_fails_a_stale_crate_lock() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-digest-").unwrap();
+    for (name, crates, outcome) in [
+        (
+            "stale",
+            "digest of old crates",
+            Freshness::Stale { code: 41 },
+        ),
+        ("current", "digest of crates", Freshness::Current),
+    ] {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MODULE.bazel"), "m").unwrap();
+        std::fs::write(dir.join(ROOT_LOCK), "lock of m").unwrap();
+        std::fs::write(dir.join("cargo-bazel-lock.json"), crates).unwrap();
+        let bazel = FakeBazel::exiting(0);
+        assert_eq!(crate_digests(&bazel, &dir, &head()), Ok(outcome), "{name}");
+        let argv = bazel.argv.borrow();
+        let at = argv.iter().position(|arg| arg == "mod").unwrap();
+        assert_eq!(
+            argv.get(at..).unwrap(),
+            ["mod", "deps", "--lockfile_mode=error", CRATE_DIGEST_CHECK],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
+    let scratch = dx_test_scratch::scratch("dx-root-lock-tidy-").unwrap();
+    for (name, module, apply, exit, outcome, left) in [
+        ("untidy", "untidy", false, 0, Ok(Tidiness::Untidy), "untidy"),
+        ("tidy", "tidy", false, 0, Ok(Tidiness::Tidy), "tidy"),
+        ("applied", "untidy", true, 0, Ok(Tidiness::Tidied), "tidy"),
+        ("applied tidy", "tidy", true, 0, Ok(Tidiness::Tidy), "tidy"),
+        ("failed", "untidy", true, 3, Err(3), "untidy"),
+    ] {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(ROOT_MODULE), module).unwrap();
+        let bazel = FakeBazel::exiting(exit);
+        let got = tidy(&bazel, &dir, &head(), apply).map_err(|error| {
+            let RefreshError::Exited { code, .. } = error else {
+                panic!("{name}: {error}");
+            };
+            code
+        });
+        assert_eq!(got, outcome, "{name}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(ROOT_MODULE)).unwrap(),
+            left,
+            "{name}"
+        );
+        let argv = bazel.argv.borrow();
+        let at = argv.iter().position(|arg| arg == "mod").unwrap();
+        let mode = if apply {
+            "--lockfile_mode=update"
+        } else {
+            "--lockfile_mode=error"
+        };
+        assert_eq!(argv.get(at..).unwrap(), ["mod", "tidy", mode], "{name}");
+    }
+    let absent = scratch.path().join("absent");
+    std::fs::create_dir_all(&absent).unwrap();
+    assert_eq!(
+        tidy(&FakeBazel::exiting(0), &absent, &head(), false),
+        Ok(Tidiness::Absent)
     );
 }

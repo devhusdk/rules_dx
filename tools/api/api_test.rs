@@ -1,3 +1,4 @@
+mod forwards;
 mod page;
 mod snapshot;
 
@@ -27,6 +28,10 @@ fn checked_in_snapshot_matches_the_code() {
         })
         .collect();
     let forwards = dx_testing::read_text(&dx_testing::env_file("DX_API_FORWARDS"));
+    let queried = forwards::forwards_json(&dx_testing::read_text(&dx_testing::env_file(
+        "DX_API_FORWARDS_QUERY",
+    )))
+    .expect("the forwards query parses");
     let files = snapshot::render(&builds, &starlark, &forwards).expect("snapshot renders");
     let paths = dx_testing::env_text("DX_API_SNAPSHOT");
     let mut stale = Vec::new();
@@ -57,9 +62,12 @@ fn checked_in_snapshot_matches_the_code() {
     if dx_testing::read_text(&path) != surface {
         stale.push(page::PATH.to_owned());
     }
+    if forwards != queried {
+        stale.push("api/forwards.json".to_owned());
+    }
     assert!(
         stale.is_empty(),
-        "the public API changed: {}. If the change is intended, run `bazel run //tools/api:update -- --bazel \"$(command -v bazel)\"` and commit the result",
+        "the public API changed: {}. If the change is intended, run `bazel run //tools/api:update` and commit the result",
         stale.join(", ")
     );
 }

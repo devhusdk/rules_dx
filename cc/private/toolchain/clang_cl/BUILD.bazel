@@ -3,6 +3,7 @@ load("@llvm//:case_insensitive_vfs.bzl", "case_insensitive_vfs_overlay")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":search_path.bzl", "search_path")
 load(":toolchains.bzl", "clang_cl_toolchains")
@@ -406,3 +407,5 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+foreign_repos_tests(name = "foreign_repos")

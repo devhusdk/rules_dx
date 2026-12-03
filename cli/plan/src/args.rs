@@ -62,7 +62,7 @@ pub enum ArgsError {
     LintScopeNeedsAffected,
     #[error("option \"--affected\" cannot be combined with \"--here\"")]
     AffectedWithHere,
-    #[error("option \"--coverage\" requires \"--affected\"")]
+    #[error("option \"--coverage\" requires \"--affected\" or the whole-repository scope")]
     CoverageNeedsAffected,
     #[error("option \"--coverage\" cannot be combined with \"--apply\"")]
     CoverageWithApply,
@@ -133,7 +133,9 @@ pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
     json_output_intent, parse, parse_with, parse_with_ci,
 };
-pub use test_tags::{COVERAGE_EXCLUDED_TAGS, TagFilter, exclude_tags, takes_coverage};
+pub use test_tags::{
+    COVERAGE_EXCLUDED_TAGS, TagFilter, exclude_tags, require_tags, takes_coverage,
+};
 
 #[cfg(test)]
 #[expect(

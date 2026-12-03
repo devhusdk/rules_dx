@@ -16,7 +16,7 @@ dx check --output json --report sarif=out.sarif //pkg/...
 ## Usage
 
 ```text
-dx check [--here] [--affected [--since <ref>|--base <ref>] [--coverage] [--lint-scope direct|closure]] [--no-retry] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources=<dest>] [scope...] [-- bazel-options...]
+dx check [--here] [--coverage] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [--no-retry] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -30,7 +30,7 @@ Args after `--` go to Bazel.
 | `--unsafe` | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it. |
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `--affected` | Use only the targets your git changes reach, and run only their tests in the last phase. |
-| `--coverage` | With `--affected`, run the tests that take coverage under coverage. Without `--affected` or with `--apply`, exits `2`. |
+| `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--since <ref>` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
 | `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. |
 | `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
@@ -66,13 +66,13 @@ Read [Scope defaults](scope-defaults.md) for details.
 ## Phases
 
 - Every phase runs, even after an earlier phase reports findings. The run still exits nonzero.
-- `generate` compares each lock that a rules_dx lock step writes in a package the scope reaches with its manifest, offline: `<ecosystem>.lock.json`, `pubspec.lock` and a dx-written `maven_install.json`. A `maven_install.json` that rules_jvm_external pins is skipped. A `pubspec.lock` or `maven_install.json` without the dx marker is stale until one `dx generate --apply`. A stale lock prints `dx: lock of <set> is stale; run dx generate --apply` and fails the run. When the scope reaches the workspace root, `generate` also runs `bazel mod deps --lockfile_mode=update` and compares `MODULE.bazel.lock` with the result. A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, fails the run, and is left as it was. `--apply` writes the refreshed lock. A lock step that cannot run on your platform is skipped with `dx: lock of <set> not checked: <step> is incompatible with this platform`.
+- `generate` compares each lock that a rules_dx lock step writes in a package the scope reaches with its manifest, offline: `<ecosystem>.lock.json`, `pubspec.lock` and a dx-written `maven_install.json`. A `maven_install.json` that rules_jvm_external pins is skipped. A `pubspec.lock` or `maven_install.json` without the dx marker is stale until one `dx generate --apply`. A stale lock prints `dx: lock of <set> is stale; run dx generate --apply` and fails the run. When the scope reaches the workspace root, `generate` also runs `bazel mod deps --lockfile_mode=update` and compares `MODULE.bazel.lock` with the result. A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, fails the run, and is left as it was. `--apply` writes the refreshed lock. With a current `MODULE.bazel.lock`, `generate` then runs `bazel mod tidy`: without `--apply` a `MODULE.bazel` that it would rewrite prints `dx: MODULE.bazel is not tidy: bazel mod tidy rewrites it; run dx generate --apply`, fails the run, and is restored; `--apply` keeps the tidied file and then refreshes the lock. Last, `generate` runs `bazel mod deps --lockfile_mode=error --repo_env=CARGO_BAZEL_DIGEST_CHECK=1`, which fails the run when a `cargo-bazel-lock.json` no longer matches its inputs; repin it with `CARGO_BAZEL_REPIN=1`. A lock step that cannot run on your platform is skipped with `dx: lock of <set> not checked: <step> is incompatible with this platform`.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build, also with `--affected`. Each phase still reports only its own targets, findings and exit code.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...` ends with a `test` phase that runs every test. `--affected` narrows it to the affected tests. A check of a narrower scope has no `test` phase. `--apply` skips it. When the changes select `//...`, `dx.toml [affected] whole_repo_tests` replaces those tests and skips the `coverage` phase. See [Scope defaults](scope-defaults.md#--affected).
-- With `--coverage`, a `coverage` phase runs each affected test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`.
+- With `--coverage`, a `coverage` phase runs each affected test, or with `//...` every test, that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the same base as `--affected`. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes. They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.

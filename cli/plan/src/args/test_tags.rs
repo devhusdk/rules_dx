@@ -78,6 +78,19 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
             filter.excluded.push((*tag).to_owned());
         }
     }
+    with_filter(options, &filter)
+}
+
+#[must_use]
+pub fn require_tags(options: &[String], included: &[&str]) -> Vec<String> {
+    let mut filter = TagFilter::from_options(options);
+    if filter.included.is_empty() {
+        filter.included = included.iter().map(|tag| (*tag).to_owned()).collect();
+    }
+    with_filter(options, &filter)
+}
+
+fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
     let mut kept = Vec::with_capacity(options.len() + 1);
     let mut tokens = options.iter();
     while let Some(token) = tokens.next() {

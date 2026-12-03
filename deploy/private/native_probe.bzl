@@ -30,3 +30,25 @@ dx_native_probe_runtime_files = rule(
         "runtime": attr.label(mandatory = True, providers = [NativeRuntimeInfo], doc = "The native_runtime whose files are copied."),
     },
 )
+
+_COMPILER = str(Label("//cc:compiler"))
+
+def _msvc_transition_impl(_settings, _attr):
+    return {_COMPILER: "msvc"}
+
+_msvc_transition = transition(
+    implementation = _msvc_transition_impl,
+    inputs = [],
+    outputs = [_COMPILER],
+)
+
+def _msvc_files_impl(ctx):
+    return [DefaultInfo(files = depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs]))]
+
+dx_native_probe_msvc_files = rule(
+    implementation = _msvc_files_impl,
+    doc = "The files of srcs built with //cc:compiler=msvc, so the msvc probe wheel is compiled by MSVC whatever the command line compiler.",
+    attrs = {
+        "srcs": attr.label_list(cfg = _msvc_transition, doc = "The targets built with MSVC."),
+    },
+)

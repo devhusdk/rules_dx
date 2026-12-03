@@ -154,3 +154,29 @@ fn lint_scope_needs_affected_and_only_lint_and_check_take_it() {
         assert!(parse(&strings(&[command, "--affected", "--lint-scope=closure"])).is_err());
     }
 }
+
+#[test]
+fn check_coverage_takes_the_affected_or_the_whole_repository_scope() {
+    for words in [
+        &["check", "--coverage"][..],
+        &["check", "--coverage", "//..."],
+        &["check", "--affected", "--coverage"],
+        &["check", "--affected", "--coverage", "//a/..."],
+    ] {
+        assert!(
+            parse(&strings(words)).expect("parses").coverage,
+            "{words:?}"
+        );
+    }
+    for words in [
+        &["check", "--coverage", "//a/..."][..],
+        &["check", "--coverage", "//...", "//a:x"],
+        &["check", "--coverage", "--here"],
+    ] {
+        assert_eq!(
+            parse(&strings(words)),
+            Err(ArgsError::CoverageNeedsAffected),
+            "{words:?}"
+        );
+    }
+}

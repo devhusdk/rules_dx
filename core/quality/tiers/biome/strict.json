@@ -788,6 +788,41 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": [
+				"**/*.test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
+				"**/*.spec.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
+				"**/__tests__/**"
+			],
+			"javascript": {
+				"globals": [
+					"describe",
+					"it",
+					"test",
+					"expect",
+					"beforeAll",
+					"afterAll",
+					"beforeEach",
+					"afterEach",
+					"before",
+					"after",
+					"suite",
+					"suiteSetup",
+					"suiteTeardown",
+					"setup",
+					"teardown",
+					"context",
+					"specify",
+					"xdescribe",
+					"xit",
+					"xtest",
+					"fdescribe",
+					"fit",
+					"jest",
+					"vi"
+				]
+			}
 		}
 	]
 }

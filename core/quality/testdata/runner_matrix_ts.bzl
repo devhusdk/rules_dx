@@ -613,4 +613,29 @@ TS_CASES = [
         config_files = [":eslint_cfg/profile_standard.mjs"],
         config_rels = ["eslint.config.mjs"],
     ),
+    matrix_case(
+        name = "matrix_typescript_biome_strict_test_globals",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "typescript",
+        generated = {
+            "matrix/sum.test.ts": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
+            "matrix/plain.ts": "export const value: number = missingName;\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome", "biome"],
+        toolfile_srcs = [
+            ":biome_profiles/strict/biome.json",
+            "//core/quality/tiers/biome:standard.json",
+            "//core/quality/tiers/biome:strict.json",
+        ],
+        toolfile_rels = [
+            "",
+            "core/quality/testdata/biome_profiles/strict/.dx/config/biome/standard.json",
+            "core/quality/testdata/biome_profiles/strict/.dx/config/biome/strict.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_profiles/strict/biome.json"],
+    ),
 ]

@@ -136,7 +136,7 @@ Source: dx. Native file: `biome.json`.
  				"noUnknownFunction": "error",
  				"noUnknownMediaFeatureName": "error",
  				"noUnknownProperty": "error",
-@@ -123,125 +165,629 @@
+@@ -123,125 +165,664 @@
  				"noUnusedVariables": "error",
  				"noVoidElementsWithChildren": "error",
  				"noVoidTypeReturn": "error",
@@ -747,9 +747,8 @@ Source: dx. Native file: `biome.json`.
 +				"useVueValidVShow": "error",
 +				"useVueValidVSlot": "error",
 +				"useWhileLoopCondition": "error"
- 			}
- 		}
--	}
++			}
++		}
 +	},
 +	"overrides": [
 +		{
@@ -768,7 +767,43 @@ Source: dx. Native file: `biome.json`.
 +					}
 +				}
 +			}
-+		}
++		},
++		{
++			"includes": [
++				"**/*.test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
++				"**/*.spec.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
++				"**/__tests__/**"
++			],
++			"javascript": {
++				"globals": [
++					"describe",
++					"it",
++					"test",
++					"expect",
++					"beforeAll",
++					"afterAll",
++					"beforeEach",
++					"afterEach",
++					"before",
++					"after",
++					"suite",
++					"suiteSetup",
++					"suiteTeardown",
++					"setup",
++					"teardown",
++					"context",
++					"specify",
++					"xdescribe",
++					"xit",
++					"xtest",
++					"fdescribe",
++					"fit",
++					"jest",
++					"vi"
++				]
+ 			}
+ 		}
+-	}
 +	]
  }
 ```

@@ -1108,7 +1108,14 @@ fn execute_phase(
 ) -> PhaseRun {
     let request = base.request;
     let phase_env = base.env(phase_nonce, phase_out, phase_err);
-    if phase == Command::Generate {
+    if request.selects_nothing(phase) {
+        let written = no_affected_targets(request.common.output, phase_env.out, phase_env.err);
+        PhaseRun {
+            code: i32::from(written.is_err()),
+            kind: PhaseKind::Clean,
+            effects: PhaseEffects::default(),
+        }
+    } else if phase == Command::Generate {
         let generate = request.phase_generate_request(phase_reports);
         execute_generate_phase(&generate, phase_env)
     } else if let Some((_, test)) = test_phases(request)
@@ -1116,13 +1123,6 @@ fn execute_phase(
         .find(|(planned, _)| *planned == phase)
     {
         execute_test_phase(test, phase_env)
-    } else if request.selects_nothing(phase) {
-        let written = no_affected_targets(request.common.output, phase_env.out, phase_env.err);
-        PhaseRun {
-            code: i32::from(written.is_err()),
-            kind: PhaseKind::Clean,
-            effects: PhaseEffects::default(),
-        }
     } else {
         match request.phase_quality_request(phase, phase_reports) {
             Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, shared),

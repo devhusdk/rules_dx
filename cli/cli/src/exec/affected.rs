@@ -200,7 +200,7 @@ fn scope_to_graph(
     if command == Command::Check && !plan.targets.is_empty() {
         plan.tests = tests;
         plan.generate = generate_scope(workspace, &plan.changed_files);
-        if plan.generate.is_empty() {
+        if plan.generate.is_empty() && plan.changed_files.iter().any(|file| file == BAZEL_LOCK) {
             plan.generate = dx_plan::plan::generate_package_scope(&plan.targets);
         }
         plan.format = owners;
@@ -338,10 +338,62 @@ fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
 
 const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
+fn under(path: &str, prefix: &str) -> bool {
+    prefix.is_empty()
+        || path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn gazelle_excludes(workspace: &Path, dir: &str) -> Vec<String> {
+    let Some(build) = BUILD_FILE_NAMES
+        .iter()
+        .find_map(|name| std::fs::read_to_string(workspace.join(dir).join(name)).ok())
+    else {
+        return Vec::new();
+    };
+    build
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude "))
+        .map(|path| path.trim().trim_start_matches("./").trim_end_matches('/'))
+        .filter(|path| !path.is_empty() && !path.contains(['*', '?', '[', '{']))
+        .map(|path| {
+            if dir.is_empty() {
+                path.to_owned()
+            } else {
+                format!("{dir}/{path}")
+            }
+        })
+        .collect()
+}
+
+fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
+    if ignores.iter().any(|prefix| under(file, prefix)) {
+        return true;
+    }
+    let mut dir = String::new();
+    for part in file.split('/') {
+        if gazelle_excludes(workspace, &dir)
+            .iter()
+            .any(|excluded| under(file, excluded))
+        {
+            return true;
+        }
+        if !dir.is_empty() {
+            dir.push('/');
+        }
+        dir.push_str(part);
+    }
+    false
+}
+
 fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+    let ignores = dx_adopt::load_graph::read_bazelignore(workspace).unwrap_or_default();
     let labels: Vec<String> = changed_files
         .iter()
         .filter(|file| file.as_str() != BAZEL_LOCK)
+        .filter(|file| !gazelle_skips(workspace, &ignores, file))
         .map(|file| {
             let mut dir = Path::new(file).parent();
             while let Some(path) = dir {
@@ -628,6 +680,9 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
         writable: Some(writable_paths(workspace, &plan.changed_files)),
         whole_repo_tests: plan.fallback.is_some(),
     });
+    if plan.whole_repo {
+        next.discard_analysis_state();
+    }
 }
 
 const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
@@ -978,6 +1033,54 @@ mod tests {
             generate_scope(dir.path(), &files(&["MODULE.bazel", "svc/a.py"])),
             ["//:all", "//svc:all"]
         );
+    }
+
+    #[test]
+    fn generate_scope_leaves_out_what_gazelle_never_visits() {
+        let dir = dx_test_scratch::scratch("dx-affected-generate-excluded-").unwrap();
+        let root = dir.path();
+        write(root, ".bazelignore", "# disposable\n./dist/\n").unwrap();
+        write(
+            root,
+            "BUILD.bazel",
+            "# gazelle:exclude fixtures/raw\n# gazelle:exclude **/gen\n",
+        )
+        .unwrap();
+        write(root, "lib/BUILD", "# gazelle:exclude vendored\n").unwrap();
+        for file in [
+            "dist/out.txt",
+            "fixtures/raw/a.py",
+            "fixtures/rawer/a.py",
+            "lib/vendored/x/a.py",
+            "lib/gen/a.py",
+            "distro/a.py",
+        ] {
+            write(root, file, "x = 1\n").unwrap();
+        }
+        let scope = |names: &[&str]| -> Vec<String> {
+            let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            generate_scope(root, &names)
+        };
+        assert!(scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty());
+        assert_eq!(
+            scope(&["fixtures/rawer/a.py", "lib/gen/a.py", "distro/a.py"]),
+            ["//distro:all", "//fixtures/rawer:all", "//lib/gen:all"]
+        );
+    }
+
+    #[test]
+    fn a_check_with_only_excluded_changes_skips_generate() {
+        let dir = repo();
+        let root = dir.path();
+        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
+        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
+        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap();
+        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        write(root, "a/a.txt", "changed\n").unwrap();
+        let (plan, _) = run(root, Command::Check, &[&graph()]);
+        assert!(!plan.targets.is_empty());
+        assert!(plan.generate.is_empty(), "{:?}", plan.generate);
     }
 
     #[test]
@@ -1846,6 +1949,27 @@ mod tests {
             dir.path(),
         );
         assert!(next.affected_handoff.expect("handoff").whole_repo_tests);
+    }
+
+    #[test]
+    fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
+        let discards = |plan: &AffectedPlan, root: &Path| {
+            let mut next =
+                dx_plan::args::parse(&dx_testing::cli::strings(&["check"])).expect("parses");
+            scope_handoff(&mut next, plan, root);
+            next.raw_bazel_options()
+                .iter()
+                .any(|option| option == "--notrack_incremental_state")
+        };
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let (narrow, _) = run(dir.path(), Command::Check, &[&graph()]);
+        assert!(!discards(&narrow, dir.path()));
+        let dir = repo();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        let (whole, _) = run(dir.path(), Command::Check, &[]);
+        assert!(whole.whole_repo);
+        assert!(discards(&whole, dir.path()));
     }
 
     #[test]

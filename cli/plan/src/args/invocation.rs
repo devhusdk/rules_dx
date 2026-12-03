@@ -178,6 +178,8 @@ impl UmbrellaRequest {
             &self.format_targets
         } else if phase == Command::Lint {
             &self.lint_targets
+        } else if phase == Command::Generate {
+            &self.generate_targets
         } else {
             return false;
         };
@@ -400,6 +402,12 @@ impl Invocation {
 
     pub fn analysis_only(&mut self) {
         self.bazel_options.push("--nobuild".to_owned());
+    }
+
+    pub fn discard_analysis_state(&mut self) {
+        self.bazel_options.extend(
+            ["--notrack_incremental_state", "--nokeep_state_after_build"].map(str::to_owned),
+        );
     }
 
     #[must_use]
@@ -1042,7 +1050,7 @@ mod tests {
         assert!(request.selects_nothing(Command::Format));
         assert!(request.selects_nothing(Command::Lint));
         assert!(!request.selects_nothing(Command::Typecheck));
-        assert!(!request.selects_nothing(Command::Generate));
+        assert!(request.selects_nothing(Command::Generate));
         let plain = invocation_for(Command::Check, &[]);
         let request = plain.umbrella_request().expect("umbrella");
         assert!(!request.selects_nothing(Command::Lint));
@@ -1384,6 +1392,20 @@ mod tests {
         let mut build = parsed(&["build", "--", "--jobs=4"]);
         build.analysis_only();
         assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
+    }
+
+    #[test]
+    fn discard_analysis_state_drops_the_graph_after_each_command() {
+        let mut check = parsed(&["check", "--", "--jobs=4"]);
+        check.discard_analysis_state();
+        assert_eq!(
+            check.raw_bazel_options(),
+            [
+                "--jobs=4",
+                "--notrack_incremental_state",
+                "--nokeep_state_after_build"
+            ]
+        );
     }
 
     #[test]

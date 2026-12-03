@@ -113,7 +113,10 @@ fn license_marks(module: &str) -> impl Iterator<Item = String> {
         .map(|id| dx_families::license_mark(&id))
 }
 
-pub fn consumer_quality_marks(root: &Path, targets: &[String]) -> Result<BTreeSet<String>, AdoptError> {
+pub fn consumer_quality_marks(
+    root: &Path,
+    targets: &[String],
+) -> Result<BTreeSet<String>, AdoptError> {
     let all = source_files(root);
     let packages = package_dirs(&all);
     let scopes: Vec<PackageScope> = targets.iter().map(|target| package_scope(target)).collect();
@@ -620,7 +623,8 @@ mod tests {
         write(dir.path(), "tools/BUILD.bazel", "").unwrap();
         for module in ["", "module(name = \"rules_dx\")\n"] {
             write(dir.path(), MODULE_FILE, module).unwrap();
-            let marks = consumer_quality_marks(dir.path(), &["//src:a".to_owned()]).expect("dx.toml");
+            let marks =
+                consumer_quality_marks(dir.path(), &["//src:a".to_owned()]).expect("dx.toml");
             assert!(marks.contains(".py"), "{module:?}: {marks:?}");
             assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
         }
@@ -630,9 +634,7 @@ mod tests {
     fn consumer_quality_marks_name_the_tools_dx_toml_turns_on() {
         let dir = workspace(&["README.md"], false);
         let whole = ["//...".to_owned()];
-        let marks = || {
-            consumer_quality_marks(dir.path(), &whole).expect("dx.toml")
-        };
+        let marks = || consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
         let defaults = marks();
         assert!(defaults.contains(".md"), "{defaults:?}");
         assert!(

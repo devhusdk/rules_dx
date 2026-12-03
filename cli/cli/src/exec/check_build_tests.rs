@@ -350,8 +350,14 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
             .collect()
     };
     let format_alone = families(&builds[0][0]);
-    assert!(format_alone.iter().any(|id| id == "markdown"), "{format_alone:?}");
-    assert!(!format_alone.iter().any(|id| id == "python"), "{format_alone:?}");
+    assert!(
+        format_alone.iter().any(|id| id == "markdown"),
+        "{format_alone:?}"
+    );
+    assert!(
+        !format_alone.iter().any(|id| id == "python"),
+        "{format_alone:?}"
+    );
     let shared = families(&builds[1][0]);
     for id in ["markdown", "python"] {
         assert!(shared.iter().any(|family| family == id), "{id}: {shared:?}");

@@ -1,3 +1,4 @@
+//! The crate.
 use runfiles as _;
 use serde as _;
 use support_matrix::runfiles_source::RunfilesSource;
@@ -63,7 +64,7 @@ fn a_row_tag_naming_no_row_fails() {
             }
             let mut labels: serde_json::Map<String, serde_json::Value> =
                 serde_json::from_str(&text).expect("row labels parse");
-            labels.insert("no_such_row".to_owned(), serde_json::json!([]));
+            let _unused1 = labels.insert("no_such_row".to_owned(), serde_json::json!([]));
             Ok(serde_json::to_string(&labels).expect("row labels serialize"))
         }
     }

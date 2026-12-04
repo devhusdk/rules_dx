@@ -1,5 +1,5 @@
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 use crate::{Facts, Row, RowPlatforms};
 
@@ -278,7 +278,9 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
         .join(", ")
 }
 
+/// The `shows_quality` function.
 #[must_use]
+#[inline]
 pub fn shows_quality(row: &Row) -> bool {
     match row.section.as_str() {
         "targets" => !row.families.is_empty(),
@@ -360,7 +362,9 @@ fn quality_table(facts: &Facts) -> String {
     )
 }
 
+/// The `render` function.
 #[must_use]
+#[inline]
 pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> String {
     let ids: Vec<String> = facts
         .platforms
@@ -496,7 +500,7 @@ mod tests {
     #[test]
     fn separates_not_applicable_capability_blocks() {
         let mut facts = parse_facts(FACTS).expect("facts");
-        facts
+        let _unused1 = facts
             .not_applicable
             .entry("format".to_owned())
             .or_default()
@@ -560,7 +564,7 @@ mod tests {
     fn lists_compilers_outside_quality() {
         let mut facts = parse_facts(FACTS).expect("facts");
         assert_eq!(blocked_cell(&facts, &facts.rows[1]), "none");
-        facts.compiler_blockers.insert(
+        let _unused2 = facts.compiler_blockers.insert(
             "cc_llvm".to_owned(),
             BTreeMap::from([("macos_arm64".to_owned(), "needs a runner".to_owned())]),
         );

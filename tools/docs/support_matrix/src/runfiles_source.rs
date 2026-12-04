@@ -1,10 +1,14 @@
 use crate::{Source, SupportMatrixError};
+use dx_atomic_fs::path_io;
 
+/// The `RunfilesSource` struct.
 pub struct RunfilesSource {
     runfiles: runfiles::Runfiles,
 }
 
 impl RunfilesSource {
+    /// The `create` function.
+    #[inline]
     pub fn create() -> Result<Self, SupportMatrixError> {
         runfiles::Runfiles::create()
             .map(|runfiles| Self { runfiles })
@@ -13,6 +17,7 @@ impl RunfilesSource {
 }
 
 impl Source for RunfilesSource {
+    #[inline]
     fn read(&self, path: &str) -> Result<String, SupportMatrixError> {
         let key = match path.strip_prefix('@') {
             Some(external) => external.replacen('/', "+/", 1),
@@ -23,7 +28,7 @@ impl Source for RunfilesSource {
                 path: path.to_owned(),
             });
         };
-        dx_atomic_fs::path_io::read_to_string(&found).map_err(|source| SupportMatrixError::Read {
+        path_io::read_to_string(&found).map_err(|source| SupportMatrixError::Read {
             path: path.to_owned(),
             source,
         })

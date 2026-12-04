@@ -3,31 +3,50 @@ use std::fmt;
 
 use serde_json::Value;
 
+/// The `WorkflowError` struct.
 #[derive(Debug)]
 pub struct WorkflowError {
+    /// The `path` field.
     pub path: String,
+    /// The `problem` field.
     pub problem: Problem,
 }
 
+/// The `Problem` enum.
 #[derive(Debug)]
 pub enum Problem {
+    /// The `Yaml` variant.
     Yaml(yaml_serde::Error),
+    /// The `NotString` variant.
     NotString(&'static str),
+    /// The `NotList` variant.
     NotList(&'static str),
+    /// The `CheckList` variant.
     CheckList(serde_json::Error),
+    /// The `HostLine` variant.
     HostLine(String),
+    /// The `MatrixPlatform` variant.
     MatrixPlatform { job: String },
+    /// The `NoJobs` variant.
     NoJobs,
+    /// The `NoRunsOn` variant.
     NoRunsOn { job: String },
+    /// The `UnknownRunner` variant.
     UnknownRunner { job: String, label: String },
+    /// The `UnterminatedTag` variant.
     UnterminatedTag { job: String },
+    /// The `TagPattern` variant.
     TagPattern { job: String, tag: String },
+    /// The `NoMatrixInclude` variant.
     NoMatrixInclude { job: String },
+    /// The `MatrixExclude` variant.
     MatrixExclude { job: String },
+    /// The `PlatformWithoutRunner` variant.
     PlatformWithoutRunner { job: String, platform: String },
 }
 
 impl fmt::Display for Problem {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Yaml(source) => write!(f, "not valid workflow YAML: {source}"),
@@ -68,13 +87,15 @@ impl fmt::Display for Problem {
 }
 
 impl fmt::Display for WorkflowError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.path, self.problem)
     }
 }
 
-impl std::error::Error for WorkflowError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for WorkflowError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match &self.problem {
             Problem::Yaml(source) => Some(source),
             Problem::CheckList(source) => Some(source),
@@ -110,16 +131,22 @@ fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
     yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
 }
 
+/// The `HOSTS_TABLE` constant.
 pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
 const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
 const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
 
+/// The `CheckJob` struct.
 #[derive(Debug)]
 pub struct CheckJob {
+    /// The `platforms` field.
     pub platforms: Vec<String>,
+    /// The `skipped_tags` field.
     pub skipped_tags: Vec<String>,
 }
 
+/// The `check_job` function.
+#[inline]
 pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
     let job = field(field(&document, "jobs"), "check");
@@ -184,6 +211,7 @@ fn every_host(runners: &BTreeMap<String, String>) -> Vec<String> {
 }
 
 /// Maps each runner label in the host table to its platform.
+#[inline]
 pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, String>, WorkflowError> {
     let mut runners = BTreeMap::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
@@ -192,7 +220,7 @@ pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, Strin
         else {
             return Err(error(path, Problem::HostLine(line.to_owned())));
         };
-        runners.insert(runner.to_owned(), platform.to_owned());
+        let _unused1 = runners.insert(runner.to_owned(), platform.to_owned());
     }
     Ok(runners)
 }
@@ -241,6 +269,8 @@ fn runner_label(runs_on: &str) -> &str {
     fallback.trim().trim_matches('\'')
 }
 
+/// The `workflow_platforms` function.
+#[inline]
 pub fn workflow_platforms(
     path: &str,
     text: &str,
@@ -286,6 +316,8 @@ pub fn workflow_platforms(
     Ok(platforms)
 }
 
+/// The `tag_job_platforms` function.
+#[inline]
 pub fn tag_job_platforms(
     path: &str,
     text: &str,

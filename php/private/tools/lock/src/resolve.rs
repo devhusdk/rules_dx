@@ -187,7 +187,7 @@ impl<'download> Php<'download> {
             .unwrap_or_default();
         let mut cache = BTreeMap::new();
         let mut chosen: BTreeMap<String, Chosen> = BTreeMap::new();
-        for _ in 0_i32..64_i32 {
+        for _ in 0i32..64i32 {
             let mut wanted: BTreeMap<String, Vec<(String, Constraint)>> = BTreeMap::new();
             let mut queue: Vec<(String, String, String)> = roots
                 .iter()
@@ -435,7 +435,7 @@ fn bump(version: Bound, index: usize) -> Result<Bound, String> {
         .get(index)
         .ok_or_else(|| format!("version part {index} is out of range"))?
         .saturating_add(1);
-    let mut out = [0_u64; 4];
+    let mut out = [0u64; 4];
     for (at, (slot, part)) in out.iter_mut().zip(version).enumerate() {
         *slot = match at.cmp(&index) {
             Ordering::Less => part,
@@ -644,8 +644,8 @@ pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
 
 fn partial(text: &str) -> Result<(Bound, usize), String> {
     let trimmed = text.strip_prefix('v').unwrap_or(text);
-    let mut out = [0_u64; 4];
-    let mut count = 0_usize;
+    let mut out = [0u64; 4];
+    let mut count = 0usize;
     for part in trimmed.split('.') {
         let Some(slot) = out.get_mut(count) else {
             return Err(format!("{trimmed:?} has more than four parts"));

@@ -9,7 +9,7 @@ fn main() {
     let code = args
         .next()
         .and_then(|code| code.parse().ok())
-        .unwrap_or(2_i32);
+        .unwrap_or(2i32);
     let stderr = args.next().unwrap_or_default();
     for arg in args {
         drop(writeln!(io::stdout(), "ARG:{arg}"));

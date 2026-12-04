@@ -190,7 +190,7 @@ mod tests {
                 .expect("run");
             assert_eq!(
                 status.status.code(),
-                Some(1_i32),
+                Some(1i32),
                 "{name}: {}",
                 String::from_utf8_lossy(&status.stderr)
             );

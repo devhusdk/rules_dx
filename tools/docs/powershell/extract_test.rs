@@ -294,7 +294,7 @@ mod tests {
                 .args(["--package", "Demo"])
                 .output()
                 .expect("run the mapper");
-            assert_eq!(run.status.code(), Some(1_i32), "{name}");
+            assert_eq!(run.status.code(), Some(1i32), "{name}");
             let stderr = String::from_utf8_lossy(&run.stderr);
             assert!(
                 stderr.starts_with("powershell_extract: "),
@@ -307,6 +307,6 @@ mod tests {
             .args(["--api", "x.json"])
             .output()
             .expect("run the mapper");
-        assert_eq!(usage.status.code(), Some(2_i32));
+        assert_eq!(usage.status.code(), Some(2i32));
     }
 }

@@ -103,7 +103,7 @@ impl Store {
     /// Returns the C error code, such as `ERROR_EMPTY`, when no value is removed.
     #[inline]
     pub fn pop(&mut self) -> Result<i32, i32> {
-        let mut out = 0_i32;
+        let mut out = 0i32;
         // SAFETY: self.raw is a live store and out is a valid i32 out-pointer.
         let rc = unsafe { abi_pop(self.raw, &raw mut out) };
         if rc == ERROR_OK { Ok(out) } else { Err(rc) }
@@ -147,22 +147,22 @@ mod tests {
 
     #[test]
     fn owns_create_destroy_roundtrip() {
-        let mut store = Store::create(2_i32).expect("independent create");
+        let mut store = Store::create(2i32).expect("independent create");
         assert!(store.is_empty(), "a new store is empty");
-        assert_eq!(store.push(11_i32), ERROR_OK);
-        assert_eq!(store.push(22_i32), ERROR_OK);
-        assert_eq!(store.len(), 2_i32);
-        assert_eq!(store.push(33_i32), ERROR_FULL);
-        assert_eq!(store.pop(), Ok(22_i32));
-        assert_eq!(store.pop(), Ok(11_i32));
+        assert_eq!(store.push(11i32), ERROR_OK);
+        assert_eq!(store.push(22i32), ERROR_OK);
+        assert_eq!(store.len(), 2i32);
+        assert_eq!(store.push(33i32), ERROR_FULL);
+        assert_eq!(store.pop(), Ok(22i32));
+        assert_eq!(store.pop(), Ok(11i32));
         assert_eq!(store.pop(), Err(ERROR_EMPTY));
     }
 
     #[test]
     fn rejects_bad_capacity() {
-        assert!(Store::create(0_i32).is_none(), "zero capacity is rejected");
+        assert!(Store::create(0i32).is_none(), "zero capacity is rejected");
         assert!(
-            Store::create(-4_i32).is_none(),
+            Store::create(-4i32).is_none(),
             "negative capacity is rejected"
         );
     }

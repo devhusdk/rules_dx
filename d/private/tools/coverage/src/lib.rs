@@ -90,7 +90,7 @@ fn run() -> Result<i32, String> {
 pub fn main() -> ExitCode {
     let code = run().unwrap_or_else(|message| {
         drop(writeln!(io::stderr(), "dx: {message}"));
-        1_i32
+        1i32
     });
     process::exit(code);
 }

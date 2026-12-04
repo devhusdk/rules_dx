@@ -8,7 +8,7 @@ pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
         .or_else(|| summary.rsplit_once(" has no code"))
         .map(|(path, _)| path)?;
     let mut out = format!("SF:{path}\n");
-    let (mut found, mut hit) = (0_usize, 0_usize);
+    let (mut found, mut hit) = (0usize, 0usize);
     for (index, line) in lines.iter().enumerate() {
         let Some((hits, _)) = line.split_once('|') else {
             continue;
@@ -20,7 +20,7 @@ pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
         hit = hit.saturating_add(usize::from(count > 0));
         out = format!("{out}DA:{},{count}\n", index.saturating_add(1));
     }
-    if found == 0_usize {
+    if found == 0usize {
         return None;
     }
     out = format!("{out}LF:{found}\nLH:{hit}\nend_of_record\n");

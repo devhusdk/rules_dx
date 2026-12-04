@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn help_names_every_flag_and_exits_zero() {
         let run = run(&["--help"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         for flag in [
             "--exit-code",
             "--stdout-bytes",
@@ -106,15 +106,15 @@ mod tests {
 
     #[test]
     fn chosen_exit_status_reaches_the_parent() {
-        assert_eq!(run(&["--exit-code=0"]).status.code(), Some(0_i32));
-        assert_eq!(run(&["--exit-code=7"]).status.code(), Some(7_i32));
-        assert_eq!(run(&["--exit-code=255"]).status.code(), Some(255_i32));
+        assert_eq!(run(&["--exit-code=0"]).status.code(), Some(0i32));
+        assert_eq!(run(&["--exit-code=7"]).status.code(), Some(7i32));
+        assert_eq!(run(&["--exit-code=255"]).status.code(), Some(255i32));
     }
 
     #[test]
     fn stdout_and_stderr_byte_counts_are_exact() {
         let run = run(&["--stdout-bytes=5", "--stderr-bytes=3"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert_eq!(run.stdout, "\0\0\0\0\0");
         assert_eq!(run.stderr, "\0\0\0");
     }
@@ -135,7 +135,7 @@ mod tests {
     fn sleeping_holds_the_child_before_it_exits() {
         let started = Instant::now();
         let run = run(&["--sleep-ms=250", "--exit-code=4"]);
-        assert_eq!(run.status.code(), Some(4_i32));
+        assert_eq!(run.status.code(), Some(4i32));
         assert!(
             started.elapsed().as_millis() >= 200,
             "probe exited after {:?}",
@@ -153,7 +153,7 @@ mod tests {
             "--sleep-ms=30000",
             "--exit-code=5",
         ]);
-        assert_eq!(run.status.code(), Some(5_i32));
+        assert_eq!(run.status.code(), Some(5i32));
     }
 
     #[test]
@@ -162,32 +162,32 @@ mod tests {
             &["--require-env=DX_PROBE_HELD=kept"],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(held.status.code(), Some(0_i32));
+        assert_eq!(held.status.code(), Some(0i32));
         let wrong = run_with(
             &["--require-env=DX_PROBE_HELD=kept"],
             &[("DX_PROBE_HELD", "other")],
         );
-        assert_eq!(wrong.status.code(), Some(70_i32));
+        assert_eq!(wrong.status.code(), Some(70i32));
         assert!(
             wrong.stderr.contains("DX_PROBE_HELD must hold kept"),
             "{}",
             wrong.stderr
         );
         let missing = run(&[&format!("--require-env={ABSENT}=kept")]);
-        assert_eq!(missing.status.code(), Some(70_i32));
+        assert_eq!(missing.status.code(), Some(70i32));
         let unset = run(&[&format!("--require-env={ABSENT}")]);
-        assert_eq!(unset.status.code(), Some(70_i32));
+        assert_eq!(unset.status.code(), Some(70i32));
     }
 
     #[test]
     fn forbidden_environment_reports_a_set_name() {
         let clear = run(&[&format!("--forbid-env={ABSENT}")]);
-        assert_eq!(clear.status.code(), Some(0_i32));
+        assert_eq!(clear.status.code(), Some(0i32));
         let set = run_with(
             &["--forbid-env=DX_PROBE_HELD"],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(set.status.code(), Some(71_i32));
+        assert_eq!(set.status.code(), Some(71i32));
         assert!(
             set.stderr.contains("DX_PROBE_HELD is set"),
             "{}",
@@ -204,7 +204,7 @@ mod tests {
             ],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert_eq!(run.stdout, "kept\n<unset>\n");
     }
 
@@ -214,7 +214,7 @@ mod tests {
             &["--print-env-all"],
             &[("DX_PROBE_HELD", "kept"), ("DX_PROBE_ALPHA", "1")],
         );
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert!(
             run.stdout.contains("\nDX_PROBE_ALPHA=1\n"),
             "{}",
@@ -240,14 +240,14 @@ mod tests {
     #[test]
     fn print_argv_echoes_one_argument_per_line() {
         let run = run(&["--print-argv", "--descendant-exit=0"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert_eq!(run.stdout, "--print-argv\n--descendant-exit=0\n");
     }
 
     #[test]
     fn print_cwd_reports_the_working_directory() {
         let run = run(&["--print-cwd"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         let cwd = env::current_dir().expect("readable working directory");
         assert_eq!(run.stdout, format!("{}\n", cwd.to_string_lossy()));
     }
@@ -267,7 +267,7 @@ mod tests {
                 ("PROCESS_PROBE_CALL_EXIT", "3"),
             ],
         );
-        assert_eq!(run.status.code(), Some(3_i32), "{}", run.stderr);
+        assert_eq!(run.status.code(), Some(3i32), "{}", run.stderr);
         assert_eq!(run.stdout, "//pkg:alpha\n");
         assert_eq!(run.stderr, "probe: refused\n");
         let cwd = env::current_dir().expect("readable working directory");
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn print_exe_reports_the_probe_binary() {
         let run = run(&["--print-exe"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         let printed = fs::canonicalize(run.stdout.trim()).expect("printed path exists");
         let expected = fs::canonicalize(probe()).expect("probe path exists");
         assert_eq!(printed, expected);
@@ -298,7 +298,7 @@ mod tests {
             "--descendant-stdout-bytes=3",
             "--descendant-exit=9",
         ]);
-        assert_eq!(run.status.code(), Some(9_i32));
+        assert_eq!(run.status.code(), Some(9i32));
         assert_eq!(run.stdout.len(), 5, "both generations write to one pipe");
         assert_eq!(run.stdout, "\0\0\0\0\0");
     }
@@ -307,7 +307,7 @@ mod tests {
     fn a_descendant_sleeps_before_the_parent_exits() {
         let started = Instant::now();
         let run = run(&["--spawn-descendant", "--descendant-sleep-ms=250"]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert!(
             started.elapsed().as_millis() >= 200,
             "parent exited after {:?}",
@@ -325,7 +325,7 @@ mod tests {
             "--descendant-sleep-ms=10",
             &format!("--descendant-marker={}", marker.display()),
         ]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert!(
             marker.exists(),
             "a surviving descendant creates its marker: {}",
@@ -347,7 +347,7 @@ mod tests {
         ]);
         assert_eq!(
             run.status.code(),
-            Some(3_i32),
+            Some(3i32),
             "the parent exits with its own code while the descendant runs"
         );
         assert!(
@@ -371,12 +371,12 @@ mod tests {
             "--descendant-alive-lock",
         ] {
             let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64_i32), "{arg} must be rejected");
+            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
             assert!(run.stderr.contains("needs a value"), "{}", run.stderr);
         }
         for arg in ["--alive-lock=", "--descendant-alive-lock="] {
             let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64_i32), "{arg} must be rejected");
+            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
             assert!(run.stderr.contains("needs a path"), "{}", run.stderr);
         }
     }
@@ -390,7 +390,7 @@ mod tests {
             "--nope=1",
         ] {
             let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64_i32), "{arg} must be rejected");
+            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
             assert!(run.stderr.contains("process_probe:"), "{}", run.stderr);
         }
     }
@@ -404,7 +404,7 @@ mod tests {
             "--detached-descendant=1",
         ] {
             let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64_i32), "{arg} must be rejected");
+            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
             assert!(run.stderr.contains("takes no value"), "{}", run.stderr);
         }
     }
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn a_usage_error_documents_the_grammar() {
         let run = run(&["--nope=1"]);
-        assert_eq!(run.status.code(), Some(64_i32));
+        assert_eq!(run.status.code(), Some(64i32));
         assert!(
             run.stderr.contains("Usage: process_probe"),
             "{}",
@@ -423,10 +423,10 @@ mod tests {
     #[test]
     fn the_console_ctrl_flags_parse_and_fail_off_windows() {
         let bad = run(&["--ctrl-c-console=abc"]);
-        assert_eq!(bad.status.code(), Some(64_i32));
+        assert_eq!(bad.status.code(), Some(64i32));
         assert!(bad.stderr.contains("needs a number"), "{}", bad.stderr);
         let switch = run(&["--ignore-console-ctrl=1"]);
-        assert_eq!(switch.status.code(), Some(64_i32));
+        assert_eq!(switch.status.code(), Some(64i32));
         assert!(
             switch.stderr.contains("takes no value"),
             "{}",
@@ -435,7 +435,7 @@ mod tests {
         if cfg!(not(windows)) {
             for flag in ["--ctrl-c-console=1", "--ignore-console-ctrl"] {
                 let run = run(&[flag]);
-                assert_eq!(run.status.code(), Some(64_i32), "{flag}");
+                assert_eq!(run.status.code(), Some(64i32), "{flag}");
                 assert!(run.stderr.contains("need windows"), "{}", run.stderr);
             }
         }
@@ -447,7 +447,7 @@ mod tests {
         use std::os::unix::process::ExitStatusExt as _;
         let run = run(&["--raise-signal=15"]);
         assert_eq!(run.status.code(), None);
-        assert_eq!(run.status.signal(), Some(15_i32));
+        assert_eq!(run.status.signal(), Some(15i32));
     }
 
     #[cfg(unix)]
@@ -485,8 +485,8 @@ mod tests {
         for n in 1..=2 {
             // SAFETY: kill takes plain integers and has no memory preconditions.
             assert_eq!(
-                unsafe { kill(i32::try_from(child.0.id()).unwrap(), 2_i32) },
-                0_i32
+                unsafe { kill(i32::try_from(child.0.id()).unwrap(), 2i32) },
+                0i32
             );
             drop(sigints_logged(&log, n));
         }
@@ -501,7 +501,7 @@ mod tests {
             .unwrap_or_else(|error| {
                 panic!("the probe did not exit after its gate opened: {error}")
             });
-        assert_eq!(status.code(), Some(0_i32), "the probe must exit cleanly");
+        assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }
 
     #[test]
@@ -520,7 +520,7 @@ mod tests {
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-gate={}", release.0.display()),
         ]);
-        assert_eq!(run.status.code(), Some(0_i32));
+        assert_eq!(run.status.code(), Some(0i32));
         assert!(run.stdout.is_empty(), "{:?}", run.stdout);
         assert!(
             !marker.exists(),
@@ -569,7 +569,7 @@ mod tests {
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-gate={}", release.0.display()),
         ]);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", run.stderr);
+        assert_eq!(run.status.code(), Some(0i32), "{}", run.stderr);
         assert!(
             lock.exists(),
             "the parent exited before its descendant armed"
@@ -593,19 +593,19 @@ mod tests {
                 .expect("probe must execute")
                 .status
                 .code(),
-            Some(0_i32)
+            Some(0i32)
         );
         assert_eq!(
             dx_testing::run(&probe(), &["build", "//app:bin"], &envs)
                 .expect("probe must execute")
                 .status
                 .code(),
-            Some(0_i32)
+            Some(0i32)
         );
         fs::write(dir.join("stop"), "").expect("stop file");
         let run =
             dx_testing::run(&probe(), &["run", "//app:bin"], &envs).expect("probe must execute");
-        assert_eq!(run.status.code(), Some(0_i32), "{}", run.stderr);
+        assert_eq!(run.status.code(), Some(0i32), "{}", run.stderr);
         assert_eq!(
             fs::read_to_string(dir.join("start-1")).expect("first launch"),
             "build //app:bin"

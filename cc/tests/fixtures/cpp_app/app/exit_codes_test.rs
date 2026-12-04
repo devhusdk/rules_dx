@@ -50,7 +50,7 @@ mod tests {
     fn malformed_menu_exits_4() {
         let bad = dx_testing::env_file("PANTRY_BAD_MENU");
         let run = pantry(&[bad.to_str().expect("utf-8 path")], None, true);
-        assert_eq!(run.status.code(), Some(4_i32));
+        assert_eq!(run.status.code(), Some(4i32));
         assert!(
             stderr(&run).contains("line 2: bad price"),
             "{}",
@@ -61,20 +61,20 @@ mod tests {
     #[test]
     fn missing_menu_exits_4() {
         let run = pantry(&["absent.csv"], None, true);
-        assert_eq!(run.status.code(), Some(4_i32));
+        assert_eq!(run.status.code(), Some(4i32));
         assert_eq!(stderr(&run), "pantry: cannot open absent.csv\n");
     }
 
     #[test]
     fn unavailable_runfiles_exit_3() {
         let run = pantry(&[], None, false);
-        assert_eq!(run.status.code(), Some(3_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(3i32), "{}", stderr(&run));
     }
 
     #[test]
     fn packaged_menu_is_found_from_any_directory() {
         let run = pantry(&[], None, true);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert!(text(&run.stdout).contains("total dessert 790\n"));
     }
 
@@ -83,7 +83,7 @@ mod tests {
         let menu = dx_testing::env_file("PANTRY_MENU");
         let dir = menu.parent().expect("parent").to_path_buf();
         let run = pantry(&["menu.csv"], Some(&dir), true);
-        assert_eq!(run.status.code(), Some(0_i32), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert!(text(&run.stdout).contains("total main 3830\n"));
     }
 }

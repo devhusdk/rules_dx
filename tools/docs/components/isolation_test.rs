@@ -64,7 +64,7 @@ mod tests {
                 "src/Hostile.vue",
             ],
         );
-        assert_eq!(output.status.code(), Some(1_i32), "{}", text(&output));
+        assert_eq!(output.status.code(), Some(1i32), "{}", text(&output));
         assert!(
             text(&output).contains("vueCompilerOptions.plugins"),
             "{}",
@@ -146,7 +146,7 @@ mod tests {
         ] {
             let output = run(root, &args);
             assert!(
-                matches!(output.status.code(), Some(1_i32 | 2_i32)),
+                matches!(output.status.code(), Some(1i32 | 2i32)),
                 "{name}: {:?} {}",
                 output.status.code(),
                 text(&output)
@@ -192,7 +192,7 @@ mod tests {
                 .expect("run the launcher");
             assert_eq!(
                 output.status.code(),
-                Some(2_i32),
+                Some(2i32),
                 "{name}: {}",
                 text(&output)
             );
@@ -237,7 +237,7 @@ mod tests {
                 .expect("run the launcher");
             assert_eq!(
                 output.status.code(),
-                Some(2_i32),
+                Some(2i32),
                 "{name}: {}",
                 text(&output)
             );
@@ -282,12 +282,12 @@ mod tests {
                 .output()
                 .expect("run the launcher");
             if name == "side effect import" {
-                assert_eq!(output.status.code(), Some(0_i32), "{}", text(&output));
+                assert_eq!(output.status.code(), Some(0i32), "{}", text(&output));
                 fs::remove_file(root.join("out.json")).expect("out.json");
             } else {
                 assert_eq!(
                     output.status.code(),
-                    Some(2_i32),
+                    Some(2i32),
                     "{name}: {}",
                     text(&output)
                 );

@@ -7,7 +7,7 @@ use std::io::{self, Write as _};
 use std::process;
 
 const SUBCOMMAND: &str = "ruby_lock";
-const EXIT_USAGE: i32 = 2_i32;
+const EXIT_USAGE: i32 = 2i32;
 
 // LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {

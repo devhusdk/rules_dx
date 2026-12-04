@@ -149,10 +149,10 @@ fn exit_code(status: ExitStatus) -> i32 {
     {
         use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
-            return 128_i32.saturating_add(signal);
+            return 128i32.saturating_add(signal);
         }
     }
-    1_i32
+    1i32
 }
 
 fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
@@ -192,7 +192,7 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
                     .map_err(|write_error| write_error.to_string())?,
                 None => drop(write!(io::stderr(), "{message}")),
             }
-            Ok(127_i32)
+            Ok(127i32)
         }
     }
 }
@@ -207,7 +207,7 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
 pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> {
     if let Some(message) = &request.fail {
         drop(writeln!(io::stderr(), "{message}"));
-        return Ok(1_i32);
+        return Ok(1i32);
     }
     let command = if request.expand_bazel {
         expand_bazel(&request.command, values)?
@@ -218,9 +218,9 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
     if let Some(path) = &request.status {
         fs::write(path, format!("{code}\n"))
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        return Ok(0_i32);
+        return Ok(0i32);
     }
-    Ok(if request.ignore_exit { 0_i32 } else { code })
+    Ok(if request.ignore_exit { 0i32 } else { code })
 }
 
 fn text(value: OsString) -> Result<String, String> {
@@ -254,6 +254,6 @@ fn execute<I: IntoIterator<Item = OsString>>(args: I) -> Result<i32, String> {
 pub fn run_process<I: IntoIterator<Item = OsString>>(args: I) -> i32 {
     execute(args).unwrap_or_else(|error| {
         drop(writeln!(io::stderr(), "capture: {error}"));
-        2_i32
+        2i32
     })
 }

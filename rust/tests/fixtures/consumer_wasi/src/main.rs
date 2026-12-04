@@ -11,7 +11,7 @@ fn main() -> io::Result<()> {
         writeln!(stdout, "{line}")?;
     }
     if let Ok(code) = env::var("DX_WASI_EXIT") {
-        process::exit(code.parse().unwrap_or(1_i32));
+        process::exit(code.parse().unwrap_or(1i32));
     }
     Ok(())
 }

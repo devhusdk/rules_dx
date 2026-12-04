@@ -55,12 +55,12 @@ mod tests {
     }
 
     fn gazelle_hash(n: usize) -> String {
-        hash(11_usize.saturating_add(n))
+        hash(11usize.saturating_add(n))
     }
 
     fn launcher_hash(n: usize) -> String {
         hash(
-            11_usize
+            11usize
                 .saturating_add(RELEASE_ASSETS.len())
                 .saturating_add(n),
         )
@@ -69,8 +69,8 @@ mod tests {
     fn platform_hash(tool_index: usize, n: usize) -> String {
         let rows = RELEASE_ASSETS
             .len()
-            .saturating_mul(2_usize.saturating_add(tool_index));
-        hash(11_usize.saturating_add(rows).saturating_add(n))
+            .saturating_mul(2usize.saturating_add(tool_index));
+        hash(11usize.saturating_add(rows).saturating_add(n))
     }
 
     fn without_first_line(text: &str) -> String {
@@ -749,7 +749,7 @@ mod tests {
         let document: serde_json::Value = serde_json::from_str(&pinned().runtimes).unwrap();
         let index = document.as_object().unwrap();
         let entries = archives();
-        assert_ne!(entries.len(), 0_usize, "the archive registry is empty");
+        assert_ne!(entries.len(), 0usize, "the archive registry is empty");
         assert_eq!(index.len(), entries.len());
         for (n, entry) in entries.iter().enumerate() {
             let archive = &index[&entry.key];
@@ -896,7 +896,7 @@ mod tests {
             .collect();
         assert_ne!(
             registered.len(),
-            0_usize,
+            0usize,
             "no runtimes platform is registered"
         );
         assert_eq!(built, registered);

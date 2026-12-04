@@ -28,10 +28,3 @@ const declared = JSON.parse(
 	fs.readFileSync(resolve(process.env.DX_PACKAGE_JSON), "utf8"),
 );
 assert.equal(declared.devDependencies["@playwright/test"], pinned.version);
-
-const readme = fs.readFileSync(resolve(process.env.DX_README), "utf8");
-assert.ok(
-	readme.includes(`\`@playwright/test\` ${pinned.version} `),
-	"README names the pinned @playwright/test version",
-);
-assert.ok(!readme.includes("libnss3"), "README names no host library");

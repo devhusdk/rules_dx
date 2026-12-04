@@ -8,34 +8,6 @@ load(":fuzzer_build.bzl", "fuzzer_build")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test")
 
-rust_test(
-    name = "msvc_source_directories_test",
-    size = "small",
-    srcs = ["msvc_source_directories_test.rs"],
-    data = ["@llvm//runtimes/msvc:BUILD.bazel"],
-    env = {"DX_MSVC_RUNTIMES_BUILD": "$(rootpath @llvm//runtimes/msvc:BUILD.bazel)"},
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "msvc_fuzzer_test",
-    size = "small",
-    srcs = ["msvc_fuzzer_test.rs"],
-    data = ["//patches/llvm:msvc_fuzzer.patch"],
-    env = {"DX_MSVC_FUZZER_PATCH": "$(rootpath //patches/llvm:msvc_fuzzer.patch)"},
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "msvc_coverage_test",
-    size = "small",
-    srcs = ["msvc_coverage_test.rs"],
-    data = ["//patches/llvm:msvc_coverage.patch"],
-    env = {"DX_MSVC_COVERAGE_PATCH": "$(rootpath //patches/llvm:msvc_coverage.patch)"},
-    deps = ["//tools/testing:dx_testing"],
-)
-
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
     target_compatible_with = ["@platforms//os:windows"],

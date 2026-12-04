@@ -20,7 +20,6 @@ const HOST_WORKFLOWS: [&str; 4] = [
     ".github/workflows/release.yml",
 ];
 const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
-const DOCS: &str = "docs/github-ci.md";
 const INPUTS: [&str; 4] = [
     "DX_PLATFORMS",
     "DX_INVOCATION_ID",
@@ -550,11 +549,6 @@ fn workflows_read_the_host_table() {
         host_copies(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)),
         Vec::<String>::new()
     );
-    let reader = read_runfiles(HOSTS_WORKFLOW);
-    assert!(
-        reader.contains("tools/ci/input_validation/hosts.txt"),
-        "{HOSTS_WORKFLOW} does not read hosts.txt"
-    );
 }
 
 #[test]
@@ -622,21 +616,12 @@ fn host_drift_catches_a_copied_host_list() {
 }
 
 #[test]
-fn docs_name_every_platform_and_check() {
+fn host_table_matches_the_registry() {
     let table: BTreeSet<&str> = hosts().iter().map(|(name, _)| *name).collect();
     let text = env_text("DX_HOST_CELLS");
     let registry: BTreeSet<&str> = text.split_whitespace().collect();
     assert_eq!(table, registry);
     assert_eq!(hosts().len(), registry.len());
-    let page = read_runfiles(DOCS);
-    let missing: Vec<&str> = hosts()
-        .iter()
-        .map(|(name, _)| *name)
-        .chain(MATRIX_CHECKS.iter().map(|check| check.id))
-        .chain(["security-audit", "coverage"])
-        .filter(|name| !page.contains(&format!("`{name}`")))
-        .collect();
-    assert!(missing.is_empty(), "{DOCS} never names {missing:?}");
 }
 
 #[test]

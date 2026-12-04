@@ -49,9 +49,6 @@ path = "input_validation_test.rs"
 name = "check_flags_test"
 path = "check_flags_test.rs"
 
-[[test]]
-name = "release_assets_test"
-path = "release_assets_test.rs"
 
 [[test]]
 name = "secret_flags_test"

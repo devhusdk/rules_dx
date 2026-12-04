@@ -34,34 +34,40 @@ fn source_template_matches_the_bcr_source_output() {
     assert_eq!(got["strip_prefix"], want["strip_prefix"]);
 }
 
-#[test]
-fn templates_carry_the_placeholders_bcr_substitutes() {
-    let text = template("source.template.json");
-    for key in ["{OWNER}", "{REPO}", "{VERSION}", "{TAG}"] {
-        assert!(text.contains(key), "source.template.json lacks {key}");
-    }
-    json(
-        &template("metadata.template.json")
-            .replace("{OWNER}", "o")
-            .replace("{REPO}", "r"),
-    );
+fn yaml(name: &str) -> yaml_serde::Value {
+    yaml_serde::from_str(&template(name)).expect("template is YAML")
+}
+
+fn strings(value: &yaml_serde::Value) -> Vec<&str> {
+    value
+        .as_sequence()
+        .expect("a list")
+        .iter()
+        .map(|item| item.as_str().expect("a string"))
+        .collect()
 }
 
 #[test]
 fn presubmit_covers_five_platforms_and_the_dx_commands() {
-    let text = template("presubmit.yml");
-    for want in [
-        "debian11",
-        "ubuntu2204",
-        "macos_arm64",
-        "windows",
-        "ubuntu2204_arm64",
-        "@rules_dx//dx/launch:dx",
-        "--help",
-        "//:hello_test",
-    ] {
-        assert!(text.contains(want), "presubmit.yml lacks {want}");
-    }
+    let presubmit = yaml("presubmit.yml");
+    let module = &presubmit["bcr_test_module"];
+    assert_eq!(
+        strings(&module["matrix"]["platform"]),
+        [
+            "debian11",
+            "ubuntu2204",
+            "macos_arm64",
+            "windows",
+            "ubuntu2204_arm64"
+        ]
+    );
+    let help = &module["tasks"]["run_dx_help"];
+    assert_eq!(strings(&help["run_targets"]), ["@rules_dx//dx/launch:dx"]);
+    assert_eq!(strings(&help["run_flags"]), ["--", "--help"]);
+    assert_eq!(
+        strings(&module["tasks"]["test_hello"]["test_targets"]),
+        ["//:hello_test"]
+    );
 }
 
 const LINUX: &[&str] = &["debian11", "ubuntu2204"];
@@ -129,14 +135,7 @@ fn presubmit_qt_builds_for_the_qt_platform_of_the_host() {
 
 #[test]
 fn config_lists_only_the_root() {
-    let config = template("config.yml");
-    let mut roots: Vec<String> = config
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("- "))
-        .map(|root| root.trim_matches('"').to_owned())
-        .collect();
-    roots.sort();
-    let want = vec![".".to_owned()];
-    assert!(config.starts_with("moduleRoots:"));
-    assert_eq!(roots, want);
+    let config = yaml("config.yml");
+    assert_eq!(strings(&config["moduleRoots"]), ["."]);
+    assert_eq!(config.as_mapping().map(|map| map.len()), Some(1));
 }

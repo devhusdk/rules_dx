@@ -952,6 +952,10 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_error_prone_dataflow",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_jazzer",
     pins = "//java:pins.json",
 )
@@ -1801,6 +1805,7 @@ use_repo(
     "dx_elvis",
     "dx_erlfmt",
     "dx_error_prone",
+    "dx_error_prone_dataflow",
     "dx_fantomas",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",

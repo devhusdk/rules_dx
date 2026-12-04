@@ -110,7 +110,7 @@ def _jvm_check_impl(target, ctx):
     if tier == "strict":
         options += JAVAC_STRICT_FLAGS
     error_prone_flags = ctx.file._error_prone_strict if tier == "strict" else ctx.file._error_prone_standard
-    error_prone_jars = ctx.attr._error_prone[JavaInfo].transitive_runtime_jars
+    error_prone_jars = depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr._error_prone])
 
     log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
     args = ctx.actions.args()
@@ -150,8 +150,8 @@ jvm_check_aspect = aspect(
         default = "@dx_prebuilt//:javac_check",
         executable = True,
         cfg = "exec",
-    ), _error_prone = attr.label(
-        default = "@dx_error_prone//jar",
+    ), _error_prone = attr.label_list(
+        default = ["@dx_error_prone//jar", "@dx_error_prone_dataflow//jar"],
         providers = [JavaInfo],
         cfg = "exec",
     ), _error_prone_standard = attr.label(

@@ -256,4 +256,3 @@ fn the_heap_flag_is_whole_gib_and_stable() {
         "--host_jvm_args=-Xmx15g".to_owned()
     );
 }
-

@@ -149,12 +149,19 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
     assert_eq!(argv.first(), Some(&abs("uv")));
     assert_eq!(argv.get(1).map(String::as_str), Some("lock"));
     assert_eq!(argv.iter().any(|arg| arg == "--check"), check, "{argv:?}");
-    assert_eq!(argv.iter().any(|arg| arg == "--offline"), offline, "{argv:?}");
+    assert_eq!(
+        argv.iter().any(|arg| arg == "--offline"),
+        offline,
+        "{argv:?}"
+    );
     let paired = |flag: &str, value: String| {
         argv.windows(2)
             .any(|pair| pair.first().is_some_and(|f| f == flag) && pair.get(1) == Some(&value))
     };
-    assert!(paired("--directory", "apps/frontend".to_owned()), "{argv:?}");
+    assert!(
+        paired("--directory", "apps/frontend".to_owned()),
+        "{argv:?}"
+    );
     assert!(paired("--python", abs("python3")), "{argv:?}");
 }
 

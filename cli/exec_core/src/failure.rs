@@ -741,7 +741,10 @@ mod tests {
         assert_eq!(code, 2);
         assert!(out.is_empty(), "{out:?}");
         let err = String::from_utf8(err).expect("utf8");
-        assert!(err.starts_with("dx: invalid_scope: unknown path\n"), "{err}");
+        assert!(
+            err.starts_with("dx: invalid_scope: unknown path\n"),
+            "{err}"
+        );
         assert!(err.contains("\nnext: "), "{err}");
     }
 

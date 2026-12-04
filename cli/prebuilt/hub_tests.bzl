@@ -179,7 +179,7 @@ def _checks():
         expect_contains("a code generator with no pins builds from source", flatc_build, 'name = "capnp",\n    actual = "@dx_capnproto//src/capnp:capnp_tool",'),
         expect_contains("the root hub aliases the source code generators", source_native, 'name = "thrift",\n    actual = "@dx_thrift//:thrift_compiler",'),
         expect_equal("a root asset may name a code generator", flatc_root.overrides.keys(), ["flatc"]),
-        expect_equal("topiary assets are named for their platform", [asset_name("topiary", k) for k in TOOLS["topiary"].platforms if asset_name("topiary", k) == "dx-topiary-" + k.replace("_", "-")], [asset_name("topiary", k) for k in TOOLS["topiary"].platforms]),
+        expect_equal("topiary assets are named for their platform", [asset_name("topiary", k) for k in TOOLS["topiary"].platforms if asset_name("topiary", k) == "dx-topiary-" + k.partition("_")[0] + "-" + k.partition("_")[2]], [asset_name("topiary", k) for k in TOOLS["topiary"].platforms]),
         expect_contains("the registry lists progenitor for fill_pins", registry_lines(), "progenitor macos_arm64 dx-progenitor-macos-arm64"),
         expect_equal("an unpinned native tool plans no windows arm64", [a.key for a in plan_native_tools("1.2.3", {}, URL_TEMPLATE, {})["topiary"] if a.key == "windows_aarch64"], []),
         expect_equal("windows arm64 runs the x86_64 topiary", topiary_windows_arm.repo, "dx_topiary_prebuilt_windows_x86_64"),

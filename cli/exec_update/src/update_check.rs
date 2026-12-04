@@ -74,7 +74,10 @@ fn backend_and_runner_failures_pick_status_and_lead() {
                 (S::Unsupported, "cannot")
             };
             assert_eq!(status, want_status);
-            assert!(message.starts_with(&format!("{lead} {verb} go: ")), "{message}");
+            assert!(
+                message.starts_with(&format!("{lead} {verb} go: ")),
+                "{message}"
+            );
             assert!(message.contains(&error.to_string()), "{message}");
         }
     }

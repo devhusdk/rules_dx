@@ -132,7 +132,10 @@ mod tests {
             "@rules_dx//dx:env",
             "@rules_dx//dx:codegen",
         ] {
-            assert!(plan.argv.contains(&expected.to_owned()), "{expected}: {plan:?}");
+            assert!(
+                plan.argv.contains(&expected.to_owned()),
+                "{expected}: {plan:?}"
+            );
         }
         assert_eq!(plan.summary, "Running sync for //...");
     }

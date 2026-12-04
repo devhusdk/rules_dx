@@ -9,7 +9,6 @@ use dx_testing::{env_text, read_runfiles, runfiles_root};
 use input_validation::{MATRIX_CHECKS, hosts};
 use serde_json::Value;
 
-const FIXTURE_DIR: &str = "tools/ci/input_validation_fixtures";
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
@@ -28,80 +27,265 @@ const INPUTS: [&str; 4] = [
     "DX_FUZZ_TIME",
     "DX_BENCH_MAX_REGRESSION",
 ];
-const PLAIN_OUTPUTS: [&str; 3] = ["artifact_suffix", "check_lines", "checks_timeout"];
 
-struct Expect {
-    inputs: Vec<(String, String)>,
-    status: Option<i32>,
-    says: Vec<String>,
-    outputs: BTreeMap<String, String>,
+const COMMON_OUTPUTS: [(&str, &str); 4] = [
+    (
+        "check_lines",
+        "check|check|sarif=check.sarif|true\nlicense-audit|license||false\ntest|test --timings|junit=junit.xml failures=failures.json results=results.json|true\nbuild|build --timings|failures=failures.json|true",
+    ),
+    (
+        "checks",
+        r#"[{"id":"check","args":["check"],"reports":["sarif=check.sarif"],"passthrough":true,"timeout":120},{"id":"license-audit","args":["license"],"reports":[],"passthrough":false,"timeout":30},{"id":"test","args":["test","--timings"],"reports":["junit=junit.xml","failures=failures.json","results=results.json"],"passthrough":true,"timeout":60},{"id":"build","args":["build","--timings"],"reports":["failures=failures.json"],"passthrough":true,"timeout":60}]"#,
+    ),
+    ("checks_timeout", "360"),
+    (
+        "runners",
+        r#"{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}"#,
+    ),
+];
+
+const CASES: &[Case] = &[
+    Case {
+        name: "fail_bench_max_regression_above_range",
+        input: &[("DX_BENCH_MAX_REGRESSION", "101")],
+        says: &[
+            "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_bench_max_regression_below_range",
+        input: &[("DX_BENCH_MAX_REGRESSION", "-1")],
+        says: &["dx-ci: DX_BENCH_MAX_REGRESSION='-1' is not a whole percent from 0 to 100."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_bench_max_regression_decimal",
+        input: &[("DX_BENCH_MAX_REGRESSION", "80.5")],
+        says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80.5' is not a whole percent from 0 to 100."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_bench_max_regression_percent_sign",
+        input: &[("DX_BENCH_MAX_REGRESSION", "80%")],
+        says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80%' is not a whole percent from 0 to 100."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_bench_max_regression_whitespace",
+        input: &[("DX_BENCH_MAX_REGRESSION", " 80")],
+        says: &["dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_bench_max_regression_word",
+        input: &[("DX_BENCH_MAX_REGRESSION", "eighty")],
+        says: &["dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_every_input",
+        input: &[
+            ("DX_BENCH_MAX_REGRESSION", "101"),
+            ("DX_FUZZ_TIME", "soon"),
+            ("DX_INVOCATION_ID", "a/b"),
+            ("DX_PLATFORMS", r#"["plan9_x86_64"]"#),
+        ],
+        says: &[
+            "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'.",
+            "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
+            "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h.",
+            "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_fuzz_time_word",
+        input: &[("DX_FUZZ_TIME", "soon")],
+        says: &[
+            "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h. Omit it for 300s.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_invocation_id_dot",
+        input: &[("DX_INVOCATION_ID", "a.b")],
+        says: &[
+            "dx-ci: DX_INVOCATION_ID='a.b' is not 1 to 40 letters, digits, underscores or hyphens.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_invocation_id_slash",
+        input: &[("DX_INVOCATION_ID", "a/b")],
+        says: &[
+            "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_invocation_id_space",
+        input: &[("DX_INVOCATION_ID", "a b")],
+        says: &[
+            "dx-ci: DX_INVOCATION_ID='a b' is not 1 to 40 letters, digits, underscores or hyphens.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_invocation_id_too_long",
+        input: &[(
+            "DX_INVOCATION_ID",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )],
+        says: &[
+            "dx-ci: DX_INVOCATION_ID='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not 1 to 40 letters, digits, underscores or hyphens.",
+        ],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_duplicate",
+        input: &[(
+            "DX_PLATFORMS",
+            r#"["linux_x86_64","linux_arm64","linux_x86_64"]"#,
+        )],
+        says: &["dx-ci: DX_PLATFORMS lists 'linux_x86_64' twice."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_empty_array",
+        input: &[("DX_PLATFORMS", "[]")],
+        says: &["dx-ci: DX_PLATFORMS is an empty array."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_label_whitespace",
+        input: &[("DX_PLATFORMS", r#"[" linux_x86_64 "]"#)],
+        says: &["dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_malformed_json",
+        input: &[("DX_PLATFORMS", r#"["linux_x86_64""#)],
+        says: &["dx-ci: DX_PLATFORMS is not a JSON array:"],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_number_element",
+        input: &[("DX_PLATFORMS", "[80]")],
+        says: &["dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_object",
+        input: &[("DX_PLATFORMS", r#"{"a":1}"#)],
+        says: &["dx-ci: DX_PLATFORMS is a JSON object, not an array."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_string",
+        input: &[("DX_PLATFORMS", r#""linux_x86_64""#)],
+        says: &["dx-ci: DX_PLATFORMS is a JSON string, not an array."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "fail_platforms_unknown_label",
+        input: &[("DX_PLATFORMS", r#"["linux_ppc64le"]"#)],
+        says: &["dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'."],
+        outcome: Outcome::Rejected,
+    },
+    Case {
+        name: "pass_all_platforms",
+        input: &[(
+            "DX_PLATFORMS",
+            r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+        )],
+        says: &[
+            r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+        ],
+        outcome: Outcome::Accepted {
+            platforms: r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+            suffix: "",
+        },
+    },
+    Case {
+        name: "pass_bench_max_regression_hundred",
+        input: &[("DX_BENCH_MAX_REGRESSION", "100")],
+        says: &["DX_BENCH_MAX_REGRESSION 100"],
+        outcome: Outcome::Accepted {
+            platforms: r#"["linux_x86_64"]"#,
+            suffix: "",
+        },
+    },
+    Case {
+        name: "pass_bench_max_regression_zero",
+        input: &[("DX_BENCH_MAX_REGRESSION", "0")],
+        says: &["DX_BENCH_MAX_REGRESSION 0"],
+        outcome: Outcome::Accepted {
+            platforms: r#"["linux_x86_64"]"#,
+            suffix: "",
+        },
+    },
+    Case {
+        name: "pass_defaults",
+        input: &[],
+        says: &[r#"DX_PLATFORMS ["linux_x86_64"]"#],
+        outcome: Outcome::Accepted {
+            platforms: r#"["linux_x86_64"]"#,
+            suffix: "",
+        },
+    },
+    Case {
+        name: "pass_invocation_id",
+        input: &[("DX_INVOCATION_ID", "api-linux_x86_64")],
+        says: &["DX_INVOCATION_ID api-linux_x86_64"],
+        outcome: Outcome::Accepted {
+            platforms: r#"["linux_x86_64"]"#,
+            suffix: "-api-linux_x86_64",
+        },
+    },
+];
+
+enum Outcome {
+    Rejected,
+    Accepted {
+        platforms: &'static str,
+        suffix: &'static str,
+    },
 }
 
-fn plain(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| value.to_string(), str::to_string)
+struct Case {
+    name: &'static str,
+    input: &'static [(&'static str, &'static str)],
+    says: &'static [&'static str],
+    outcome: Outcome,
 }
 
-fn expectation(case: &str) -> Expect {
-    let text = read_runfiles(&format!("{FIXTURE_DIR}/{case}/expect.txt"));
-    let mut expect = Expect {
-        inputs: Vec::new(),
-        status: None,
-        says: Vec::new(),
-        outputs: BTreeMap::new(),
-    };
-    for line in text.lines() {
-        if let Some(json) = line.strip_prefix("input ") {
-            let parsed: Value = serde_json::from_str(json).expect("fixture input JSON");
-            expect.inputs = parsed
-                .as_object()
-                .expect("fixture input object")
-                .iter()
-                .map(|(key, value)| (key.clone(), plain(value)))
-                .collect();
-        } else if let Some(status) = line.strip_prefix("exit ") {
-            expect.status = status.parse().ok();
-        } else if let Some(says) = line.strip_prefix("says ") {
-            expect.says.push(says.to_string());
-        } else if let Some(out) = line.strip_prefix("out ") {
-            let (key, value) = out.split_once(' ').expect("fixture output value");
-            let parsed: Value = serde_json::from_str(value).expect("fixture output JSON");
-            let value = if PLAIN_OUTPUTS.contains(&key) {
-                plain(&parsed)
-            } else {
-                value.to_string()
-            };
-            expect.outputs.insert(key.to_string(), value);
-        }
+impl Case {
+    fn status(&self) -> i32 {
+        i32::from(matches!(self.outcome, Outcome::Rejected))
     }
-    expect
+
+    fn outputs(&self) -> BTreeMap<String, String> {
+        let Outcome::Accepted { platforms, suffix } = self.outcome else {
+            return BTreeMap::new();
+        };
+        COMMON_OUTPUTS
+            .into_iter()
+            .chain([("platforms", platforms), ("artifact_suffix", suffix)])
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
 }
 
-fn cases() -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(runfiles_root().join(FIXTURE_DIR))
-        .expect("fixture directory")
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
-}
-
-fn run(
-    scratch: &std::path::Path,
-    case: &str,
-    expect: &Expect,
-) -> (i32, String, BTreeMap<String, String>) {
-    let output = scratch.join(format!("{case}.outputs"));
+fn run(scratch: &std::path::Path, case: &Case) -> (i32, String, BTreeMap<String, String>) {
+    let output = scratch.join(format!("{}.outputs", case.name));
     let bin =
         runfiles_root().join(std::env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
     let mut command = Command::new(bin);
     for name in INPUTS {
         command.env_remove(name);
     }
-    for (key, value) in &expect.inputs {
+    for (key, value) in case.input {
         command.env(key, value);
     }
     let done = command
@@ -132,52 +316,55 @@ fn run(
 }
 
 #[test]
-fn every_fixture_states_one_expected_outcome() {
-    let names = cases();
-    assert!(!names.is_empty(), "{FIXTURE_DIR} holds no fixture");
-    for case in names {
-        let expect = expectation(&case);
+fn every_case_states_one_expected_outcome() {
+    assert!(!CASES.is_empty(), "no input validation case");
+    let mut seen = BTreeSet::new();
+    for case in CASES {
+        assert!(seen.insert(case.name), "{} is listed twice", case.name);
         assert!(
-            matches!(expect.status, Some(0 | 1)),
-            "{case} declares no exit status"
+            !case.says.is_empty(),
+            "{} expects no validator text",
+            case.name
         );
-        assert!(!expect.says.is_empty(), "{case} expects no validator text");
         assert_eq!(
-            expect.status == Some(0),
-            !expect.outputs.is_empty(),
-            "{case} pairs its status with its outputs"
+            case.status() == 0,
+            !case.outputs().is_empty(),
+            "{} pairs its status with its outputs",
+            case.name
         );
-        for (name, _) in &expect.inputs {
+        for (name, _) in case.input {
             assert!(
-                INPUTS.contains(&name.as_str()),
-                "{case} passes unread input {name}"
+                INPUTS.contains(name),
+                "{} passes unread input {name}",
+                case.name
             );
         }
     }
 }
 
 #[test]
-fn fixtures_report_the_expected_diagnostic_and_write_the_validated_outputs() {
+fn cases_report_the_expected_diagnostic_and_write_the_validated_outputs() {
     let scratch = dx_test_scratch::scratch("input-validation").unwrap();
-    for case in cases() {
-        let expect = expectation(&case);
-        let (code, text, written) = run(scratch.path(), &case, &expect);
-        assert_eq!(Some(code), expect.status, "{case} exited {code}: {text}");
-        for says in &expect.says {
+    for case in CASES {
+        let name = case.name;
+        let (code, text, written) = run(scratch.path(), case);
+        assert_eq!(code, case.status(), "{name} exited {code}: {text}");
+        for says in case.says {
             assert!(
-                text.contains(says.as_str()),
-                "{case} never reported [{says}]: {text}"
+                text.contains(says),
+                "{name} never reported [{says}]: {text}"
             );
         }
-        if expect.status == Some(0) {
+        if case.status() == 0 {
             assert_eq!(
-                written, expect.outputs,
-                "{case} wrote other outputs: {text}"
+                written,
+                case.outputs(),
+                "{name} wrote other outputs: {text}"
             );
         } else {
             assert!(
                 written.is_empty(),
-                "{case} wrote {written:?} beside its rejection"
+                "{name} wrote {written:?} beside its rejection"
             );
         }
     }
@@ -185,18 +372,16 @@ fn fixtures_report_the_expected_diagnostic_and_write_the_validated_outputs() {
 
 #[test]
 fn every_input_has_a_rejected_case() {
-    let mut rejected = Vec::new();
-    for case in cases() {
-        let expect = expectation(&case);
-        if expect.status == Some(1) {
-            rejected.extend(expect.inputs.into_iter().map(|(name, _)| name));
-        }
-    }
+    let rejected: Vec<&str> = CASES
+        .iter()
+        .filter(|case| case.status() == 1)
+        .flat_map(|case| case.input.iter().map(|(name, _)| *name))
+        .collect();
     let missing: Vec<&str> = INPUTS
         .into_iter()
-        .filter(|name| !rejected.iter().any(|seen| seen == name))
+        .filter(|name| !rejected.contains(name))
         .collect();
-    assert!(missing.is_empty(), "no fixture rejects {missing:?}");
+    assert!(missing.is_empty(), "no case rejects {missing:?}");
 }
 
 #[test]

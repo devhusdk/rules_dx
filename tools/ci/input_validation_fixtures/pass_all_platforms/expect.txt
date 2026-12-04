@@ -1,9 +1,0 @@
-input {"DX_PLATFORMS": "[\"linux_x86_64\",\"linux_arm64\",\"macos_arm64\",\"macos_x86_64\",\"windows_x86_64\",\"windows_arm64\"]"}
-exit 0
-says DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]
-out artifact_suffix ""
-out check_lines "check|check|sarif=check.sarif|true\nlicense-audit|license||false\ntest|test --timings|junit=junit.xml failures=failures.json results=results.json|true\nbuild|build --timings|failures=failures.json|true"
-out checks [{"id":"check","args":["check"],"reports":["sarif=check.sarif"],"passthrough":true,"timeout":120},{"id":"license-audit","args":["license"],"reports":[],"passthrough":false,"timeout":30},{"id":"test","args":["test","--timings"],"reports":["junit=junit.xml","failures=failures.json","results=results.json"],"passthrough":true,"timeout":60},{"id":"build","args":["build","--timings"],"reports":["failures=failures.json"],"passthrough":true,"timeout":60}]
-out checks_timeout "360"
-out platforms ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]
-out runners {"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}

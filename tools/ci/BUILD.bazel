@@ -11,11 +11,6 @@ load(":repos_tests.bzl", "repos_tests")
 package(default_visibility = VIS_TOOLS)
 
 filegroup(
-    name = "input_validation_fixtures",
-    srcs = glob(["input_validation_fixtures/**"]),
-)
-
-filegroup(
     name = "actionlint_fixtures",
     srcs = [
         "actionlint_fixtures/.github/actions/broken/action.yml",
@@ -36,7 +31,6 @@ rust_test(
     crate_name = "input_validation_test",
     crate_root = "input_validation_test.rs",
     data = [
-        ":input_validation_fixtures",
         "//.github:actionlint.yaml",
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",

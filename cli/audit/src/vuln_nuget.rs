@@ -1,6 +1,8 @@
 use super::VersionScope;
+use core::cmp;
+use core::cmp::Ordering;
 
-fn compare_nuget_numeric(left: &str, right: &str) -> std::cmp::Ordering {
+fn compare_nuget_numeric(left: &str, right: &str) -> cmp::Ordering {
     if left.len() != right.len() {
         return left.len().cmp(&right.len());
     }
@@ -114,23 +116,23 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
 }
 
 #[must_use]
-pub(crate) fn nuget_compare(left: &str, right: &str) -> std::cmp::Ordering {
+pub(in crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
     let left_parsed = parse_nuget_version(left);
     let right_parsed = parse_nuget_version(right);
     match (left_parsed, right_parsed) {
         (Some(left_version), Some(right_version)) => {
             for (left_part, right_part) in left_version.parts.iter().zip(&right_version.parts) {
                 match compare_nuget_numeric(left_part, right_part) {
-                    std::cmp::Ordering::Equal => continue,
-                    other @ (std::cmp::Ordering::Less | std::cmp::Ordering::Greater) => {
+                    Ordering::Equal => continue,
+                    other @ (Ordering::Less | Ordering::Greater) => {
                         return other;
                     }
                 }
             }
             match (left_version.prerelease, right_version.prerelease) {
-                (None, None) => std::cmp::Ordering::Equal,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
                 (Some(left_labels), Some(right_labels)) => {
                     for pair in left_labels.iter().zip(&right_labels) {
                         match pair {
@@ -139,25 +141,25 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> std::cmp::Ordering {
                                 NugetPrereleaseLabel::Numeric(right_num),
                             ) => {
                                 match compare_nuget_numeric(left_num, right_num) {
-                                    std::cmp::Ordering::Equal => continue,
-                                    other @ (std::cmp::Ordering::Less
-                                    | std::cmp::Ordering::Greater) => return other,
+                                    Ordering::Equal => continue,
+                                    other @ (Ordering::Less
+                                    | Ordering::Greater) => return other,
                                 }
                             }
                             (NugetPrereleaseLabel::Numeric(_), NugetPrereleaseLabel::Alpha(_)) => {
-                                return std::cmp::Ordering::Less;
+                                return Ordering::Less;
                             }
                             (NugetPrereleaseLabel::Alpha(_), NugetPrereleaseLabel::Numeric(_)) => {
-                                return std::cmp::Ordering::Greater;
+                                return Ordering::Greater;
                             }
                             (
                                 NugetPrereleaseLabel::Alpha(left_text),
                                 NugetPrereleaseLabel::Alpha(right_text),
                             ) => {
                                 match left_text.cmp(right_text) {
-                                    std::cmp::Ordering::Equal => continue,
-                                    other @ (std::cmp::Ordering::Less
-                                    | std::cmp::Ordering::Greater) => return other,
+                                    Ordering::Equal => continue,
+                                    other @ (Ordering::Less
+                                    | Ordering::Greater) => return other,
                                 }
                             }
                         }
@@ -166,11 +168,13 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> std::cmp::Ordering {
                 }
             }
         }
-        _ => std::cmp::Ordering::Equal,
+        _ => Ordering::Equal,
     }
 }
 
 #[must_use]
+/// Nuget version eq.
+#[inline]
 pub fn nuget_version_eq(left: &str, right: &str) -> bool {
     let left_trimmed = left.trim();
     let right_trimmed = right.trim();
@@ -183,17 +187,19 @@ pub fn nuget_version_eq(left: &str, right: &str) -> bool {
     if parse_nuget_version(left_trimmed).is_none() || parse_nuget_version(right_trimmed).is_none() {
         return false;
     }
-    nuget_compare(left_trimmed, right_trimmed) == std::cmp::Ordering::Equal
+    nuget_compare(left_trimmed, right_trimmed) == Ordering::Equal
 }
 
 #[cfg(test)]
 #[must_use]
+/// Nuget in scope.
+#[inline]
 pub fn nuget_in_scope(scope: &str, version: &str) -> bool {
     nuget_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]
-pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {
@@ -295,24 +301,24 @@ fn nuget_interval_matches(
 ) -> bool {
     if !lower.is_empty() {
         match nuget_compare(version, lower) {
-            std::cmp::Ordering::Less => return false,
-            std::cmp::Ordering::Equal => {
+            Ordering::Less => return false,
+            Ordering::Equal => {
                 if !lower_inclusive {
                     return false;
                 }
             }
-            std::cmp::Ordering::Greater => {}
+            Ordering::Greater => {}
         }
     }
     if !upper.is_empty() {
         match nuget_compare(version, upper) {
-            std::cmp::Ordering::Greater => return false,
-            std::cmp::Ordering::Equal => {
+            Ordering::Greater => return false,
+            Ordering::Equal => {
                 if !upper_inclusive {
                     return false;
                 }
             }
-            std::cmp::Ordering::Less => {}
+            Ordering::Less => {}
         }
     }
     true

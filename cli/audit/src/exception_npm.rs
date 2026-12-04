@@ -3,12 +3,14 @@ use nodejs_semver::{Range, Version};
 
 #[cfg(test)]
 #[must_use]
+/// Npm in scope.
+#[inline]
 pub fn npm_in_scope(scope: &str, version: &str) -> bool {
     npm_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]
-pub(crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

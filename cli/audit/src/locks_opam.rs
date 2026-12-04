@@ -1,5 +1,6 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
 #[derive(Debug, Eq, PartialEq)]
 enum Token {
@@ -9,8 +10,10 @@ enum Token {
     Close(char),
 }
 
+/// Parse opam locked.
+#[inline]
 pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let tokens = tokenize(text)?;
     let mut index = depends_start(&tokens)
         .ok_or_else(|| DxError::failure("invalid opam.locked: missing depends"))?;
@@ -142,6 +145,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vuln;
 
     fn pins(text: &str) -> Vec<(String, String)> {
         parse_opam_locked(text)
@@ -181,8 +185,8 @@ mod tests {
         let locked =
             parse_opam_locked("depends: [ \"opam-client\" {= \"2.1.4\"} ]\n").expect("parsed");
         let snapshot = r#"[{"id":"OSV-TEST-opam","modified":"2026-09-18T00:00:00Z","affected":[{"package":{"ecosystem":"opam","name":"opam-client"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.1.5"}]}]}]}]"#;
-        let advisories = crate::vuln::parse_snapshot(snapshot).expect("snapshot");
-        let (findings, _) = crate::vuln::match_packages(&locked, &advisories);
+        let advisories = vuln::parse_snapshot(snapshot).expect("snapshot");
+        let (findings, _) = vuln::match_packages(&locked, &advisories);
         assert_eq!(findings.len(), 1);
     }
 

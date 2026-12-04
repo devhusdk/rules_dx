@@ -1,8 +1,11 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
+/// Parse cabal freeze.
+#[inline]
 pub fn parse_cabal_freeze(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut constraints = String::new();
     let mut inside = false;
     for line in text.lines() {
@@ -38,8 +41,10 @@ pub fn parse_cabal_freeze(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
+/// Parse stack lock.
+#[inline]
 pub fn parse_stack_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut in_packages = false;
     let mut completed = false;
     let mut out = Vec::new();
@@ -90,6 +95,7 @@ fn split_package_version(spec: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vuln;
 
     fn pins(text: &str) -> Vec<(String, String)> {
         parse_cabal_freeze(text)
@@ -129,8 +135,8 @@ mod tests {
         let locked =
             parse_cabal_freeze("constraints: any.xml-conduit ==1.9.1.0\n").expect("parsed");
         let snapshot = r#"[{"id":"OSV-TEST-hackage","modified":"2026-09-18T00:00:00Z","affected":[{"package":{"ecosystem":"Hackage","name":"xml-conduit"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.9.1.1"}]}]}]}]"#;
-        let advisories = crate::vuln::parse_snapshot(snapshot).expect("snapshot");
-        let (findings, _) = crate::vuln::match_packages(&locked, &advisories);
+        let advisories = vuln::parse_snapshot(snapshot).expect("snapshot");
+        let (findings, _) = vuln::match_packages(&locked, &advisories);
         assert_eq!(findings.len(), 1);
     }
 

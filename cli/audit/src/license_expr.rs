@@ -1,40 +1,74 @@
+use spdx::expression;
+use spdx::expression::ExprNode;
+use spdx::expression::Operator;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The tier enum.
 pub enum Tier {
+    /// The distributed variant.
     Distributed,
+    /// The internal variant.
     Internal,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The id class enum.
 pub enum IdClass {
+    /// The allow variant.
     Allow,
+    /// The review variant.
     Review,
+    /// The deny variant.
     Deny,
+    /// The blocked variant.
     Blocked,
+    /// The unlisted variant.
     Unlisted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
-pub(crate) enum TierOutcome {
+/// The tier outcome enum.
+pub enum TierOutcome {
+    /// The allow variant.
     Allow,
+    /// The review variant.
     Review,
+    /// The deny variant.
     Deny,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum LicenseExpr {
-    Ident(String),
-    Or(Vec<LicenseExpr>),
-    And(Vec<LicenseExpr>),
+/// The license expr enum.
+pub enum LicenseExpr {
+    /// The ident variant.
+    Ident(
+        /// The ident value.
+        String,
+    ),
+    /// The or variant.
+    Or(
+        /// The or value.
+        Vec<LicenseExpr>,
+    ),
+    /// The and variant.
+    And(
+        /// The and value.
+        Vec<LicenseExpr>,
+    ),
+    /// The with variant.
     With {
-        base: Box<LicenseExpr>,
+        /// The base.
+        base: Box<Self>,
+        /// The exception.
         exception: String,
+        /// The text.
         text: String,
     },
+    /// The unknown variant.
     Unknown,
 }
 
 #[must_use]
-pub(crate) fn parse_license(text: &str) -> LicenseExpr {
+pub(in crate) fn parse_license(text: &str) -> LicenseExpr {
     let parsed = spdx::Expression::parse(text)
         .or_else(|_| spdx::Expression::parse_mode(text, spdx::ParseMode::LAX));
     let Ok(expr) = parsed else {
@@ -43,8 +77,8 @@ pub(crate) fn parse_license(text: &str) -> LicenseExpr {
     let mut stack: Vec<LicenseExpr> = Vec::new();
     for node in expr.iter() {
         match node {
-            spdx::expression::ExprNode::Req(req) => stack.push(leaf_expr(req)),
-            spdx::expression::ExprNode::Op(op) => {
+            ExprNode::Req(req) => stack.push(leaf_expr(req)),
+            ExprNode::Op(op) => {
                 let Some(rhs) = stack.pop() else {
                     return LicenseExpr::Unknown;
                 };
@@ -52,8 +86,8 @@ pub(crate) fn parse_license(text: &str) -> LicenseExpr {
                     return LicenseExpr::Unknown;
                 };
                 stack.push(match op {
-                    spdx::expression::Operator::Or => merge_or(lhs, rhs),
-                    spdx::expression::Operator::And => merge_and(lhs, rhs),
+                    Operator::Or => merge_or(lhs, rhs),
+                    Operator::And => merge_and(lhs, rhs),
                 });
             }
         }
@@ -65,7 +99,7 @@ pub(crate) fn parse_license(text: &str) -> LicenseExpr {
     }
 }
 
-fn leaf_expr(req: &spdx::expression::ExpressionReq) -> LicenseExpr {
+fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
     match &req.req.addition {
         Some(addition) => {
             let base = req.req.license.to_string();
@@ -116,6 +150,8 @@ fn merge_and(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     LicenseExpr::And(conjuncts)
 }
 
+/// Evaluate license.
+#[inline]
 pub fn evaluate_license(
     text: &str,
     tier: Tier,
@@ -128,6 +164,8 @@ pub fn evaluate_license(
     evaluate(&parse_license(text), tier, lookup, approved)
 }
 
+/// Evaluate.
+#[inline]
 pub fn evaluate(
     expr: &LicenseExpr,
     tier: Tier,
@@ -179,6 +217,8 @@ pub fn evaluate(
 }
 
 #[must_use]
+/// Fails in tier.
+#[inline]
 pub fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
     match (outcome, tier) {
         (TierOutcome::Deny, _) | (TierOutcome::Review, Tier::Distributed) => true,

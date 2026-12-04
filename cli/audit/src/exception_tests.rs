@@ -1,4 +1,5 @@
 use super::*;
+use crate::exception;
 
 fn sample() -> RiskException {
     RiskException {
@@ -46,7 +47,7 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
     );
     assert_eq!(
         live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        [] as [&crate::exception::RiskException; 0]
+        [] as [&exception::RiskException; 0]
     );
 }
 
@@ -425,7 +426,7 @@ fn security_toml_loads_uncovered_acceptances() {
     );
     assert_eq!(
         policy.exceptions,
-        [] as [crate::exception::RiskException; 0]
+        [] as [exception::RiskException; 0]
     );
     let text = format!("{text}extra = 1\n");
     assert!(matches!(

@@ -1,5 +1,5 @@
 use crate::vuln::VersionScope;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Segment {
@@ -13,7 +13,7 @@ struct GemVersion {
 }
 
 #[must_use]
-pub(crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
+pub(in crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
     match text.split_once('-') {
         Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
         _ => (text, None),
@@ -109,7 +109,7 @@ impl GemVersion {
         head
     }
 
-    fn compare(&self, other: &GemVersion) -> Ordering {
+    fn compare(&self, other: &Self) -> Ordering {
         let left = self.canonical();
         let right = other.canonical();
         let zero = Segment::Num(0);
@@ -129,7 +129,7 @@ impl GemVersion {
         Ordering::Equal
     }
 
-    fn bump(&self) -> Option<GemVersion> {
+    fn bump(&self) -> Option<Self> {
         let mut segments = self.segments.clone();
         while matches!(segments.last(), Some(Segment::Text(_))) {
             segments.pop();
@@ -141,7 +141,7 @@ impl GemVersion {
             Segment::Num(value) => *value = value.checked_add(1)?,
             Segment::Text(_) => return None,
         }
-        Some(GemVersion { segments })
+        Some(Self { segments })
     }
 }
 
@@ -204,7 +204,7 @@ fn satisfies(op: Op, bound: &GemVersion, version: &GemVersion) -> Option<bool> {
 }
 
 #[must_use]
-pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
+pub(in crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
     let scope = scope.trim();
     let version = version.trim();
     if scope.is_empty() || version.is_empty() {
@@ -238,6 +238,8 @@ pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) ->
 
 #[cfg(test)]
 #[must_use]
+/// Ruby in scope.
+#[inline]
 pub fn ruby_in_scope(scope: &str, version: &str) -> bool {
     let (bare, platform) = split_gem_lock_version(version.trim());
     ruby_assess(scope, bare, platform) == VersionScope::Affected

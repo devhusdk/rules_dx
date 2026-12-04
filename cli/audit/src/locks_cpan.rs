@@ -1,9 +1,12 @@
 use crate::locks::indent_of;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
+/// Parse cpanfile snapshot.
+#[inline]
 pub fn parse_cpanfile_snapshot(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut in_distributions = false;
     let mut out = Vec::new();
     for raw in text.lines() {

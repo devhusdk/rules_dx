@@ -1,32 +1,40 @@
 use dx_error::DxError;
+use core::str;
 
+/// The tool env var.
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
+/// The tool label.
 pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
 
 #[must_use]
+/// Resolve command.
+#[inline]
 pub fn resolve_command() -> String {
     format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
 }
 
-pub(crate) const SARIF_FORMAT: &str = "sarif";
+pub(in crate) const SARIF_FORMAT: &str = "sarif";
 
-pub(crate) const REDACT_FLAG: &str = "--redact";
+pub(in crate) const REDACT_FLAG: &str = "--redact";
 
-pub(crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
+pub(in crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
 
-pub(crate) const REPORT_PATH_FLAG: &str = "--report-path";
+pub(in crate) const REPORT_PATH_FLAG: &str = "--report-path";
 
-pub(crate) const EXIT_CODE_FLAG: &str = "--exit-code";
+pub(in crate) const EXIT_CODE_FLAG: &str = "--exit-code";
 
-pub(crate) const CONFIG_FLAG: &str = "--config";
+pub(in crate) const CONFIG_FLAG: &str = "--config";
 
+/// The config file name.
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
+/// The base config path.
 pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
 
-pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
+pub(in crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
+/// The ignored query.
 pub const IGNORED_QUERY: [&str; 6] = [
     "ls-files",
     "-z",
@@ -38,16 +46,20 @@ pub const IGNORED_QUERY: [&str; 6] = [
 
 const IGNORED_ALLOWLIST_DESCRIPTION: &str = "git-ignored paths";
 
+/// Parse ignored.
+#[inline]
 pub fn parse_ignored(stdout: &[u8]) -> Vec<String> {
     stdout
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
-        .filter_map(|entry| std::str::from_utf8(entry).ok())
+        .filter_map(|entry| str::from_utf8(entry).ok())
         .map(ToOwned::to_owned)
         .collect()
 }
 
 #[must_use]
+/// Ignored path patterns.
+#[inline]
 pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
     paths
         .iter()
@@ -59,6 +71,8 @@ pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Scoped config.
+#[inline]
 pub fn scoped_config(
     user: Option<&str>,
     patterns: &[String],
@@ -148,14 +162,20 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The secret finding type.
 pub struct SecretFinding {
+    /// The rule.
     pub rule: String,
+    /// The message.
     pub message: String,
+    /// The path.
     pub path: Option<String>,
 }
 
+/// Triage sarif.
+#[inline]
 pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
-    let document: serde_sarif::sarif::Sarif = serde_json::from_str(text)
+    let document: sarif::Sarif = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid gitleaks SARIF: {error}")))?;
     let mut findings = Vec::new();
     for run in &document.runs {
@@ -191,6 +211,8 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets;
+    use serde_sarif::sarif;
 
     const BASE: &str = "/ws/.dx/config/gitleaks/base.toml";
 
@@ -387,7 +409,7 @@ paths = ['''vendor/.*''']
         let clean = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": []}]}"#;
         assert_eq!(
             triage_sarif(clean).expect("clean"),
-            [] as [crate::secrets::SecretFinding; 0]
+            [] as [secrets::SecretFinding; 0]
         );
         let leaks = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/generic-api-key", "message": {"text": "Generic API Key"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.py"}}}]}, {"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}, "fingerprint": "secret:AKIAIOSFODNN7EXAMPLE"}]}]}"#;
         let findings = triage_sarif(leaks).expect("leaks");
@@ -473,16 +495,16 @@ paths = ['''vendor/.*''']
     #[test]
     fn sarif_triage_handles_empty_and_multi_run_fixtures() {
         let empty_runs = r#"{"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": []}"#;
-        let typed: serde_sarif::sarif::Sarif =
+        let typed: sarif::Sarif =
             serde_json::from_str(empty_runs).expect("schema-valid empty runs");
-        assert_eq!(typed.runs, [] as [serde_sarif::sarif::Run; 0]);
+        assert_eq!(typed.runs, [] as [sarif::Run; 0]);
         assert_eq!(
             triage_sarif(empty_runs).expect("empty runs"),
-            [] as [crate::secrets::SecretFinding; 0]
+            [] as [secrets::SecretFinding; 0]
         );
 
         let multi = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/a", "message": {"text": "A"}}]}, {"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/b", "message": {"text": "B"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/b.py"}}}]}]}]}"#;
-        let typed_multi: serde_sarif::sarif::Sarif =
+        let typed_multi: sarif::Sarif =
             serde_json::from_str(multi).expect("schema-valid multi-run");
         assert_eq!(typed_multi.runs.len(), 2);
         let findings = triage_sarif(multi).expect("multi-run");

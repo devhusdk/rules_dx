@@ -1,8 +1,11 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
+use std::collections;
+use std::path::Path;
 
 #[must_use]
-pub(crate) fn is_npm_git_reference(text: &str) -> bool {
+pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return false;
@@ -31,7 +34,7 @@ pub(crate) fn is_npm_git_reference(text: &str) -> bool {
         return true;
     }
     let without_fragment = lower.split(['#', '?']).next().unwrap_or(&lower);
-    if std::path::Path::new(without_fragment)
+    if Path::new(without_fragment)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("git"))
         || without_fragment.contains(".git/")
@@ -41,7 +44,7 @@ pub(crate) fn is_npm_git_reference(text: &str) -> bool {
     false
 }
 
-pub(crate) fn package_lock_name(path: &str) -> Option<String> {
+pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return None;
@@ -77,7 +80,7 @@ pub(crate) fn package_lock_name(path: &str) -> Option<String> {
     Some(last.to_owned())
 }
 
-pub(crate) fn valid_package_name(name: &str) -> bool {
+pub(in crate) fn valid_package_name(name: &str) -> bool {
     let unscoped = |part: &str| {
         !part.is_empty()
             && !part.starts_with(['.', '_'])
@@ -92,7 +95,7 @@ pub(crate) fn valid_package_name(name: &str) -> bool {
     }
 }
 
-pub(crate) fn package_lock_identity(
+pub(in crate) fn package_lock_identity(
     path: &str,
     detail: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Option<String>, DxError> {
@@ -152,8 +155,10 @@ fn check_package_lock_version(
     }
 }
 
+/// Parse package lock.
+#[inline]
 pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid package-lock.json: {error}")))?;
     let object = value
@@ -165,7 +170,7 @@ pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         let packages = packages.as_object().ok_or_else(|| {
             DxError::failure("invalid package-lock.json: packages is not an object")
         })?;
-        let linked: std::collections::HashSet<&str> = packages
+        let linked: collections::HashSet<&str> = packages
             .values()
             .filter_map(|detail| detail.as_object())
             .filter(|detail| {

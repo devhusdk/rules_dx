@@ -1,6 +1,6 @@
 use super::VersionScope;
 
-pub(crate) fn strip_go_v(text: &str) -> String {
+pub(in crate) fn strip_go_v(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     for (index, current) in chars.iter().enumerate() {
@@ -26,11 +26,13 @@ pub(crate) fn strip_go_v(text: &str) -> String {
 
 #[cfg(test)]
 #[must_use]
+/// Go in scope.
+#[inline]
 pub fn go_in_scope(scope: &str, version: &str) -> bool {
     go_assess(scope, version) == VersionScope::Affected
 }
 
-pub(crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }

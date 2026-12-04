@@ -1,11 +1,12 @@
 use dx_error::DxError;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 
 use crate::vuln::LockedPackage;
 
+/// The bazel set.
 pub const BAZEL_SET: &str = "bazel";
 
 const HTTP_BZL_SUFFIX: &str = "repo:http.bzl";
@@ -19,43 +20,62 @@ const OVERRIDES: &[&str] = &[
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The bazel source enum.
 pub enum BazelSource {
+    /// The registry variant.
     Registry,
+    /// The archive override variant.
     ArchiveOverride,
+    /// The git override variant.
     GitOverride,
+    /// The local override variant.
     LocalOverride,
+    /// The http archive variant.
     HttpArchive,
+    /// The repo rule variant.
     RepoRule,
+    /// The extension variant.
     Extension,
 }
 
 impl BazelSource {
     #[must_use]
+    /// Views as str.
+    #[inline]
     pub fn as_str(self) -> &'static str {
         match self {
-            BazelSource::Registry => "registry",
-            BazelSource::ArchiveOverride => "archive_override",
-            BazelSource::GitOverride => "git_override",
-            BazelSource::LocalOverride => "local_path_override",
-            BazelSource::HttpArchive => "http_archive",
-            BazelSource::RepoRule => "repo_rule",
-            BazelSource::Extension => "module_extension",
+            Self::Registry => "registry",
+            Self::ArchiveOverride => "archive_override",
+            Self::GitOverride => "git_override",
+            Self::LocalOverride => "local_path_override",
+            Self::HttpArchive => "http_archive",
+            Self::RepoRule => "repo_rule",
+            Self::Extension => "module_extension",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The bazel input type.
 pub struct BazelInput {
+    /// The name.
     pub name: String,
+    /// The version.
     pub version: String,
+    /// The source.
     pub source: BazelSource,
+    /// The origin.
     pub origin: String,
+    /// The digest.
     pub digest: Option<String>,
+    /// The patched.
     pub patched: bool,
 }
 
 impl BazelInput {
     #[must_use]
+    /// Provenance.
+    #[inline]
     pub fn provenance(&self) -> String {
         let mut text = format!("{} {}", self.source.as_str(), self.origin);
         if let Some(digest) = &self.digest {
@@ -69,6 +89,8 @@ impl BazelInput {
     }
 
     #[must_use]
+    /// Locked.
+    #[inline]
     pub fn locked(&self) -> LockedPackage {
         LockedPackage {
             is_git: self.source == BazelSource::GitOverride,
@@ -87,11 +109,16 @@ struct Selected {
 }
 
 #[derive(Debug)]
+/// The bazel inventory type.
 pub struct BazelInventory {
+    /// The inputs.
     pub inputs: Vec<BazelInput>,
+    /// The unrecorded extensions.
     pub unrecorded_extensions: Vec<String>,
 }
 
+/// Parse bazel inputs.
+#[inline]
 pub fn parse_bazel_inputs(
     module_text: &str,
     lock_text: &str,
@@ -730,7 +757,7 @@ fn is_sha256_hex(text: &str) -> bool {
 }
 
 #[must_use]
-pub(crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
+pub(in crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
     fn split(version: &str) -> (&str, &str) {
         let main = version.split('+').next().unwrap_or_default();
         match main.split_once('-') {

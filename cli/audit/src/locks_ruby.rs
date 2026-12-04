@@ -1,6 +1,7 @@
 use crate::locks::{indent_of, split_paren_spec};
 use crate::vuln::{LockedPackage, split_gem_lock_version};
 use dx_error::DxError;
+use crate::locks;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Source {
@@ -9,8 +10,10 @@ enum Source {
     Path,
 }
 
+/// Parse gemfile lock.
+#[inline]
 pub fn parse_gemfile_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut source: Option<Source> = None;
     let mut in_specs = false;
     let mut saw_section = false;

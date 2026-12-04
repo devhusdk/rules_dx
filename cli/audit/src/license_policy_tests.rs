@@ -1,5 +1,8 @@
 use super::*;
 use crate::license_expr::{IdClass, LicenseExpr, TierOutcome, evaluate};
+use crate::locks;
+use crate::vuln::LockedPackage;
+use core::slice;
 
 fn load(body: &str) -> Result<LicensePolicy, PolicyProblem> {
     load_licenses(Some(&format!("schema_version = 1\n{body}")))
@@ -225,8 +228,8 @@ fn upgrade_within_range_retains_acceptance_at_identity_match() {
         version: "1.9.0".to_owned(),
         ..finding()
     };
-    assert!(!is_obsolete(&exception(), std::slice::from_ref(&upgraded)));
-    check_applies(&exception(), std::slice::from_ref(&upgraded))
+    assert!(!is_obsolete(&exception(), slice::from_ref(&upgraded)));
+    check_applies(&exception(), slice::from_ref(&upgraded))
         .expect("upgrade retains acceptance");
     assert!(license_exception_covers(&exception(), &upgraded));
 }
@@ -239,9 +242,9 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
     };
     assert!(!is_obsolete(
         &exception(),
-        std::slice::from_ref(&out_of_range)
+        slice::from_ref(&out_of_range)
     ));
-    check_applies(&exception(), std::slice::from_ref(&out_of_range))
+    check_applies(&exception(), slice::from_ref(&out_of_range))
         .expect("identity still applies");
     assert!(!license_exception_covers(&exception(), &out_of_range));
     let bad_scope = LicenseException {
@@ -680,8 +683,8 @@ fn inventory_texts_parse_validate_and_imply_present() {
     );
     assert_eq!(policy.inventory[0].texts[0].file_name(), "LICENSE");
     let pkg =
-        crate::vuln::LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
-    assert!(crate::locks::inventory_text_present(
+        LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
+    assert!(locks::inventory_text_present(
         &pkg,
         &policy.inventory
     ));

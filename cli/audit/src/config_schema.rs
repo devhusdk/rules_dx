@@ -12,12 +12,12 @@ fn render<T: JsonSchema>(title: &str) -> String {
 }
 
 #[must_use]
-pub(crate) fn security_schema() -> String {
+pub(in crate) fn security_schema() -> String {
     render::<SecurityFile>("security.toml")
 }
 
 #[must_use]
-pub(crate) fn licenses_schema() -> String {
+pub(in crate) fn licenses_schema() -> String {
     render::<LicensesFile>("license.toml")
 }
 

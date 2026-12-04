@@ -1,10 +1,13 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
 const SWIFT_SET: &str = "swifturl";
 
+/// Parse package resolved.
+#[inline]
 pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let root: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     match root.get("version").and_then(serde_json::Value::as_u64) {

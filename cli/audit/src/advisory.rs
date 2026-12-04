@@ -1,14 +1,19 @@
 use std::path::{Path, PathBuf};
+use std::env;
 
+/// The code advisory refresh failed.
 pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
 
+/// The cache rel.
 pub const CACHE_REL: &str = ".dx/local/advisory";
 
-pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
+pub(in crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
-pub(crate) const TRIVY_DIR: &str = "trivy";
+pub(in crate) const TRIVY_DIR: &str = "trivy";
 
 #[must_use]
+/// Advisory family.
+#[inline]
 pub fn advisory_family(set: &str) -> Option<&'static str> {
     match set {
         "npm-adopt" | "npm-adopt-polyglot" | "npm-tools" => Some("npm"),
@@ -19,6 +24,8 @@ pub fn advisory_family(set: &str) -> Option<&'static str> {
 }
 
 #[must_use]
+/// Yanked family.
+#[inline]
 pub fn yanked_family(set: &str) -> Option<&'static str> {
     match set {
         "cargo" => Some("cargo-yanked"),
@@ -27,9 +34,12 @@ pub fn yanked_family(set: &str) -> Option<&'static str> {
     }
 }
 
+/// The pypi family.
 pub const PYPI_FAMILY: &str = "pypi";
 
 #[must_use]
+/// Advisory source.
+#[inline]
 pub fn advisory_source(family: &str) -> Option<&'static str> {
     match family {
         "cran" => Some("https://osv-vulnerabilities.storage.googleapis.com/CRAN/all.zip"),
@@ -38,13 +48,17 @@ pub fn advisory_source(family: &str) -> Option<&'static str> {
 }
 
 #[must_use]
+/// Source base.
+#[inline]
 pub fn source_base() -> Option<String> {
-    std::env::var(SOURCE_BASE_ENV)
+    env::var(SOURCE_BASE_ENV)
         .ok()
         .filter(|base| !base.trim().is_empty())
 }
 
 #[must_use]
+/// Source url.
+#[inline]
 pub fn source_url(url: &str, base: Option<&str>) -> String {
     match (base, url.strip_prefix("https://")) {
         (Some(base), Some(rest)) => format!("{}/{rest}", base.trim().trim_end_matches('/')),
@@ -53,28 +67,36 @@ pub fn source_url(url: &str, base: Option<&str>) -> String {
 }
 
 #[must_use]
-pub(crate) fn is_accepted_url(url: &str) -> bool {
+pub(in crate) fn is_accepted_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("file://")) && url::Url::parse(url).is_ok()
 }
 
 #[must_use]
+/// File url path.
+#[inline]
 pub fn file_url_path(url: &str) -> Option<PathBuf> {
     url::Url::parse(url).ok()?.to_file_path().ok()
 }
 
+/// File url.
+#[inline]
 pub fn file_url(path: &Path) -> Option<String> {
     url::Url::from_file_path(path).ok().map(String::from)
 }
 
 #[must_use]
+/// Day dir.
+#[inline]
 pub fn day_dir(workspace: &Path, date: &str) -> PathBuf {
     workspace.join(CACHE_REL).join(date)
 }
 
 #[must_use]
+/// Newest day with.
+#[inline]
 pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
     let root = workspace.join(CACHE_REL);
-    let mut days: Vec<String> = std::fs::read_dir(&root)
+    let mut days: Vec<String> = fs::read_dir(&root)
         .ok()?
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
@@ -87,9 +109,11 @@ pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
         .find(|day| day.join(rel).exists())
 }
 
+/// Prune other days.
+#[inline]
 pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
     let root = workspace.join(CACHE_REL);
-    let Ok(entries) = std::fs::read_dir(&root) else {
+    let Ok(entries) = fs::read_dir(&root) else {
         return;
     };
     for entry in entries.flatten() {
@@ -105,12 +129,12 @@ pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
         } else {
             dx_atomic_fs::discard_file(&stale);
         }
-        drop(std::fs::remove_dir(entry.path()));
+        drop(fs::remove_dir(entry.path()));
     }
 }
 
 #[must_use]
-pub(crate) fn is_audit_date(value: &str) -> bool {
+pub(in crate) fn is_audit_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
         return false;
@@ -128,6 +152,8 @@ pub(crate) fn is_audit_date(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vuln;
+    use std::fs;
 
     #[test]
     fn refresh_failure_code_is_pinned() {
@@ -195,7 +221,7 @@ mod tests {
 
     #[test]
     fn osv_only_sets_are_their_own_family() {
-        for set in crate::vuln::VERSION_FAMILIES {
+        for set in vuln::VERSION_FAMILIES {
             assert_eq!(advisory_family(set), Some(*set));
         }
     }
@@ -228,10 +254,10 @@ mod tests {
             ("2026-01-02", "cargo.json"),
         ] {
             let path = day_dir(workspace, day).join(file);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(&path, "[]").expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(&path, "[]").expect("write");
         }
-        std::fs::create_dir_all(workspace.join(CACHE_REL).join("not-a-day")).expect("mkdir");
+        fs::create_dir_all(workspace.join(CACHE_REL).join("not-a-day")).expect("mkdir");
         assert_eq!(
             newest_day_with(workspace, "cargo.json"),
             Some(day_dir(workspace, "2026-01-02"))

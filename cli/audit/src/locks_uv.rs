@@ -1,16 +1,20 @@
 use crate::vuln::LockedPackage;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
+use crate::locks;
+use toml::de;
 
 const PYPI_HOST: &str = "pypi.org";
 
-pub(crate) const UV_SET: &str = "uv";
+pub(in crate) const UV_SET: &str = "uv";
 
+/// Parse uv lock.
+#[inline]
 pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let root: toml::Table = text
         .parse()
-        .map_err(|error: toml::de::Error| DxError::failure(format!("invalid lock: {error}")))?;
+        .map_err(|error: de::Error| DxError::failure(format!("invalid lock: {error}")))?;
     if root
         .get("version")
         .and_then(toml::Value::as_integer)

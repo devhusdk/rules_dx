@@ -7,9 +7,10 @@ use crate::exception::{
     ExceptionProblem, FindingRef, RiskException, cargo_assess, check_expiry, npm_assess,
     validate_exception,
 };
+use crate::exception;
 
 #[must_use]
-pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "cargo" => cargo_assess(scope, version),
         "npm" => npm_assess(scope, version),
@@ -34,6 +35,8 @@ pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionSc
 }
 
 #[must_use]
+/// Exact scope.
+#[inline]
 pub fn exact_scope(set: &str, version: &str) -> String {
     let version = version.trim();
     match set {
@@ -46,11 +49,13 @@ pub fn exact_scope(set: &str, version: &str) -> String {
 }
 
 #[must_use]
-pub(crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
+pub(in crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
     version_assess(set, scope, version) == VersionScope::Affected
 }
 
 #[must_use]
+/// Fixes advisory.
+#[inline]
 pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, latest: &str) -> bool {
     advisories.iter().any(|advisory| {
         !advisory.id.trim().is_empty()
@@ -61,6 +66,8 @@ pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, lat
 }
 
 #[must_use]
+/// Package identity.
+#[inline]
 pub fn package_identity(set: &str, name: &str) -> String {
     if is_nuget_set(set) {
         name.trim().to_lowercase()
@@ -76,7 +83,7 @@ fn is_nuget_set(set: &str) -> bool {
 }
 
 #[must_use]
-pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
+pub(in crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
     if (is_nuget_set(set) || set == "uv") && (left.trim().is_empty() || right.trim().is_empty()) {
         return false;
     }
@@ -84,6 +91,8 @@ pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
 }
 
 #[must_use]
+/// Match packages.
+#[inline]
 pub fn match_packages(
     packages: &[LockedPackage],
     advisories: &[Advisory],
@@ -161,6 +170,8 @@ pub fn match_packages(
 }
 
 #[must_use]
+/// Apply exceptions.
+#[inline]
 pub fn apply_exceptions(
     findings: &[VulnFinding],
     exceptions: &[RiskException],
@@ -185,7 +196,7 @@ pub fn apply_exceptions(
     for exception in valid {
         let mut canonical = exception.clone();
         canonical.package = package_identity(&exception.set, &exception.package);
-        match crate::exception::check_applies(&canonical, &finding_refs) {
+        match exception::check_applies(&canonical, &finding_refs) {
             Ok(()) => active.push(exception),
             Err(problem) => problems.push(problem),
         }

@@ -1,5 +1,11 @@
 use super::*;
 use crate::vuln::parse_snapshot;
+use crate::advisory;
+use crate::vuln;
+use crate::vuln::LockedPackage;
+use std::fs;
+use std::net::TcpListener;
+use std::path::PathBuf;
 
 const CRATES_URL: &str = "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip";
 
@@ -104,7 +110,7 @@ fn an_archive_without_advisories_is_refused() {
 
 #[test]
 fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
-    let target = |url: &str| vec![(url.to_owned(), std::path::PathBuf::from("/tmp/dx/all.zip"))];
+    let target = |url: &str| vec![(url.to_owned(), PathBuf::from("/tmp/dx/all.zip"))];
     for url in [
         "http://osv.dev/all.zip",
         "ftp://osv.dev/all.zip",
@@ -146,9 +152,9 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
 fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("all.zip");
-    std::fs::write(&source, b"bytes").expect("write");
+    fs::write(&source, b"bytes").expect("write");
     let copy = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     let result = fetch_many(&[
         (url, copy.clone()),
         ("http://osv.dev/all.zip".to_owned(), dir.path().join("x")),
@@ -166,7 +172,7 @@ fn an_unreachable_host_is_reported_with_its_url() {
         retries: 0,
         retry_delay_seconds: 1,
     };
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
+    let port = TcpListener::bind("127.0.0.1:0")
         .expect("bind")
         .local_addr()
         .expect("addr")
@@ -183,12 +189,12 @@ fn an_unreachable_host_is_reported_with_its_url() {
 fn file_urls_are_copied_without_a_transfer() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("all.zip");
-    std::fs::write(&source, b"bytes").expect("write");
+    fs::write(&source, b"bytes").expect("write");
     let destination = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     fetch_many(&[(url, destination.clone())]).expect("copies");
-    assert_eq!(std::fs::read(&destination).expect("read"), b"bytes");
-    let missing = crate::advisory::file_url(&dir.path().join("gone.zip")).expect("url");
+    assert_eq!(fs::read(&destination).expect("read"), b"bytes");
+    let missing = advisory::file_url(&dir.path().join("gone.zip")).expect("url");
     assert!(matches!(
         fetch_many(&[(missing, destination)]),
         Err(FetchError::Fetch { .. })
@@ -203,11 +209,11 @@ fn the_cpan_release_becomes_cpan_advisories() {
     assert_eq!(advisories.len(), 2);
     assert_eq!(advisories[0].set, "cpan");
     assert_eq!(advisories[0].versions, ">=7.0, <7.58");
-    let (findings, _) = crate::vuln::match_packages(
+    let (findings, _) = vuln::match_packages(
         &[
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "7.57"),
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "7.58"),
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "v7.9.1"),
+            LockedPackage::new("cpan", "Mojolicious", "7.57"),
+            LockedPackage::new("cpan", "Mojolicious", "7.58"),
+            LockedPackage::new("cpan", "Mojolicious", "v7.9.1"),
         ],
         &advisories,
     );
@@ -238,10 +244,10 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
 #[test]
 fn a_yanked_uv_version_matches_only_the_yanked_locked_version() {
     let advisories = yanked_advisories("uv", &[("old-pkg".to_owned(), "1.0".to_owned())]);
-    let (findings, _) = crate::vuln::match_packages(
+    let (findings, _) = vuln::match_packages(
         &[
-            crate::vuln::LockedPackage::new("uv", "Old_Pkg", "1.0"),
-            crate::vuln::LockedPackage::new("uv", "Old_Pkg", "1.1"),
+            LockedPackage::new("uv", "Old_Pkg", "1.0"),
+            LockedPackage::new("uv", "Old_Pkg", "1.1"),
         ],
         &advisories,
     );

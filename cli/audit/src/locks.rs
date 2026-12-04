@@ -61,6 +61,8 @@ pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
 
+/// Go locked packages.
+#[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let file = dx_gomod::parse_mod(text).map_err(DxError::failure)?;
     if file.module.is_empty() {
@@ -88,6 +90,8 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
+/// Parse maven install.
+#[inline]
 pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = strip_bom(text);
     let value: serde_json::Value = serde_json::from_str(text)
@@ -112,6 +116,8 @@ pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
+/// Parse psgallery lock.
+#[inline]
 pub fn parse_psgallery_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = strip_bom(text);
     let value: serde_json::Value = serde_json::from_str(text)
@@ -139,20 +145,20 @@ pub fn parse_psgallery_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-pub(crate) fn strip_bom(text: &str) -> &str {
+pub(in crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
-pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
+pub(in crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
     out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
     out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
 }
 
-pub(crate) fn indent_of(line: &str) -> usize {
+pub(in crate) fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
+pub(in crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     for (open, _) in line.rmatch_indices('(') {
         let Some((name_part, tail)) = line.split_at_checked(open) else {
             continue;
@@ -180,11 +186,11 @@ pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
 }
 
 #[cfg(test)]
-pub(crate) use locks_npm::package_lock_name;
+pub(in crate) use locks_npm::package_lock_name;
 #[cfg(test)]
-pub(crate) use locks_paket::split_paket_line;
+pub(in crate) use locks_paket::split_paket_line;
 #[cfg(test)]
-pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
+pub(in crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 #[cfg(test)]
 #[path = "locks_tests.rs"]

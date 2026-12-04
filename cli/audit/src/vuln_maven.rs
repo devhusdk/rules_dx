@@ -1,6 +1,6 @@
 use super::{VersionScope, any_scope};
 use mvn_version::ComparableVersion;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 const MAX_VERSION_LEN: usize = 256;
 const MAX_SCOPE_LEN: usize = 4096;
@@ -47,11 +47,13 @@ fn comparable_maven(version: &str) -> ComparableVersion {
 }
 
 #[must_use]
-pub(crate) fn maven_compare(left: &str, right: &str) -> Ordering {
+pub(in crate) fn maven_compare(left: &str, right: &str) -> Ordering {
     comparable_maven(left).cmp(&comparable_maven(right))
 }
 
 #[must_use]
+/// Maven version eq.
+#[inline]
 pub fn maven_version_eq(left: &str, right: &str) -> bool {
     let left_trimmed = left.trim();
     let right_trimmed = right.trim();
@@ -156,12 +158,14 @@ fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bo
 
 #[cfg(test)]
 #[must_use]
+/// Maven in scope.
+#[inline]
 pub fn maven_in_scope(scope: &str, version: &str) -> bool {
     maven_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]
-pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

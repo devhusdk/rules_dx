@@ -1,7 +1,7 @@
 use super::VersionScope;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
-pub(crate) const VERSION_FAMILIES: &[&str] = &[
+pub(in crate) const VERSION_FAMILIES: &[&str] = &[
     "hex",
     "pub",
     "packagist",
@@ -13,11 +13,11 @@ pub(crate) const VERSION_FAMILIES: &[&str] = &[
 ];
 
 #[must_use]
-pub(crate) fn is_version_family(set: &str) -> bool {
+pub(in crate) fn is_version_family(set: &str) -> bool {
     VERSION_FAMILIES.contains(&set)
 }
 
-pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "hex" | "pub" | "swifturl" | "julia" => assess_with(scope, version, semver_key),
         "packagist" => assess_with(scope, version, composer_key),

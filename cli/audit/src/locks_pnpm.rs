@@ -7,6 +7,8 @@ use super::is_npm_git_reference;
 use yarn_lock_parser::parse_str;
 
 use crate::vuln::LockedPackage;
+use crate::locks;
+use core::mem;
 
 fn pnpm_resolution_is_git(resolution: &yaml_serde::Value) -> bool {
     let Some(mapping) = resolution.as_mapping() else {
@@ -141,7 +143,7 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     for line in text.lines() {
         if line.trim() == "---" || line.trim_start().starts_with("--- ") {
             if !current.trim().is_empty() {
-                documents.push(std::mem::take(&mut current));
+                documents.push(mem::take(&mut current));
             }
             continue;
         }
@@ -157,8 +159,10 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     documents
 }
 
+/// Parse pnpm lock.
+#[inline]
 pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -336,8 +340,10 @@ fn yarn_alias_target(range: &str) -> Option<String> {
     super::locks_npm::valid_package_name(real).then(|| real.to_owned())
 }
 
+/// Parse yarn lock.
+#[inline]
 pub fn parse_yarn_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut out = Vec::new();
     for stanza in yarn_stanzas(text) {
         let head = stanza.lines().next().unwrap_or_default();
@@ -379,7 +385,7 @@ fn unscoped_pnpm_re() -> Option<&'static Regex> {
     RE.as_ref()
 }
 
-pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
+pub(in crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     let base = key.split_once('(').map_or(key, |(stem, _)| stem).trim();
     if base.is_empty() {
         return None;
@@ -414,7 +420,7 @@ pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     split_pnpm_unscoped_fallback(base)
 }
 
-pub(crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)> {
+pub(in crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)> {
     let slash = base.find('/')?;
     let scope = base.get(..slash)?;
     let rest = base.get(slash + 1..)?;
@@ -429,7 +435,7 @@ pub(crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)>
     Some((name, version))
 }
 
-pub(crate) fn split_pnpm_unscoped_fallback(base: &str) -> Option<(String, String)> {
+pub(in crate) fn split_pnpm_unscoped_fallback(base: &str) -> Option<(String, String)> {
     let at = base.rfind('@')?;
     let name = base.get(..at)?.trim().to_owned();
     let version = base.get(at + 1..)?.trim().to_owned();

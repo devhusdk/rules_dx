@@ -3,22 +3,34 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
+use dx_config::conventions;
+use toml::de;
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+/// The risk exception type.
 pub struct RiskException {
+    /// The advisory.
     pub advisory: String,
+    /// The package.
     pub package: String,
+    /// The set.
     pub set: String,
+    /// The versions.
     pub versions: String,
+    /// The reason.
     pub reason: String,
+    /// The expires.
     pub expires: String,
     #[serde(skip)]
+    /// The line.
     pub line: usize,
 }
 
 impl RiskException {
     #[must_use]
+    /// Entry label.
+    #[inline]
     pub fn entry_label(&self) -> String {
         format!(
             "{} on {}",
@@ -30,27 +42,36 @@ impl RiskException {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct UncoveredAcceptance {
+/// The uncovered acceptance type.
+pub struct UncoveredAcceptance {
+    /// The set.
     pub set: String,
+    /// The reason.
     pub reason: String,
+    /// The expires.
     pub expires: String,
     #[serde(skip)]
+    /// The line.
     pub line: usize,
 }
 
 impl UncoveredAcceptance {
     #[must_use]
+    /// Entry label.
+    #[inline]
     pub fn entry_label(&self) -> String {
         or_unknown(&self.set).to_owned()
     }
 }
 
 #[must_use]
-pub(crate) fn or_unknown(value: &str) -> &str {
+pub(in crate) fn or_unknown(value: &str) -> &str {
     if value.trim().is_empty() { "?" } else { value }
 }
 
 #[must_use]
+/// Line of.
+#[inline]
 pub fn line_of(text: &str, offset: usize) -> usize {
     let end = offset.min(text.len());
     1 + text
@@ -62,13 +83,18 @@ pub fn line_of(text: &str, offset: usize) -> usize {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The security policy type.
 pub struct SecurityPolicy {
+    /// The exceptions.
     pub exceptions: Vec<RiskException>,
+    /// The uncovered.
     pub uncovered: Vec<UncoveredAcceptance>,
+    /// The fail on.
     pub fail_on: Vec<AdvisoryKind>,
 }
 
 impl Default for SecurityPolicy {
+    #[inline]
     fn default() -> Self {
         Self {
             exceptions: Vec::new(),
@@ -80,6 +106,8 @@ impl Default for SecurityPolicy {
 
 impl SecurityPolicy {
     #[must_use]
+    /// Fails on.
+    #[inline]
     pub fn fails_on(&self, kind: AdvisoryKind) -> bool {
         self.fail_on.contains(&kind)
     }
@@ -88,41 +116,86 @@ impl SecurityPolicy {
 const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, AdvisoryKind::Unsound];
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The security problem enum.
 pub enum SecurityProblem {
     #[error("security.toml is invalid: {message}")]
-    InvalidToml { message: String },
+    /// The invalid toml variant.
+    InvalidToml {
+        /// The message.
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FindingRef {
+/// The finding ref type.
+pub struct FindingRef {
+    /// The advisory.
     pub advisory: String,
+    /// The package.
     pub package: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub(crate) enum ExceptionProblem {
+/// The exception problem enum.
+pub enum ExceptionProblem {
     #[error("risk exception missing {field}")]
-    MissingField { field: &'static str },
+    /// The missing field variant.
+    MissingField {
+        /// The field.
+        field: &'static str,
+    },
     #[error("uncovered acceptance missing {field}")]
-    MissingUncoveredField { field: &'static str },
+    /// The missing uncovered field variant.
+    MissingUncoveredField {
+        /// The field.
+        field: &'static str,
+    },
     #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
-    UncoveredInvalidDate { set: String, value: String },
+    /// The uncovered invalid date variant.
+    UncoveredInvalidDate {
+        /// The set.
+        set: String,
+        /// The value.
+        value: String,
+    },
     #[error(
         "uncovered acceptance for {set} expired {expires} (audit date {today}); renewal needs review"
     )]
+    /// The uncovered expired variant.
     UncoveredExpired {
+        /// The set.
         set: String,
+        /// The expires.
         expires: String,
+        /// The today.
         today: String,
     },
     #[error("risk exception has invalid expiration {value:?}; want YYYY-MM-DD")]
-    InvalidDate { value: String },
+    /// The invalid date variant.
+    InvalidDate {
+        /// The value.
+        value: String,
+    },
     #[error("risk exception expired {expires} (audit date {today}); renewal needs review")]
-    Expired { expires: String, today: String },
+    /// The expired variant.
+    Expired {
+        /// The expires.
+        expires: String,
+        /// The today.
+        today: String,
+    },
     #[error("risk exception for {advisory} on {package} matches no finding; remove it explicitly")]
-    Obsolete { advisory: String, package: String },
+    /// The obsolete variant.
+    Obsolete {
+        /// The advisory.
+        advisory: String,
+        /// The package.
+        package: String,
+    },
 }
 
+/// Validate exception.
+#[inline]
 pub fn validate_exception(exception: &RiskException, today: &str) -> Result<(), ExceptionProblem> {
     for (field, value) in [
         ("advisory", exception.advisory.as_str()),
@@ -139,6 +212,8 @@ pub fn validate_exception(exception: &RiskException, today: &str) -> Result<(), 
 }
 
 #[must_use]
+/// Live exceptions for set.
+#[inline]
 pub fn live_exceptions_for_set<'a>(
     policy: &'a SecurityPolicy,
     set: &str,
@@ -151,6 +226,8 @@ pub fn live_exceptions_for_set<'a>(
         .collect()
 }
 
+/// Validate uncovered.
+#[inline]
 pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
     today: &str,
@@ -181,6 +258,8 @@ pub fn validate_uncovered(
     })
 }
 
+/// Check expiry.
+#[inline]
 pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> {
     use dx_config::conventions::{self, ConventionProblem};
     conventions::check_expiry(expires, today).map_err(|problem| match problem {
@@ -199,7 +278,7 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> 
 }
 
 #[must_use]
-pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
+pub(in crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }
@@ -218,23 +297,25 @@ pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
 
 #[cfg(test)]
 #[must_use]
+/// Version in scope.
+#[inline]
 pub fn version_in_scope(scope: &str, version: &str) -> bool {
     cargo_assess(scope, version) == VersionScope::Affected
 }
 
 fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
     let invalid = |message: String| SecurityProblem::InvalidToml { message };
-    let table: toml::Table = text.parse().map_err(|error: toml::de::Error| {
+    let table: toml::Table = text.parse().map_err(|error: de::Error| {
         invalid(toml_message(text, &error, error.message().to_owned()))
     })?;
-    dx_config::conventions::check_schema_version(table.get("schema_version"))
+    conventions::check_schema_version(table.get("schema_version"))
         .map_err(|problem| invalid(problem.to_string()))?;
-    toml::from_str(text).map_err(|error: toml::de::Error| {
+    toml::from_str(text).map_err(|error: de::Error| {
         invalid(toml_message(text, &error, error.message().to_owned()))
     })
 }
 
-pub(crate) fn toml_message(text: &str, error: &toml::de::Error, message: String) -> String {
+pub(in crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {
     match error.span() {
         Some(span) => format!(
             "invalid TOML at line {}: {message}",
@@ -244,6 +325,8 @@ pub(crate) fn toml_message(text: &str, error: &toml::de::Error, message: String)
     }
 }
 
+/// Load security.
+#[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
     let base_text = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
         message: "the security base is missing".to_owned(),
@@ -289,7 +372,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SecurityFile {
+pub(in crate) struct SecurityFile {
     #[expect(
         dead_code,
         reason = "`parse_file` checks it before the rest of the file"
@@ -307,7 +390,7 @@ pub(crate) struct SecurityFile {
 
 #[cfg(test)]
 impl RiskException {
-    pub(crate) fn key_names() -> Vec<&'static str> {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             advisory,
             package,
@@ -325,7 +408,7 @@ impl RiskException {
 
 #[cfg(test)]
 impl UncoveredAcceptance {
-    pub(crate) fn key_names() -> Vec<&'static str> {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             set,
             reason,
@@ -340,7 +423,7 @@ impl UncoveredAcceptance {
 
 #[cfg(test)]
 impl SecurityFile {
-    pub(crate) fn key_names() -> Vec<&'static str> {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             schema_version,
             exception,

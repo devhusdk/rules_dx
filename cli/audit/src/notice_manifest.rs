@@ -1,17 +1,27 @@
 use dx_error::DxError;
+use crate::locks;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The notice entry type.
 pub struct NoticeEntry {
+    /// The package.
     pub package: String,
+    /// The set.
     pub set: String,
+    /// The version.
     pub version: String,
+    /// The license.
     pub license: String,
+    /// The text path.
     pub text_path: String,
+    /// The text sha256.
     pub text_sha256: String,
 }
 
+/// Parse notice manifest.
+#[inline]
 pub fn parse_notice_manifest(text: &str) -> Result<Vec<NoticeEntry>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let mut entries = Vec::new();
     for (index, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -86,6 +96,8 @@ pub fn parse_notice_manifest(text: &str) -> Result<Vec<NoticeEntry>, DxError> {
     Ok(entries)
 }
 
+/// Notice text path error.
+#[inline]
 pub fn notice_text_path_error(text_path: &str) -> Result<(), DxError> {
     if text_path.contains('\\') {
         return Err(DxError::failure("must use '/' separators, not '\\'"));
@@ -107,12 +119,16 @@ pub fn notice_text_path_error(text_path: &str) -> Result<(), DxError> {
 }
 
 #[must_use]
+/// Notice text sha256.
+#[inline]
 pub fn notice_text_sha256(words: &str) -> String {
     let mut body = words.trim_end_matches('\n').to_owned();
     body.push('\n');
     dx_digest::sha256_hex(body.as_bytes())
 }
 
+/// Render notice manifest.
+#[inline]
 pub fn render_notice_manifest(header: &str, entries: &[NoticeEntry]) -> Result<String, DxError> {
     if let Some(bad) = field_separator(header) {
         return Err(DxError::failure(format!(

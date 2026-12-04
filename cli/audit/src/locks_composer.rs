@@ -1,11 +1,14 @@
 use crate::locks::sort_unique;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
-pub(crate) const COMPOSER_SET: &str = "packagist";
+pub(in crate) const COMPOSER_SET: &str = "packagist";
 
+/// Parse composer lock.
+#[inline]
 pub fn parse_composer_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+    let text = locks::strip_bom(text);
     let root: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let mut out = Vec::new();

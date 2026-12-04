@@ -4,6 +4,7 @@ use std::io;
 use std::path::Path;
 
 use sha2::{Digest as _, Sha256, Sha384, Sha512};
+use std::fs::File;
 
 const FILE_CHUNK: usize = 64 << 10;
 
@@ -146,7 +147,7 @@ pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
 }
 
 pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
-    sha256_reader_hex(std::fs::File::open(path)?)
+    sha256_reader_hex(File::open(path)?)
 }
 
 #[must_use]
@@ -200,6 +201,7 @@ pub fn parse_hex(text: &str) -> Result<RawDigest, DigestError> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use std::fs;
 
     proptest! {
         #[test]
@@ -289,7 +291,7 @@ mod tests {
                 .map(|i| u8::try_from(i % 251).expect("byte"))
                 .collect();
             let path = scratch.path().join(format!("payload-{len}.bin"));
-            std::fs::write(&path, &bytes).expect("write");
+            fs::write(&path, &bytes).expect("write");
             assert_eq!(
                 sha256_file_hex(&path).expect("digest"),
                 sha256_hex(&bytes),
@@ -405,7 +407,7 @@ mod tests {
     fn sha256_of_a_file_matches_the_bytes_hash() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("data");
-        std::fs::write(&path, b"abc").unwrap();
+        fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));
         assert!(sha256_file_hex(&dir.path().join("missing")).is_err());
     }

@@ -9,6 +9,7 @@ use documentation_ir::proto::{
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::Value;
+use std::error::Error;
 
 const LANGUAGE: &str = "avro";
 const KEY_INCOMPLETE: &str = "avro.incomplete";
@@ -30,8 +31,8 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for ArgsError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
             Self::NotPair { .. } | Self::NoSchema => None,
@@ -78,8 +79,8 @@ impl fmt::Display for AvroExtractError {
     }
 }
 
-impl std::error::Error for AvroExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for AvroExtractError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::InvalidJson { source, .. } => Some(source),

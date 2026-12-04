@@ -3,11 +3,13 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
 
 pub mod cyclonedx;
 
-pub fn spdx_package_count(path: &std::path::Path) -> Option<usize> {
-    let bytes = std::fs::read(path).ok()?;
+pub fn spdx_package_count(path: &Path) -> Option<usize> {
+    let bytes = fs::read(path).ok()?;
     let doc = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
     doc.get("packages")?.as_array().map(Vec::len)
 }

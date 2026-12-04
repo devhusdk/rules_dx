@@ -1,9 +1,13 @@
 use std::path::PathBuf;
+use dx_testing::serde_json;
+use dx_testing::serde_json::Value;
+use std::env;
+use std::fs;
 
 fn read(key: &str) -> String {
-    let rel = std::env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
+    let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
     let path: PathBuf = dx_testing::resolve_runfiles(&rel);
-    std::fs::read_to_string(&path)
+    fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
@@ -50,7 +54,7 @@ fn the_public_label_runs_real_commands_over_a_consumer_workspace() {
 
 struct StatusRun {
     exit: i32,
-    events: Vec<dx_testing::serde_json::Value>,
+    events: Vec<Value>,
     stderr: String,
 }
 
@@ -66,7 +70,7 @@ fn status_run(key: &str) -> StatusRun {
             run.exit = code.parse().expect("exit code");
         } else if line.starts_with('{') && run.exit < 0 {
             run.events
-                .push(dx_testing::serde_json::from_str(line).expect("status JSON line"));
+                .push(serde_json::from_str(line).expect("status JSON line"));
         } else {
             run.stderr.push_str(line);
             run.stderr.push('\n');
@@ -76,14 +80,14 @@ fn status_run(key: &str) -> StatusRun {
 }
 
 impl StatusRun {
-    fn check(&self, name: &str) -> &dx_testing::serde_json::Value {
+    fn check(&self, name: &str) -> &Value {
         self.events
             .iter()
             .find(|event| event["event"] == "status" && event["name"] == name)
             .unwrap_or_else(|| panic!("no {name} check in {:?}", self.events))
     }
 
-    fn tools_record(&self) -> &dx_testing::serde_json::Value {
+    fn tools_record(&self) -> &Value {
         self.events
             .iter()
             .find(|event| event["event"] == "capability" && event["name"] == "workspace:tools")
@@ -179,11 +183,11 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
     }
 }
 
-fn error_event(output: &str) -> dx_testing::serde_json::Value {
+fn error_event(output: &str) -> Value {
     output
         .lines()
         .filter_map(|line| {
-            dx_testing::serde_json::from_str::<dx_testing::serde_json::Value>(line).ok()
+            serde_json::from_str::<Value>(line).ok()
         })
         .find(|event| event["event"] == "error")
         .expect("an error event")

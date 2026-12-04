@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use super::{Options, Source, extract, map_source, mark_generated, parse, parse_sources, ty};
 use documentation_ir::proto::SymbolKind;
 use rustdoc_types::{FORMAT_VERSION, Type};
+use documentation_ir::proto::DocIr;
+use documentation_ir::proto::Symbol;
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
@@ -168,7 +170,7 @@ fn demo() -> Value {
     )
 }
 
-fn run(value: &Value) -> Result<documentation_ir::proto::DocIr, String> {
+fn run(value: &Value) -> Result<DocIr, String> {
     extract(&value.to_string(), "demo", "demo", &sources())
 }
 
@@ -501,7 +503,7 @@ fn ids(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn symbol(shard: &documentation_ir::proto::DocIr, id: &str) -> documentation_ir::proto::Symbol {
+fn symbol(shard: &DocIr, id: &str) -> Symbol {
     shard
         .symbols
         .iter()

@@ -1,5 +1,7 @@
 use crate::prune::records::SetupRecordView;
 use dx_atomic_fs::lease::GenerationUse;
+use std::mem;
+use std::string::String;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationView {
@@ -39,7 +41,7 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
         inputs
             .active_setup_hexes
             .iter()
-            .map(std::string::String::as_str),
+            .map(String::as_str),
     );
     retained.sort_unstable();
     retained.dedup();
@@ -91,8 +93,8 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     if inputs.observation_unknown {
         match inputs.previous_hex {
             None => {
-                preserved_unobserved_setup_records = std::mem::take(&mut prune_setup_records);
-                preserved_unobserved_generations = std::mem::take(&mut prune_generations);
+                preserved_unobserved_setup_records = mem::take(&mut prune_setup_records);
+                preserved_unobserved_generations = mem::take(&mut prune_generations);
             }
             Some(previous) => {
                 let sides = inputs

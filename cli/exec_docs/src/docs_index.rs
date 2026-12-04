@@ -1,6 +1,10 @@
 use dx_exec_core::common::collect_output_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use std::path::{Path, PathBuf};
+use dx_plan::resolve::QueryRunner;
+use std::collections::BTreeMap;
+use std::fmt::Display;
+use std::fs;
 
 pub(crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
 
@@ -43,7 +47,7 @@ fn tool_path(workspace: &Path, execution_root: Option<&Path>, path: &str) -> Pat
 
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
 pub(crate) fn execution_root(
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
+    query_runner: &dyn QueryRunner,
     workspace: &Path,
     startup: &[String],
 ) -> Option<PathBuf> {
@@ -61,7 +65,7 @@ fn built_mdbook(
     execution_root: Option<&Path>,
 ) -> Result<PathBuf, dx_error::DxError> {
     let account = collect_output_account(bep, DOCS_TOOLS_OUTPUT_GROUP, workspace)?;
-    let mut tools = std::collections::BTreeMap::new();
+    let mut tools = BTreeMap::new();
     for artifact in account
         .targets
         .into_iter()
@@ -105,7 +109,7 @@ fn site_build_options(mdbook: &Path, work: &Path, out: &Path) -> dx_site_build::
     }
 }
 
-fn refused<E: std::fmt::Display>(
+fn refused<E: Display>(
     tool: &str,
     result: Result<(), E>,
 ) -> Result<(), dx_error::DxError> {
@@ -124,7 +128,7 @@ pub(crate) fn build_index(
     let out = root.join("index");
     dx_atomic_fs::discard_dir(&work);
     dx_atomic_fs::discard_dir(&out);
-    std::fs::create_dir_all(&work)
+    fs::create_dir_all(&work)
         .map_err(|error| failed(format!("cannot create {}: {error}", work.display())))?;
     let page = work.join("README.md");
     let files = [
@@ -160,6 +164,7 @@ pub(crate) fn build_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn external_tools_resolve_under_the_execution_root() {
@@ -217,9 +222,9 @@ mod tests {
     fn an_undecodable_shard_fails_the_index_in_process() {
         let dir = dx_test_scratch::scratch("docs-index-shard").unwrap();
         let shard = dir.path().join("bad.shard");
-        std::fs::write(&shard, b"not a shard").unwrap();
+        fs::write(&shard, b"not a shard").unwrap();
         let work = dir.path().join("work");
-        std::fs::create_dir_all(&work).unwrap();
+        fs::create_dir_all(&work).unwrap();
         let refusal = dx_site_aggregate::run(&aggregate_options(&[shard], &work))
             .err()
             .map(|error| error.to_string())

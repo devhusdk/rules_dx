@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use dx_adopt::{ChangeKind, GitChange};
 use dx_plan::resolve::{PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected};
 use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout};
+use dx_plan::plan::registry;
 
 const PACKAGES: usize = 200;
 const ROUNDS: u32 = 20;
@@ -60,7 +61,7 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
         kind: ChangeKind::Modified,
     }];
     let runner = PersistentGraphQuery::new(bazel);
-    let aspects = dx_plan::plan::registry::all_aspect_labels();
+    let aspects = registry::all_aspect_labels();
     let mut selection = resolve_affected(&changes, root, &runner, &[], &aspects, None)
         .map_err(|error| error.to_string())?;
     let graph = selection

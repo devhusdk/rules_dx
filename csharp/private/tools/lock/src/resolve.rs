@@ -9,6 +9,10 @@ use dx_lock::{
     Scratch, Spec,
 };
 use serde_json::Value;
+use base64::engine::general_purpose;
+use std::fmt::Display;
+use std::fs;
+use std::path::PathBuf;
 
 pub const SOURCE: &str = "https://api.nuget.org/v3/index.json";
 
@@ -337,21 +341,21 @@ fn tool_settings(name: &str) -> Option<&str> {
 pub fn sha512(bytes: &[u8]) -> String {
     format!(
         "sha512-{}",
-        base64::engine::general_purpose::STANDARD.encode(dx_digest::sha512(bytes))
+        general_purpose::STANDARD.encode(dx_digest::sha512(bytes))
     )
 }
 
 #[derive(Clone, Debug)]
 pub struct Paket {
-    pub dotnet: std::path::PathBuf,
-    pub nupkg: std::path::PathBuf,
+    pub dotnet: PathBuf,
+    pub nupkg: PathBuf,
 }
 
 impl Paket {
     /// # Errors
     /// Fails when the package cannot be unpacked or Paket fails.
     pub fn install(&self, scratch: &Scratch) -> Result<(), Error> {
-        let failed = |error: &dyn std::fmt::Display| Error::new(format!("paket: {error}"));
+        let failed = |error: &dyn Display| Error::new(format!("paket: {error}"));
         let root = scratch.tmp().join("paket");
         dx_archive::extract(
             &self.nupkg,
@@ -360,7 +364,7 @@ impl Paket {
             dx_archive::Limits::default(),
         )
         .map_err(|error| failed(&error))?;
-        let dll = std::fs::read_dir(root.join("tools"))
+        let dll = fs::read_dir(root.join("tools"))
             .map_err(|error| failed(&error))?
             .filter_map(Result::ok)
             .map(|entry| entry.path().join("any").join("paket.dll"))
@@ -500,7 +504,7 @@ impl<'a> Nuget<'a> {
 impl Resolver for Nuget<'_> {
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| {
-            std::fs::read_to_string(scratch.set().join(name))
+            fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))
         };
         if let Some(paket) = &self.paket {

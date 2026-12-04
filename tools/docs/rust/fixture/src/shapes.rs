@@ -1,3 +1,4 @@
+use std::f64::consts;
 //! Plane shapes measured in meters.
 
 /// A circle with a radius in meters.
@@ -10,7 +11,7 @@ impl Circle {
     /// Returns the area in square meters.
     #[must_use]
     pub fn area(&self) -> f64 {
-        std::f64::consts::PI * self.radius * self.radius
+        consts::PI * self.radius * self.radius
     }
 }
 

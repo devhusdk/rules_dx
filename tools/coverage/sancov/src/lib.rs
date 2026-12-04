@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use dx_error::stdio;
 
 fn resolve(runfiles: &runfiles::Runfiles, var: &str) -> Result<PathBuf, String> {
     let key = env::var(var).map_err(|e| format!("{var}: {e}"))?;
@@ -105,7 +106,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
     let lcov = dx_lcov::keep_sources(&lcov, &sources);
     if lcov.is_empty() && !sources.is_empty() {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "dx: no sancov line maps to a listed source of {}",
             test.display()
         ));
@@ -121,7 +122,7 @@ pub fn main() -> ExitCode {
     match run(&args) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("dx: {error}"));
+            stdio::eprint_line(format_args!("dx: {error}"));
             ExitCode::FAILURE
         }
     }

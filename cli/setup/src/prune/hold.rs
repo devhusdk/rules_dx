@@ -9,6 +9,7 @@ use dx_atomic_fs::lease::{self, GenerationUse, SharedLease};
 
 use crate::prune::PruneError;
 use crate::prune::apply::map_lock_error;
+use dx_path::state;
 
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
@@ -56,7 +57,7 @@ pub fn hold_current(
         }
         .into());
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
+    let dx_dir = state::local_dir(workspace_root);
     match fs::metadata(&dx_dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {

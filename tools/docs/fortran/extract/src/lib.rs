@@ -10,6 +10,7 @@ use documentation_ir::proto::{
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
+use std::error::Error;
 
 const LANGUAGE: &str = "fortran";
 const FORMAT: u64 = 1;
@@ -61,8 +62,8 @@ impl fmt::Display for FortranExtractError {
     }
 }
 
-impl std::error::Error for FortranExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for FortranExtractError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),

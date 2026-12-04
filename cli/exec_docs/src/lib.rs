@@ -20,6 +20,8 @@ use dx_plan::args::Invocation;
 use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::resolve;
 use std::path::{Path, PathBuf};
+use std::env::consts;
+use std::io::Result;
 
 const DOCS_DEFAULT_PORT: u16 = 8000;
 
@@ -43,15 +45,15 @@ fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
 }
 
 fn opener_argv(url: &str) -> Vec<String> {
-    opener_argv_for(std::env::consts::OS, url)
+    opener_argv_for(consts::OS, url)
 }
 
 pub trait PreviewServer {
-    fn bind(&self, host: &str, port: u16, root: &Path) -> std::io::Result<Box<dyn RunningPreview>>;
+    fn bind(&self, host: &str, port: u16, root: &Path) -> Result<Box<dyn RunningPreview>>;
 }
 
 pub trait RunningPreview {
-    fn run(self: Box<Self>) -> std::io::Result<()>;
+    fn run(self: Box<Self>) -> Result<()>;
 }
 
 struct StdPreview;
@@ -59,14 +61,14 @@ struct StdPreview;
 struct StdRunning(dx_docs_serve::Site);
 
 impl PreviewServer for StdPreview {
-    fn bind(&self, host: &str, port: u16, root: &Path) -> std::io::Result<Box<dyn RunningPreview>> {
+    fn bind(&self, host: &str, port: u16, root: &Path) -> Result<Box<dyn RunningPreview>> {
         let site = dx_docs_serve::Site::bind(host, port, root.to_path_buf(), "")?;
         Ok(Box::new(StdRunning(site)))
     }
 }
 
 impl RunningPreview for StdRunning {
-    fn run(self: Box<Self>) -> std::io::Result<()> {
+    fn run(self: Box<Self>) -> Result<()> {
         self.0.serve_until(&|| dx_process::interrupted().is_some())
     }
 }

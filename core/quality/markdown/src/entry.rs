@@ -1,3 +1,4 @@
+use std::fs;
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -5,7 +6,7 @@ pub fn run_process(args: &[String]) -> i32 {
     crate::run_cli(
         args,
         &|path| {
-            std::fs::read(path).map_err(|err| crate::MarkdownError::Io {
+            fs::read(path).map_err(|err| crate::MarkdownError::Io {
                 message: err.to_string(),
             })
         },

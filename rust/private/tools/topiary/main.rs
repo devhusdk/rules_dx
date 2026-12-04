@@ -4,6 +4,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use topiary_core::{Language, Operation, TopiaryQuery, formatter_str};
+use std::env;
+use std::fs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lang {
@@ -165,7 +167,7 @@ fn run(args: Args) -> u8 {
             failed = true;
             continue;
         };
-        let source = match std::fs::read_to_string(path) {
+        let source = match fs::read_to_string(path) {
             Ok(source) => source,
             Err(err) => {
                 eprintln!("{path}: error: {err}");
@@ -177,7 +179,7 @@ fn run(args: Args) -> u8 {
             Outcome::Clean => {}
             Outcome::Changed(formatted) => {
                 if args.write {
-                    if let Err(err) = std::fs::write(path, formatted) {
+                    if let Err(err) = fs::write(path, formatted) {
                         eprintln!("{path}: error: {err}");
                         failed = true;
                     }
@@ -200,7 +202,7 @@ fn run(args: Args) -> u8 {
 }
 
 fn main() -> ExitCode {
-    match parse_args(std::env::args().skip(1)) {
+    match parse_args(env::args().skip(1)) {
         Ok(args) => ExitCode::from(run(args)),
         Err(message) => {
             eprintln!("dx_topiary: {message}");

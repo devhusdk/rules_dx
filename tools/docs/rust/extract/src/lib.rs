@@ -12,6 +12,8 @@ use rustdoc_types::{
     GenericParamDefKind, Generics, Id, Item, ItemEnum, MacroKind, Path, StructKind, Term,
     TraitBoundModifier, Type, VariantKind, WherePredicate,
 };
+use documentation_ir::tool;
+use std::collections::btree_map::Entry;
 
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -35,7 +37,7 @@ pub struct Source {
 /// Runs `rust_extract` with the arguments after its name and returns the exit code.
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process(
+    tool::run_process(
         "rust_extract",
         usage(),
         parse,
@@ -59,7 +61,7 @@ pub fn usage() -> &'static str {
 ///
 /// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &[
             "--json",
@@ -163,7 +165,7 @@ pub fn run(options: &Options) -> String {
         Ok(shard) => shard,
         Err(error) => return error,
     };
-    documentation_ir::tool::write_shard(&options.out, &shard)
+    tool::write_shard(&options.out, &shard)
         .err()
         .map(String::from)
         .unwrap_or_default()
@@ -265,10 +267,10 @@ fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCan
     let mut kept: BTreeMap<(&str, Id), (usize, &AliasCand)> = BTreeMap::new();
     for (index, alias) in aliases.iter().enumerate() {
         match kept.entry((alias.base.as_str(), alias.target)) {
-            std::collections::btree_map::Entry::Vacant(slot) => {
+            Entry::Vacant(slot) => {
                 slot.insert((index, alias));
             }
-            std::collections::btree_map::Entry::Occupied(mut slot) => {
+            Entry::Occupied(mut slot) => {
                 if slot.get().1.glob && !alias.glob {
                     slot.insert((index, alias));
                 }

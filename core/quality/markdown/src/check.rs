@@ -5,6 +5,7 @@ use clap::error::ErrorKind;
 use serde::Serialize;
 
 use super::frontmatter::{check_headings, code_regions, headings, line_starts};
+use std::iter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
@@ -211,7 +212,7 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
 
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
     Cli::try_parse_from(
-        std::iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
+        iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
     )
     .map_err(|error| parse_error(&error, args))
 }

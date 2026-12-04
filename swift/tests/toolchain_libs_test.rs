@@ -3,6 +3,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use dx_testing::{env_file, run};
+use std::fs;
+use std::fs::File;
 
 const HOST_LIBS: &[&str] = &[
     "libc.so.6",
@@ -27,7 +29,7 @@ fn host_lib(name: &str) -> bool {
 
 fn is_elf(path: &Path) -> bool {
     let mut magic = [0u8; 4];
-    std::fs::File::open(path)
+    File::open(path)
         .and_then(|mut file| file.read_exact(&mut magic))
         .is_ok()
         && magic == *b"\x7fELF"
@@ -47,7 +49,7 @@ fn needed(objdump: &Path, binary: &Path) -> Vec<String> {
 }
 
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    fs::canonicalize(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
 #[test]
@@ -63,7 +65,7 @@ fn toolchain_binaries_need_only_toolchain_or_glibc_libraries() {
     let mut queue = VecDeque::new();
     let bin = toolchain.join("usr/bin");
     for entry in
-        std::fs::read_dir(&bin).unwrap_or_else(|error| panic!("{}: {error}", bin.display()))
+        fs::read_dir(&bin).unwrap_or_else(|error| panic!("{}: {error}", bin.display()))
     {
         let path = entry.expect("usr/bin entry").path();
         let name = path

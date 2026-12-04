@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
+use std::env;
+use std::fs;
 
 pub struct Request {
     pub dir: PathBuf,
@@ -67,11 +69,11 @@ fn with_marker(lock: &str, digest: &str) -> String {
 /// the lock cannot be written.
 pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
-    let manifest = std::fs::read(&manifest_path)
+    let manifest = fs::read(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(&manifest);
     let lock_path = request.dir.join(&request.lock);
-    let current = std::fs::read_to_string(&lock_path).ok();
+    let current = fs::read_to_string(&lock_path).ok();
     let upgrade = request.upgrade.as_deref();
     if request.check && upgrade.is_some() {
         return Err("--check and --upgrade cannot be combined".to_owned());
@@ -83,10 +85,10 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
-    std::fs::write(scratch.set().join(&request.manifest), &manifest)
+    fs::write(scratch.set().join(&request.manifest), &manifest)
         .map_err(|error| format!("{}: {error}", request.manifest))?;
     if let Some(text) = &current {
-        std::fs::write(scratch.set().join(&request.lock), without_marker(text))
+        fs::write(scratch.set().join(&request.lock), without_marker(text))
             .map_err(|error| format!("{}: {error}", request.lock))?;
     }
     let mut command = scratch.command(dart);
@@ -94,7 +96,7 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     if let Some(path) = &request.path {
         command.env("PATH", path);
     }
-    if let Some(root) = std::env::var_os("SYSTEMROOT") {
+    if let Some(root) = env::var_os("SYSTEMROOT") {
         command.env("SYSTEMROOT", root);
     }
     let args = pub_args(upgrade);
@@ -103,10 +105,10 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     Scratch::run(&mut command, RESOLVER_TIMEOUT)
         .map_err(|error| format!("dart pub {verb} failed: {error}"))?;
     let resolved_path = scratch.set().join(&request.lock);
-    let resolved = std::fs::read_to_string(&resolved_path)
+    let resolved = fs::read_to_string(&resolved_path)
         .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;
     let resolved = with_marker(&without_marker(&resolved), &digest);
-    std::fs::write(&lock_path, &resolved)
+    fs::write(&lock_path, &resolved)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }

@@ -327,6 +327,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use std::cell::Cell;
+    use std::ffi::OsStr;
 
     #[test]
     fn ide_dir_is_the_local_ide_dir() {
@@ -798,7 +799,7 @@ mod tests {
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
         runner.lib = root
-            .join(std::ffi::OsStr::from_bytes(b"st\xffore"))
+            .join(OsStr::from_bytes(b"st\xffore"))
             .join("gopackagesdriver");
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1, "{report:?}");
@@ -820,7 +821,7 @@ mod tests {
         .expect("lock");
         let site = root.join("store/requests.install/lib/python3.12/site-packages");
         std::fs::create_dir_all(&site).expect("site");
-        let odd = std::ffi::OsStr::from_bytes(b"m\xffod.py");
+        let odd = OsStr::from_bytes(b"m\xffod.py");
         std::fs::write(site.join(odd), "").expect("module");
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");

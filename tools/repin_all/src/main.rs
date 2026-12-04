@@ -7,10 +7,11 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::env;
 
 fn main() -> ExitCode {
     let Some(workspace) =
-        std::env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
+        env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
     else {
         eprintln!(
             "repin_all: BUILD_WORKSPACE_DIRECTORY is unset; run it with `bazel run //tools/repin_all`"
@@ -23,7 +24,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    let user_args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let user_args: Vec<OsString> = env::args_os().skip(1).collect();
     let mut command = Command::new(&dx);
     command.arg("update");
     if !names_output_base(&user_args)
@@ -50,7 +51,7 @@ fn main() -> ExitCode {
 }
 
 fn resolve_dx() -> Option<PathBuf> {
-    let rel = std::env::var("DX_REPIN_DX")
+    let rel = env::var("DX_REPIN_DX")
         .ok()
         .filter(|rel| !rel.is_empty())?;
     let runfiles = runfiles::Runfiles::create().ok()?;

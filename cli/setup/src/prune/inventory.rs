@@ -11,6 +11,7 @@ use crate::prune::PruneError;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::state;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CollectedInventory {
@@ -89,7 +90,7 @@ pub fn collect_inventory(
             path: workspace_root.to_path_buf(),
         });
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
+    let dx_dir = state::local_dir(workspace_root);
     let setups_dir = dx_dir.join(SETUPS_DIR_NAME);
     let mut inventory = CollectedInventory {
         active_setup_hexes: active_setup_hexes.to_vec(),
@@ -187,6 +188,8 @@ pub fn collect_inventory(
 mod tests {
     use super::*;
     use crate::prune::fixtures::*;
+    use dx_path::state;
+    use std::fs;
 
     #[cfg(windows)]
     fn symlink_dir(target: &Path, link: &Path) {
@@ -202,12 +205,12 @@ mod tests {
     fn inventory_validates_records_and_flags_unmanaged() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-inventory-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, current_hex) = two_record_workspace(&root);
-        let dx_dir = dx_path::state::local_dir(&workspace);
+        let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(dx_dir.join("environments").join("latest")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("generated").join("not-hex")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("setups").join("scratch")).expect("unmanaged record");
@@ -256,7 +259,7 @@ mod tests {
     fn generation_root_that_is_a_file_is_an_error() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-file-root-").unwrap();
         let workspace = workspace_of(scratch.path());
-        let dx_dir = dx_path::state::local_dir(&workspace);
+        let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
         fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
         assert!(matches!(
@@ -274,7 +277,7 @@ mod tests {
         let (hex, _, _) = pair_env_gen('1', '2');
         let foreign = scratch.path().join("foreign").join(&hex);
         fs::create_dir_all(&foreign).expect("foreign record");
-        let current = dx_path::state::local_dir(&workspace)
+        let current = state::local_dir(&workspace)
             .join("setups")
             .join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
@@ -292,7 +295,7 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
         let scratch = dx_test_scratch::scratch("dx-prune-test-non-utf8-").unwrap();
         let workspace = workspace_of(scratch.path());
-        let environments = dx_path::state::local_dir(&workspace).join("environments");
+        let environments = state::local_dir(&workspace).join("environments");
         fs::create_dir_all(&environments).expect("environments");
         for raw in [&b"a\xff"[..], &b"b\xfe"[..]] {
             fs::create_dir_all(environments.join(OsStr::from_bytes(raw))).expect("odd name");

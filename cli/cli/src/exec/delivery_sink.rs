@@ -53,7 +53,7 @@ impl Write for Sink {
     }
 
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.writes += 1;
+        self.writes = self.writes.saturating_add(1);
         match self.fault {
             Fault::WriteFails(kind) if self.writes >= self.fail_from_write => {
                 Err(io::Error::from(kind))

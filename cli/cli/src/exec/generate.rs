@@ -388,7 +388,7 @@ mod tests {
 
     fn carries_after(argv: &[String], verb: &str, options: &[String]) -> bool {
         argv.iter().position(|arg| arg == verb).is_some_and(|at| {
-            argv.get(at + 1..)
+            argv.get(at.saturating_add(1)..)
                 .is_some_and(|rest| rest.windows(options.len()).any(|run| run == options))
         })
     }

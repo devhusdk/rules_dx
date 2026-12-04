@@ -68,7 +68,7 @@ impl<R: Runner> Runner for FailFrom<R> {
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let launch = self.launches.get();
-        self.launches.set(launch + 1);
+        self.launches.set(launch.saturating_add(1));
         let status = self.inner.run(argv, cwd, env)?;
         if launch >= self.from && self.to.is_none_or(|to| launch < to) {
             return Ok(ChildStatus::exited(self.code));
@@ -92,7 +92,7 @@ impl<R: Runner> Runner for FailAt<R> {
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let launch = self.launches.get();
-        self.launches.set(launch + 1);
+        self.launches.set(launch.saturating_add(1));
         let status = self.inner.run(argv, cwd, env)?;
         if launch != self.at {
             return Ok(status);
@@ -166,11 +166,11 @@ struct StagedRunner {
 impl Runner for StagedRunner {
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let launch = self.launches.get();
-        self.launches.set(launch + 1);
+        self.launches.set(launch.saturating_add(1));
         let generate = env.iter().any(|(key, _)| *key == GENERATE_ENV_INTENDED);
         let quality_launch = self.quality_launches.get();
         if !generate {
-            self.quality_launches.set(quality_launch + 1);
+            self.quality_launches.set(quality_launch.saturating_add(1));
         }
         let (files, intended) = if launch >= self.verify_from {
             (&self.verify_files, &self.verify_intended)

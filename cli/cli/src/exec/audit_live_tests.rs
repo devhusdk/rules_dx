@@ -68,7 +68,7 @@ impl Runner for AuditRunner {
         if let Some(sarif) = &self.sarif {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--report-path"
-                    && let Some(path) = argv.get(index + 1)
+                    && let Some(path) = argv.get(index.saturating_add(1))
                 {
                     fs::write(path, sarif.as_bytes()).expect("write the fake report");
                 }
@@ -76,7 +76,7 @@ impl Runner for AuditRunner {
         }
         if argv.iter().any(|arg| arg == "--download-db-only")
             && let Some(at) = argv.iter().position(|arg| arg == "--cache-dir")
-            && let Some(cache) = argv.get(at + 1)
+            && let Some(cache) = argv.get(at.saturating_add(1))
         {
             let db = Path::new(cache).join("db");
             fs::create_dir_all(&db).expect("fake trivy db");
@@ -85,7 +85,7 @@ impl Runner for AuditRunner {
         if let Some(report) = &self.trivy_report {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--output"
-                    && let Some(path) = argv.get(index + 1)
+                    && let Some(path) = argv.get(index.saturating_add(1))
                 {
                     fs::write(path, report.as_bytes()).expect("write the fake report");
                 }

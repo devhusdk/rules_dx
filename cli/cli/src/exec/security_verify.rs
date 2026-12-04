@@ -163,7 +163,7 @@ pub(in crate) fn san_identity(der: &[u8]) -> Option<String> {
     let at = der
         .windows(SAN_OID.len())
         .position(|window| window == SAN_OID)?;
-    let (mut tag, mut contents, after) = der_element(der.get(at + SAN_OID.len()..)?)?;
+    let (mut tag, mut contents, after) = der_element(der.get(at.saturating_add(SAN_OID.len())..)?)?;
     if tag == 0x01 {
         (tag, contents, _) = der_element(after)?;
     }

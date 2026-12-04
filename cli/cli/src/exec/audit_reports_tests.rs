@@ -494,7 +494,7 @@ fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEve
 
 fn config_arg(argv: &[String]) -> Option<String> {
     let index = argv.iter().position(|arg| arg == "--config")?;
-    argv.get(index + 1).cloned()
+    argv.get(index.saturating_add(1)).cloned()
 }
 
 fn ignored_query_argv() -> Vec<String> {

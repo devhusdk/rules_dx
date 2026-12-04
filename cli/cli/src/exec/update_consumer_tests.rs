@@ -974,7 +974,7 @@ fn resolver_tail(argv: &[String]) -> Vec<String> {
         .iter()
         .position(|arg| arg == RUBY_RESOLVER)
         .unwrap_or_else(|| panic!("no ruby resolver in {argv:?}"));
-    argv[at + 1..]
+    argv[at.saturating_add(1)..]
         .iter()
         .filter(|arg| !Path::new(arg).is_absolute())
         .cloned()
@@ -1645,7 +1645,7 @@ fn go_scratch_out(runner: &ScriptRunner) -> PathBuf {
     let launches = runner.launches.borrow();
     let argv = &launches[0].argv;
     let at = argv.iter().position(|arg| arg == "-C").expect("-C");
-    PathBuf::from(&argv[at + 1])
+    PathBuf::from(&argv[at.saturating_add(1)])
 }
 
 #[test]

@@ -440,7 +440,7 @@ impl Run {
             if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
                 self.collector.skip_remaining(self.skip_cause.clone());
                 self.plan_rerun();
-                self.index = self.phases.len() - 1;
+                self.index = self.phases.len().saturating_sub(1);
                 return Some(Step::Next);
             }
             return Some(Step::Stop);
@@ -1220,7 +1220,7 @@ fn run_step(
     if effects.touched() {
         run.last_touched = Some(index);
     }
-    if base.fix_apply && (code != 0_i32 || effects.changes + effects.applied + effects.not_applied > 0)
+    if base.fix_apply && (code != 0_i32 || effects.changes.saturating_add(effects.applied).saturating_add(effects.not_applied) > 0)
     {
         memo.invalidate();
     }
@@ -1238,7 +1238,7 @@ fn run_step(
             return Step::Stop;
         }
     }
-    run.index += 1;
+    run.index = run.index.saturating_add(1);
     if code != 0_i32
         && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
     {

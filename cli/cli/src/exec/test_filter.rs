@@ -78,10 +78,10 @@ pub(in crate) fn last_test_filter(options: &[String]) -> Option<String> {
         if let Some(value) = arg.strip_prefix("--test_filter=") {
             found = Some(value.to_owned());
         } else if arg == "--test_filter" {
-            found = options.get(index + 1).cloned();
-            index += 1;
+            found = options.get(index.saturating_add(1)).cloned();
+            index = index.saturating_add(1);
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
     found.filter(|value| !value.is_empty())
 }

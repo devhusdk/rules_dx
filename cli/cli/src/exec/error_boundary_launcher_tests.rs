@@ -243,7 +243,7 @@ impl Consumer {
             if watchdog.recv_timeout(Duration::from_secs(90))
                 == Err(RecvTimeoutError::Timeout)
             {
-                drop(process::signal(-pgid, SIGKILL));
+                drop(process::signal(pgid.saturating_neg(), SIGKILL));
             }
         }));
         let mut reader = BufReader::new(reader);
@@ -263,7 +263,7 @@ impl Consumer {
         fs::write(self.base.join("bazel.log.gate"), "").expect("gate");
         let output = child.wait_with_output().expect("dx stops");
         done.send(()).unwrap_or_default();
-        drop(process::signal(-pgid, SIGKILL));
+        drop(process::signal(pgid.saturating_neg(), SIGKILL));
         Outcome {
             status: output.status,
             out: seen,
@@ -285,9 +285,9 @@ impl Consumer {
         let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
         assert!(reached.is_ok(), "bazel never started: {reached:?}");
         let pgid = i32::try_from(child.id()).expect("pid fits i32");
-        process::signal(-pgid, signo).expect("signal delivered");
+        process::signal(pgid.saturating_neg(), signo).expect("signal delivered");
         let output = child.wait_with_output().expect("dx stops");
-        drop(process::signal(-pgid, SIGKILL));
+        drop(process::signal(pgid.saturating_neg(), SIGKILL));
         Outcome {
             status: output.status,
             out: String::from_utf8(output.stdout).expect("stdout"),
@@ -310,7 +310,7 @@ fn assert_terminal_failure(outcome: &Outcome, code: &str, cause: &str, exit: i32
     let kinds = outcome.kinds();
     assert!(kinds.len() >= 2, "{context}");
     assert_eq!(
-        kinds[kinds.len() - 2..],
+        kinds[kinds.len().saturating_sub(2)..],
         ["error", "command_finished"],
         "{context}"
     );
@@ -319,10 +319,10 @@ fn assert_terminal_failure(outcome: &Outcome, code: &str, cause: &str, exit: i32
         1,
         "{context}"
     );
-    let error = &events[events.len() - 2];
+    let error = &events[events.len().saturating_sub(2)];
     assert_eq!(error["code"], code, "{context}");
     assert_eq!(error["cause"], cause, "{context}");
-    let finished = &events[events.len() - 1];
+    let finished = &events[events.len().saturating_sub(1)];
     assert_eq!(finished["exit_code"], exit, "{context}");
     assert_eq!(finished["results_complete"], false, "{context}");
     assert!(

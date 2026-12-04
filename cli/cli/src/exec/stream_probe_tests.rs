@@ -267,11 +267,11 @@ fn open_pty() -> Pty {
 }
 
 fn group_alive(pgid: i32) -> bool {
-    probe(-pgid) == Presence::Reachable
+    probe(pgid.saturating_neg()) == Presence::Reachable
 }
 
 fn kill_group(pgid: i32) {
-    drop(signal(-pgid, SIGKILL));
+    drop(signal(pgid.saturating_neg(), SIGKILL));
 }
 
 fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
@@ -510,7 +510,7 @@ fn wait_until_exited(pid: i32) {
 
 #[cfg(target_os = "linux")]
 fn wait_until_stopped(pid: i32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now().checked_add(Duration::from_secs(30)).unwrap_or_else(Instant::now);
     loop {
         let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
         let state = stat.rsplit_once(") ").map(|(_, rest)| rest.chars().next());
@@ -547,11 +547,11 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
             run.signal(SIGINT);
         }
         Sender::GroupKill => signal(
-            -(i32::try_from(run.child.id()).expect("pid fits i32")),
+            i32::try_from(run.child.id()).expect("pid fits i32").saturating_neg(),
             SIGINT,
         )
         .expect("group SIGINT"),
-        Sender::BuildGroup => signal(-build_pgid, SIGINT).expect("build group SIGINT"),
+        Sender::BuildGroup => signal(build_pgid.saturating_neg(), SIGINT).expect("build group SIGINT"),
         Sender::Unattributed => {
             queue_unattributed(i32::try_from(run.child.id()).expect("pid fits i32"), SIGINT)
                 .expect("rt_sigqueueinfo")
@@ -560,7 +560,7 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
     let expected = b"I";
     let status = run.exit();
     let counted = fs::read(&log).expect("sigint log");
-    drop(signal(-build_pgid, SIGKILL));
+    drop(signal(build_pgid.saturating_neg(), SIGKILL));
     assert!(
         wait_until_gone(
             build,

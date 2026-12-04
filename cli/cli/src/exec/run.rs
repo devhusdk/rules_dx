@@ -1127,7 +1127,7 @@ fn run_correlation(target: &str) -> String {
                 '_'
             }
         })
-        .take(128 - "run:-".len() - 16)
+        .take(128_usize.saturating_sub("run:-".len()).saturating_sub(16))
         .collect();
     let digest: String = dx_digest::sha256_hex(target.as_bytes())
         .chars()

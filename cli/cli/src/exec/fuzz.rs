@@ -138,7 +138,7 @@ fn fuzz_targets(
             (Some(signo), _) => {
                 app_signalled_line(err, &run, signo);
                 if status == 0_i32 {
-                    status = 128_i32 + signo;
+                    status = 128_i32.saturating_add(signo);
                 }
             }
             (None, 0_i32) => {}

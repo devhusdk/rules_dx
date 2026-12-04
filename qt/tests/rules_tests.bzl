@@ -142,8 +142,8 @@ def _unit_checks():
         ),
         expect_equal(
             "bundle root package licenses",
-            qt_bundle_members(["app/tool"], ["licenses/fmt/LICENSE", "third_party/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
-            [("licenses/fmt/LICENSE", "licenses/fmt/LICENSE"), ("licenses/zlib/LICENSE", "third_party/licenses/zlib/LICENSE")],
+            qt_bundle_members(["app/tool"], ["licenses/fmt/LICENSE", "fake_pkg/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
+            [("licenses/fmt/LICENSE", "licenses/fmt/LICENSE"), ("licenses/zlib/LICENSE", "fake_pkg/licenses/zlib/LICENSE")],
         ),
         expect_equal(
             "bundle stages macos frameworks",

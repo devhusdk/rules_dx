@@ -513,7 +513,7 @@ inventory_file_tests(
     texts_contain = [
         "--- Copyright ---",
         "KDAB Group company",
-        "--- Apache-2.0.txt ---",
+        "--- Apache-2.0.txt (https://raw.githubusercontent.com/KDAB/cxx-qt/v0.10.0/LICENSES/Apache-2.0.txt) ---",
         "Apache License",
     ],
 )
@@ -542,6 +542,7 @@ inventory_file_tests(
         "serde_json",
         "starlark_syntax",
     ],
+    texts_contain = ["--- LICENSE (https://raw.githubusercontent.com/facebook/starlark-rust/v0.14.2/LICENSE) ---"],
 )
 
 inventory_runtime_file_tests(

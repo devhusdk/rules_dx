@@ -393,7 +393,7 @@ fn read_inventory_texts(
                 text: text.url.clone(),
             });
         }
-        texts.push((text.file_name().to_owned(), words));
+        texts.push((format!("{} ({})", text.file_name(), text.url), words));
     }
     Ok(texts)
 }
@@ -945,6 +945,21 @@ expires = "2099-01-01"
         )
     }
 
+    fn sections(words: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for line in words.lines() {
+            if let Some(header) = line
+                .strip_prefix("--- ")
+                .and_then(|rest| rest.strip_suffix(" ---"))
+            {
+                out.push((header.to_owned(), String::new()));
+            } else if let Some((_, body)) = out.last_mut() {
+                body.push_str(line);
+            }
+        }
+        out
+    }
+
     fn fetched(dir: &Path, words: &[&str]) -> BTreeMap<String, PathBuf> {
         words
             .iter()
@@ -965,8 +980,18 @@ expires = "2099-01-01"
         let beta = || shipped("beta", "2.0.0", vec![]);
         let joined = join(&[beta()], LOCK, &policy, &texts).expect("fetched");
         assert_eq!(
-            joined[0].words,
-            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nmit words\n\n--- LICENSE-1 ---\napache words\n"
+            sections(&joined[0].words),
+            [
+                ("Copyright".to_owned(), "Copyright Beta".to_owned()),
+                (
+                    "LICENSE-0 (https://example.com/beta/LICENSE-0)".to_owned(),
+                    "mit words".to_owned()
+                ),
+                (
+                    "LICENSE-1 (https://example.com/beta/LICENSE-1)".to_owned(),
+                    "apache words".to_owned()
+                ),
+            ]
         );
 
         let error = join(&[beta()], LOCK, &policy, &BTreeMap::new()).expect_err("not fetched");
@@ -1049,9 +1074,17 @@ expires = "2099-01-01"
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &lock, &licenses, &manifest, &texts, None).expect("writes");
+        let written =
+            std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta");
         assert_eq!(
-            std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta"),
-            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nbeta words\n"
+            sections(&written),
+            [
+                ("Copyright".to_owned(), "Copyright Beta".to_owned()),
+                (
+                    "LICENSE-0 (https://example.com/beta/LICENSE-0)".to_owned(),
+                    "beta words".to_owned()
+                ),
+            ]
         );
     }
 

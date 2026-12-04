@@ -9,37 +9,125 @@ _BUILD = """filegroup(
 )
 """
 
-def _inline_table(entry):
-    parts = entry[1:-1].split("\"")
-    if len(parts) % 2 == 0 or parts[-1].strip() != "":
-        return None
+_WORD = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
+
+def _string_end(toml, start, quote):
+    pos = start
+    end = -1
+    for _ in range(len(toml) + 1):
+        end = toml.find(quote, pos)
+        if end < 0 or quote[0] != "\"":
+            break
+        slashes = 0
+        for back in range(end - 1, start - 1, -1):
+            if toml[back] != "\\":
+                break
+            slashes += 1
+        if slashes % 2 == 0:
+            break
+        pos = end + 1
+    if end < 0:
+        return -1, -1
+    extra = 0
+    if len(quote) == 3:
+        for _ in range(2):
+            if toml.startswith(quote[0], end + 3 + extra):
+                extra += 1
+    return end + extra, end + len(quote) + extra
+
+def _tokens(toml):
+    tokens = []
+    word = ""
+    skip = 0
+    line = 1
+    for i in range(len(toml)):
+        if i < skip:
+            continue
+        c = toml[i]
+        if c in _WORD:
+            word += c
+            continue
+        if word:
+            tokens.append((line, "w", word))
+            word = ""
+        if c == "\n":
+            line += 1
+        elif c == "#":
+            end = toml.find("\n", i)
+            skip = len(toml) if end < 0 else end
+        elif c == "\"" or c == "'":
+            quote = c * 3 if toml.startswith(c * 3, i) else c
+            start = i + len(quote)
+            end, after = _string_end(toml, start, quote)
+            if end < 0:
+                return tokens, ["license.toml:{}: a string is not closed".format(line)]
+            value = toml[start:end]
+            tokens.append((line, "s", value))
+            line += value.count("\n")
+            skip = after
+        elif not c.isspace():
+            tokens.append((line, "p", c))
+    return tokens, []
+
+def _unreadable(line):
+    return "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}".format(line)
+
+def _texts_array(tokens, start, opened):
+    entries = []
+    state = "open"
     fields = {}
-    for index in range(0, len(parts) - 1, 2):
-        separator = parts[index].strip()
-        if index > 0:
-            if not separator.startswith(","):
-                return None
-            separator = separator[1:].strip()
-        if not separator.endswith("="):
-            return None
-        fields[separator[:-1].strip()] = parts[index + 1]
-    return fields
+    key = ""
+    for j in range(start, len(tokens)):
+        line, kind, value = tokens[j]
+        punct = value if kind == "p" else ""
+        if state == "open" and punct == "]":
+            return entries, j + 1, None
+        elif state == "open" and punct == "{":
+            fields = {}
+            opened = line
+            state = "key"
+        elif state == "key" and kind == "w":
+            key = value
+            state = "eq"
+        elif state == "eq" and punct == "=":
+            state = "val"
+        elif state == "val" and kind == "s" and key not in fields and "\\" not in value:
+            fields[key] = value
+            state = "sep"
+        elif state == "sep" and punct == ",":
+            state = "key"
+        elif (state == "sep" or (state == "key" and fields)) and punct == "}":
+            if sorted(fields.keys()) != _TEXT_KEYS:
+                return entries, j + 1, _unreadable(opened)
+            entries.append(fields)
+            state = "after"
+        elif state == "after" and punct == ",":
+            state = "open"
+        elif state == "after" and punct == "]":
+            return entries, j + 1, None
+        else:
+            return entries, j + 1, _unreadable(opened if state != "open" else line)
+    return entries, len(tokens), _unreadable(opened)
 
 def inventory_text_pins(toml):
-    """Returns the urls of each pinned sha256 in the texts entries of a license.toml, and the lines it cannot read."""
+    """Returns the urls of each pinned sha256 in the texts arrays of a license.toml, and the entries it cannot read."""
     pins = {}
-    errors = []
-    for number, line in enumerate(toml.splitlines()):
-        entry = line.strip().removesuffix(",").strip()
-        if not (entry.startswith("{") and entry.endswith("}")):
+    tokens, errors = _tokens(toml)
+    if errors:
+        return pins, errors
+    skip = 0
+    for i in range(len(tokens)):
+        if i < skip or tokens[i][1] not in ("w", "s") or tokens[i][2] != "texts":
             continue
-        fields = _inline_table(entry)
-        if fields == None or sorted(fields.keys()) != _TEXT_KEYS:
-            errors.append("license.toml:{}: a texts entry is one line: {{ url = \"<https url>\", sha256 = \"<hex>\" }}".format(number + 1))
+        if [t[1:] for t in tokens[i + 1:i + 3]] != [("p", "="), ("p", "[")]:
             continue
-        urls = pins.setdefault(fields["sha256"], [])
-        if fields["url"] not in urls:
-            urls.append(fields["url"])
+        entries, skip, problem = _texts_array(tokens, i + 3, tokens[i][0])
+        if problem:
+            errors.append(problem)
+        for fields in entries:
+            urls = pins.setdefault(fields["sha256"], [])
+            if fields["url"] not in urls:
+                urls.append(fields["url"])
     return pins, errors
 
 def _inventory_texts_repo_impl(rctx):

@@ -269,7 +269,11 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(runs[0].iter().any(|arg| arg == "fetch"), "{:?}", runs[0]);
-    assert!(runs[0].iter().any(|arg| arg == "--repo=@crates"), "{:?}", runs[0]);
+    assert!(
+        runs[0].iter().any(|arg| arg == "--repo=@crates"),
+        "{:?}",
+        runs[0]
+    );
     assert_eq!(
         *harness.seen_env.borrow(),
         vec![dx_update::backend::cargo_env("workspace", "crates")]
@@ -557,7 +561,11 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(runs[0].iter().any(|arg| arg == "run"), "{:?}", runs[0]);
-    assert!(runs[0].iter().any(|arg| arg == "@maven//:pin"), "{:?}", runs[0]);
+    assert!(
+        runs[0].iter().any(|arg| arg == "@maven//:pin"),
+        "{:?}",
+        runs[0]
+    );
     assert_eq!(
         *harness.seen_env.borrow(),
         vec![dx_update::backend::maven_env(true)]
@@ -845,7 +853,9 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     let (argv, cwd, env) = &launches[0];
     let at = argv.iter().position(|arg| arg == "-C").expect("-C");
     assert!(
-        argv[..at].iter().any(|arg| arg == "@rules_dx//go/private/tools:go"),
+        argv[..at]
+            .iter()
+            .any(|arg| arg == "@rules_dx//go/private/tools:go"),
         "{argv:?}"
     );
     assert_eq!(argv[at + 2..], ["mod", "download", "all"], "{argv:?}");

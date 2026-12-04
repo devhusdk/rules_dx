@@ -287,4 +287,5 @@ A list you set here replaces the tier's list. A list you leave out comes from th
 | `license` | string | none | License id of the package. |
 | `versions` | string | none | Version range the entry covers. |
 | `text_present` | boolean | `false` | The license text ships with the package. |
-| `text` | string | none | Workspace-relative path of a vendored license file. Implies `text_present`. The release NOTICE uses this file for cargo crates that ship no license text. |
+| `copyright` | string list | `[]` | Copyright lines printed before `texts`. Needs `texts`. |
+| `texts` | table list | `[]` | License texts as `{ url = "https://...", sha256 = "<hex>" }`, one per line. Implies `text_present`. The release NOTICE downloads them for cargo crates that ship no license text. |

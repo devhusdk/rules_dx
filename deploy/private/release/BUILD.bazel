@@ -26,6 +26,7 @@ exports_files([
     "consumer/lib.rs",
     "inventory.bzl",
     "inventory_tests.bzl",
+    "inventory_texts.bzl",
     "matrix.bzl",
     "matrix_tests.bzl",
     "notice.bzl",
@@ -510,7 +511,9 @@ inventory_file_tests(
     app = "@crates//:cxx-qt-gen",
     present = ["cxx-qt-gen"],
     texts_contain = [
+        "--- Copyright ---",
         "KDAB Group company",
+        "--- Apache-2.0.txt ---",
         "Apache License",
     ],
 )
@@ -539,7 +542,6 @@ inventory_file_tests(
         "serde_json",
         "starlark_syntax",
     ],
-    texts_contain = ["Source: https://github.com/facebook/starlark-rust@v0.14.2"],
 )
 
 inventory_runtime_file_tests(
@@ -783,6 +785,7 @@ real_source_target(
         "bcr_tests.bzl",
         "inventory.bzl",
         "inventory_tests.bzl",
+        "inventory_texts.bzl",
         "matrix.bzl",
         "matrix_tests.bzl",
         "notice.bzl",

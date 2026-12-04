@@ -534,7 +534,11 @@ fn check_clean_runs_every_phase_in_order() {
         generate < format && format < lint && lint < typecheck,
         "{out}"
     );
-    assert_eq!(err.matches("no findings in 1 target(s)").count(), 3, "{err}");
+    assert_eq!(
+        err.matches("no findings in 1 target(s)").count(),
+        3,
+        "{err}"
+    );
     assert_eq!(
         harness.seen_env.borrow().len(),
         2,
@@ -1033,7 +1037,10 @@ fn verification_failure_names_the_skipped_phases() {
         err.contains("dx: verification_failed: format failed verification after apply"),
         "{err}"
     );
-    assert!(err.contains("verification skipped for lint, typecheck"), "{err}");
+    assert!(
+        err.contains("verification skipped for lint, typecheck"),
+        "{err}"
+    );
     let events = json_events(&String::from_utf8(out).expect("stdout"));
     assert_eq!(events[0]["code"], serde_json::json!("verification_failed"));
     assert_eq!(events[0]["phase"], serde_json::json!("format"));

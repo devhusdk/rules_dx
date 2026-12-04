@@ -36,7 +36,7 @@ struct ShippedDoc {
     #[serde(default)]
     runtimes: Vec<ShippedRuntime>,
     #[serde(default)]
-    vendored: BTreeMap<String, PathBuf>,
+    inventory_texts: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug)]
@@ -88,12 +88,19 @@ pub enum InventoryError {
         version: String,
         license: String,
     },
-    VendoredTextMissing {
+    InventoryTextMissing {
         name: String,
         version: String,
-        text: String,
+        url: String,
     },
-    VendoredLicense {
+    InventoryTextDigest {
+        name: String,
+        version: String,
+        url: String,
+        want: String,
+        got: String,
+    },
+    InventoryLicense {
         name: String,
         version: String,
         license: String,
@@ -166,17 +173,23 @@ impl fmt::Display for InventoryError {
                 license,
             } => write!(
                 f,
-                "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] text or exception"
+                "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
             ),
-            Self::VendoredTextMissing {
+            Self::InventoryTextMissing { name, version, url } => write!(
+                f,
+                "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
+            ),
+            Self::InventoryTextDigest {
                 name,
                 version,
-                text,
+                url,
+                want,
+                got,
             } => write!(
                 f,
-                "inventory: {name}@{version} license.toml [[inventory]] text {text} is not among the vendored_texts inputs"
+                "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
             ),
-            Self::VendoredLicense {
+            Self::InventoryLicense {
                 name,
                 version,
                 license,
@@ -209,8 +222,9 @@ impl std::error::Error for InventoryError {
             | Self::NoCratesTable
             | Self::NoLicense { .. }
             | Self::MissingNotice { .. }
-            | Self::VendoredTextMissing { .. }
-            | Self::VendoredLicense { .. } => None,
+            | Self::InventoryTextMissing { .. }
+            | Self::InventoryTextDigest { .. }
+            | Self::InventoryLicense { .. } => None,
         }
     }
 }
@@ -248,9 +262,11 @@ pub fn parse_shipped_runtimes(text: &str) -> Result<Vec<ShippedRuntime>, Invento
     Ok(doc.runtimes)
 }
 
-pub fn parse_shipped_vendored(text: &str) -> Result<BTreeMap<String, PathBuf>, InventoryError> {
+pub fn parse_shipped_inventory_texts(
+    text: &str,
+) -> Result<BTreeMap<String, PathBuf>, InventoryError> {
     let doc: ShippedDoc = serde_json::from_str(text).map_err(InventoryError::Json)?;
-    Ok(doc.vendored)
+    Ok(doc.inventory_texts)
 }
 
 #[must_use]
@@ -316,11 +332,11 @@ fn read_crate_texts(krate: &ShippedCrate) -> Result<Vec<(String, String)>, Inven
     Ok(texts.into_iter().collect())
 }
 
-fn read_vendored_text(
+fn read_inventory_texts(
     krate: &ShippedCrate,
     license: &str,
     policy: &dx_audit::license_policy::LicensePolicy,
-    vendored: &BTreeMap<String, PathBuf>,
+    fetched: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<(String, String)>, InventoryError> {
     let package = dx_audit::vuln::LockedPackage {
         name: krate.name.clone(),
@@ -334,38 +350,52 @@ fn read_vendored_text(
     let Some(entry) = dx_audit::locks::first_inventory_match(&package, &policy.inventory) else {
         return Ok(Vec::new());
     };
-    let Some(text) = &entry.text else {
+    if entry.texts.is_empty() {
         return Ok(Vec::new());
-    };
+    }
     if entry.license != license {
-        return Err(InventoryError::VendoredLicense {
+        return Err(InventoryError::InventoryLicense {
             name: krate.name.clone(),
             version: krate.version.clone(),
             license: license.to_owned(),
             inventory: entry.license.clone(),
         });
     }
-    let path = vendored
-        .get(text)
-        .ok_or_else(|| InventoryError::VendoredTextMissing {
-            name: krate.name.clone(),
-            version: krate.version.clone(),
-            text: text.clone(),
-        })?;
-    let words = path_io::read_to_string(path).map_err(|source| read_error(krate, source))?;
-    if words.trim().is_empty() {
-        return Err(InventoryError::EmptyText {
-            name: krate.name.clone(),
-            version: krate.version.clone(),
-            text: text.clone(),
-        });
+    let mut texts = Vec::with_capacity(entry.texts.len() + 1);
+    if !entry.copyright.is_empty() {
+        texts.push(("Copyright".to_owned(), entry.copyright.join("\n")));
     }
-    let name = Path::new(text)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(text)
-        .to_owned();
-    Ok(vec![(name, words)])
+    for text in &entry.texts {
+        let path =
+            fetched
+                .get(&text.sha256)
+                .ok_or_else(|| InventoryError::InventoryTextMissing {
+                    name: krate.name.clone(),
+                    version: krate.version.clone(),
+                    url: text.url.clone(),
+                })?;
+        let bytes = path_io::read(path).map_err(|source| read_error(krate, source))?;
+        let got = dx_digest::sha256_hex(&bytes);
+        if got != text.sha256 {
+            return Err(InventoryError::InventoryTextDigest {
+                name: krate.name.clone(),
+                version: krate.version.clone(),
+                url: text.url.clone(),
+                want: text.sha256.clone(),
+                got,
+            });
+        }
+        let words = String::from_utf8_lossy(&bytes).into_owned();
+        if words.trim().is_empty() {
+            return Err(InventoryError::EmptyText {
+                name: krate.name.clone(),
+                version: krate.version.clone(),
+                text: text.url.clone(),
+            });
+        }
+        texts.push((text.file_name().to_owned(), words));
+    }
+    Ok(texts)
 }
 
 fn read_error(krate: &ShippedCrate, source: PathIoError) -> InventoryError {
@@ -404,7 +434,7 @@ pub fn join(
     crates: &[ShippedCrate],
     lock_text: &str,
     licenses_toml: &str,
-    vendored: &BTreeMap<String, PathBuf>,
+    fetched: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<JoinedCrate>, InventoryError> {
     let lock: serde_json::Value =
         serde_json::from_str(lock_text).map_err(InventoryError::LockJson)?;
@@ -443,7 +473,7 @@ pub fn join(
         }
         let mut texts = read_crate_texts(krate)?;
         if texts.is_empty() {
-            texts = read_vendored_text(krate, &license, &policy, vendored)?;
+            texts = read_inventory_texts(krate, &license, &policy, fetched)?;
         }
         let entry = JoinedCrate {
             name: krate.name.clone(),
@@ -510,7 +540,7 @@ pub fn write_inventory(
         &crates,
         &path_io::read_to_string(lock)?,
         &path_io::read_to_string(licenses)?,
-        &parse_shipped_vendored(&shipped_text)?,
+        &parse_shipped_inventory_texts(&shipped_text)?,
     )?;
     for entry in &joined {
         let path = texts.join(text_path(&entry.name, &entry.version));
@@ -768,7 +798,7 @@ mod tests {
             ),
             (
                 shipped("beta", "2.0.0", vec![]),
-                "inventory: missing-notice-text: beta@2.0.0 (MIT) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] text or exception",
+                "inventory: missing-notice-text: beta@2.0.0 (MIT) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception",
             ),
             (
                 shipped("beta", "2.0.0", vec![text(dir.path(), "e/LICENSE", " \n")]),
@@ -898,43 +928,76 @@ expires = "2099-01-01"
         );
     }
 
+    fn inventory_policy(words: &[&str]) -> String {
+        let texts: Vec<String> = words
+            .iter()
+            .enumerate()
+            .map(|(index, words)| {
+                format!(
+                    "{{ url = \"https://example.com/beta/LICENSE-{index}\", sha256 = \"{}\" }}",
+                    dx_digest::sha256_hex(words.as_bytes())
+                )
+            })
+            .collect();
+        format!(
+            "schema_version = 1\n\n[[inventory]]\npackage = \"beta\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ncopyright = [\"Copyright Beta\"]\ntexts = [{}]\n",
+            texts.join(", ")
+        )
+    }
+
+    fn fetched(dir: &Path, words: &[&str]) -> BTreeMap<String, PathBuf> {
+        words
+            .iter()
+            .map(|words| {
+                let sha256 = dx_digest::sha256_hex(words.as_bytes());
+                let path = text(dir, &format!("fetched/{sha256}"), words);
+                (sha256, path)
+            })
+            .collect()
+    }
+
     #[test]
-    fn licenses_toml_inventory_text_supplies_words() {
+    fn licenses_toml_inventory_texts_supply_words() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let policy = r#"schema_version = 1
-
-[[inventory]]
-package = "beta"
-set = "cargo"
-license = "MIT"
-versions = "=2.0.0"
-text = "third_party/licenses/cargo/beta-2.0.0/LICENSE"
-"#;
-        let key = "third_party/licenses/cargo/beta-2.0.0/LICENSE";
-        let vendored = BTreeMap::from([(
-            key.to_owned(),
-            text(dir.path(), "exec/beta/LICENSE", "beta words\n"),
-        )]);
+        let words = ["mit words\n", "apache words\n"];
+        let policy = inventory_policy(&words);
+        let texts = fetched(dir.path(), &words);
         let beta = || shipped("beta", "2.0.0", vec![]);
-        let joined = join(&[beta()], LOCK, policy, &vendored).expect("vendored");
-        assert_eq!(joined[0].words, "--- LICENSE ---\nbeta words\n");
+        let joined = join(&[beta()], LOCK, &policy, &texts).expect("fetched");
+        assert_eq!(
+            joined[0].words,
+            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nmit words\n\n--- LICENSE-1 ---\napache words\n"
+        );
 
-        let error = join(&[beta()], LOCK, policy, &BTreeMap::new()).expect_err("missing key");
+        let error = join(&[beta()], LOCK, &policy, &BTreeMap::new()).expect_err("not fetched");
         assert!(
-            matches!(error, InventoryError::VendoredTextMissing { .. }),
+            matches!(error, InventoryError::InventoryTextMissing { .. }),
             "{error:?}"
         );
         assert_eq!(
             error.to_string(),
-            format!(
-                "inventory: beta@2.0.0 license.toml [[inventory]] text {key} is not among the vendored_texts inputs"
-            )
+            "inventory: beta@2.0.0 license.toml [[inventory]] text https://example.com/beta/LICENSE-0 is not among the inventory_texts inputs"
+        );
+
+        let tampered: BTreeMap<String, PathBuf> = texts
+            .keys()
+            .map(|sha256| {
+                (
+                    sha256.clone(),
+                    text(dir.path(), &format!("tampered/{sha256}"), "other words\n"),
+                )
+            })
+            .collect();
+        let error = join(&[beta()], LOCK, &policy, &tampered).expect_err("wrong sha256");
+        assert!(
+            matches!(error, InventoryError::InventoryTextDigest { .. }),
+            "{error:?}"
         );
 
         let other = policy.replace("license = \"MIT\"", "license = \"Apache-2.0\"");
-        let error = join(&[beta()], LOCK, &other, &vendored).expect_err("license mismatch");
+        let error = join(&[beta()], LOCK, &other, &texts).expect_err("license mismatch");
         assert!(
-            matches!(error, InventoryError::VendoredLicense { .. }),
+            matches!(error, InventoryError::InventoryLicense { .. }),
             "{error:?}"
         );
         assert_eq!(
@@ -942,15 +1005,21 @@ text = "third_party/licenses/cargo/beta-2.0.0/LICENSE"
             "inventory: beta@2.0.0 license.toml [[inventory]] license \"Apache-2.0\" differs from the declared license \"MIT\""
         );
 
-        let blank = BTreeMap::from([(key.to_owned(), text(dir.path(), "exec/blank", " \n"))]);
-        let error = join(&[beta()], LOCK, policy, &blank).expect_err("blank");
+        let blank = [" \n"];
+        let error = join(
+            &[beta()],
+            LOCK,
+            &inventory_policy(&blank),
+            &fetched(dir.path(), &blank),
+        )
+        .expect_err("blank");
         assert!(
             matches!(error, InventoryError::EmptyText { .. }),
             "{error:?}"
         );
 
         let other = policy.replace("=2.0.0", "=9.9.9");
-        let error = join(&[beta()], LOCK, &other, &vendored).expect_err("other version");
+        let error = join(&[beta()], LOCK, &other, &texts).expect_err("other version");
         assert!(
             matches!(error, InventoryError::MissingNotice { .. }),
             "{error:?}"
@@ -961,34 +1030,28 @@ text = "third_party/licenses/cargo/beta-2.0.0/LICENSE"
             "2.0.0",
             vec![text(dir.path(), "own/COPYING", "own words")],
         );
-        let joined = join(&[own], LOCK, policy, &vendored).expect("own texts");
+        let joined = join(&[own], LOCK, &policy, &texts).expect("own texts");
         assert_eq!(joined[0].words, "--- COPYING ---\nown words\n");
     }
 
     #[test]
-    fn write_inventory_reads_vendored_texts() {
+    fn write_inventory_reads_fetched_texts() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let key = "third_party/licenses/cargo/beta-2.0.0/LICENSE";
+        let words = ["beta words"];
         let doc = serde_json::json!({
             "schema": SCHEMA,
             "crates": [{"crate": "beta", "version": "2.0.0", "label": "@b//:beta"}],
-            "vendored": {key: text(dir.path(), "exec/LICENSE", "beta words")},
+            "inventory_texts": fetched(dir.path(), &words),
         });
         let shipped_json = text(dir.path(), "shipped.json", &doc.to_string());
         let lock = text(dir.path(), "lock.json", LOCK);
-        let licenses = text(
-            dir.path(),
-            "license.toml",
-            &format!(
-                "schema_version = 1\n\n[[inventory]]\npackage = \"beta\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ntext = \"{key}\"\n"
-            ),
-        );
+        let licenses = text(dir.path(), "license.toml", &inventory_policy(&words));
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &lock, &licenses, &manifest, &texts, None).expect("writes");
         assert_eq!(
             std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta"),
-            "--- LICENSE ---\nbeta words\n"
+            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nbeta words\n"
         );
     }
 

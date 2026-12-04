@@ -139,17 +139,16 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
 }
 
 #[test]
-fn an_inventory_text_must_exist_and_hold_words() {
-    let entry = |package: &str, set: &str| {
-        format!(
-            "[[inventory]]\npackage = \"{package}\"\nset = \"{set}\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\ntext = \"third_party/licenses/{package}/LICENSE\"\n"
-        )
-    };
-    for (words, other, code) in [
-        (None, false, 1),
-        (Some(" \n\t"), false, 1),
-        (Some("MIT words\n"), false, 0),
-        (Some("MIT words\n"), true, 1),
+fn an_inventory_texts_entry_needs_a_pinned_https_url() {
+    let sha = "ab".repeat(32);
+    let good = format!("{{ url = \"https://example.com/demo/LICENSE\", sha256 = \"{sha}\" }}");
+    let unpinned = "{ url = \"https://example.com/demo/LICENSE\", sha256 = \"abc\" }".to_owned();
+    let plain = format!("{{ url = \"http://example.com/demo/LICENSE\", sha256 = \"{sha}\" }}");
+    for (texts, notice_missing, code) in [
+        (None, true, 1),
+        (Some(good), false, 0),
+        (Some(unpinned), false, 1),
+        (Some(plain), false, 1),
     ] {
         let (status, out, err) = run_with(
             &[
@@ -160,25 +159,18 @@ fn an_inventory_text_must_exist_and_hold_words() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, "MIT");
-                let mut policy = format!("schema_version = 1\n{}", entry("demo", "cargo"));
-                if other {
-                    policy.push_str(&entry("other", "npm"));
+                let mut policy = "schema_version = 1\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
+                if let Some(texts) = &texts {
+                    policy.push_str(&format!("texts = [{texts}]\n"));
                 }
                 harness.write_source("license.toml", &policy);
-                if let Some(words) = words {
-                    harness.write_source("third_party/licenses/demo/LICENSE", words);
-                }
             },
         );
-        let case = format!("words {words:?}, other {other}");
+        let case = format!("texts {texts:?}");
         assert_eq!(status, code, "{case}: {out}{err}");
         assert_eq!(
-            out.contains("license/inventory-text-missing"),
-            code == 1,
-            "{case}: {out}{err}"
-        );
-        assert!(
-            !out.contains("license/missing-notice-text"),
+            out.contains("license/missing-notice-text"),
+            notice_missing,
             "{case}: {out}{err}"
         );
     }

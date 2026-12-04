@@ -175,7 +175,7 @@ pub fn inventory_text_present(
     inventory: &[crate::license_policy::LicenseInventory],
 ) -> bool {
     match first_inventory_match(package, inventory) {
-        Some(entry) => entry.text_present || entry.text.is_some(),
+        Some(entry) => entry.text_present || !entry.texts.is_empty(),
         None => false,
     }
 }

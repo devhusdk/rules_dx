@@ -16,6 +16,22 @@
       },
       "type": "object"
     },
+    "InventoryText": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "sha256"
+      ],
+      "type": "object"
+    },
     "LicenseException": {
       "additionalProperties": false,
       "properties": {
@@ -51,6 +67,13 @@
     "LicenseInventory": {
       "additionalProperties": false,
       "properties": {
+        "copyright": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "license": {
           "type": "string"
         },
@@ -60,16 +83,15 @@
         "set": {
           "type": "string"
         },
-        "text": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "text_present": {
           "default": false,
           "type": "boolean"
+        },
+        "texts": {
+          "items": {
+            "$ref": "#/definitions/InventoryText"
+          },
+          "type": "array"
         },
         "versions": {
           "type": "string"

@@ -1,3 +1,7 @@
+use dx_error::DxError;
+use dx_plan::resolve::QueryRunner;
+use std::path::Path;
+
 pub(crate) mod agents;
 pub(crate) mod claude_md;
 mod completion;
@@ -20,12 +24,18 @@ use dx_plan::args::{Command, Invocation};
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
-pub struct AdoptEnv<'a> {
-    pub workspace: &'a std::path::Path,
-    pub runner: &'a dyn dx_process::Runner,
-    pub query_runner: Option<&'a dyn dx_plan::resolve::QueryRunner>,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
+/// The adopt env type.
+pub struct AdoptEnv<'input> {
+    /// The err field.
+    pub err: &'input mut dyn Write,
+    /// The out field.
+    pub out: &'input mut dyn Write,
+    /// The query runner field.
+    pub query_runner: Option<&'input dyn QueryRunner>,
+    /// The runner field.
+    pub runner: &'input dyn dx_process::Runner,
+    /// The workspace field.
+    pub workspace: &'input Path,
 }
 
 pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
@@ -45,7 +55,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::ModulePin { path: _, detail: _ }
         | E::EmptyVersion
         | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { detail: _ }
+        | E::LauncherPins { .. }
         | E::CreateDxDir { detail: _ }
         | E::WriteVersionPin { detail: _ }
         | E::WatchRefusesCi
@@ -62,7 +72,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::WorkspaceScan { detail: _ }
         | E::Generate { detail: _ }
         | E::InvalidDefaults { detail: _ }
-        | E::DxConfig { detail: _ } => error.to_string(),
+        | E::DxConfig { .. } => error.to_string(),
     };
     match error {
         E::InitInvalidDir { dir: _, reason: _ }
@@ -74,7 +84,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::NotWatchable { command: _ }
         | E::WatchRefusesCi
         | E::EmptyVersion
-        | E::InvalidDefaults { detail: _ } => dx_error::DxError::usage(message),
+        | E::InvalidDefaults { detail: _ } => DxError::usage(message),
         E::CreateParent {
             parent: _,
             detail: _,
@@ -86,17 +96,17 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::CreateDxDir { detail: _ }
         | E::WriteVersionPin { detail: _ }
         | E::WatchSpawn { detail: _ }
-        | E::WorkspaceScan { detail: _ } => dx_error::DxError::infra(message),
+        | E::WorkspaceScan { detail: _ } => DxError::infra(message),
         E::MissingVersionPin { command: _ }
         | E::LoadModuleFile { detail: _ }
         | E::ModulePin { path: _, detail: _ }
         | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { detail: _ }
+        | E::LauncherPins { .. }
         | E::WatchFailed { detail: _ }
         | E::ScaffoldEscapesRoot { path: _ }
         | E::NotADirectory { path: _ }
         | E::Generate { detail: _ }
-        | E::DxConfig { detail: _ } => dx_error::DxError::failure(message),
+        | E::DxConfig { .. } => DxError::failure(message),
     }
 }
 
@@ -105,6 +115,8 @@ fn summaries_suppressed(invocation: &Invocation) -> bool {
 }
 
 #[must_use]
+/// Execute adoption.
+#[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let AdoptEnv {
         workspace,
@@ -150,6 +162,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 mod tests {
     use super::*;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
+    use std::fs;
 
     #[test]
     fn from_adopt_classifies_by_cause() {
@@ -192,7 +205,7 @@ mod tests {
     #[test]
     fn status_missing_pin_json_truncation_never_reports_success() {
         let scratch = dx_test_scratch::scratch("status-missing-pipe-").unwrap();
-        std::fs::write(
+        fs::write(
             scratch.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
@@ -212,7 +225,7 @@ mod tests {
             0,
             baseline
                 .iter()
-                .position(|b| *b == b'\n')
+                .position(|second| *second == b'\n')
                 .expect("first event")
                 + 1,
             baseline.len() - 1,
@@ -225,7 +238,7 @@ mod tests {
     fn status_drift_reports_propagate_broken_pipe() {
         let scratch = dx_test_scratch::scratch("adoption-live-pipe-").unwrap();
         dx_adopt::write_version_pin(scratch.path(), "9.9.9").expect("drifted pin");
-        std::fs::write(
+        fs::write(
             scratch.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
@@ -353,9 +366,9 @@ mod tests {
         let inv = invocation(&["status", "--quiet"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-        std::fs::write(
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::write(
             root.join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )

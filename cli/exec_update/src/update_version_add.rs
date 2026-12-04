@@ -3,7 +3,17 @@ use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_ADD_DECLARED, CODE_UPDATE_WIDEN_FAILED, operational, report_dx_error,
 };
+use dx_path::workspace;
 use dx_plan::args::Invocation;
+use dx_plan::resolve::QueryRunner;
+use dx_update::edit::AddError;
+use dx_update::edit::AddRequest;
+use dx_update::edit::UpdateRequest;
+use dx_update::edit::UpdateSet;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
+use std::path::Path;
 
 const ADD_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     command: "update",
@@ -13,18 +23,18 @@ const ADD_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     noop_note: "pinned module lock; no-op success; the sum file is not refreshed",
 };
 
-pub(super) struct Io<'a> {
-    pub(super) workspace: &'a std::path::Path,
-    pub(super) runner: &'a dyn dx_process::Runner,
-    pub(super) query_runner: &'a dyn dx_plan::resolve::QueryRunner,
-    pub(super) out: &'a mut dyn std::io::Write,
-    pub(super) err: &'a mut dyn std::io::Write,
+pub(super) struct Io<'input> {
+    pub err: &'input mut dyn Write,
+    pub out: &'input mut dyn Write,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub workspace: &'input Path,
 }
 
 pub(super) fn add_missing(
     invocation: &Invocation,
     io: Io<'_>,
-    update: &dx_update::edit::UpdateRequest,
+    update: &UpdateRequest,
     missing: &str,
 ) -> i32 {
     let Io {
@@ -34,10 +44,10 @@ pub(super) fn add_missing(
         out,
         err,
     } = io;
-    if update.set == dx_update::edit::UpdateSet::GithubActions {
+    if update.set == UpdateSet::GithubActions {
         return operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, missing);
     }
-    let request = dx_update::edit::AddRequest::from_request(update);
+    let request = AddRequest::from_request(update);
     let applies = invocation.applies();
     let verbose = invocation.chatty();
     if applies
@@ -102,15 +112,11 @@ pub(super) fn add_missing(
     dep_edit::write_and_refresh(&edit, invocation, io, &[(manifest, inserted)], verbose)
 }
 
-fn plan_insert(
-    request: &dx_update::edit::AddRequest,
-    workspace: &std::path::Path,
-    manifest: &str,
-) -> Result<String, DxError> {
-    let original = dx_path::workspace::resolve_in_workspace(workspace, manifest)
-        .and_then(std::fs::read)
+fn plan_insert(request: &AddRequest, workspace: &Path, manifest: &str) -> Result<String, DxError> {
+    let original = workspace::resolve_in_workspace(workspace, manifest)
+        .and_then(fs::read)
         .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::InvalidInput {
+            if error.kind() == ErrorKind::InvalidInput {
                 DxError::failure(format!(
                     "failed to add {}: {manifest} leaves the workspace",
                     request.selector
@@ -130,19 +136,10 @@ fn plan_insert(
         ))
     })?;
     request.plan_insert(&text).map_err(|error| match error {
-        declared @ dx_update::edit::AddError::Declared {
-            selector: _,
-            manifest: _,
-        } => DxError::failure(declared.to_string()),
-        other @ (dx_update::edit::AddError::UnsupportedSet {
-            selector: _,
-            hint: _,
-        }
-        | dx_update::edit::AddError::UnsupportedManifest {
-            manifest: _,
-            reason: _,
-        }
-        | dx_update::edit::AddError::Update(_)) => {
+        declared @ AddError::Declared { .. } => DxError::failure(declared.to_string()),
+        other @ (AddError::UnsupportedSet { .. }
+        | AddError::UnsupportedManifest { .. }
+        | AddError::Update(_)) => {
             DxError::failure(format!("failed to add {}: {other}", request.selector))
         }
     })

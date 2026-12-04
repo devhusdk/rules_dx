@@ -1,39 +1,8 @@
+//! Path and argument helpers shared by the collectors.
+
 use std::path::{Path, PathBuf};
 
 const RUNTIME_OBJECTS_SUFFIX: &str = "runtime_objects_list.txt";
-
-pub(crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
-    manifest
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.ends_with(RUNTIME_OBJECTS_SUFFIX))
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn object_lines(list: &str) -> Vec<String> {
-    list.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        root.join(p)
-    }
-}
-
-pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
-    if output.starts_with(coverage_dir) {
-        return None;
-    }
-    Some(coverage_dir.join("test_report.dat"))
-}
 
 pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
     let mut args = vec![
@@ -44,8 +13,8 @@ pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> 
         "-ignore-filename-regex=.*external/.+".to_owned(),
         format!("-path-equivalence=.,{}", root.display()),
     ];
-    for (i, object) in objects.iter().enumerate() {
-        if i > 0 {
+    for (index, object) in objects.iter().enumerate() {
+        if index > 0 {
             args.push("-object".to_owned());
         }
         args.push(object.display().to_string());
@@ -53,9 +22,33 @@ pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> 
     args
 }
 
+pub(crate) fn object_lines(list: &str) -> Vec<String> {
+    list.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
+    if output.starts_with(coverage_dir) {
+        return None;
+    }
+    Some(coverage_dir.join("test_report.dat"))
+}
+
+pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        root.join(candidate)
+    }
+}
+
 #[must_use]
-pub fn rewrite_paths(report: &str, root: &Path) -> String {
-    let root = root.display().to_string().replace('\\', "/");
+pub(crate) fn rewrite_paths(report: &str, root: &Path) -> String {
+    let prefix = root.display().to_string().replace('\\', "/");
     report
         .split_inclusive('\n')
         .map(|line| {
@@ -63,23 +56,32 @@ pub fn rewrite_paths(report: &str, root: &Path) -> String {
                 .strip_prefix("SF:")
                 .and_then(|path| Some((path.trim_end(), path.strip_prefix(path.trim_end())?)))
             {
-                Some((path, end)) => format!("SF:{}{end}", source_path(path, &root)),
+                Some((path, end)) => format!("SF:{}{end}", source_path(path, &prefix)),
                 None => line.to_owned(),
             }
         })
         .collect()
 }
 
+pub(crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
+    manifest
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.ends_with(RUNTIME_OBJECTS_SUFFIX))
+        .map(str::to_owned)
+        .collect()
+}
+
 fn source_path(path: &str, root: &str) -> String {
-    let path = path.replace('\\', "/");
-    let path = path.strip_prefix("/proc/self/cwd/").unwrap_or(&path);
-    let path = match path.split_at_checked(root.len()) {
+    let slashed = path.replace('\\', "/");
+    let relative = slashed.strip_prefix("/proc/self/cwd/").unwrap_or(&slashed);
+    let unrooted = match relative.split_at_checked(root.len()) {
         Some((prefix, rest)) if !root.is_empty() && prefix.eq_ignore_ascii_case(root) => {
             rest.trim_start_matches('/')
         }
-        _ => path,
+        _ => relative,
     };
-    path.strip_prefix("./").unwrap_or(path).to_owned()
+    unrooted.strip_prefix("./").unwrap_or(unrooted).to_owned()
 }
 
 #[cfg(test)]

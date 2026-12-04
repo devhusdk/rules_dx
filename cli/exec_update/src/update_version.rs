@@ -9,9 +9,22 @@ use dx_exec_core::common::{
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
 };
+use dx_path::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::reports::plan_reports;
+use dx_update::discover::Fetch;
+use dx_update::discover::github;
+use dx_update::edit::EditError;
+use dx_update::edit::EditPlanOutcome;
+use dx_update::edit::UpdateRequest;
+use dx_update::edit::UpdateSet;
+use dx_update::edit::WidenVersion;
+use dx_update::edit::gha;
 pub use dx_update::edit::gha::COMMIT_JSON_ENV;
+use dx_update::pins;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
 
 pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
@@ -25,13 +38,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         out,
         err,
         edit_commit_json,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
+        ..
     } = env;
     match plan_reports(
         workspace,
@@ -134,7 +141,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
 fn apply_widen(
     invocation: &Invocation,
     io: dep_edit::EditIo<'_>,
-    request: &dx_update::edit::UpdateRequest,
+    request: &UpdateRequest,
     planned: Vec<(String, String, bool)>,
     verbose: bool,
 ) -> i32 {
@@ -190,26 +197,26 @@ fn apply_widen(
 
 fn build_request(
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    workspace: &std::path::Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    workspace: &Path,
     edit_commit_json: Option<&str>,
     (selector, version): (&String, &String),
-) -> Result<dx_update::edit::UpdateRequest, i32> {
+) -> Result<UpdateRequest, i32> {
     let request = match configured_request(invocation, out, err, workspace) {
         Ok(Some(request)) => request,
         Ok(None) => {
             let head = selector
                 .split_once(':')
-                .map_or(selector.as_str(), |(h, _)| h);
+                .map_or(selector.as_str(), |(handle, _)| handle);
             if !head.is_empty()
                 && !version.is_empty()
-                && !dx_update::edit::UpdateSet::builtin_names().contains(&head)
+                && !UpdateSet::builtin_names().contains(&head)
             {
                 let message = dep_edit::unknown_set_error(workspace, head);
                 return Err(pre_exec(invocation.output, out, err, &message));
             }
-            match dx_update::edit::UpdateRequest::parse(selector, version) {
+            match UpdateRequest::parse(selector, version) {
                 Ok(request) => request,
                 Err(error) => {
                     return Err(pre_exec(invocation.output, out, err, &error.to_string()));
@@ -249,10 +256,10 @@ const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
 
 fn configured_request(
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    workspace: &std::path::Path,
-) -> Result<Option<dx_update::edit::UpdateRequest>, i32> {
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    workspace: &Path,
+) -> Result<Option<UpdateRequest>, i32> {
     let Some(configured) =
         dep_edit::configured_set(&EDIT_VERB, invocation, out, err, workspace, true)?
     else {
@@ -261,7 +268,7 @@ fn configured_request(
     let [selector, version] = invocation.targets.as_slice() else {
         return Ok(None);
     };
-    dx_update::edit::UpdateRequest::parse_configured_set(
+    UpdateRequest::parse_configured_set(
         configured.kind,
         &configured.name,
         &configured.manifests,
@@ -276,7 +283,7 @@ fn configured_request(
 fn check_edit(
     invocation: &Invocation,
     io: update_version_add::Io<'_>,
-    request: &dx_update::edit::UpdateRequest,
+    request: &UpdateRequest,
     verbose: bool,
 ) -> i32 {
     let update_version_add::Io {
@@ -315,8 +322,8 @@ fn check_edit(
     };
     let mut drifted: Vec<String> = Vec::new();
     for (manifest, widened, _) in &planned {
-        let current = dx_path::workspace::resolve_in_workspace(workspace, manifest)
-            .and_then(std::fs::read)
+        let current = workspace::resolve_in_workspace(workspace, manifest)
+            .and_then(fs::read)
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok());
         if current.as_deref() != Some(widened.as_str()) {
@@ -343,7 +350,7 @@ fn check_edit(
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![request.selector.clone()]),
-                    path: Some(manifest),
+                    path: Some(manifest.clone()),
                     ..NoticeEvent::info(CODE_UPDATE_WIDENED, message.clone())
                 }),
             ) {
@@ -377,22 +384,19 @@ fn check_edit(
     operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message)
 }
 
-fn widen_targets(
-    request: &dx_update::edit::UpdateRequest,
-    workspace: &std::path::Path,
-) -> Result<Vec<String>, DxError> {
+fn widen_targets(request: &UpdateRequest, workspace: &Path) -> Result<Vec<String>, DxError> {
     if let Some(manifests) = request.configured_manifests() {
         return Ok(manifests.to_vec());
     }
-    if request.set != dx_update::edit::UpdateSet::GithubActions {
+    if request.set != UpdateSet::GithubActions {
         return Ok(vec![request.target_manifest().to_owned()]);
     }
-    dx_update::edit::gha::list_workflows(workspace).map_err(|error| {
+    gha::list_workflows(workspace).map_err(|error| {
         DxError::from_io(
             format!(
                 "failed to widen {}: cannot list {}",
                 request.selector,
-                dx_update::edit::gha::WORKFLOW_DIR
+                gha::WORKFLOW_DIR
             ),
             &error,
         )
@@ -411,15 +415,15 @@ impl From<DxError> for WidenFailure {
 }
 
 fn plan_widens(
-    request: &dx_update::edit::UpdateRequest,
-    workspace: &std::path::Path,
+    request: &UpdateRequest,
+    workspace: &Path,
 ) -> Result<Vec<(String, String, bool)>, WidenFailure> {
     let mut planned = Vec::new();
     let targets = widen_targets(request, workspace)?;
     for manifest in &targets {
         let manifest = manifest.clone();
-        let original = dx_path::workspace::resolve_in_workspace(workspace, &manifest)
-            .and_then(std::fs::read)
+        let original = workspace::resolve_in_workspace(workspace, &manifest)
+            .and_then(fs::read)
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::InvalidInput {
                     DxError::failure(format!(
@@ -444,22 +448,14 @@ fn plan_widens(
             ))
         })?;
         match request.plan_edit_outcome(&manifest, &text) {
-            Ok(dx_update::edit::EditPlanOutcome::Changed(widened)) => {
+            Ok(EditPlanOutcome::Changed(widened)) => {
                 planned.push((manifest, widened, true));
             }
-            Ok(dx_update::edit::EditPlanOutcome::Unchanged) => {
+            Ok(EditPlanOutcome::Unchanged) => {
                 planned.push((manifest, text, false));
             }
-            Err(dx_update::edit::EditError::NotFound {
-                manifest: _,
-                package: _,
-            }) if request.set.spans_manifests() => {}
-            Err(
-                error @ dx_update::edit::EditError::NotFound {
-                    manifest: _,
-                    package: _,
-                },
-            ) => {
+            Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
+            Err(error @ EditError::NotFound { .. }) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",
                     request.selector
@@ -476,7 +472,7 @@ fn plan_widens(
     }
     if planned.is_empty() {
         let manifest = match request.configured_name() {
-            Some(name) if request.set == dx_update::edit::UpdateSet::Cargo => {
+            Some(name) if request.set == UpdateSet::Cargo => {
                 format!("any manifest of set {name}")
             }
             _ => request.target_manifest().to_owned(),
@@ -484,7 +480,7 @@ fn plan_widens(
         return Err(WidenFailure::Missing(format!(
             "failed to widen {}: {}",
             request.selector,
-            dx_update::edit::EditError::NotFound {
+            EditError::NotFound {
                 manifest,
                 package: request.package.clone(),
             }
@@ -494,14 +490,14 @@ fn plan_widens(
 }
 
 fn resolve_pins_request(
-    request: &dx_update::edit::UpdateRequest,
-    workspace: &std::path::Path,
+    request: &UpdateRequest,
+    workspace: &Path,
     offline: bool,
-) -> Result<dx_update::edit::UpdateRequest, (&'static str, DxError)> {
-    let dx_update::edit::WidenVersion::Release(version) = &request.version else {
+) -> Result<UpdateRequest, (&'static str, DxError)> {
+    let WidenVersion::Release(version) = &request.version else {
         return Ok(request.clone());
     };
-    if request.set != dx_update::edit::UpdateSet::Pins {
+    if request.set != UpdateSet::Pins {
         return Ok(request.clone());
     }
     let failed = |kind: ErrorKind, reason: String| {
@@ -523,27 +519,26 @@ fn resolve_pins_request(
         ));
     }
     let path = request.target_manifest();
-    let text = dx_path::workspace::resolve_in_workspace(workspace, path)
-        .and_then(std::fs::read_to_string)
+    let text = workspace::resolve_in_workspace(workspace, path)
+        .and_then(fs::read_to_string)
         .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
     let fetch = super::update_outdated::registry_fetch();
-    let archive = dx_update::pins::split(&request.package).1;
-    let rewritten =
-        dx_update::pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
-            .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
+    let archive = pins::split(&request.package).1;
+    let rewritten = pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
+        .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
     Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
 }
 
 fn resolve_gha_tag_request(
-    request: &dx_update::edit::UpdateRequest,
+    request: &UpdateRequest,
     commit_json: Option<&str>,
     offline: bool,
-    fetch: &dyn dx_update::discover::Fetch,
-) -> Result<dx_update::edit::UpdateRequest, (&'static str, DxError)> {
-    let dx_update::edit::WidenVersion::GitTag(tag) = &request.version else {
+    fetch: &dyn Fetch,
+) -> Result<UpdateRequest, (&'static str, DxError)> {
+    let WidenVersion::GitTag(tag) = &request.version else {
         return Ok(request.clone());
     };
-    if request.set != dx_update::edit::UpdateSet::GithubActions {
+    if request.set != UpdateSet::GithubActions {
         return Ok(request.clone());
     }
     let failed = |kind: ErrorKind, reason: String| {
@@ -556,13 +551,13 @@ fn resolve_gha_tag_request(
         )
     };
     let sha = if let Some(path) = commit_json {
-        let text = std::fs::read_to_string(path).map_err(|error| {
+        let text = fs::read_to_string(path).map_err(|error| {
             let kind = DxError::from_io("", &error).kind();
             failed(kind, format!(
                 "cannot read {path} (nothing widened; unknown tags fail closed, never invent a SHA)"
             ))
         })?;
-        dx_update::edit::gha::resolve_sha_from_commit_response(&text)
+        gha::resolve_sha_from_commit_response(&text)
             .map_err(|error| failed(ErrorKind::Failure, error.to_string()))?
     } else if offline {
         return Err((
@@ -573,13 +568,8 @@ fn resolve_gha_tag_request(
             )),
         ));
     } else {
-        dx_update::discover::github::commit_sha(
-            &request.package,
-            tag,
-            dx_update::discover::github::DEFAULT_BASE,
-            fetch,
-        )
-        .map_err(|reason| failed(reason.kind(), format!("{reason} (nothing widened)")))?
+        github::commit_sha(&request.package, tag, github::DEFAULT_BASE, fetch)
+            .map_err(|reason| failed(reason.kind(), format!("{reason} (nothing widened)")))?
     };
     request
         .with_resolved_sha(&sha)
@@ -588,8 +578,8 @@ fn resolve_gha_tag_request(
 
 fn emit_update_no_change(
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    request: &dx_update::edit::UpdateRequest,
+    out: &mut dyn Write,
+    request: &UpdateRequest,
     planned: &[(String, String, bool)],
     verbose: bool,
 ) -> i32 {

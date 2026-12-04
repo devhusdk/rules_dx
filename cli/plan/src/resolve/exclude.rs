@@ -124,7 +124,7 @@ pub fn query_set(resolved: &ResolvedScope) -> String {
 }
 
 #[must_use]
-pub fn test_support_query(resolved: &ResolvedScope) -> Option<String> {
+pub(in crate) fn test_support_query(resolved: &ResolvedScope) -> Option<String> {
     let (patterns, labels): (Vec<String>, Vec<String>) = resolved
         .targets
         .iter()

@@ -1,5 +1,5 @@
 use core::cell::RefCell;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -13,36 +13,36 @@ struct Call {
     expression: String,
 }
 
-pub(crate) struct FakeQuery {
+pub(in crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
     outputs: RefCell<Vec<QueryResult>>,
     registry: BTreeMap<String, Vec<u8>>,
 }
 
 impl FakeQuery {
-    pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
-        Self {
+    pub(in crate) fn new(outputs: Vec<QueryResult>) -> Self {
+        FakeQuery {
             calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
             registry: BTreeMap::new(),
         }
     }
 
-    pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
+    pub(in crate) fn serving(mut self, url: &str, body: &str) -> Self {
         self.registry
             .insert(url.to_owned(), body.as_bytes().to_vec());
         self
     }
 
-    pub(crate) fn ok(lines: &str) -> QueryResult {
-        Self::raw(lines.as_bytes().to_vec())
+    pub(in crate) fn ok(lines: &str) -> QueryResult {
+        FakeQuery::raw(lines.as_bytes().to_vec())
     }
 
-    pub(crate) fn graph(lines: &[String]) -> QueryResult {
-        Self::ok(&graph_stdout(lines))
+    pub(in crate) fn graph(lines: &[String]) -> QueryResult {
+        FakeQuery::ok(&graph_stdout(lines))
     }
 
-    pub(crate) fn failed(stderr: &str) -> QueryResult {
+    pub(in crate) fn failed(stderr: &str) -> QueryResult {
         QueryResult {
             code: Some(2),
             stdout: Vec::new(),
@@ -50,7 +50,7 @@ impl FakeQuery {
         }
     }
 
-    pub(crate) fn raw(stdout: Vec<u8>) -> QueryResult {
+    pub(in crate) fn raw(stdout: Vec<u8>) -> QueryResult {
         QueryResult {
             code: Some(0),
             stdout,
@@ -58,7 +58,7 @@ impl FakeQuery {
         }
     }
 
-    pub(crate) fn calls(&self) -> Vec<(Vec<String>, PathBuf)> {
+    pub(in crate) fn calls(&self) -> Vec<(Vec<String>, PathBuf)> {
         self.calls
             .borrow()
             .iter()
@@ -66,7 +66,7 @@ impl FakeQuery {
             .collect()
     }
 
-    pub(crate) fn expressions(&self) -> Vec<String> {
+    pub(in crate) fn expressions(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()
@@ -74,7 +74,7 @@ impl FakeQuery {
             .collect()
     }
 
-    pub(crate) fn verbs(&self) -> Vec<String> {
+    pub(in crate) fn verbs(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()

@@ -1,7 +1,16 @@
+//! HTTP helpers for registry clients.
+
 use core::time::Duration;
 
 use base64::Engine as _;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use base64::engine::general_purpose;
+
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 fn settings() -> dx_http::Settings {
     dx_http::Settings {
@@ -12,13 +21,12 @@ fn settings() -> dx_http::Settings {
     }
 }
 
-pub fn client() -> Result<dx_http::Client, dx_http::Error> {
+pub(crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
     dx_http::Client::new(settings())
 }
 
 #[cfg(test)]
-#[must_use]
-pub fn test_client() -> dx_http::Client {
+pub(crate) fn test_client() -> dx_http::Client {
     let settings = dx_http::Settings {
         attempts: 1,
         ..settings()
@@ -26,13 +34,11 @@ pub fn test_client() -> dx_http::Client {
     dx_http::Client::with_env(settings, |_| None).expect("http client")
 }
 
-#[must_use]
-pub fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+pub(crate) fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     multipart_form(&[], field, filename, bytes)
 }
 
-#[must_use]
-pub fn multipart_form(
+pub(crate) fn multipart_form(
     fields: &[(&str, &str)],
     file_field: &str,
     filename: &str,
@@ -46,12 +52,13 @@ pub fn multipart_form(
             hay.windows(candidate.len())
                 .any(|window| window == candidate.as_bytes())
         };
-        if !clash(bytes) && !fields.iter().any(|(_, value)| clash(value.as_bytes())) {
+        if !clash(bytes) && !fields.iter().any(|field| clash(field.1.as_bytes())) {
             break candidate;
         }
     };
     let mut body = Vec::new();
-    for (name, value) in fields {
+    for field in fields {
+        let (name, value) = *field;
         body.extend_from_slice(
             format!(
                 "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
@@ -70,26 +77,17 @@ pub fn multipart_form(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
-#[must_use]
-pub fn bearer_basic(user: &str, pass: &str) -> String {
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+pub(crate) fn bearer_basic(user: &str, pass: &str) -> String {
+    let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Bearer {token}")
 }
 
-#[must_use]
-pub fn basic_auth(user: &str, pass: &str) -> String {
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+pub(crate) fn basic_auth(user: &str, pass: &str) -> String {
+    let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Basic {token}")
 }
 
-const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
-#[must_use]
-pub fn query_escape(value: &str) -> String {
+pub(crate) fn query_escape(value: &str) -> String {
     utf8_percent_encode(value, UNRESERVED).to_string()
 }
 
@@ -115,7 +113,7 @@ mod tests {
         let tail = format!("\r\n--{boundary}--\r\n");
         assert!(body.starts_with(head.as_bytes()));
         assert!(body.ends_with(tail.as_bytes()));
-        assert_eq!(&body[head.len()..body.len() - tail.len()], &*payload);
+        assert_eq!(&body[head.len()..body.len() - tail.len()], payload.as_slice());
     }
 
     #[test]

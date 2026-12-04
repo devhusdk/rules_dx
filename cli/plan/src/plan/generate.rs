@@ -6,7 +6,7 @@ use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
 
 #[must_use]
-pub fn generate_target(check: bool) -> String {
+pub(in crate) fn generate_target(check: bool) -> String {
     rules_dx_label(dx_families::repo_relative(if check {
         dx_families::GENERATE_CHECK
     } else {
@@ -19,7 +19,7 @@ pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GenerateScopeElement {
+pub(in crate) struct GenerateScopeElement {
     pub element: String,
     pub dirs: Vec<String>,
 }
@@ -32,7 +32,7 @@ struct Traversal {
 
 impl Traversal {
     fn repo_wide() -> Self {
-        Self {
+        Traversal {
             dir: String::new(),
             recursive: true,
         }
@@ -42,7 +42,7 @@ impl Traversal {
         self.recursive && self.dir.is_empty()
     }
 
-    fn covers(&self, other: &Self) -> bool {
+    fn covers(&self, other: &Traversal) -> bool {
         if self.dir == other.dir {
             return self.recursive || !other.recursive;
         }
@@ -135,7 +135,7 @@ pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> V
 }
 
 #[must_use]
-pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
+pub(in crate) fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
     let (_, labels) = workflow_scope_labels(resolved);
     labels
         .iter()
@@ -190,7 +190,7 @@ pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
         .collect()
 }
 
-pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
+pub(in crate) fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     let mut dirs: Vec<String> = resolved
         .excluded
         .iter()

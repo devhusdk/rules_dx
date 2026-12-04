@@ -1,69 +1,115 @@
+use core::iter;
+use core::mem;
 use core::time::Duration;
+use dx_os_sys::host;
+use dx_path::lookup;
+use dx_process::procs;
+use dx_process::rc;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time;
+use std::time::Instant;
+use std::time::SystemTime;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec, run_within_until,
 };
 
+/// The `Server` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
-    pub pid: u32,
-    pub rss_bytes: u64,
-    pub workspace: Option<PathBuf>,
+    /// The `output_base` field.
     pub output_base: Option<PathBuf>,
+    /// The `output_user_root` field.
     pub output_user_root: Option<PathBuf>,
+    /// The `pid` field.
+    pub pid: u32,
+    /// The `rss_bytes` field.
+    pub rss_bytes: u64,
+    /// The `workspace` field.
+    pub workspace: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OutputBase {
-    pub(crate) dir: PathBuf,
-    pub(crate) workspace: PathBuf,
+    pub dir: PathBuf,
+    pub workspace: PathBuf,
 }
 
 pub(crate) use dx_process::DiskSpace;
 
+/// The `MAX_SLOTS_ENV` constant.
 pub const MAX_SLOTS_ENV: &str = "DX_WORKTREE_MAX_SLOTS";
 const DEFAULT_MAX_SLOTS: usize = 24;
 
+/// The `Host` trait.
 pub trait Host {
-    fn now(&self) -> u64;
-    fn process_alive(&self, pid: u32) -> bool;
-
-    fn process_start(&self, pid: u32) -> Option<String>;
-
+    /// The `bazel_shutdown` function.
+    fn bazel_shutdown(&self, workspace: &Path) -> bool;
+    /// The `boot_id` function.
     fn boot_id(&self) -> Option<String>;
 
-    fn process_in(&self, _dir: &Path) -> bool {
-        false
-    }
-    fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
-    fn servers(&self) -> Vec<Server>;
-    fn servers_known(&self) -> bool;
+    /// The `config_output_roots` function.
     fn config_output_roots(&self) -> Vec<PathBuf>;
-    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
-    fn bazel_shutdown(&self, workspace: &Path) -> bool;
-    fn server_idle(&self, server: &Server) -> Option<bool>;
-    fn server_last_used(&self, server: &Server) -> Option<u64>;
-    fn server_footprint(&self, server: &Server) -> u64;
-    fn shutdown_server(&self, server: &Server) -> bool;
+
+    /// The `disk_bytes` function.
     fn disk_bytes(&self, path: &Path) -> u64;
+
+    /// The `disk_cache` function.
     fn disk_cache(&self) -> Option<PathBuf>;
+    /// The `disk_space` function.
+    fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
+    /// The `interrupted` function.
+    fn interrupted(&self) -> Option<i32>;
+    /// The `max_slots` function.
+    #[inline]
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }
-    fn interrupted(&self) -> Option<i32>;
+    /// The `now` function.
+    fn now(&self) -> u64;
+    /// The `output_roots` function.
+    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
+    /// The `process_alive` function.
+    fn process_alive(&self, pid: u32) -> bool;
+    /// The `process_in` function.
+    #[inline]
+    fn process_in(&self, _dir: &Path) -> bool {
+        false
+    }
+    /// The `process_start` function.
+    fn process_start(&self, pid: u32) -> Option<String>;
+    /// The `remove_tree` function.
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
+    /// The `server_footprint` function.
+    fn server_footprint(&self, server: &Server) -> u64;
+    /// The `server_idle` function.
+    fn server_idle(&self, server: &Server) -> Option<bool>;
+    /// The `server_last_used` function.
+    fn server_last_used(&self, server: &Server) -> Option<u64>;
+    /// The `servers` function.
+    fn servers(&self) -> Vec<Server>;
+    /// The `servers_known` function.
+    fn servers_known(&self) -> bool;
+    /// The `shutdown_server` function.
+    fn shutdown_server(&self, server: &Server) -> bool;
 }
 
+/// The `same_path` function.
 #[must_use]
+#[inline]
 pub fn same_path(left: &Path, right: &Path) -> bool {
     normalize(&resolved(left)) == normalize(&resolved(right))
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
     for ancestor in path.ancestors() {
-        if let Ok(real) = std::fs::canonicalize(ancestor) {
+        if let Ok(real) = fs::canonicalize(ancestor) {
             let tail = path.strip_prefix(ancestor).unwrap_or(Path::new(""));
             return if tail.as_os_str().is_empty() {
                 real
@@ -122,8 +168,8 @@ fn windows_args(line: &str) -> Vec<String> {
     let mut in_arg = false;
     let mut quoted = false;
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '\\' => {
                 let mut count = 1;
                 while chars.next_if_eq(&'\\').is_some() {
@@ -131,14 +177,14 @@ fn windows_args(line: &str) -> Vec<String> {
                 }
                 in_arg = true;
                 if chars.next_if_eq(&'"').is_some() {
-                    arg.extend(core::iter::repeat_n('\\', count / 2));
+                    arg.extend(iter::repeat_n('\\', count / 2));
                     if count % 2 == 1 {
                         arg.push('"');
                     } else {
                         quoted = !quoted;
                     }
                 } else {
-                    arg.extend(core::iter::repeat_n('\\', count));
+                    arg.extend(iter::repeat_n('\\', count));
                 }
             }
             '"' => {
@@ -147,12 +193,12 @@ fn windows_args(line: &str) -> Vec<String> {
             }
             ' ' | '\t' if !quoted => {
                 if in_arg {
-                    args.push(core::mem::take(&mut arg));
+                    args.push(mem::take(&mut arg));
                     in_arg = false;
                 }
             }
             _ => {
-                arg.push(c);
+                arg.push(ch);
                 in_arg = true;
             }
         }
@@ -197,12 +243,12 @@ pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
 pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     let mut bases: Vec<OutputBase> = Vec::new();
     for root in roots {
-        let Ok(entries) = std::fs::read_dir(root) else {
+        let Ok(entries) = fs::read_dir(root) else {
             continue;
         };
         for entry in entries.flatten() {
             let dir = entry.path();
-            let Ok(text) = std::fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")) else {
+            let Ok(text) = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")) else {
                 continue;
             };
             let workspace = text.trim();
@@ -219,19 +265,26 @@ pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     bases
 }
 
+/// The `has_output_base` function.
 #[must_use]
+#[inline]
 pub fn has_output_base(roots: &[PathBuf], workspace: &Path) -> bool {
     scan_output_bases(roots)
         .iter()
         .any(|base| same_path(&base.workspace, workspace))
 }
 
+/// The `Download` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Download {
-    pub dir: PathBuf,
-    pub cache: PathBuf,
-    pub used: u64,
+    /// The `bytes` field.
     pub bytes: u64,
+    /// The `cache` field.
+    pub cache: PathBuf,
+    /// The `dir` field.
+    pub dir: PathBuf,
+    /// The `used` field.
+    pub used: u64,
 }
 
 pub(crate) fn download_store(root: &Path) -> PathBuf {
@@ -242,7 +295,7 @@ pub(crate) fn download_store(root: &Path) -> PathBuf {
 }
 
 pub(crate) fn download_used(dir: &Path) -> Option<u64> {
-    let entries = std::fs::read_dir(dir).ok()?;
+    let entries = fs::read_dir(dir).ok()?;
     let mut newest = None;
     for entry in entries.flatten() {
         let Ok(meta) = entry.metadata() else {
@@ -253,10 +306,10 @@ pub(crate) fn download_used(dir: &Path) -> Option<u64> {
     newest
 }
 
-fn seconds(meta: &std::fs::Metadata) -> u64 {
+fn seconds(meta: &Metadata) -> u64 {
     meta.modified()
         .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|time| time.duration_since(time::UNIX_EPOCH).ok())
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
@@ -269,14 +322,14 @@ pub(crate) fn scan_downloads(roots: &[PathBuf], stop: &dyn Fn() -> Option<i32>) 
             continue;
         }
         seen.push(cache.clone());
-        let Ok(algos) = std::fs::read_dir(&cache) else {
+        let Ok(algos) = fs::read_dir(&cache) else {
             continue;
         };
         for algo in algos.flatten() {
             if !algo.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
-            let Ok(keys) = std::fs::read_dir(algo.path()) else {
+            let Ok(keys) = fs::read_dir(algo.path()) else {
                 continue;
             };
             for key in keys.flatten() {
@@ -305,13 +358,13 @@ pub(crate) fn scan_downloads(roots: &[PathBuf], stop: &dyn Fn() -> Option<i32>) 
 }
 
 fn walk_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> u64 {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
         return 0;
     };
     if !metadata.is_dir() {
         return metadata.len();
     }
-    let Ok(entries) = std::fs::read_dir(path) else {
+    let Ok(entries) = fs::read_dir(path) else {
         return 0;
     };
     let mut total = 0;
@@ -325,8 +378,8 @@ fn walk_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> u64 {
 }
 
 fn shutdown_spec(bazel: &Path, opts: &[&str], workspace: &Path) -> SpawnSpec {
-    let mut argv: Vec<std::ffi::OsString> = vec![bazel.as_os_str().to_owned()];
-    argv.extend(opts.iter().map(std::ffi::OsString::from));
+    let mut argv: Vec<OsString> = vec![bazel.as_os_str().to_owned()];
+    argv.extend(opts.iter().map(OsString::from));
     argv.push("--noblock_for_lock".into());
     argv.push("shutdown".into());
     SpawnSpec {
@@ -342,17 +395,14 @@ fn shutdown_spec(bazel: &Path, opts: &[&str], workspace: &Path) -> SpawnSpec {
 fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
     let spec = SpawnSpec {
         argv: vec!["du".into(), "-sk".into(), path.as_os_str().to_owned()],
-        cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
+        cwd: env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
         env: EnvPolicy::Inherited { extra: Vec::new() },
         capture: CapturePolicy { max_bytes: 1 << 20 },
         timeout: Duration::from_secs(3600),
         descendants: Descendants::Owned,
     };
-    let ChildOutcome::Finished {
-        stdout,
-        exit: _,
-        stderr: _,
-    } = run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
+    let ChildOutcome::Finished { stdout, .. } =
+        run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
     else {
         return None;
     };
@@ -376,13 +426,13 @@ pub(crate) fn shutdown_argv(
     bazel: &Path,
     startup_opts: &[&str],
     server: &Server,
-) -> Option<Vec<std::ffi::OsString>> {
+) -> Option<Vec<OsString>> {
     let base = server.output_base.as_deref()?;
     let root = server.output_user_root.as_deref()?;
-    let mut argv: Vec<std::ffi::OsString> = vec![bazel.as_os_str().to_owned()];
-    argv.extend(startup_opts.iter().map(std::ffi::OsString::from));
+    let mut argv: Vec<OsString> = vec![bazel.as_os_str().to_owned()];
+    argv.extend(startup_opts.iter().map(OsString::from));
     let mut flag = |name: &str, value: &Path| {
-        let mut arg = std::ffi::OsString::from(format!("--{name}="));
+        let mut arg = OsString::from(format!("--{name}="));
         arg.push(value.as_os_str());
         argv.push(arg);
     };
@@ -394,20 +444,20 @@ pub(crate) fn shutdown_argv(
 }
 
 fn output_base_idle(base: &Path) -> Option<bool> {
-    dx_os_sys::host::server_idle(&base.join("lock"))
+    host::server_idle(&base.join("lock"))
 }
 
 fn output_base_used(base: &Path) -> Option<u64> {
     ["lock", "command.log"]
         .iter()
-        .filter_map(|name| std::fs::metadata(base.join(name)).ok())
+        .filter_map(|name| fs::metadata(base.join(name)).ok())
         .map(|meta| seconds(&meta))
         .max()
 }
 
 #[cfg(target_os = "linux")]
 fn swap_bytes(pid: u32) -> u64 {
-    std::fs::read_to_string(format!("/proc/{pid}/status"))
+    fs::read_to_string(format!("/proc/{pid}/status"))
         .ok()
         .and_then(|text| parse_vm_swap(&text))
         .unwrap_or(0)
@@ -422,6 +472,7 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(15);
 
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 
+/// The `SystemHost` struct.
 pub struct SystemHost;
 
 #[cfg(unix)]
@@ -447,6 +498,8 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
         .unwrap_or_default()
 }
 
+/// The `default_output_roots` function.
+#[inline]
 pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let user = user_name(env_get);
     let mut roots = Vec::new();
@@ -462,6 +515,8 @@ pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<Pat
     roots
 }
 
+/// The `rc_output_roots` function.
+#[inline]
 pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
     let mut pending = files;
     let mut seen: Vec<PathBuf> = Vec::new();
@@ -471,11 +526,11 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
             continue;
         }
         seen.push(file.clone());
-        let Ok(text) = std::fs::read_to_string(&file) else {
+        let Ok(text) = fs::read_to_string(&file) else {
             continue;
         };
         for line in text.lines() {
-            let tokens = dx_process::rc::tokenize(line);
+            let tokens = rc::tokenize(line);
             let mut words = tokens.iter().map(String::as_str);
             match words.next() {
                 Some("startup") => {
@@ -511,7 +566,7 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
 #[cfg(target_os = "linux")]
 fn process_in(dir: &Path) -> bool {
     let dir = resolved(dir);
-    let Ok(entries) = std::fs::read_dir("/proc") else {
+    let Ok(entries) = fs::read_dir("/proc") else {
         return false;
     };
     entries.flatten().any(|entry| {
@@ -520,8 +575,8 @@ fn process_in(dir: &Path) -> bool {
             .file_name()
             .to_str()
             .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
-            && std::fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&dir))
-            && std::fs::read_to_string(path.join("comm")).is_ok_and(|comm| comm.trim() != "git")
+            && fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&dir))
+            && fs::read_to_string(path.join("comm")).is_ok_and(|comm| comm.trim() != "git")
     })
 }
 
@@ -531,43 +586,140 @@ fn process_in(_dir: &Path) -> bool {
 }
 
 fn find_bazel() -> Option<PathBuf> {
-    dx_path::lookup::find_in(
-        &std::env::var_os("PATH")?,
+    lookup::find_in(
+        &env::var_os("PATH")?,
         &["bazel", "bazelisk", "bazel.exe", "bazelisk.exe"],
     )
 }
 
 impl Host for SystemHost {
-    fn remove_tree(&self, path: &Path) -> bool {
-        dx_process::remove_tree(path)
+    #[inline]
+    fn bazel_shutdown(&self, workspace: &Path) -> bool {
+        let Some(bazel) = find_bazel() else {
+            return false;
+        };
+        let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
+        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
+            .is_ok_and(|outcome| {
+                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
+            })
     }
 
-    fn now(&self) -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs())
-    }
-
-    fn process_alive(&self, pid: u32) -> bool {
-        dx_process::procs::pid_alive(pid)
-    }
-
-    fn process_start(&self, pid: u32) -> Option<String> {
-        dx_process::procs::start_time(pid)
-    }
-
+    #[inline]
     fn boot_id(&self) -> Option<String> {
-        dx_process::procs::boot_id()
+        procs::boot_id()
     }
 
-    fn process_in(&self, dir: &Path) -> bool {
-        process_in(dir)
+    #[inline]
+    fn config_output_roots(&self) -> Vec<PathBuf> {
+        let mut roots = default_output_roots(&|name| env::var(name).ok());
+        if let Ok(workspace) = env::current_dir() {
+            let mut files = vec![workspace.join(".bazelrc")];
+            if let Some(home) = home(&|name| env::var(name).ok()) {
+                files.push(home.join(".bazelrc"));
+            }
+            for root in rc_output_roots(files, &workspace) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
     }
 
+    #[inline]
+    fn disk_bytes(&self, path: &Path) -> u64 {
+        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
+        if cfg!(unix)
+            && let Some(bytes) = du_bytes(path, stop)
+        {
+            return bytes;
+        }
+        if stop().is_some() {
+            return 0;
+        }
+        walk_bytes(path, stop)
+    }
+
+    #[inline]
+    fn disk_cache(&self) -> Option<PathBuf> {
+        dx_process::current().bazel_disk_cache.clone()
+    }
+
+    #[inline]
     fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
         dx_process::disk_space(path)
     }
 
+    #[inline]
+    fn interrupted(&self) -> Option<i32> {
+        dx_process::interrupted()
+    }
+
+    #[inline]
+    fn max_slots(&self) -> usize {
+        env::var(MAX_SLOTS_ENV)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(DEFAULT_MAX_SLOTS)
+    }
+
+    #[inline]
+    fn now(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs())
+    }
+
+    #[inline]
+    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
+        let mut roots = self.config_output_roots();
+        for server in servers.iter().cloned() {
+            if let Some(root) = server.output_user_root
+                && !roots.contains(&root)
+            {
+                roots.push(root);
+            }
+        }
+        roots
+    }
+
+    #[inline]
+    fn process_alive(&self, pid: u32) -> bool {
+        procs::pid_alive(pid)
+    }
+
+    #[inline]
+    fn process_in(&self, dir: &Path) -> bool {
+        process_in(dir)
+    }
+
+    #[inline]
+    fn process_start(&self, pid: u32) -> Option<String> {
+        procs::start_time(pid)
+    }
+
+    #[inline]
+    fn remove_tree(&self, path: &Path) -> bool {
+        dx_process::remove_tree(path)
+    }
+
+    #[inline]
+    fn server_footprint(&self, server: &Server) -> u64 {
+        server.rss_bytes.saturating_add(swap_bytes(server.pid))
+    }
+
+    #[inline]
+    fn server_idle(&self, server: &Server) -> Option<bool> {
+        output_base_idle(server.output_base.as_deref()?)
+    }
+
+    #[inline]
+    fn server_last_used(&self, server: &Server) -> Option<u64> {
+        output_base_used(server.output_base.as_deref()?)
+    }
+
+    #[inline]
     fn servers(&self) -> Vec<Server> {
         #[cfg(unix)]
         {
@@ -582,6 +734,7 @@ impl Host for SystemHost {
         }
     }
 
+    #[inline]
     fn servers_known(&self) -> bool {
         #[cfg(unix)]
         {
@@ -593,57 +746,7 @@ impl Host for SystemHost {
         }
     }
 
-    fn config_output_roots(&self) -> Vec<PathBuf> {
-        let mut roots = default_output_roots(&|name| std::env::var(name).ok());
-        if let Ok(workspace) = std::env::current_dir() {
-            let mut files = vec![workspace.join(".bazelrc")];
-            if let Some(home) = home(&|name| std::env::var(name).ok()) {
-                files.push(home.join(".bazelrc"));
-            }
-            for root in rc_output_roots(files, &workspace) {
-                if !roots.contains(&root) {
-                    roots.push(root);
-                }
-            }
-        }
-        roots
-    }
-
-    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
-        let mut roots = self.config_output_roots();
-        for server in servers.iter().cloned() {
-            if let Some(root) = server.output_user_root
-                && !roots.contains(&root)
-            {
-                roots.push(root);
-            }
-        }
-        roots
-    }
-
-    fn bazel_shutdown(&self, workspace: &Path) -> bool {
-        let Some(bazel) = find_bazel() else {
-            return false;
-        };
-        let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
-        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
-            .is_ok_and(|outcome| {
-                matches!(outcome, ChildOutcome::Finished { exit, stdout: _, stderr: _ } if exit.code() == Some(0))
-            })
-    }
-
-    fn server_idle(&self, server: &Server) -> Option<bool> {
-        output_base_idle(server.output_base.as_deref()?)
-    }
-
-    fn server_last_used(&self, server: &Server) -> Option<u64> {
-        output_base_used(server.output_base.as_deref()?)
-    }
-
-    fn server_footprint(&self, server: &Server) -> u64 {
-        server.rss_bytes.saturating_add(swap_bytes(server.pid))
-    }
-
+    #[inline]
     fn shutdown_server(&self, server: &Server) -> bool {
         let Some(bazel) = find_bazel() else {
             return false;
@@ -667,49 +770,28 @@ impl Host for SystemHost {
         };
         let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
         drop(run_within_until(&spec, CleanupBudget::STANDARD, stop));
-        let deadline = std::time::Instant::now() + EXIT_WAIT;
+        let deadline = Instant::now() + EXIT_WAIT;
         while self.process_alive(server.pid) {
-            if std::time::Instant::now() >= deadline || stop().is_some() {
+            if Instant::now() >= deadline || stop().is_some() {
                 return false;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            thread::sleep(Duration::from_millis(100));
         }
         true
-    }
-
-    fn disk_bytes(&self, path: &Path) -> u64 {
-        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
-        if cfg!(unix)
-            && let Some(bytes) = du_bytes(path, stop)
-        {
-            return bytes;
-        }
-        if stop().is_some() {
-            return 0;
-        }
-        walk_bytes(path, stop)
-    }
-
-    fn disk_cache(&self) -> Option<PathBuf> {
-        dx_process::current().bazel_disk_cache.clone()
-    }
-
-    fn max_slots(&self) -> usize {
-        std::env::var(MAX_SLOTS_ENV)
-            .ok()
-            .and_then(|text| text.trim().parse().ok())
-            .unwrap_or(DEFAULT_MAX_SLOTS)
-    }
-
-    fn interrupted(&self) -> Option<i32> {
-        dx_process::interrupted()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::Cell;
+    use core::slice;
+    use std::fs;
+    use std::fs::File;
+    use std::process;
     use std::process::Command;
+    use std::process::Stdio;
+    use std::time;
 
     #[test]
     fn default_output_roots_follow_the_user_cache_dir() {
@@ -815,16 +897,16 @@ mod tests {
     fn a_process_working_below_a_directory_is_found() {
         let dir = tempfile::tempdir().expect("dir");
         let sub = dir.path().join("sub");
-        std::fs::create_dir_all(&sub).expect("sub");
+        fs::create_dir_all(&sub).expect("sub");
         assert!(!process_in(dir.path()));
         let mut child = Command::new("cat")
-            .stdin(std::process::Stdio::piped())
+            .stdin(Stdio::piped())
             .current_dir(&sub)
             .spawn()
             .expect("spawn");
         let found = process_in(dir.path());
         child.kill().expect("kill");
-        child.wait().expect("wait");
+        let _unused1 = child.wait().expect("wait");
         assert!(found);
         assert!(!process_in(dir.path()));
     }
@@ -837,13 +919,13 @@ mod tests {
         let git = bin.path().join("git");
         std::os::unix::fs::symlink("/bin/cat", &git).expect("link");
         let mut child = Command::new(&git)
-            .stdin(std::process::Stdio::piped())
+            .stdin(Stdio::piped())
             .current_dir(dir.path())
             .spawn()
             .expect("spawn");
         let found = process_in(dir.path());
         child.kill().expect("kill");
-        child.wait().expect("wait");
+        let _unused2 = child.wait().expect("wait");
         assert!(!found);
     }
 
@@ -865,10 +947,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-wt-links-").unwrap();
         let real = scratch.path().join("real");
         let link = scratch.path().join("link");
-        std::fs::create_dir_all(real.join("x")).expect("real");
+        fs::create_dir_all(real.join("x")).expect("real");
         std::os::unix::fs::symlink(&real, &link).expect("link");
         assert!(same_path(&link.join("x"), &real.join("x")));
-        std::fs::remove_dir(real.join("x")).expect("remove");
+        fs::remove_dir(real.join("x")).expect("remove");
         assert!(same_path(&link.join("x"), &real.join("x")));
         assert!(same_path(&link.join("x").join("y"), &real.join("x/y")));
         assert!(!same_path(&link.join("x"), &real.join("y")));
@@ -880,9 +962,9 @@ mod tests {
     fn output_bases_are_found_by_their_workspace_marker() {
         let scratch = dx_test_scratch::scratch("dx-wt-bases-").unwrap();
         let root = scratch.path().join("root");
-        std::fs::create_dir_all(root.join("install")).expect("install");
-        std::fs::create_dir_all(root.join("aaa")).expect("base");
-        std::fs::write(root.join("aaa").join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
+        fs::create_dir_all(root.join("install")).expect("install");
+        fs::create_dir_all(root.join("aaa")).expect("base");
+        fs::write(root.join("aaa").join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
         let bases = scan_output_bases(&[root.clone(), root.clone(), scratch.path().join("none")]);
         assert_eq!(
             bases,
@@ -897,9 +979,9 @@ mod tests {
     fn walked_size_counts_files_and_skips_symlink_targets() {
         let scratch = dx_test_scratch::scratch("dx-wt-size-").unwrap();
         let dir = scratch.path().join("d");
-        std::fs::create_dir_all(dir.join("sub")).expect("dirs");
-        std::fs::write(dir.join("a"), vec![0u8; 100]).expect("a");
-        std::fs::write(dir.join("sub").join("b"), vec![0u8; 50]).expect("b");
+        fs::create_dir_all(dir.join("sub")).expect("dirs");
+        fs::write(dir.join("a"), vec![0u8; 100]).expect("a");
+        fs::write(dir.join("sub").join("b"), vec![0u8; 50]).expect("b");
         assert!(walk_bytes(&dir, &|| None) >= 150);
         assert_eq!(walk_bytes(&dir.join("missing"), &|| None), 0);
     }
@@ -909,10 +991,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-wt-stop-walk-").unwrap();
         let dir = scratch.path().join("d");
         for sub in ["one", "two"] {
-            std::fs::create_dir_all(dir.join(sub)).expect("dir");
-            std::fs::write(dir.join(sub).join("f"), vec![0u8; 100]).expect("file");
+            fs::create_dir_all(dir.join(sub)).expect("dir");
+            fs::write(dir.join(sub).join("f"), vec![0u8; 100]).expect("file");
         }
-        let calls = core::cell::Cell::new(0);
+        let calls = Cell::new(0);
         let stop = || {
             calls.set(calls.get() + 1);
             (calls.get() > 1).then_some(15)
@@ -923,19 +1005,16 @@ mod tests {
     }
 
     fn aged(path: &Path, secs: u64) {
-        let file = std::fs::File::options()
-            .write(true)
-            .open(path)
-            .expect("open");
-        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs))
+        let file = File::options().write(true).open(path).expect("open");
+        file.set_modified(time::UNIX_EPOCH + Duration::from_secs(secs))
             .expect("set time");
     }
 
     fn download(root: &Path, key: &str, files: &[(&str, u64)]) -> PathBuf {
         let dir = download_store(root).join("sha256").join(key);
-        std::fs::create_dir_all(&dir).expect("entry");
+        fs::create_dir_all(&dir).expect("entry");
         for (name, secs) in files {
-            std::fs::write(dir.join(name), vec![0u8; 10]).expect("file");
+            fs::write(dir.join(name), vec![0u8; 10]).expect("file");
             aged(&dir.join(name), *secs);
         }
         dir
@@ -948,7 +1027,7 @@ mod tests {
         let old = download(&root, "aaa", &[("file", 100)]);
         let reading = download(&root, "bbb", &[("file", 100), ("id-x", 500)]);
         let writing = download(&root, "ccc", &[("file", 100), ("tmp-1", 900)]);
-        std::fs::create_dir_all(download_store(&root).join("sha256").join("empty")).expect("dir");
+        fs::create_dir_all(download_store(&root).join("sha256").join("empty")).expect("dir");
         let found = scan_downloads(
             &[root.clone(), root.clone(), scratch.path().join("none")],
             &|| None,
@@ -986,22 +1065,25 @@ mod tests {
     fn a_root_without_a_repository_cache_has_no_downloads() {
         let scratch = dx_test_scratch::scratch("dx-wt-no-downloads-").unwrap();
         let root = scratch.path().join("root");
-        std::fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
+        fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
             .expect("contents");
-        assert_eq!(scan_downloads(&[root], &|| None), [] as [Download; 0]);
+        assert_eq!(
+            scan_downloads(&[root], &|| None),
+            [] as [crate::host::Download; 0]
+        );
     }
 
     #[test]
     fn scan_downloads_stops_when_the_stop_probe_fires() {
         let scratch = dx_test_scratch::scratch("dx-wt-stop-downloads-").unwrap();
         let root = scratch.path().join("root");
-        download(&root, "aaa", &[("file", 100)]);
-        download(&root, "bbb", &[("file", 100)]);
+        let _unused3 = download(&root, "aaa", &[("file", 100)]);
+        let _unused4 = download(&root, "bbb", &[("file", 100)]);
+        assert_eq!(scan_downloads(slice::from_ref(&root), &|| None).len(), 2);
         assert_eq!(
-            scan_downloads(core::slice::from_ref(&root), &|| None).len(),
-            2
+            scan_downloads(&[root], &|| Some(15)),
+            [] as [crate::host::Download; 0]
         );
-        assert_eq!(scan_downloads(&[root], &|| Some(15)), [] as [Download; 0]);
     }
 
     #[cfg(unix)]
@@ -1015,7 +1097,7 @@ mod tests {
     #[test]
     fn du_measures_a_tree_when_not_stopped() {
         let scratch = dx_test_scratch::scratch("dx-wt-du-").unwrap();
-        std::fs::write(scratch.path().join("f"), vec![1u8; 64 * 1024]).expect("file");
+        fs::write(scratch.path().join("f"), vec![1u8; 64 * 1024]).expect("file");
         assert!(du_bytes(scratch.path(), &|| None).is_some_and(|bytes| bytes > 0));
     }
 
@@ -1106,12 +1188,12 @@ mod tests {
     fn the_idle_probe_ignores_flock() {
         let scratch = dx_test_scratch::scratch("dx-wt-idle-").unwrap();
         let base = scratch.path().join("base");
-        std::fs::create_dir_all(&base).expect("base");
+        fs::create_dir_all(&base).expect("base");
         let lock = base.join("lock");
-        std::fs::write(&lock, "").expect("lock");
+        fs::write(&lock, "").expect("lock");
         assert_eq!(output_base_idle(&base), Some(true));
 
-        let flocked = std::fs::File::open(&lock).expect("open");
+        let flocked = File::open(&lock).expect("open");
         flocked.try_lock().expect("flock");
         assert_eq!(output_base_idle(&base), Some(true));
         drop(flocked);
@@ -1123,11 +1205,11 @@ mod tests {
     fn a_missing_lock_file_is_unknown_and_use_follows_the_newest_file() {
         let scratch = dx_test_scratch::scratch("dx-wt-used-").unwrap();
         let base = scratch.path().join("base");
-        std::fs::create_dir_all(&base).expect("base");
+        fs::create_dir_all(&base).expect("base");
         assert_eq!(output_base_idle(&base), None);
         assert_eq!(output_base_used(&base), None);
-        std::fs::write(base.join("lock"), "").expect("lock");
-        std::fs::write(base.join("command.log"), "").expect("log");
+        fs::write(base.join("lock"), "").expect("lock");
+        fs::write(base.join("command.log"), "").expect("log");
         aged(&base.join("lock"), 100);
         aged(&base.join("command.log"), 300);
         assert_eq!(output_base_used(&base), Some(300));
@@ -1145,7 +1227,7 @@ mod tests {
     #[test]
     fn this_process_is_alive_and_a_reaped_child_is_not() {
         let host = SystemHost;
-        assert!(host.process_alive(std::process::id()));
+        assert!(host.process_alive(process::id()));
         let mut child = if cfg!(windows) {
             Command::new("cmd").args(["/C", "exit 0"]).spawn()
         } else {
@@ -1153,7 +1235,7 @@ mod tests {
         }
         .expect("spawn");
         let pid = child.id();
-        child.wait().expect("wait");
+        let _unused5 = child.wait().expect("wait");
         assert!(!host.process_alive(pid));
     }
 
@@ -1177,14 +1259,14 @@ mod tests {
     fn rc_output_roots_read_startup_lines_and_imports() {
         let dir = tempfile::tempdir().expect("dir");
         let (big, other) = (absolute("/mnt/big/bazel"), absolute("/mnt/other"));
-        std::fs::write(
+        fs::write(
             dir.path().join(".bazelrc"),
             format!(
                 "build --foo\nstartup --output_user_root={big} # c\nimport %workspace%/extra.rc\n"
             ),
         )
         .expect("rc");
-        std::fs::write(
+        fs::write(
             dir.path().join("extra.rc"),
             format!("startup --output_user_root={other}\n"),
         )
@@ -1197,7 +1279,7 @@ mod tests {
     #[test]
     fn rc_output_roots_join_relative_startup_roots_to_the_workspace() {
         let dir = tempfile::tempdir().expect("dir");
-        std::fs::write(
+        fs::write(
             dir.path().join(".bazelrc"),
             "startup --output_user_root=cache/bazel\nstartup --output_user_root=\"cache/other\"\n",
         )
@@ -1216,12 +1298,12 @@ mod tests {
     fn rc_output_roots_keep_quoted_paths_with_spaces() {
         let dir = tempfile::tempdir().expect("dir");
         let (mine, other) = (absolute("/tmp/my cache"), absolute("/tmp/other cache"));
-        std::fs::write(
+        fs::write(
             dir.path().join(".bazelrc"),
             format!("startup --output_user_root=\"{mine}\"\nimport \"%workspace%/my rc\"\n"),
         )
         .expect("rc");
-        std::fs::write(
+        fs::write(
             dir.path().join("my rc"),
             format!("startup --output_user_root \"{other}\" # note\n"),
         )

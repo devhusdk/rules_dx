@@ -1,75 +1,104 @@
+//! Ruby YARD JSON to documentation IR extraction.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+extern crate alloc;
+
+#[cfg(test)]
+mod lib_tests;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::fmt;
+use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
+
+pub use documentation_ir::escape_segment;
 
 const LANGUAGE: &str = "ruby";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "ruby.config";
 const KEY_INCOMPLETE: &str = "ruby.incomplete";
 
+/// Ruby extract error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum RubyExtractError {
-    Read(PathIoError),
-    InvalidPackage { package: String },
-    Malformed(serde_json::Error),
-    NotObject { at: String },
-    NotList { at: String, key: &'static str },
+    /// Bad attribute.
     BadAttribute { at: String },
-    Json(JsonError),
-    UnsupportedFormat { found: u64 },
-    UnknownType { at: String, kind: String },
-    UnknownScope { at: String, scope: String },
+    /// Empty path or name.
     EmptyPathOrName { at: String },
-    NoPublicApi { package: String },
+    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
+    /// Invalid package.
+    InvalidPackage { package: String },
+    /// Json.
+    Json(JsonError),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No public api.
+    NoPublicApi { package: String },
+    /// Not list.
+    NotList { at: String, key: &'static str },
+    /// Not object.
+    NotObject { at: String },
+    /// Read.
+    Read(PathIoError),
+    /// Unknown scope.
+    UnknownScope { at: String, scope: String },
+    /// Unknown type.
+    UnknownType { at: String, kind: String },
+    /// Unsupported format.
+    UnsupportedFormat { found: u64 },
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for RubyExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "YARD JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
-            Self::NotList { at, key } => write!(f, "{at} '{key}' is not a list"),
-            Self::BadAttribute { at } => {
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "YARD JSON is malformed: {error}"),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::NotList { ref at, ref key } => write!(f, "{at} '{key}' is not a list"),
+            Self::BadAttribute { ref at } => {
                 write!(f, "{at} 'attribute' is neither null nor an object")
             }
-            Self::Json(error) => error.fmt(f),
-            Self::UnsupportedFormat { found } => write!(
+            Self::Json(ref error) => error.fmt(f),
+            Self::UnsupportedFormat { ref found } => write!(
                 f,
                 "YARD JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownType { at, kind } => write!(f, "{at} has unknown type '{kind}'"),
-            Self::UnknownScope { at, scope } => write!(f, "{at} has unknown scope '{scope}'"),
-            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { package } => write!(
+            Self::UnknownType { ref at, ref kind } => write!(f, "{at} has unknown type '{kind}'"),
+            Self::UnknownScope { ref at, ref scope } => {
+                write!(f, "{at} has unknown scope '{scope}'")
+            }
+            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "YARD JSON lists no public Ruby API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
-impl core::error::Error for RubyExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
+impl Error for RubyExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
             Self::InvalidPackage { package: _ }
             | Self::NotObject { at: _ }
             | Self::NotList { at: _, key: _ }
@@ -82,58 +111,38 @@ impl core::error::Error for RubyExtractError {
             | Self::InvalidIr(_) => None,
         }
     }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
 }
 
 impl From<JsonError> for RubyExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
 }
 
-fn not_object(at: &str) -> RubyExtractError {
-    RubyExtractError::NotObject { at: at.to_owned() }
-}
-
+/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Options {
+    /// The json.
     pub json: String,
-    pub package: String,
+    /// The out.
     pub out: String,
+    /// The package.
+    pub package: String,
 }
-
-#[must_use]
-pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("ruby_extract", usage(), parse, run, args)
-}
-
-#[must_use]
-pub fn usage() -> &'static str {
-    "usage: ruby_extract --json FILE --package NAME --out FILE"
-}
-
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
-}
-
-pub fn run(options: &Options) -> Result<(), RubyExtractError> {
-    let json = path_io::read_to_string(Path::new(&options.json)).map_err(RubyExtractError::Read)?;
-    let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(RubyExtractError::Write)
-}
-
-pub use documentation_ir::escape_segment;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Tag {
     kind: String,
     name: String,
-    types: Vec<String>,
     text: String,
+    types: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -145,32 +154,84 @@ struct Attribute {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Type {
-    Module,
     Class,
-    Method,
     Constant,
+    Method,
+    Module,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Object {
-    path: String,
-    kind: Type,
-    name: String,
-    namespace: String,
-    singleton: bool,
-    visibility: String,
-    signature: String,
+    attribute: Option<Attribute>,
     docstring: String,
-    tags: Vec<Tag>,
     file: String,
     generated: bool,
+    kind: Type,
     line: u64,
-    owner: String,
-    superclass: String,
     mixins: Vec<String>,
+    name: String,
+    namespace: String,
+    owner: String,
     parameters: Vec<String>,
-    attribute: Option<Attribute>,
+    path: String,
+    signature: String,
+    singleton: bool,
+    superclass: String,
+    tags: Vec<Tag>,
     value: String,
+    visibility: String,
+}
+
+struct Draft<'obj> {
+    kind: SymbolKind,
+    name: String,
+    object: &'obj Object,
+    signature: String,
+}
+
+fn not_object(at: &str) -> RubyExtractError {
+    RubyExtractError::NotObject { at: at.to_owned() }
+}
+
+/// Runs the tool on command-line arguments and returns the exit code.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    tool::run_process("ruby_extract", usage(), parse, run, args)
+}
+
+/// Usage line.
+#[must_use]
+#[inline]
+pub const fn usage() -> &'static str {
+    "usage: ruby_extract --json FILE --package NAME --out FILE"
+}
+
+/// Parses the command-line flags.
+///
+/// # Errors
+///
+/// Returns an error when a flag is missing or repeated.
+#[inline]
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
+    Ok(Options {
+        json: flags.one("--json")?,
+        package: flags.one("--package")?,
+        out: flags.one("--out")?,
+    })
+}
+
+/// Reads the YARD JSON and writes the shard.
+///
+/// # Errors
+///
+/// Returns an error when the JSON cannot be read or the shard cannot be written.
+#[inline]
+pub fn run(options: &Options) -> Result<(), RubyExtractError> {
+    let json = path_io::read_to_string(Path::new(&options.json)).map_err(RubyExtractError::Read)?;
+    let shard = convert(&json, &options.package)?;
+    tool::write_shard(&options.out, &shard).map_err(RubyExtractError::Write)
 }
 
 fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, RubyExtractError> {
@@ -183,27 +244,27 @@ fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, RubyExtractEr
     list.iter()
         .enumerate()
         .map(|(index, tag)| {
-            let at = format!("{at} tag {index}");
-            let tag = tag.as_object().ok_or_else(|| not_object(&at))?;
+            let tag_at = format!("{at} tag {index}");
+            let fields = tag.as_object().ok_or_else(|| not_object(&tag_at))?;
             Ok(Tag {
-                kind: string(tag, "tag", &at)?,
-                name: string(tag, "name", &at)?,
-                types: strings(tag, "types", &at)?,
-                text: string(tag, "text", &at)?,
+                kind: string(fields, "tag", &tag_at)?,
+                name: string(fields, "name", &tag_at)?,
+                types: strings(fields, "types", &tag_at)?,
+                text: string(fields, "text", &tag_at)?,
             })
         })
         .collect()
 }
 
 fn attribute(object: &Map<String, Value>, at: &str) -> Result<Option<Attribute>, RubyExtractError> {
-    match field(object, "attribute", at)? {
+    match *field(object, "attribute", at)? {
         Value::Null => Ok(None),
-        Value::Object(attribute) => {
-            let at = format!("{at} attribute");
+        Value::Object(ref attribute) => {
+            let attribute_at = format!("{at} attribute");
             Ok(Some(Attribute {
-                name: string(attribute, "name", &at)?,
-                read: boolean(attribute, "read", &at)?,
-                write: boolean(attribute, "write", &at)?,
+                name: string(attribute, "name", &attribute_at)?,
+                read: boolean(attribute, "read", &attribute_at)?,
+                write: boolean(attribute, "write", &attribute_at)?,
             }))
         }
         Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
@@ -316,15 +377,8 @@ fn parameter_name(parameter: &str) -> Option<String> {
     if name.is_empty() { None } else { Some(name) }
 }
 
-struct Draft<'a> {
-    object: &'a Object,
-    name: String,
-    kind: SymbolKind,
-    signature: String,
-}
-
 fn draft(object: &Object) -> Option<Draft<'_>> {
-    let (kind, name, signature) = match (object.kind, &object.attribute) {
+    let (kind, name, signature) = match (object.kind, object.attribute.as_ref()) {
         (Type::Module, _) => (
             SymbolKind::Module,
             object.name.clone(),
@@ -387,20 +441,28 @@ fn params_and_incomplete(draft: &Draft<'_>, incomplete: &mut Vec<String>) -> Vec
     let mut params = Vec::new();
     let mut undocumented = Vec::new();
     let mut untyped = Vec::new();
-    for name in object.parameters.iter().filter_map(|p| parameter_name(p)) {
-        let tag = object
+    for name in object
+        .parameters
+        .iter()
+        .filter_map(|parameter| parameter_name(parameter))
+    {
+        let documented = object
             .tags
             .iter()
             .find(|tag| tag.kind == "param" && tag.name == name);
-        match tag {
+        match documented {
             None => undocumented.push(name.clone()),
-            Some(tag) if tag.types.is_empty() => untyped.push(name.clone()),
+            Some(found) if found.types.is_empty() => untyped.push(name.clone()),
             Some(_) => {}
         }
         params.push(Param {
             name,
-            r#type: tag.map(|t| t.types.join(", ")).unwrap_or_default(),
-            doc: tag.map(|t| normalize(&t.text)).unwrap_or_default(),
+            r#type: documented
+                .map(|found| found.types.join(", "))
+                .unwrap_or_default(),
+            doc: documented
+                .map(|found| normalize(&found.text))
+                .unwrap_or_default(),
         });
     }
     if !undocumented.is_empty() {
@@ -418,15 +480,15 @@ fn returns_and_incomplete(draft: &Draft<'_>, incomplete: &mut Vec<String>) -> Op
     if !callable {
         return None;
     }
-    let tag = object.tags.iter().find(|tag| tag.kind == "return");
+    let returned = object.tags.iter().find(|tag| tag.kind == "return");
     let writer_only = draft.kind == SymbolKind::Property && draft.name.ends_with('=');
     let exempt = writer_only || (object.name == "initialize" && !object.singleton);
-    if !exempt && tag.is_none_or(|tag| tag.types.is_empty()) {
+    if !exempt && returned.is_none_or(|found| found.types.is_empty()) {
         incomplete.push("return_type".to_owned());
     }
-    tag.map(|tag| Returns {
-        r#type: tag.types.join(", "),
-        doc: normalize(&tag.text),
+    returned.map(|found| Returns {
+        r#type: found.types.join(", "),
+        doc: normalize(&found.text),
     })
 }
 
@@ -484,6 +546,12 @@ fn is_hidden(object: &Object, hidden_namespaces: &BTreeSet<&str>) -> bool {
     false
 }
 
+/// Converts YARD JSON into a documentation shard.
+///
+/// # Errors
+///
+/// Returns an error when the JSON is malformed or lists no public API.
+#[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(RubyExtractError::InvalidPackage {
@@ -491,29 +559,29 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
         });
     }
     let root: Value = serde_json::from_str(json).map_err(RubyExtractError::Malformed)?;
-    let root = root.as_object().ok_or_else(|| not_object("YARD JSON"))?;
-    let (config, objects) = parse_document(root)?;
+    let document = root.as_object().ok_or_else(|| not_object("YARD JSON"))?;
+    let (config, objects) = parse_document(document)?;
 
     let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
     for object in &objects {
         if matches!(object.kind, Type::Module | Type::Class) {
-            owners.insert(object.path.as_str(), object.owner.as_str());
+            let _prev = owners.insert(object.path.as_str(), object.owner.as_str());
         }
     }
     let namespace_id = |path: &str| -> Option<String> {
         let owner = owners.get(path)?;
-        let package = if owner.is_empty() { package } else { owner };
-        Some(format!(
-            "{LANGUAGE}:{package}:{}",
-            namespace_qualified(path)
-        ))
+        let owning = if owner.is_empty() { package } else { owner };
+        Some(format!("{LANGUAGE}:{owning}:{}", namespace_qualified(path)))
     };
     let hidden_namespaces = hidden_namespaces_of(&objects);
     let hidden = |object: &Object| is_hidden(object, &hidden_namespaces);
 
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
-    for object in objects.iter().filter(|o| o.owner.is_empty() && !hidden(o)) {
+    for object in objects
+        .iter()
+        .filter(|candidate| candidate.owner.is_empty() && !hidden(candidate))
+    {
         let Some(draft) = draft(object) else {
             continue;
         };
@@ -547,7 +615,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
         }
         symbols.push(Symbol {
             id: format!("{prefix}{}", qualified(object, &draft.name)),
-            kind: draft.kind as i32,
+            kind: i32::from(draft.kind),
             signature_text: draft.signature,
             doc_markdown: doc,
             params,
@@ -557,7 +625,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
                 line: object.line,
                 generated: object.generated,
             }),
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations,
             extensions,
             display_name: object.path.clone(),
@@ -569,7 +637,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
@@ -578,6 +646,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
     documentation_ir::validate_shard(&shard).map_err(RubyExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

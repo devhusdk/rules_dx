@@ -1,6 +1,10 @@
+//! Converts Elixir and Erlang driver JSON into a documentation IR shard.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fmt;
+extern crate alloc;
+
+use alloc::fmt;
+use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, number, string, strings};
@@ -14,94 +18,150 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "beam.config";
 const KEY_INCOMPLETE: &str = "beam.incomplete";
 
+/// Why a BEAM extraction failed.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum BeamExtractError {
-    Read(PathIoError),
-    InvalidPackage { package: String },
-    Malformed(serde_json::Error),
-    NotObject { at: String },
-    Json(JsonError),
-    UnsupportedFormat { found: u64 },
-    UnknownLanguage { language: String },
-    UnknownKind { at: String, kind: String },
-    EmptyName { at: String },
-    NoPublicApi { language: String, package: String },
+    /// The symbol has an empty module or name.
+    EmptyName {
+        /// Location of the symbol.
+        at: String,
+    },
+    /// The IR validator rejected the shard.
     InvalidIr(documentation_ir::Error),
+    /// The package name is empty or contains `:` or whitespace.
+    InvalidPackage {
+        /// The rejected package name.
+        package: String,
+    },
+    /// A JSON accessor failed.
+    Json(JsonError),
+    /// The driver JSON does not parse.
+    Malformed(serde_json::Error),
+    /// The package lists no public API.
+    NoPublicApi {
+        /// The language of the driver JSON.
+        language: String,
+        /// The requested package.
+        package: String,
+    },
+    /// A JSON value that must be an object is not.
+    NotObject {
+        /// Location of the value.
+        at: String,
+    },
+    /// The input file could not be read.
+    Read(PathIoError),
+    /// The symbol has an unknown `kind`.
+    UnknownKind {
+        /// Location of the symbol.
+        at: String,
+        /// The unknown kind.
+        kind: String,
+    },
+    /// The driver language is neither Elixir nor Erlang.
+    UnknownLanguage {
+        /// The unknown language.
+        language: String,
+    },
+    /// The driver JSON format version is not supported.
+    UnsupportedFormat {
+        /// The format version found.
+        found: u64,
+    },
+    /// The shard could not be written.
     Write(WriteShardError),
 }
 
+/// Parsed command-line flags.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Options {
+    /// Path of the driver JSON input.
+    pub json: String,
+    /// Path of the shard output.
+    pub out: String,
+    /// Package the symbols belong to.
+    pub package: String,
+}
+
 impl fmt::Display for BeamExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "driver JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
-            Self::Json(error) => error.fmt(f),
+        match *self {
+            Self::EmptyName { ref at } => write!(f, "{at} has an empty module or name"),
+            Self::InvalidIr(ref error) => {
+                f.write_str("invalid IR: ")?;
+                fmt::Debug::fmt(error, f)
+            }
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Json(ref error) => error.fmt(f),
+            Self::Malformed(ref error) => write!(f, "driver JSON is malformed: {error}"),
+            Self::NoPublicApi {
+                ref language,
+                ref package,
+            } => write!(
+                f,
+                "driver JSON lists no public {language} API of package '{package}'"
+            ),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::Read(ref error) => error.fmt(f),
+            Self::UnknownKind { ref at, ref kind } => {
+                write!(f, "{at} has unknown kind '{kind}'")
+            }
+            Self::UnknownLanguage { ref language } => {
+                write!(f, "driver JSON has unknown language '{language}'")
+            }
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "driver JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownLanguage { language } => {
-                write!(f, "driver JSON has unknown language '{language}'")
-            }
-            Self::UnknownKind { at, kind } => write!(f, "{at} has unknown kind '{kind}'"),
-            Self::EmptyName { at } => write!(f, "{at} has an empty module or name"),
-            Self::NoPublicApi { language, package } => write!(
-                f,
-                "driver JSON lists no public {language} API of package '{package}'"
-            ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
-impl core::error::Error for BeamExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NotObject { at: _ }
-            | Self::UnsupportedFormat { found: _ }
-            | Self::UnknownLanguage { language: _ }
-            | Self::UnknownKind { at: _, kind: _ }
-            | Self::EmptyName { at: _ }
+impl Error for BeamExtractError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Json(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Read(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::EmptyName { at: _ }
+            | Self::InvalidIr(_)
+            | Self::InvalidPackage { package: _ }
             | Self::NoPublicApi {
                 language: _,
                 package: _,
             }
-            | Self::InvalidIr(_) => None,
+            | Self::NotObject { at: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::UnknownLanguage { language: _ }
+            | Self::UnsupportedFormat { found: _ } => None,
         }
     }
 }
 
 impl From<JsonError> for BeamExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub package: String,
-    pub out: String,
-}
-
-#[must_use]
-pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("beam_extract", usage(), parse, run, args)
-}
-
-#[must_use]
-pub fn usage() -> &'static str {
-    "usage: beam_extract --json FILE --package NAME --out FILE"
-}
-
+/// Parses the command-line flags.
+///
+/// # Errors
+///
+/// Returns a [`FlagError`] when a flag is missing or unknown.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
@@ -111,10 +171,30 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Reads the driver JSON, converts it and writes the shard.
+///
+/// # Errors
+///
+/// Returns a [`BeamExtractError`] when reading, converting or writing fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), BeamExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(BeamExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(BeamExtractError::Write)
+}
+
+/// Runs the extractor and returns the process exit code.
+#[inline]
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    documentation_ir::tool::run_process("beam_extract", usage(), parse, run, args)
+}
+
+/// The usage line.
+#[inline]
+#[must_use]
+pub const fn usage() -> &'static str {
+    "usage: beam_extract --json FILE --package NAME --out FILE"
 }
 
 fn normalize(text: &str) -> String {
@@ -190,8 +270,8 @@ fn symbol(
     }
     let params = strings(item, "params", &at)?
         .into_iter()
-        .map(|name| Param {
-            name,
+        .map(|param| Param {
+            name: param,
             ..Param::default()
         })
         .collect();
@@ -202,7 +282,7 @@ fn symbol(
     }
     Ok(Symbol {
         id,
-        kind: kind as i32,
+        kind: i32::from(kind),
         signature_text: string(item, "signature", &at)?,
         doc_markdown: doc,
         params,
@@ -214,7 +294,7 @@ fn symbol(
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: if member_of.is_empty() {
             None
         } else {
@@ -229,15 +309,22 @@ fn symbol(
     })
 }
 
+/// Converts driver JSON text into a validated shard for `package`.
+///
+/// # Errors
+///
+/// Returns a [`BeamExtractError`] when the JSON is malformed, a symbol is
+/// invalid, or the package lists no public API.
+#[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, BeamExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(BeamExtractError::InvalidPackage {
             package: package.to_owned(),
         });
     }
-    let root: Value = serde_json::from_str(json).map_err(BeamExtractError::Malformed)?;
+    let parsed: Value = serde_json::from_str(json).map_err(BeamExtractError::Malformed)?;
     let at = "driver JSON";
-    let root = root
+    let root = parsed
         .as_object()
         .ok_or_else(|| BeamExtractError::NotObject { at: at.to_owned() })?;
     match number(root, "format", at)? {
@@ -265,7 +352,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, BeamExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language,
         package: package.to_owned(),

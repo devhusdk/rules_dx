@@ -3,33 +3,50 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::accounting::{count_lines, resolve_dart_uris, source_key};
 use crate::{CellAccount, Disposition, FileHits, LcovError, find_ignores, merge_lcov_reports};
 
+/// The added lines type.
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// The changed line type.
 pub struct ChangedLine {
+    /// The path field.
     pub path: String,
+    /// The line field.
     pub line: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The changed account type.
 pub struct ChangedAccount {
+    /// The covered lines field.
     pub covered_lines: u64,
+    /// The eligible lines field.
     pub eligible_lines: u64,
-    pub uncovered: Vec<ChangedLine>,
-    pub uninstrumented: Vec<String>,
+    /// The errors field.
     pub errors: Vec<String>,
+    /// The uncovered field.
+    pub uncovered: Vec<ChangedLine>,
+    /// The uninstrumented field.
+    pub uninstrumented: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The changed result type.
 pub enum ChangedResult {
-    Pass,
+    /// The fail case.
     Fail,
-    NotApplicable,
+    /// The incomplete case.
     Incomplete,
+    /// The not applicable case.
+    NotApplicable,
+    /// The pass case.
+    Pass,
 }
 
 impl ChangedResult {
     #[must_use]
+    /// Name.
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Self::Pass => "pass",
@@ -40,6 +57,8 @@ impl ChangedResult {
     }
 
     #[must_use]
+    /// Ok.
+    #[inline]
     pub fn ok(self) -> bool {
         matches!(self, Self::Pass | Self::NotApplicable)
     }
@@ -47,6 +66,8 @@ impl ChangedResult {
 
 impl ChangedAccount {
     #[must_use]
+    /// Result.
+    #[inline]
     pub fn result(&self, minimum: u32) -> ChangedResult {
         if !self.uninstrumented.is_empty() {
             ChangedResult::Incomplete
@@ -120,6 +141,8 @@ fn hunk_range(spec: &str) -> Option<(u32, u32)> {
     }
 }
 
+/// Parse added lines.
+#[inline]
 pub fn parse_added_lines(diff: &str) -> AddedLines {
     let mut added = AddedLines::new();
     let mut current: Option<String> = None;
@@ -165,22 +188,29 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
 }
 
 #[must_use]
+/// All lines.
+#[inline]
 pub fn all_lines(text: &str) -> BTreeSet<u32> {
-    text.lines().zip(1u32..).map(|(_, number)| number).collect()
+    text.lines()
+        .zip(1_u32..)
+        .map(|(_, number)| number)
+        .collect()
 }
 
-fn find_key<'a, V>(map: &'a BTreeMap<String, V>, key: &str) -> Option<&'a V> {
+fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'input V> {
     if let Some(value) = map.get(key) {
         return Some(value);
     }
     let lower = key.to_lowercase();
-    let mut matches = map.iter().filter(|(k, _)| k.to_lowercase() == lower);
+    let mut matches = map.iter().filter(|(key, _)| key.to_lowercase() == lower);
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,
     }
 }
 
+/// Changed account.
+#[inline]
 pub fn changed_account(
     account: &CellAccount,
     lcov_documents: &[String],

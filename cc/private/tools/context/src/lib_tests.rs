@@ -1,5 +1,7 @@
 use super::*;
 
+const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
+
 fn graph_json(arguments: &[&str], source: &str, target: &str) -> String {
     let arguments = arguments
         .iter()
@@ -116,10 +118,7 @@ fn an_unreadable_response_file_fails_closed() {
     let error = graph
         .compile_commands(root, &[gnu()])
         .expect_err("missing response file");
-    assert!(
-        matches!(error, Error::ResponseFile { path: _, reason: _ }),
-        "{error}"
-    );
+    assert!(matches!(error, Error::ResponseFile { .. }), "{error}");
 }
 
 #[test]
@@ -147,8 +146,13 @@ fn database_entries_resolve_against_the_execroot() {
     let commands = graph
         .compile_commands(root, &[gnu()])
         .expect("compile command");
-    let entries =
-        database(&commands, root, "//pkg:probe", &["pkg/probe.cc".to_owned()]).expect("database");
+    let entries = database(
+        &commands,
+        root,
+        "//pkg:probe",
+        &["pkg/probe.cc".to_owned()],
+    )
+    .expect("database");
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].directory, root.to_string_lossy());
     assert_eq!(entries[0].file, root.join("pkg/probe.cc").to_string_lossy());
@@ -235,8 +239,13 @@ fn a_missing_required_source_fails_closed() {
     let commands = graph
         .compile_commands(root, &[gnu()])
         .expect("compile command");
-    let error = database(&commands, root, "//pkg:probe", &["pkg/other.cc".to_owned()])
-        .expect_err("required source");
+    let error = database(
+        &commands,
+        root,
+        "//pkg:probe",
+        &["pkg/other.cc".to_owned()],
+    )
+    .expect_err("required source");
     assert_eq!(
         error,
         Error::MissingSource {
@@ -310,7 +319,7 @@ fn policy_validation_fails_closed() {
     let absent = root.join("absent/.clang-tidy");
     assert!(matches!(
         read_policy(&absent).expect_err("absent"),
-        Error::UnreadablePolicy { path: _, reason: _ }
+        Error::UnreadablePolicy { .. }
     ));
 }
 
@@ -341,7 +350,7 @@ fn a_malformed_record_fails_closed() {
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(|item| item.to_string()).collect()
+    items.iter().map(|item| (*item).to_owned()).collect()
 }
 
 fn windows(text: &str) -> Vec<String> {
@@ -416,8 +425,8 @@ fn with_env(graph: &mut AqueryGraph, include: &str, external: &str) {
     graph.actions[0].environment_variables = [("INCLUDE", include), ("EXTERNAL_INCLUDE", external)]
         .iter()
         .map(|(key, value)| EnvironmentVariable {
-            key: key.to_string(),
-            value: value.to_string(),
+            key: key.to_owned(),
+            value: value.to_owned(),
         })
         .collect();
 }
@@ -472,16 +481,7 @@ fn an_msvc_action_without_include_fails_closed() {
     let error = graph
         .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect_err("no INCLUDE");
-    assert!(
-        matches!(
-            error,
-            Error::MissingMsvcContext {
-                target: _,
-                missing: _
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, Error::MissingMsvcContext { .. }), "{error}");
 }
 
 #[test]
@@ -523,7 +523,7 @@ fn the_version_probe_resolves_argv0_and_skips_the_flag_for_cl() {
     assert_eq!(args, strings(&["--version"]));
     let (path, args) = version_probe(&exec, &base, "external/msvc/bin/Hostx64/x64/CL.exe");
     assert_eq!(path, exec.join("external/msvc/bin/Hostx64/x64/CL.exe"));
-    assert_eq!(args, [] as [std::string::String; 0]);
+    assert!(args.is_empty());
     let (path, _) = version_probe(&exec, &base, "bazel-out/bin/wrapper");
     assert_eq!(path, exec.join("bazel-out/bin/wrapper"));
 }
@@ -577,14 +577,7 @@ fn the_clang_tidy_projection_fails_without_a_known_driver() {
         let commands = graph.compile_commands(root, &identities).expect("commands");
         let error = clang_tidy_projection(&commands).expect_err("unsupported");
         assert!(
-            matches!(
-                error,
-                Error::UnsupportedProjection {
-                    tool: _,
-                    target: _,
-                    compiler: _
-                }
-            ),
+            matches!(error, Error::UnsupportedProjection { .. }),
             "{error}"
         );
         let entries = database(&commands, root, "//pkg:a", &[]).expect("database");
@@ -609,7 +602,7 @@ fn identity_files_are_read_and_checked() {
     assert_eq!(read_identities(&[a.clone(), same]).expect("same").len(), 1);
     assert!(matches!(
         read_identities(&[a, other]),
-        Err(Error::ConflictingIdentity { configuration: _ })
+        Err(Error::ConflictingIdentity { .. })
     ));
     assert_eq!(
         read_identities(&[odd]).expect("odd")[0].driver,
@@ -617,7 +610,7 @@ fn identity_files_are_read_and_checked() {
     );
     assert!(matches!(
         read_identities(&[bad]),
-        Err(Error::MalformedIdentity { path: _, reason: _ })
+        Err(Error::MalformedIdentity { .. })
     ));
 }
 
@@ -660,7 +653,7 @@ fn an_invalid_utf8_response_file_fails() {
     let error =
         expand_response_files(&strings(&["gcc", "@a.rsp"]), root, Quoting::Gnu).expect_err("bad");
     assert!(
-        matches!(error, Error::ResponseFileEncoding { path: _, reason: _ }),
+        matches!(error, Error::ResponseFileEncoding { .. }),
         "{error}"
     );
 }
@@ -679,14 +672,12 @@ fn exported(arguments: &[&str], identity: Option<CompilerIdentity>) -> CompileCo
         execution_platform: String::new(),
         action_key: "k1".to_owned(),
         source: "pkg/probe.cc".to_owned(),
-        arguments: arguments.iter().map(|a| a.to_string()).collect(),
+        arguments: arguments.iter().map(|a| (*a).to_owned()).collect(),
         inputs: Vec::new(),
         outputs: Vec::new(),
         identity,
     }
 }
-
-const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
 
 #[test]
 fn qualify_accepts_exact_gnu_argv() {
@@ -716,10 +707,7 @@ fn qualify_rejects_dropped_argument() {
     let command = exported(&["/usr/bin/gcc", "pkg/probe.cc"], Some(gnu()));
     assert!(matches!(
         qualify(&graph, &[command], Path::new(".")),
-        Err(Error::Unqualified {
-            target: _,
-            reason: _
-        })
+        Err(Error::Unqualified { .. })
     ));
 }
 
@@ -729,10 +717,7 @@ fn qualify_rejects_changed_argv0() {
     let command = exported(&["/usr/bin/cc", "-c", "pkg/probe.cc"], Some(gnu()));
     assert!(matches!(
         qualify(&graph, &[command], Path::new(".")),
-        Err(Error::Unqualified {
-            target: _,
-            reason: _
-        })
+        Err(Error::Unqualified { .. })
     ));
 }
 
@@ -775,10 +760,7 @@ fn qualify_rejects_extra_injected_flag() {
     );
     assert!(matches!(
         qualify(&graph, &[command], Path::new(".")),
-        Err(Error::Unqualified {
-            target: _,
-            reason: _
-        })
+        Err(Error::Unqualified { .. })
     ));
 }
 
@@ -789,7 +771,7 @@ fn qualify_rejects_unknown_driver_and_missing_identity() {
     let unknown = exported(&args, Some(identity("k8-fastbuild", Driver::Unknown)));
     for command in [unknown, exported(&args, None)] {
         match qualify(&graph, &[command], Path::new(".")) {
-            Err(Error::Unqualified { reason, target: _ }) => {
+            Err(Error::Unqualified { reason, .. }) => {
                 assert_eq!(reason, "no compiler identity with a known driver")
             }
             other => panic!("expected an unqualified error, got {other:?}"),
@@ -803,10 +785,7 @@ fn qualify_rejects_missing_param_file() {
     let command = exported(&["cl.exe", "/c"], Some(gnu()));
     assert!(matches!(
         qualify(&graph, &[command], Path::new(".")),
-        Err(Error::Unqualified {
-            target: _,
-            reason: _
-        })
+        Err(Error::Unqualified { .. })
     ));
 }
 
@@ -846,10 +825,7 @@ fn qualify_reads_an_unlisted_param_file_from_the_execroot() {
     let command = exported(&["cl.exe", "/c"], Some(gnu()));
     assert!(matches!(
         qualify(&missing, &[command], root),
-        Err(Error::Unqualified {
-            target: _,
-            reason: _
-        })
+        Err(Error::Unqualified { .. })
     ));
 }
 

@@ -6,6 +6,12 @@ use dx_error::stdio::write_line;
 
 use crate::fetch::{self, ChecksumSource};
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
+use dx_error::stdio;
+use std::env;
+use std::fmt::Arguments;
+use std::io;
+use std::io::ErrorKind;
+use std::process::Command;
 
 pub struct Resolved {
     pub version: String,
@@ -85,7 +91,7 @@ pub fn fetch(env_get: protocol::EnvGet, resolved: &Resolved) -> Result<PathBuf, 
 }
 
 fn env_get(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
+    env::var_os(name)
 }
 
 #[must_use]
@@ -93,7 +99,7 @@ pub fn main(args: Vec<OsString>) -> i32 {
     match run(args) {
         Ok(code) => code,
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("{error}"));
+            stdio::eprint_line(format_args!("{error}"));
             error.code
         }
     }
@@ -105,7 +111,7 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     {
         return shim_command(rest);
     }
-    let cwd = std::env::current_dir()
+    let cwd = env::current_dir()
         .map_err(|e| LaunchError::failure(format!("cannot read the current directory: {e}")))?;
     let Some(resolved) = resolve(&env_get, &cwd)? else {
         return via_bazel(args);
@@ -114,7 +120,7 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     exec(&bin, args)
 }
 
-fn emit(out: &mut dyn Write, text: core::fmt::Arguments<'_>) -> Result<(), LaunchError> {
+fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {
     write_line(out, text).map_err(|e| LaunchError::failure(format!("cannot write to stdout: {e}")))
 }
 
@@ -123,7 +129,7 @@ fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), Launch
     bytes.extend_from_slice(path.as_os_str().as_encoded_bytes());
     bytes.push(b'\n');
     match out.write_all(&bytes) {
-        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
             Err(LaunchError::failure(format!("cannot write to stdout: {e}")))
         }
         Ok(()) | Err(_) => Ok(()),
@@ -131,7 +137,7 @@ fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), Launch
 }
 
 fn shim_command(args: &[OsString]) -> Result<i32, LaunchError> {
-    shim_command_to(args, &mut std::io::stdout().lock())
+    shim_command_to(args, &mut io::stdout().lock())
 }
 
 fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, LaunchError> {
@@ -142,7 +148,7 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
             Ok(0)
         }
         Some("where") if args.len() == 1 => {
-            let cwd = std::env::current_dir().map_err(|e| {
+            let cwd = env::current_dir().map_err(|e| {
                 LaunchError::failure(format!("cannot read the current directory: {e}"))
             })?;
             let Some(resolved) = resolve(&env_get, &cwd)? else {
@@ -186,8 +192,8 @@ fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
 
 #[cfg(unix)]
 fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
-    use std::os::unix::process::CommandExt as _;
-    let error = std::process::Command::new(bin)
+    use std::os::unix::process::CommandExt;
+    let error = Command::new(bin)
         .args(args)
         .env("DX_SHIM", "1")
         .exec();
@@ -225,7 +231,7 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read as _;
+    use std::io::Read;
 
     #[test]
     fn bazel_runs_the_dx_command_target() {
@@ -245,7 +251,7 @@ mod tests {
 
     #[test]
     fn version_into_a_closed_pipe_succeeds() {
-        let (reader, mut writer) = std::io::pipe().expect("pipe");
+        let (reader, mut writer) = io::pipe().expect("pipe");
         drop(reader);
         let code = shim_command_to(&["version".into()], &mut writer).expect("closed pipe");
         assert_eq!(code, 0);
@@ -253,7 +259,7 @@ mod tests {
 
     #[test]
     fn version_into_an_open_pipe_reaches_the_reader() {
-        let (mut reader, mut writer) = std::io::pipe().expect("pipe");
+        let (mut reader, mut writer) = io::pipe().expect("pipe");
         shim_command_to(&["version".into()], &mut writer).expect("version");
         drop(writer);
         let mut text = String::new();

@@ -1,4 +1,7 @@
+//! Prints a bencher-format timing line for the hello fixture.
+
 use core::hint::black_box;
+use std::io::{self, Write as _};
 use std::time::Instant;
 
 fn main() {
@@ -8,7 +11,14 @@ fn main() {
     for n in 0..rounds {
         sum = sum.wrapping_add(black_box(n));
     }
-    black_box(sum);
-    let per_iter = start.elapsed().as_nanos() / u128::from(rounds);
-    println!("test sum_small ... bench: {per_iter} ns/iter (+/- 0)");
+    let _kept: u64 = black_box(sum);
+    let per_iter = start
+        .elapsed()
+        .as_nanos()
+        .checked_div(u128::from(rounds))
+        .unwrap_or_default();
+    let _ignored: io::Result<()> = writeln!(
+        io::stdout(),
+        "test sum_small ... bench: {per_iter} ns/iter (+/- 0)"
+    );
 }

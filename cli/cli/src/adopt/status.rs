@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use clap::ValueEnum as _;
+use clap::ValueEnum;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event};
 use dx_output::{
@@ -13,7 +13,22 @@ use dx_plan::args::{Command, Invocation};
 
 pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
+use super::init_files;
+use super::init_files::Drift;
 use super::operational;
+use super::status_tools;
+use dx_adopt::FileSnapshot;
+use dx_adopt::Ownership;
+use dx_adopt::defaults::BuildSlots;
+use dx_exec_core::common;
+use dx_plan::args::grammar;
+use dx_plan::plan;
+use dx_plan::reports;
+use dx_plan::slots;
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::path::Path;
 
 fn effect_of(command: Command) -> &'static str {
     if command.supports_apply() {
@@ -32,18 +47,18 @@ fn output_names(command: Command) -> Vec<String> {
 }
 
 fn command_capability(command: Command) -> CapabilityEvent {
-    let spec = dx_plan::plan::spec(command);
+    let spec = plan::spec(command);
     CapabilityEvent {
         name: command.name().to_owned(),
         source: "cli-grammar".to_owned(),
         availability: "available".to_owned(),
         detail: command.describe().to_owned(),
-        flags: dx_plan::args::grammar::advertised_flags(command)
+        flags: grammar::advertised_flags(command)
             .into_iter()
             .map(|flag| format!("--{flag}"))
             .collect(),
         outputs: output_names(command),
-        reports: dx_plan::reports::format_names(spec.reports)
+        reports: reports::format_names(spec.reports)
             .into_iter()
             .map(ToOwned::to_owned)
             .collect(),
@@ -120,16 +135,15 @@ fn capability_line(capability: &CapabilityEvent) -> String {
     )
 }
 
-fn init_check(workspace: &std::path::Path) -> dx_adopt::StatusCheck {
-    let drift =
-        match super::init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
-        {
-            Ok(files) => super::init_files::drift(workspace, &files),
-            Err(error) => super::init_files::Drift {
-                other: vec![error.to_string()],
-                ..Default::default()
-            },
-        };
+fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
+    let drift = match init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
+    {
+        Ok(files) => init_files::drift(workspace, &files),
+        Err(error) => Drift {
+            other: vec![error.to_string()],
+            ..Default::default()
+        },
+    };
     let mut parts: Vec<String> = Vec::new();
     if !drift.missing.is_empty() {
         parts.push(format!("missing {}", drift.missing.join(", ")));
@@ -157,7 +171,7 @@ fn init_check(workspace: &std::path::Path) -> dx_adopt::StatusCheck {
 
 const BAZEL_WRAPPER_PS1_REL: &str = "tools/bazel.ps1";
 
-fn bazel_wrapper_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCheck> {
+fn bazel_wrapper_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
     let mut custom: Vec<&str> = [
         dx_adopt::BAZEL_WRAPPER_SH_REL,
         dx_adopt::BAZEL_WRAPPER_BAT_REL,
@@ -169,7 +183,7 @@ fn bazel_wrapper_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCh
     .collect();
     let ps1 = workspace.join(BAZEL_WRAPPER_PS1_REL);
     let shadows = ps1.is_file()
-        && !std::fs::read_to_string(&ps1).is_ok_and(|text| text.contains("worktree hook bazel"));
+        && !fs::read_to_string(&ps1).is_ok_and(|text| text.contains("worktree hook bazel"));
     if shadows {
         custom.push(BAZEL_WRAPPER_PS1_REL);
     }
@@ -191,11 +205,10 @@ fn bazel_wrapper_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCh
     })
 }
 
-fn owned_files(workspace: &std::path::Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
-    let files =
-        super::init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
-            .map_err(|error| super::from_adopt("", &error))?;
-    let drift = super::init_files::drift(workspace, &files);
+fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
+    let files = init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
+        .map_err(|error| super::from_adopt("", &error))?;
+    let drift = init_files::drift(workspace, &files);
     let named = |list: &[String], path: &str| {
         list.iter().any(|entry| {
             entry == path
@@ -214,7 +227,7 @@ fn owned_files(workspace: &std::path::Path) -> Result<Vec<OwnedFileEvent>, dx_er
                 "absent"
             } else if named(&drift.stale, &file.path) {
                 "stale"
-            } else if owns == dx_adopt::Ownership::Once {
+            } else if owns == Ownership::Once {
                 "yours"
             } else {
                 "current"
@@ -253,7 +266,7 @@ fn problem_check(name: &str, detail: String) -> dx_adopt::StatusCheck {
 
 fn family_tools(
     selection: &dx_config::Selection,
-    detected: &std::collections::BTreeSet<String>,
+    detected: &BTreeSet<String>,
 ) -> Vec<FamilyToolsEvent> {
     let mut events = Vec::new();
     for (id, family) in &selection.families {
@@ -279,7 +292,7 @@ fn family_tools(
     events
 }
 
-fn bindings(workspace: &std::path::Path) -> Bindings {
+fn bindings(workspace: &Path) -> Bindings {
     let config = match dx_config::load(workspace) {
         Ok(config) => config,
         Err(error) => {
@@ -299,8 +312,8 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
             Vec::new()
         }
     };
-    let mut root_files = std::collections::BTreeSet::new();
-    match std::fs::read_dir(workspace) {
+    let mut root_files = BTreeSet::new();
+    match fs::read_dir(workspace) {
         Ok(entries) => {
             root_files.extend(
                 entries.filter_map(|entry| {
@@ -339,7 +352,7 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
     }
 }
 
-fn lease_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCheck> {
+fn lease_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
     let (path, record) = dx_worktree::lease_for_workspace(workspace)?;
     let detail = match (record.holder(true), &record.branch) {
         (Some(holder), Some(branch)) => format!("{} held by {holder} on {branch}", path.display()),
@@ -354,8 +367,8 @@ fn lease_check(workspace: &std::path::Path) -> Option<dx_adopt::StatusCheck> {
     })
 }
 
-fn slots_check(dir: &std::path::Path) -> Option<dx_adopt::StatusCheck> {
-    let bad = dx_plan::slots::unusable_slot_files(dir);
+fn slots_check(dir: &Path) -> Option<dx_adopt::StatusCheck> {
+    let bad = slots::unusable_slot_files(dir);
     if bad.is_empty() {
         return None;
     }
@@ -372,11 +385,10 @@ fn slots_check(dir: &std::path::Path) -> Option<dx_adopt::StatusCheck> {
 }
 
 fn share_check(
-    workspace: &std::path::Path,
+    workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<dx_adopt::StatusCheck> {
-    let report =
-        dx_plan::slots::share_report(workspace, env_get, dx_adopt::defaults::BuildSlots::Auto)?;
+    let report = slots::share_report(workspace, env_get, BuildSlots::Auto)?;
     if report.held == 0 {
         return None;
     }
@@ -518,12 +530,12 @@ fn print_status_text(
 
 pub(crate) fn execute_status(
     invocation: &Invocation,
-    workspace: &std::path::Path,
+    workspace: &Path,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let _files = dx_adopt::FileSnapshot::begin();
-    let tools = super::status_tools::managed_tools_check(workspace);
+    let _files = FileSnapshot::begin();
+    let tools = status_tools::managed_tools_check(workspace);
     let records = if invocation.capabilities {
         capabilities(&tools)
     } else {
@@ -533,13 +545,7 @@ pub(crate) fn execute_status(
         match owned_files(workspace) {
             Ok(files) => files,
             Err(error) => {
-                return dx_exec_core::common::report_dx_error(
-                    invocation.output,
-                    out,
-                    err,
-                    "init_failed",
-                    &error,
-                );
+                return common::report_dx_error(invocation.output, out, err, "init_failed", &error);
             }
         }
     } else {
@@ -554,8 +560,8 @@ pub(crate) fn execute_status(
     if let Some(check) = lease_check(workspace) {
         checks.push(check);
     }
-    let env_get = |name: &str| std::env::var(name).ok();
-    if let Some(check) = dx_plan::slots::slots_dir(&env_get).and_then(|dir| slots_check(&dir)) {
+    let env_get = |name: &str| env::var(name).ok();
+    if let Some(check) = slots::slots_dir(&env_get).and_then(|dir| slots_check(&dir)) {
         checks.push(check);
     }
     if let Some(check) = share_check(workspace, &env_get) {
@@ -570,29 +576,36 @@ pub(crate) fn execute_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt::test_support;
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
+    use dx_adopt::Applied;
+    use dx_adopt::Ownership;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
+    use dx_plan::args::Agent;
+    use dx_worktree::pool::Record;
+    use dx_worktree::setup;
+    use dx_worktree::setup::CLAUDE;
+    use dx_worktree::setup::CODEX;
+    use std::fs;
+    use std::io::ErrorKind;
+    use std::path::Path;
 
     #[test]
     fn owned_list_covers_launcher_preset_and_override_paths() {
         let scratch = dx_test_scratch::scratch("dx-status-owned-").unwrap();
-        let owned: Vec<String> = crate::adopt::init_files::plan(
-            scratch.path(),
-            "my_project",
-            true,
-            &dx_plan::args::Agent::ALL,
-        )
-        .expect("plan")
-        .into_iter()
-        .map(|file| file.path)
-        .collect();
+        let owned: Vec<String> =
+            crate::adopt::init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
+                .expect("plan")
+                .into_iter()
+                .map(|file| file.path)
+                .collect();
         for path in [
             dx_adopt::LAUNCHER_SH_REL,
             dx_adopt::LAUNCHER_CMD_REL,
             dx_adopt::BAZEL_WRAPPER_SH_REL,
             dx_adopt::BAZEL_WRAPPER_BAT_REL,
         ] {
-            assert!(owned.iter().any(|p| p == path), "{path}");
+            assert!(owned.iter().any(|path_item| path_item == path), "{path}");
         }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
@@ -604,13 +617,13 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-status-wrapper-").unwrap();
         let root = scratch.path();
         assert!(bazel_wrapper_check(root).is_none());
-        std::fs::create_dir_all(root.join("tools")).expect("tools");
-        std::fs::write(
+        fs::create_dir_all(root.join("tools")).expect("tools");
+        fs::write(
             root.join(dx_adopt::BAZEL_WRAPPER_SH_REL),
             dx_adopt::render_bazel_wrapper_sh(),
         )
         .expect("owned");
-        std::fs::write(
+        fs::write(
             root.join(dx_adopt::BAZEL_WRAPPER_BAT_REL),
             "@echo off\r\n\"%BAZEL_REAL%\" %*\r\n",
         )
@@ -627,7 +640,7 @@ mod tests {
             "{}",
             check.detail
         );
-        std::fs::write(root.join(dx_adopt::BAZEL_WRAPPER_SH_REL), "exec bazel\n").expect("sh");
+        fs::write(root.join(dx_adopt::BAZEL_WRAPPER_SH_REL), "exec bazel\n").expect("sh");
         let check = bazel_wrapper_check(root).expect("both custom");
         assert!(
             check.detail.starts_with("tools/bazel, tools/bazel.bat not"),
@@ -640,21 +653,21 @@ mod tests {
     fn status_warns_about_a_bazel_ps1_that_shadows_the_bat_wrapper() {
         let scratch = dx_test_scratch::scratch("dx-status-ps1-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join("tools")).expect("tools");
-        std::fs::write(
+        fs::create_dir_all(root.join("tools")).expect("tools");
+        fs::write(
             root.join(dx_adopt::BAZEL_WRAPPER_BAT_REL),
             dx_adopt::render_bazel_wrapper_bat(),
         )
         .expect("owned bat");
         let ps1 = root.join(BAZEL_WRAPPER_PS1_REL);
-        std::fs::write(&ps1, "& $env:BAZEL_REAL @args\r\n").expect("ps1");
+        fs::write(&ps1, "& $env:BAZEL_REAL @args\r\n").expect("ps1");
         let detail = bazel_wrapper_check(root).expect("shadowing ps1").detail;
         assert!(
             detail.starts_with("tools/bazel.ps1 not written by dx")
                 && detail.ends_with("runs tools/bazel.ps1 in place of tools/bazel.bat"),
             "{detail}"
         );
-        std::fs::write(
+        fs::write(
             &ps1,
             "& \"$PSScriptRoot\\dx.cmd\" worktree hook bazel -- @args\r\n& $env:BAZEL_REAL @args\r\n",
         )
@@ -662,8 +675,8 @@ mod tests {
         assert!(bazel_wrapper_check(root).is_none());
     }
 
-    fn write_module(root: &std::path::Path) {
-        std::fs::write(
+    fn write_module(root: &Path) {
+        fs::write(
             root.join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
@@ -675,9 +688,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-lease-").unwrap();
         let pool = scratch.path().join("pool");
         let slot = pool.join("3");
-        std::fs::create_dir_all(&slot).expect("slot");
-        std::fs::create_dir_all(pool.join(".dx")).expect("meta");
-        let record = dx_worktree::pool::Record {
+        fs::create_dir_all(&slot).expect("slot");
+        fs::create_dir_all(pool.join(".dx")).expect("meta");
+        let record = Record {
             slot: 3,
             held: true,
             branch: Some("feature/a".to_owned()),
@@ -695,7 +708,7 @@ mod tests {
             last_used: 0,
             lock_digest: None,
         };
-        std::fs::write(
+        fs::write(
             pool.join(".dx").join("3.json"),
             serde_json::to_vec(&record).expect("json"),
         )
@@ -716,15 +729,15 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-slots-").unwrap();
         let dir = scratch.path();
         assert!(slots_check(dir).is_none());
-        std::fs::write(dir.join("slot-0.lock"), "").expect("file");
-        std::fs::create_dir_all(dir.join("slot-1.lock")).expect("dir");
-        std::fs::write(dir.join("other.txt"), "").expect("other");
+        fs::write(dir.join("slot-0.lock"), "").expect("file");
+        fs::create_dir_all(dir.join("slot-1.lock")).expect("dir");
+        fs::write(dir.join("other.txt"), "").expect("other");
         let check = slots_check(dir).expect("slots check");
         assert_eq!(check.name, "slots");
         assert_eq!(check.status, "warn");
         assert!(check.detail.contains("slot-1.lock"), "{}", check.detail);
         assert!(!check.detail.contains("slot-0.lock"), "{}", check.detail);
-        assert_eq!(std::fs::read_dir(dir).expect("dir").count(), 3);
+        assert_eq!(fs::read_dir(dir).expect("dir").count(), 3);
     }
 
     #[test]
@@ -743,7 +756,7 @@ mod tests {
         );
         assert_eq!(code, 0, "{err}");
         assert_eq!(init_check(root).status, "ok");
-        std::fs::write(
+        fs::write(
             root.join("AGENTS.md"),
             "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\n",
         )
@@ -751,27 +764,27 @@ mod tests {
         let check = init_check(root);
         assert_eq!(check.status, "warn");
         assert!(check.detail.contains("stale AGENTS.md"), "{}", check.detail);
-        std::fs::write(root.join("AGENTS.md"), super::super::agents::block()).expect("current");
-        std::fs::remove_file(root.join(".claude/settings.json")).expect("rm");
+        fs::write(root.join("AGENTS.md"), super::super::agents::block()).expect("current");
+        fs::remove_file(root.join(".claude/settings.json")).expect("rm");
         assert_eq!(init_check(root).status, "ok");
-        std::fs::write(
+        fs::write(
             root.join(".claude/settings.json"),
-            dx_worktree::setup::settings_text(&dx_worktree::setup::CLAUDE),
+            setup::settings_text(&CLAUDE),
         )
         .expect("settings");
-        std::fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
+        fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let check = init_check(root);
         assert!(check.detail.contains("CLAUDE.md"), "{}", check.detail);
-        std::fs::write(root.join("CLAUDE.md"), "@AGENTS.md\n").expect("claude");
+        fs::write(root.join("CLAUDE.md"), "@AGENTS.md\n").expect("claude");
         assert_eq!(init_check(root).status, "ok");
         #[cfg(unix)]
         {
-            std::fs::remove_file(root.join("CLAUDE.md")).expect("rm");
+            fs::remove_file(root.join("CLAUDE.md")).expect("rm");
             std::os::unix::fs::symlink("AGENTS.md", root.join("CLAUDE.md")).expect("link");
             assert_eq!(init_check(root).status, "ok");
         }
-        std::fs::create_dir_all(root.join(".codex")).expect("dir");
-        std::fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
+        fs::create_dir_all(root.join(".codex")).expect("dir");
+        fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
         let check = init_check(root);
         assert_eq!(check.status, "warn");
         assert!(
@@ -782,11 +795,7 @@ mod tests {
             check.detail
         );
         assert!(!check.detail.contains(".claude"), "{}", check.detail);
-        std::fs::write(
-            root.join(".codex/hooks.json"),
-            dx_worktree::setup::settings_text(&dx_worktree::setup::CODEX),
-        )
-        .expect("codex");
+        fs::write(root.join(".codex/hooks.json"), setup::settings_text(&CODEX)).expect("codex");
         assert_eq!(init_check(root).status, "ok");
     }
 
@@ -795,8 +804,8 @@ mod tests {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-status-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0);
@@ -808,15 +817,14 @@ mod tests {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-launcher-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
-        dx_adopt::write_launcher_files(&root, &mut dx_adopt::Applied::default())
-            .expect("launchers");
+        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0, "{out}");
         assert!(!out.contains("init: error"), "{out}");
-        std::fs::write(
+        fs::write(
             root.join("tools/dx"),
             "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
         )
@@ -836,8 +844,8 @@ mod tests {
         let inv = invocation(&["status", "--output=json"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-json-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0);
@@ -873,7 +881,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         write_module(&root);
         for (name, text) in files {
-            std::fs::write(root.join(name), text).expect("file");
+            fs::write(root.join(name), text).expect("file");
         }
         run(&invocation(words), &root).1
     }
@@ -949,7 +957,7 @@ mod tests {
         assert_eq!(config["file"], "ruff.toml");
     }
 
-    fn assert_pin_warns(words: &[&str], root: &std::path::Path) {
+    fn assert_pin_warns(words: &[&str], root: &Path) {
         let inv = invocation(words);
         let (code, out, err) = run(&inv, root);
         assert_eq!(code, 0, "words: {words:?}: {err}");
@@ -972,8 +980,8 @@ mod tests {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let scratch = dx_test_scratch::scratch("dx-adopt-status-mismatch-").unwrap();
             let root = scratch.path().to_path_buf();
-            std::fs::create_dir_all(root.join(".dx")).expect("dx");
-            std::fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
+            fs::create_dir_all(root.join(".dx")).expect("dx");
+            fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
             write_module(&root);
             assert_pin_warns(&words, &root);
         }
@@ -993,8 +1001,8 @@ mod tests {
     fn status_empty_pin_warns() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-empty-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), "\n").expect("empty pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), "\n").expect("empty pin");
         write_module(&root);
         assert_pin_warns(&["status"], &root);
     }
@@ -1004,8 +1012,8 @@ mod tests {
         let inv = invocation(&["status", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-text-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0, "{err}");
@@ -1043,7 +1051,7 @@ mod tests {
         let planned = crate::adopt::init_files::plan(&root, "refresh", false, &[]).expect("plan");
         for file in &planned {
             let state = state_of(&out, &file.path);
-            let expected = if file.ownership() == dx_adopt::Ownership::Once {
+            let expected = if file.ownership() == Ownership::Once {
                 "yours"
             } else {
                 "current"
@@ -1057,15 +1065,14 @@ mod tests {
         }
         let settings = root.join(".vscode/settings.json");
         let mut value: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&settings).expect("settings"))
-                .expect("json");
+            serde_json::from_str(&fs::read_to_string(&settings).expect("settings")).expect("json");
         value["files.watcherExclude"]["**/bazel-*/**"] = serde_json::json!(false);
-        std::fs::write(&settings, value.to_string()).expect("edit");
+        fs::write(&settings, value.to_string()).expect("edit");
         let (_code, out, _err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(state_of(&out, ".vscode/settings.json"), "keys stale");
         let (_code, out, _err) = run(&invocation(&["status", "--files", "--output=json"]), &root);
         let events = json_events(&out);
-        let owned = crate::adopt::test_support::events_of_kind(&events, "owned_file");
+        let owned = test_support::events_of_kind(&events, "owned_file");
         assert_eq!(owned.len(), planned.len());
         assert!(owned.iter().any(|event| {
             event["path"] == ".vscode/settings.json"
@@ -1088,8 +1095,8 @@ mod tests {
     fn status_default_output_omits_capability_records() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-compact-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let json = invocation(&["status", "--output=json"]);
         let (code, out, err) = run(&json, &root);
@@ -1111,13 +1118,13 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--verbose"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-verbose-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0, "{err}");
         let events = json_events(&out);
-        let capabilities = crate::adopt::test_support::events_of_kind(&events, "capability");
+        let capabilities = test_support::events_of_kind(&events, "capability");
         assert!(capabilities.is_empty(), "{capabilities:?}");
     }
 
@@ -1126,13 +1133,13 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-json-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0, "{err}");
         let events = json_events(&out);
-        let capabilities = crate::adopt::test_support::events_of_kind(&events, "capability");
+        let capabilities = test_support::events_of_kind(&events, "capability");
         assert_eq!(capabilities.len(), Command::value_variants().len() + 1);
         let lint = capabilities
             .iter()
@@ -1165,14 +1172,14 @@ mod tests {
         let inv = invocation(&["status", "--output=json"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-health-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-        std::fs::write(
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::write(
             root.join("MODULE.bazel"),
             "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
         )
         .expect("module");
-        let before = std::fs::read_dir(&root).expect("dir").count();
+        let before = fs::read_dir(&root).expect("dir").count();
         let (code, out, _) = run(&inv, &root);
         assert_eq!(code, 1);
         let events = json_events(&out);
@@ -1190,7 +1197,7 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(std::fs::read_dir(&root).expect("dir").count(), before);
+        assert_eq!(fs::read_dir(&root).expect("dir").count(), before);
         let error = events
             .iter()
             .find(|event| event["event"] == serde_json::json!("error"))
@@ -1208,9 +1215,9 @@ mod tests {
             let inv = invocation(&words);
             let scratch = dx_test_scratch::scratch("dx-adopt-status-bare-").unwrap();
             let root = scratch.path().to_path_buf();
-            std::fs::create_dir_all(root.join(".dx")).expect("dx");
-            std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-            std::fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
+            fs::create_dir_all(root.join(".dx")).expect("dx");
+            fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+            fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
             let (code, out, err) = run(&inv, &root);
             assert_eq!(code, 1, "words: {words:?}");
             assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
@@ -1223,8 +1230,8 @@ mod tests {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-both-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1);
         assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
@@ -1236,10 +1243,10 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-tool-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx/local/setups")).expect("setups");
-        std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::create_dir_all(root.join(".dx/local/setups")).expect("setups");
+        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
-        std::fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
+        fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1);
         assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
@@ -1264,8 +1271,8 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-fail-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
+        fs::create_dir_all(root.join(".dx")).expect("dx");
+        fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
         write_module(&root);
         let (code, out, _) = run(&inv, &root);
         assert_eq!(code, 0);
@@ -1281,14 +1288,14 @@ mod tests {
             let inv = invocation(&words);
             let scratch = dx_test_scratch::scratch("dx-adopt-status-broken-").unwrap();
             let root = scratch.path().to_path_buf();
-            std::fs::create_dir_all(root.join(".dx")).expect("dx");
-            std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+            fs::create_dir_all(root.join(".dx")).expect("dx");
+            fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
             write_module(&root);
             let mut err = Vec::new();
             let code = execute_status(
                 &inv,
                 &root,
-                &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+                &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
                 &mut err,
             );
             assert_eq!(code, 128 + 13, "words: {words:?}");

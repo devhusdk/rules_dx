@@ -2,14 +2,17 @@ use super::{
     Evidence, OutputMode, Path, Sources, TestEvents, TestOutcome, WorkflowVerb, Write,
     collect_lcov, collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
 };
+use core::mem;
 use dx_bep::{OutputLocations, collect_test_events};
 use dx_exec_core::common::FsArtifacts;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::fs::File;
+use std::io;
+use std::io::{Read, Seek, SeekFrom};
 use std::time::{Duration, Instant};
 
-pub(crate) const PROGRESS_EVERY: Duration = Duration::from_secs(60);
+pub const PROGRESS_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(1);
 const LISTED_TESTS: usize = 20;
 
@@ -32,6 +35,7 @@ fn outcome_key(outcome: &TestOutcome) -> OutcomeKey {
 }
 
 #[derive(Debug, Default)]
+/// The streamed type.
 pub struct Streamed(BTreeSet<OutcomeKey>);
 
 impl Streamed {
@@ -40,29 +44,32 @@ impl Streamed {
     }
 }
 
-pub struct LiveTests<'a> {
-    workspace: &'a Path,
-    bep: &'a Path,
-    verb: WorkflowVerb,
+/// The live tests type.
+pub struct LiveTests<'input> {
+    bep: &'input Path,
+    closed: bool,
+    events: Vec<u8>,
+    failed: BTreeSet<String>,
+    finished: BTreeSet<String>,
     output: OutputMode,
-    started: Instant,
     progress_at: Instant,
     read_at: Option<Instant>,
-    events: Vec<u8>,
     scanned: usize,
-    tests: BTreeSet<String>,
-    finished: BTreeSet<String>,
-    failed: BTreeSet<String>,
-    unsent: BTreeSet<String>,
+    started: Instant,
     streamed: Streamed,
-    closed: bool,
+    tests: BTreeSet<String>,
+    unsent: BTreeSet<String>,
+    verb: WorkflowVerb,
+    workspace: &'input Path,
 }
 
-impl<'a> LiveTests<'a> {
+impl<'input> LiveTests<'input> {
     #[must_use]
+    /// New.
+    #[inline]
     pub fn new(
-        workspace: &'a Path,
-        bep: &'a Path,
+        workspace: &'input Path,
+        bep: &'input Path,
         verb: WorkflowVerb,
         output: OutputMode,
         now: Instant,
@@ -87,10 +94,14 @@ impl<'a> LiveTests<'a> {
     }
 
     #[must_use]
+    /// Streamed.
+    #[inline]
     pub fn streamed(self) -> Streamed {
         self.streamed
     }
 
+    /// Poll.
+    #[inline]
     pub fn poll(
         &mut self,
         out: &mut dyn Write,
@@ -124,7 +135,7 @@ impl<'a> LiveTests<'a> {
     }
 
     fn read(&mut self) {
-        let Ok(mut file) = std::fs::File::open(self.bep) else {
+        let Ok(mut file) = File::open(self.bep) else {
             return;
         };
         let have = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
@@ -193,7 +204,7 @@ impl<'a> LiveTests<'a> {
         if self.unsent.is_empty() {
             return Ok(());
         }
-        let unsent = core::mem::take(&mut self.unsent);
+        let unsent = mem::take(&mut self.unsent);
         let complete = self.events.get(..self.scanned).unwrap_or_default();
         let Ok(all) = collect_test_events(complete, || Some(OutputLocations::new(self.workspace)))
         else {
@@ -229,7 +240,7 @@ impl<'a> LiveTests<'a> {
                 &summaries,
                 &FsArtifacts,
                 Evidence::default(),
-                &mut std::io::sink(),
+                &mut io::sink(),
             )
             .reported
         };

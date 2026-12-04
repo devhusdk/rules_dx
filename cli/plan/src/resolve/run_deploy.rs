@@ -194,9 +194,9 @@ fn resolve_only_runnable(
     }
 }
 
-pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
+pub(in crate) const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
 
-pub const RELEASE_DEPLOYMENTS_QUERY: &str =
+pub(in crate) const RELEASE_DEPLOYMENTS_QUERY: &str =
     r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
 
 pub fn deploy_label_hint(
@@ -218,7 +218,7 @@ pub fn deploy_label_hint(
 }
 
 #[must_use]
-pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
+pub(in crate) fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     if all.is_empty() {
         return String::new();
     }
@@ -432,10 +432,7 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(
-            matches!(err, ResolveError::NoRunnable { scopes: _ }),
-            "{err}"
-        );
+        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
     }
 
     #[test]
@@ -617,16 +614,7 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]
@@ -768,16 +756,7 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]
@@ -796,16 +775,7 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]

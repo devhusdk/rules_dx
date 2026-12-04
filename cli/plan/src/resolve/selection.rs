@@ -88,7 +88,7 @@ pub fn repository_options(options: &[String]) -> Vec<String> {
 impl SelectionContext {
     #[must_use]
     pub fn unconfigured(startup: &[String]) -> Self {
-        Self {
+        SelectionContext {
             configured: false,
             build_mode: None,
             options: Vec::new(),
@@ -98,7 +98,7 @@ impl SelectionContext {
 
     #[must_use]
     pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
-        Self {
+        SelectionContext {
             configured: false,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -109,7 +109,7 @@ impl SelectionContext {
     #[cfg(test)]
     #[must_use]
     pub fn for_tests_configured(bazel_options: &[String], startup: &[String]) -> Self {
-        Self {
+        SelectionContext {
             configured: true,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -123,7 +123,7 @@ impl SelectionContext {
         bazel_options: &[String],
         startup: &[String],
     ) -> Self {
-        Self {
+        SelectionContext {
             configured: true,
             build_mode: Some(build_mode),
             options: selection_options(bazel_options),
@@ -137,8 +137,8 @@ impl SelectionContext {
     }
 
     #[must_use]
-    pub fn unconfigured_view(&self) -> Self {
-        Self {
+    pub fn unconfigured_view(&self) -> SelectionContext {
+        SelectionContext {
             configured: false,
             ..self.clone()
         }
@@ -158,7 +158,7 @@ impl SelectionContext {
     }
 
     #[cfg(test)]
-    pub(crate) fn startup(&self) -> &[String] {
+    pub(in crate) fn startup(&self) -> &[String] {
         &self.startup
     }
 
@@ -184,7 +184,7 @@ impl SelectionContext {
         Ok(argv)
     }
 
-    pub(crate) fn selection_query_file_argv(
+    pub(in crate) fn selection_query_file_argv(
         &self,
         verb: &str,
         required: &[String],

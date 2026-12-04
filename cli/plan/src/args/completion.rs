@@ -1,7 +1,7 @@
-use core::time::Duration;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use core::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
@@ -46,7 +46,7 @@ pub fn try_complete() -> Result<bool, dx_error::DxError> {
         .map_err(|error| dx_error::DxError::infra(error.to_string()))
 }
 
-pub fn with_scope_completers(
+pub(in crate) fn with_scope_completers(
     command: clap::Command,
     words: impl IntoIterator<Item = OsString>,
     start: &Path,
@@ -334,7 +334,7 @@ fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            stderr: _,
+            ..
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
@@ -348,7 +348,7 @@ fn parse_labels(stdout: &[u8]) -> Vec<String> {
         .lines()
         .map(str::trim)
         .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
-        .map(str::to_owned)
+        .map(ToString::to_string)
         .collect();
     out.sort();
     out.dedup();
@@ -532,7 +532,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory as _, ValueEnum as _};
+    use clap::{CommandFactory, ValueEnum};
 
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
@@ -1019,8 +1019,8 @@ mod tests {
         std::fs::write(start.join("MODULE.bazel"), "").expect("marker");
         let request = Request {
             words: words_of(&["build", "--workspace=../../other", ""]),
-            start: start,
-            base: base,
+            start: start.clone(),
+            base: base.clone(),
         };
         assert_eq!(request.select().workspace, real(&other));
     }
@@ -1513,7 +1513,7 @@ mod tests {
         let started = std::time::Instant::now();
         let outcome = dx_process::lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
-            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _ })),
+            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { .. })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
         assert_eq!(run_label_query(&spec), [] as [String; 0]);

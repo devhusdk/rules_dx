@@ -3,17 +3,25 @@
     expect(unsafe_code, reason = "console control has no safe std API")
 )]
 
+/// The `CtrlEvent` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CtrlEvent {
+    /// The `C` variant.
     C,
+    /// The `Break` variant.
     Break,
+    /// The `Close` variant.
     Close,
+    /// The `Logoff` variant.
     Logoff,
+    /// The `Shutdown` variant.
     Shutdown,
 }
 
 impl CtrlEvent {
+    /// The `from_raw` function.
     #[must_use]
+    #[inline]
     pub fn from_raw(raw: u32) -> Option<Self> {
         match raw {
             0 => Some(Self::C),

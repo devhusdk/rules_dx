@@ -2,12 +2,14 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
 fn language_dirs(root: &Path) -> BTreeSet<PathBuf> {
     let mut dirs = BTreeSet::new();
-    for entry in std::fs::read_dir(root).expect("read root") {
+    for entry in fs::read_dir(root).expect("read root") {
         let path = entry.expect("entry").path();
         let name = path.file_name().expect("name").to_str().expect("utf8");
         if path.join("lang.json").is_file() && !NON_LANGUAGE.contains(&name) {
@@ -109,7 +111,7 @@ fn schema_problems(manifest: &Value, schema: &Value) -> Vec<String> {
 
 fn problems(root: &Path, dir: &Path, schema: &Value) -> Vec<String> {
     let file = root.join(dir).join("lang.json");
-    let Ok(text) = std::fs::read_to_string(&file) else {
+    let Ok(text) = fs::read_to_string(&file) else {
         return vec![format!("{}: lang.json missing", dir.display())];
     };
     let manifest: Value = match serde_json::from_str(&text) {
@@ -217,7 +219,7 @@ fn schema_rejects_a_hub_missing_any_key() {
         "resolver": null,
         "imports": "name",
     });
-    let whole = serde_json::json!({"setup": {"hubs": [full]}});
+    let whole = serde_json::json!({"setup": {"hubs": [full.clone()]}});
     let found = schema_problems(&whole, &schema);
     assert!(
         found.iter().all(|problem| !problem.starts_with("setup")),
@@ -239,7 +241,7 @@ fn every_hub_names_an_extension_its_own_language_exports() {
     let mut hubs = 0;
     let mut found = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         for hub in manifest["setup"]["hubs"].as_array().into_iter().flatten() {
             hubs += 1;
@@ -252,7 +254,7 @@ fn every_hub_names_an_extension_its_own_language_exports() {
                 ));
             }
             let exports =
-                std::fs::read_to_string(root.join(&dir).join("extensions.bzl")).unwrap_or_default();
+                fs::read_to_string(root.join(&dir).join("extensions.bzl")).unwrap_or_default();
             if !exports
                 .lines()
                 .any(|line| line.starts_with(&format!("{ecosystem} = ")))
@@ -289,7 +291,7 @@ fn ecosystems_are_dx_ids_and_every_id_is_used() {
     let mut used = BTreeSet::new();
     let mut unknown = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         for id in manifest["ecosystems"].as_array().expect("ecosystems") {
             let id = id.as_str().expect("id");
@@ -317,7 +319,7 @@ fn every_quality_bzl_exists() {
     let root = dx_testing::rules_dx_source().unwrap();
     let mut problems = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let Some(label) = manifest["quality"]["bzl"].as_str() else {
             continue;
@@ -331,7 +333,7 @@ fn every_quality_bzl_exists() {
 }
 
 fn tools_files(dir: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
     entries
@@ -350,8 +352,8 @@ fn tools_files(dir: &Path) -> Vec<String> {
 #[test]
 fn every_tools_bzl_is_loaded_by_quality_tools() {
     let root = dx_testing::rules_dx_source().unwrap();
-    let tools = std::fs::read_to_string(root.join("tools/quality/family_tools.bzl"))
-        .expect("family_tools.bzl");
+    let tools =
+        fs::read_to_string(root.join("tools/quality/family_tools.bzl")).expect("family_tools.bzl");
     let mut expected = BTreeSet::new();
     for dir in language_dirs(&root) {
         for file in tools_files(&root.join(&dir).join("private/quality")) {
@@ -397,7 +399,7 @@ fn exported_names(defs: &str) -> BTreeSet<String> {
 }
 
 fn pin_files(dir: &Path, base: &Path, found: &mut BTreeSet<String>) {
-    for entry in std::fs::read_dir(dir).expect("read dir") {
+    for entry in fs::read_dir(dir).expect("read dir") {
         let path = entry.expect("entry").path();
         if path.is_dir() {
             pin_files(&path, base, found);
@@ -413,10 +415,10 @@ fn entry_points_list_every_rule_defs_bzl_exports() {
     let root = dx_testing::rules_dx_source().unwrap();
     let mut problems = Vec::new();
     for dir in language_dirs(&root) {
-        let Ok(defs) = std::fs::read_to_string(root.join(&dir).join("defs.bzl")) else {
+        let Ok(defs) = fs::read_to_string(root.join(&dir).join("defs.bzl")) else {
             continue;
         };
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let listed: BTreeSet<&str> = manifest["entry_points"]
             .as_array()
@@ -449,7 +451,7 @@ fn pins_list_every_pins_json_under_the_language_dir() {
         let base = root.join(&dir);
         let mut files = BTreeSet::new();
         pin_files(&base, &base, &mut files);
-        let text = std::fs::read_to_string(base.join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(base.join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let listed: BTreeSet<&str> = manifest["pins"]
             .as_array()
@@ -500,7 +502,7 @@ fn lang_json_platforms_exist_in_the_platform_table() {
     let table = platform_table();
     let mut problems = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let mut listed = Vec::new();
         for field in ["platforms", "unsupported"] {
@@ -574,9 +576,9 @@ fn unsupported_platforms(cell: &str) -> BTreeSet<String> {
 #[test]
 fn lang_json_platforms_equal_the_support_matrix() {
     let root = dx_testing::rules_dx_source().unwrap();
-    let matrix = std::fs::read_to_string(dx_testing::resolve_runfiles("docs/support-matrix.md"))
+    let matrix = fs::read_to_string(dx_testing::resolve_runfiles("docs/support-matrix.md"))
         .expect("support-matrix.md");
-    let mut rows = std::collections::BTreeMap::new();
+    let mut rows = BTreeMap::new();
     let mut in_table = false;
     for line in matrix.lines() {
         if line == "## Languages" || line == "## Targets" {
@@ -590,7 +592,7 @@ fn lang_json_platforms_equal_the_support_matrix() {
     }
     let mut drift = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let title = manifest["title"].as_str().expect("title").to_lowercase();
         let Some(unsupported) = rows.get(&title) else {
@@ -626,7 +628,7 @@ fn lang_json_platforms_are_not_empty_and_unsupported_names_only_missing_platform
     let root = dx_testing::rules_dx_source().unwrap();
     let mut problems = Vec::new();
     for dir in language_dirs(&root) {
-        let text = std::fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+        let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
         let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
         let name = manifest["name"].as_str().expect("name");
         let platforms = manifest["platforms"].as_array().expect("platforms");

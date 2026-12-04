@@ -5,9 +5,14 @@ use crate::run::{
 };
 use crate::stage::copy_verified;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use std::fmt;
-use std::io;
+use core::fmt;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use core::error;
+use crate::archive::LISTING_LIMITS;
+use crate::http;
+use std::fs;
+use std::fs::File;
 
 pub(crate) const CPAN_GATE: OwnerGate = OwnerGate {
     tool: "cpan_deploy",
@@ -19,41 +24,33 @@ pub(crate) const CPAN_GATE: OwnerGate = OwnerGate {
 const PAUSE_UPLOAD_URL: &str = "https://pause.perl.org/pause/authenquery?ACTION=add_uri";
 
 #[derive(Debug)]
-pub enum CpanError {
-    NotTarGz {
+pub(crate) enum CpanError {
+    BadFileName {
         file_name: String,
     },
-    BadFileName {
+    InvalidDist {
+        file_name: String,
+        source: io::Error,
+    },
+    NoFileName {
+        path: PathBuf,
+    },
+    NoMeta {
+        file_name: String,
+        stem: String,
+    },
+    NotTarGz {
         file_name: String,
     },
     Open {
         path: PathBuf,
         source: io::Error,
     },
-    InvalidDist {
-        file_name: String,
-        source: io::Error,
-    },
-    NoMeta {
-        file_name: String,
-        stem: String,
-    },
     PackageMismatch {
         actual: String,
         expected: String,
     },
-    VersionMismatch {
-        actual: String,
-        expected: String,
-    },
-    NoFileName {
-        path: PathBuf,
-    },
     Read(PathIoError),
-    Transport {
-        url: String,
-        message: String,
-    },
     Rejected {
         status: u16,
     },
@@ -62,58 +59,73 @@ pub enum CpanError {
         status: u16,
         body: String,
     },
+    Transport {
+        url: String,
+        message: String,
+    },
+    VersionMismatch {
+        actual: String,
+        expected: String,
+    },
 }
 
 impl fmt::Display for CpanError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotTarGz { file_name } => write!(f, "{file_name} is not a .tar.gz dist"),
-            Self::BadFileName { file_name } => {
-                write!(f, "{file_name} is not named <Dist>-<version>.tar.gz")
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::NotTarGz { ref file_name } => write!(formatter, "{file_name} is not a .tar.gz dist"),
+            Self::BadFileName { ref file_name } => {
+                write!(formatter, "{file_name} is not named <Dist>-<version>.tar.gz")
             }
-            Self::Open { path, source } => write!(f, "cannot open {}: {source}", path.display()),
-            Self::InvalidDist { file_name, source } => {
-                write!(f, "{file_name} is not a valid dist: {source}")
+            Self::Open { ref path, ref source } => write!(formatter, "cannot open {}: {source}", path.display()),
+            Self::InvalidDist { ref file_name, ref source } => {
+                write!(formatter, "{file_name} is not a valid dist: {source}")
             }
-            Self::NoMeta { file_name, stem } => {
-                write!(f, "{file_name} has no {stem}/META.json or {stem}/META.yml")
+            Self::NoMeta { ref file_name, ref stem } => {
+                write!(formatter, "{file_name} has no {stem}/META.json or {stem}/META.yml")
             }
-            Self::PackageMismatch { actual, expected } => write!(
-                f,
+            Self::PackageMismatch { ref actual, ref expected } => write!(
+                formatter,
                 "package mismatch: dist is {actual}, BUILD declares {expected}"
             ),
-            Self::VersionMismatch { actual, expected } => write!(
-                f,
+            Self::VersionMismatch { ref actual, ref expected } => write!(
+                formatter,
                 "version mismatch: dist is {actual}, BUILD declares {expected}"
             ),
-            Self::NoFileName { path } => {
-                write!(f, "cpan_deploy: {} has no file name", path.display())
+            Self::NoFileName { ref path } => {
+                write!(formatter, "cpan_deploy: {} has no file name", path.display())
             }
-            Self::Read(source) => write!(f, "cpan_deploy: {source}"),
-            Self::Transport { url, message } => {
-                write!(f, "cpan_deploy: upload to {url} failed: {message}")
+            Self::Read(ref source) => write!(formatter, "cpan_deploy: {source}"),
+            Self::Transport { ref url, ref message } => {
+                write!(formatter, "cpan_deploy: upload to {url} failed: {message}")
             }
-            Self::Rejected { status } => write!(
-                f,
+            Self::Rejected { ref status } => write!(
+                formatter,
                 "cpan_deploy: PAUSE rejected CPAN_API_USER and CPAN_API_TOKEN (HTTP {status})"
             ),
-            Self::Status { url, status, body } => write!(
-                f,
+            Self::Status { ref url, ref status, ref body } => write!(
+                formatter,
                 "cpan_deploy: upload to {url} failed with HTTP {status}: {body}"
             ),
         }
     }
 }
 
-impl core::error::Error for CpanError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Open { source, path: _ }
+impl error::Error for CpanError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::Open {
+                ref source,
+                path: _,
+            }
             | Self::InvalidDist {
-                source,
+                ref source,
                 file_name: _,
             } => Some(source),
-            Self::Read(source) => Some(source),
+            Self::Read(ref source) => Some(source),
             Self::NotTarGz { file_name: _ }
             | Self::BadFileName { file_name: _ }
             | Self::NoMeta {
@@ -140,7 +152,20 @@ impl core::error::Error for CpanError {
     }
 }
 
-pub fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
+impl From<IdentityMismatch> for CpanError {
+    fn from(mismatch: IdentityMismatch) -> Self {
+        match mismatch {
+            IdentityMismatch::Package { actual, expected } => {
+                Self::PackageMismatch { actual, expected }
+            }
+            IdentityMismatch::Version { actual, expected } => {
+                Self::VersionMismatch { actual, expected }
+            }
+        }
+    }
+}
+
+pub(crate) fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
     let file_name = dist
         .file_name()
         .and_then(|name| name.to_str())
@@ -152,12 +177,12 @@ pub fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
         })?;
     let (name, version) = stem
         .rsplit_once('-')
-        .filter(|(name, version)| !name.is_empty() && !version.is_empty())
+        .filter(|pair| !pair.0.is_empty() && !pair.1.is_empty())
         .ok_or_else(|| CpanError::BadFileName {
             file_name: file_name.to_owned(),
         })?;
     let wants = [format!("{stem}/META.json"), format!("{stem}/META.yml")];
-    let open = std::fs::File::open(dist).map_err(|source| CpanError::Open {
+    let open = File::open(dist).map_err(|source| CpanError::Open {
         path: dist.to_path_buf(),
         source,
     })?;
@@ -165,7 +190,7 @@ pub fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
     dx_archive::visit(
         open,
         dx_archive::Format::TarGz,
-        crate::archive::LISTING_LIMITS,
+        LISTING_LIMITS,
         |path, _, _| {
             found |= wants.iter().any(|want| want == path);
             Ok(())
@@ -184,7 +209,7 @@ pub fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
     })
 }
 
-pub fn cpan_check_identity(
+pub(crate) fn cpan_check_identity(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -193,22 +218,9 @@ pub fn cpan_check_identity(
         actual,
         expected_package,
         expected_version,
-        |actual, expected| actual == expected,
+        |have, want| have == want,
     )
     .map_err(Into::into)
-}
-
-impl From<IdentityMismatch> for CpanError {
-    fn from(mismatch: IdentityMismatch) -> Self {
-        match mismatch {
-            IdentityMismatch::Package { actual, expected } => {
-                Self::PackageMismatch { actual, expected }
-            }
-            IdentityMismatch::Version { actual, expected } => {
-                Self::VersionMismatch { actual, expected }
-            }
-        }
-    }
 }
 
 fn cpan_live_upload(
@@ -226,7 +238,7 @@ fn cpan_live_upload(
         })?;
     let bytes = path_io::read(dist).map_err(CpanError::Read)?;
     let hidden_name = user.to_ascii_uppercase();
-    let (content_type, body) = crate::http::multipart_form(
+    let (content_type, body) = http::multipart_form(
         &[
             ("HIDDENNAME", hidden_name.as_str()),
             ("CAN_MULTIPART", "1"),
@@ -241,7 +253,7 @@ fn cpan_live_upload(
         file_name,
         &bytes,
     );
-    let authorization = crate::http::basic_auth(user, token);
+    let authorization = http::basic_auth(user, token);
     let response = client
         .send(
             dx_http::Method::Post,
@@ -271,7 +283,7 @@ fn cpan_live_upload(
     })
 }
 
-pub fn cpan_main(
+pub(crate) fn cpan_main(
     dist_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -293,27 +305,27 @@ pub fn cpan_main(
     }) {
         Ok(identity) => identity,
         Err(error) => {
-            eprintln!("cpan_deploy: {target_name}: {error}");
+            drop(writeln!(io::stderr(), "cpan_deploy: {target_name}: {error}"));
             return 1;
         }
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(env_or_empty) {
         if let Some(refusal) = placeholder_refusal("cpan_deploy", version) {
-            eprintln!("{refusal}");
+            drop(writeln!(io::stderr(), "{refusal}"));
             return 1;
         }
         let secrets = match CPAN_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         };
-        let client = match crate::http::client() {
+        let client = match http::client() {
             Ok(client) => client,
             Err(error) => {
-                eprintln!("cpan_deploy: {error}");
+                drop(writeln!(io::stderr(), "cpan_deploy: {error}"));
                 return 1;
             }
         };
@@ -325,33 +337,31 @@ pub fn cpan_main(
             secrets.get("CPAN_API_TOKEN"),
         ) {
             Ok(()) => {
-                println!("cpan_deploy: uploaded {package} {version}");
+                drop(writeln!(io::stdout(), "cpan_deploy: uploaded {package} {version}"));
                 0
             }
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 1
             }
         };
     }
     let staged = basename(&dist).and_then(|base| {
         let dir = run.outdir().join(format!("{target_name}-dist"));
-        std::fs::create_dir_all(&dir)?;
+        fs::create_dir_all(&dir)?;
         let target = dir.join(base);
-        copy_verified(&dist, &target)?;
+        drop(copy_verified(&dist, &target)?);
         Ok(target)
     });
     match staged {
         Ok(copy) => {
-            println!(
-                "cpan_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode()
-            );
-            println!("  dist: {}", copy.display());
+            drop(writeln!(io::stdout(), "cpan_deploy: staged {package} {version} (build_mode: {})",
+                deploy_build_mode()));
+            drop(writeln!(io::stdout(), "  dist: {}", copy.display()));
             0
         }
         Err(error) => {
-            eprintln!("cpan_deploy: {error}");
+            drop(writeln!(io::stderr(), "cpan_deploy: {error}"));
             1
         }
     }
@@ -362,12 +372,19 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::path::PathBuf;
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::sync::mpsc::Receiver;
+    use std::thread;
+
+    const FAKE_PAUSE_USER: &str = "fakeuser";
+    const FAKE_PAUSE_TOKEN: &str = "fake-pause-token";
 
     fn write_dist(dir: &Path, file_name: &str, entry: &str) -> PathBuf {
         let mut tar = dx_archive::TarWriter::new();
         tar.add_file(entry, b"{}", 0o644).expect("append");
         let path = dir.join(file_name);
-        std::fs::write(&path, tar.finish().expect("finish tar.gz")).expect("write dist");
+        fs::write(&path, tar.finish().expect("finish tar.gz")).expect("write dist");
         path
     }
 
@@ -375,21 +392,12 @@ mod tests {
     fn refuses_a_dist_with_a_dot_dot_member() {
         let dir = scratch_dir();
         let dist = dir.path().join("Demo-Dist-1.2.0.tar.gz");
-        std::fs::write(&dist, raw_tar_gz("../META.json", b"{}")).expect("write dist");
+        fs::write(&dist, raw_tar_gz("../META.json", b"{}")).expect("write dist");
         let error = cpan_read_identity(&dist).expect_err("dot dot");
-        assert!(
-            matches!(
-                error,
-                CpanError::InvalidDist {
-                    file_name: _,
-                    source: _
-                }
-            ),
-            "{error}"
-        );
-        let error = error.to_string();
-        assert!(error.contains("is not a valid dist"), "{error}");
-        assert!(error.contains("'..'"), "{error}");
+        assert!(matches!(error, CpanError::InvalidDist { file_name: _, source: _ }), "{error}");
+        let message = error.to_string();
+        assert!(message.contains("is not a valid dist"), "{message}");
+        assert!(message.contains("'..'"), "{message}");
     }
 
     #[test]
@@ -402,41 +410,29 @@ mod tests {
         );
         let identity = cpan_read_identity(&dist).expect("identity");
         assert_eq!(identity, ("Demo-Dist".to_owned(), "1.2.0".to_owned()));
-        assert!(cpan_check_identity(&identity, "Demo-Dist", "1.2.0").is_ok());
-        assert!(cpan_check_identity(&identity, "", "").is_ok());
+        cpan_check_identity(&identity, "Demo-Dist", "1.2.0").expect("matching identity");
+        cpan_check_identity(&identity, "", "").expect("empty expectations");
         let version = cpan_check_identity(&identity, "", "1.2.1").expect_err("version");
-        assert!(matches!(
-            version,
-            CpanError::VersionMismatch {
-                actual: _,
-                expected: _
-            }
-        ));
+        assert!(matches!(version, CpanError::VersionMismatch { actual: _, expected: _ }));
         assert_eq!(
             version.to_string(),
             "version mismatch: dist is 1.2.0, BUILD declares 1.2.1"
         );
         let package = cpan_check_identity(&identity, "Other", "").expect_err("package");
-        assert!(matches!(
-            package,
-            CpanError::PackageMismatch {
-                actual: _,
-                expected: _
-            }
-        ));
+        assert!(matches!(package, CpanError::PackageMismatch { actual: _, expected: _ }));
         assert_eq!(
             package.to_string(),
             "package mismatch: dist is Demo-Dist, BUILD declares Other"
         );
         let yml = write_dist(dir.path(), "Demo-1.0.tar.gz", "Demo-1.0/META.yml");
-        assert!(cpan_read_identity(&yml).is_ok());
+        drop(cpan_read_identity(&yml).expect("yml identity"));
     }
 
     #[test]
     fn rejects_bad_names_and_missing_meta() {
         let dir = scratch_dir();
         let plain = dir.path().join("Demo.zip");
-        std::fs::write(&plain, b"x").expect("write");
+        fs::write(&plain, b"x").expect("write");
         let suffix = cpan_read_identity(&plain).expect_err("suffix");
         assert!(matches!(suffix, CpanError::NotTarGz { file_name: _ }));
         assert_eq!(suffix.to_string(), "Demo.zip is not a .tar.gz dist");
@@ -449,13 +445,7 @@ mod tests {
         );
         let missing = write_dist(dir.path(), "Demo-1.0.tar.gz", "Demo-1.0/Makefile.PL");
         let meta = cpan_read_identity(&missing).expect_err("missing");
-        assert!(matches!(
-            meta,
-            CpanError::NoMeta {
-                file_name: _,
-                stem: _
-            }
-        ));
+        assert!(matches!(meta, CpanError::NoMeta { file_name: _, stem: _ }));
         assert_eq!(
             meta.to_string(),
             "Demo-1.0.tar.gz has no Demo-1.0/META.json or Demo-1.0/META.yml"
@@ -474,8 +464,8 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        write_dist(&runfiles, "Demo-1.2.0.tar.gz", "Demo-1.2.0/META.json");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        drop(write_dist(&runfiles, "Demo-1.2.0.tar.gz", "Demo-1.2.0/META.json"));
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
@@ -492,17 +482,14 @@ mod tests {
                 || cpan_main("Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv),
             )
         };
-        assert_eq!(launch(None), 0);
+        assert_eq!(launch(None), 0_i32);
         assert!(outdir.join("demo-dist/Demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1);
+        assert_eq!(launch(Some("1")), 1_i32);
     }
 
-    const FAKE_PAUSE_USER: &str = "fakeuser";
-    const FAKE_PAUSE_TOKEN: &str = "fake-pause-token";
-
-    fn fake_pause(status: &str, body: &str) -> (String, std::sync::mpsc::Receiver<Vec<u8>>) {
+    fn fake_pause(status: &str, body: &str) -> (String, Receiver<Vec<u8>>) {
         use std::io::{Read as _, Write as _};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!(
             "http://{}{}",
             listener.local_addr().expect("addr"),
@@ -510,12 +497,12 @@ mod tests {
                 .strip_prefix("https://pause.perl.org")
                 .expect("PAUSE origin")
         );
-        let (send, request) = std::sync::mpsc::channel();
+        let (send, request) = mpsc::channel();
         let reply = format!(
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
-        std::thread::spawn(move || {
+        drop(thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
             let mut seen = Vec::new();
             let mut buf = [0u8; 8192];
@@ -536,19 +523,19 @@ mod tests {
                             .map(|value| value.trim().parse::<usize>().expect("length"))
                     })
                     .unwrap_or(0);
-                if seen.len() >= end + 4 + length {
+                if seen.len() >= end.saturating_add(4).saturating_add(length) {
                     break;
                 }
             }
             stream.write_all(reply.as_bytes()).expect("reply");
             send.send(seen).expect("send");
-        });
+        }));
         (url, request)
     }
 
     fn upload_to(url: &str, dist: &Path) -> Result<(), CpanError> {
         cpan_live_upload(
-            &crate::http::test_client(),
+            &http::test_client(),
             url,
             dist,
             FAKE_PAUSE_USER,
@@ -561,12 +548,12 @@ mod tests {
         let dir = scratch_dir();
         let dist = write_dist(dir.path(), "Demo-1.2.0.tar.gz", "Demo-1.2.0/META.json");
         let (url, request) = fake_pause("200 OK", "ok");
-        assert!(upload_to(&url, &dist).is_ok());
+        upload_to(&url, &dist).expect("upload");
         let seen = request.recv().expect("request");
         let text = String::from_utf8_lossy(&seen).into_owned();
         assert!(text.starts_with("POST /pause/authenquery?ACTION=add_uri HTTP/1.1\r\n"));
         let lower = text.to_ascii_lowercase();
-        let auth = crate::http::basic_auth(FAKE_PAUSE_USER, FAKE_PAUSE_TOKEN).to_ascii_lowercase();
+        let auth = http::basic_auth(FAKE_PAUSE_USER, FAKE_PAUSE_TOKEN).to_ascii_lowercase();
         assert!(lower.contains(&format!("authorization: {auth}\r\n")));
         assert!(lower.contains("content-type: multipart/form-data; boundary=dx-boundary-"));
         assert!(!text.contains(FAKE_PAUSE_TOKEN));
@@ -580,41 +567,34 @@ mod tests {
         ] {
             assert!(text.contains(part), "missing {part:?}");
         }
-        let bytes = std::fs::read(&dist).expect("dist bytes");
-        assert!(seen.windows(bytes.len()).any(|window| window == &*bytes));
+        let bytes = fs::read(&dist).expect("dist bytes");
+        assert!(seen.windows(bytes.len()).any(|window| window == bytes.as_slice()));
     }
 
     #[test]
     fn live_upload_reports_rejected_credentials_and_server_errors() {
         let dir = scratch_dir();
         let dist = write_dist(dir.path(), "Demo-1.2.0.tar.gz", "Demo-1.2.0/META.json");
-        let (url, _request) = fake_pause("401 Unauthorized", "denied");
-        let rejected = upload_to(&url, &dist).expect_err("401");
+        let (denied_url, _denied) = fake_pause("401 Unauthorized", "denied");
+        let rejected = upload_to(&denied_url, &dist).expect_err("401");
         assert!(matches!(rejected, CpanError::Rejected { status: 401 }));
         assert_eq!(
             rejected.to_string(),
             "cpan_deploy: PAUSE rejected CPAN_API_USER and CPAN_API_TOKEN (HTTP 401)"
         );
-        let (url, _request) = fake_pause(
+        let (boom_url, _boom) = fake_pause(
             "500 Internal Server Error",
             &format!("boom {FAKE_PAUSE_TOKEN}\n"),
         );
-        let failed = upload_to(&url, &dist).expect_err("500");
-        assert!(matches!(
-            failed,
-            CpanError::Status {
-                status: 500,
-                url: _,
-                body: _
-            }
-        ));
+        let failed = upload_to(&boom_url, &dist).expect_err("500");
+        assert!(matches!(failed, CpanError::Status { status: 500, url: _, body: _ }));
         assert_eq!(
             failed.to_string(),
-            format!("cpan_deploy: upload to {url} failed with HTTP 500: boom [redacted]")
+            format!("cpan_deploy: upload to {boom_url} failed with HTTP 500: boom [redacted]")
         );
-        let (url, _request) = fake_pause("302 Found", "");
+        let (found_url, _found) = fake_pause("302 Found", "");
         assert!(
-            upload_to(&url, &dist)
+            upload_to(&found_url, &dist)
                 .expect_err("redirect")
                 .to_string()
                 .contains("failed with HTTP 302")

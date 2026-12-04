@@ -1,60 +1,92 @@
+use core::cmp::Reverse;
+use core::fmt::Display;
+use core::mem;
+use crate::module_pin;
+use dx_merge::block;
+use std::fs;
+extern crate alloc;
+use alloc::collections::BTreeSet;
 use core::ops::Range;
-use std::collections::BTreeSet;
 use std::path::Path;
-
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
 pub use dx_user_patches::{MODULES, Module, Patch};
-
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
 
 const MODULE_FILE: &str = "MODULE.bazel";
+
 const DIR: &str = "third_party/rules_dx";
+
 const PACKAGE: &str = "//third_party/rules_dx:";
+
 const INCLUDE_FILE: &str = "rules_dx.MODULE.bazel";
+
 const INCLUDE_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
+
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
+
 const BUILD_HEADER: &str = "# Managed by dx generate; it rewrites this directory.\n\n";
+
 const GITATTRIBUTES: &str = "* -text\n";
+
 const OTHER_OVERRIDES: [&str; 4] = [
     "archive_override",
     "git_override",
     "local_path_override",
     "multiple_version_override",
 ];
+
 const ROOT_REPO: &str = "@@//";
+
 const CONSUMER_REPO: &str = "@@rules_dx+//";
+
 const GO_MODULE: &str = "rules_go";
+
 const GO_SHADOW_PATCH: &str = "root_sdk_toolchains.patch";
+
 const GO_BINDING: &str = "dx_go_sdk";
+
 const GO_SDK_TAGS: [&str; 4] = ["download", "from_file", "host", "wrap"];
+
 const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
+/// User patches.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
+    /// Edits.
     pub edits: Vec<ModuleEdit>,
-    pub removals: Vec<String>,
+    /// Notes.
     pub notes: Vec<String>,
+    /// Removals.
+    pub removals: Vec<String>,
 }
 
-fn refuse(detail: impl core::fmt::Display) -> AdoptError {
+enum Decision<'src> {
+    Include,
+    Merge(&'src Call, Vec<(String, String)>),
+    Skip(String),
+}
+
+fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
     }
 }
 
-enum Decision<'a> {
-    Include,
-    Merge(&'a Call, Vec<(String, String)>),
-    Skip(String),
-}
-
+/// Plan user patches.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan_user_patches(root: &Path) -> Result<UserPatches, AdoptError> {
     plan_with(root, MODULES)
 }
 
+/// Without include.
+#[inline]
 #[must_use]
 pub fn without_include(text: &str) -> String {
     let Ok(file) = ModuleFile::parse(text) else {
@@ -67,14 +99,20 @@ pub fn without_include(text: &str) -> String {
     out
 }
 
+/// Apply.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
     let mut wrote = Vec::new();
     for edit in &plan.edits {
-        crate::module_pin::write_edit_or_create(root, edit)?;
+        module_pin::write_edit_or_create(root, edit)?;
         wrote.push(edit.path.clone());
     }
     for path in &plan.removals {
-        std::fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
+        fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
             path: path.clone(),
             detail: error.to_string(),
         })?;
@@ -96,11 +134,17 @@ fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
         .collect()
 }
 
-pub fn plan_with<'a>(
+/// Plan with.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn plan_with<'src>(
     root: &Path,
-    modules: impl IntoIterator<Item = &'a Module>,
+    modules: impl IntoIterator<Item = &'src Module>,
 ) -> Result<UserPatches, AdoptError> {
-    let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(UserPatches::default());
     };
     let mut files = load_modules(root, &text)?.into_iter();
@@ -112,7 +156,7 @@ pub fn plan_with<'a>(
     };
     let included: Vec<ModuleFile> = files.collect();
     let user: Vec<&Call> = file.calls().iter().collect();
-    let included: Vec<&Call> = included.iter().flat_map(ModuleFile::calls).collect();
+    let included_next: Vec<&Call> = included.iter().flat_map(ModuleFile::calls).collect();
 
     let mut plan = UserPatches::default();
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
@@ -123,14 +167,14 @@ pub fn plan_with<'a>(
         let in_graph = !module.opt_in
             || user
                 .iter()
-                .chain(&included)
+                .chain(&included_next)
                 .any(|call| call.name == "bazel_dep" && call.str("name") == Some(module.name));
         if !in_graph {
             continue;
         }
         let version = format!("\"{}\"", module.version);
         let ours = labels(module);
-        match decide(&text, module, &user, &included) {
+        match decide(&text, module, &user, &included_next) {
             Decision::Skip(reason) => {
                 plan.notes.push(format!(
                     "warning: {MODULE_FILE} {reason}, so the rules_dx patches for {} do not apply",
@@ -149,12 +193,12 @@ pub fn plan_with<'a>(
                 body.push_str("\n\n");
             }
             Decision::Merge(call, args) => {
-                let mut args = without(args, &["version"]);
-                args.insert(0, ("version".to_owned(), version));
+                let mut args_next = without(args, &["version"]);
+                args_next.insert(0, ("version".to_owned(), version));
                 let patches = [their_patches(call), ours].concat();
                 edits.push((
                     call.span.clone(),
-                    override_text(module.name, module.patch_strip, &patches, &args),
+                    override_text(module.name, module.patch_strip, &patches, &args_next),
                 ));
             }
         }
@@ -180,8 +224,8 @@ pub fn plan_with<'a>(
             let name = call.str("module_name").unwrap_or_default();
             let strip = args
                 .iter()
-                .find(|(key, _)| key == "patch_strip")
-                .and_then(|(_, value)| value.parse().ok())
+                .find(|entry| entry.0 == "patch_strip")
+                .and_then(|entry| entry.1.parse().ok())
                 .unwrap_or(0);
             edits.push((
                 call.span.clone(),
@@ -190,26 +234,26 @@ pub fn plan_with<'a>(
         }
     }
     if let Some(version) = go {
-        body.push_str(&go_sdk_text(&user, &included, version));
+        body.push_str(&go_sdk_text(&user, &included_next, version));
     }
     let present = include_lines(&text, &file);
     if body.is_empty() {
         edits.extend(present.into_iter().map(|range| (range, String::new())));
     } else if present.is_empty() {
-        let eol = dx_merge::block::eol(&text);
+        let eol = block::eol(&text);
         let at = rules_dx.span.end;
         edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
     }
     let mut out = text.clone();
-    edits.sort_by_key(|(range, _)| core::cmp::Reverse(range.start));
+    edits.sort_by_key(|(range, _)| Reverse(range.start));
     for (range, replacement) in edits {
         out.replace_range(range, &replacement);
     }
-    ModuleFile::parse(&out).map_err(refuse)?;
+    let _output = ModuleFile::parse(&out).map_err(refuse)?;
     let mut wanted = BTreeSet::new();
-    let mut want = |path: String, content: &str, plan: &mut UserPatches| {
-        plan.edits.extend(file_edit(root, path.clone(), content));
-        wanted.insert(path);
+    let mut want = |path: String, content: &str, plan_2: &mut UserPatches| {
+        plan_2.edits.extend(file_edit(root, path.clone(), content));
+        let _inserted = wanted.insert(path);
     };
     if !patched.is_empty() {
         let names: Vec<String> = patched
@@ -221,8 +265,8 @@ pub fn plan_with<'a>(
                     .map(|patch| file_name(module, patch.file))
             })
             .collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let build = format!("{BUILD_HEADER}exports_files({})\n", string_list(&names, 0));
+        let names_next: Vec<&str> = names.iter().map(String::as_str).collect();
+        let build = format!("{BUILD_HEADER}exports_files({})\n", string_list(&names_next, 0));
         want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan);
         want(format!("{DIR}/BUILD.bazel"), &build, &mut plan);
         for module in &patched {
@@ -250,6 +294,8 @@ pub fn plan_with<'a>(
     Ok(plan)
 }
 
+/// Consumer text.
+#[inline]
 #[must_use]
 pub fn consumer_text(text: &str) -> String {
     text.split_inclusive('\n')
@@ -285,8 +331,8 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
             return Ok(String::new());
         }
         let rel = dx_module_bazel::include_rel("", label).map_err(refuse)?;
-        std::fs::read_to_string(root.join(rel))
-            .map_err(|e| refuse(format!("cannot read included {label}: {e}")))
+        fs::read_to_string(root.join(rel))
+            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
     dx_module_bazel::load_with_includes(text, &read_include)
         .map_err(|error| error.into_error(refuse))
@@ -304,7 +350,7 @@ fn rules_dx_dep(file: &ModuleFile) -> Option<&Call> {
 }
 
 fn file_edit(root: &Path, path: String, want: &str) -> Option<ModuleEdit> {
-    let old = std::fs::read_to_string(root.join(&path)).unwrap_or_default();
+    let old = fs::read_to_string(root.join(&path)).unwrap_or_default();
     (old != want).then(|| ModuleEdit {
         path,
         old,
@@ -313,7 +359,7 @@ fn file_edit(root: &Path, path: String, want: &str) -> Option<ModuleEdit> {
 }
 
 fn stale_files(root: &Path, wanted: &BTreeSet<String>) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(root.join(DIR)) else {
+    let Ok(entries) = fs::read_dir(root.join(DIR)) else {
         return Vec::new();
     };
     let mut stale: Vec<String> = entries
@@ -354,7 +400,7 @@ fn their_patches(call: &Call) -> Vec<String> {
         .collect()
 }
 
-fn decide<'a>(text: &str, module: &Module, user: &[&'a Call], included: &[&Call]) -> Decision<'a> {
+fn decide<'src>(text: &str, module: &Module, user: &[&'src Call], included: &[&Call]) -> Decision<'src> {
     let name = module.name;
     if let Some(call) = user
         .iter()
@@ -410,8 +456,8 @@ fn decide<'a>(text: &str, module: &Module, user: &[&'a Call], included: &[&Call]
     }
     let strip = args
         .iter()
-        .find(|(key, _)| key == "patch_strip")
-        .map_or("0", |(_, value)| value.as_str());
+        .find(|entry| entry.0 == "patch_strip")
+        .map_or("0", |entry| entry.1.as_str());
     if !their_patches(call).is_empty() && strip != module.patch_strip.to_string() {
         return Decision::Skip(format!(
             "patches {name} with another patch_strip than {}",
@@ -439,9 +485,9 @@ fn string_list(items: &[&str], indent: usize) -> String {
 fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, String)]) -> String {
     let mut text = format!("single_version_override(\n    module_name = \"{name}\",\n");
     if !patches.is_empty() {
-        let patches: Vec<&str> = patches.iter().map(String::as_str).collect();
+        let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
         text.push_str(&format!("    patch_strip = {strip},\n"));
-        text.push_str(&format!("    patches = {},\n", string_list(&patches, 4)));
+        text.push_str(&format!("    patches = {},\n", string_list(&patches_next, 4)));
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
         text.push_str(&format!("    {key} = {value},\n"));
@@ -515,7 +561,7 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     text
 }
 
-fn first_str<'a>(call: &'a Call, index: usize, key: &str) -> Option<&'a str> {
+fn first_str<'src>(call: &'src Call, index: usize, key: &str) -> Option<&'src str> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
         Some(Value::Str(literal)) => Some(&literal.value),
         _ => None,
@@ -531,11 +577,11 @@ fn arguments(text: &str, call: &Call) -> Option<Vec<(String, String)>> {
     let inner = source.get(open + 1..source.rfind(')')?)?;
     let mut out = Vec::new();
     for part in split_top_level(inner) {
-        let part = part.trim();
-        if part.is_empty() {
+        let part_next = part.trim();
+        if part_next.is_empty() {
             continue;
         }
-        let (key, value) = part.split_once('=')?;
+        let (key, value) = part_next.split_once('=')?;
         out.push((key.trim().to_owned(), value.trim().to_owned()));
     }
     Some(out)
@@ -546,32 +592,32 @@ fn split_top_level(text: &str) -> Vec<String> {
     let mut current = String::new();
     let mut depth = 0usize;
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '#' => while chars.next_if(|next| *next != '\n').is_some() {},
             '"' | '\'' => {
-                current.push(c);
+                current.push(ch);
                 while let Some(next) = chars.next() {
                     current.push(next);
                     if next == '\\' {
                         if let Some(escaped) = chars.next() {
                             current.push(escaped);
                         }
-                    } else if next == c {
+                    } else if next == ch {
                         break;
                     }
                 }
             }
             '(' | '[' | '{' => {
                 depth += 1;
-                current.push(c);
+                current.push(ch);
             }
             ')' | ']' | '}' => {
                 depth = depth.saturating_sub(1);
-                current.push(c);
+                current.push(ch);
             }
-            ',' if depth == 0 => parts.push(core::mem::take(&mut current)),
-            _ => current.push(c),
+            ',' if depth == 0 => parts.push(mem::take(&mut current)),
+            _ => current.push(ch),
         }
     }
     parts.push(current);

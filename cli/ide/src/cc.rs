@@ -1,15 +1,17 @@
-use dx_error::DxError;
 use std::collections::BTreeMap;
+use dx_error::DxError;
 
 use std::path::PathBuf;
 
 use cc_context::{AqueryGraph, Entry, read_identities};
 
 use crate::{Ctx, Plugin, link};
+use std::fs;
+use std::path::Path;
 
 const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub const PLUGIN: Plugin = Plugin {
     name: "cc",
     extensions: &["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"],
     commands: &[
@@ -21,7 +23,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     write,
 };
 
-fn utf8(path: &std::path::Path) -> Result<String, DxError> {
+fn utf8(path: &Path) -> Result<String, DxError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure(format!("{} is not valid UTF-8", path.display())))
@@ -69,7 +71,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let mut text =
         serde_json::to_string_pretty(&entries).map_err(|e| DxError::infra(e.to_string()))?;
     text.push('\n');
-    std::fs::create_dir_all(ctx.dir)
+    fs::create_dir_all(ctx.dir)
         .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
     dx_atomic_fs::write_atomic(&ctx.dir.join("compile_commands.json"), text.as_bytes())
         .map_err(|e| DxError::infra(format!("writing compile_commands.json: {e}")))?;

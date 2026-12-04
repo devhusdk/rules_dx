@@ -6,16 +6,17 @@ use super::{
     notice_event, outcome_for, parse_cases, parse_source_manifest, read_or_record, result_where,
     stable_exec_path, tally_cases, validate_lcov,
 };
+use core::str;
 
 pub(super) const SOURCES_ASPECT_SUFFIX: &str = "coverage_sources.bzl%dx_coverage_sources_aspect";
 
 #[derive(Default)]
 pub(super) struct Sources {
+    pub(super) candidate: Option<Candidate>,
+    pub(super) collector: Option<String>,
+    pub(super) invalid: Vec<String>,
     pub(super) manifests: Vec<SourceManifest>,
     pub(super) missing: Vec<String>,
-    pub(super) invalid: Vec<String>,
-    pub(super) collector: Option<String>,
-    pub(super) candidate: Option<Candidate>,
     pub(super) tracked_unavailable: Option<String>,
 }
 
@@ -66,13 +67,13 @@ pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
 
 #[derive(Default)]
 pub(super) struct Collected {
-    pub(super) suites: Vec<(String, Vec<JunitCase>)>,
-    pub(super) lcov_documents: Vec<String>,
-    pub(super) sources: Sources,
-    pub(super) reported: Vec<TestOutcome>,
-    pub(super) gap: Option<String>,
-    pub(super) no_collector: Vec<(String, String)>,
     pub(super) empty_coverage: usize,
+    pub(super) gap: Option<String>,
+    pub(super) lcov_documents: Vec<String>,
+    pub(super) no_collector: Vec<(String, String)>,
+    pub(super) reported: Vec<TestOutcome>,
+    pub(super) sources: Sources,
+    pub(super) suites: Vec<(String, Vec<JunitCase>)>,
 }
 
 pub(super) fn collect_test_xml(
@@ -106,7 +107,7 @@ pub(super) fn collect_test_xml(
             };
             match parse_cases(result, &bytes) {
                 Ok(cases) => {
-                    if core::str::from_utf8(&bytes).is_err() {
+                    if str::from_utf8(&bytes).is_err() {
                         dx_output::write_stderr(
                             err,
                             format_args!(

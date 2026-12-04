@@ -1,20 +1,28 @@
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Path io error.
 #[derive(Debug, thiserror::Error)]
 pub enum PathIoError {
-    #[error("cannot read {}: {source}", path.display())]
-    Read { path: PathBuf, source: io::Error },
-    #[error("cannot write {}: {source}", path.display())]
-    Write { path: PathBuf, source: io::Error },
-    #[error("cannot list {}: {source}", path.display())]
-    List { path: PathBuf, source: io::Error },
+    /// Create.
     #[error("cannot create {}: {source}", path.display())]
     Create { path: PathBuf, source: io::Error },
+    /// List.
+    #[error("cannot list {}: {source}", path.display())]
+    List { path: PathBuf, source: io::Error },
+    /// Read.
+    #[error("cannot read {}: {source}", path.display())]
+    Read { path: PathBuf, source: io::Error },
+    /// Write.
+    #[error("cannot write {}: {source}", path.display())]
+    Write { path: PathBuf, source: io::Error },
 }
 
 impl PathIoError {
+    /// Path.
     #[must_use]
+    #[inline]
     pub fn path(&self) -> &Path {
         match self {
             Self::Read { path, source: _ }
@@ -25,20 +33,38 @@ impl PathIoError {
     }
 }
 
+/// Read.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn read(path: &Path) -> Result<Vec<u8>, PathIoError> {
-    std::fs::read(path).map_err(|source| PathIoError::Read {
+    fs::read(path).map_err(|source| PathIoError::Read {
         path: path.to_path_buf(),
         source,
     })
 }
 
+/// Read to string.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn read_to_string(path: &Path) -> Result<String, PathIoError> {
-    std::fs::read_to_string(path).map_err(|source| PathIoError::Read {
+    fs::read_to_string(path).map_err(|source| PathIoError::Read {
         path: path.to_path_buf(),
         source,
     })
 }
 
+/// Write scratch.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_scratch(path: &Path, content: &[u8]) -> Result<(), PathIoError> {
     crate::write_scratch(path, content).map_err(|source| PathIoError::Write {
         path: path.to_path_buf(),
@@ -46,19 +72,31 @@ pub fn write_scratch(path: &Path, content: &[u8]) -> Result<(), PathIoError> {
     })
 }
 
+/// Create dir all.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn create_dir_all(path: &Path) -> Result<(), PathIoError> {
-    std::fs::create_dir_all(path).map_err(|source| PathIoError::Create {
+    fs::create_dir_all(path).map_err(|source| PathIoError::Create {
         path: path.to_path_buf(),
         source,
     })
 }
 
+/// Read dir.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn read_dir(path: &Path) -> Result<Vec<PathBuf>, PathIoError> {
     let list = |source| PathIoError::List {
         path: path.to_path_buf(),
         source,
     };
-    let mut paths = std::fs::read_dir(path)
+    let mut paths = fs::read_dir(path)
         .map_err(list)?
         .map(|entry| entry.map(|entry| entry.path()).map_err(list))
         .collect::<Result<Vec<_>, _>>()?;

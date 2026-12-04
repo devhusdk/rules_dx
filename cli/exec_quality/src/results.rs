@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
@@ -11,22 +12,22 @@ use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 
 #[derive(Default)]
 struct Staged {
-    tools: Vec<String>,
-    initial: Vec<DiagnosticEvent>,
-    terminal: Vec<DiagnosticEvent>,
+    build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
     changes: Vec<FileChange>,
     digests: Vec<(String, [u8; 32])>,
+    initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
+    terminal: Vec<DiagnosticEvent>,
+    tools: Vec<String>,
     unstable: Vec<Unstable>,
-    build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
 }
 
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Insert {
-    target: String,
     label: String,
+    target: String,
 }
 
 #[expect(
@@ -40,7 +41,7 @@ fn build_dep_fix(dep: &proto::BuildDep) -> Option<Option<Insert>> {
     let label = if let Some(label) = build_deps::short_label(&dep.package, &dep.label, None) {
         label
     } else {
-        build_deps::canonical_repo(&dep.label)?;
+        let _unused1 = build_deps::canonical_repo(&dep.label)?;
         dep.label.clone()
     };
     Some(Some(Insert {
@@ -57,7 +58,7 @@ fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: 
         return;
     }
     if let (Some(key), Some(fix)) = (build_dep_key(mapped), build_dep_fix(dep)) {
-        staged.build_deps.insert(key, fix);
+        let _unused2 = staged.build_deps.insert(key, fix);
     }
 }
 
@@ -88,12 +89,12 @@ impl Staged {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unstable {
-    pub(crate) label: String,
-    pub(crate) configuration: Option<String>,
-    pub(crate) producer: String,
-    pub(crate) convergence: &'static str,
-    pub(crate) rounds: u32,
-    pub(crate) tools: Vec<String>,
+    pub configuration: Option<String>,
+    pub convergence: &'static str,
+    pub label: String,
+    pub producer: String,
+    pub rounds: u32,
+    pub tools: Vec<String>,
 }
 
 impl Unstable {
@@ -172,31 +173,20 @@ fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Stage
 }
 
 pub(crate) struct Collected {
-    pub(crate) tools: Vec<String>,
-    pub(crate) targets: usize,
-    pub(crate) initial: Vec<DiagnosticEvent>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) terminal_digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) original_digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) conflicts: Vec<Conflict>,
-    pub(crate) unstable: Vec<Unstable>,
-    pub(crate) complete: bool,
-    pub(crate) problems: Vec<String>,
+    pub changes: Vec<FileChange>,
+    pub complete: bool,
+    pub conflicts: Vec<Conflict>,
+    pub initial: Vec<DiagnosticEvent>,
+    pub original_digests: BTreeMap<String, [u8; 32]>,
+    pub problems: Vec<String>,
+    pub targets: usize,
+    pub terminal: Vec<DiagnosticEvent>,
+    pub terminal_digests: BTreeMap<String, [u8; 32]>,
+    pub tools: Vec<String>,
+    pub unstable: Vec<Unstable>,
 }
 
 impl Collected {
-    pub(crate) fn keep_paths(&mut self, filter: &[String]) {
-        let wanted = |path: &str| path_in_filter(path, filter);
-        let wanted_event = |event: &DiagnosticEvent| event.path.as_deref().is_none_or(wanted);
-        self.initial.retain(wanted_event);
-        self.terminal.retain(wanted_event);
-        self.changes.retain(|change| wanted(&change.path));
-        self.conflicts.retain(|conflict| wanted(&conflict.path));
-        self.original_digests.retain(|path, _| wanted(path));
-        self.terminal_digests.retain(|path, _| wanted(path));
-    }
-
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
         let Some(mut staged) = stage_artifact(bytes, workspace) else {
             self.problems
@@ -219,11 +209,22 @@ impl Collected {
         self.initial.extend(staged.initial);
         self.terminal.extend(staged.terminal);
         for (path, digest) in staged.digests {
-            self.terminal_digests.entry(path).or_insert(digest);
+            let _unused3 = self.terminal_digests.entry(path).or_insert(digest);
         }
         for (path, digest) in staged.originals {
-            self.original_digests.entry(path).or_insert(digest);
+            let _unused4 = self.original_digests.entry(path).or_insert(digest);
         }
+    }
+
+    pub(crate) fn keep_paths(&mut self, filter: &[String]) {
+        let wanted = |path: &str| path_in_filter(path, filter);
+        let wanted_event = |event: &DiagnosticEvent| event.path.as_deref().is_none_or(wanted);
+        self.initial.retain(wanted_event);
+        self.terminal.retain(wanted_event);
+        self.changes.retain(|change| wanted(&change.path));
+        self.conflicts.retain(|conflict| wanted(&conflict.path));
+        self.original_digests.retain(|path, _| wanted(path));
+        self.terminal_digests.retain(|path, _| wanted(path));
     }
 
     pub(crate) fn problem_detail(&self) -> Option<String> {
@@ -251,7 +252,7 @@ fn place_build_dep(dep: &proto::BuildDep, workspace: &Path) -> Option<(String, (
         } else {
             format!("{}/{name}", dep.package)
         };
-        let Ok(text) = std::fs::read_to_string(workspace.join(&relative)) else {
+        let Ok(text) = fs::read_to_string(workspace.join(&relative)) else {
             continue;
         };
         let (start, end) = if dep.missing {
@@ -264,9 +265,9 @@ fn place_build_dep(dep: &proto::BuildDep, workspace: &Path) -> Option<(String, (
     None
 }
 
-fn record_placed_build_files<'a>(
+fn record_placed_build_files<'input>(
     workspace: &Path,
-    events: impl Iterator<Item = &'a DiagnosticEvent>,
+    events: impl Iterator<Item = &'input DiagnosticEvent>,
     originals: &mut BTreeMap<String, Option<[u8; 32]>>,
     terminal_digests: &mut BTreeMap<String, [u8; 32]>,
 ) {
@@ -277,13 +278,13 @@ fn record_placed_build_files<'a>(
         if !matches!(path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")) {
             continue;
         }
-        let Ok(bytes) = std::fs::read(workspace.join(path)) else {
+        let Ok(bytes) = fs::read(workspace.join(path)) else {
             continue;
         };
         let digest = dx_digest::blake3(&bytes);
         if !originals.contains_key(path) && !terminal_digests.contains_key(path) {
-            originals.insert(path.to_owned(), Some(digest));
-            terminal_digests.insert(path.to_owned(), digest);
+            let _unused5 = originals.insert(path.to_owned(), Some(digest));
+            let _unused6 = terminal_digests.insert(path.to_owned(), digest);
         }
     }
 }
@@ -298,7 +299,7 @@ fn kept_by_tag(diagnostic: &proto::Diagnostic, workspace: &Path) -> bool {
         } else {
             format!("{}/{name}", dep.package)
         };
-        std::fs::read_to_string(workspace.join(relative))
+        fs::read_to_string(workspace.join(relative))
             .is_ok_and(|text| build_deps::has_keep_tag(&text, &dep.target))
     })
 }
@@ -391,7 +392,7 @@ fn build_dep_producer(
     producer.tools.dedup();
     let mut fixed = BTreeSet::new();
     for (path, items) in by_path {
-        let Ok(bytes) = std::fs::read(workspace.join(path)) else {
+        let Ok(bytes) = fs::read(workspace.join(path)) else {
             continue;
         };
         let Ok(text) = core::str::from_utf8(&bytes) else {
@@ -431,7 +432,7 @@ fn build_dep_producer(
         for (key, fix) in &items {
             match fix {
                 None if has_edits => {
-                    fixed.insert((*key).clone());
+                    let _unused7 = fixed.insert((*key).clone());
                 }
                 None => {}
                 Some(insert) => {
@@ -441,7 +442,7 @@ fn build_dep_producer(
                         continue;
                     };
                     after.insert_str(at, &add);
-                    fixed.insert((*key).clone());
+                    let _unused8 = fixed.insert((*key).clone());
                 }
             }
         }
@@ -467,26 +468,30 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     if before == after {
         return None;
     }
-    let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let prefix = before
+        .iter()
+        .zip(after)
+        .take_while(|(left_value, second)| left_value == second)
+        .count();
     let suffix = before
         .iter()
         .skip(prefix)
         .rev()
         .zip(after.iter().skip(prefix).rev())
-        .take_while(|(a, b)| a == b)
+        .take_while(|(left_value, second)| left_value == second)
         .count();
     let middle = String::from_utf8(after.get(prefix..after.len() - suffix)?.to_vec()).ok()?;
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) type RepoMapping<'a> = &'a dyn Fn() -> Option<BTreeMap<String, String>>;
+pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
 
 pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
     let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
     let mut inverted = BTreeMap::new();
     for (apparent, canonical) in map {
         if !apparent.is_empty() && !canonical.is_empty() {
-            inverted.entry(canonical).or_insert(apparent);
+            let _unused9 = inverted.entry(canonical).or_insert(apparent);
         }
     }
     Some(inverted)
@@ -552,7 +557,7 @@ fn merge_originals(
     incoming: &[(String, [u8; 32])],
 ) {
     for (path, digest) in incoming {
-        originals
+        let _unused10 = originals
             .entry(path.clone())
             .and_modify(|held| {
                 if *held != Some(*digest) {
@@ -635,7 +640,7 @@ pub(crate) fn collect_results_in(
             continue;
         };
         if !target.artifacts.is_empty() {
-            reported.insert(target.label.clone());
+            let _unused11 = reported.insert(target.label.clone());
         }
         label_origins(&mut staged, target);
         tools.extend(staged.tools.iter().cloned());
@@ -656,7 +661,8 @@ pub(crate) fn collect_results_in(
             terminal: staged.terminal,
         });
     }
-    unstable.sort_by(|a: &Unstable, b: &Unstable| a.label.cmp(&b.label));
+    unstable
+        .sort_by(|left_value: &Unstable, second: &Unstable| left_value.label.cmp(&second.label));
     name_external_repos(&mut build_dep_keys, repo_mapping);
     let (removal, fixed) = build_dep_producer(workspace, &build_dep_keys);
     let removed: BTreeSet<&str> = removal

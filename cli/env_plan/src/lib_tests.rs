@@ -295,10 +295,7 @@ fn collect_records_rejects_missing_ambiguous_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::AmbiguousArtifact {
-            exec_path: _,
-            artifacts: _
-        })
+        Err(CollectError::AmbiguousArtifact { artifacts: _, exec_path: _ })
     ));
     let unreported = vec![output(
         "//env:beta",
@@ -349,7 +346,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxenv.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { path: _, error: _ }));
+    assert!(matches!(error, CollectError::Shard { error: _, path: _ }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -575,7 +572,7 @@ fn collect_plan_rejects_conflicts() {
 #[test]
 fn empty_outputs_select_an_empty_plan() {
     let plan = collect_plan(&[]).expect("empty plan");
-    assert_eq!(plan.records, [] as [EnvRecord; 0]);
+    assert!(plan.records.is_empty(), "{:?}", plan.records);
     assert_eq!(plan.fingerprint, "[]");
     assert_eq!(plan.digest, dx_digest::blake3(b"[]"));
 }
@@ -670,11 +667,7 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact {
-            producer: _,
-            key: _,
-            exec_path: _
-        })
+        Err(CollectError::MissingArtifact { exec_path: _, key: _, producer: _ })
     ));
     let unreported_outputs = vec![output(
         "//env:beta",
@@ -719,18 +712,21 @@ fn collect_plan_binds_many_artifacts() {
         "rust",
         entries
             .iter()
-            .map(|(key, value, exec)| (key.as_str(), value.as_str(), exec.as_str()))
+            .map(|item| (item.0.as_str(), item.1.as_str(), item.2.as_str()))
             .collect(),
     );
     let mut files: Vec<(String, Vec<u8>)> = vec![("out/big.dxenv.pb".to_owned(), shard)];
     files.extend(
         entries
             .iter()
-            .map(|(_, _, exec)| (format!("bazel-out/k8/bin/{exec}"), Vec::new())),
+            .map(|item| (format!("bazel-out/k8/bin/{}", item.2), Vec::new())),
     );
     let outputs = vec![output(
         "//env:big",
-        files.iter().map(|(p, b)| (p.as_str(), b.clone())).collect(),
+        files
+            .iter()
+            .map(|file| (file.0.as_str(), file.1.clone()))
+            .collect(),
     )];
     let plan = collect_plan(&outputs).expect("plan");
     assert_eq!(plan.projection.len(), COUNT);

@@ -1,12 +1,15 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_semver::Version;
 
 type Candidate = (Version, String, Vec<(String, String)>);
 
+/// The host.
 pub const HOST: &str = "registry.terraform.io";
 
 const PLATFORMS: [(&str, &str, &str); 6] = [
@@ -18,28 +21,34 @@ const PLATFORMS: [(&str, &str, &str); 6] = [
     ("windows", "arm64", "windows_arm64"),
 ];
 
+/// The registry.
 pub trait Registry {
     /// # Errors
     /// Fails when the download does.
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
+/// The site.
 pub struct Site(HttpFetch);
 
 impl Site {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new() -> Self {
         Self(HttpFetch::new())
     }
 }
 
 impl Default for Site {
+    #[inline]
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl Registry for Site {
+    #[inline]
     fn get(&self, url: &str) -> Result<Vec<u8>, Error> {
         self.0.bytes(url)
     }
@@ -53,7 +62,7 @@ fn uncommented(text: &str) -> String {
             '#' => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'/') => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'*') => {
-                chars.next();
+                let _unused1 = chars.next();
                 let mut star = false;
                 for next in chars.by_ref() {
                     if star && next == '/' {
@@ -122,7 +131,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 while let Some(&next) = chars.peek() {
                     if next.is_ascii_alphanumeric() || next == '_' || next == '-' {
                         word.push(next);
-                        chars.next();
+                        let _unused2 = chars.next();
                     } else {
                         break;
                     }
@@ -136,8 +145,11 @@ fn tokens(text: &str) -> Vec<Token> {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The requirement.
 pub struct Requirement {
+    /// The source.
     pub source: String,
+    /// The constraint.
     pub constraint: String,
 }
 
@@ -170,6 +182,7 @@ fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
 
 /// # Errors
 /// Fails on a provider source that is not on the public registry.
+#[inline]
 pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
     let tokens = tokens(&uncommented(text));
     let mut found = Vec::new();
@@ -261,6 +274,7 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
 
 /// # Errors
 /// Fails on a clause the resolver does not read.
+#[inline]
 pub fn satisfies(version: &str, constraint: &str) -> Result<bool, Error> {
     let Ok(have) = Version::parse(version) else {
         return Ok(false);
@@ -309,6 +323,7 @@ fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a s
         .ok_or_else(|| Error::new(format!("{what}: no {key}")))
 }
 
+/// The terraform.
 pub struct Terraform<'a> {
     registry: &'a dyn Registry,
     state: String,
@@ -316,6 +331,8 @@ pub struct Terraform<'a> {
 
 impl<'a> Terraform<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(registry: &'a dyn Registry, hub: &dx_families::Hub) -> Self {
         Self {
             registry,
@@ -324,6 +341,8 @@ impl<'a> Terraform<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -420,7 +439,7 @@ impl<'a> Terraform<'a> {
 }
 
 fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
-    let entries = std::fs::read_dir(scratch.set())
+    let entries = fs::read_dir(scratch.set())
         .map_err(|error| Error::new(format!("{}: {error}", scratch.set().display())))?;
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
@@ -435,14 +454,14 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let source = std::fs::read_to_string(&file)
-            .map_err(|error| Error::new(format!("{shown}: {error}")))?;
+        let source =
+            fs::read_to_string(&file).map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for requirement in
             requirements(&source).map_err(|error| Error::new(format!("{shown}: {error}")))?
         {
             let constraints = found.entry(requirement.source).or_default();
             if !requirement.constraint.is_empty() {
-                constraints.insert(requirement.constraint);
+                let _unused3 = constraints.insert(requirement.constraint);
             }
         }
     }
@@ -450,6 +469,8 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
 }
 
 #[must_use]
+/// Implements state.
+#[inline]
 pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<String>>) -> String {
     let mut out =
         String::from("# This file is maintained automatically by the terraform lock step.\n");
@@ -478,7 +499,7 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
 
 fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    let Ok(text) = std::fs::read_to_string(scratch.set().join(state)) else {
+    let Ok(text) = fs::read_to_string(scratch.set().join(state)) else {
         return found;
     };
     let tokens = tokens(&uncommented(&text));
@@ -500,7 +521,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
                     (next, tokens.get(probe + 1), tokens.get(probe + 2))
                     && key == "version"
                 {
-                    found.insert(source.clone(), value.clone());
+                    let _unused4 = found.insert(source.clone(), value.clone());
                 }
                 probe += 1;
             }
@@ -510,6 +531,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
 }
 
 impl Resolver for Terraform<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let wanted = read_requirements(scratch)?;
         let state_versions = pinned(scratch, &self.state);
@@ -535,7 +557,7 @@ impl Resolver for Terraform<'_> {
                 (None, None) => self.package(source, &constraint)?,
             });
         }
-        std::fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
+        fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
@@ -544,6 +566,9 @@ impl Resolver for Terraform<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("terraform") else {
         eprintln!("terraform has no registry entry");

@@ -163,7 +163,7 @@ fn shaped_options(
     required
 }
 
-pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
+pub(in crate) fn setting_name(option: &str) -> Result<String, DxError> {
     let bare = option
         .strip_prefix("--")
         .ok_or_else(|| dx_process::invalid_setting(option))?;
@@ -207,7 +207,7 @@ pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxErro
     Ok(protected)
 }
 
-pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+pub(in crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
     if resolved.targets.is_empty() {
         (Scope::Repository, vec![describe_scope(&Scope::Repository)])
     } else {
@@ -215,7 +215,7 @@ pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<Str
     }
 }
 
-pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+pub(in crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
     let (scope, labels) = workflow_scope_labels(resolved);
     if resolved.targets.is_empty() {
         (scope, labels)
@@ -268,6 +268,7 @@ pub fn plan_build_with(
     )
 }
 
+/// The command aspects.
 #[must_use]
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
     let aspects = match consumer {
@@ -709,7 +710,7 @@ mod tests {
     use crate::resolve::{FakeQuery, resolve};
     use dx_process::Scope;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use std::collections::BTreeSet;
+    use alloc::collections::BTreeSet;
     use std::path::PathBuf;
 
     fn resolved(targets: &[&str]) -> ResolvedScope {

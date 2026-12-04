@@ -1,8 +1,16 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_native};
+//! Parser for dscanner output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dscanner";
 
+/// Parses dscanner.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_dscanner(
     stdout: &[u8],
     code: Option<i32>,
@@ -144,22 +152,42 @@ mod tests {
 
     #[test]
     fn dscanner_never_trusts_an_exit_that_disagrees_with_its_output() {
-        assert!(run(WARN, 0).is_err());
-        assert!(run(b"", 1).is_err());
-        assert!(run(b"", 2).is_err());
-        assert!(parse_dscanner(b"", None, &[A]).is_err());
-        assert!(run(WARN, 2).is_err());
+        assert!(run(WARN, 0).err().is_some());
+        assert!(run(b"", 1).err().is_some());
+        assert!(run(b"", 2).err().is_some());
+        assert!(parse_dscanner(b"", None, &[A]).err().is_some());
+        assert!(run(WARN, 2).err().is_some());
     }
 
     #[test]
     fn dscanner_fails_closed_on_anything_outside_the_format() {
-        assert!(run(b"boom\n", 1).is_err());
-        assert!(run(b"dx\t/s/a.d\t1\n", 1).is_err());
-        assert!(run(b"dx\t/s/c.d\t1\t1\t1\t2\twarn\tn\tm\n", 1).is_err());
-        assert!(run(b"dx\t/s/a.d\t0\t1\t1\t2\twarn\tn\tm\n", 1).is_err());
-        assert!(run(b"dx\t/s/a.d\tx\t1\t1\t2\twarn\tn\tm\n", 1).is_err());
-        assert!(run(b"dx\t/s/a.d\t1\t1\t1\t2\tinfo\tn\tm\n", 1).is_err());
-        assert!(run(b"dx\t/s/a.d\t1\t1\t1\t2\twarn\t\tm\n", 1).is_err());
-        assert!(run(b"WARN\n\xff\n", 1).is_err());
+        assert!(run(b"boom\n", 1).err().is_some());
+        assert!(run(b"dx\t/s/a.d\t1\n", 1).err().is_some());
+        assert!(
+            run(b"dx\t/s/c.d\t1\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t0\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\tx\t1\t1\t2\twarn\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t1\t1\t1\t2\tinfo\tn\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            run(b"dx\t/s/a.d\t1\t1\t1\t2\twarn\t\tm\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(run(b"WARN\n\xff\n", 1).err().is_some());
     }
 }

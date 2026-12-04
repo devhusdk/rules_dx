@@ -1,18 +1,27 @@
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::util::{Failure, Outcome, reject, unzip, usage};
 use crate::xcode::{PLUTIL, Tools, components};
 
+/// The prefix.
 pub const PREFIX: &str = "apple_ios_xcframework";
 
 #[derive(Debug, Default, PartialEq, Eq)]
+/// The slice.
 pub struct Slice {
+    /// The platforms.
     pub platforms: Vec<String>,
+    /// The minos.
     pub minos: String,
+    /// The install name.
     pub install_name: String,
 }
 
 #[must_use]
+/// Implements parse slice.
+#[inline]
 pub fn parse_slice(loads: &str) -> Slice {
     let mut found = Slice::default();
     let mut command = "";
@@ -112,7 +121,7 @@ impl Check<'_> {
     }
 }
 
-fn write(path: &Path, result: std::io::Result<()>) -> Result<(), Failure> {
+fn write(path: &Path, result: io::Result<()>) -> Result<(), Failure> {
     result.map_err(|error| usage(format!("cannot write {}: {error}", path.display())))
 }
 
@@ -140,7 +149,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
         || archive.clone(),
         |base| base.to_string_lossy().into_owned(),
     );
-    if let Err(error) = std::fs::create_dir_all(work)
+    if let Err(error) = fs::create_dir_all(work)
         .map_err(|error| error.to_string())
         .and_then(|()| unzip(archive_path, work).map_err(|error| error.to_string()))
     {
@@ -231,7 +240,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
             )));
         }
         let module_text =
-            String::from_utf8_lossy(&std::fs::read(&modulemap).unwrap_or_default()).into_owned();
+            String::from_utf8_lossy(&fs::read(&modulemap).unwrap_or_default()).into_owned();
         if !module_text.contains(&format!("framework module {name} ")) {
             return Err(reject(format!(
                 "{identifier}/{path}/Modules/module.modulemap declares no framework module {name}"
@@ -311,7 +320,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     }
 
     dx_atomic_fs::discard_dir(work);
-    write(Path::new(out), std::fs::copy(archive_path, out).map(|_| ()))?;
+    write(Path::new(out), fs::copy(archive_path, out).map(|_| ()))?;
     write(
         Path::new(report),
         dx_atomic_fs::write_scratch(Path::new(report), text.as_bytes()),
@@ -320,6 +329,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let report = args.first().map_or("", String::as_str);
     let work = PathBuf::from(format!("{report}.unpacked"));

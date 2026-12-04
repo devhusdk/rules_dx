@@ -1,3 +1,4 @@
+//! Atomic file writes, locks, leases and managed links.
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -7,36 +8,120 @@
     )
 )]
 
+/// Commit.
 pub mod commit;
+/// Lease.
 pub mod lease;
+/// Managed.
 pub mod managed;
+/// Path io.
 pub mod path_io;
 
+use core::time::Duration;
 use std::fs::File;
 use std::io;
-use std::path::Path;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub use managed::{
     EntryKind, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, materialize_file,
     materialize_file_with, remove_managed, replace_pointer,
 };
+use std::env;
+use std::fs;
+use std::process;
+use std::sync::mpsc;
+use std::thread;
+use std::time;
+
+const STAGING_SUFFIX: &str = ".tmp";
+const STAGING_NAME_MAX: usize = 200;
+
+const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
+
+/// Lock poll.
+pub const LOCK_POLL: Duration = Duration::from_millis(50);
+
+#[derive(Clone, Copy)]
+pub(in crate) enum Durability {
+    Synced,
+    Unsynced,
+}
+
+/// Staged file.
+#[derive(Debug)]
+pub struct StagedFile {
+    staging: tempfile::NamedTempFile,
+    dest: PathBuf,
+}
+
+impl StagedFile {
+    /// Commit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn commit(self) -> io::Result<()> {
+        persist(self.staging, &self.dest, Durability::Synced)
+    }
+
+    /// Commit as.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn commit_as(self, dest: &Path) -> io::Result<()> {
+        persist(self.staging, dest, Durability::Synced)
+    }
+
+    /// Create.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn create(dest: &Path) -> io::Result<Self> {
+        let staging = staging_for(dest)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            staging
+                .as_file()
+                .set_permissions(fs::Permissions::from_mode(0o644))?;
+        }
+        Ok(Self {
+            staging,
+            dest: dest.to_owned(),
+        })
+    }
+
+    /// File mut.
+    #[inline]
+    pub fn file_mut(&mut self) -> &mut File {
+        self.staging.as_file_mut()
+    }
+
+    /// Path.
+    #[inline]
+    pub fn path(&self) -> &Path {
+        self.staging.path()
+    }
+}
 
 fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
     let parent = path
         .parent()
-        .filter(|parent| !parent.as_os_str().is_empty());
-    if let Some(parent) = parent {
-        std::fs::create_dir_all(long_path(parent)?)?;
+        .filter(|candidate| !candidate.as_os_str().is_empty());
+    if let Some(dir) = parent {
+        fs::create_dir_all(long_path(dir)?)?;
     }
     tempfile::Builder::new()
         .prefix(&staging_prefix(path))
         .suffix(STAGING_SUFFIX)
-        .tempfile_in(long_path(parent.unwrap_or(Path::new(".")))?)
+        .tempfile_in(long_path(parent.unwrap_or_else(|| Path::new(".")))?)
 }
-
-const STAGING_SUFFIX: &str = ".tmp";
-const STAGING_NAME_MAX: usize = 200;
 
 fn truncated_name(path: &Path) -> String {
     let name = path
@@ -45,7 +130,7 @@ fn truncated_name(path: &Path) -> String {
         .unwrap_or_default();
     let mut out = String::with_capacity(name.len().min(STAGING_NAME_MAX));
     for char in name.chars() {
-        if out.len() + char.len_utf8() > STAGING_NAME_MAX {
+        if out.len().saturating_add(char.len_utf8()) > STAGING_NAME_MAX {
             break;
         }
         out.push(char);
@@ -57,15 +142,16 @@ fn staging_prefix(path: &Path) -> String {
     format!(".{}.", truncated_name(path))
 }
 
-fn sibling_dir(path: &Path) -> std::path::PathBuf {
-    let parent = path.parent().map(dx_path::without_verbatim);
-    match parent {
+fn sibling_dir(path: &Path) -> PathBuf {
+    let verbatim_free = path.parent().map(dx_path::without_verbatim);
+    match verbatim_free {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => std::path::PathBuf::from("."),
+        _ => PathBuf::from("."),
     }
 }
 
-#[must_use]
+/// Is staging sibling.
+#[inline]
 pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
     if candidate == target || sibling_dir(candidate) != sibling_dir(target) {
         return false;
@@ -74,24 +160,30 @@ pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
         return false;
     };
     let prefix = staging_prefix(target);
-    name.len() > prefix.len() + STAGING_SUFFIX.len()
+    name.len() > prefix.len().saturating_add(STAGING_SUFFIX.len())
         && name.starts_with(&prefix)
         && name.ends_with(STAGING_SUFFIX)
 }
 
-pub fn discard_file(path: impl AsRef<Path>) {
-    let path = path.as_ref();
-    log_discard_error(path, std::fs::remove_file(path));
+/// Discard file.
+#[inline]
+pub fn discard_file<Target: AsRef<Path>>(target: Target) {
+    let path = target.as_ref();
+    log_discard_error(path, fs::remove_file(path));
 }
 
-pub fn discard_dir(path: impl AsRef<Path>) {
-    let path = path.as_ref();
-    log_discard_error(path, std::fs::remove_dir_all(path));
+/// Discard dir.
+#[inline]
+pub fn discard_dir<Target: AsRef<Path>>(target: Target) {
+    let path = target.as_ref();
+    log_discard_error(path, fs::remove_dir_all(path));
 }
 
-pub fn write_hint(path: impl AsRef<Path>, content: impl AsRef<[u8]>) {
-    let path = path.as_ref();
-    if let Err(error) = std::fs::write(path, content) {
+/// Write hint.
+#[inline]
+pub fn write_hint<Target: AsRef<Path>, Content: AsRef<[u8]>>(target: Target, content: Content) {
+    let path = target.as_ref();
+    if let Err(error) = fs::write(path, content) {
         tracing::info!(path = %path.display(), %error, "cannot write hint file");
     }
 }
@@ -104,11 +196,11 @@ fn log_discard_error(path: &Path, result: io::Result<()>) {
     }
 }
 
-const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
-
+/// Remove stale staging.
+#[inline]
 pub fn remove_stale_staging(target: &Path) {
     let parent = sibling_dir(target);
-    let Ok(entries) = std::fs::read_dir(&parent) else {
+    let Ok(entries) = fs::read_dir(&parent) else {
         return;
     };
     for entry in entries.flatten() {
@@ -127,10 +219,22 @@ pub fn remove_stale_staging(target: &Path) {
     }
 }
 
+/// Write atomic.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Synced)
 }
 
+/// Write scratch.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
 }
@@ -142,19 +246,13 @@ fn write_staged(path: &Path, content: &[u8], durability: Durability) -> io::Resu
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mode =
-            std::fs::metadata(path).map_or(0o644, |metadata| metadata.permissions().mode() & 0o777);
+            fs::metadata(path).map_or(0o644, |metadata| metadata.permissions().mode() & 0o777);
         staging
             .as_file()
-            .set_permissions(std::fs::Permissions::from_mode(mode))?;
+            .set_permissions(fs::Permissions::from_mode(mode))?;
     }
     staging.write_all(content)?;
     persist(staging, path, durability)
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Durability {
-    Synced,
-    Unsynced,
 }
 
 fn persist(
@@ -205,8 +303,8 @@ fn cannot_sync(error: &io::Error) -> bool {
 fn sync_parent(path: &Path) -> io::Result<()> {
     let parent = path
         .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+        .filter(|candidate| !candidate.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     match File::open(parent) {
         Ok(dir) => dir_sync_outcome(dir.sync_all()),
         Err(_) => Ok(()),
@@ -218,7 +316,7 @@ fn sync_parent(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn open_source(src: &Path) -> io::Result<File> {
+pub(in crate) fn open_source(src: &Path) -> io::Result<File> {
     let file = File::open(src).map_err(|error| {
         io::Error::new(
             error.kind(),
@@ -234,7 +332,7 @@ pub(crate) fn open_source(src: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-pub(crate) fn persist_copy(
+pub(in crate) fn persist_copy(
     mut source: File,
     mut staging: tempfile::NamedTempFile,
     dest: &Path,
@@ -248,73 +346,51 @@ pub(crate) fn persist_copy(
         let bits = if executable { 0o755 } else { 0o644 };
         staging
             .as_file()
-            .set_permissions(std::fs::Permissions::from_mode(bits))?;
+            .set_permissions(fs::Permissions::from_mode(bits))?;
     }
     persist(staging, dest, durability)
 }
 
+/// Copy atomic.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn copy_atomic(src: &Path, dest: &Path) -> io::Result<()> {
     let source = open_source(src)?;
     persist_copy(source, staging_for(dest)?, dest, Durability::Synced)
 }
 
+/// Copy scratch.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn copy_scratch(src: &Path, dest: &Path) -> io::Result<()> {
     let source = open_source(src)?;
     persist_copy(source, staging_for(dest)?, dest, Durability::Unsynced)
 }
 
-pub struct StagedFile {
-    staging: tempfile::NamedTempFile,
-    dest: std::path::PathBuf,
-}
-
-impl StagedFile {
-    pub fn create(dest: &Path) -> io::Result<Self> {
-        let staging = staging_for(dest)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            staging
-                .as_file()
-                .set_permissions(std::fs::Permissions::from_mode(0o644))?;
-        }
-        Ok(Self {
-            staging,
-            dest: dest.to_owned(),
-        })
-    }
-
-    pub fn file_mut(&mut self) -> &mut File {
-        self.staging.as_file_mut()
-    }
-
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        self.staging.path()
-    }
-
-    pub fn commit(self) -> io::Result<()> {
-        persist(self.staging, &self.dest, Durability::Synced)
-    }
-
-    pub fn commit_as(self, dest: &Path) -> io::Result<()> {
-        persist(self.staging, dest, Durability::Synced)
-    }
-}
-
 #[cfg(windows)]
-fn long_path(path: &Path) -> io::Result<std::path::PathBuf> {
-    Ok(dx_path::verbatim(&std::path::absolute(path)?))
+fn long_path(path: &Path) -> io::Result<PathBuf> {
+    use std::path::absolute;
+    Ok(dx_path::verbatim(&absolute(path)?))
 }
 
 #[cfg(not(windows))]
-fn long_path(path: &Path) -> io::Result<std::path::PathBuf> {
+fn long_path(path: &Path) -> io::Result<PathBuf> {
     Ok(path.to_owned())
 }
 
-pub const LOCK_POLL: Duration = Duration::from_millis(50);
-
-pub fn lock_exclusive(file: &File, timeout: Duration) -> Result<(), std::fs::TryLockError> {
+/// Lock exclusive.
+///
+/// # Errors
+///
+/// Returns an error when the lock stays busy past the timeout.
+#[inline]
+pub fn lock_exclusive(file: &File, timeout: Duration) -> Result<(), fs::TryLockError> {
     lock_exclusive_waiting(file, timeout, &mut || {})
 }
 
@@ -322,17 +398,17 @@ fn lock_exclusive_waiting(
     file: &File,
     timeout: Duration,
     on_wait: &mut dyn FnMut(),
-) -> Result<(), std::fs::TryLockError> {
+) -> Result<(), fs::TryLockError> {
     let start = Instant::now();
     loop {
         match file.try_lock() {
             Ok(()) => return Ok(()),
-            Err(std::fs::TryLockError::WouldBlock) => {
+            Err(fs::TryLockError::WouldBlock) => {
                 if start.elapsed() >= timeout {
-                    return Err(std::fs::TryLockError::WouldBlock);
+                    return Err(fs::TryLockError::WouldBlock);
                 }
                 on_wait();
-                std::thread::sleep(LOCK_POLL);
+                thread::sleep(LOCK_POLL);
             }
             Err(other) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
         }
@@ -342,10 +418,9 @@ fn lock_exclusive_waiting(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn dir_entries(dir: &Path) -> Vec<String> {
-        std::fs::read_dir(dir)
+        fs::read_dir(dir)
             .expect("list dir")
             .map(|entry| {
                 entry
@@ -361,7 +436,7 @@ mod tests {
     fn copy_of_a_directory_names_the_source() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
         let src = scratch.path().join("tree");
-        std::fs::create_dir_all(&src).expect("dir");
+        fs::create_dir_all(&src).expect("dir");
         let dest = scratch.path().join("out").join("copy");
         for result in [copy_atomic(&src, &dest), copy_scratch(&src, &dest)] {
             let error = result.expect_err("a directory is not a file");
@@ -391,9 +466,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
         let file = scratch.path().join("a.bin");
         let dir = scratch.path().join("tree");
-        std::fs::write(&file, b"x").expect("seed file");
-        std::fs::create_dir_all(dir.join("nested")).expect("seed dir");
-        std::fs::write(dir.join("nested").join("b.bin"), b"y").expect("seed nested");
+        fs::write(&file, b"x").expect("seed file");
+        fs::create_dir_all(dir.join("nested")).expect("seed dir");
+        fs::write(dir.join("nested").join("b.bin"), b"y").expect("seed nested");
         discard_file(&file);
         discard_dir(&dir);
         assert!(!file.exists());
@@ -407,7 +482,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
         let file = scratch.path().join("holder");
         write_hint(&file, "label");
-        assert_eq!(std::fs::read_to_string(&file).expect("read hint"), "label");
+        assert_eq!(fs::read_to_string(&file).expect("read hint"), "label");
         let orphan = scratch.path().join("missing").join("holder");
         write_hint(&orphan, "label");
         assert!(!orphan.exists());
@@ -421,9 +496,9 @@ mod tests {
         write_atomic(&dest, b"old").expect("seed");
         let mut staged = StagedFile::create(&dest).expect("stage");
         staged.file_mut().write_all(b"new").expect("write");
-        assert_eq!(std::fs::read(&dest).expect("read"), b"old");
+        assert_eq!(fs::read(&dest).expect("read"), b"old");
         staged.commit().expect("commit");
-        assert_eq!(std::fs::read(&dest).expect("read"), b"new");
+        assert_eq!(fs::read(&dest).expect("read"), b"new");
         assert_eq!(
             dir_entries(&scratch.path().join("out")),
             vec!["a.bin".to_owned()]
@@ -442,15 +517,15 @@ mod tests {
         second.file_mut().write_all(b"blob").expect("write");
         let dest = scratch.path().join("abc");
         second.commit_as(&dest).expect("commit");
-        assert_eq!(std::fs::read(&dest).expect("read"), b"blob");
+        assert_eq!(fs::read(&dest).expect("read"), b"blob");
         assert_eq!(dir_entries(scratch.path()), vec!["abc".to_owned()]);
     }
 
     #[cfg(target_os = "linux")]
     fn open_paths() -> Vec<PathBuf> {
-        std::fs::read_dir("/proc/self/fd")
+        fs::read_dir("/proc/self/fd")
             .expect("list fds")
-            .filter_map(|entry| std::fs::read_link(entry.expect("fd").path()).ok())
+            .filter_map(|entry| fs::read_link(entry.expect("fd").path()).ok())
             .collect()
     }
 
@@ -466,7 +541,7 @@ mod tests {
             assert!(open_paths().contains(&path));
             let sealed = seal(staging, durability).expect("seal");
             assert!(!open_paths().contains(&path));
-            assert_eq!(std::fs::read(&sealed).expect("read"), b"tool bytes\n");
+            assert_eq!(fs::read(&sealed).expect("read"), b"tool bytes\n");
         }
     }
 
@@ -478,7 +553,7 @@ mod tests {
         let mut staged = StagedFile::create(&dest).expect("stage");
         staged.file_mut().write_all(b"partial").expect("write");
         drop(staged);
-        assert_eq!(dir_entries(scratch.path()), [] as [std::string::String; 0]);
+        assert_eq!(dir_entries(scratch.path()), Vec::<String>::new());
     }
 
     #[test]
@@ -487,12 +562,12 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let nested = dir.join("sub").join("a.txt");
         assert_eq!(
-            std::fs::read(&nested).map_err(|e| e.kind()),
+            fs::read(&nested).map_err(|e| e.kind()),
             Err(io::ErrorKind::NotFound)
         );
         write_atomic(&nested, b"hello\n").expect("write");
-        assert_eq!(std::fs::read(&nested).expect("read back"), b"hello\n");
-        let entries: Vec<_> = std::fs::read_dir(dir.join("sub"))
+        assert_eq!(fs::read(&nested).expect("read back"), b"hello\n");
+        let entries: Vec<_> = fs::read_dir(dir.join("sub"))
             .expect("list target dir")
             .map(|entry| {
                 entry
@@ -504,11 +579,8 @@ mod tests {
             .collect();
         assert_eq!(entries, vec!["a.txt".to_owned()]);
         write_atomic(&nested, b"updated\n").expect("overwrite");
-        assert_eq!(
-            std::fs::read(&nested).expect("read overwrite"),
-            b"updated\n"
-        );
-        let entries: Vec<_> = std::fs::read_dir(dir.join("sub"))
+        assert_eq!(fs::read(&nested).expect("read overwrite"), b"updated\n");
+        let entries: Vec<_> = fs::read_dir(dir.join("sub"))
             .expect("list target dir after overwrite")
             .map(|entry| {
                 entry
@@ -527,24 +599,24 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-parents-").unwrap();
         let nested = scratch.path().join("a").join("b").join("c.txt");
         write_atomic(&nested, b"deep\n").expect("deep write");
-        assert_eq!(std::fs::read(&nested).expect("deep read"), b"deep\n");
+        assert_eq!(fs::read(&nested).expect("deep read"), b"deep\n");
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn bare_name_stages_in_current_directory() {
-        if std::env::var_os("DX_ATOMIC_FS_BARE_CHILD").is_some() {
+        if env::var_os("DX_ATOMIC_FS_BARE_CHILD").is_some() {
             let bare = PathBuf::from("dx-atomic-fs-bare-tmp.txt");
             write_atomic(&bare, b"bare\n").expect("bare write");
-            assert_eq!(std::fs::read(&bare).expect("bare read"), b"bare\n");
-            std::fs::remove_file(&bare).expect("bare cleanup");
-            std::fs::write("dx-atomic-fs-bare-child-ok", b"ok").expect("sentinel");
+            assert_eq!(fs::read(&bare).expect("bare read"), b"bare\n");
+            fs::remove_file(&bare).expect("bare cleanup");
+            fs::write("dx-atomic-fs-bare-child-ok", b"ok").expect("sentinel");
             return;
         }
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-bare-").unwrap();
-        let original = std::env::current_dir().expect("cwd");
+        let original = env::current_dir().expect("cwd");
         let spawn = || {
-            std::process::Command::new(std::env::current_exe().expect("test binary"))
+            process::Command::new(env::current_exe().expect("test binary"))
                 .args(["tests::bare_name_stages_in_current_directory", "--exact"])
                 .current_dir(scratch.path())
                 .env("DX_ATOMIC_FS_BARE_CHILD", "run")
@@ -557,7 +629,7 @@ mod tests {
             scratch.path().join("dx-atomic-fs-bare-child-ok").exists(),
             "child ran the assertions"
         );
-        assert_eq!(std::env::current_dir().expect("cwd"), original);
+        assert_eq!(env::current_dir().expect("cwd"), original);
         scratch.close().expect("cleanup");
     }
 
@@ -569,15 +641,11 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-atomic-fs-mode-").unwrap();
             let executable = scratch.path().join("run.sh");
             write_atomic(&executable, b"echo hi\n").expect("create executable");
-            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))
-                .expect("chmod 755");
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).expect("chmod 755");
             write_atomic(&executable, b"echo updated\n").expect("overwrite executable");
+            assert_eq!(fs::read(&executable).expect("read back"), b"echo updated\n");
             assert_eq!(
-                std::fs::read(&executable).expect("read back"),
-                b"echo updated\n"
-            );
-            assert_eq!(
-                std::fs::metadata(&executable)
+                fs::metadata(&executable)
                     .expect("metadata")
                     .permissions()
                     .mode()
@@ -586,12 +654,11 @@ mod tests {
             );
             let private = scratch.path().join("secret.txt");
             write_atomic(&private, b"secret\n").expect("create private");
-            std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600))
-                .expect("chmod 600");
+            fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).expect("chmod 600");
             write_atomic(&private, b"rotated\n").expect("overwrite private");
-            assert_eq!(std::fs::read(&private).expect("read back"), b"rotated\n");
+            assert_eq!(fs::read(&private).expect("read back"), b"rotated\n");
             assert_eq!(
-                std::fs::metadata(&private)
+                fs::metadata(&private)
                     .expect("metadata")
                     .permissions()
                     .mode()
@@ -601,7 +668,7 @@ mod tests {
             let crlf = scratch.path().join("crlf.txt");
             write_atomic(&crlf, b"line\r\n").expect("create crlf");
             write_atomic(&crlf, b"updated\r\n").expect("overwrite crlf");
-            assert_eq!(std::fs::read(&crlf).expect("read back"), b"updated\r\n");
+            assert_eq!(fs::read(&crlf).expect("read back"), b"updated\r\n");
             scratch.close().expect("cleanup");
         }
     }
@@ -611,11 +678,11 @@ mod tests {
     fn non_unix_copies_replace_the_destination() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-bytes-").unwrap();
         let src = scratch.path().join("src.bin");
-        std::fs::write(&src, b"payload\n").expect("write src");
+        fs::write(&src, b"payload\n").expect("write src");
         let dest = scratch.path().join("dest.bin");
         copy_atomic(&src, &dest).expect("copy");
         copy_atomic(&src, &dest).expect("copy over");
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"payload\n");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"payload\n");
         scratch.close().expect("cleanup");
     }
 
@@ -625,28 +692,24 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-bytes-").unwrap();
         let target = scratch.path().join("roundtrip.txt");
         write_atomic(&target, b"hello\n").expect("write");
-        assert_eq!(std::fs::read(&target).expect("read back"), b"hello\n");
+        assert_eq!(fs::read(&target).expect("read back"), b"hello\n");
         write_atomic(&target, b"updated\r\n").expect("overwrite crlf");
-        assert_eq!(std::fs::read(&target).expect("read back"), b"updated\r\n");
+        assert_eq!(fs::read(&target).expect("read back"), b"updated\r\n");
         write_atomic(&target, b"no-newline").expect("overwrite bare");
-        assert_eq!(std::fs::read(&target).expect("read back"), b"no-newline");
+        assert_eq!(fs::read(&target).expect("read back"), b"no-newline");
         scratch.close().expect("cleanup");
     }
 
     #[cfg(unix)]
     fn chmod(path: &Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("chmod");
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
     }
 
     #[cfg(unix)]
     fn mode_of(path: &Path) -> u32 {
         use std::os::unix::fs::PermissionsExt as _;
-        std::fs::metadata(path)
-            .expect("metadata")
-            .permissions()
-            .mode()
-            & 0o777
+        fs::metadata(path).expect("metadata").permissions().mode() & 0o777
     }
 
     #[test]
@@ -654,7 +717,7 @@ mod tests {
     fn writes_into_a_directory_it_cannot_read() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-write-only-dir-").unwrap();
         let dir = scratch.path().join("drop");
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir).expect("mkdir");
         chmod(&dir, 0o300);
         let target = dir.join("out.txt");
         let first = write_atomic(&target, b"first\n");
@@ -662,14 +725,14 @@ mod tests {
         chmod(&dir, 0o755);
         first.expect("create in write-only dir");
         second.expect("replace in write-only dir");
-        assert_eq!(std::fs::read(&target).expect("read back"), b"second\n");
+        assert_eq!(fs::read(&target).expect("read back"), b"second\n");
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_filesystem_that_cannot_sync_counts_as_synced() {
-        assert!(sync_outcome(Ok(())).is_ok());
-        assert!(sync_outcome(Err(io::ErrorKind::Unsupported.into())).is_ok());
+        sync_outcome(Ok(())).expect("sync outcome is ok");
+        sync_outcome(Err(io::ErrorKind::Unsupported.into())).expect("sync outcome is ok");
         let failed = sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay");
         assert_eq!(failed.kind(), io::ErrorKind::Other);
         assert_eq!(
@@ -681,11 +744,12 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_directory_that_cannot_sync_counts_as_synced() {
-        assert!(dir_sync_outcome(Ok(())).is_ok());
-        assert!(dir_sync_outcome(Err(io::ErrorKind::InvalidInput.into())).is_ok());
-        assert!(dir_sync_outcome(Err(io::ErrorKind::Unsupported.into())).is_ok());
-        let failed =
-            dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay");
+        dir_sync_outcome(Ok(())).expect("sync outcome is ok");
+        dir_sync_outcome(Err(io::ErrorKind::InvalidInput.into())).expect("sync outcome is ok");
+        dir_sync_outcome(Err(io::ErrorKind::Unsupported.into())).expect("sync outcome is ok");
+        let failed = drop(
+            dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay"),
+        );
         assert_eq!(failed.kind(), io::ErrorKind::Other);
     }
 
@@ -695,7 +759,7 @@ mod tests {
         let target = scratch.path().join("mirror").join("a.txt");
         write_scratch(&target, b"first\n").expect("create");
         write_scratch(&target, b"second\n").expect("replace");
-        assert_eq!(std::fs::read(&target).expect("read back"), b"second\n");
+        assert_eq!(fs::read(&target).expect("read back"), b"second\n");
         assert_eq!(names_in(&scratch.path().join("mirror")), ["a.txt"]);
         #[cfg(unix)]
         assert_eq!(mode_of(&target), 0o644);
@@ -754,11 +818,11 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let target = dir.join("n".repeat(250));
         write_atomic(&target, b"x").expect("write");
-        assert_eq!(std::fs::read(&target).expect("read"), b"x");
+        assert_eq!(fs::read(&target).expect("read"), b"x");
     }
 
     fn names_in(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
+        let mut names: Vec<String> = fs::read_dir(dir)
             .expect("list dir")
             .map(|entry| {
                 entry
@@ -777,13 +841,13 @@ mod tests {
     fn copy_atomic_restages_a_read_only_source() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-ro-").unwrap();
         let src = scratch.path().join("src.txt");
-        std::fs::write(&src, b"payload\n").expect("write src");
+        fs::write(&src, b"payload\n").expect("write src");
         chmod(&src, 0o444);
         let out = scratch.path().join("out");
         let dest = out.join("dest.txt");
         copy_atomic(&src, &dest).expect("first copy");
         copy_atomic(&src, &dest).expect("second copy");
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"payload\n");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"payload\n");
         assert_eq!(mode_of(&dest), 0o644);
         assert_eq!(names_in(&out), vec!["dest.txt".to_owned()]);
         scratch.close().expect("cleanup");
@@ -794,12 +858,12 @@ mod tests {
     fn copy_atomic_keeps_exec_bit_as_0755() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-exec-").unwrap();
         let src = scratch.path().join("tool");
-        std::fs::write(&src, b"tool bytes\n").expect("write src");
+        fs::write(&src, b"tool bytes\n").expect("write src");
         chmod(&src, 0o555);
         let dest = scratch.path().join("staged-tool");
         copy_atomic(&src, &dest).expect("first copy");
         copy_atomic(&src, &dest).expect("second copy");
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"tool bytes\n");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"tool bytes\n");
         assert_eq!(mode_of(&dest), 0o755);
         scratch.close().expect("cleanup");
     }
@@ -809,12 +873,12 @@ mod tests {
     fn copy_atomic_replaces_a_read_only_dest() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-dest-").unwrap();
         let src = scratch.path().join("src.txt");
-        std::fs::write(&src, b"new\n").expect("write src");
+        fs::write(&src, b"new\n").expect("write src");
         let dest = scratch.path().join("dest.txt");
-        std::fs::write(&dest, b"old\n").expect("write dest");
+        fs::write(&dest, b"old\n").expect("write dest");
         chmod(&dest, 0o444);
         copy_atomic(&src, &dest).expect("replace read-only dest");
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"new\n");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"new\n");
         assert_eq!(mode_of(&dest), 0o644);
         scratch.close().expect("cleanup");
     }
@@ -824,15 +888,15 @@ mod tests {
     fn copy_scratch_replaces_a_read_only_dest_and_keeps_the_exec_bit() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-scratch-").unwrap();
         let src = scratch.path().join("tool");
-        std::fs::write(&src, b"tool\n").expect("write src");
+        fs::write(&src, b"tool\n").expect("write src");
         chmod(&src, 0o555);
         let out = scratch.path().join("out");
-        std::fs::create_dir_all(&out).expect("mkdir out");
+        fs::create_dir_all(&out).expect("mkdir out");
         let dest = out.join("tool");
-        std::fs::write(&dest, b"old\n").expect("write dest");
+        fs::write(&dest, b"old\n").expect("write dest");
         chmod(&dest, 0o444);
         copy_scratch(&src, &dest).expect("replace read-only dest");
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"tool\n");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"tool\n");
         assert_eq!(mode_of(&dest), 0o755);
         assert_eq!(names_in(&out), vec!["tool".to_owned()]);
         scratch.close().expect("cleanup");
@@ -842,7 +906,7 @@ mod tests {
     fn copy_atomic_missing_source_leaves_no_staging_file() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-missing-").unwrap();
         let out = scratch.path().join("out");
-        std::fs::create_dir_all(&out).expect("mkdir out");
+        fs::create_dir_all(&out).expect("mkdir out");
         let err = copy_atomic(&scratch.path().join("absent"), &out.join("dest"))
             .expect_err("missing source");
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
@@ -862,9 +926,9 @@ mod tests {
             ".other.abc.tmp",
             ".bashrc",
         ] {
-            std::fs::write(dir.join(name), b"x").expect("write");
+            fs::write(dir.join(name), b"x").expect("write");
         }
-        let long_ago = std::time::SystemTime::now() - Duration::from_hours(2);
+        let long_ago = time::SystemTime::now() - Duration::from_hours(2);
         File::options()
             .write(true)
             .open(&old)
@@ -914,7 +978,7 @@ mod tests {
         let waiter = open_lock_file(&path);
         assert!(matches!(
             lock_exclusive(&waiter, Duration::ZERO),
-            Err(std::fs::TryLockError::WouldBlock)
+            Err(fs::TryLockError::WouldBlock)
         ));
         drop(held);
         drop(waiter);
@@ -928,9 +992,9 @@ mod tests {
         let path = scratch.path().join(".commit.lock");
         let held = open_lock_file(&path);
         lock_exclusive(&held, Duration::from_secs(10)).expect("hold lock");
-        let waiter_path = path;
-        let (blocked, waiting) = std::sync::mpsc::channel();
-        let waiter = std::thread::spawn(move || {
+        let waiter_path = path.clone();
+        let (blocked, waiting) = mpsc::channel();
+        let waiter = thread::spawn(move || {
             let file = open_lock_file(&waiter_path);
             let mut waits = 0;
             lock_exclusive_waiting(&file, Duration::from_secs(30), &mut || {

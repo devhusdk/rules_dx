@@ -52,33 +52,27 @@ fn scan_with(line: &str, compiled: Option<&Regex>) -> Option<usize> {
 }
 
 fn slash_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, slash_scan())?;
-    line.get(end..)
+    scan_with(line, slash_scan()).and_then(|end| line.get(end..))
 }
 
 fn rust_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, rust_scan())?;
-    line.get(end..)
+    scan_with(line, rust_scan()).and_then(|end| line.get(end..))
 }
 
 fn hash_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, hash_scan())?;
-    line.get(end..)
+    scan_with(line, hash_scan()).and_then(|end| line.get(end..))
 }
 
 fn percent_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, percent_scan())?;
-    line.get(end..)
+    scan_with(line, percent_scan()).and_then(|end| line.get(end..))
 }
 
 fn dash_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, dash_scan())?;
-    line.get(end..)
+    scan_with(line, dash_scan()).and_then(|end| line.get(end..))
 }
 
 fn paren_comment(line: &str) -> Option<&str> {
-    let end = scan_with(line, paren_scan())?;
-    line.get(end..)
+    scan_with(line, paren_scan()).and_then(|end| line.get(end..))
 }
 
 pub(crate) fn comment_text(path: &str, line: &str) -> String {
@@ -97,7 +91,7 @@ pub(crate) fn comment_text(path: &str, line: &str) -> String {
 
 pub(crate) fn take_word(rest: &str, word: &str) -> bool {
     match rest.strip_prefix(word) {
-        Some(tail) => !tail.starts_with(|c: char| c == '_' || c.is_alphanumeric()),
+        Some(tail) => !tail.starts_with(|ch: char| ch == '_' || ch.is_alphanumeric()),
         None => false,
     }
 }

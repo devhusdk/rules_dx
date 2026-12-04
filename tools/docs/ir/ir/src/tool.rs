@@ -1,48 +1,244 @@
-use std::fmt::{self, Display};
+use core::error::Error;
+use core::fmt::{self, Display};
+use core::mem;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 pub use dx_atomic_fs::path_io::{self, PathIoError};
 
 use crate::proto::DocIr;
 
+/// A flag name was rejected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FlagError {
+    /// The flag has an empty value.
+    Empty {
+        /// The flag name.
+        flag: String,
+    },
+    /// The flag has no value.
+    MissingValue {
+        /// The flag name.
+        flag: String,
+    },
+    /// The flag was given more than once.
+    Repeated {
+        /// The flag name.
+        flag: String,
+    },
+    /// The flag is required.
+    Required {
+        /// The flag name.
+        flag: String,
+    },
+    /// The flag is not known.
+    Unknown {
+        /// The flag name.
+        flag: String,
+    },
+}
+
+impl Display for FlagError {
+    #[inline]
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Unknown { ref flag } => write!(formatter, "unknown argument '{flag}'"),
+            Self::MissingValue { ref flag } => write!(formatter, "{flag} needs a value"),
+            Self::Empty { ref flag } => write!(formatter, "{flag} must not be empty"),
+            Self::Required { ref flag } => write!(formatter, "{flag} is required"),
+            Self::Repeated { ref flag } => write!(formatter, "{flag} given more than once"),
+        }
+    }
+}
+
+impl Error for FlagError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+impl From<FlagError> for String {
+    #[inline]
+    fn from(error: FlagError) -> Self {
+        error.to_string()
+    }
+}
+
+/// Parsed flag and value pairs.
+#[derive(Debug)]
+pub struct Flags {
+    pairs: Vec<(String, String)>,
+}
+
+impl Flags {
+    /// Takes every value given for `flag`.
+    #[inline]
+    pub fn many(&mut self, flag: &str) -> Vec<String> {
+        let (taken, rest) = mem::take(&mut self.pairs)
+            .into_iter()
+            .partition(|&(ref name, _)| name == flag);
+        self.pairs = rest;
+        taken.into_iter().map(|(_, value)| value).collect()
+    }
+
+    /// Takes the single value given for `flag`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the flag is missing or repeated.
+    #[inline]
+    pub fn one(&mut self, flag: &str) -> Result<String, FlagError> {
+        self.optional(flag)?.ok_or_else(|| FlagError::Required {
+            flag: flag.to_owned(),
+        })
+    }
+
+    /// Takes the value given for `flag`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the flag is repeated.
+    #[inline]
+    pub fn optional(&mut self, flag: &str) -> Result<Option<String>, FlagError> {
+        let mut values = self.many(flag);
+        if values.len() > 1 {
+            return Err(FlagError::Repeated {
+                flag: flag.to_owned(),
+            });
+        }
+        Ok(values.pop())
+    }
+}
+
+/// One source file from a srcs manifest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Source {
+    /// The path to read the file from.
+    pub exec_path: String,
+    /// Whether the file is generated.
+    pub generated: bool,
+    /// The path relative to the package.
+    pub rel: String,
+}
+
+/// A srcs manifest line was malformed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SourcesError {
+    /// The rejected line.
+    pub line: String,
+}
+
+impl Display for SourcesError {
+    #[inline]
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "bad srcs manifest line '{}'", self.line)
+    }
+}
+
+impl Error for SourcesError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+impl From<SourcesError> for String {
+    #[inline]
+    fn from(error: SourcesError) -> Self {
+        error.to_string()
+    }
+}
+
+/// Writing a shard failed.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum WriteShardError {
+    /// The shard did not validate.
+    Encode(crate::Error),
+    /// The file could not be written.
+    Write(PathIoError),
+}
+
+impl Display for WriteShardError {
+    #[inline]
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Encode(ref error) => write!(formatter, "cannot encode IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl Error for WriteShardError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Encode(_) => None,
+            Self::Write(ref error) => Some(error),
+        }
+    }
+}
+
+impl From<WriteShardError> for String {
+    #[inline]
+    fn from(error: WriteShardError) -> Self {
+        error.to_string()
+    }
+}
+
+/// Parses flags and runs a subcommand, then returns its exit code.
+#[inline]
 #[must_use]
-pub fn run_process<O, PE, RE>(
+pub fn run_process<O, PE, RE, P, R>(
     program: &str,
     usage: &str,
-    parse: impl FnOnce(&[String]) -> Result<O, PE>,
-    run: impl FnOnce(&O) -> Result<(), RE>,
+    parse: P,
+    run: R,
     args: &[String],
 ) -> i32
 where
     PE: Display,
     RE: Display,
+    P: FnOnce(&[String]) -> Result<O, PE>,
+    R: FnOnce(&O) -> Result<(), RE>,
 {
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = execute(args, program, usage, parse, run, &mut stdout, &mut stderr);
     if !stdout.is_empty() {
-        println!("{stdout}");
+        drop(writeln!(io::stdout(), "{stdout}"));
     }
     if !stderr.is_empty() {
-        eprintln!("{stderr}");
+        drop(writeln!(io::stderr(), "{stderr}"));
     }
     i32::from(code)
 }
 
-fn execute<O, PE, RE>(
+fn execute<O, PE, RE, P, R>(
     args: &[String],
     program: &str,
     usage: &str,
-    parse: impl FnOnce(&[String]) -> Result<O, PE>,
-    run: impl FnOnce(&O) -> Result<(), RE>,
+    parse: P,
+    run: R,
     stdout: &mut String,
     stderr: &mut String,
 ) -> u8
 where
     PE: Display,
     RE: Display,
+    P: FnOnce(&[String]) -> Result<O, PE>,
+    R: FnOnce(&O) -> Result<(), RE>,
 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         stdout.push_str(usage);
         return 0;
     }
@@ -62,40 +258,12 @@ where
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FlagError {
-    Unknown { flag: String },
-    MissingValue { flag: String },
-    Empty { flag: String },
-    Required { flag: String },
-    Repeated { flag: String },
-}
-
-impl Display for FlagError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
-            Self::MissingValue { flag } => write!(f, "{flag} needs a value"),
-            Self::Empty { flag } => write!(f, "{flag} must not be empty"),
-            Self::Required { flag } => write!(f, "{flag} is required"),
-            Self::Repeated { flag } => write!(f, "{flag} given more than once"),
-        }
-    }
-}
-
-impl core::error::Error for FlagError {}
-
-impl From<FlagError> for String {
-    fn from(error: FlagError) -> Self {
-        error.to_string()
-    }
-}
-
-#[derive(Debug)]
-pub struct Flags {
-    pairs: Vec<(String, String)>,
-}
-
+/// Splits `args` into flag and value pairs.
+///
+/// # Errors
+///
+/// Fails on an unknown flag, a missing value or an empty value.
+#[inline]
 pub fn flags(args: &[String], known: &[&str]) -> Result<Flags, FlagError> {
     let mut pairs = Vec::new();
     let mut index = 0;
@@ -108,7 +276,7 @@ pub fn flags(args: &[String], known: &[&str]) -> Result<Flags, FlagError> {
                 flag: flag.to_owned(),
             });
         }
-        let Some(value) = args.get(index + 1) else {
+        let Some(value) = args.get(index.saturating_add(1)) else {
             return Err(FlagError::MissingValue {
                 flag: flag.to_owned(),
             });
@@ -119,63 +287,17 @@ pub fn flags(args: &[String], known: &[&str]) -> Result<Flags, FlagError> {
             });
         }
         pairs.push((flag.to_owned(), value.clone()));
-        index += 2;
+        index = index.saturating_add(2);
     }
     Ok(Flags { pairs })
 }
 
-impl Flags {
-    pub fn one(&mut self, flag: &str) -> Result<String, FlagError> {
-        self.optional(flag)?.ok_or_else(|| FlagError::Required {
-            flag: flag.to_owned(),
-        })
-    }
-
-    pub fn optional(&mut self, flag: &str) -> Result<Option<String>, FlagError> {
-        let mut values = self.many(flag);
-        if values.len() > 1 {
-            return Err(FlagError::Repeated {
-                flag: flag.to_owned(),
-            });
-        }
-        Ok(values.pop())
-    }
-
-    pub fn many(&mut self, flag: &str) -> Vec<String> {
-        let (taken, rest) = core::mem::take(&mut self.pairs)
-            .into_iter()
-            .partition(|(name, _)| name == flag);
-        self.pairs = rest;
-        taken.into_iter().map(|(_, value)| value).collect()
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub exec_path: String,
-    pub rel: String,
-    pub generated: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SourcesError {
-    pub line: String,
-}
-
-impl Display for SourcesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "bad srcs manifest line '{}'", self.line)
-    }
-}
-
-impl core::error::Error for SourcesError {}
-
-impl From<SourcesError> for String {
-    fn from(error: SourcesError) -> Self {
-        error.to_string()
-    }
-}
-
+/// Parses a tab separated srcs manifest.
+///
+/// # Errors
+///
+/// Fails on a line that is not `exec_path`, `rel` and a `0` or `1` flag.
+#[inline]
 pub fn parse_sources(text: &str) -> Result<Vec<Source>, SourcesError> {
     text.lines()
         .filter(|line| !line.is_empty())
@@ -184,53 +306,29 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, SourcesError> {
                 line: line.to_owned(),
             };
             let fields: Vec<&str> = line.split('\t').collect();
-            let [exec_path, rel, generated] = fields.as_slice() else {
+            let &[exec_path, rel, flag] = fields.as_slice() else {
                 return Err(bad());
             };
-            let generated = match *generated {
+            let generated = match flag {
                 "1" => true,
                 "0" => false,
                 _ => return Err(bad()),
             };
             Ok(Source {
-                exec_path: (*exec_path).to_owned(),
-                rel: (*rel).to_owned(),
+                exec_path: exec_path.to_owned(),
                 generated,
+                rel: rel.to_owned(),
             })
         })
         .collect()
 }
 
-#[derive(Debug)]
-pub enum WriteShardError {
-    Encode(crate::Error),
-    Write(PathIoError),
-}
-
-impl Display for WriteShardError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Encode(error) => write!(f, "cannot encode IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for WriteShardError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Encode(_) => None,
-            Self::Write(error) => Some(error),
-        }
-    }
-}
-
-impl From<WriteShardError> for String {
-    fn from(error: WriteShardError) -> Self {
-        error.to_string()
-    }
-}
-
+/// Validates a shard and writes it to `out`.
+///
+/// # Errors
+///
+/// Fails when the shard is invalid or the file cannot be written.
+#[inline]
 pub fn write_shard(out: &str, shard: &DocIr) -> Result<(), WriteShardError> {
     let bytes = crate::encode_shard(shard).map_err(WriteShardError::Encode)?;
     let path = Path::new(out);
@@ -245,9 +343,10 @@ pub fn write_shard(out: &str, shard: &DocIr) -> Result<(), WriteShardError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     fn args(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
+        list.iter().map(|item| (*item).to_owned()).collect()
     }
 
     fn rejected(list: &[&str]) -> (FlagError, String) {
@@ -271,7 +370,7 @@ mod tests {
             "prog",
             "usage: prog",
             |args| flags(args, &["--a"]).map(|_| ()),
-            |()| run_result,
+            |&()| run_result,
             &mut stdout,
             &mut stderr,
         );
@@ -284,10 +383,10 @@ mod tests {
             "prog",
             "usage: prog",
             |args| flags(args, &["--a"]).map(|_| ()),
-            |()| Ok::<(), FlagError>(()),
+            |&()| Ok::<(), FlagError>(()),
             &args(&["--x", "1"]),
         );
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
     }
 
     #[test]
@@ -425,7 +524,7 @@ mod tests {
 
     #[test]
     fn write_shard_reports_unwritable_path() {
-        let exe = std::env::current_exe().unwrap_or_default();
+        let exe = env::current_exe().unwrap_or_default();
         let out = exe.join("shard.bin").display().to_string();
         let shard = DocIr {
             language: "rust".to_owned(),

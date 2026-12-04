@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
@@ -101,90 +101,90 @@ fn after_help_of(command: super::command::Command) -> String {
     clippy::struct_excessive_bools,
     reason = "independent on/off options, one per command line flag"
 )]
-pub(crate) struct Flags {
-    pub(crate) workspace: Option<OsString>,
-    pub(crate) quiet: bool,
-    pub(crate) verbose: bool,
-    pub(crate) color: Option<String>,
-    pub(crate) output: Option<String>,
-    pub(crate) diff: bool,
-    pub(crate) poll: bool,
-    pub(crate) path_only: bool,
-    pub(crate) report: Vec<ReportRequest>,
-    pub(crate) fail_on: Option<String>,
-    pub(crate) build_slots: Option<String>,
-    pub(crate) build_slots_wait: Option<String>,
-    pub(crate) include_edits: bool,
-    pub(crate) max_findings: Option<u32>,
-    pub(crate) apply: bool,
-    pub(crate) unsafe_fixes: bool,
-    pub(crate) online: bool,
-    pub(crate) breaking_against: Option<String>,
-    pub(crate) debug: bool,
-    pub(crate) release: bool,
-    pub(crate) agents: Vec<Agent>,
-    pub(crate) ci: Option<Ci>,
-    pub(crate) no_generate: bool,
-    pub(crate) accept_license: Vec<String>,
-    pub(crate) to: Option<String>,
-    pub(crate) here: bool,
-    pub(crate) affected: bool,
-    pub(crate) since: Option<String>,
-    pub(crate) base: Option<String>,
-    pub(crate) lint_scope: Option<String>,
-    pub(crate) serve: bool,
-    pub(crate) port: Option<u16>,
-    pub(crate) host: Option<String>,
-    pub(crate) open: bool,
-    pub(crate) offline: bool,
-    pub(crate) vendor: Option<String>,
-    pub(crate) frozen: bool,
-    pub(crate) outdated: bool,
-    pub(crate) prune: bool,
-    pub(crate) clean_bazel: bool,
-    pub(crate) check: bool,
-    pub(crate) expunge: bool,
-    pub(crate) add_missing: bool,
-    pub(crate) pr: bool,
-    pub(crate) automerge: Option<String>,
-    pub(crate) min_age: Option<u32>,
-    pub(crate) allow_major: bool,
-    pub(crate) max_prs: Option<u16>,
-    pub(crate) reason: Option<String>,
-    pub(crate) accept: Vec<String>,
-    pub(crate) expires: Option<String>,
-    pub(crate) verify: Option<String>,
-    pub(crate) repo: Option<String>,
-    pub(crate) bundle: Option<String>,
-    pub(crate) cases: bool,
-    pub(crate) create: Option<String>,
-    pub(crate) force: bool,
-    pub(crate) disk: bool,
-    pub(crate) bases: bool,
-    pub(crate) capabilities: bool,
-    pub(crate) files: bool,
-    pub(crate) timings: bool,
-    pub(crate) coverage: bool,
-    pub(crate) budget: Option<String>,
-    pub(crate) jobs: Option<u16>,
-    pub(crate) max_regression: Option<u32>,
-    pub(crate) compare: Option<String>,
-    pub(crate) bazel_startup_options: Vec<String>,
-    pub(crate) bazel_options: Vec<String>,
+pub(in crate) struct Flags {
+    pub(in crate) workspace: Option<OsString>,
+    pub(in crate) quiet: bool,
+    pub(in crate) verbose: bool,
+    pub(in crate) color: Option<String>,
+    pub(in crate) output: Option<String>,
+    pub(in crate) diff: bool,
+    pub(in crate) poll: bool,
+    pub(in crate) path_only: bool,
+    pub(in crate) report: Vec<ReportRequest>,
+    pub(in crate) fail_on: Option<String>,
+    pub(in crate) build_slots: Option<String>,
+    pub(in crate) build_slots_wait: Option<String>,
+    pub(in crate) include_edits: bool,
+    pub(in crate) max_findings: Option<u32>,
+    pub(in crate) apply: bool,
+    pub(in crate) unsafe_fixes: bool,
+    pub(in crate) online: bool,
+    pub(in crate) breaking_against: Option<String>,
+    pub(in crate) debug: bool,
+    pub(in crate) release: bool,
+    pub(in crate) agents: Vec<Agent>,
+    pub(in crate) ci: Option<Ci>,
+    pub(in crate) no_generate: bool,
+    pub(in crate) accept_license: Vec<String>,
+    pub(in crate) to: Option<String>,
+    pub(in crate) here: bool,
+    pub(in crate) affected: bool,
+    pub(in crate) since: Option<String>,
+    pub(in crate) base: Option<String>,
+    pub(in crate) lint_scope: Option<String>,
+    pub(in crate) serve: bool,
+    pub(in crate) port: Option<u16>,
+    pub(in crate) host: Option<String>,
+    pub(in crate) open: bool,
+    pub(in crate) offline: bool,
+    pub(in crate) vendor: Option<String>,
+    pub(in crate) frozen: bool,
+    pub(in crate) outdated: bool,
+    pub(in crate) prune: bool,
+    pub(in crate) clean_bazel: bool,
+    pub(in crate) check: bool,
+    pub(in crate) expunge: bool,
+    pub(in crate) add_missing: bool,
+    pub(in crate) pr: bool,
+    pub(in crate) automerge: Option<String>,
+    pub(in crate) min_age: Option<u32>,
+    pub(in crate) allow_major: bool,
+    pub(in crate) max_prs: Option<u16>,
+    pub(in crate) reason: Option<String>,
+    pub(in crate) accept: Vec<String>,
+    pub(in crate) expires: Option<String>,
+    pub(in crate) verify: Option<String>,
+    pub(in crate) repo: Option<String>,
+    pub(in crate) bundle: Option<String>,
+    pub(in crate) cases: bool,
+    pub(in crate) create: Option<String>,
+    pub(in crate) force: bool,
+    pub(in crate) disk: bool,
+    pub(in crate) bases: bool,
+    pub(in crate) capabilities: bool,
+    pub(in crate) files: bool,
+    pub(in crate) timings: bool,
+    pub(in crate) coverage: bool,
+    pub(in crate) budget: Option<String>,
+    pub(in crate) jobs: Option<u16>,
+    pub(in crate) max_regression: Option<u32>,
+    pub(in crate) compare: Option<String>,
+    pub(in crate) bazel_startup_options: Vec<String>,
+    pub(in crate) bazel_options: Vec<String>,
 }
 
 macro_rules! flag_group {
     ($(#[$group_attr:meta])* $name:ident, { $(#[$attr:meta])* $field:ident : $ty:ty $(,)? }) => {
         $(#[$group_attr])*
         #[derive(Args)]
-        pub(crate) struct $name {
+        pub(in crate) struct $name {
             $(#[$group_attr])*
             $(#[$attr])*
-            pub(crate) $field: $ty,
+            pub(in crate) $field: $ty,
         }
 
         impl $name {
-            pub(crate) fn put(self, flags: &mut Flags) {
+            pub(in crate) fn put(self, flags: &mut Flags) {
                 flags.$field = self.$field;
             }
         }
@@ -195,12 +195,12 @@ macro_rules! composite_group {
     ($(#[$group_attr:meta])* $name:ident, { $( $(#[$attr:meta])* $field:ident : $ty:ty ),* $(,)? }) => {
         $(#[$group_attr])*
         #[derive(Args)]
-        pub(crate) struct $name {
-            $( $(#[$attr])* #[command(flatten)] pub(crate) $field: $ty, )*
+        pub(in crate) struct $name {
+            $( $(#[$attr])* #[command(flatten)] pub(in crate) $field: $ty, )*
         }
 
         impl $name {
-            pub(crate) fn put(self, flags: &mut Flags) {
+            pub(in crate) fn put(self, flags: &mut Flags) {
                 $( self.$field.put(flags); )*
             }
         }
@@ -884,63 +884,63 @@ composite_group! {
 }
 
 #[derive(Args)]
-pub(crate) struct BazelTail {
+pub(in crate) struct BazelTail {
     /// Scopes to run on.
-    pub(crate) targets: Vec<OsString>,
+    pub(in crate) targets: Vec<OsString>,
     /// Args after --.
     #[arg(last = true, value_name = "BAZEL_OPTIONS")]
-    pub(crate) passthrough: Vec<String>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
 impl BazelTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+    pub(in crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
         (self.targets, self.passthrough)
     }
 }
 
 #[derive(Args)]
-pub(crate) struct AppTail {
+pub(in crate) struct AppTail {
     /// Targets to run.
     #[arg(value_name = "TARGET")]
-    pub(crate) targets: Vec<OsString>,
+    pub(in crate) targets: Vec<OsString>,
     /// Args after --.
     #[arg(last = true, value_name = "APP_ARGS")]
-    pub(crate) passthrough: Vec<String>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
 impl AppTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+    pub(in crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
         (self.targets, self.passthrough)
     }
 }
 
 #[derive(Args)]
-pub(crate) struct NoPassthroughTail {
+pub(in crate) struct NoPassthroughTail {
     /// Scopes to run on.
-    pub(crate) targets: Vec<OsString>,
+    pub(in crate) targets: Vec<OsString>,
     /// Args after --.
     #[arg(hide = true, last = true)]
-    pub(crate) passthrough: Vec<String>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
 impl NoPassthroughTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+    pub(in crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
         (self.targets, self.passthrough)
     }
 }
 
 #[derive(Args)]
-pub(crate) struct NoScopeTail {
+pub(in crate) struct NoScopeTail {
     /// Stray scopes, collected only so they can be rejected.
     #[arg(hide = true)]
-    pub(crate) targets: Vec<OsString>,
+    pub(in crate) targets: Vec<OsString>,
     /// Args after --.
     #[arg(hide = true, last = true)]
-    pub(crate) passthrough: Vec<String>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
 impl NoScopeTail {
-    pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
+    pub(in crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
         (self.targets, self.passthrough)
     }
 }
@@ -953,20 +953,20 @@ macro_rules! command_args {
         $(
             $(#[$group_attr])*
             #[derive(Args)]
-            pub(crate) struct $variant {
+            pub(in crate) struct $variant {
                 #[command(flatten)]
-                pub(crate) common: CommonArgs,
+                pub(in crate) common: CommonArgs,
                 $(
                     $(#[$attr])*
                     #[command(flatten)]
-                    pub(crate) $field: $ty,
+                    pub(in crate) $field: $ty,
                 )*
                 #[command(flatten)]
-                pub(crate) tail: $tail,
+                pub(in crate) tail: $tail,
             }
 
             impl $variant {
-                pub(crate) fn split(self) -> (Flags, Vec<OsString>, Vec<String>) {
+                pub(in crate) fn split(self) -> (Flags, Vec<OsString>, Vec<String>) {
                     let Self { common, tail, $($field,)* } = self;
                     let (targets, passthrough) = tail.split();
                     let mut flags = Flags::default();
@@ -978,7 +978,7 @@ macro_rules! command_args {
         )*
 
         #[derive(clap::Subcommand)]
-        pub(crate) enum Verb {
+        pub(in crate) enum Verb {
             $(
                 #[command(
                     name = COMMANDS[$index].name,
@@ -991,7 +991,7 @@ macro_rules! command_args {
         }
 
         impl Verb {
-            pub(crate) fn into_parts(self) -> (super::command::Command, Flags, Vec<OsString>, Vec<String>) {
+            pub(in crate) fn into_parts(self) -> (super::command::Command, Flags, Vec<OsString>, Vec<String>) {
                 match self {
                     $(
                         Verb::$variant(args) => {
@@ -1003,7 +1003,7 @@ macro_rules! command_args {
             }
         }
 
-        pub(crate) fn subcommand_args(command: super::command::Command) -> clap::Command {
+        pub(in crate) fn subcommand_args(command: super::command::Command) -> clap::Command {
             match command {
                 $(
                     super::command::Command::$variant => <$variant>::augment_args(
@@ -1248,15 +1248,16 @@ command_args! {
     version = dx_adopt::DX_VERSION,
     disable_help_subcommand = true
 )]
-pub(crate) struct Cli {
+pub(in crate) struct Cli {
     /// Command to run.
     #[command(subcommand)]
-    pub(crate) verb: Option<Verb>,
+    pub(in crate) verb: Option<Verb>,
 }
 
+/// The cli command.
 #[must_use]
 pub fn cli_command() -> clap::Command {
-    use clap::CommandFactory as _;
+    use clap::CommandFactory;
     let cwd = dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let start = dx_process::workspace_start(&cwd);
     super::completion::with_scope_completers(
@@ -1275,7 +1276,7 @@ pub fn man_page() -> std::io::Result<Vec<u8>> {
     Ok(buffer)
 }
 
-pub(crate) fn value_options() -> &'static BTreeSet<String> {
+pub(in crate) fn value_options() -> &'static BTreeSet<String> {
     static OPTIONS: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     OPTIONS.get_or_init(|| {
         let mut command = <Cli as clap::CommandFactory>::command();
@@ -1308,7 +1309,7 @@ fn takes_next_word(arg: &clap::Arg) -> bool {
             .is_some_and(|range| range.min_values() >= 1)
 }
 
-pub(crate) fn short_flags() -> &'static [char] {
+pub(in crate) fn short_flags() -> &'static [char] {
     static SHORTS: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
     SHORTS.get_or_init(|| {
         let mut command = <Cli as clap::CommandFactory>::command();
@@ -1329,13 +1330,13 @@ fn collect_shorts(command: &clap::Command, letters: &mut Vec<char>) {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct OptionWord {
-    pub(crate) name: String,
-    pub(crate) value: Option<String>,
-    pub(crate) used_next: bool,
+pub(in crate) struct OptionWord {
+    pub(in crate) name: String,
+    pub(in crate) value: Option<String>,
+    pub(in crate) used_next: bool,
 }
 
-pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
+pub(in crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
     let raw = clap_lex::RawArgs::new([word]);
     let arg = raw.next(&mut raw.cursor())?;
     let (name, value) = if let Some((long, inline)) = arg.to_long() {
@@ -1453,7 +1454,7 @@ pub fn advertises_passthrough(command: super::command::Command) -> bool {
         .any(|arg| arg.is_last_set() && !arg.is_hide_set())
 }
 
-pub(crate) fn takes_app_args(command: super::command::Command) -> bool {
+pub(in crate) fn takes_app_args(command: super::command::Command) -> bool {
     subcommand_args(command).get_arguments().any(|arg| {
         arg.is_last_set()
             && !arg.is_hide_set()
@@ -1479,7 +1480,7 @@ mod tests {
 
     #[test]
     fn every_grammar_index_names_its_own_command() {
-        use clap::{CommandFactory as _, ValueEnum as _};
+        use clap::{CommandFactory, ValueEnum};
         let cli = Cli::command();
         for (index, command) in super::super::command::Command::value_variants()
             .iter()
@@ -1505,7 +1506,7 @@ mod tests {
     #[test]
     fn takes_app_args_holds_for_run_and_deploy_only() {
         use super::super::command::Command;
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             assert_eq!(
                 takes_app_args(*command),

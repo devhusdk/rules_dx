@@ -3,31 +3,50 @@ use std::fmt;
 
 use serde_json::Value;
 
+/// The `WorkflowError` struct.
 #[derive(Debug)]
 pub struct WorkflowError {
+    /// The `path` field.
     pub path: String,
+    /// The `problem` field.
     pub problem: Problem,
 }
 
+/// The `Problem` enum.
 #[derive(Debug)]
 pub enum Problem {
+    /// The `Yaml` variant.
     Yaml(yaml_serde::Error),
+    /// The `NotString` variant.
     NotString(&'static str),
+    /// The `NotList` variant.
     NotList(&'static str),
+    /// The `CheckList` variant.
     CheckList(serde_json::Error),
+    /// The `HostLine` variant.
     HostLine(String),
+    /// The `MatrixPlatform` variant.
     MatrixPlatform { job: String },
+    /// The `NoJobs` variant.
     NoJobs,
+    /// The `NoRunsOn` variant.
     NoRunsOn { job: String },
+    /// The `UnknownRunner` variant.
     UnknownRunner { job: String, label: String },
+    /// The `UnterminatedTag` variant.
     UnterminatedTag { job: String },
+    /// The `TagPattern` variant.
     TagPattern { job: String, tag: String },
+    /// The `NoMatrixInclude` variant.
     NoMatrixInclude { job: String },
+    /// The `MatrixExclude` variant.
     MatrixExclude { job: String },
+    /// The `PlatformWithoutRunner` variant.
     PlatformWithoutRunner { job: String, platform: String },
 }
 
 impl fmt::Display for Problem {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Yaml(source) => write!(f, "not valid workflow YAML: {source}"),
@@ -68,12 +87,14 @@ impl fmt::Display for Problem {
 }
 
 impl fmt::Display for WorkflowError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.path, self.problem)
     }
 }
 
 impl core::error::Error for WorkflowError {
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match &self.problem {
             Problem::Yaml(source) => Some(source),
@@ -81,18 +102,15 @@ impl core::error::Error for WorkflowError {
             Problem::NotString(_)
             | Problem::NotList(_)
             | Problem::HostLine(_)
-            | Problem::MatrixPlatform { job: _ }
+            | Problem::MatrixPlatform { .. }
             | Problem::NoJobs
-            | Problem::NoRunsOn { job: _ }
-            | Problem::UnknownRunner { job: _, label: _ }
-            | Problem::UnterminatedTag { job: _ }
-            | Problem::TagPattern { job: _, tag: _ }
-            | Problem::NoMatrixInclude { job: _ }
-            | Problem::MatrixExclude { job: _ }
-            | Problem::PlatformWithoutRunner {
-                job: _,
-                platform: _,
-            } => None,
+            | Problem::NoRunsOn { .. }
+            | Problem::UnknownRunner { .. }
+            | Problem::UnterminatedTag { .. }
+            | Problem::TagPattern { .. }
+            | Problem::NoMatrixInclude { .. }
+            | Problem::MatrixExclude { .. }
+            | Problem::PlatformWithoutRunner { .. } => None,
         }
     }
 }
@@ -104,7 +122,7 @@ fn error(path: &str, problem: Problem) -> WorkflowError {
     }
 }
 
-fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
+fn field<'input>(value: &'input Value, key: &str) -> &'input Value {
     static NULL: Value = Value::Null;
     value.get(key).unwrap_or(&NULL)
 }
@@ -113,16 +131,25 @@ fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
     yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
 }
 
+/// The `HOSTS_TABLE` constant.
 pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
 const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
 const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
 
+/// The `CheckJob` struct.
 #[derive(Debug)]
 pub struct CheckJob {
+    /// The `platforms` field.
     pub platforms: Vec<String>,
+    /// The `skipped_tags` field.
     pub skipped_tags: Vec<String>,
 }
 
+/// The `check_job` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
     let job = field(field(&document, "jobs"), "check");
@@ -158,7 +185,7 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
         };
         for filter in value.split("--test_tag_filters=").skip(1) {
             let excluded: Vec<String> = filter
-                .split(|c: char| c.is_whitespace() || c == '\'')
+                .split(|ch: char| ch.is_whitespace() || ch == '\'')
                 .next()
                 .unwrap_or_default()
                 .split(',')
@@ -187,6 +214,10 @@ fn every_host(runners: &BTreeMap<String, String>) -> Vec<String> {
 }
 
 /// Maps each runner label in the host table to its platform.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, String>, WorkflowError> {
     let mut runners = BTreeMap::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
@@ -195,7 +226,7 @@ pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, Strin
         else {
             return Err(error(path, Problem::HostLine(line.to_owned())));
         };
-        runners.insert(runner.to_owned(), platform.to_owned());
+        let _unused1 = runners.insert(runner.to_owned(), platform.to_owned());
     }
     Ok(runners)
 }
@@ -220,7 +251,10 @@ fn matrix_platforms(
     }
     let mut platforms = Vec::new();
     for value in axis.as_array().into_iter().flatten() {
-        let Some(platform) = value.as_str().filter(|p| runners.values().any(|h| h == p)) else {
+        let Some(platform) = value
+            .as_str()
+            .filter(|path_value| runners.values().any(|handle| handle == path_value))
+        else {
             return Err(error(path, Problem::MatrixPlatform { job: id.to_owned() }));
         };
         platforms.push(platform.to_owned());
@@ -244,6 +278,11 @@ fn runner_label(runs_on: &str) -> &str {
     fallback.trim().trim_matches('\'')
 }
 
+/// The `workflow_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn workflow_platforms(
     path: &str,
     text: &str,
@@ -289,6 +328,11 @@ pub fn workflow_platforms(
     Ok(platforms)
 }
 
+/// The `tag_job_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn tag_job_platforms(
     path: &str,
     text: &str,
@@ -318,7 +362,7 @@ pub fn tag_job_platforms(
                 if tag.is_empty()
                     || !tag
                         .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
                 {
                     return Err(error(
                         path,
@@ -366,11 +410,11 @@ fn label_platforms(
     let labels: Vec<String> = if runs_on.trim() == "${{ matrix.runner }}" {
         let Some(include) = field(field(field(job, "strategy"), "matrix"), "include").as_array()
         else {
-            return Err(error(path, Problem::NoMatrixInclude { job: id }));
+            return Err(error(path, Problem::NoMatrixInclude { job: id.clone() }));
         };
         let matrix = field(field(job, "strategy"), "matrix");
         if !field(matrix, "exclude").is_null() {
-            return Err(error(path, Problem::MatrixExclude { job: id }));
+            return Err(error(path, Problem::MatrixExclude { job: id.clone() }));
         }
         if let Some(axis) = field(matrix, "platform").as_array() {
             for value in axis {
@@ -381,7 +425,7 @@ fn label_platforms(
                     return Err(error(
                         path,
                         Problem::PlatformWithoutRunner {
-                            job: id,
+                            job: id.clone(),
                             platform: value.to_string(),
                         },
                     ));
@@ -479,7 +523,7 @@ jobs:
         let unknown = listed.replace("[macos_arm64]", "[macos_powerpc]");
         let error = tag_job_platforms("ci.yml", &unknown, &hosts()).expect_err("unknown");
         assert!(
-            matches!(error.problem, Problem::MatrixPlatform { job: _ }),
+            matches!(error.problem, Problem::MatrixPlatform { .. }),
             "{error}"
         );
     }
@@ -566,7 +610,7 @@ jobs:
         let text = "jobs:\n  c:\n    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        shard: [0]\n        include:\n          - runner: ubuntu-latest\n        exclude:\n          - shard: 0\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
         let error = tag_job_platforms("ci.yml", text, &runners).expect_err("exclude");
         assert!(
-            matches!(error.problem, Problem::MatrixExclude { job: _ }),
+            matches!(error.problem, Problem::MatrixExclude { .. }),
             "{error}"
         );
         assert_eq!(error.path, "ci.yml");

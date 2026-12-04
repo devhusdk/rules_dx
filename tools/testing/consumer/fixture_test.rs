@@ -1,5 +1,11 @@
+//! Fixture test.
+
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use core::time::Duration;
-use std::collections::BTreeMap;
+use dx_testing::serde_json;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const PENDING: &str = "tools/testing/consumer/pending.txt";
@@ -27,9 +33,8 @@ fn workspace_path(rel: &str) -> &str {
 fn fixture(lang: &str) -> BTreeMap<String, String> {
     let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
         .unwrap_or_else(|error| panic!("DX_CONSUMER_JSON: {error}"));
-    let files: BTreeMap<String, String> =
-        dx_testing::serde_json::from_str(&dx_testing::read_text(&snapshot))
-            .unwrap_or_else(|error| panic!("{}: {error}", snapshot.display()));
+    let files: BTreeMap<String, String> = serde_json::from_str(&dx_testing::read_text(&snapshot))
+        .unwrap_or_else(|error| panic!("{}: {error}", snapshot.display()));
     let prefix = format!("{lang}/tests/consumer/");
     files
         .into_iter()
@@ -60,7 +65,7 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
 
 fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
     let home = root.with_file_name("home");
-    std::fs::create_dir_all(&home).unwrap_or_else(|error| panic!("{}: {error}", home.display()));
+    fs::create_dir_all(&home).unwrap_or_else(|error| panic!("{}: {error}", home.display()));
     let home = dx_testing::path_text(&home);
     let dx = dx_testing::env_file("DX_BIN");
     let bin = root.with_file_name("bin");
@@ -81,12 +86,12 @@ fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
     ];
     let mut command = dx_testing::command_for(&dx, &envs)
         .unwrap_or_else(|error| panic!("{}: {error}", dx.display()));
-    command
+    let _unused = command
         .current_dir(root)
         .args(["init", "--apply", "--workspace"])
         .arg(root);
     for id in licenses {
-        command.args(["--accept-license", id]);
+        let _unused = command.args(["--accept-license", id]);
     }
     dx_testing::run_command(&mut command, Duration::from_secs(60))
         .unwrap_or_else(|error| panic!("dx init --apply: {error}"))
@@ -96,7 +101,7 @@ fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     for (rel, want) in files {
         let path = root.join(workspace_path(rel));
-        match std::fs::read_to_string(&path) {
+        match fs::read_to_string(&path) {
             Ok(have) if have == *want => {}
             Ok(have) => out.push(format!(
                 "{rel}: differs\n--- checked in\n{want}--- written\n{have}"
@@ -107,42 +112,47 @@ fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
     out
 }
 
-#[test]
-fn init_writes_the_checked_in_files() {
-    let lang = dx_testing::env_text("DX_CONSUMER_LANG");
-    let files = fixture(&lang);
-    for required in ["BUILD.bazel", STORED_MODULE] {
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_writes_the_checked_in_files() {
+        let lang = dx_testing::env_text("DX_CONSUMER_LANG");
+        let files = fixture(&lang);
+        for required in ["BUILD.bazel", STORED_MODULE] {
+            assert!(
+                files.contains_key(required),
+                "{lang}/tests/consumer/{required} is missing"
+            );
+        }
         assert!(
-            files.contains_key(required),
-            "{lang}/tests/consumer/{required} is missing"
+            files.keys().any(|rel| !written(rel)),
+            "{lang}/tests/consumer holds no source file"
         );
-    }
-    assert!(
-        files.keys().any(|rel| !written(rel)),
-        "{lang}/tests/consumer holds no source file"
-    );
-    let root = workspace(&files);
-    let run = init(&root, &accepted_ids(&files));
-    let line = format!("init {lang}");
-    let pending = dx_testing::read_text(&dx_testing::env_file("DX_CONSUMER_PENDING"))
-        .lines()
-        .any(|entry| entry == line);
-    assert!(
-        pending || run.status.success(),
-        "dx init --apply failed in a copy of {lang}/tests/consumer\n{}",
-        run.combined()
-    );
-    let differences = differences(&files, &root);
-    if pending {
+        let root = workspace(&files);
+        let run = init(&root, &accepted_ids(&files));
+        let line = format!("init {lang}");
+        let pending = dx_testing::read_text(&dx_testing::env_file("DX_CONSUMER_PENDING"))
+            .lines()
+            .any(|entry| entry == line);
         assert!(
-            !differences.is_empty(),
-            "dx init --apply writes every file of {lang}/tests/consumer; delete the line {line:?} from {PENDING}"
+            pending || run.status.success(),
+            "dx init --apply failed in a copy of {lang}/tests/consumer\n{}",
+            run.combined()
         );
-    } else {
-        assert!(
-            differences.is_empty(),
-            "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
-            differences.join("\n")
-        );
+        let differences = differences(&files, &root);
+        if pending {
+            assert!(
+                !differences.is_empty(),
+                "dx init --apply writes every file of {lang}/tests/consumer; delete the line {line:?} from {PENDING}"
+            );
+        } else {
+            assert!(
+                differences.is_empty(),
+                "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
+                differences.join("\n")
+            );
+        }
     }
 }

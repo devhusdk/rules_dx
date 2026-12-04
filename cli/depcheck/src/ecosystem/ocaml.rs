@@ -1,4 +1,8 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the ocaml ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -16,8 +20,14 @@ const TOOLS: [&str; 8] = [
     "utop",
 ];
 
+/// Parses the ocaml manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     for (key, optional) in [("depends", false), ("depopts", true)] {
         for (name, filter) in list_entries(&text, key) {
@@ -50,9 +60,15 @@ pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
     Ok(deps)
 }
 
+/// Parses the ocaml lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_ocaml_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let version_re = regex::Regex::new(r#"=\s*"([^"]+)""#).map_err(DepcheckError::LockRegex)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let version_re = Regex::new(r#"=\s*"([^"]+)""#).map_err(DepcheckError::LockRegex)?;
     Ok(list_entries(&text, "depends")
         .into_iter()
         .map(|(name, filter)| {
@@ -64,25 +80,25 @@ pub fn parse_ocaml_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
         .collect())
 }
 
-fn list_entries(text: &str, key: &str) -> Vec<(String, String)> {
-    let text = strip_comments(text);
+fn list_entries(source: &str, key: &str) -> Vec<(String, String)> {
+    let text = strip_comments(source);
     let Some(list) = find_list(&text, key).and_then(|start| text.get(start..)) else {
         return Vec::new();
     };
     let chars: Vec<char> = list.chars().collect();
     let mut out = Vec::new();
     let mut rest = chars.as_slice();
-    while let Some((&c, tail)) = rest.split_first() {
-        if c == ']' {
+    while let Some((&first, tail)) = rest.split_first() {
+        if first == ']' {
             break;
         }
-        if c != '"' {
+        if first != '"' {
             rest = tail;
             continue;
         }
         let name_len = tail.iter().position(|&ch| ch == '"').unwrap_or(tail.len());
-        let (name, after) = tail.split_at_checked(name_len).unwrap_or((tail, &[]));
-        let name: String = name.iter().collect();
+        let (name_chars, after) = tail.split_at_checked(name_len).unwrap_or((tail, &[]));
+        let name: String = name_chars.iter().collect();
         rest = after.get(1..).unwrap_or_default();
         let look = rest
             .iter()
@@ -91,20 +107,20 @@ fn list_entries(text: &str, key: &str) -> Vec<(String, String)> {
             .unwrap_or_default();
         let mut filter = String::new();
         if look.first() == Some(&'{') {
-            let mut depth = 0;
+            let mut depth = 0usize;
             let close = look
                 .iter()
                 .position(|&ch| {
                     match ch {
-                        '{' => depth += 1,
-                        '}' => depth -= 1,
+                        '{' => depth = depth.saturating_add(1),
+                        '}' => depth = depth.saturating_sub(1),
                         _ => {}
                     }
                     ch == '}' && depth == 0
                 })
                 .unwrap_or(look.len());
             filter = look.get(1..close).unwrap_or_default().iter().collect();
-            rest = look.get(close + 1..).unwrap_or_default();
+            rest = look.get(close.saturating_add(1)..).unwrap_or_default();
         }
         out.push((name, filter));
     }
@@ -112,7 +128,7 @@ fn list_entries(text: &str, key: &str) -> Vec<(String, String)> {
 }
 
 fn find_list(text: &str, key: &str) -> Option<usize> {
-    let re = regex::Regex::new(&format!(r"(?m)^\s*{}\s*:\s*\[", regex::escape(key))).ok()?;
+    let re = Regex::new(&format!(r"(?m)^\s*{}\s*:\s*\[", regex::escape(key))).ok()?;
     re.find(text).map(|found| found.end())
 }
 
@@ -125,13 +141,12 @@ fn strip_comments(text: &str) -> String {
 
 fn has_flag(filter: &str, flags: &[&str]) -> bool {
     filter
-        .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+        .split(|ch: char| !(ch.is_alphanumeric() || ch == '-'))
         .any(|word| flags.contains(&word))
 }
 
 fn opam_spec(filter: &str) -> String {
-    let re = regex::Regex::new(r#"(>=|<=|!=|<|>|=)\s*"([^"]+)""#);
-    let Ok(re) = re else {
+    let Ok(re) = Regex::new(r#"(>=|<=|!=|<|>|=)\s*"([^"]+)""#) else {
         return "*".to_owned();
     };
     let parts: Vec<String> = re

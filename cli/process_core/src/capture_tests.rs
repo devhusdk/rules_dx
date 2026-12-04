@@ -1,8 +1,9 @@
 use super::*;
+use alloc::collections::BTreeMap;
 
 fn probe(flags: &[&str]) -> Command {
     let mut command = Command::new(dx_testing::process_probe());
-    command.args(flags);
+    let _: &mut Command = command.args(flags);
     command
 }
 
@@ -14,7 +15,7 @@ fn captures_both_streams_and_the_exit_code() {
         Duration::from_secs(30),
     )
     .expect("runs");
-    assert_eq!(captured.code, Some(3));
+    assert_eq!(captured.code, Some(3_i32));
     assert!(!captured.success());
     assert_eq!(captured.stdout_text(), "out");
     assert_eq!(captured.stderr_text(), "err");
@@ -57,16 +58,7 @@ fn a_sleeping_child_times_out_and_is_stopped() {
         Duration::from_millis(300),
     )
     .expect_err("a sleeping child must time out");
-    assert!(
-        matches!(
-            error,
-            RunError::TimedOut {
-                command: _,
-                timeout: _
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }), "{error}");
     assert!(
         error.to_string().contains("timed out after 300ms"),
         "{error}"
@@ -81,29 +73,20 @@ fn a_missing_program_is_a_spawn_error() {
         Duration::from_secs(5),
     )
     .expect_err("cannot spawn");
-    assert!(
-        matches!(
-            error,
-            RunError::Spawn {
-                command: _,
-                source: _
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, RunError::Spawn { command: ref _command, source: ref _source }), "{error}");
     assert!(
         error
             .to_string()
             .starts_with("cannot run nonexistent-dx-program: "),
         "{error}"
     );
-    assert!(core::error::Error::source(&error).is_some());
+    assert!(Error::source(&error).is_some());
 }
 
 #[test]
 fn git_isolated_drops_repository_selection_and_sets_nothing_else() {
     let command = git_isolated(Path::new("/"));
-    let env: std::collections::BTreeMap<_, _> = command
+    let env: BTreeMap<_, _> = command
         .get_envs()
         .map(|(key, value)| (key.to_string_lossy().into_owned(), value.is_some()))
         .collect();
@@ -126,9 +109,9 @@ fn git_runs_in_the_given_directory() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-process-git-").unwrap();
     let mut command = git(scratch.path());
-    command.args(["init", "-q"]);
-    dx_test_scratch::isolate_git(&mut command, scratch.path());
-    run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
+    let _: &mut Command = command.args(["init", "-q"]);
+    let _: &mut Command = dx_test_scratch::isolate_git(&mut command, scratch.path());
+    let _: Captured = run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
     assert!(scratch.path().join(".git").is_dir());
 }
 
@@ -137,12 +120,12 @@ fn input_reaches_stdin_of_the_child() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-process-input-").unwrap();
     let mut init = git(scratch.path());
-    init.args(["init", "-q"]);
-    dx_test_scratch::isolate_git(&mut init, scratch.path());
-    run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
+    let _: &mut Command = init.args(["init", "-q"]);
+    let _: &mut Command = dx_test_scratch::isolate_git(&mut init, scratch.path());
+    let _: Captured = run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
     let mut hash = git(scratch.path());
-    hash.args(["hash-object", "--stdin"]);
-    dx_test_scratch::isolate_git(&mut hash, scratch.path());
+    let _: &mut Command = hash.args(["hash-object", "--stdin"]);
+    let _: &mut Command = dx_test_scratch::isolate_git(&mut hash, scratch.path());
     let captured = run_captured_with_input(&mut hash, Some(b"hello\n"), DEFAULT_TIMEOUT)
         .expect("hash")
         .into_success()
@@ -166,16 +149,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
         },
     )
     .expect_err("a sleeping child must time out");
-    assert!(
-        matches!(
-            error,
-            RunError::TimedOut {
-                command: _,
-                timeout: _
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }), "{error}");
 }
 
 #[test]
@@ -186,27 +160,18 @@ fn output_is_unbounded_unless_a_cap_is_set() {
         Duration::from_secs(60),
     )
     .expect("runs");
-    assert_eq!(captured.stdout.len(), 70000);
+    assert_eq!(captured.stdout.len(), 70_000);
     let error = run_captured_with(
         &mut probe(&["--stdout-bytes=70000"]),
         None,
         Duration::from_secs(60),
         RunOptions {
-            max_bytes: Some(1024),
+            max_bytes: Some(1024_usize),
             ..RunOptions::default()
         },
     )
     .expect_err("the cap rejects the output");
-    assert!(
-        matches!(
-            error,
-            RunError::OutputTooLarge {
-                command: _,
-                limit: _
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, RunError::OutputTooLarge { command: ref _command, limit: ref _limit }), "{error}");
     assert!(error.to_string().contains("wrote more than"), "{error}");
 }
 

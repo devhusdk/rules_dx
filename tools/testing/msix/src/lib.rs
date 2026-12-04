@@ -1,3 +1,4 @@
+//! Reads the architecture and packed executable out of an MSIX package.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::Path;
@@ -6,16 +7,27 @@ const MANIFEST: &str = "AppxManifest.xml";
 const MANIFEST_MAX_BYTES: u64 = 1 << 20;
 const EXE_MAX_BYTES: u64 = 512 << 20;
 
+/// Facts extracted from an MSIX package.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Package {
+    /// Processor architecture declared in the manifest identity.
     pub arch: String,
-    pub executable: String,
+    /// Bytes of the packed executable.
     pub exe: Vec<u8>,
+    /// Executable path declared in the manifest, with forward slashes.
+    pub executable: String,
 }
 
+/// Reads the package at `path`.
+///
+/// # Errors
+///
+/// Returns a message when the archive, manifest or executable cannot be read.
+#[inline]
 pub fn read(path: &Path) -> Result<Package, String> {
-    let manifest = member(path, MANIFEST, MANIFEST_MAX_BYTES)?;
-    let manifest = String::from_utf8(manifest)
+    let manifest_bytes = member(path, MANIFEST, MANIFEST_MAX_BYTES)?;
+    let manifest = String::from_utf8(manifest_bytes)
         .map_err(|error| format!("{}: {MANIFEST} is not UTF-8: {error}", path.display()))?;
     let arch = attribute(&manifest, "<Identity ", "ProcessorArchitecture").ok_or_else(|| {
         format!(
@@ -48,9 +60,9 @@ fn member(path: &Path, name: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
 fn attribute(xml: &str, tag: &str, name: &str) -> Option<String> {
     let (_, rest) = xml.split_once(tag)?;
     let (element, _) = rest.split_once('>')?;
-    let element = format!(" {element}");
-    let (_, value) = element.split_once(&format!(" {name}=\""))?;
-    let (value, _) = value.split_once('"')?;
+    let padded = format!(" {element}");
+    let (_, tail) = padded.split_once(&format!(" {name}=\""))?;
+    let (value, _) = tail.split_once('"')?;
     Some(unescape(value))
 }
 
@@ -66,6 +78,7 @@ fn unescape(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use dx_archive_testing::RawZip;
 
     fn manifest(arch: &str, exe: &str) -> String {
@@ -76,11 +89,11 @@ mod tests {
 
     fn package(members: &[(&str, &[u8])]) -> tempfile::NamedTempFile {
         let mut zip = RawZip::new();
-        for (name, data) in members {
+        for &(name, data) in members {
             zip.add_file(name, data).expect("add member");
         }
         let file = tempfile::NamedTempFile::new().expect("tempfile");
-        std::fs::write(file.path(), zip.finish().expect("finish zip")).expect("write zip");
+        fs::write(file.path(), zip.finish().expect("finish zip")).expect("write zip");
         file
     }
 

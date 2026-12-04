@@ -2,9 +2,9 @@ use quality_result::proto::Severity;
 
 use super::*;
 
-pub(in crate) const SYNTHETIC_TOOLS: &[&str] = &["fmt-a", "lint-a", "lint-b"];
+pub(crate) const SYNTHETIC_TOOLS: &[&str] = &["fmt-a", "lint-a", "lint-b"];
 
-pub(in crate) fn trim_trailing_whitespace(text: &str) -> String {
+pub(crate) fn trim_trailing_whitespace(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         match line.strip_suffix('\n') {
@@ -18,7 +18,7 @@ pub(in crate) fn trim_trailing_whitespace(text: &str) -> String {
     out
 }
 
-pub(in crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
+pub(crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
     match tool_id {
         "lint-a" => text.replace("BAD", "GOOD"),
         "fmt-a" => trim_trailing_whitespace(text),
@@ -26,11 +26,19 @@ pub(in crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
     }
 }
 
-pub(in crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<Diagnostic> {
+pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let (needle, severity, message) = match tool_id {
-        "lint-a" => ("BAD", Severity::Warning as i32, "synthetic lint-a finding"),
-        "lint-b" => ("FAIL", Severity::Error as i32, "synthetic lint-b finding"),
+        "lint-a" => (
+            "BAD",
+            i32::from(Severity::Warning),
+            "synthetic lint-a finding",
+        ),
+        "lint-b" => (
+            "FAIL",
+            i32::from(Severity::Error),
+            "synthetic lint-b finding",
+        ),
         _ => return out,
     };
     for (offset, _) in text.match_indices(needle) {
@@ -51,7 +59,7 @@ pub(in crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> V
     out
 }
 
-pub(in crate) fn per_path(
+pub(crate) fn per_path(
     mut apply: impl FnMut(&str, &str, &str) -> Result<String, RunnerError>,
 ) -> impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError> {
     move |_, stage, current, targets| {
@@ -60,13 +68,13 @@ pub(in crate) fn per_path(
             let body = current
                 .get(path)
                 .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-            out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
+            let _unused = out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
         }
         Ok(out)
     }
 }
 
-pub(in crate) fn run_pipeline(
+pub(crate) fn run_pipeline(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],

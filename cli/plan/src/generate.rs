@@ -5,81 +5,94 @@ use generation_result::{
     proto::{GenerationManifest, Mode, WriteOutcome},
 };
 
-pub const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
-pub const IGNORED_IMPORT_CODE: &str = "ignored_import";
-pub const IGNORED_IMPORT_LEVEL: &str = "warning";
-pub const IGNORED_IMPORT_MESSAGE: &str =
+pub(in crate) const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
+
+pub(in crate) const IGNORED_IMPORT_CODE: &str = "ignored_import";
+
+pub(in crate) const IGNORED_IMPORT_LEVEL: &str = "warning";
+
+pub(in crate) const IGNORED_IMPORT_MESSAGE: &str =
     "Static import intentionally contributes no Bazel dependency";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectedFile {
-    pub change: ChangeEvent,
-    pub original: String,
-    pub candidate: String,
-    pub outcome: Option<ChangeEffect>,
-    pub failure_code: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+/// The projected error type.
 pub struct ProjectedError {
-    pub language: String,
-    pub package: Option<String>,
-    pub message: String,
-    pub kind: Option<String>,
-    pub import: Option<String>,
+    /// The fix.
     pub fix: Option<(String, String)>,
+    /// The import.
+    pub import: Option<String>,
+    /// The kind.
+    pub kind: Option<String>,
+    /// The language.
+    pub language: String,
+    /// The message.
+    pub message: String,
+    /// The package.
+    pub package: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+/// The projected file type.
+pub struct ProjectedFile {
+    /// The candidate.
+    pub candidate: String,
+    /// The change.
+    pub change: ChangeEvent,
+    /// The failure code.
+    pub failure_code: Option<String>,
+    /// The original.
+    pub original: String,
+    /// The outcome.
+    pub outcome: Option<ChangeEffect>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+/// The projected manifest type.
+#[non_exhaustive]
 pub struct ProjectedManifest {
-    pub files: Vec<ProjectedFile>,
-    pub notices: Vec<NoticeEvent>,
+    /// The errors.
     pub errors: Vec<ProjectedError>,
-    pub results_complete: bool,
+    /// The files.
+    pub files: Vec<ProjectedFile>,
+    /// The is check.
     pub is_check: bool,
+    /// The notices.
+    pub notices: Vec<NoticeEvent>,
+    /// The results complete.
+    pub results_complete: bool,
 }
 
 impl ProjectedManifest {
     #[must_use]
-    pub fn creates(&self) -> u64 {
-        self.files
-            .iter()
-            .filter(|file| file.change.kind == ChangeKind::Create)
-            .count() as u64
-    }
-
-    #[must_use]
-    pub fn modifies(&self) -> u64 {
-        self.files
-            .iter()
-            .filter(|file| file.change.kind == ChangeKind::Modify)
-            .count() as u64
-    }
-
-    #[must_use]
+    /// Applied.
+    #[inline]
     pub fn applied(&self) -> u64 {
-        self.files
-            .iter()
-            .filter(|file| file.outcome == Some(ChangeEffect::Applied))
-            .count() as u64
+        count_u64(
+            self.files
+                .iter()
+                .filter(|file| file.outcome == Some(ChangeEffect::Applied))
+                .count(),
+        )
     }
 
     #[must_use]
-    pub fn not_applied(&self) -> u64 {
-        self.files
-            .iter()
-            .filter(|file| file.outcome == Some(ChangeEffect::Refused))
-            .count() as u64
+    /// Creates.
+    #[inline]
+    pub fn creates(&self) -> u64 {
+        count_u64(
+            self.files
+                .iter()
+                .filter(|file| file.change.kind == ChangeKind::Create)
+                .count(),
+        )
     }
 
     #[must_use]
-    pub fn sorted_files(&self) -> Vec<&ProjectedFile> {
-        let mut ordered: Vec<&ProjectedFile> = self.files.iter().collect();
-        ordered.sort_by(|a, b| a.change.path.as_bytes().cmp(b.change.path.as_bytes()));
-        ordered
-    }
-
-    #[must_use]
+    /// Effect of.
+    #[inline]
     pub fn effect_of(file: &ProjectedFile) -> (ChangeEffect, Option<&str>) {
         match file.outcome {
             None => (ChangeEffect::Proposed, None),
@@ -89,6 +102,25 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Exit code.
+    #[inline]
+    pub fn exit_code(&self, bazel_code: i32) -> i32 {
+        if bazel_code != 0 {
+            return bazel_code;
+        }
+        if !self.results_complete {
+            return 1;
+        }
+        if self.is_check {
+            i32::from(!self.files.is_empty())
+        } else {
+            i32::from(self.not_applied() > 0)
+        }
+    }
+
+    #[must_use]
+    /// Finished counts.
+    #[inline]
     pub fn finished_counts(&self) -> FinishedCounts {
         FinishedCounts {
             results_complete: Some(self.results_complete),
@@ -107,24 +139,49 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    pub fn exit_code(&self, bazel_code: i32) -> i32 {
-        if bazel_code != 0 {
-            return bazel_code;
-        }
-        if !self.results_complete {
-            return 1;
-        }
-        if self.is_check {
-            i32::from(!self.files.is_empty())
-        } else {
-            i32::from(self.not_applied() > 0)
-        }
+    pub(in crate) fn modifies(&self) -> u64 {
+        count_u64(
+            self.files
+                .iter()
+                .filter(|file| file.change.kind == ChangeKind::Modify)
+                .count(),
+        )
+    }
+
+    #[must_use]
+    /// Not applied.
+    #[inline]
+    pub fn not_applied(&self) -> u64 {
+        count_u64(
+            self.files
+                .iter()
+                .filter(|file| file.outcome == Some(ChangeEffect::Refused))
+                .count(),
+        )
+    }
+
+    #[must_use]
+    /// Sorted files.
+    #[inline]
+    pub fn sorted_files(&self) -> Vec<&ProjectedFile> {
+        let mut ordered: Vec<&ProjectedFile> = self.files.iter().collect();
+        ordered.sort_by(|left, right| {
+            left.change
+                .path
+                .as_bytes()
+                .cmp(right.change.path.as_bytes())
+        });
+        ordered
     }
 }
 
+fn count_u64(count: usize) -> u64 {
+    u64::try_from(count).unwrap_or(u64::MAX)
+}
+
 #[must_use]
-pub fn manifest_is_check(manifest: &GenerationManifest) -> bool {
-    manifest.mode == Mode::Check as i32
+pub(in crate) fn manifest_is_check(manifest: &GenerationManifest) -> bool {
+    manifest.mode == i32::from(Mode::Check)
 }
 
 fn map_outcome(
@@ -148,6 +205,8 @@ fn map_outcome(
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
+/// Project.
+#[inline]
 pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error> {
     let is_check = manifest_is_check(manifest);
     let results_complete = manifest
@@ -203,8 +262,12 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             failure_code,
         });
     }
-    let mut notices =
-        Vec::with_capacity(manifest.ignored_imports.len() + manifest.ancestor_owned.len());
+    let mut notices = Vec::with_capacity(
+        manifest
+            .ignored_imports
+            .len()
+            .saturating_add(manifest.ancestor_owned.len()),
+    );
     for ignored in &manifest.ignored_imports {
         notices.push(NoticeEvent {
             severity: IGNORED_IMPORT_LEVEL.to_owned(),
@@ -231,13 +294,13 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     let errors = manifest
         .errors
         .iter()
-        .map(|e| ProjectedError {
-            language: e.language.clone(),
-            package: e.package.clone(),
-            message: e.message.clone(),
-            kind: e.kind.clone(),
-            import: e.import.clone(),
-            fix: e
+        .map(|error| ProjectedError {
+            language: error.language.clone(),
+            package: error.package.clone(),
+            message: error.message.clone(),
+            kind: error.kind.clone(),
+            import: error.import.clone(),
+            fix: error
                 .fix
                 .as_ref()
                 .map(|fix| (fix.file.clone(), fix.directive.clone())),
@@ -252,6 +315,26 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     })
 }
 
+#[must_use]
+/// Refused lines.
+#[inline]
+pub fn refused_lines(projected: &ProjectedManifest) -> Vec<String> {
+    projected
+        .sorted_files()
+        .into_iter()
+        .filter(|file| file.outcome == Some(ChangeEffect::Refused))
+        .map(|file| {
+            format!(
+                "Not applied: {} ({})",
+                file.change.path,
+                file.failure_code.as_deref().unwrap_or("unknown")
+            )
+        })
+        .collect()
+}
+
+/// Render diff.
+#[inline]
 pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
     let sorted = projected.sorted_files();
     let patches: Vec<FilePatch<'_>> = sorted
@@ -270,8 +353,15 @@ pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
 }
 
 #[must_use]
+/// Text lines.
+#[inline]
 pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
-    let mut lines = Vec::with_capacity(projected.files.len() + projected.notices.len());
+    let mut lines = Vec::with_capacity(
+        projected
+            .files
+            .len()
+            .saturating_add(projected.notices.len()),
+    );
     for file in projected.sorted_files() {
         if file.outcome == Some(ChangeEffect::Refused) {
             continue;
@@ -296,90 +386,19 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     lines
 }
 
-#[must_use]
-pub fn refused_lines(projected: &ProjectedManifest) -> Vec<String> {
-    projected
-        .sorted_files()
-        .into_iter()
-        .filter(|file| file.outcome == Some(ChangeEffect::Refused))
-        .map(|file| {
-            format!(
-                "Not applied: {} ({})",
-                file.change.path,
-                file.failure_code.as_deref().unwrap_or("unknown")
-            )
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use dx_digest::blake3 as digest;
     use dx_output::{change_event, notice_event};
+    use generation_result::proto;
     use generation_result::proto::{
         Edit as ProtoEdit, FileResult, IgnoredImport, Modification, Scope, file_result,
     };
 
-    fn scope(value: &str, complete: bool) -> Scope {
-        Scope {
-            value: value.to_owned(),
-            results_complete: Some(complete),
-        }
-    }
-
-    fn modify_file(
-        path: &str,
-        original: &[u8],
-        replacement: &[u8],
-        outcome: WriteOutcome,
-        failure_code: &str,
-    ) -> FileResult {
-        let end = u64::try_from(original.len()).expect("fixture fits u64");
-        FileResult {
-            path: path.to_owned(),
-            scope_index: 0,
-            change: Some(file_result::Change::Modification(Modification {
-                original_digest: digest(original).to_vec(),
-                original_content: original.to_vec(),
-                edits: vec![ProtoEdit {
-                    start_byte: 0,
-                    end_byte: end,
-                    replacement: replacement.to_vec(),
-                }],
-            })),
-            outcome: outcome as i32,
-            failure_code: failure_code.to_owned(),
-        }
-    }
-
-    fn create_file(
-        path: &str,
-        content: &[u8],
-        outcome: WriteOutcome,
-        failure_code: &str,
-    ) -> FileResult {
-        FileResult {
-            path: path.to_owned(),
-            scope_index: 0,
-            change: Some(file_result::Change::CreateContent(content.to_vec())),
-            outcome: outcome as i32,
-            failure_code: failure_code.to_owned(),
-        }
-    }
-
-    fn ignored(path: &str, language: &str, import: &str) -> IgnoredImport {
-        IgnoredImport {
-            path: path.to_owned(),
-            language: language.to_owned(),
-            import: import.to_owned(),
-            scope_index: 0,
-        }
-    }
-
     fn check_manifest() -> GenerationManifest {
         GenerationManifest {
-            mode: Mode::Check as i32,
+            mode: i32::from(Mode::Check),
             scopes: vec![scope("//...", true)],
             files: vec![modify_file(
                 "pkg/BUILD.bazel",
@@ -392,54 +411,6 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
         }
-    }
-
-    fn default_manifest() -> GenerationManifest {
-        GenerationManifest {
-            mode: Mode::Default as i32,
-            scopes: vec![scope("//...", true)],
-            files: vec![
-                create_file("z/BUILD.bazel", b"c\n", WriteOutcome::Applied, ""),
-                modify_file(
-                    "a/BUILD.bazel",
-                    b"a\n",
-                    b"b\n",
-                    WriteOutcome::NotApplied,
-                    "io_error",
-                ),
-            ],
-            ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
-            errors: vec![],
-            ancestor_owned: vec![],
-        }
-    }
-
-    #[test]
-    fn mode_helpers_match_invocation() {
-        let check = check_manifest();
-        let default = default_manifest();
-        assert!(manifest_is_check(&check));
-        assert!(!manifest_is_check(&default));
-    }
-
-    #[test]
-    fn outcome_mapping_covers_all_shapes() {
-        assert_eq!(
-            map_outcome("p/BUILD.bazel", WriteOutcome::Applied as i32, "").unwrap(),
-            (Some(ChangeEffect::Applied), None)
-        );
-        assert_eq!(
-            map_outcome("p/BUILD.bazel", WriteOutcome::NotApplied as i32, "io_error").unwrap(),
-            (Some(ChangeEffect::Refused), Some("io_error".to_owned()))
-        );
-        assert!(matches!(
-            map_outcome("p/BUILD.bazel", 0, ""),
-            Err(Error::InvalidOutcome { path: _, found: _ })
-        ));
-        assert!(matches!(
-            map_outcome("p/BUILD.bazel", 99, ""),
-            Err(Error::InvalidOutcome { path: _, found: _ })
-        ));
     }
 
     #[test]
@@ -469,8 +440,8 @@ mod tests {
         );
         let (effect, reason) = ProjectedManifest::effect_of(&projected.files[0]);
         assert_eq!(effect, ChangeEffect::Proposed, "check runs write nothing");
-        assert!(change_event(&projected.files[0].change, effect, reason, false).is_ok());
-        assert!(notice_event(&projected.notices[0]).is_ok());
+        drop(change_event(&projected.files[0].change, effect, reason, false).unwrap());
+        drop(notice_event(&projected.notices[0]).unwrap());
         assert_eq!(projected.notices[0].code, IGNORED_IMPORT_CODE);
         assert_eq!(projected.notices[0].severity, IGNORED_IMPORT_LEVEL);
         assert_eq!(projected.notices[0].message, IGNORED_IMPORT_MESSAGE);
@@ -490,6 +461,41 @@ mod tests {
         let diff = render_diff(&projected).unwrap();
         assert!(diff.contains("--- a/pkg/BUILD.bazel"));
         assert!(diff.contains("+++ b/pkg/BUILD.bazel"));
+    }
+
+    fn create_file(
+        path: &str,
+        content: &[u8],
+        outcome: WriteOutcome,
+        failure_code: &str,
+    ) -> FileResult {
+        FileResult {
+            path: path.to_owned(),
+            scope_index: 0,
+            change: Some(file_result::Change::CreateContent(content.to_vec())),
+            outcome: i32::from(outcome),
+            failure_code: failure_code.to_owned(),
+        }
+    }
+
+    fn default_manifest() -> GenerationManifest {
+        GenerationManifest {
+            mode: i32::from(Mode::Default),
+            scopes: vec![scope("//...", true)],
+            files: vec![
+                create_file("z/BUILD.bazel", b"c\n", WriteOutcome::Applied, ""),
+                modify_file(
+                    "a/BUILD.bazel",
+                    b"a\n",
+                    b"b\n",
+                    WriteOutcome::NotApplied,
+                    "io_error",
+                ),
+            ],
+            ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
+            errors: vec![],
+            ancestor_owned: vec![],
+        }
     }
 
     #[test]
@@ -518,7 +524,7 @@ mod tests {
         assert_eq!(sorted, vec!["a/BUILD.bazel", "z/BUILD.bazel"]);
         for file in &projected.files {
             let (effect, reason) = ProjectedManifest::effect_of(file);
-            assert!(change_event(&file.change, effect, reason, true).is_ok());
+            drop(change_event(&file.change, effect, reason, true).unwrap());
         }
         assert_eq!(
             ProjectedManifest::effect_of(&projected.files[0]),
@@ -546,213 +552,6 @@ mod tests {
         let diff = render_diff(&projected).unwrap();
         assert!(diff.find("a/BUILD.bazel").unwrap() < diff.find("z/BUILD.bazel").unwrap());
         assert!(diff.contains("--- /dev/null"));
-    }
-
-    #[test]
-    fn empty_manifest_projects_to_zero_counts() {
-        let manifest = GenerationManifest {
-            mode: Mode::Check as i32,
-            scopes: vec![scope("//...", true)],
-            files: vec![],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-        };
-        let projected = project(&manifest).unwrap();
-        assert_eq!(projected.files, [] as [ProjectedFile; 0]);
-        assert_eq!(projected.notices, [] as [NoticeEvent; 0]);
-        assert_eq!(projected.creates(), 0);
-        assert_eq!(projected.modifies(), 0);
-        assert_eq!(projected.applied(), 0);
-        assert_eq!(projected.not_applied(), 0);
-        assert_eq!(projected.sorted_files(), [] as [&ProjectedFile; 0]);
-        assert_eq!(text_lines(&projected), Vec::<String>::new());
-        assert_eq!(render_diff(&projected).unwrap(), "");
-        assert_eq!(
-            projected.finished_counts(),
-            FinishedCounts {
-                results_complete: Some(true),
-                run_id: None,
-                diagnostics: None,
-                findings: None,
-                changes: Some([0, 0]),
-                effects: None,
-                tests: None,
-                actions: None,
-            }
-        );
-        assert_eq!(projected.exit_code(0), 0);
-    }
-
-    #[test]
-    fn empty_create_fails_to_render_a_diff() {
-        let manifest = GenerationManifest {
-            mode: Mode::Default as i32,
-            scopes: vec![scope("//...", true)],
-            files: vec![create_file("e/BUILD.bazel", b"", WriteOutcome::Applied, "")],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-        };
-        let projected = project(&manifest).unwrap();
-        assert_eq!(projected.files[0].candidate, "");
-        assert_eq!(
-            render_diff(&projected).expect_err("no hunk can express an empty file"),
-            DiffError::EmptyCreate {
-                path: "e/BUILD.bazel".to_owned()
-            }
-        );
-        assert_eq!(projected.exit_code(0), 0);
-    }
-
-    #[test]
-    fn exit_code_covers_bazel_incomplete_and_success_shapes() {
-        let mut incomplete = default_manifest();
-        incomplete.scopes[0].results_complete = Some(false);
-        let incomplete = project(&incomplete).unwrap();
-        assert!(!incomplete.results_complete);
-        assert_eq!(incomplete.exit_code(0), 1);
-        assert_eq!(incomplete.exit_code(2), 2);
-
-        let success_manifest = GenerationManifest {
-            mode: Mode::Default as i32,
-            scopes: vec![scope("//...", true)],
-            files: vec![create_file(
-                "s/BUILD.bazel",
-                b"x\n",
-                WriteOutcome::Applied,
-                "",
-            )],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-        };
-        let success = project(&success_manifest).unwrap();
-        assert_eq!(success.exit_code(0), 0);
-        assert_eq!(success.finished_counts().effects, Some([1, 0]));
-
-        let check_empty_manifest = GenerationManifest {
-            mode: Mode::Check as i32,
-            scopes: vec![scope("//...", true)],
-            files: vec![],
-            ignored_imports: vec![],
-            errors: vec![],
-            ancestor_owned: vec![],
-        };
-        let check_empty = project(&check_empty_manifest).unwrap();
-        assert_eq!(check_empty.exit_code(0), 0);
-        assert_eq!(check_empty.finished_counts().effects, None);
-    }
-
-    #[test]
-    fn projection_rejects_what_it_reads() {
-        let mut bad_digest = check_manifest();
-        if let Some(file_result::Change::Modification(modification)) =
-            bad_digest.files[0].change.as_mut()
-        {
-            modification.original_digest = vec![0u8; 3];
-        }
-        assert!(matches!(
-            project(&bad_digest),
-            Err(Error::BadDigestLen { path: _, found: _ })
-        ));
-
-        let mut inverted = check_manifest();
-        if let Some(file_result::Change::Modification(modification)) =
-            inverted.files[0].change.as_mut()
-        {
-            modification.edits[0].start_byte = 2;
-            modification.edits[0].end_byte = 1;
-        }
-        assert!(matches!(
-            project(&inverted),
-            Err(Error::InvertedEdit { path: _, index: _ })
-        ));
-
-        let mut no_change = check_manifest();
-        no_change.files[0].change = None;
-        assert!(matches!(
-            project(&no_change),
-            Err(Error::MissingChange { path: _ })
-        ));
-
-        let mut bad_outcome = default_manifest();
-        bad_outcome.files[1].outcome = 99;
-        assert!(matches!(
-            project(&bad_outcome),
-            Err(Error::InvalidOutcome { path: _, found: _ })
-        ));
-    }
-
-    #[test]
-    fn projection_assumes_a_validated_manifest() {
-        let mut empty_scopes = check_manifest();
-        empty_scopes.scopes.clear();
-        assert!(project(&empty_scopes).is_ok());
-
-        let mut duplicate = default_manifest();
-        duplicate.files.push(duplicate.files[0].clone());
-        assert_eq!(project(&duplicate).expect("projected").files.len(), 3);
-
-        let mut check_outcome = check_manifest();
-        check_outcome.files[0].outcome = WriteOutcome::Applied as i32;
-        assert!(project(&check_outcome).is_ok());
-
-        for manifest in [empty_scopes, duplicate, check_outcome] {
-            assert!(
-                generation_result::validate(&manifest).is_err(),
-                "the boundary rejects what projection trusts"
-            );
-        }
-    }
-
-    #[test]
-    fn project_turns_ancestor_owned_into_notices() {
-        let mut manifest = check_manifest();
-        manifest.ignored_imports.clear();
-        manifest.ancestor_owned = vec![generation_result::proto::AncestorOwned {
-            package: "fixtures".into(),
-            rule: "//:handwritten".into(),
-        }];
-        let projected = project(&manifest).unwrap();
-        assert_eq!(projected.notices.len(), 1);
-        let notice = &projected.notices[0];
-        assert!(notice_event(notice).is_ok());
-        assert_eq!(notice.code, ANCESTOR_OWNED_CODE);
-        assert_eq!(notice.severity, "info");
-        assert_eq!(notice.path.as_deref(), Some("fixtures"));
-        assert_eq!(
-            text_lines(&projected).last().map(String::as_str),
-            Some("No BUILD file created in //fixtures: //:handwritten lists files under it")
-        );
-    }
-
-    #[test]
-    fn project_carries_errors_and_is_incomplete() {
-        let mut manifest = default_manifest();
-        manifest.files.clear();
-        manifest.ignored_imports.clear();
-        manifest.scopes = vec![scope("//...", false)];
-        manifest.errors = vec![generation_result::proto::GenerationError {
-            language: "go".to_owned(),
-            package: Some("pkg".to_owned()),
-            message: "bad".to_owned(),
-            ..Default::default()
-        }];
-        generation_result::validate(&manifest).unwrap();
-        let projected = project(&manifest).unwrap();
-        assert!(!projected.results_complete);
-        assert_eq!(
-            projected.errors,
-            vec![ProjectedError {
-                language: "go".to_owned(),
-                package: Some("pkg".to_owned()),
-                message: "bad".to_owned(),
-                kind: None,
-                import: None,
-                fix: None,
-            }]
-        );
     }
 
     #[test]
@@ -789,6 +588,302 @@ mod tests {
             results_complete: true,
             is_check: true,
         };
-        assert!(render_diff(&projected).is_err());
+        drop(render_diff(&projected).unwrap_err());
+    }
+
+    #[test]
+    fn empty_create_fails_to_render_a_diff() {
+        let manifest = GenerationManifest {
+            mode: i32::from(Mode::Default),
+            scopes: vec![scope("//...", true)],
+            files: vec![create_file("e/BUILD.bazel", b"", WriteOutcome::Applied, "")],
+            ignored_imports: vec![],
+            errors: vec![],
+            ancestor_owned: vec![],
+        };
+        let projected = project(&manifest).unwrap();
+        assert_eq!(projected.files[0].candidate, "");
+        assert_eq!(
+            render_diff(&projected).expect_err("no hunk can express an empty file"),
+            DiffError::EmptyCreate {
+                path: "e/BUILD.bazel".to_owned()
+            }
+        );
+        assert_eq!(projected.exit_code(0), 0);
+    }
+
+    #[test]
+    fn empty_manifest_projects_to_zero_counts() {
+        let manifest = GenerationManifest {
+            mode: i32::from(Mode::Check),
+            scopes: vec![scope("//...", true)],
+            files: vec![],
+            ignored_imports: vec![],
+            errors: vec![],
+            ancestor_owned: vec![],
+        };
+        let projected = project(&manifest).unwrap();
+        assert_eq!(projected.files, Vec::<ProjectedFile>::new());
+        assert_eq!(projected.notices, Vec::<NoticeEvent>::new());
+        assert_eq!(projected.creates(), 0);
+        assert_eq!(projected.modifies(), 0);
+        assert_eq!(projected.applied(), 0);
+        assert_eq!(projected.not_applied(), 0);
+        assert_eq!(projected.sorted_files(), Vec::<&ProjectedFile>::new());
+        assert_eq!(text_lines(&projected), Vec::<String>::new());
+        assert_eq!(render_diff(&projected).unwrap(), "");
+        assert_eq!(
+            projected.finished_counts(),
+            FinishedCounts {
+                results_complete: Some(true),
+                run_id: None,
+                diagnostics: None,
+                findings: None,
+                changes: Some([0, 0]),
+                effects: None,
+                tests: None,
+                actions: None,
+            }
+        );
+        assert_eq!(projected.exit_code(0), 0);
+    }
+
+    #[test]
+    fn exit_code_covers_bazel_incomplete_and_success_shapes() {
+        let mut incomplete = default_manifest();
+        incomplete.scopes[0].results_complete = Some(false);
+        let incomplete = project(&incomplete).unwrap();
+        assert!(!incomplete.results_complete);
+        assert_eq!(incomplete.exit_code(0), 1);
+        assert_eq!(incomplete.exit_code(2), 2);
+
+        let success_manifest = GenerationManifest {
+            mode: i32::from(Mode::Default),
+            scopes: vec![scope("//...", true)],
+            files: vec![create_file(
+                "s/BUILD.bazel",
+                b"x\n",
+                WriteOutcome::Applied,
+                "",
+            )],
+            ignored_imports: vec![],
+            errors: vec![],
+            ancestor_owned: vec![],
+        };
+        let success = project(&success_manifest).unwrap();
+        assert_eq!(success.exit_code(0), 0);
+        assert_eq!(success.finished_counts().effects, Some([1, 0]));
+
+        let check_empty_manifest = GenerationManifest {
+            mode: i32::from(Mode::Check),
+            scopes: vec![scope("//...", true)],
+            files: vec![],
+            ignored_imports: vec![],
+            errors: vec![],
+            ancestor_owned: vec![],
+        };
+        let check_empty = project(&check_empty_manifest).unwrap();
+        assert_eq!(check_empty.exit_code(0), 0);
+        assert_eq!(check_empty.finished_counts().effects, None);
+    }
+
+    fn ignored(path: &str, language: &str, import: &str) -> IgnoredImport {
+        IgnoredImport {
+            path: path.to_owned(),
+            language: language.to_owned(),
+            import: import.to_owned(),
+            scope_index: 0,
+        }
+    }
+
+    #[test]
+    fn mode_helpers_match_invocation() {
+        let check = check_manifest();
+        let default = default_manifest();
+        assert!(manifest_is_check(&check));
+        assert!(!manifest_is_check(&default));
+    }
+
+    fn modify_file(
+        path: &str,
+        original: &[u8],
+        replacement: &[u8],
+        outcome: WriteOutcome,
+        failure_code: &str,
+    ) -> FileResult {
+        let end = u64::try_from(original.len()).expect("fixture fits u64");
+        FileResult {
+            path: path.to_owned(),
+            scope_index: 0,
+            change: Some(file_result::Change::Modification(Modification {
+                original_digest: digest(original).to_vec(),
+                original_content: original.to_vec(),
+                edits: vec![ProtoEdit {
+                    start_byte: 0,
+                    end_byte: end,
+                    replacement: replacement.to_vec(),
+                }],
+            })),
+            outcome: i32::from(outcome),
+            failure_code: failure_code.to_owned(),
+        }
+    }
+
+    #[test]
+    fn outcome_mapping_covers_all_shapes() {
+        assert_eq!(
+            map_outcome("p/BUILD.bazel", i32::from(WriteOutcome::Applied), "").unwrap(),
+            (Some(ChangeEffect::Applied), None)
+        );
+        assert_eq!(
+            map_outcome(
+                "p/BUILD.bazel",
+                i32::from(WriteOutcome::NotApplied),
+                "io_error"
+            )
+            .unwrap(),
+            (Some(ChangeEffect::Refused), Some("io_error".to_owned()))
+        );
+        assert!(matches!(
+            map_outcome("p/BUILD.bazel", 0, ""),
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
+        ));
+        assert!(matches!(
+            map_outcome("p/BUILD.bazel", 99, ""),
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
+        ));
+    }
+
+    #[test]
+    fn project_carries_errors_and_is_incomplete() {
+        let mut manifest = default_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.scopes = vec![scope("//...", false)];
+        manifest.errors = vec![proto::GenerationError {
+            language: "go".to_owned(),
+            package: Some("pkg".to_owned()),
+            message: "bad".to_owned(),
+            ..Default::default()
+        }];
+        generation_result::validate(&manifest).unwrap();
+        let projected = project(&manifest).unwrap();
+        assert!(!projected.results_complete);
+        assert_eq!(
+            projected.errors,
+            vec![ProjectedError {
+                language: "go".to_owned(),
+                package: Some("pkg".to_owned()),
+                message: "bad".to_owned(),
+                kind: None,
+                import: None,
+                fix: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn project_turns_ancestor_owned_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.ignored_imports.clear();
+        manifest.ancestor_owned = vec![proto::AncestorOwned {
+            package: "fixtures".into(),
+            rule: "//:handwritten".into(),
+        }];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(projected.notices.len(), 1);
+        let notice = &projected.notices[0];
+        drop(notice_event(notice).unwrap());
+        assert_eq!(notice.code, ANCESTOR_OWNED_CODE);
+        assert_eq!(notice.severity, "info");
+        assert_eq!(notice.path.as_deref(), Some("fixtures"));
+        assert_eq!(
+            text_lines(&projected).last().map(String::as_str),
+            Some("No BUILD file created in //fixtures: //:handwritten lists files under it")
+        );
+    }
+
+    #[test]
+    fn projection_assumes_a_validated_manifest() {
+        let mut empty_scopes = check_manifest();
+        empty_scopes.scopes.clear();
+        drop(project(&empty_scopes).unwrap());
+
+        let mut duplicate = default_manifest();
+        duplicate.files.push(duplicate.files[0].clone());
+        assert_eq!(project(&duplicate).expect("projected").files.len(), 3);
+
+        let mut check_outcome = check_manifest();
+        check_outcome.files[0].outcome = i32::from(WriteOutcome::Applied);
+        drop(project(&check_outcome).unwrap());
+
+        for manifest in [empty_scopes, duplicate, check_outcome] {
+            drop(
+                generation_result::validate(&manifest)
+                    .expect_err("the boundary rejects what projection trusts"),
+            );
+        }
+    }
+
+    #[test]
+    fn projection_rejects_what_it_reads() {
+        let mut bad_digest = check_manifest();
+        if let Some(file_result::Change::Modification(modification)) =
+            bad_digest.files[0].change.as_mut()
+        {
+            modification.original_digest = vec![0u8; 3];
+        }
+        assert!(matches!(
+            project(&bad_digest),
+            Err(Error::BadDigestLen {
+                path: _path,
+                found: _found
+            })
+        ));
+
+        let mut inverted = check_manifest();
+        if let Some(file_result::Change::Modification(modification)) =
+            inverted.files[0].change.as_mut()
+        {
+            modification.edits[0].start_byte = 2;
+            modification.edits[0].end_byte = 1;
+        }
+        assert!(matches!(
+            project(&inverted),
+            Err(Error::InvertedEdit {
+                path: _path,
+                index: _index
+            })
+        ));
+
+        let mut no_change = check_manifest();
+        no_change.files[0].change = None;
+        assert!(matches!(
+            project(&no_change),
+            Err(Error::MissingChange { path: _path })
+        ));
+
+        let mut bad_outcome = default_manifest();
+        bad_outcome.files[1].outcome = 99;
+        assert!(matches!(
+            project(&bad_outcome),
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
+        ));
+    }
+
+    fn scope(value: &str, complete: bool) -> Scope {
+        Scope {
+            value: value.to_owned(),
+            results_complete: Some(complete),
+        }
     }
 }

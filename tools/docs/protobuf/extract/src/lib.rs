@@ -1,18 +1,30 @@
+//! Protobuf descriptor extractor.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+extern crate alloc;
+
+#[cfg(test)]
+mod lib_tests;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::error::Error;
+use core::fmt;
 use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use prost::Message as _;
+use documentation_ir::tool::{
+    FlagError, PathIoError, WriteShardError, flags as parse_flags, path_io,
+    run_process as run_tool, write_shard,
+};
+use documentation_ir::{Error as IrError, escape_id_segment, validate_shard};
+use prost::{DecodeError, Message as _};
 use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{
-    DescriptorProto, EnumDescriptorProto, FileDescriptorProto, FileDescriptorSet,
-    ServiceDescriptorProto,
+    DescriptorProto, EnumDescriptorProto, FieldDescriptorProto, FileDescriptorProto,
+    FileDescriptorSet, MessageOptions, ServiceDescriptorProto,
 };
 
 const LANGUAGE: &str = "protobuf";
@@ -28,26 +40,65 @@ const ENUM_VALUE: i32 = 2;
 const SERVICE_METHOD: i32 = 2;
 
 #[derive(Debug)]
-pub enum ArgsError {
+enum ArgsError {
     Flag(FlagError),
     NotPair { value: String },
     RepeatedSrc { name: String },
 }
 
+#[derive(Debug)]
+enum ProtobufExtractError {
+    InvalidIr(IrError),
+    InvalidPackage { package: String },
+    Malformed(DecodeError),
+    NoPublicApi { package: String },
+    NoSourceInfo { file: String },
+    NotASource { file: String },
+    Read(PathIoError),
+    Write(WriteShardError),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Options {
+    descriptor: String,
+    generated: BTreeSet<String>,
+    out: String,
+    package: String,
+    srcs: BTreeMap<String, String>,
+}
+
+struct Locations {
+    by_path: BTreeMap<Vec<i32>, (String, u64)>,
+}
+
+struct Builder<'file> {
+    file: &'file FileDescriptorProto,
+    generated: bool,
+    locations: Locations,
+    maps: BTreeMap<String, (String, String)>,
+    package: String,
+    source: String,
+    symbols: Vec<Symbol>,
+}
+
 impl fmt::Display for ArgsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Flag(error) => error.fmt(f),
-            Self::NotPair { value } => write!(f, "--src '{value}' is not PROTO=PATH"),
-            Self::RepeatedSrc { name } => write!(f, "--src given twice for '{name}'"),
+        match *self {
+            Self::Flag(ref error) => fmt::Display::fmt(error, f),
+            Self::NotPair { ref value } => write!(f, "--src '{value}' is not PROTO=PATH"),
+            Self::RepeatedSrc { ref name } => write!(f, "--src given twice for '{name}'"),
         }
     }
 }
 
-impl core::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Flag(error) => Some(error),
+impl Error for ArgsError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Flag(ref error) => Some(error),
             Self::NotPair { value: _ } | Self::RepeatedSrc { name: _ } => None,
         }
     }
@@ -59,48 +110,40 @@ impl From<FlagError> for ArgsError {
     }
 }
 
-#[derive(Debug)]
-pub enum ProtobufExtractError {
-    Read(PathIoError),
-    InvalidPackage { package: String },
-    Malformed(prost::DecodeError),
-    NoSourceInfo { file: String },
-    NotASource { file: String },
-    NoPublicApi { package: String },
-    InvalidIr(documentation_ir::Error),
-    Write(WriteShardError),
-}
-
 impl fmt::Display for ProtobufExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "descriptor set is malformed: {error}"),
-            Self::NoSourceInfo { file } => write!(
+        match *self {
+            Self::Read(ref error) => fmt::Display::fmt(error, f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "descriptor set is malformed: {error}"),
+            Self::NoSourceInfo { ref file } => write!(
                 f,
                 "{file} has no source info; run protoc with --include_source_info"
             ),
-            Self::NotASource { file } => write!(
+            Self::NotASource { ref file } => write!(
                 f,
                 "descriptor set holds '{file}', which is not one of the library's sources"
             ),
-            Self::NoPublicApi { package } => write!(
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "descriptor set declares no Protobuf API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => fmt::Display::fmt(error, f),
         }
     }
 }
 
-impl core::error::Error for ProtobufExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Write(error) => Some(error),
+impl Error for ProtobufExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
             Self::InvalidPackage { package: _ }
             | Self::NoSourceInfo { file: _ }
             | Self::NotASource { file: _ }
@@ -110,78 +153,11 @@ impl core::error::Error for ProtobufExtractError {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub descriptor: String,
-    pub package: String,
-    pub out: String,
-    pub srcs: BTreeMap<String, String>,
-    pub generated: BTreeSet<String>,
-}
-
-#[must_use]
-pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("protobuf_extract", usage(), parse, run, args)
-}
-
-#[must_use]
-pub fn usage() -> &'static str {
-    "usage: protobuf_extract --descriptor FILE --package NAME --out FILE --src PROTO=PATH... [--generated PROTO]..."
-}
-
-pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
-    let mut flags = documentation_ir::tool::flags(
-        args,
-        &["--src", "--generated", "--descriptor", "--package", "--out"],
-    )?;
-    let mut options = Options {
-        descriptor: flags.one("--descriptor")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-        ..Options::default()
-    };
-    for value in flags.many("--src") {
-        let Some((name, path)) = value
-            .split_once('=')
-            .filter(|(name, path)| !name.is_empty() && !path.is_empty())
-        else {
-            return Err(ArgsError::NotPair { value });
-        };
-        if options
-            .srcs
-            .insert(name.to_owned(), path.to_owned())
-            .is_some()
-        {
-            return Err(ArgsError::RepeatedSrc {
-                name: name.to_owned(),
-            });
-        }
-    }
-    options.generated.extend(flags.many("--generated"));
-    Ok(options)
-}
-
-pub fn run(options: &Options) -> Result<(), ProtobufExtractError> {
-    let bytes =
-        path_io::read(Path::new(&options.descriptor)).map_err(ProtobufExtractError::Read)?;
-    let shard = convert(&bytes, options)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(ProtobufExtractError::Write)
-}
-
-fn clean_comment(text: &str) -> String {
-    let text = text.replace("\r\n", "\n");
-    let lines: Vec<&str> = text
-        .lines()
-        .map(|line| line.strip_prefix(' ').unwrap_or(line))
-        .collect();
-    lines.join("\n").trim().to_owned()
-}
-
-struct Locations {
-    by_path: BTreeMap<Vec<i32>, (String, u64)>,
-}
-
 impl Locations {
+    fn get(&self, path: &[i32]) -> (String, u64) {
+        self.by_path.get(path).cloned().unwrap_or_default()
+    }
+
     fn new(file: &FileDescriptorProto) -> Result<Self, ProtobufExtractError> {
         let Some(info) = file.source_code_info.as_ref() else {
             return Err(ProtobufExtractError::NoSourceInfo {
@@ -196,190 +172,36 @@ impl Locations {
             } else {
                 leading
             };
-            let line = location
-                .span
-                .first()
-                .map_or(0, |line| u64::try_from(*line).unwrap_or(0) + 1);
-            by_path
-                .entry(location.path.clone())
-                .or_insert((clean_comment(comment), line));
+            let line = location.span.first().map_or(0, |first| {
+                u64::try_from(*first).unwrap_or(0).saturating_add(1)
+            });
+            if !by_path.contains_key(&location.path) {
+                drop(by_path.insert(location.path.clone(), (clean_comment(comment), line)));
+            }
         }
         Ok(Self { by_path })
     }
-
-    fn get(&self, path: &[i32]) -> (String, u64) {
-        self.by_path.get(path).cloned().unwrap_or_default()
-    }
-}
-
-fn type_name(field: &prost_types::FieldDescriptorProto) -> String {
-    match field.r#type() {
-        Type::Double => "double".to_owned(),
-        Type::Float => "float".to_owned(),
-        Type::Int64 => "int64".to_owned(),
-        Type::Uint64 => "uint64".to_owned(),
-        Type::Int32 => "int32".to_owned(),
-        Type::Fixed64 => "fixed64".to_owned(),
-        Type::Fixed32 => "fixed32".to_owned(),
-        Type::Bool => "bool".to_owned(),
-        Type::String => "string".to_owned(),
-        Type::Bytes => "bytes".to_owned(),
-        Type::Uint32 => "uint32".to_owned(),
-        Type::Sfixed32 => "sfixed32".to_owned(),
-        Type::Sfixed64 => "sfixed64".to_owned(),
-        Type::Sint32 => "sint32".to_owned(),
-        Type::Sint64 => "sint64".to_owned(),
-        Type::Group | Type::Message | Type::Enum => {
-            field.type_name().trim_start_matches('.').to_owned()
-        }
-    }
-}
-
-struct Builder<'a> {
-    file: &'a FileDescriptorProto,
-    locations: Locations,
-    package: String,
-    source: String,
-    generated: bool,
-    maps: BTreeMap<String, (String, String)>,
-    symbols: Vec<Symbol>,
 }
 
 impl Builder<'_> {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn push(
-        &mut self,
-        segments: &[String],
-        kind: SymbolKind,
-        signature: String,
-        path: &[i32],
-        parent: Option<&[String]>,
-        params: Vec<Param>,
-        returns: Option<Returns>,
-    ) {
-        let (doc, line) = self.locations.get(path);
-        let id_of = |segments: &[String]| {
-            format!(
-                "{LANGUAGE}:{}:{}",
-                self.package,
-                segments
-                    .iter()
-                    .map(|s| documentation_ir::escape_id_segment(s))
-                    .collect::<Vec<_>>()
-                    .join(".")
-            )
-        };
-        let mut extensions = Vec::new();
-        if doc.is_empty() {
-            extensions.push(Extension {
-                key: KEY_INCOMPLETE.to_owned(),
-                value: b"doc".to_vec(),
-            });
-        }
-        self.symbols.push(Symbol {
-            id: id_of(segments),
-            kind: kind as i32,
-            signature_text: signature,
-            doc_markdown: doc,
-            params,
-            returns,
-            source: Some(SourceRef {
-                file: self.source.clone(),
-                line,
-                generated: self.generated,
-            }),
-            visibility: Visibility::Public as i32,
-            relations: parent.map(|parent| Relations {
-                member_of: vec![id_of(parent)],
-                implements: Vec::new(),
-                reexported_as: Vec::new(),
-            }),
-            extensions,
-            display_name: segments.join("."),
-            ..Symbol::default()
-        });
-    }
-
     fn collect_maps(&mut self, prefix: &str, messages: &[DescriptorProto]) {
         for message in messages {
             let full = format!("{prefix}.{}", message.name());
             if message
                 .options
                 .as_ref()
-                .is_some_and(prost_types::MessageOptions::map_entry)
+                .is_some_and(MessageOptions::map_entry)
             {
-                let key = message.field.iter().find(|f| f.number() == 1);
-                let value = message.field.iter().find(|f| f.number() == 2);
-                if let (Some(key), Some(value)) = (key, value) {
-                    self.maps.insert(
+                let key_field = message.field.iter().find(|candidate| candidate.number() == 1_i32);
+                let value_field = message.field.iter().find(|candidate| candidate.number() == 2_i32);
+                if let (Some(key), Some(value)) = (key_field, value_field) {
+                    drop(self.maps.insert(
                         full.trim_start_matches('.').to_owned(),
                         (type_name(key), type_name(value)),
-                    );
+                    ));
                 }
             }
             self.collect_maps(&full, &message.nested_type);
-        }
-    }
-
-    fn message(&mut self, scope: &[String], nested: bool, path: &[i32], message: &DescriptorProto) {
-        let mut segments = scope.to_vec();
-        segments.push(message.name().to_owned());
-        self.push(
-            &segments,
-            SymbolKind::Class,
-            format!("message {}", message.name()),
-            path,
-            nested.then_some(scope),
-            Vec::new(),
-            None,
-        );
-        for (index, field) in message.field.iter().enumerate() {
-            let mut field_path = path.to_vec();
-            field_path.extend([MESSAGE_FIELD, proto_index(index)]);
-            let mut field_segments = segments.clone();
-            field_segments.push(field.name().to_owned());
-            let ty = type_name(field);
-            let signature = if let Some((key, value)) = self.maps.get(&ty) {
-                format!("map<{key}, {value}> {} = {};", field.name(), field.number())
-            } else {
-                let label = if field.label() == Label::Repeated {
-                    "repeated "
-                } else if field.proto3_optional() {
-                    "optional "
-                } else {
-                    ""
-                };
-                format!("{label}{ty} {} = {};", field.name(), field.number())
-            };
-            self.push(
-                &field_segments,
-                SymbolKind::Field,
-                signature,
-                &field_path,
-                Some(&segments),
-                Vec::new(),
-                None,
-            );
-        }
-        for (index, nested) in message.nested_type.iter().enumerate() {
-            if nested
-                .options
-                .as_ref()
-                .is_some_and(prost_types::MessageOptions::map_entry)
-            {
-                continue;
-            }
-            let mut nested_path = path.to_vec();
-            nested_path.extend([MESSAGE_NESTED, proto_index(index)]);
-            self.message(&segments, true, &nested_path, nested);
-        }
-        for (index, nested) in message.enum_type.iter().enumerate() {
-            let mut nested_path = path.to_vec();
-            nested_path.extend([MESSAGE_ENUM, proto_index(index)]);
-            self.enumeration(&segments, true, &nested_path, nested);
         }
     }
 
@@ -416,6 +238,121 @@ impl Builder<'_> {
                 None,
             );
         }
+    }
+
+    fn message(&mut self, scope: &[String], nested: bool, path: &[i32], message: &DescriptorProto) {
+        let mut segments = scope.to_vec();
+        segments.push(message.name().to_owned());
+        self.push(
+            &segments,
+            SymbolKind::Class,
+            format!("message {}", message.name()),
+            path,
+            nested.then_some(scope),
+            Vec::new(),
+            None,
+        );
+        for (index, field) in message.field.iter().enumerate() {
+            let mut field_path = path.to_vec();
+            field_path.extend([MESSAGE_FIELD, proto_index(index)]);
+            let mut field_segments = segments.clone();
+            field_segments.push(field.name().to_owned());
+            let ty = type_name(field);
+            let signature = if let Some(&(ref key, ref value)) = self.maps.get(&ty) {
+                format!("map<{key}, {value}> {} = {};", field.name(), field.number())
+            } else {
+                let label = if field.label() == Label::Repeated {
+                    "repeated "
+                } else if field.proto3_optional() {
+                    "optional "
+                } else {
+                    ""
+                };
+                format!("{label}{ty} {} = {};", field.name(), field.number())
+            };
+            self.push(
+                &field_segments,
+                SymbolKind::Field,
+                signature,
+                &field_path,
+                Some(&segments),
+                Vec::new(),
+                None,
+            );
+        }
+        for (index, child) in message.nested_type.iter().enumerate() {
+            if child
+                .options
+                .as_ref()
+                .is_some_and(MessageOptions::map_entry)
+            {
+                continue;
+            }
+            let mut nested_path = path.to_vec();
+            nested_path.extend([MESSAGE_NESTED, proto_index(index)]);
+            self.message(&segments, true, &nested_path, child);
+        }
+        for (index, child) in message.enum_type.iter().enumerate() {
+            let mut nested_path = path.to_vec();
+            nested_path.extend([MESSAGE_ENUM, proto_index(index)]);
+            self.enumeration(&segments, true, &nested_path, child);
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a distinct input of the call"
+    )]
+    fn push(
+        &mut self,
+        segments: &[String],
+        kind: SymbolKind,
+        signature: String,
+        path: &[i32],
+        parent: Option<&[String]>,
+        params: Vec<Param>,
+        returns: Option<Returns>,
+    ) {
+        let (doc, line) = self.locations.get(path);
+        let id_of = |ids: &[String]| {
+            format!(
+                "{LANGUAGE}:{}:{}",
+                self.package,
+                ids.iter()
+                    .map(|segment| escape_id_segment(segment))
+                    .collect::<Vec<_>>()
+                    .join(".")
+            )
+        };
+        let mut extensions = Vec::new();
+        if doc.is_empty() {
+            extensions.push(Extension {
+                key: KEY_INCOMPLETE.to_owned(),
+                value: b"doc".to_vec(),
+            });
+        }
+        self.symbols.push(Symbol {
+            id: id_of(segments),
+            kind: i32::from(kind),
+            signature_text: signature,
+            doc_markdown: doc,
+            params,
+            returns,
+            source: Some(SourceRef {
+                file: self.source.clone(),
+                line,
+                generated: self.generated,
+            }),
+            visibility: i32::from(Visibility::Public),
+            relations: parent.map(|owner| Relations {
+                member_of: vec![id_of(owner)],
+                implements: Vec::new(),
+                reexported_as: Vec::new(),
+            }),
+            extensions,
+            display_name: segments.join("."),
+            ..Symbol::default()
+        });
     }
 
     fn service(
@@ -477,7 +414,89 @@ impl Builder<'_> {
     }
 }
 
-pub fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufExtractError> {
+/// Runs the extractor with command line arguments.
+#[inline]
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    run_tool("protobuf_extract", usage(), parse, run, args)
+}
+
+const fn usage() -> &'static str {
+    "usage: protobuf_extract --descriptor FILE --package NAME --out FILE --src PROTO=PATH... [--generated PROTO]..."
+}
+
+fn parse(args: &[String]) -> Result<Options, ArgsError> {
+    let mut flags = parse_flags(
+        args,
+        &["--src", "--generated", "--descriptor", "--package", "--out"],
+    )?;
+    let mut options = Options {
+        descriptor: flags.one("--descriptor")?,
+        package: flags.one("--package")?,
+        out: flags.one("--out")?,
+        ..Options::default()
+    };
+    for value in flags.many("--src") {
+        let Some((name, path)) = value
+            .split_once('=')
+            .filter(|&(name, path)| !name.is_empty() && !path.is_empty())
+        else {
+            return Err(ArgsError::NotPair { value });
+        };
+        if options
+            .srcs
+            .insert(name.to_owned(), path.to_owned())
+            .is_some()
+        {
+            return Err(ArgsError::RepeatedSrc {
+                name: name.to_owned(),
+            });
+        }
+    }
+    options.generated.extend(flags.many("--generated"));
+    Ok(options)
+}
+
+fn run(options: &Options) -> Result<(), ProtobufExtractError> {
+    let bytes =
+        path_io::read(Path::new(&options.descriptor)).map_err(ProtobufExtractError::Read)?;
+    let shard = convert(&bytes, options)?;
+    write_shard(&options.out, &shard).map_err(ProtobufExtractError::Write)
+}
+
+fn clean_comment(text: &str) -> String {
+    let normalized = text.replace("\r\n", "\n");
+    let lines: Vec<&str> = normalized
+        .lines()
+        .map(|line| line.strip_prefix(' ').unwrap_or(line))
+        .collect();
+    lines.join("\n").trim().to_owned()
+}
+
+fn type_name(field: &FieldDescriptorProto) -> String {
+    match field.r#type() {
+        Type::Double => "double".to_owned(),
+        Type::Float => "float".to_owned(),
+        Type::Int64 => "int64".to_owned(),
+        Type::Uint64 => "uint64".to_owned(),
+        Type::Int32 => "int32".to_owned(),
+        Type::Fixed64 => "fixed64".to_owned(),
+        Type::Fixed32 => "fixed32".to_owned(),
+        Type::Bool => "bool".to_owned(),
+        Type::String => "string".to_owned(),
+        Type::Bytes => "bytes".to_owned(),
+        Type::Uint32 => "uint32".to_owned(),
+        Type::Sfixed32 => "sfixed32".to_owned(),
+        Type::Sfixed64 => "sfixed64".to_owned(),
+        Type::Sint32 => "sint32".to_owned(),
+        Type::Sint64 => "sint64".to_owned(),
+        Type::Group | Type::Message | Type::Enum => {
+            field.type_name().trim_start_matches('.').to_owned()
+        }
+    }
+}
+
+fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufExtractError> {
     let package = options.package.as_str();
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(ProtobufExtractError::InvalidPackage {
@@ -494,24 +513,23 @@ pub fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufEx
         };
         let mut builder = Builder {
             file,
+            generated: options.generated.contains(file.name()),
             locations: Locations::new(file)?,
+            maps: BTreeMap::new(),
             package: package.to_owned(),
             source: source.clone(),
-            generated: options.generated.contains(file.name()),
-            maps: BTreeMap::new(),
             symbols: Vec::new(),
         };
         let proto_package = builder.file.package().to_owned();
         let scope: Vec<String> = proto_package
             .split('.')
-            .filter(|s| !s.is_empty())
+            .filter(|part| !part.is_empty())
             .map(str::to_owned)
             .collect();
-        let prefix = format!(".{proto_package}");
         let prefix = if proto_package.is_empty() {
             String::new()
         } else {
-            prefix
+            format!(".{proto_package}")
         };
         builder.collect_maps(&prefix, &file.message_type);
         for (index, message) in file.message_type.iter().enumerate() {
@@ -530,19 +548,16 @@ pub fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufEx
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(ProtobufExtractError::InvalidIr)?;
+    validate_shard(&shard).map_err(ProtobufExtractError::InvalidIr)?;
     Ok(shard)
 }
 
 fn proto_index(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
 }
-
-#[cfg(test)]
-mod lib_tests;

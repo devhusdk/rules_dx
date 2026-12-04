@@ -1,4 +1,6 @@
-pub const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
+use std::fs;
+
+const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     (
         "linux",
         &[
@@ -58,6 +60,8 @@ pub const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     ),
 ];
 
+/// Tells whether an import is a system library or ships with the runtime.
+#[inline]
 #[must_use]
 pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {
     let fold = |text: &str| {
@@ -67,19 +71,23 @@ pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {
             text.to_owned()
         }
     };
-    let needed = fold(needed);
-    let base = needed.rsplit('/').next().unwrap_or_default();
+    let folded = fold(needed);
+    let base = folded.rsplit('/').next().unwrap_or_default();
     if runtime.iter().any(|member| fold(member) == base) {
         return true;
     }
     SYSTEM_IMPORTS
         .iter()
-        .filter(|(system, _)| *system == os)
-        .flat_map(|(_, names)| names.iter())
-        .any(|pattern| match pattern.strip_suffix('*') {
-            Some(prefix) => needed.starts_with(prefix),
-            None => needed == *pattern,
-        })
+        .filter(|entry| entry.0 == os)
+        .flat_map(|entry| entry.1.iter())
+        .any(|pattern| glob_match(&folded, pattern))
+}
+
+fn glob_match(needed: &str, pattern: &str) -> bool {
+    pattern.strip_suffix('*').map_or_else(
+        || needed == pattern,
+        |prefix| needed.starts_with(prefix),
+    )
 }
 
 fn os_for(format: &str) -> &'static str {
@@ -91,18 +99,14 @@ fn os_for(format: &str) -> &'static str {
 }
 
 fn matches_pattern(os: &str, needed: &str, pattern: &str) -> bool {
-    let (needed, pattern) = if os == "windows" {
-        (needed.to_ascii_lowercase(), pattern.to_ascii_lowercase())
+    if os == "windows" {
+        glob_match(&needed.to_ascii_lowercase(), &pattern.to_ascii_lowercase())
     } else {
-        (needed.to_owned(), pattern.to_owned())
-    };
-    match pattern.strip_suffix('*') {
-        Some(prefix) => needed.starts_with(prefix),
-        None => needed == pattern,
+        glob_match(needed, pattern)
     }
 }
 
-pub fn missing_imports(
+fn missing_imports(
     image_bytes: &[u8],
     members: &[String],
     provides: &[String],
@@ -128,11 +132,13 @@ pub fn missing_imports(
     Ok(missing)
 }
 
-pub fn check_imports(args: &[String]) -> Result<(), String> {
+pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
     let mut checks: Vec<&str> = Vec::new();
     let mut provides: Vec<String> = Vec::new();
     let mut rest = args;
-    while let [flag, value, after @ ..] = rest {
+    while let Some((flag, tail)) = rest.split_first()
+        && let Some((value, after)) = tail.split_first()
+    {
         match flag.as_str() {
             "--check" => checks.push(value),
             "--provides" => provides.push(value.clone()),
@@ -152,14 +158,15 @@ pub fn check_imports(args: &[String]) -> Result<(), String> {
     }
     let shipped: Vec<String> = members
         .iter()
-        .map(|(name, _)| name.rsplit('/').next().unwrap_or_default().to_owned())
+        .map(|member| member.0.rsplit('/').next().unwrap_or_default().to_owned())
         .collect();
     let mut problems = Vec::new();
-    for (name, path) in &members {
-        if !checks.is_empty() && !checks.contains(name) {
+    for member in &members {
+        let (name, path) = *member;
+        if !checks.is_empty() && !checks.contains(&name) {
             continue;
         }
-        let bytes = std::fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+        let bytes = fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
         if !checks.is_empty()
             && let Err(error) = dx_binfmt::inspect(&bytes)
         {
@@ -183,79 +190,105 @@ pub fn check_imports(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+
+    fn le(value: u64, width: usize) -> Vec<u8> {
+        (0..width)
+            .map(|index| {
+                let shift = u32::try_from(index).unwrap_or_default().saturating_mul(8);
+                let byte = value.checked_shr(shift).unwrap_or_default() & 0xff;
+                u8::try_from(byte).unwrap_or_default()
+            })
+            .collect()
+    }
 
     fn put(image: &mut Vec<u8>, at: usize, bytes: &[u8]) {
-        if image.len() < at + bytes.len() {
-            image.resize(at + bytes.len(), 0);
+        let end = at.saturating_add(bytes.len());
+        if image.len() < end {
+            image.resize(end, 0);
         }
-        image[at..at + bytes.len()].copy_from_slice(bytes);
+        image[at..end].copy_from_slice(bytes);
+    }
+
+    fn put_le(image: &mut Vec<u8>, at: usize, value: u64, width: usize) {
+        put(image, at, &le(value, width));
+    }
+
+    fn wide(value: usize) -> u64 {
+        u64::try_from(value).unwrap_or_default()
     }
 
     fn elf(machine: u16, needed: &[&str]) -> Vec<u8> {
         let mut image = vec![0u8; 64];
         put(&mut image, 0, &[0x7f, b'E', b'L', b'F', 2, 1, 1, 0]);
-        put(&mut image, 16, &2u16.to_le_bytes());
-        put(&mut image, 18, &machine.to_le_bytes());
-        put(&mut image, 20, &1u32.to_le_bytes());
-        put(&mut image, 52, &64u16.to_le_bytes());
-        put(&mut image, 54, &56u16.to_le_bytes());
-        put(&mut image, 58, &64u16.to_le_bytes());
+        put_le(&mut image, 16, 2, 2);
+        put_le(&mut image, 18, u64::from(machine), 2);
+        put_le(&mut image, 20, 1, 4);
+        put_le(&mut image, 52, 64, 2);
+        put_le(&mut image, 54, 56, 2);
+        put_le(&mut image, 58, 64, 2);
         let mut strings = vec![0u8];
         let mut offsets = Vec::new();
         for name in needed {
-            offsets.push(strings.len() as u64);
+            offsets.push(wide(strings.len()));
             strings.extend_from_slice(name.as_bytes());
             strings.push(0);
         }
         let strings_at = 256usize;
-        let dynamic_at = (strings_at + strings.len()).div_ceil(8) * 8;
+        let dynamic_at = strings_at
+            .saturating_add(strings.len())
+            .div_ceil(8)
+            .saturating_mul(8);
         put(&mut image, strings_at, &strings);
         let mut dynamic = Vec::new();
         for offset in &offsets {
-            dynamic.extend_from_slice(&1u64.to_le_bytes());
-            dynamic.extend_from_slice(&offset.to_le_bytes());
+            dynamic.extend_from_slice(&le(1, 8));
+            dynamic.extend_from_slice(&le(*offset, 8));
         }
-        for (tag, value) in [(5u64, strings_at as u64), (10, strings.len() as u64)] {
-            dynamic.extend_from_slice(&tag.to_le_bytes());
-            dynamic.extend_from_slice(&value.to_le_bytes());
+        for (tag, value) in [(5u64, wide(strings_at)), (10, wide(strings.len()))] {
+            dynamic.extend_from_slice(&le(tag, 8));
+            dynamic.extend_from_slice(&le(value, 8));
         }
         dynamic.extend_from_slice(&[0u8; 16]);
         put(&mut image, dynamic_at, &dynamic);
-        let file_end = (dynamic_at + dynamic.len()) as u64;
-        put(&mut image, 32, &64u64.to_le_bytes());
-        put(&mut image, 56, &2u16.to_le_bytes());
+        let file_end = wide(dynamic_at.saturating_add(dynamic.len()));
+        put_le(&mut image, 32, 64, 8);
+        put_le(&mut image, 56, 2, 2);
         for (index, (kind, at, size)) in [
-            (1u32, 0u64, file_end),
-            (2, dynamic_at as u64, dynamic.len() as u64),
+            (1u64, 0u64, file_end),
+            (2, wide(dynamic_at), wide(dynamic.len())),
         ]
         .into_iter()
         .enumerate()
         {
-            let base = 64 + index * 56;
-            put(&mut image, base, &kind.to_le_bytes());
-            put(&mut image, base + 8, &at.to_le_bytes());
-            put(&mut image, base + 16, &at.to_le_bytes());
-            put(&mut image, base + 32, &size.to_le_bytes());
-            put(&mut image, base + 40, &size.to_le_bytes());
+            let base = 64usize.saturating_add(index.saturating_mul(56));
+            put_le(&mut image, base, kind, 4);
+            put_le(&mut image, base.saturating_add(8), at, 8);
+            put_le(&mut image, base.saturating_add(16), at, 8);
+            put_le(&mut image, base.saturating_add(32), size, 8);
+            put_le(&mut image, base.saturating_add(40), size, 8);
         }
-        let headers_at = (dynamic_at + dynamic.len()).div_ceil(8) * 8;
+        let headers_at = dynamic_at
+            .saturating_add(dynamic.len())
+            .div_ceil(8)
+            .saturating_mul(8);
         let sections = [
-            (0u32, 0usize, 0usize, 0u32, 0u64),
+            (0u64, 0usize, 0usize, 0u64, 0u64),
             (3, strings_at, strings.len(), 0, 0),
             (6, dynamic_at, dynamic.len(), 1, 16),
         ];
         for (index, (kind, at, size, link, entsize)) in sections.into_iter().enumerate() {
-            let base = headers_at + index * 64;
-            put(&mut image, base + 4, &kind.to_le_bytes());
-            put(&mut image, base + 24, &(at as u64).to_le_bytes());
-            put(&mut image, base + 32, &(size as u64).to_le_bytes());
-            put(&mut image, base + 40, &link.to_le_bytes());
-            put(&mut image, base + 48, &8u64.to_le_bytes());
-            put(&mut image, base + 56, &entsize.to_le_bytes());
+            let base = headers_at.saturating_add(index.saturating_mul(64));
+            put_le(&mut image, base.saturating_add(4), kind, 4);
+            put_le(&mut image, base.saturating_add(24), wide(at), 8);
+            put_le(&mut image, base.saturating_add(32), wide(size), 8);
+            put_le(&mut image, base.saturating_add(40), link, 4);
+            put_le(&mut image, base.saturating_add(48), 8, 8);
+            put_le(&mut image, base.saturating_add(56), entsize, 8);
         }
-        put(&mut image, 40, &(headers_at as u64).to_le_bytes());
-        put(&mut image, 60, &3u16.to_le_bytes());
-        put(&mut image, 62, &1u16.to_le_bytes());
+        put_le(&mut image, 40, wide(headers_at), 8);
+        put_le(&mut image, 60, 3, 2);
+        put_le(&mut image, 62, 1, 2);
         image
     }
 
@@ -313,32 +346,29 @@ mod tests {
     fn pe_importing(dll: &str) -> Vec<u8> {
         let mut image = vec![0u8; 0x400];
         put(&mut image, 0, b"MZ");
-        put(&mut image, 0x3c, &0x40u32.to_le_bytes());
+        put_le(&mut image, 0x3c, 0x40, 4);
         put(&mut image, 0x40, b"PE\0\0");
-        let coff = 0x44;
-        put(&mut image, coff, &0x8664u16.to_le_bytes());
-        put(&mut image, coff + 2, &1u16.to_le_bytes());
-        put(&mut image, coff + 16, &240u16.to_le_bytes());
-        put(&mut image, coff + 18, &0x22u16.to_le_bytes());
-        let optional = coff + 20;
-        put(&mut image, optional, &0x20bu16.to_le_bytes());
-        put(&mut image, optional + 32, &0x1000u32.to_le_bytes());
-        put(&mut image, optional + 36, &0x200u32.to_le_bytes());
-        put(&mut image, optional + 56, &0x2000u32.to_le_bytes());
-        put(&mut image, optional + 60, &0x200u32.to_le_bytes());
-        put(&mut image, optional + 68, &3u16.to_le_bytes());
-        put(&mut image, optional + 108, &16u32.to_le_bytes());
-        let section = optional + 240;
-        put(&mut image, section, b".idata\0\0");
-        put(&mut image, section + 8, &0x200u32.to_le_bytes());
-        put(&mut image, section + 12, &0x1000u32.to_le_bytes());
-        put(&mut image, section + 16, &0x200u32.to_le_bytes());
-        put(&mut image, section + 20, &0x200u32.to_le_bytes());
-        put(&mut image, section + 36, &0xc000_0040u32.to_le_bytes());
-        put(&mut image, optional + 112 + 8, &0x1000u32.to_le_bytes());
-        put(&mut image, optional + 112 + 12, &40u32.to_le_bytes());
-        put(&mut image, 0x200 + 12, &0x1040u32.to_le_bytes());
-        put(&mut image, 0x200 + 16, &0x1080u32.to_le_bytes());
+        put_le(&mut image, 0x44, 0x8664, 2);
+        put_le(&mut image, 70, 1, 2);
+        put_le(&mut image, 84, 240, 2);
+        put_le(&mut image, 86, 0x22, 2);
+        put_le(&mut image, 88, 0x20b, 2);
+        put_le(&mut image, 120, 0x1000, 4);
+        put_le(&mut image, 124, 0x200, 4);
+        put_le(&mut image, 144, 0x2000, 4);
+        put_le(&mut image, 148, 0x200, 4);
+        put_le(&mut image, 156, 3, 2);
+        put_le(&mut image, 196, 16, 4);
+        put(&mut image, 328, b".idata\0\0");
+        put_le(&mut image, 336, 0x200, 4);
+        put_le(&mut image, 340, 0x1000, 4);
+        put_le(&mut image, 344, 0x200, 4);
+        put_le(&mut image, 348, 0x200, 4);
+        put_le(&mut image, 364, 0xc000_0040, 4);
+        put_le(&mut image, 208, 0x1000, 4);
+        put_le(&mut image, 212, 40, 4);
+        put_le(&mut image, 0x20c, 0x1040, 4);
+        put_le(&mut image, 0x210, 0x1080, 4);
         put(&mut image, 0x240, format!("{dll}\0").as_bytes());
         image
     }
@@ -353,12 +383,12 @@ mod tests {
         let shipped = strings(&["app.exe", "vcruntime140.dll", "msvcp140.dll"]);
         assert_eq!(
             missing_imports(&app, &shipped, &[]).unwrap(),
-            [] as [std::string::String; 0]
+            Vec::<String>::new()
         );
         let ucrt = pe_importing("api-ms-win-crt-runtime-l1-1-0.dll");
         assert_eq!(
             missing_imports(&ucrt, &[], &[]).unwrap(),
-            [] as [std::string::String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -366,10 +396,10 @@ mod tests {
     fn check_imports_rejects_a_checked_member_that_is_not_an_image() {
         let dir = tempfile::TempDir::new().expect("dir");
         let core = dir.path().join("_core.pyd");
-        std::fs::write(&core, b"not a library").expect("write core");
+        fs::write(&core, b"not a library").expect("write core");
         let notes = dir.path().join("NOTICE");
-        std::fs::write(&notes, b"text").expect("write notice");
-        let member = |name: &str, path: &std::path::Path| format!("{name}={}", path.display());
+        fs::write(&notes, b"text").expect("write notice");
+        let member = |name: &str, path: &Path| format!("{name}={}", path.display());
         let error = check_imports(&[
             "--check".to_owned(),
             "_core.pyd".to_owned(),
@@ -382,14 +412,14 @@ mod tests {
             "{error}"
         );
         assert!(!error.contains("NOTICE"), "{error}");
-        assert!(check_imports(&[member("NOTICE", &notes)]).is_ok());
+        assert_eq!(check_imports(&[member("NOTICE", &notes)]), Ok(()));
     }
 
     #[test]
     fn missing_imports_skips_non_images() {
         assert_eq!(
             missing_imports(b"not a library", &[], &[]).unwrap(),
-            [] as [std::string::String; 0]
+            Vec::<String>::new()
         );
     }
 }

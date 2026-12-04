@@ -4,8 +4,15 @@ use crate::run::{
 };
 use base64::Engine as _;
 use dx_atomic_fs::path_io;
-use std::fmt;
+use alloc::fmt;
 use std::path::Path;
+use std::io;
+use std::io::Write as _;
+use base64::engine::general_purpose;
+use core::time::Duration;
+use std::thread;
+use crate::http;
+use core::error::Error;
 
 pub(crate) const OPAM_GATE: OwnerGate = OwnerGate {
     tool: "opam_deploy",
@@ -19,18 +26,17 @@ const UPSTREAM: &str = "ocaml/opam-repository";
 const UPSTREAM_BASE: &str = "master";
 
 #[derive(Debug)]
-pub enum OpamError {
+pub(crate) enum OpamError {
+    Client(dx_http::Error),
+    ForkNotReady {
+        fork: String,
+    },
+    NoField {
+        pointer: String,
+    },
     PackageMismatch {
         declared: String,
         expected: String,
-    },
-    VersionMismatch {
-        declared: String,
-        expected: String,
-    },
-    Client(dx_http::Error),
-    Transport {
-        message: String,
     },
     Status {
         method: String,
@@ -38,17 +44,18 @@ pub enum OpamError {
         status: u16,
         body: String,
     },
-    NoField {
-        pointer: String,
+    Transport {
+        message: String,
     },
-    ForkNotReady {
-        fork: String,
+    VersionMismatch {
+        declared: String,
+        expected: String,
     },
 }
 
 impl OpamError {
     fn already_exists(&self) -> bool {
-        matches!(self, Self::Status { status: 422, body, method: _, path: _ } if body.contains("already exists"))
+        matches!(self, Self::Status { status: 422, body, .. } if body.contains("already exists"))
     }
 }
 
@@ -77,108 +84,22 @@ impl fmt::Display for OpamError {
     }
 }
 
-impl core::error::Error for OpamError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl Error for OpamError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Client(source) => Some(source),
-            Self::PackageMismatch {
-                declared: _,
-                expected: _,
-            }
-            | Self::VersionMismatch {
-                declared: _,
-                expected: _,
-            }
-            | Self::Transport { message: _ }
-            | Self::Status {
-                method: _,
-                path: _,
-                status: _,
-                body: _,
-            }
-            | Self::NoField { pointer: _ }
-            | Self::ForkNotReady { fork: _ } => None,
-        }
-    }
-}
-
-#[must_use]
-pub fn opam_read_identity(text: &str) -> (Option<String>, Option<String>) {
-    let field = |key: &str| {
-        text.lines().find_map(|line| {
-            let value = line.strip_prefix(key)?.strip_prefix(':')?;
-            let value = value.split(" #").next().unwrap_or("").trim();
-            Some(value.trim_matches('"').to_owned())
-        })
-    };
-    (field("name"), field("version"))
-}
-
-pub fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(), OpamError> {
-    let (name, declared) = opam_read_identity(text);
-    if let Some(name) = name.filter(|name| name != package) {
-        return Err(OpamError::PackageMismatch {
-            declared: name,
-            expected: package.to_owned(),
-        });
-    }
-    if let Some(declared) = declared.filter(|declared| declared != version) {
-        return Err(OpamError::VersionMismatch {
-            declared,
-            expected: version.to_owned(),
-        });
-    }
-    Ok(())
-}
-
-#[must_use]
-pub fn opam_repository_path(package: &str, version: &str) -> String {
-    format!("packages/{package}/{package}.{version}/opam")
-}
-
-#[must_use]
-pub fn opam_branch_name(package: &str, version: &str) -> String {
-    let mut branch = String::new();
-    for ch in format!("{package}.{version}").chars() {
-        let ch = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
-            ch
-        } else {
-            '-'
-        };
-        if ch == '.' && branch.ends_with('.') {
-            continue;
-        }
-        branch.push(ch);
-    }
-    let trimmed = branch.trim_matches(|ch| ch == '.' || ch == '-');
-    let mut branch = trimmed.to_owned();
-    if branch.ends_with(".lock") {
-        branch.push_str("-release");
-    }
-    branch
-}
-
-fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {
-    let home_text = home.to_string_lossy().into_owned();
-    let mut cmd = scrubbed_command(
-        opam,
-        &[PUBLISH_CHILD_ENV_KEEP],
-        &[
-            ("HOME", home_text.as_str()),
-            ("OPAMROOT", home_text.as_str()),
-            ("OPAMYES", "1"),
-        ],
-    );
-    cmd.arg("lint").arg(file);
-    match cmd.output() {
-        Ok(out) => {
-            print!("{}", String::from_utf8_lossy(&out.stdout));
-            eprint!("{}", String::from_utf8_lossy(&out.stderr));
-            out.status.success()
-        }
-        Err(error) => {
-            eprintln!("opam_deploy: cannot run {}: {error}", opam.display());
-            false
+            Self::PackageMismatch { .. }
+            | Self::VersionMismatch { .. }
+            | Self::Transport { .. }
+            | Self::Status { .. }
+            | Self::NoField { .. }
+            | Self::ForkNotReady { .. } => None,
         }
     }
 }
@@ -235,6 +156,84 @@ impl Github<'_> {
     }
 }
 
+pub(crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<String>) {
+    let field = |key: &str| {
+        text.lines().find_map(|line| {
+            let value = line.strip_prefix(key)?.strip_prefix(':')?;
+            let value = value.split(" #").next().unwrap_or("").trim();
+            Some(value.trim_matches('"').to_owned())
+        })
+    };
+    (field("name"), field("version"))
+}
+
+pub(crate) fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(), OpamError> {
+    let (name, declared) = opam_read_identity(text);
+    if let Some(name) = name.filter(|name| name != package) {
+        return Err(OpamError::PackageMismatch {
+            declared: name,
+            expected: package.to_owned(),
+        });
+    }
+    if let Some(declared) = declared.filter(|declared| declared != version) {
+        return Err(OpamError::VersionMismatch {
+            declared,
+            expected: version.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn opam_repository_path(package: &str, version: &str) -> String {
+    format!("packages/{package}/{package}.{version}/opam")
+}
+
+pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
+    let mut branch = String::new();
+    for ch in format!("{package}.{version}").chars() {
+        let ch = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+            ch
+        } else {
+            '-'
+        };
+        if ch == '.' && branch.ends_with('.') {
+            continue;
+        }
+        branch.push(ch);
+    }
+    let trimmed = branch.trim_matches(|ch| ch == '.' || ch == '-');
+    let mut branch = trimmed.to_owned();
+    if branch.ends_with(".lock") {
+        branch.push_str("-release");
+    }
+    branch
+}
+
+fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {
+    let home_text = home.to_string_lossy().into_owned();
+    let mut cmd = scrubbed_command(
+        opam,
+        &[PUBLISH_CHILD_ENV_KEEP],
+        &[
+            ("HOME", home_text.as_str()),
+            ("OPAMROOT", home_text.as_str()),
+            ("OPAMYES", "1"),
+        ],
+    );
+    let _unused4 = cmd.arg("lint").arg(file);
+    match cmd.output() {
+        Ok(out) => {
+            drop(write!(io::stdout(), "{}", String::from_utf8_lossy(&out.stdout)));
+            drop(write!(io::stderr(), "{}", String::from_utf8_lossy(&out.stderr)));
+            out.status.success()
+        }
+        Err(error) => {
+            drop(writeln!(io::stderr(), "opam_deploy: cannot run {}: {error}", opam.display()));
+            false
+        }
+    }
+}
+
 fn text_field(value: &serde_json::Value, pointer: &str) -> Result<String, OpamError> {
     value
         .pointer(pointer)
@@ -252,7 +251,7 @@ fn opam_live_pull_request(
     token: &str,
 ) -> Result<String, OpamError> {
     let github = Github {
-        client: crate::http::client().map_err(OpamError::Client)?,
+        client: http::client().map_err(OpamError::Client)?,
         token,
     };
     let fork = text_field(
@@ -271,12 +270,12 @@ fn opam_live_pull_request(
             ready = true;
             break;
         }
-        std::thread::sleep(core::time::Duration::from_secs(2));
+        thread::sleep(Duration::from_secs(2));
     }
     if !ready {
         return Err(OpamError::ForkNotReady { fork });
     }
-    github.call(
+    let _unused3 = github.call(
         "POST",
         &format!("/repos/{fork}/merge-upstream"),
         Some(serde_json::json!({"branch": UPSTREAM_BASE})),
@@ -309,25 +308,20 @@ fn opam_live_pull_request(
         None,
     ) {
         Ok((_, value)) => Some(text_field(&value, "/sha")?),
-        Err(OpamError::Status {
-            status: 404,
-            method: _,
-            path: _,
-            body: _,
-        }) => None,
+        Err(OpamError::Status { status: 404, .. }) => None,
         Err(error) => return Err(error),
     };
     let mut put = serde_json::json!({
         "message": format!("Add {package}.{version}"),
-        "content": base64::engine::general_purpose::STANDARD.encode(contents),
+        "content": general_purpose::STANDARD.encode(contents),
         "branch": branch,
     });
     if let Some(sha) = existing
         && let Some(object) = put.as_object_mut()
     {
-        object.insert("sha".to_owned(), serde_json::Value::String(sha));
+        let _unused2 = object.insert("sha".to_owned(), serde_json::Value::String(sha));
     }
-    github.call("PUT", &format!("/repos/{fork}/contents/{path}"), Some(put))?;
+    let _unused1 = github.call("PUT", &format!("/repos/{fork}/contents/{path}"), Some(put))?;
     let head = format!("{owner}:{branch}");
     match github.call(
         "POST",
@@ -352,7 +346,7 @@ fn opam_live_pull_request(
     }
 }
 
-pub fn opam_main(
+pub(crate) fn opam_main(
     opam_rloc: &str,
     opam_file_rloc: &str,
     target_name: &str,
@@ -368,7 +362,7 @@ pub fn opam_main(
         return 1;
     };
     if opam_rloc.is_empty() {
-        eprintln!("opam_deploy: {target_name}: no opam is pinned for this platform");
+        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: no opam is pinned for this platform"));
         return 1;
     }
     let (Some(opam), Some(file)) = (run.resolve(opam_rloc), run.resolve(opam_file_rloc)) else {
@@ -377,28 +371,28 @@ pub fn opam_main(
     let contents = match path_io::read(&file) {
         Ok(contents) => contents,
         Err(error) => {
-            eprintln!("opam_deploy: {target_name}: {error}");
+            drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
             return 1;
         }
     };
     if let Err(error) = opam_check_identity(&String::from_utf8_lossy(&contents), package, version) {
-        eprintln!("opam_deploy: {target_name}: {error}");
+        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
         return 1;
     }
     let home = run.outdir().join(format!("{target_name}-opam-home"));
     if let Err(error) = path_io::create_dir_all(&home) {
-        eprintln!("opam_deploy: {target_name}: {error}");
+        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
         return 1;
     }
     if !opam_lint(&opam, &file, &home) {
-        eprintln!("opam_deploy: {target_name}: opam lint failed");
+        drop(writeln!(io::stderr(), "opam_deploy: {target_name}: opam lint failed"));
         return 1;
     }
     if OwnerGate::requested(env_or_empty) {
         let secrets = match OPAM_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         };
@@ -409,20 +403,20 @@ pub fn opam_main(
             secrets.get("OPAM_API_TOKEN"),
         ) {
             Ok(url) => {
-                println!("opam_deploy: opened {url}");
+                drop(writeln!(io::stdout(), "opam_deploy: opened {url}"));
                 0
             }
             Err(error) => {
-                eprintln!("opam_deploy: {target_name}: {error}");
+                drop(writeln!(io::stderr(), "opam_deploy: {target_name}: {error}"));
                 1
             }
         };
     }
-    println!(
+    drop(writeln!(io::stdout(), 
         "opam_deploy: would open a pull request to {UPSTREAM} adding {} (build_mode: {})",
         opam_repository_path(package, version),
         deploy_build_mode()
-    );
+    ));
     0
 }
 
@@ -439,25 +433,13 @@ mod tests {
         );
         assert!(opam_check_identity(text, "demo", "1.0.0").is_ok());
         let name = opam_check_identity(text, "other", "1.0.0").expect_err("name");
-        assert!(matches!(
-            name,
-            OpamError::PackageMismatch {
-                declared: _,
-                expected: _
-            }
-        ));
+        assert!(matches!(name, OpamError::PackageMismatch { .. }));
         assert_eq!(
             name.to_string(),
             "package mismatch: opam file declares demo, BUILD declares other"
         );
         let version = opam_check_identity(text, "demo", "2.0.0").expect_err("version");
-        assert!(matches!(
-            version,
-            OpamError::VersionMismatch {
-                declared: _,
-                expected: _
-            }
-        ));
+        assert!(matches!(version, OpamError::VersionMismatch { .. }));
         assert_eq!(
             version.to_string(),
             "version mismatch: opam file declares 1.0.0, BUILD declares 2.0.0"

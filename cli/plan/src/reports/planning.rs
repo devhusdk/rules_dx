@@ -1,25 +1,42 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use super::ReportError;
 use crate::args::{Command, ReportRequest};
 use crate::plan::spec;
 use dx_output::{OutputError, OutputMode, check_output_conflict};
+use std::fs;
+use std::fs::OpenOptions;
+use std::io::Result;
+use std::process;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
+/// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StandardFormat {
+    /// Sarif.
     Sarif,
+    /// Junit.
     Junit,
+    /// Lcov.
     Lcov,
+    /// Sources.
     Sources,
+    /// Failures.
     Failures,
+    /// Results.
     Results,
+    /// Spdx.
     Spdx,
+    /// Cyclonedx.
     Cyclonedx,
 }
 
 impl StandardFormat {
+    /// Name.
     #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Self::Sarif => "sarif",
@@ -33,7 +50,9 @@ impl StandardFormat {
         }
     }
 
+    /// Parse.
     #[must_use]
+    #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "sarif" => Some(Self::Sarif),
@@ -49,19 +68,26 @@ impl StandardFormat {
     }
 }
 
+/// Format names.
 #[must_use]
+#[inline]
 pub fn format_names(formats: &[StandardFormat]) -> Vec<&'static str> {
     formats.iter().map(|format| format.name()).collect()
 }
 
+/// Destination.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Destination {
+    /// Stdout.
     Stdout,
+    /// File.
     File(String),
 }
 
 impl Destination {
+    /// Display.
     #[must_use]
+    #[inline]
     pub fn display(&self) -> &str {
         match self {
             Self::Stdout => "-",
@@ -70,14 +96,20 @@ impl Destination {
     }
 }
 
+/// Planned report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedReport {
+    /// Format.
     pub format: StandardFormat,
+    /// Destination.
     pub destination: Destination,
+    /// Path.
     pub path: Option<PathBuf>,
 }
 
+/// Resolve destination.
 #[must_use]
+#[inline]
 pub fn resolve_destination(workspace: &Path, raw: &str) -> PathBuf {
     let candidate = Path::new(raw);
     let joined = if candidate.is_absolute() {
@@ -117,10 +149,10 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 fn identity_key(resolved: &Path) -> PathBuf {
-    let anchored = if let Ok(canonical) = std::fs::canonicalize(resolved) {
+    let anchored = if let Ok(canonical) = fs::canonicalize(resolved) {
         canonical
     } else if let Some(parent) = resolved.parent() {
-        match std::fs::canonicalize(parent) {
+        match fs::canonicalize(parent) {
             Ok(canonical_parent) => match resolved.file_name() {
                 Some(name) => canonical_parent.join(name),
                 None => resolved.to_path_buf(),
@@ -144,10 +176,10 @@ fn directory_ignores_case(dir: &Path) -> bool {
     probe_case_insensitive(dir).unwrap_or(cfg!(any(windows, target_os = "macos")))
 }
 
-fn probe_case_insensitive(dir: &Path) -> std::io::Result<bool> {
-    let lower = format!(".dx-case-probe-{}-{}", std::process::id(), probe_counter());
+fn probe_case_insensitive(dir: &Path) -> Result<bool> {
+    let lower = format!(".dx-case-probe-{}-{}", process::id(), probe_counter());
     let probe = dir.join(&lower);
-    std::fs::OpenOptions::new()
+    OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&probe)?;
@@ -167,39 +199,39 @@ fn stdout_conflict(error: OutputError) -> ReportError {
         OutputError::ConflictingStdoutReport { mode } => {
             ReportError::StdoutReportConflictsMode { mode }
         }
-        unexpected @ (OutputError::UnknownOutputMode { value: _ }
-        | OutputError::EmptyField { field: _ }
-        | OutputError::BadCommandMode { value: _ }
-        | OutputError::BadSeverity { value: _ }
-        | OutputError::BadSource { value: _ }
-        | OutputError::BadAvailability { value: _ }
-        | OutputError::BadValue { field: _, value: _ }
-        | OutputError::BadThreshold { value: _ }
-        | OutputError::BadColor { value: _ }
-        | OutputError::BadPath { path: _, reason: _ }
-        | OutputError::BadDigest { field: _, value: _ }
-        | OutputError::BadEdit {
-            index: _,
-            reason: _,
-        }
+        unexpected @ (OutputError::UnknownOutputMode { .. }
+        | OutputError::EmptyField { .. }
+        | OutputError::BadCommandMode { .. }
+        | OutputError::BadSeverity { .. }
+        | OutputError::BadSource { .. }
+        | OutputError::BadAvailability { .. }
+        | OutputError::BadValue { .. }
+        | OutputError::BadThreshold { .. }
+        | OutputError::BadColor { .. }
+        | OutputError::BadPath { .. }
+        | OutputError::BadDigest { .. }
+        | OutputError::BadEdit { .. }
         | OutputError::RangeWithoutPath
         | OutputError::InvertedRange
         | OutputError::UnexpectedResolution
-        | OutputError::MissingReason { path: _ }
-        | OutputError::UnexpectedReason { path: _ }
+        | OutputError::MissingReason { .. }
+        | OutputError::UnexpectedReason { .. }
         | OutputError::NotAnEvent
-        | OutputError::UnregisteredEvent { event: _ }
-        | OutputError::UnsupportedSchema { major: _, minor: _ }
-        | OutputError::Io {
-            kind: _,
-            message: _,
-        }
-        | OutputError::BadCorrelation { value: _ }) => ReportError::UnexpectedOutputConflict {
+        | OutputError::UnregisteredEvent { .. }
+        | OutputError::UnsupportedSchema { .. }
+        | OutputError::Io { .. }
+        | OutputError::BadCorrelation { .. }) => ReportError::UnexpectedOutputConflict {
             detail: unexpected.to_string(),
         },
     }
 }
 
+/// Plan reports.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan_reports(
     workspace: &Path,
     command: Command,
@@ -263,14 +295,15 @@ pub fn plan_reports(
         .filter(|report| report.destination == Destination::Stdout)
         .count();
     check_output_conflict(mode, stdout_reports).map_err(stdout_conflict)?;
-    planned.sort_by(|a, b| {
-        (a.format, a.destination.display()).cmp(&(b.format, b.destination.display()))
+    planned.sort_by(|left, right| {
+        (left.format, left.destination.display()).cmp(&(right.format, right.destination.display()))
     });
     Ok(planned)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
 
     fn requests(pairs: &[(&str, &str)]) -> Vec<ReportRequest> {
@@ -803,7 +836,7 @@ mod tests {
     fn planning_rejects_symlink_alias_collisions() {
         use std::os::unix::fs::symlink;
         let workspace = workspace();
-        std::fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
+        fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
         symlink(
             workspace.path().join("real.sarif"),
             workspace.path().join("link.sarif"),
@@ -817,14 +850,7 @@ mod tests {
         )
         .expect_err("symlink collision");
         assert!(
-            matches!(
-                err,
-                ReportError::ConflictingReports {
-                    first: _,
-                    second: _,
-                    destination: _
-                }
-            ),
+            matches!(err, ReportError::ConflictingReports { .. }),
             "symlink alias must collide: {err}"
         );
     }
@@ -839,17 +865,10 @@ mod tests {
             &text_mode(),
         );
         let ignores_case =
-            directory_ignores_case(&std::fs::canonicalize(workspace.path()).unwrap());
+            directory_ignores_case(&fs::canonicalize(workspace.path()).unwrap());
         if ignores_case {
             assert!(
-                matches!(
-                    result,
-                    Err(ReportError::ConflictingReports {
-                        first: _,
-                        second: _,
-                        destination: _
-                    })
-                ),
+                matches!(result, Err(ReportError::ConflictingReports { .. })),
                 "case variants collide on a case-insensitive directory"
             );
         } else {

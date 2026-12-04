@@ -3,7 +3,17 @@ use crate::prune::apply::apply_plan;
 use crate::prune::fixtures::*;
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
+use dx_atomic_fs::commit;
+use dx_atomic_fs::commit::ManagedRoot;
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::state;
+use std::fs;
+use std::os::unix::fs as unix_fs;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::thread;
 use std::time::Instant;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -17,7 +27,7 @@ fn workspace(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf) {
 }
 
 fn materialize(workspace: &Path, pair: &SetupPair) {
-    let dx_dir = dx_path::state::local_dir(workspace);
+    let dx_dir = state::local_dir(workspace);
     for (kind, hex) in [
         (GenerationUse::Environment, pair.environment.as_str()),
         (GenerationUse::Generated, pair.generated.as_str()),
@@ -34,13 +44,11 @@ fn select(workspace: &Path, pair: &SetupPair) {
 }
 
 fn generation_dir(workspace: &Path, kind: GenerationUse, hex: &str) -> PathBuf {
-    dx_path::state::local_dir(workspace)
-        .join(kind.dir_name())
-        .join(hex)
+    state::local_dir(workspace).join(kind.dir_name()).join(hex)
 }
 
 fn exclusive_free(workspace: &Path, kind: GenerationUse, hex: &str) -> bool {
-    lease::try_acquire_exclusive(&dx_path::state::local_dir(workspace), kind, hex)
+    lease::try_acquire_exclusive(&state::local_dir(workspace), kind, hex)
         .expect("probe lease")
         .is_some()
 }
@@ -98,14 +106,14 @@ fn hold_current_without_selection_is_none() {
     let (_scratch, workspace) = workspace("dx-prune-hold-none-");
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(
-        !dx_path::state::local_dir(&workspace).exists(),
+        !state::local_dir(&workspace).exists(),
         "holding nothing creates nothing"
     );
-    fs::create_dir_all(dx_path::state::local_dir(&workspace)).expect("create .dx");
+    fs::create_dir_all(state::local_dir(&workspace)).expect("create .dx");
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(PruneError::WorkspaceRoot { path: _ }))
+        Err(HoldError::Prune(PruneError::WorkspaceRoot { .. }))
     ));
 }
 
@@ -116,7 +124,7 @@ fn link_dir(target: &Path, link: &Path) {
 
 #[cfg(not(windows))]
 fn link_dir(target: &Path, link: &Path) {
-    std::os::unix::fs::symlink(target, link).expect("link");
+    unix_fs::symlink(target, link).expect("link");
 }
 
 #[test]
@@ -126,16 +134,15 @@ fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     let first = setup_pair('1', '2');
     let second = setup_pair('3', '4');
     select(&workspace, &second);
-    let current = dx_path::state::local_dir(&workspace)
-        .join("setups")
-        .join("current");
+    let current = state::local_dir(&workspace).join("setups").join("current");
     let second_target = fs::read_link(&current).expect("read current");
     select(&workspace, &first);
-    let dx_dir = dx_path::state::local_dir(&workspace);
-    let lock = acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
-    let reader_workspace = workspace;
-    let (started, starts) = std::sync::mpsc::channel();
-    let reader = std::thread::spawn(move || {
+    let dx_dir = state::local_dir(&workspace);
+    let lock =
+        commit::acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
+    let reader_workspace = workspace.clone();
+    let (started, starts) = mpsc::channel();
+    let reader = thread::spawn(move || {
         started.send(()).expect("start");
         let held = hold_current(&reader_workspace, WAIT)
             .expect("hold")
@@ -161,7 +168,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
-        Err(HoldError::Generation { path: _, reason: _ }) => {}
+        Err(HoldError::Generation { .. }) => {}
         other => panic!("{what}: want a refused generation, got {other:?}"),
     };
     refused("missing");
@@ -188,7 +195,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
     let (_scratch, workspace) = workspace("dx-prune-hold-removing-");
     select(&workspace, &setup_pair('1', '2'));
     let _exclusive = lease::try_acquire_exclusive(
-        &dx_path::state::local_dir(&workspace),
+        &state::local_dir(&workspace),
         GenerationUse::Generated,
         &digest('2'),
     )
@@ -198,7 +205,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
             kind: "generated",
-            hex: _
+            ..
         })
     ));
     assert!(exclusive_free(
@@ -255,13 +262,13 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     let _fork = dx_testing::holding();
     let (_scratch, workspace) = workspace("dx-prune-hold-race-");
     select(&workspace, &iteration_pair(0));
-    let done = std::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
+    let done = Arc::new(AtomicBool::new(false));
     let reader = {
         let workspace = workspace.clone();
         let done = done.clone();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             let mut holds = 0usize;
-            while !done.load(core::sync::atomic::Ordering::SeqCst) {
+            while !done.load(Ordering::SeqCst) {
                 let held = hold_current(&workspace, WAIT)
                     .expect("hold")
                     .expect("a selection");
@@ -270,7 +277,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
                     (GenerationUse::Generated, held.pair().generated.as_str()),
                 ] {
                     let sentinel = generation_dir(&workspace, kind, hex).join(SENTINEL);
-                    std::thread::yield_now();
+                    thread::yield_now();
                     assert_eq!(
                         fs::read_to_string(&sentinel).expect("held generation is whole"),
                         hex
@@ -283,9 +290,9 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
-        let _unused: crate::prune::PruneOutcome = prune(&workspace);
+        let _: crate::prune::PruneOutcome = prune(&workspace);
     }
-    done.store(true, core::sync::atomic::Ordering::SeqCst);
+    done.store(true, Ordering::SeqCst);
     assert!(reader.join().expect("reader") > 0);
     let outcome = prune(&workspace);
     assert!(outcome.skipped_leased_generations.is_empty(), "{outcome:?}");
@@ -294,17 +301,16 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
         (GenerationUse::Environment, last.environment.as_str()),
         (GenerationUse::Generated, last.generated.as_str()),
     ] {
-        let names: Vec<String> =
-            fs::read_dir(dx_path::state::local_dir(&workspace).join(kind.dir_name()))
-                .expect("list generations")
-                .map(|entry| {
-                    entry
-                        .expect("entry")
-                        .file_name()
-                        .to_string_lossy()
-                        .into_owned()
-                })
-                .collect();
+        let names: Vec<String> = fs::read_dir(state::local_dir(&workspace).join(kind.dir_name()))
+            .expect("list generations")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
         assert_eq!(
             names,
             vec![keep.to_owned()],
@@ -312,7 +318,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
         );
     }
     assert_eq!(
-        read_current_pair(&workspace)
+        crate::read_current_pair(&workspace)
             .expect("read")
             .map(|pair| setup_hex(&pair)),
         Some(setup_hex(&last))
@@ -346,7 +352,7 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         group: StreamGroup::Owned,
         held: held.into_files(),
     };
-    let run = std::thread::spawn(move || run_streamed(spec, CleanupBudget::STANDARD, &|| None));
+    let run = thread::spawn(move || run_streamed(spec, CleanupBudget::STANDARD, &|| None));
     dx_testing::wait_armed(&alive);
     assert!(
         dx_testing::alive_lock_held(&alive),
@@ -364,12 +370,12 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    let dx_dir = dx_path::state::local_dir(&workspace);
+    let dx_dir = state::local_dir(&workspace);
     for (kind, hex) in [
         (GenerationUse::Environment, digest('1')),
         (GenerationUse::Generated, digest('2')),
     ] {
-        let lease = lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
+        let lease = dx_atomic_fs::lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
         dx_test_wait::lock_free(&lease, WAIT).expect("the lease outlived the child tree");
     }
     let outcome = prune(&workspace);
@@ -383,11 +389,11 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
 #[test]
 fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     let (_scratch, workspace) = workspace("dx-prune-hold-file-state-");
-    let dx_dir = dx_path::state::local_dir(&workspace);
+    let dx_dir = state::local_dir(&workspace);
     fs::create_dir_all(dx_dir.parent().expect("parent")).expect("parent dir");
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(PruneError::CurrentInvalid { reason: _ }))
+        Err(HoldError::Prune(PruneError::CurrentInvalid { .. }))
     ));
 }

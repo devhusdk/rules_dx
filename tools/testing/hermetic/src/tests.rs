@@ -1,4 +1,13 @@
 use super::*;
+use core::time::Duration;
+use std::env;
+use std::env::consts::ARCH;
+use std::env::consts::EXE_SUFFIX;
+use std::env::consts::OS;
+use std::fs;
+use std::fs::File;
+use std::fs::Permissions;
+use std::time::SystemTime;
 
 fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
     Manifest {
@@ -193,13 +202,13 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
 
 #[test]
 fn verdict_requires_the_intended_failure_reason() {
-    assert!(verdict(&Expect::Pass, 0, "").is_ok());
+    let _value1 = verdict(&Expect::Pass, 0, "").expect("expected success");
     assert_eq!(
         verdict(&Expect::Pass, 1, "").unwrap_err(),
         "exited 1, want 0"
     );
     let fail = Expect::Fail(NETWORK_MARKER.to_owned());
-    assert!(verdict(&fail, 1, "connect: Network is unreachable").is_ok());
+    let _value2 = verdict(&fail, 1, "connect: Network is unreachable").expect("expected success");
     assert_eq!(
         verdict(&fail, 0, "Network is unreachable").unwrap_err(),
         "succeeded, want a failure"
@@ -241,15 +250,15 @@ fn ambient_tools_resolve_links_once() {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
     let usr = dir.path().join("usr bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::create_dir_all(&usr).unwrap();
-    std::fs::write(usr.join("gcc-13"), "").unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&usr).unwrap();
+    fs::write(usr.join("gcc-13"), "").unwrap();
     std::os::unix::fs::symlink(usr.join("gcc-13"), usr.join("gcc")).unwrap();
     std::os::unix::fs::symlink(usr.join("gcc-13"), usr.join("cc")).unwrap();
     std::os::unix::fs::symlink(usr.join("gcc"), bin.join("cc")).unwrap();
-    std::fs::create_dir_all(usr.join("node")).unwrap();
+    fs::create_dir_all(usr.join("node")).unwrap();
     let found = ambient_tools(&[bin, usr.clone()], &["cc", "gcc", "node", "python3"]);
-    let real = std::fs::canonicalize(usr.join("gcc-13")).unwrap();
+    let real = fs::canonicalize(usr.join("gcc-13")).unwrap();
     assert_eq!(found, vec![("cc".to_owned(), real)]);
 }
 
@@ -319,34 +328,34 @@ fn built_query_drops_manual_targets_from_every_pattern() {
 fn artifacts_hash_and_identify_each_listed_file() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("bazel-out/bin");
-    std::fs::create_dir_all(out.join("tree")).unwrap();
+    fs::create_dir_all(out.join("tree")).unwrap();
     let mut elf = vec![0x7f, b'E', b'L', b'F', 2, 1, 1, 0];
     elf.resize(18, 0);
     elf.extend_from_slice(&[0xb7, 0x00, 1, 2]);
-    std::fs::write(out.join("app"), &elf).unwrap();
-    std::fs::write(out.join("lib a.a"), b"!<arch>\n").unwrap();
+    fs::write(out.join("app"), &elf).unwrap();
+    fs::write(out.join("lib a.a"), b"!<arch>\n").unwrap();
     let listed = "bazel-out/bin/app\n\nbazel-out/bin/lib a.a\nbazel-out/bin/tree\n";
     let found = artifacts(dir.path(), listed).unwrap();
     assert_eq!(
         found,
         vec![
-            json!({"path": "bazel-out/bin/app", "bytes": 22, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
-            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
+            json!({"path": "bazel-out/bin/app", "bytes": 22_u64, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
+            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8_u64, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
         ]
     );
     assert_eq!(unique_machines(&found), vec!["aarch64"]);
-    assert!(artifacts(dir.path(), "bazel-out/bin/tree\n").is_err());
-    assert!(artifacts(dir.path(), "bazel-out/bin/missing\n").is_err());
+    let _error3 = artifacts(dir.path(), "bazel-out/bin/tree\n").expect_err("expected an error");
+    let _error4 = artifacts(dir.path(), "bazel-out/bin/missing\n").expect_err("expected an error");
 }
 
 #[test]
 fn artifacts_records_wasm32_for_modules() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("bazel-out/bin");
-    std::fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&out).unwrap();
     let module = b"\0asm\x01\0\0\0";
-    std::fs::write(out.join("tasks.wasm"), module).unwrap();
-    std::fs::write(out.join("tasks"), fake_elf()).unwrap();
+    fs::write(out.join("tasks.wasm"), module).unwrap();
+    fs::write(out.join("tasks"), fake_elf()).unwrap();
     let found = artifacts(
         dir.path(),
         "bazel-out/bin/tasks.wasm\nbazel-out/bin/tasks\n",
@@ -456,7 +465,7 @@ fn verify_rejects_evidence_for_other_languages() {
 fn ambient_tools_include_versioned_variants() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["gcc-12", "g++-12", "clang-16", "gccx", "tar", "gcc-ar"] {
-        std::fs::write(dir.path().join(name), "").unwrap();
+        fs::write(dir.path().join(name), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
     let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
@@ -577,13 +586,12 @@ fn verify_accepts_appimage_evidence_with_an_elf_machine() {
 }
 
 fn runfiles_manifest() -> Manifest {
-    let rel =
-        std::env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
+    let rel = env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
-        std::fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
-    let mut value: Value = serde_json::from_str(&text).expect("manifest is JSON");
-    value["dx"] = json!(std::env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
-    let base = std::env::current_dir().expect("runfiles cwd");
+        fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
+    let mut value: serde_json::Value = serde_json::from_str(&text).expect("manifest is JSON");
+    value["dx"] = json!(env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
+    let base = env::current_dir().expect("runfiles cwd");
     parse_manifest(&value.to_string(), &base).expect("manifest parses")
 }
 
@@ -618,7 +626,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     for (src, dest) in &manifest.files {
         assert!(src.is_file(), "{src:?} for {dest} is not in the runfiles");
         if dest.ends_with("BUILD.bazel") {
-            let original = std::fs::read_to_string(src).unwrap();
+            let original = fs::read_to_string(src).unwrap();
             let text = consumer_build(&original, "my_dx");
             assert!(
                 text.contains("@my_dx//") || !original.contains("@rules_dx//"),
@@ -640,13 +648,13 @@ fn the_consumer_materializes_from_dx_init() {
     let workspace = dir.path().join(&manifest.workspace_dir);
     let source = dir.path().join("rules dx source");
     materialize(&manifest, &workspace, &source, "cc").unwrap();
-    let module = std::fs::read_to_string(workspace.join("MODULE.bazel")).unwrap();
+    let module = fs::read_to_string(workspace.join("MODULE.bazel")).unwrap();
     assert!(
         module.contains("include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")"),
         "{module}"
     );
     let patches = workspace.join("third_party/rules_dx");
-    let include = std::fs::read_to_string(patches.join("rules_dx.MODULE.bazel")).unwrap();
+    let include = fs::read_to_string(patches.join("rules_dx.MODULE.bazel")).unwrap();
     for module in ["rules_python", "rules_swift", "llvm", "apple_support"] {
         assert!(
             include.contains(&format!("module_name = \"{module}\"")),
@@ -673,17 +681,17 @@ fn the_consumer_materializes_from_dx_init() {
         "dx init pins the version"
     );
     assert_eq!(
-        std::fs::read(workspace.join(".bazelversion")).unwrap(),
-        std::fs::read(&manifest.bazelversion).unwrap()
+        fs::read(workspace.join(".bazelversion")).unwrap(),
+        fs::read(&manifest.bazelversion).unwrap()
     );
     for (src, dest) in &manifest.files {
-        let original = std::fs::read(src).unwrap();
+        let original = fs::read(src).unwrap();
         let want = if dest.ends_with("BUILD.bazel") {
             consumer_build(&String::from_utf8(original).unwrap(), "my_dx").into_bytes()
         } else {
             original
         };
-        let got = std::fs::read(workspace.join(dest)).unwrap();
+        let got = fs::read(workspace.join(dest)).unwrap();
         if dest == ".bazelrc" || dest == "BUILD.bazel" {
             // The second init adds the preset imports and the exports block around the fixture text.
             let want = String::from_utf8(want).unwrap();
@@ -697,7 +705,7 @@ fn the_consumer_materializes_from_dx_init() {
         }
     }
     assert_eq!(
-        std::fs::read_to_string(workspace.join(LEAKS_PACKAGE).join("BUILD.bazel")).unwrap(),
+        fs::read_to_string(workspace.join(LEAKS_PACKAGE).join("BUILD.bazel")).unwrap(),
         leaks_build_host("cc")
     );
 }
@@ -709,7 +717,7 @@ fn materialize_reports_each_missing_input() {
     let dir = tempfile::tempdir().unwrap();
     let source = Path::new("/src");
     let blocked = dir.path().join("file");
-    std::fs::write(&blocked, "").unwrap();
+    fs::write(&blocked, "").unwrap();
     let err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
     assert!(err.starts_with("cannot create "), "{err}");
     let mut missing = real.clone();
@@ -739,10 +747,10 @@ fn fake_host() -> FakeHost {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     for sub in ["sbin", "bin", "sdk", "sdk/bin", "kept-sdk"] {
-        std::fs::create_dir_all(root.join(sub)).unwrap();
+        fs::create_dir_all(root.join(sub)).unwrap();
     }
     for file in ["sbin/ip", "bin/cc", "bin/gcc-13", "bin/git", "sdk/bin/node"] {
-        std::fs::write(root.join(file), "#!/bin/sh\n").unwrap();
+        fs::write(root.join(file), "#!/bin/sh\n").unwrap();
     }
     let host = HostPaths {
         ip_candidates: vec![root.join("missing/ip"), root.join("sbin/ip")],
@@ -762,10 +770,10 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
     let fake = fake_host();
     let root = fake.dir.path();
     let home = root.join("home");
-    std::fs::create_dir_all(home.join(".cargo")).unwrap();
-    std::fs::create_dir_all(home.join(".config")).unwrap();
-    std::fs::write(home.join(".netrc"), "machine x\n").unwrap();
-    std::fs::write(home.join(".npmrc"), "x\n").unwrap();
+    fs::create_dir_all(home.join(".cargo")).unwrap();
+    fs::create_dir_all(home.join(".config")).unwrap();
+    fs::write(home.join(".netrc"), "machine x\n").unwrap();
+    fs::write(home.join(".npmrc"), "x\n").unwrap();
     let shim = root.join("shim");
     let keep = vec![
         home.join(".config/dx"),
@@ -777,20 +785,20 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
     assert_eq!(isolation.shim, shim);
     assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
     assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
-    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let status = fs::read_to_string("/proc/self/status").unwrap();
     assert_eq!(Some(isolation.uid), status_id(&status, "Uid:"));
     assert_eq!(Some(isolation.gid), status_id(&status, "Gid:"));
     assert_eq!(isolation.ip, root.join("sbin/ip"));
     assert_eq!(isolation.sdk_dirs, vec![root.join("sdk")]);
-    let real = std::fs::canonicalize(root.join("bin")).unwrap();
+    let real = fs::canonicalize(root.join("bin")).unwrap();
     assert_eq!(isolation.tools, vec![real.join("cc"), real.join("gcc-13")]);
 }
 
 fn planned_with_home(fake: &FakeHost) -> (Isolation, PathBuf) {
     let root = fake.dir.path();
     let home = root.join("home");
-    std::fs::create_dir_all(home.join(".cargo")).unwrap();
-    std::fs::write(home.join(".netrc"), "machine x\n").unwrap();
+    fs::create_dir_all(home.join(".cargo")).unwrap();
+    fs::write(home.join(".netrc"), "machine x\n").unwrap();
     let isolation = Isolation::plan_with(&fake.host, &root.join("shim"), &[], Some(&home)).unwrap();
     (isolation, home)
 }
@@ -860,7 +868,7 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
 #[test]
 fn capture_keeps_exit_and_both_streams() {
     let mut command = Command::new("/bin/sh");
-    command.args(["-c", "printf out; printf err >&2; exit 3"]);
+    let _unused1 = command.args(["-c", "printf out; printf err >&2; exit 3"]);
     let outcome = capture(command).unwrap();
     assert_eq!(
         (
@@ -989,9 +997,9 @@ fn probes_carry_the_dx_settings_only_on_build_like_verbs_of_a_rust_consumer() {
     };
     let none = [("cquery", 0), ("build", 0), ("query", 0), ("fetch", 0)];
     assert_eq!(carried_by(&session), none);
-    std::fs::create_dir_all(scratch.path().join(".dx")).unwrap();
+    fs::create_dir_all(scratch.path().join(".dx")).unwrap();
     let preset = settings.iter().map(|setting| format!("build {setting}\n"));
-    std::fs::write(
+    fs::write(
         scratch.path().join(dx_preset::PRESET_FILE),
         preset.collect::<String>(),
     )
@@ -1101,8 +1109,8 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
         .path()
         .join("external")
         .join("rules_shell++sh_configure+local_config_shell");
-    std::fs::create_dir_all(&repo).unwrap();
-    std::fs::write(
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(
         repo.join("BUILD"),
         "sh_toolchain(\n    name = \"linux_sh\",\n    path = \"/bin/bash\",\n)\n\
          sh_toolchain(\n    name = \"windows_sh\",\n    path = \"C:/Windows/System32/bash.exe\",\n)\n",
@@ -1117,7 +1125,7 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
 #[test]
 fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
     let root = r"C:\Windows";
-    assert!(check_windows_sh("C:/msys64/usr/bin/bash.exe", root).is_ok());
+    let _value5 = check_windows_sh("C:/msys64/usr/bin/bash.exe", root).expect("expected success");
     let stub = check_windows_sh("c:/windows/system32/bash.exe", root).unwrap_err();
     assert!(stub.contains("WSL stub"), "{stub}");
     assert!(check_windows_sh("", root).is_err());
@@ -1183,7 +1191,7 @@ fn bazel_real_prefers_the_wrapper_line_then_the_first_path_entry() {
     );
     assert_eq!(
         bazel_real("Path=/q/bazelisk/bin;C:\\Windows\r\nBAZELISK_SKIP_WRAPPER=true\r\n").unwrap(),
-        Path::new("/q/bazelisk/bin").join(format!("bazel{}", std::env::consts::EXE_SUFFIX))
+        Path::new("/q/bazelisk/bin").join(format!("bazel{}", EXE_SUFFIX))
     );
     for printed in [
         "BAZELISK_SKIP_WRAPPER=true\n",
@@ -1220,7 +1228,7 @@ fn relocatable_rejects_only_a_pe_with_stripped_relocations() {
 fn read_head_reads_at_most_a_page() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bazel.exe");
-    std::fs::write(&file, vec![0u8; 5000]).unwrap();
+    fs::write(&file, vec![0u8; 5000]).unwrap();
     assert_eq!(read_head(&file).unwrap().len(), 4096);
     let missing = dir.path().join("missing.exe");
     assert!(
@@ -1233,9 +1241,9 @@ fn read_head_reads_at_most_a_page() {
 #[test]
 fn git_reports_clean_dirty_and_failing_trees() {
     let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q"]).unwrap();
+    let _unused2 = git(dir.path(), &["init", "-q"]).unwrap();
     assert_eq!(git(dir.path(), &["status", "--porcelain"]).unwrap(), "");
-    std::fs::write(dir.path().join("new"), "").unwrap();
+    fs::write(dir.path().join("new"), "").unwrap();
     assert_eq!(
         git(dir.path(), &["status", "--porcelain"]).unwrap(),
         "?? new"
@@ -1260,12 +1268,12 @@ fn bazelisk_comes_from_the_override_then_path() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first");
     let second = dir.path().join("second");
-    std::fs::create_dir_all(&first).unwrap();
-    std::fs::create_dir_all(second.join("bazelisk")).unwrap();
-    std::fs::write(second.join("bazel"), fake_elf()).unwrap();
+    fs::create_dir_all(&first).unwrap();
+    fs::create_dir_all(second.join("bazelisk")).unwrap();
+    fs::write(second.join("bazel"), fake_elf()).unwrap();
     let path = format!("{}::{}", first.display(), second.display());
     let chosen = dir.path().join("chosen");
-    std::fs::write(&chosen, fake_elf()).unwrap();
+    fs::write(&chosen, fake_elf()).unwrap();
     assert_eq!(
         find_bazelisk(Some(&chosen.to_string_lossy()), &path).unwrap(),
         chosen
@@ -1274,7 +1282,7 @@ fn bazelisk_comes_from_the_override_then_path() {
         find_bazelisk(Some(""), &path).unwrap(),
         second.join("bazel")
     );
-    std::fs::write(first.join("bazelisk"), fake_elf()).unwrap();
+    fs::write(first.join("bazelisk"), fake_elf()).unwrap();
     assert_eq!(find_bazelisk(None, &path).unwrap(), first.join("bazelisk"));
     let err = find_bazelisk(None, "").unwrap_err();
     assert_eq!(
@@ -1288,7 +1296,7 @@ fn bazelisk_comes_from_the_override_then_path() {
 fn bazelisk_refuses_wrapper_scripts() {
     let dir = tempfile::tempdir().unwrap();
     let wrapper = dir.path().join("bazel");
-    std::fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
+    fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
     let err = find_bazelisk(Some(&wrapper.to_string_lossy()), "").unwrap_err();
     assert_eq!(
         err,
@@ -1298,9 +1306,9 @@ fn bazelisk_refuses_wrapper_scripts() {
         )
     );
     let path = dir.path().to_string_lossy().into_owned();
-    assert!(find_bazelisk(None, &path).is_err());
+    let _error6 = find_bazelisk(None, &path).expect_err("expected an error");
     let mach_o = dir.path().join("mach-o");
-    std::fs::write(
+    fs::write(
         &mach_o,
         [
             0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -1312,10 +1320,11 @@ fn bazelisk_refuses_wrapper_scripts() {
         mach_o
     );
     let missing = dir.path().join("missing");
-    assert!(find_bazelisk(Some(&missing.to_string_lossy()), "").is_err());
+    let _error7 =
+        find_bazelisk(Some(&missing.to_string_lossy()), "").expect_err("expected an error");
     let real = dir.path().join("real").join("bazel");
-    std::fs::create_dir_all(real.parent().unwrap()).unwrap();
-    std::fs::write(&real, fake_elf()).unwrap();
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::write(&real, fake_elf()).unwrap();
     let both = format!("{}:{}", path, real.parent().unwrap().display());
     assert_eq!(find_bazelisk(None, &both).unwrap(), real);
 }
@@ -1323,13 +1332,13 @@ fn bazelisk_refuses_wrapper_scripts() {
 #[cfg(unix)]
 #[test]
 fn file_helpers_create_parents_and_name_the_failing_path() {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("a/b/c.txt");
     write(&target, "hi").unwrap();
     copy(&target, &dir.path().join("d/e.txt")).unwrap();
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("d/e.txt")).unwrap(),
+        fs::read_to_string(dir.path().join("d/e.txt")).unwrap(),
         "hi"
     );
     executable(&target).unwrap();
@@ -1356,18 +1365,18 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
 #[cfg(unix)]
 #[test]
 fn remove_root_clears_read_only_trees_without_following_links() {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside");
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(outside.join("keep"), "").unwrap();
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o500)).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("keep"), "").unwrap();
+    fs::set_permissions(&outside, Permissions::from_mode(0o500)).unwrap();
     let root = dir.path().join("root");
-    std::fs::create_dir_all(root.join("ro/inner")).unwrap();
-    std::fs::write(root.join("ro/inner/file"), "").unwrap();
+    fs::create_dir_all(root.join("ro/inner")).unwrap();
+    fs::write(root.join("ro/inner/file"), "").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("ro/link")).unwrap();
     for path in [root.join("ro/inner"), root.join("ro")] {
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o500)).unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o500)).unwrap();
     }
     assert!(remove_root(&root));
     assert!(!root.exists());
@@ -1376,14 +1385,14 @@ fn remove_root_clears_read_only_trees_without_following_links() {
         0o500
     );
     assert!(remove_root(&dir.path().join("never made")));
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&outside, Permissions::from_mode(0o700)).unwrap();
 }
 
 #[test]
 fn host_names_this_machine() {
     let host = host();
-    assert_eq!(host["os"], json!(std::env::consts::OS));
-    assert_eq!(host["arch"], json!(std::env::consts::ARCH));
+    assert_eq!(host["os"], json!(OS));
+    assert_eq!(host["arch"], json!(ARCH));
     assert_ne!(host["kernel"].as_str().unwrap(), "");
 }
 
@@ -1468,7 +1477,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
     let cases: Vec<(&str, Value, &str)> = vec![
         ("failures", json!({"app:x": "m"}), "must be a //label"),
         ("failures", json!({"//app:x": ""}), "non-empty marker"),
-        ("failures", json!({"//app:x": 3}), "non-empty marker"),
+        ("failures", json!({"//app:x": 3_u64}), "non-empty marker"),
         ("failures", json!([]), "failures must be a map"),
         (
             "failures",
@@ -1489,7 +1498,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
         assert!(err.contains(want), "{key}: {err}");
     }
     let mut missing = probe_manifest_json();
-    missing.as_object_mut().unwrap().remove("covered");
+    let _unused3 = missing.as_object_mut().unwrap().remove("covered");
     let err = parse_manifest(&missing.to_string(), Path::new("/")).unwrap_err();
     assert_eq!(err, "manifest field covered must be a list");
 }
@@ -1533,7 +1542,7 @@ fn coverage_sources_count_found_and_hit_lines() {
             },
         ]
     );
-    assert!(coverage_sources("DA:1,1\n").is_err());
+    let _error8 = coverage_sources("DA:1,1\n").expect_err("expected an error");
 }
 
 #[test]
@@ -1669,7 +1678,7 @@ fn verify_requires_coverage_probes_and_owned_sources() {
     jar["coverage"]["sources"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1, "lines_hit": 1}));
+        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1_u64, "lines_hit": 1_u64}));
     let err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
     assert!(err.contains("non-source file app/lib/gson.jar"), "{err}");
     let mut unrecorded = evidence;
@@ -1932,7 +1941,7 @@ fn macos_evidence_is_checked_against_macos_markers() {
     stale["exec"]["os"] = json!("linux");
     assert!(verify_evidence(&stale, "abc123", &manifest).is_err());
     let linux = good_evidence();
-    assert!(verify_evidence(&linux, "abc123", &manifest).is_ok());
+    let _value9 = verify_evidence(&linux, "abc123", &manifest).expect("expected success");
 }
 
 #[test]
@@ -1950,7 +1959,7 @@ fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
         local.join("Programs").join("Python").join("Python311"),
         pf.join("Other"),
     ] {
-        std::fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dir).unwrap();
     }
     let dirs = windows_tool_dirs(Some(&pf), Some(&local));
     let canon = |path: PathBuf| canonical(&path).unwrap();
@@ -2025,7 +2034,7 @@ fn windows_msvc_denies_lists_the_existing_visual_studio_and_sdk_trees() {
         pf.join("Microsoft Visual Studio"),
         pf.join("Other"),
     ] {
-        std::fs::create_dir_all(&path).unwrap();
+        fs::create_dir_all(&path).unwrap();
     }
     assert_eq!(
         windows_msvc_denies(Some(&pf), Some(&pf86)),
@@ -2091,7 +2100,7 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
     let dir = tempfile::tempdir().unwrap();
     let file = |name: &str| {
         let path = dir.path().join(name);
-        std::fs::write(&path, "").unwrap();
+        fs::write(&path, "").unwrap();
         path
     };
     let own = file("own-bash.exe");
@@ -2099,9 +2108,9 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
     let git = file("git-bash.exe");
     let missing = dir.path().join("missing-bash.exe");
     let root = dir.path().join("Windows");
-    std::fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&root).unwrap();
     let stub = root.join("bash.exe");
-    std::fs::write(&stub, "").unwrap();
+    fs::write(&stub, "").unwrap();
     let system_root = root.to_string_lossy().to_uppercase();
     let candidates = [missing.clone(), msys.clone(), git];
     assert_eq!(
@@ -2120,15 +2129,15 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
 fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
     let dir = tempfile::tempdir().unwrap();
     let layer = dir.path().join(dx_preset::PRESET_FILE);
-    std::fs::create_dir_all(layer.parent().unwrap()).unwrap();
-    std::fs::write(
+    fs::create_dir_all(layer.parent().unwrap()).unwrap();
+    fs::write(
         &layer,
         "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host\n",
     )
     .unwrap();
     rename_preset(dir.path(), "my_dx").unwrap();
     assert_eq!(
-        std::fs::read_to_string(&layer).unwrap(),
+        fs::read_to_string(&layer).unwrap(),
         "common:windows --extra_execution_platforms=@my_dx//tools/platforms:windows_msvc_host,@my_dx//tools/platforms:host\n"
     );
 }
@@ -2137,28 +2146,24 @@ fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
 fn copy_latest_profile_takes_the_newest_trace() {
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path().join("base");
-    std::fs::create_dir_all(&base).unwrap();
-    let now = std::time::SystemTime::now();
+    fs::create_dir_all(&base).unwrap();
+    let now = SystemTime::now();
     for (name, age) in [
         ("command-old.profile.gz", 60),
         ("command-new.profile.gz", 0),
     ] {
         let path = base.join(name);
-        std::fs::write(&path, name).unwrap();
-        let file = std::fs::File::options().write(true).open(&path).unwrap();
-        file.set_modified(now - core::time::Duration::from_secs(age))
-            .unwrap();
+        fs::write(&path, name).unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(now - Duration::from_secs(age)).unwrap();
     }
-    std::fs::write(base.join("other.gz"), "other").unwrap();
+    fs::write(base.join("other.gz"), "other").unwrap();
     let dest = dir.path().join("probe.profile.gz");
     copy_latest_profile(&base, &dest);
-    assert_eq!(
-        std::fs::read_to_string(&dest).unwrap(),
-        "command-new.profile.gz"
-    );
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "command-new.profile.gz");
 
     let empty = dir.path().join("empty");
-    std::fs::create_dir_all(&empty).unwrap();
+    fs::create_dir_all(&empty).unwrap();
     let missing = dir.path().join("none.profile.gz");
     copy_latest_profile(&empty, &missing);
     assert!(!missing.exists());

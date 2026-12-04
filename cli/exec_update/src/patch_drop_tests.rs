@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_env::{Released, temp_dir};
+use std::fs;
 
 pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
 
@@ -26,8 +27,8 @@ pub(crate) fn patched_workspace(module: &str) -> tempfile::TempDir {
         ),
     ] {
         let path = dir.path().join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        std::fs::write(path, text).expect("write");
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, text).expect("write");
     }
     dir
 }
@@ -46,7 +47,7 @@ pub(crate) fn module_candidate(package: &str, latest: &str) -> Candidate {
 }
 
 fn read(root: &Path, rel: &str) -> String {
-    std::fs::read_to_string(root.join(rel)).expect("read")
+    fs::read_to_string(root.join(rel)).expect("read")
 }
 
 #[test]
@@ -121,7 +122,7 @@ fn nothing_runs_without_the_upstream_script_or_a_patched_candidate() {
     let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&other]);
     checked.expect("checked");
     assert!(!drops.patched(&other));
-    std::fs::remove_file(dir.path().join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
+    fs::remove_file(dir.path().join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
     let bumped = module_candidate("m", "1.1.0");
     let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
     checked.expect("checked");
@@ -144,7 +145,7 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     let failure = checked.expect_err("bad output").to_string();
     assert!(failure.contains("//patches:upstream"), "{failure}");
     assert!(failure.contains("no map"), "{failure}");
-    std::fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
+    fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
     let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
     assert!(checked.is_err());
     assert!(!drops.patched(&bumped));
@@ -156,7 +157,7 @@ fn a_drop_that_cannot_edit_a_file_fails() {
     let root = dir.path();
     let bumped = module_candidate("m", "1.1.0");
     let (drops, _) = find(&Released::new(RELEASED, 0), root, root, &[&bumped]);
-    std::fs::write(
+    fs::write(
         root.join("patches/m/BUILD.bazel"),
         "filegroup(name = \"x\")\n",
     )
@@ -181,14 +182,12 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let current = read(root, "MODULE.bazel");
     let unchanged = Released::new(RELEASED, 0);
     let flagged = released_in_bumps(&unchanged, root, root, &current).expect("checked");
-    assert_eq!(
-        flagged,
-        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
-    );
+    assert!(flagged.is_empty());
     assert!(unchanged.seen.borrow().is_empty());
-    std::fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
-    assert_eq!(
-        released_in_bumps(&unchanged, root, root, MODULE_TEXT).expect("off"),
-        [] as [(dx_update::patch_fix::Patch, std::string::String); 0]
+    fs::remove_file(root.join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
+    assert!(
+        released_in_bumps(&unchanged, root, root, MODULE_TEXT)
+            .expect("off")
+            .is_empty()
     );
 }

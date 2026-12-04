@@ -1,6 +1,7 @@
 use crate::rustc_stderr::ActionDiagnostic;
 
-#[must_use]
+/// Parse.
+#[inline]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
     String::from_utf8_lossy(stderr)
         .lines()

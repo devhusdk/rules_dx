@@ -1,11 +1,21 @@
+use std::ffi::OsString;
+use std::fs;
+use std::io;
 use super::{PathProblem, classify};
-use std::fmt;
+use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Workspace relative path.
 pub struct WorkspaceRelativePath(String);
 
 impl WorkspaceRelativePath {
+    /// New.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn new(path: &str) -> Result<Self, PathProblem> {
         match classify(path) {
             Some(PathProblem::EmptyComponent) | None => {}
@@ -20,31 +30,43 @@ impl WorkspaceRelativePath {
     }
 
     #[must_use]
+    /// As str.
+    #[inline]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
     #[must_use]
+    /// Join to root.
+    #[inline]
     pub fn join_to_root(&self, root: &Path) -> PathBuf {
         root.join(&self.0)
     }
 }
 
 impl fmt::Display for WorkspaceRelativePath {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
+/// Leaves workspace.
 pub const LEAVES_WORKSPACE: &str = "path leaves the workspace";
 
-fn leaves_workspace() -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::InvalidInput, LEAVES_WORKSPACE)
+fn leaves_workspace() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, LEAVES_WORKSPACE)
 }
 
-pub fn resolve_in_workspace(workspace: &Path, rel: &str) -> std::io::Result<PathBuf> {
-    let root = std::fs::canonicalize(workspace)?;
-    let target = std::fs::canonicalize(workspace.join(rel))?;
+/// Resolve in workspace.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn resolve_in_workspace(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
+    let root = fs::canonicalize(workspace)?;
+    let target = fs::canonicalize(workspace.join(rel))?;
     if target.starts_with(&root) {
         Ok(target)
     } else {
@@ -52,14 +74,20 @@ pub fn resolve_in_workspace(workspace: &Path, rel: &str) -> std::io::Result<Path
     }
 }
 
-pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> std::io::Result<PathBuf> {
-    let root = std::fs::canonicalize(workspace)?;
+/// Resolve target in workspace.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
+    let root = fs::canonicalize(workspace)?;
     #[cfg(windows)]
     if Path::new(rel).components().next_back() == Some(std::path::Component::ParentDir) {
         return Err(leaves_workspace());
     }
     let joined = workspace.join(rel);
-    match std::fs::canonicalize(&joined) {
+    match fs::canonicalize(&joined) {
         Ok(target) => {
             return if target.starts_with(&root) {
                 Ok(target)
@@ -67,19 +95,19 @@ pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> std::io::Resu
                 Err(leaves_workspace())
             };
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    if std::fs::symlink_metadata(&joined).is_ok() {
+    if fs::symlink_metadata(&joined).is_ok() {
         return Err(leaves_workspace());
     }
-    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut missing: Vec<OsString> = Vec::new();
     let mut cursor = joined.as_path();
     let existing = loop {
-        if let Ok(canonical) = std::fs::canonicalize(cursor) {
+        if let Ok(canonical) = fs::canonicalize(cursor) {
             break canonical;
         }
-        if std::fs::symlink_metadata(cursor).is_ok() {
+        if fs::symlink_metadata(cursor).is_ok() {
             return Err(leaves_workspace());
         }
         match (cursor.file_name(), cursor.parent()) {
@@ -95,7 +123,7 @@ pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> std::io::Resu
     }
     #[cfg(windows)]
     if !missing.is_empty() && !existing.is_dir() {
-        return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory));
+        return Err(io::Error::from(io::ErrorKind::NotADirectory));
     }
     let mut resolved = existing;
     for name in missing.iter().rev() {
@@ -106,10 +134,12 @@ pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> std::io::Resu
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::ErrorKind;
     use super::*;
 
     #[cfg(unix)]
-    fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
+    fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         std::os::unix::fs::symlink(target, link)
     }
 
@@ -126,29 +156,29 @@ mod tests {
     #[test]
     fn resolve_in_workspace_reads_a_file_inside() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("apps")).unwrap();
-        std::fs::write(dir.path().join("apps/target.lock"), "x").unwrap();
+        fs::create_dir_all(dir.path().join("apps")).unwrap();
+        fs::write(dir.path().join("apps/target.lock"), "x").unwrap();
         let resolved = resolve_in_workspace(dir.path(), "apps/target.lock").unwrap();
-        assert_eq!(std::fs::read_to_string(resolved).unwrap(), "x");
+        assert_eq!(fs::read_to_string(resolved).unwrap(), "x");
     }
 
     #[test]
     fn resolve_in_workspace_passes_not_found_through() {
         let dir = tempfile::tempdir().unwrap();
         let error = resolve_in_workspace(dir.path(), "missing.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(error.kind(), ErrorKind::NotFound);
     }
 
     #[test]
     fn resolve_in_workspace_rejects_a_symlink_leaving_the_workspace() {
         let outer = tempfile::tempdir().unwrap();
         let workspace = outer.path().join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
+        fs::create_dir_all(&workspace).unwrap();
         let outside = outer.path().join("target.lock");
-        std::fs::write(&outside, "x").unwrap();
+        fs::write(&outside, "x").unwrap();
         link(&outside, workspace.join("target.lock")).unwrap();
         let error = resolve_in_workspace(&workspace, "target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
         assert!(error.to_string().contains(LEAVES_WORKSPACE), "{error}");
     }
 
@@ -156,39 +186,39 @@ mod tests {
     fn resolve_in_workspace_follows_a_symlink_inside_the_workspace() {
         let outer = tempfile::tempdir().unwrap();
         let real = outer.path().join("real");
-        std::fs::create_dir_all(real.join("locks")).unwrap();
-        std::fs::write(real.join("locks/target.lock"), "x").unwrap();
+        fs::create_dir_all(real.join("locks")).unwrap();
+        fs::write(real.join("locks/target.lock"), "x").unwrap();
         link(real.join("locks/target.lock"), real.join("target.lock")).unwrap();
         let linked = outer.path().join("linked");
         link(&real, &linked).unwrap();
         let resolved = resolve_in_workspace(&linked, "target.lock").unwrap();
-        assert_eq!(std::fs::read_to_string(resolved).unwrap(), "x");
+        assert_eq!(fs::read_to_string(resolved).unwrap(), "x");
     }
 
     #[test]
     fn target_existing_inside_is_accepted() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("target.lock"), "x").unwrap();
+        fs::write(dir.path().join("target.lock"), "x").unwrap();
         let resolved = resolve_target_in_workspace(dir.path(), "target.lock").unwrap();
-        assert_eq!(std::fs::read_to_string(resolved).unwrap(), "x");
+        assert_eq!(fs::read_to_string(resolved).unwrap(), "x");
     }
 
     #[test]
     fn target_existing_outside_is_rejected() {
         let outer = tempfile::tempdir().unwrap();
         let workspace = outer.path().join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
-        std::fs::write(outer.path().join("target.lock"), "x").unwrap();
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(outer.path().join("target.lock"), "x").unwrap();
         let error = resolve_target_in_workspace(&workspace, "../target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
     fn target_below_a_file_reports_the_io_error() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("file"), "x").unwrap();
+        fs::write(dir.path().join("file"), "x").unwrap();
         let error = resolve_target_in_workspace(dir.path(), "file/target.lock").unwrap_err();
-        assert_ne!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_ne!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -197,8 +227,8 @@ mod tests {
         link(dir.path().join("b"), dir.path().join("a")).unwrap();
         link(dir.path().join("a"), dir.path().join("b")).unwrap();
         let error = resolve_target_in_workspace(dir.path(), "a").unwrap_err();
-        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
-        assert_ne!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_ne!(error.kind(), ErrorKind::NotFound);
+        assert_ne!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -206,7 +236,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let error =
             resolve_target_in_workspace(dir.path(), "missing/deeper/../target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -214,20 +244,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         link(dir.path().join("nope"), dir.path().join("apps")).unwrap();
         let error = resolve_target_in_workspace(dir.path(), "apps/target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
     fn target_ending_in_a_parent_component_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let error = resolve_target_in_workspace(dir.path(), "missing/..").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
     fn target_missing_leaf_with_parent_inside_is_accepted() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("apps")).unwrap();
+        fs::create_dir_all(dir.path().join("apps")).unwrap();
         let resolved = resolve_target_in_workspace(dir.path(), "apps/target.lock").unwrap();
         assert!(resolved.ends_with("apps/target.lock"));
     }
@@ -236,10 +266,10 @@ mod tests {
     fn target_dangling_leaf_link_is_rejected() {
         let outer = tempfile::tempdir().unwrap();
         let workspace = outer.path().join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
+        fs::create_dir_all(&workspace).unwrap();
         link(outer.path().join("nope"), workspace.join("target.lock")).unwrap();
         let error = resolve_target_in_workspace(&workspace, "target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -247,11 +277,11 @@ mod tests {
         let outer = tempfile::tempdir().unwrap();
         let workspace = outer.path().join("ws");
         let outside = outer.path().join("out");
-        std::fs::create_dir_all(&workspace).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
+        fs::create_dir_all(&workspace).unwrap();
+        fs::create_dir_all(&outside).unwrap();
         link(&outside, workspace.join("apps")).unwrap();
         let error = resolve_target_in_workspace(&workspace, "apps/target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -266,7 +296,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let error =
             resolve_target_in_workspace(&dir.path().join("gone"), "target.lock").unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(error.kind(), ErrorKind::NotFound);
     }
 
     #[test]
@@ -284,10 +314,7 @@ mod tests {
             ("src/a:b", "src/a:b"),
             ("9:/x", "9:/x"),
             ("caf\u{e9}/na\u{ef}ve.rs", "caf\u{e9}/na\u{ef}ve.rs"),
-            (
-                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
-                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
-            ),
+            ("\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs", "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs"),
         ] {
             assert_eq!(
                 WorkspaceRelativePath::new(path).expect("valid").as_str(),

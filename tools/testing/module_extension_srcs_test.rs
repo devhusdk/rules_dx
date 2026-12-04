@@ -1,6 +1,15 @@
+//! Module extension srcs test.
+
+extern crate alloc;
+
 #[path = "module_srcs_closure.rs"]
 mod closure;
 use closure::{Bzl, in_runfiles, loads, missing_from_runfiles, resolve};
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::mem;
+use std::path::Path;
 
 fn statements(module: &str) -> Vec<String> {
     let mut statements = Vec::new();
@@ -8,17 +17,17 @@ fn statements(module: &str) -> Vec<String> {
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
     let mut chars = module.chars();
-    while let Some(c) = chars.next() {
+    while let Some(ch) = chars.next() {
         if let Some(open) = quote {
-            current.push(c);
-            if c == '\\' {
+            current.push(ch);
+            if ch == '\\' {
                 current.extend(chars.next());
-            } else if c == open {
+            } else if ch == open {
                 quote = None;
             }
             continue;
         }
-        match c {
+        match ch {
             '#' => {
                 for skipped in chars.by_ref() {
                     if skipped == '\n' {
@@ -30,7 +39,7 @@ fn statements(module: &str) -> Vec<String> {
                 }
                 continue;
             }
-            '"' | '\'' => quote = Some(c),
+            '"' | '\'' => quote = Some(ch),
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             '\n' if depth == 0 => {
@@ -42,7 +51,7 @@ fn statements(module: &str) -> Vec<String> {
             }
             _ => {}
         }
-        current.push(c);
+        current.push(ch);
     }
     if !current.trim().is_empty() {
         statements.push(current.trim().to_owned());
@@ -51,7 +60,7 @@ fn statements(module: &str) -> Vec<String> {
 }
 
 fn non_dev_statements(module: &str) -> Vec<String> {
-    let mut dev_proxies = std::collections::BTreeSet::new();
+    let mut dev_proxies = alloc::collections::BTreeSet::new();
     let mut kept = Vec::new();
     for statement in statements(module) {
         let call = statement.split('(').next().unwrap_or("").trim();
@@ -117,6 +126,10 @@ fn module_label_entry(label: &str) -> Option<Bzl> {
     Some(Bzl { package, path })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 #[test]
 fn extension_parser_skips_dev_dependencies_and_other_repositories() {
     let module = "a = use_extension(\"//ruby:extensions.bzl\", \"ruby\")\nb = use_extension(\n    \"//zig:extensions.bzl\",\n    \"zig\",\n    dev_dependency = True,\n)\nc = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\nd = use_repo_rule(\"//cli/tests/entrypoint:repos.bzl\", \"r\")\n";
@@ -150,7 +163,7 @@ fn extension_parser_skips_dev_dependencies_and_other_repositories() {
 
 #[test]
 fn module_srcs_carry_every_file_a_consumer_module_bazel_loads() {
-    let module = std::fs::read_to_string(dx_testing::resolve_runfiles("MODULE.bazel"))
+    let module = fs::read_to_string(dx_testing::resolve_runfiles("MODULE.bazel"))
         .expect("MODULE.bazel is in //:module_srcs");
     let entries: Vec<(Bzl, String)> = non_dev_labels(&module)
         .iter()
@@ -172,12 +185,12 @@ fn module_srcs_carry_every_file_a_consumer_module_bazel_loads() {
 
 #[test]
 fn module_srcs_carry_every_source_of_the_dx_binary_and_a_generated_policy() {
-    let closure = std::fs::read_to_string(dx_testing::resolve_runfiles(
-        &std::env::var("DX_SOURCE_CLOSURE").expect("DX_SOURCE_CLOSURE is set"),
+    let closure = fs::read_to_string(dx_testing::resolve_runfiles(
+        &env::var("DX_SOURCE_CLOSURE").expect("DX_SOURCE_CLOSURE is set"),
     ))
     .expect("the dx source closure is in runfiles");
     let mut missing = Vec::new();
-    let mut packages = std::collections::BTreeSet::new();
+    let mut packages = alloc::collections::BTreeSet::new();
     for line in closure.lines().filter(|line| !line.is_empty()) {
         let (kind, label) = line
             .rsplit_once(' ')
@@ -210,9 +223,9 @@ fn module_srcs_carry_every_source_of_the_dx_binary_and_a_generated_policy() {
 
 #[test]
 fn module_srcs_carry_every_package_a_consumer_module_bazel_names() {
-    let module = std::fs::read_to_string(dx_testing::resolve_runfiles("MODULE.bazel"))
+    let module = fs::read_to_string(dx_testing::resolve_runfiles("MODULE.bazel"))
         .expect("MODULE.bazel is in //:module_srcs");
-    let mut entries = std::collections::BTreeSet::new();
+    let mut entries = alloc::collections::BTreeSet::new();
     let mut missing = Vec::new();
     for statement in non_dev_statements(&module) {
         for label in root_labels(&statement) {
@@ -231,7 +244,7 @@ fn module_srcs_carry_every_package_a_consumer_module_bazel_names() {
                 },
                 format!("{label} in MODULE.bazel"),
             ));
-            let starlark = std::path::Path::new(&target.path)
+            let starlark = Path::new(&target.path)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
                 || (target.path.ends_with("BUILD.bazel") && !target.path.ends_with(".BUILD.bazel"));
@@ -255,8 +268,8 @@ fn module_srcs_carry_every_package_a_consumer_module_bazel_names() {
     );
 }
 
-fn quoted_file_names(text: &str) -> std::collections::BTreeSet<String> {
-    let mut names = std::collections::BTreeSet::new();
+fn quoted_file_names(text: &str) -> alloc::collections::BTreeSet<String> {
+    let mut names = alloc::collections::BTreeSet::new();
     for line in text
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
@@ -264,11 +277,11 @@ fn quoted_file_names(text: &str) -> std::collections::BTreeSet<String> {
         for (index, piece) in line.split('"').enumerate() {
             let plain = piece
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '/'));
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-' | '/'));
             if index % 2 == 1
                 && plain
                 && piece.contains('.')
-                && !std::path::Path::new(piece)
+                && !Path::new(piece)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
             {
@@ -280,12 +293,12 @@ fn quoted_file_names(text: &str) -> std::collections::BTreeSet<String> {
 }
 
 fn private_packages(
-    root: &std::path::Path,
-    dir: &std::path::Path,
+    root: &Path,
+    dir: &Path,
     inside: bool,
     found: &mut Vec<String>,
 ) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
@@ -377,7 +390,7 @@ fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
         if in_runfiles(&format!("{package}/BUILD.bazel")).is_none() {
             continue;
         }
-        let build = std::fs::read_to_string(root.join(&package).join("BUILD.bazel"))
+        let build = fs::read_to_string(root.join(&package).join("BUILD.bazel"))
             .unwrap_or_else(|error| panic!("{package}/BUILD.bazel: {error}"));
         for name in quoted_file_names(&build) {
             let rel = format!("{package}/{name}");
@@ -394,4 +407,5 @@ fn module_srcs_carry_every_non_starlark_file_a_private_package_references() {
         "a private package's module_srcs lacks files its rules reference; add them to that module_srcs:\n{}",
         missing.join("\n")
     );
+}
 }

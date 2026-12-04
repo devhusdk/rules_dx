@@ -1,7 +1,10 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::error;
 use serde as _;
 use serde_json as _;
+use std::env;
 use std::fmt;
 use std::path::Path;
 use std::process::ExitCode;
@@ -44,8 +47,8 @@ impl fmt::Display for UpdateError {
     }
 }
 
-impl core::error::Error for UpdateError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl error::Error for UpdateError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Matrix(source) => Some(source),
             Self::Io(source) => Some(source),
@@ -96,14 +99,14 @@ fn unlisted_dirs(workspace: &Path, facts: &Facts) -> Result<Vec<String>, PathIoE
 }
 
 fn run() -> Result<ExitCode, UpdateError> {
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     let mode = args.next().unwrap_or_default();
     let source = RunfilesSource::create()?;
     let facts = source.read(FACTS)?;
     let matrix = generate(&facts, &source)?;
     match mode.as_str() {
         "--write" => {
-            let Ok(workspace) = std::env::var("BUILD_WORKSPACE_DIRECTORY") else {
+            let Ok(workspace) = env::var("BUILD_WORKSPACE_DIRECTORY") else {
                 return Err(UpdateError::NoWorkspace);
             };
             let workspace = Path::new(&workspace);

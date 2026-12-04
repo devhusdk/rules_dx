@@ -1,61 +1,67 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Installs the staged environment tree into `.dx/local/bin`.
 
+use core::iter;
 use core::time::Duration;
+use std::env;
 use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use clap::Parser;
-use dx_env::{RefreshOptions, RefreshOutcome, identity_hex, parse_staged, probe_symlink, refresh};
+use dx_env::{RefreshOptions, identity_hex, parse_staged, probe_symlink, refresh};
 use dx_error::DxError;
 
+const ABOUT: &str = "install the staged environment tree into .dx/local/bin";
 const METADATA_CANDIDATES: &[(&str, &str)] = &[
     ("rules_dx/core/env/default_tree.metadata.json", "_main"),
     ("_main/core/env/default_tree.metadata.json", "_main"),
 ];
-
 const USAGE: &str =
     "usage: env [--workspace DIR] [--staged-bin DIR --metadata FILE] [--lock-timeout-ms N]";
-const ABOUT: &str = "install the staged environment tree into .dx/local/bin";
-
-fn usage_error(message: &str) -> DxError {
-    DxError::usage(format!("dx sync: {message}\n{USAGE}"))
-}
 
 #[derive(Parser)]
 #[command(disable_help_flag = true)]
 struct Cli {
-    #[arg(long, allow_hyphen_values = true, overrides_with = "workspace", value_parser = clap::value_parser!(OsString))]
-    workspace: Option<OsString>,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "staged_bin", value_parser = clap::value_parser!(OsString))]
-    staged_bin: Option<OsString>,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "metadata", value_parser = clap::value_parser!(OsString))]
-    metadata: Option<OsString>,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "lock_timeout_ms", value_parser = clap::value_parser!(OsString))]
-    lock_timeout_ms: Option<OsString>,
     #[arg(long = "help", short = 'h', action = clap::ArgAction::SetTrue)]
     help: bool,
-}
-
-fn parse_args(args: &[OsString]) -> Result<Cli, DxError> {
-    Cli::try_parse_from(core::iter::once(OsString::from("env")).chain(args.iter().cloned()))
-        .map_err(|error| {
-            let shown: Vec<String> = args
-                .iter()
-                .map(|arg| arg.to_string_lossy().into_owned())
-                .collect();
-            DxError::usage(dx_output::parse_error(&error, &shown))
-        })
+    #[arg(long, allow_hyphen_values = true, overrides_with = "lock_timeout_ms", value_parser = clap::value_parser!(OsString))]
+    lock_timeout_ms: Option<OsString>,
+    #[arg(long, allow_hyphen_values = true, overrides_with = "metadata", value_parser = clap::value_parser!(OsString))]
+    metadata: Option<OsString>,
+    #[arg(long, allow_hyphen_values = true, overrides_with = "staged_bin", value_parser = clap::value_parser!(OsString))]
+    staged_bin: Option<OsString>,
+    #[arg(long, allow_hyphen_values = true, overrides_with = "workspace", value_parser = clap::value_parser!(OsString))]
+    workspace: Option<OsString>,
 }
 
 #[derive(Debug)]
 enum Plan {
     Help,
     Install {
-        workspace: Option<OsString>,
-        staged_bin: Option<OsString>,
-        metadata: Option<OsString>,
         lock_timeout: Duration,
+        metadata: Option<OsString>,
+        staged_bin: Option<OsString>,
+        workspace: Option<OsString>,
     },
+}
+
+fn usage_error(message: &str) -> DxError {
+    DxError::usage(format!("dx sync: {message}\n{USAGE}"))
+}
+
+fn parse_args(args: &[OsString]) -> Result<Cli, DxError> {
+    Cli::try_parse_from(iter::once(OsString::from("env")).chain(args.iter().cloned())).map_err(
+        |error| {
+            let shown: Vec<String> = args
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            DxError::usage(dx_output::parse_error(&error, &shown))
+        },
+    )
 }
 
 fn plan(args: &[OsString]) -> Result<Plan, DxError> {
@@ -70,7 +76,7 @@ fn plan(args: &[OsString]) -> Result<Plan, DxError> {
     }
     let lock_timeout = match cli.lock_timeout_ms {
         None => dx_env::LOCK_TIMEOUT,
-        Some(millis) => match millis.to_str().and_then(|text| text.parse::<u64>().ok()) {
+        Some(raw) => match raw.to_str().and_then(|text| text.parse::<u64>().ok()) {
             Some(millis) => Duration::from_millis(millis),
             None => {
                 return Err(DxError::usage(
@@ -80,30 +86,14 @@ fn plan(args: &[OsString]) -> Result<Plan, DxError> {
         },
     };
     Ok(Plan::Install {
-        workspace: cli.workspace,
-        staged_bin: cli.staged_bin,
-        metadata: cli.metadata,
         lock_timeout,
+        metadata: cli.metadata,
+        staged_bin: cli.staged_bin,
+        workspace: cli.workspace,
     })
 }
 
-fn installed_message(outcome: &RefreshOutcome, count: usize, identity: &str) -> String {
-    match outcome {
-        RefreshOutcome::AlreadyCurrent => {
-            format!("dx sync: already current (.dx/local/bin {identity})")
-        }
-        RefreshOutcome::InstalledFresh => {
-            format!("dx sync: installed {count} tool(s) (.dx/local/bin {identity})")
-        }
-        RefreshOutcome::InstalledReplacement => {
-            format!(
-                "dx sync: replaced managed tree with {count} tool(s) (.dx/local/bin {identity})"
-            )
-        }
-    }
-}
-
-fn help(out: &mut impl std::io::Write) -> Result<(), DxError> {
+fn help(out: &mut impl Write) -> Result<(), DxError> {
     writeln!(out, "dx sync: {ABOUT}")
         .and_then(|()| writeln!(out, "{USAGE}"))
         .map_err(|error| DxError::failure(format!("dx sync: cannot write help: {error}")))
@@ -112,13 +102,13 @@ fn help(out: &mut impl std::io::Write) -> Result<(), DxError> {
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run() -> Result<(), DxError> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let (workspace, staged_bin, metadata, lock_timeout) = match plan(&args) {
-        Ok(Plan::Help) => return help(&mut std::io::stdout().lock()),
+    let (workspace, bin_arg, metadata_arg, lock_timeout) = match plan(&args) {
+        Ok(Plan::Help) => return help(&mut io::stdout().lock()),
         Ok(Plan::Install {
-            workspace,
-            staged_bin,
-            metadata,
             lock_timeout,
+            metadata,
+            staged_bin,
+            workspace,
         }) => (workspace, staged_bin, metadata, lock_timeout),
         Err(error) => return Err(usage_error(error.message())),
     };
@@ -127,26 +117,24 @@ fn run() -> Result<(), DxError> {
         Some(dir) => dx_process::resolve_override_display(Path::new(&dir), &cwd),
         None => dx_process::workspace_start(&cwd),
     };
-    let (staged_bin, metadata) = match (staged_bin, metadata) {
-        (Some(bin), Some(meta)) => (PathBuf::from(bin), PathBuf::from(meta)),
-        _ => match locate_default_tree() {
-            Some(paths) => paths,
-            None => {
-                return Err(DxError::failure(
-                    "dx sync: default tree not found in runfiles; pass --staged-bin and --metadata explicitly",
-                ));
-            }
-        },
+    let (staged_bin, metadata) = if let (Some(bin), Some(meta)) = (bin_arg, metadata_arg) {
+        (PathBuf::from(bin), PathBuf::from(meta))
+    } else {
+        locate_default_tree().ok_or_else(|| {
+            DxError::failure(
+                "dx sync: default tree not found in runfiles; pass --staged-bin and --metadata explicitly",
+            )
+        })?
     };
-    let options = RefreshOptions {
-        workspace_root: start,
-        staged_bin,
-        staged_metadata: metadata.clone(),
-        os: std::env::consts::OS,
+    let options = RefreshOptions::new(
         lock_timeout,
-    };
-    let tools = match std::fs::read_to_string(&metadata) {
-        Ok(text) => match parse_staged(&text, options.os == "windows") {
+        env::consts::OS,
+        staged_bin,
+        metadata.clone(),
+        start,
+    );
+    let tools = match fs::read_to_string(&metadata) {
+        Ok(text) => match parse_staged(&text, env::consts::OS == "windows") {
             Ok(tools) => tools,
             Err(error) => return Err(DxError::failure(format!("dx sync: {error}"))),
         },
@@ -159,11 +147,12 @@ fn run() -> Result<(), DxError> {
     };
     match refresh(&options, &probe_symlink) {
         Ok(outcome) => {
-            println!(
+            writeln!(
+                io::stdout().lock(),
                 "{}",
-                installed_message(&outcome, tools.len(), &identity_hex(&tools))
-            );
-            Ok(())
+                outcome.message(tools.len(), &identity_hex(&tools))
+            )
+            .map_err(|error| DxError::failure(format!("dx sync: cannot write report: {error}")))
         }
         Err(error) => Err(DxError::failure(format!("dx sync: {error}"))),
     }
@@ -171,7 +160,8 @@ fn run() -> Result<(), DxError> {
 
 fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
     let runfiles = runfiles::Runfiles::create().ok()?;
-    for (path, source_repo) in METADATA_CANDIDATES {
+    for candidate in METADATA_CANDIDATES {
+        let (path, source_repo) = *candidate;
         if let Some(metadata) = runfiles.rlocation_from(Path::new(path), source_repo)
             && metadata.is_file()
             && let Some(parent) = metadata.parent()
@@ -185,10 +175,10 @@ fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
     None
 }
 
-fn main() -> std::process::ExitCode {
+fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     match run() {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
             error.into()
@@ -200,33 +190,54 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_env::RefreshOutcome;
     use std::ffi::OsStr;
 
     struct Installed {
-        workspace: Option<OsString>,
-        staged_bin: Option<OsString>,
-        metadata: Option<OsString>,
         lock_timeout: Duration,
+        metadata: Option<OsString>,
+        staged_bin: Option<OsString>,
+        workspace: Option<OsString>,
+    }
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        #[inline]
+        fn by_ref(&mut self) -> &mut Self
+        where
+            Self: Sized,
+        {
+            self
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("closed"))
+        }
     }
 
     fn plan_of(args: &[&str]) -> Result<Plan, DxError> {
-        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        plan(&args)
+        let owned: Vec<OsString> = args.iter().map(OsString::from).collect();
+        plan(&owned)
     }
 
     fn installed(args: &[&str]) -> Installed {
         match plan_of(args).expect("plan must accept these arguments") {
             Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
             Plan::Install {
-                workspace,
-                staged_bin,
-                metadata,
                 lock_timeout,
+                metadata,
+                staged_bin,
+                workspace,
             } => Installed {
-                workspace,
-                staged_bin,
-                metadata,
                 lock_timeout,
+                metadata,
+                staged_bin,
+                workspace,
             },
         }
     }
@@ -302,10 +313,10 @@ mod tests {
         let args = [OsString::from("--workspace"), raw.clone()];
         match plan(&args).expect("plan accepts non-UTF-8") {
             Plan::Install {
-                workspace,
-                staged_bin: _,
-                metadata: _,
                 lock_timeout: _,
+                metadata: _,
+                staged_bin: _,
+                workspace,
             } => assert_eq!(workspace, Some(raw)),
             Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
@@ -391,41 +402,29 @@ mod tests {
         assert!(error.message().contains(USAGE));
     }
 
-    struct FailingWriter;
-
-    impl std::io::Write for FailingWriter {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("closed"))
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[test]
     fn help_prints_usage_and_exits_zero() {
         let mut out = Vec::new();
-        assert!(help(&mut out).is_ok());
+        help(&mut out).expect("help writes to a buffer");
         let text = String::from_utf8(out).expect("utf8");
         assert_eq!(text, format!("dx sync: {ABOUT}\n{USAGE}\n"));
-        assert_eq!(help(&mut FailingWriter).map_err(|e| e.exit_code()), Err(1));
-        std::io::Write::flush(&mut FailingWriter).expect("flush is a no-op");
+        assert_eq!(help(&mut FailingWriter).map_err(|failure| failure.exit_code()), Err(1_i32));
+        Write::flush(&mut FailingWriter).expect("flush is a no-op");
     }
 
     #[test]
     fn every_refresh_outcome_names_its_own_line() {
         let identity = "ab".repeat(32);
         assert_eq!(
-            installed_message(&RefreshOutcome::AlreadyCurrent, 3, &identity),
+            RefreshOutcome::AlreadyCurrent.message(3, &identity),
             format!("dx sync: already current (.dx/local/bin {identity})")
         );
         assert_eq!(
-            installed_message(&RefreshOutcome::InstalledFresh, 3, &identity),
+            RefreshOutcome::InstalledFresh.message(3, &identity),
             format!("dx sync: installed 3 tool(s) (.dx/local/bin {identity})")
         );
         assert_eq!(
-            installed_message(&RefreshOutcome::InstalledReplacement, 3, &identity),
+            RefreshOutcome::InstalledReplacement.message(3, &identity),
             format!("dx sync: replaced managed tree with 3 tool(s) (.dx/local/bin {identity})")
         );
     }

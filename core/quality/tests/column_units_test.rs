@@ -4,12 +4,14 @@
 )]
 
 use dx_testing::env_file;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::eslint::parse_eslint;
+use quality_adapter::parsers::pmd::parse_pmd;
 use std::path::{Path, PathBuf};
 
 use dx_testing::serde_json::Value;
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::{self, FileFinding};
 use quality_adapter::{ColumnEncoding, place_finding};
 
 struct Run {
@@ -103,10 +105,10 @@ fn assert_sarif_lands(
     };
     for (found, marker) in found.into_iter().zip(markers) {
         let encoding = match found.finding.encoding {
-            ColumnEncoding::ScalarsTabs { width: _ } => ColumnEncoding::Scalars,
-            other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
-                other
-            }
+            ColumnEncoding::ScalarsTabs { .. } => ColumnEncoding::Scalars,
+            other @ ColumnEncoding::Scalars
+            | other @ ColumnEncoding::Utf16
+            | other @ ColumnEncoding::Utf8 => other,
         };
         assert_eq!(encoding, expected, "{context}");
         let placed = place_finding(&found.finding, "fixture", text)
@@ -145,7 +147,7 @@ fn eslint_columns_are_utf16_units() {
     let invocation = commands::eslint_check(&launch, &[file.as_path()], &config).expect("argv");
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
-    let findings = parsers::parse_eslint(out.stdout.as_bytes(), out.code, &[name])
+    let findings = parse_eslint(out.stdout.as_bytes(), out.code, &[name])
         .unwrap_or_else(|err| panic!("eslint output: {err}: {}", out.combined));
     let start = byte_of(text, "missing");
     assert_eq!(
@@ -170,7 +172,7 @@ fn pmd_sarif_columns_land_after_an_emoji() {
     let invocation = commands::pmd_check(&env_file("DX_PMD"), &[file.as_path()], &ruleset);
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
-    let findings = parsers::parse_pmd(out.stdout.as_bytes(), out.code, &[name])
+    let findings = parse_pmd(out.stdout.as_bytes(), out.code, &[name])
         .unwrap_or_else(|err| panic!("pmd output: {err}: {}", out.combined));
     assert_sarif_lands(
         &out,

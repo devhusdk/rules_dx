@@ -1,5 +1,9 @@
+//! Supplies the greeting.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-pub fn greeting() -> &'static str {
+/// Returns the greeting text.
+#[inline]
+#[must_use]
+pub const fn greeting() -> &'static str {
     "hello"
 }

@@ -1,15 +1,24 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the perl ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+/// Parses the perl manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let on_re =
-        regex::Regex::new(r#"^on\s*\(?\s*['"]?(\w+)"#).map_err(DepcheckError::ManifestRegex)?;
-    let req_re = regex::Regex::new(
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let on_re = Regex::new(r#"^on\s*\(?\s*['"]?(\w+)"#).map_err(DepcheckError::ManifestRegex)?;
+    let req_re = Regex::new(
         r#"^(requires|recommends|suggests|test_requires|build_requires|configure_requires)\s*\(?\s*['"]([\w:]+)['"]\s*(?:(?:,|=>)\s*(?:['"]([^'"]*)['"]|([\w.]+)))?"#,
     )
     .map_err(DepcheckError::ManifestRegex)?;
@@ -38,7 +47,7 @@ pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
         let version = caps
             .get(3)
             .or_else(|| caps.get(4))
-            .map_or("", |m| m.as_str());
+            .map_or("", |found| found.as_str());
         let category = match (&caps[1], phase.as_str()) {
             ("test_requires", _) | (_, "test" | "develop" | "author") => "dev",
             ("build_requires" | "configure_requires", _) | (_, "build" | "configure") => "build",
@@ -62,12 +71,12 @@ pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
     Ok(deps)
 }
 
-fn perl_spec(version: &str) -> String {
-    let version = version.trim();
+fn perl_spec(raw: &str) -> String {
+    let version = raw.trim();
     let bare = version
         .strip_prefix('v')
         .unwrap_or(version)
-        .starts_with(|c: char| c.is_ascii_digit());
+        .starts_with(|ch: char| ch.is_ascii_digit());
     match version {
         "" | "0" => "*".to_owned(),
         _ if bare => format!(">= {version}"),
@@ -75,12 +84,18 @@ fn perl_spec(version: &str) -> String {
     }
 }
 
+/// Parses the perl lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut modules = BTreeMap::new();
     let mut provides = false;
     for line in text.lines() {
-        let indent = line.len() - line.trim_start().len();
+        let indent = line.len().saturating_sub(line.trim_start().len());
         let item = line.trim();
         if indent <= 4 {
             provides = indent == 4 && item == "provides:";
@@ -88,7 +103,9 @@ pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, Depcheck
             && indent == 6
             && let Some((module, version)) = item.split_once(' ')
         {
-            modules.insert(module.to_owned(), version.trim().to_owned());
+            let _previous = modules.insert(module.to_owned(), version.trim().to_owned());
+        } else {
+            // Lines outside the `provides:` block carry no module entries.
         }
     }
     Ok(modules)

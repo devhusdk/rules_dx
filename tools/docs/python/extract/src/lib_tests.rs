@@ -3,32 +3,32 @@ use serde_json::json;
 
 const GOOGLE: &str = include_str!("../testdata/mylib.google.json");
 const NUMPY: &str = include_str!("../testdata/npy.numpy.json");
-const P: &str = "python:mylib:";
+const PREFIX: &str = "python:mylib:";
 
 fn google() -> DocIr {
     convert(GOOGLE, "mylib").unwrap()
 }
 
-fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
+fn symbol<'shard>(shard: &'shard DocIr, qualified: &str) -> &'shard Symbol {
     let prefix = format!("python:{}:", shard.package);
     let id = format!("{prefix}{qualified}");
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|sym| sym.id == id)
         .unwrap_or_else(|| panic!("{id} is missing: {:?}", ids(shard)))
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|sym| sym.id.as_str()).collect()
 }
 
 fn incomplete(symbol: &Symbol) -> String {
     symbol
         .extensions
         .iter()
-        .find(|e| e.key == KEY_INCOMPLETE)
-        .map(|e| String::from_utf8(e.value.clone()).unwrap())
+        .find(|ext| ext.key == KEY_INCOMPLETE)
+        .map(|ext| String::from_utf8(ext.value.clone()).unwrap())
         .unwrap_or_default()
 }
 
@@ -72,24 +72,24 @@ fn ids_are_sorted_and_private_names_are_absent() {
 #[test]
 fn kinds_cover_every_shape() {
     let shard = google();
-    let kind = |q: &str| symbol(&shard, q).kind;
-    assert_eq!(kind("__init__"), SymbolKind::Module as i32);
-    assert_eq!(kind("shapes"), SymbolKind::Module as i32);
-    assert_eq!(kind("Shape"), SymbolKind::Class as i32);
-    assert_eq!(kind("Color"), SymbolKind::Enum as i32);
-    assert_eq!(kind("Color.RED"), SymbolKind::EnumVariant as i32);
-    assert_eq!(kind("area"), SymbolKind::Function as i32);
-    assert_eq!(kind("Shape.grow"), SymbolKind::Method as i32);
-    assert_eq!(kind("Shape.label"), SymbolKind::Property as i32);
-    assert_eq!(kind("Shape.scale"), SymbolKind::Field as i32);
-    assert_eq!(kind("LIMIT"), SymbolKind::Constant as i32);
-    assert_eq!(kind("Alias"), SymbolKind::TypeAlias as i32);
+    let kind = |name: &str| symbol(&shard, name).kind;
+    assert_eq!(kind("__init__"), i32::from(SymbolKind::Module));
+    assert_eq!(kind("shapes"), i32::from(SymbolKind::Module));
+    assert_eq!(kind("Shape"), i32::from(SymbolKind::Class));
+    assert_eq!(kind("Color"), i32::from(SymbolKind::Enum));
+    assert_eq!(kind("Color.RED"), i32::from(SymbolKind::EnumVariant));
+    assert_eq!(kind("area"), i32::from(SymbolKind::Function));
+    assert_eq!(kind("Shape.grow"), i32::from(SymbolKind::Method));
+    assert_eq!(kind("Shape.label"), i32::from(SymbolKind::Property));
+    assert_eq!(kind("Shape.scale"), i32::from(SymbolKind::Field));
+    assert_eq!(kind("LIMIT"), i32::from(SymbolKind::Constant));
+    assert_eq!(kind("Alias"), i32::from(SymbolKind::TypeAlias));
 }
 
 #[test]
 fn signatures_render_parameters_returns_and_bases() {
     let shard = google();
-    let sig = |q: &str| symbol(&shard, q).signature_text.clone();
+    let sig = |name: &str| symbol(&shard, name).signature_text.clone();
     assert_eq!(sig("area"), "def area(width: int, height: int = 1) -> int");
     assert_eq!(sig("Shape"), "class Shape(Helper)");
     assert_eq!(sig("Shape.grow"), "def grow(factor: float = 2.0) -> Shape");
@@ -143,8 +143,8 @@ fn reexports_use_the_public_definition_as_canonical() {
     let shard = google();
     let circle = symbol(&shard, "shapes.Circle");
     let relations = circle.relations.as_ref().unwrap();
-    assert_eq!(relations.reexported_as, vec![format!("{P}Circle")]);
-    assert_eq!(relations.member_of, vec![format!("{P}shapes")]);
+    assert_eq!(relations.reexported_as, vec![format!("{PREFIX}Circle")]);
+    assert_eq!(relations.member_of, vec![format!("{PREFIX}shapes")]);
     assert_eq!(circle.display_name, "mylib.shapes.Circle");
 }
 
@@ -155,17 +155,17 @@ fn reexports_of_private_definitions_use_the_first_public_path() {
     assert_eq!(area.display_name, "mylib.area");
     assert_eq!(
         area.relations.as_ref().unwrap().member_of,
-        vec![format!("{P}__init__")]
+        vec![format!("{PREFIX}__init__")]
     );
     assert_eq!(
         area.relations.as_ref().unwrap().reexported_as,
-        [] as [String; 0]
+        Vec::<String>::new()
     );
     assert_eq!(symbol(&shard, "Helper").display_name, "mylib.Helper");
     assert_eq!(symbol(&shard, "__init__").display_name, "mylib");
-    assert!(shard.symbols.iter().all(|s| !s.id.contains("_impl")));
-    assert!(shard.symbols.iter().all(|s| !s.id.contains("_priv")));
-    assert!(shard.symbols.iter().all(|s| !s.id.contains("_hidden")));
+    assert!(shard.symbols.iter().all(|sym| !sym.id.contains("_impl")));
+    assert!(shard.symbols.iter().all(|sym| !sym.id.contains("_priv")));
+    assert!(shard.symbols.iter().all(|sym| !sym.id.contains("_hidden")));
 }
 
 #[test]
@@ -227,27 +227,27 @@ fn failures_are_rejected() {
             .unwrap_err()
             .contains("invalid package")
     );
-    let format = edited(|d| d["format"] = json!(2));
+    let format = edited(|doc| doc["format"] = json!(2_u64));
     assert!(
         convert(&format, "mylib")
             .unwrap_err()
             .contains("not supported")
     );
-    let module = edited(|d| d["module"]["path"] = json!("elsewhere"));
+    let module = edited(|doc| doc["module"]["path"] = json!("elsewhere"));
     assert!(
         convert(&module, "mylib")
             .unwrap_err()
             .contains("is not package")
     );
-    let empty = edited(|d| d["module"]["members"] = json!({}));
+    let empty = edited(|doc| doc["module"]["members"] = json!({}));
     assert!(
         convert(&empty, "mylib")
             .unwrap_err()
             .contains("no public Python API")
     );
-    let private = edited(|d| {
-        d["module"]["exports"] = json!([]);
-        d["module"]["members"]
+    let private = edited(|doc| {
+        doc["module"]["exports"] = json!([]);
+        doc["module"]["members"]
             .as_object_mut()
             .unwrap()
             .retain(|name, _| name.starts_with('_'));
@@ -257,8 +257,8 @@ fn failures_are_rejected() {
             .unwrap_err()
             .contains("no public Python API")
     );
-    let unsafe_path = edited(|d| {
-        d["module"]["members"]["LIMIT"]["relative_package_filepath"] = json!("../escape.py");
+    let unsafe_path = edited(|doc| {
+        doc["module"]["members"]["LIMIT"]["relative_package_filepath"] = json!("../escape.py");
     });
     assert!(
         convert(&unsafe_path, "mylib")
@@ -269,22 +269,21 @@ fn failures_are_rejected() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    assert!(
-        parse(&args(&[
-            "--json",
-            "a",
-            "--package",
-            "p",
-            "--root",
-            "r",
-            "--srcs",
-            "s",
-            "--out",
-            "o"
-        ]))
-        .is_ok()
-    );
+    let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    let options = parse(&args(&[
+        "--json",
+        "a",
+        "--package",
+        "p",
+        "--root",
+        "r",
+        "--srcs",
+        "s",
+        "--out",
+        "o",
+    ]))
+    .unwrap();
+    assert_eq!(options.out, "o");
 }
 
 #[test]
@@ -324,11 +323,11 @@ fn sources_are_mapped_through_the_manifest() {
 
 #[test]
 fn malformed_manifest_lines_are_rejected() {
-    assert!(parse_sources("a\tb\t0\n").is_ok());
-    assert!(parse_sources("a\tb\n").is_err());
-    assert!(parse_sources("a\tb\t2\n").is_err());
-    assert!(parse_sources("a\t../b\t0\n").is_err());
-    assert!(parse_sources("a\t/b\t0\n").is_err());
+    assert_eq!(parse_sources("a\tb\t0\n").unwrap().len(), 1);
+    assert!(parse_sources("a\tb\n").unwrap_err().contains("malformed"));
+    assert!(parse_sources("a\tb\t2\n").unwrap_err().contains("malformed"));
+    assert!(parse_sources("a\t../b\t0\n").unwrap_err().contains("malformed"));
+    assert!(parse_sources("a\t/b\t0\n").unwrap_err().contains("malformed"));
 }
 
 #[test]

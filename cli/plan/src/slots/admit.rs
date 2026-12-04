@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 use dx_adopt::defaults::BuildSlots;
 use dx_worktree::host::{self, Host as _, Server, SystemHost};
 
-pub const HEADROOM: u64 = 2 << 30;
+pub(in crate) const HEADROOM: u64 = 2 << 30;
 
-pub const YOUNG: Duration = Duration::from_secs(180);
+pub(in crate) const YOUNG: Duration = Duration::from_secs(180);
 
 pub const WAIT: Duration = Duration::from_secs(60);
 
@@ -23,13 +23,13 @@ pub struct Limits {
 
 impl Limits {
     #[must_use]
-    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
+    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Limits> {
         let sizing = super::sizing(
             setting,
             super::per_slot_scaled(memory, slot),
             super::per_slot_scaled(reserved, slot),
         )?;
-        Some(Self {
+        Some(Limits {
             slot,
             free: slot.saturating_add(reserved).saturating_add(HEADROOM),
             servers: sizing.count,
@@ -49,7 +49,7 @@ pub trait Machine {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SystemMachine;
+pub(in crate) struct SystemMachine;
 
 impl Machine for SystemMachine {
     fn mem_available(&self) -> Option<u64> {
@@ -97,7 +97,7 @@ impl Machine for SystemMachine {
 }
 
 #[must_use]
-pub fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
+pub(in crate) fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
     format!(
         "waiting for memory to start a Bazel server: {}",
         load(free, servers, max)
@@ -105,7 +105,7 @@ pub fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
 }
 
 #[must_use]
-pub fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
+pub(in crate) fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
     format!(
         "starting a Bazel server without waiting longer for memory: {}",
         load(free, servers, max)
@@ -273,8 +273,8 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
     if is_ci {
         return None;
     }
-    let value = dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_ENV)?;
-    BuildSlots::parse(&value)
+    dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_ENV)
+        .and_then(|value| BuildSlots::parse(&value))
 }
 
 pub fn admit_here(
@@ -325,9 +325,9 @@ mod tests {
     }
 
     impl Fake {
-        fn new(steps: Vec<(Option<u64>, Listed)>) -> Self {
+        fn new(steps: Vec<(Option<u64>, Listed)>) -> Fake {
             let (free, servers) = steps.into_iter().rev().unzip();
-            Self {
+            Fake {
                 free: RefCell::new(free),
                 servers: RefCell::new(servers),
                 now: Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
@@ -338,21 +338,18 @@ mod tests {
             }
         }
 
-        fn current<T>(steps: &RefCell<Vec<T>>) -> T
-        where
-            T: Clone,
-        {
+        fn current<T: Clone>(steps: &RefCell<Vec<T>>) -> T {
             steps.borrow().last().cloned().expect("a step")
         }
     }
 
     impl Machine for Fake {
         fn mem_available(&self) -> Option<u64> {
-            Self::current(&self.free)
+            Fake::current(&self.free)
         }
 
         fn servers(&self) -> Vec<Server> {
-            Self::current(&self.servers)
+            Fake::current(&self.servers)
                 .into_iter()
                 .map(|(server, _)| server)
                 .collect()
@@ -363,7 +360,7 @@ mod tests {
         }
 
         fn age(&self, server: &Server) -> Option<Duration> {
-            Self::current(&self.servers)
+            Fake::current(&self.servers)
                 .into_iter()
                 .find(|(listed, _)| listed.pid == server.pid)
                 .map(|(_, age)| Duration::from_secs(age))

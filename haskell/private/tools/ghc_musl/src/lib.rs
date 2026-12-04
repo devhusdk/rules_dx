@@ -1,29 +1,47 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 #[cfg(test)]
 mod lib_tests;
 
+/// The `CONFIG` constant.
 pub const CONFIG: &str = "dx_ghc_musl.json";
 
+/// The `Config` struct.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    pub loader: String,
+    /// The `library_path` field.
     pub library_path: Vec<String>,
+    /// The `loader` field.
+    pub loader: String,
+    /// The `tools` field.
     pub tools: BTreeMap<String, Vec<String>>,
 }
 
+/// The `Plan` struct.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Plan {
-    pub loader: PathBuf,
+    /// The `args` field.
     pub args: Vec<OsString>,
+    /// The `loader` field.
+    pub loader: PathBuf,
 }
 
+/// The `repo_root` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
     let package = wrapper_dir
         .parent()
@@ -49,6 +67,11 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
     Ok(package.to_path_buf())
 }
 
+/// The `plan` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan(
     argv0: &Path,
     config: &Config,
@@ -70,7 +93,7 @@ pub fn plan(
     let root_text = root
         .to_str()
         .ok_or_else(|| format!("{} is not UTF-8", root.display()))?;
-    let library_path = std::env::join_paths(config.library_path.iter().map(|dir| root.join(dir)))
+    let library_path = env::join_paths(config.library_path.iter().map(|dir| root.join(dir)))
         .map_err(|error| format!("{CONFIG} library_path: {error}"))?;
     let mut planned = vec![
         OsString::from("--library-path"),
@@ -97,14 +120,13 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
             argv0.display()
         ));
     }
-    let argv0 =
-        std::path::absolute(argv0).map_err(|error| format!("{}: {error}", argv0.display()))?;
+    let argv0 = path::absolute(argv0).map_err(|error| format!("{}: {error}", argv0.display()))?;
     let wrapper_dir = argv0
         .parent()
         .ok_or_else(|| format!("{} has no directory", argv0.display()))?;
     let root = repo_root(wrapper_dir)?;
     let path = root.join(CONFIG);
-    let text = std::fs::read_to_string(&path)
+    let text = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let config: Config =
         serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -114,9 +136,7 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
 #[cfg(unix)]
 fn exec(plan: Plan) -> String {
     use std::os::unix::process::CommandExt as _;
-    let error = std::process::Command::new(&plan.loader)
-        .args(plan.args)
-        .exec();
+    let error = Command::new(&plan.loader).args(plan.args).exec();
     format!("cannot run {}: {error}", plan.loader.display())
 }
 
@@ -125,7 +145,9 @@ fn exec(plan: Plan) -> String {
     format!("{} runs only on Linux exec hosts", plan.loader.display())
 }
 
+/// The `run_tool` function.
 #[must_use]
+#[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
     let message = match resolve(argv0, args) {
         Ok(plan) => exec(plan),

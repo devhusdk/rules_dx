@@ -1,4 +1,8 @@
 use super::*;
+use dx_process::BazelHead;
+use dx_process::rc;
+use std::env;
+use std::ffi::OsStr;
 
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
@@ -18,7 +22,7 @@ fn scratch_arg(rel: &str) -> String {
 }
 
 fn no_head() -> dx_process::BazelHead {
-    dx_process::BazelHead::default()
+    BazelHead::default()
 }
 
 #[test]
@@ -155,8 +159,9 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
         "{argv:?}"
     );
     let paired = |flag: &str, value: String| {
-        argv.windows(2)
-            .any(|pair| pair.first().is_some_and(|f| f == flag) && pair.get(1) == Some(&value))
+        argv.windows(2).any(|pair| {
+            pair.first().is_some_and(|file| file == flag) && pair.get(1) == Some(&value)
+        })
     };
     assert!(
         paired("--directory", "apps/frontend".to_owned()),
@@ -337,7 +342,7 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
     )
     .expect("plan");
     assert_eq!(plan.dir, "app");
-    assert_eq!(plan.env, [] as [(String, String); 0]);
+    assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
     let tail = plan.argv.iter().position(|arg| arg == resolver);
     let tail = &plan.argv[tail.expect("resolver target")..];
@@ -490,7 +495,7 @@ fn composer_check_validates_the_lock() {
         ]
     );
     assert!(env.iter().any(|(name, _)| name == "COMPOSER_HOME"));
-    let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
     for (name, value) in &env {
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");
     }
@@ -1105,7 +1110,10 @@ fn cabal_update_runs_the_lock_step() {
         plan(&Selection::Full, false, true),
         Err(BackendError::FrozenLocked { set: _ })
     ));
-    assert!(plan(&Selection::Packages(vec!["safe".to_owned()]), false, false).is_err());
+    drop(
+        plan(&Selection::Packages(vec!["safe".to_owned()]), false, false)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
@@ -1281,13 +1289,13 @@ fn opam_update_upgrades_then_relocks() {
         runs[2]
             .argv
             .iter()
-            .any(|a| a == "@rules_dx//ocaml/private/tools/lock")
+            .any(|first| first == "@rules_dx//ocaml/private/tools/lock")
     );
     assert!(
         runs[0]
             .argv
             .iter()
-            .any(|a| a.contains(&format!("cd '{}'", dir_arg("app"))))
+            .any(|first| first.contains(&format!("cd '{}'", dir_arg("app"))))
     );
     assert!(
         runs[1]
@@ -1764,8 +1772,8 @@ fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&st
 #[cfg(unix)]
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
-    use std::os::unix::ffi::OsStrExt as _;
-    let workspace = Path::new(std::ffi::OsStr::from_bytes(b"/ws\xff"));
+    use std::os::unix::ffi::OsStrExt;
+    let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
         workspace,
@@ -2696,7 +2704,7 @@ fn configured_maven_update_runs_only_its_pin_target() {
             argv: [
                 dx_process::BazelHead {
                     settings: Vec::new(),
-                    ..head
+                    ..head.clone()
                 }
                 .argv("run"),
                 strings(&["@tool_maven//:pin"])

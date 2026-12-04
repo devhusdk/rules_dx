@@ -1,12 +1,12 @@
 use super::*;
 
 fn cli(temp: &Path, invocation_id: &str) -> Cli {
-    let temp = temp.display().to_string();
-    let summary = format!("{temp}/summary.md");
+    let temp_text = temp.display().to_string();
+    let summary = format!("{temp_text}/summary.md");
     Cli::try_parse_from([
         "coverage_summary",
         "--runner-temp",
-        &temp,
+        &temp_text,
         "--step-summary",
         &summary,
         "--platform",
@@ -76,7 +76,7 @@ fn an_empty_runner_temp_renders_unknown_and_not_run() {
 
 #[test]
 fn every_required_flag_is_required() {
-    assert!(Cli::try_parse_from(["coverage_summary", "--platform", "x"]).is_err());
+    Cli::try_parse_from(["coverage_summary", "--platform", "x"]).unwrap_err();
 }
 
 #[test]

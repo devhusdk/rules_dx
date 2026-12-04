@@ -122,10 +122,12 @@ mod tests {
 
     fn tags(url: &str) -> Result<String, DxError> {
         Ok(match url.split("/repos/").nth(1).unwrap_or("") {
-            u if u.starts_with("apple/swift-argument-parser/") => {
+            unit if unit.starts_with("apple/swift-argument-parser/") => {
                 r#"[{"name":"1.9.0-beta.1"},{"name":"1.8.3"},{"name":"1.8.2"},{"name":"docs"}]"#
             }
-            u if u.starts_with("vapor/vapor/") => r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#,
+            unit if unit.starts_with("vapor/vapor/") => {
+                r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#
+            }
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())
@@ -154,7 +156,7 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(
             listed,
@@ -172,7 +174,10 @@ mod tests {
             "https://github.com/apple/swift-argument-parser",
             "1.8.3",
         )];
-        assert_eq!(run(&pins, false).candidates, [] as [Candidate; 0]);
+        assert_eq!(
+            run(&pins, false).candidates,
+            Vec::<crate::discover::Candidate>::new()
+        );
         let found = run(&pins, true);
         assert!(found.candidates[0].prerelease);
         assert_eq!(found.candidates[0].latest, "1.9.0-beta.1");
@@ -182,7 +187,7 @@ mod tests {
     fn a_current_pin_is_not_listed_and_v_tags_keep_their_prefix() {
         assert_eq!(
             run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates,
-            [] as [Candidate; 0]
+            Vec::<crate::discover::Candidate>::new()
         );
         let found = run(&[pin("https://github.com/vapor/vapor", "4.49.0")], false);
         assert_eq!(
@@ -200,7 +205,7 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(found.candidates, [] as [Candidate; 0]);
+        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "github.com/o/gone");
     }

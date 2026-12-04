@@ -1,25 +1,32 @@
 use dx_error::DxError;
+use dx_path::workspace;
 use dx_update::backend::StagedRun;
 use std::collections::BTreeMap;
+use std::fs;
+use std::fs::Permissions;
+use std::io;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::path::PathBuf;
 
-pub(super) struct Scratch(pub(super) std::path::PathBuf);
+pub(super) struct Scratch(pub PathBuf);
 
 impl Scratch {
-    pub(super) fn create(label: &str) -> std::io::Result<Self> {
+    pub(super) fn create(label: &str) -> io::Result<Self> {
         let safe: String = label
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
             .collect();
         let prefix = format!("dx-staged-{safe}-");
         let mut builder = tempfile::Builder::new();
-        builder.prefix(&prefix);
+        let _unused1 = builder.prefix(&prefix);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            builder.permissions(std::fs::Permissions::from_mode(0o700));
+            let _unused2 = builder.permissions(Permissions::from_mode(0o700));
         }
         let scratch = Self(builder.tempdir()?.keep());
-        std::fs::create_dir_all(scratch.0.join("out"))?;
+        fs::create_dir_all(scratch.0.join("out"))?;
         Ok(scratch)
     }
 }
@@ -30,13 +37,13 @@ impl Drop for Scratch {
     }
 }
 
-fn open_up(dir: &std::path::Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+fn open_up(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
         if meta.is_dir() {
@@ -51,7 +58,7 @@ fn open_up(dir: &std::path::Path) {
                 use std::os::unix::fs::PermissionsExt as _;
                 permissions.set_mode(0o700);
             }
-            if let Err(error) = std::fs::set_permissions(&path, permissions) {
+            if let Err(error) = fs::set_permissions(&path, permissions) {
                 tracing::info!(%error, path = %path.display(), "cannot make writable");
             }
             open_up(&path);
@@ -59,12 +66,12 @@ fn open_up(dir: &std::path::Path) {
     }
 }
 
-fn remove_tree(dir: &std::path::Path) {
-    if std::fs::remove_dir_all(dir).is_ok() {
+fn remove_tree(dir: &Path) {
+    if fs::remove_dir_all(dir).is_ok() {
         return;
     }
-    if let Ok(meta) = std::fs::metadata(dir)
-        && let Err(error) = std::fs::set_permissions(dir, meta.permissions())
+    if let Ok(meta) = fs::metadata(dir)
+        && let Err(error) = fs::set_permissions(dir, meta.permissions())
     {
         tracing::info!(%error, path = %dir.display(), "cannot reset permissions");
     }
@@ -77,8 +84,8 @@ pub(super) fn file_name(rel: &str) -> &str {
 }
 
 pub(super) struct ToolRun {
-    pub(super) launched: std::io::Result<dx_process::ChildStatus>,
-    pub(super) wrote: Option<Vec<String>>,
+    pub launched: io::Result<dx_process::ChildStatus>,
+    pub wrote: Option<Vec<String>>,
 }
 
 pub(super) enum StagedError {
@@ -89,14 +96,14 @@ pub(super) enum StagedError {
     Exit(i32),
 }
 
-pub(super) type LaunchTool<'a> =
-    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'a;
+pub(super) type LaunchTool<'input> =
+    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
 
 pub(super) type Differing = (String, Vec<u8>);
 
 pub(super) fn run_staged_core(
     run: &StagedRun,
-    workspace: &std::path::Path,
+    workspace: &Path,
     name: &str,
     verb: &str,
     launch: &mut LaunchTool<'_>,
@@ -158,17 +165,17 @@ pub(super) fn run_staged_core(
 
 fn stage_inputs(
     run: &StagedRun,
-    workspace: &std::path::Path,
-    scratch: &std::path::Path,
+    workspace: &Path,
+    scratch: &Path,
 ) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let inputs_dir = run.inputs_dir(scratch);
     let mut staged_inputs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for rel in &run.inputs {
-        let copied = dx_path::workspace::resolve_target_in_workspace(workspace, rel)
-            .and_then(std::fs::read)
+        let copied = workspace::resolve_target_in_workspace(workspace, rel)
+            .and_then(fs::read)
             .and_then(|bytes| {
                 dx_atomic_fs::write_scratch(&inputs_dir.join(file_name(rel)), &bytes)?;
-                staged_inputs.insert(file_name(rel).to_owned(), bytes);
+                let _unused3 = staged_inputs.insert(file_name(rel).to_owned(), bytes);
                 Ok(())
             });
         if let Err(error) = copied {
@@ -178,15 +185,15 @@ fn stage_inputs(
     Ok(staged_inputs)
 }
 
-fn read_generated(scratch: &std::path::Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+fn read_generated(scratch: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut generated: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let entries = std::fs::read_dir(scratch.join("out"))
+    let entries = fs::read_dir(scratch.join("out"))
         .map_err(|error| format!("cannot read generated files: {error}"))?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        match std::fs::read(entry.path()) {
+        match fs::read(entry.path()) {
             Ok(bytes) => {
-                generated.insert(name, bytes);
+                let _unused4 = generated.insert(name, bytes);
             }
             Err(error) => return Err(format!("cannot read generated {name}: {error}")),
         }
@@ -245,7 +252,7 @@ fn check_generated(
 }
 
 fn differing_locks(
-    workspace: &std::path::Path,
+    workspace: &Path,
     declared: &BTreeMap<&str, &String>,
     generated: &BTreeMap<String, Vec<u8>>,
 ) -> Vec<Differing> {
@@ -254,8 +261,8 @@ fn differing_locks(
         let Some(bytes) = generated.get(*name) else {
             continue;
         };
-        let current = dx_path::workspace::resolve_target_in_workspace(workspace, rel)
-            .and_then(std::fs::read)
+        let current = workspace::resolve_target_in_workspace(workspace, rel)
+            .and_then(fs::read)
             .ok();
         if current.as_ref() != Some(bytes) {
             differing.push(((*rel).clone(), bytes.clone()));
@@ -264,16 +271,13 @@ fn differing_locks(
     differing
 }
 
-pub(super) fn write_outputs(
-    workspace: &std::path::Path,
-    differing: Vec<Differing>,
-) -> Result<(), DxError> {
+pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Result<(), DxError> {
     for (rel, bytes) in differing {
-        let path = match dx_path::workspace::resolve_target_in_workspace(workspace, &rel) {
+        let path = match workspace::resolve_target_in_workspace(workspace, &rel) {
             Ok(path) => path,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
                 let (parent, name) = rel.rsplit_once('/').unwrap_or((".", &rel));
-                match dx_path::workspace::resolve_target_in_workspace(workspace, parent) {
+                match workspace::resolve_target_in_workspace(workspace, parent) {
                     Ok(parent) => parent.join(name),
                     Err(error) => {
                         return Err(DxError::from_io(
@@ -302,6 +306,7 @@ pub(super) fn write_outputs(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     #[cfg(unix)]
     #[test]
     fn scratch_dir_is_private_with_a_random_name() {
@@ -309,7 +314,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let first = Scratch::create("go").expect("scratch");
         let second = Scratch::create("go").expect("scratch");
-        let mode = std::fs::metadata(&first.0)
+        let mode = fs::metadata(&first.0)
             .expect("metadata")
             .permissions()
             .mode();

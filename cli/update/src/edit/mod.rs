@@ -1,7 +1,12 @@
+/// The add module.
 pub mod add;
+/// The gha module.
 pub mod gha;
+/// The request module.
 pub mod request;
+/// The sets module.
 pub mod sets;
+/// The version module.
 pub mod version;
 
 pub use add::{AddError, AddRequest};

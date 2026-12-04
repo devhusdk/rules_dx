@@ -1,11 +1,13 @@
+//! The wasi test runner crate.
 use std::collections::BTreeMap;
+use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dx_testing::serde_json;
 
 fn var(name: &str) -> Result<String, String> {
-    std::env::var(name).map_err(|error| format!("{name} must hold the WASI test wiring: {error}"))
+    env::var(name).map_err(|error| format!("{name} must hold the WASI test wiring: {error}"))
 }
 
 fn run() -> Result<i32, String> {
@@ -19,8 +21,8 @@ fn run() -> Result<i32, String> {
         .into_iter()
         .map(|(guest, host)| (guest, PathBuf::from(host)))
         .collect();
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(filter) = std::env::var("TESTBRIDGE_TEST_ONLY")
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    if let Some(filter) = env::var("TESTBRIDGE_TEST_ONLY")
         .ok()
         .filter(|filter| !filter.is_empty())
     {

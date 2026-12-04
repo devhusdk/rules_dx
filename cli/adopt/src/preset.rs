@@ -1,4 +1,11 @@
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+use dx_atomic_fs::write_atomic;
+use dx_module_bazel::rules_dx_repo;
+use dx_preset::PresetError;
+use dx_process::capture::{DEFAULT_TIMEOUT, git, run_checked};
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
@@ -8,28 +15,42 @@ use crate::preset_fragment::{
     prepend_import, render,
 };
 use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
+use old_pin_note;
 
+/// Bazelrc file name.
 pub const BAZELRC: &str = ".bazelrc";
 
+/// Gitignore file name.
 pub const GITIGNORE: &str = ".gitignore";
 
+/// Preset state.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PresetState {
-    pub rc_text: String,
-    pub rc_exists: bool,
-    pub rc_symlink: bool,
-    pub ignore_text: Option<String>,
+    /// Collisions.
     pub collisions: Vec<String>,
+    /// Ignore text.
+    pub ignore_text: Option<String>,
+    /// Import.
     pub import: ImportState,
+    /// Rc exists.
+    pub rc_exists: bool,
+    /// Rc symlink.
+    pub rc_symlink: bool,
+    /// Rc text.
+    pub rc_text: String,
 }
 
 impl PresetState {
+    /// Will import.
     #[must_use]
+    #[inline]
     pub fn will_import(&self) -> bool {
         self.import == ImportState::Absent && !self.rc_symlink && self.collisions.is_empty()
     }
 
+    /// Notes.
     #[must_use]
+    #[inline]
     pub fn notes(&self) -> Vec<String> {
         let mut notes = Vec::new();
         if self.import == ImportState::Absent {
@@ -39,7 +60,7 @@ impl PresetState {
                     import_line()
                 ));
             } else if !self.collisions.is_empty() {
-                let collision = dx_preset::PresetError::OwnedCollision {
+                let collision = PresetError::OwnedCollision {
                     lines: self.collisions.join(", "),
                 };
                 notes.push(format!("{collision}; preset import not added"));
@@ -49,7 +70,20 @@ impl PresetState {
     }
 }
 
+/// Preset drift.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PresetDrift {
+    /// Missing.
+    pub missing: Vec<String>,
+    /// Other.
+    pub other: Vec<String>,
+    /// Stale.
+    pub stale: Vec<String>,
+}
+
+/// Preset paths.
 #[must_use]
+#[inline]
 pub fn preset_paths() -> Vec<String> {
     vec![
         BAZELRC.to_owned(),
@@ -58,7 +92,9 @@ pub fn preset_paths() -> Vec<String> {
     ]
 }
 
+/// Preset files.
 #[must_use]
+#[inline]
 pub fn preset_files() -> Vec<(String, String)> {
     vec![
         (
@@ -77,24 +113,26 @@ pub fn preset_files() -> Vec<(String, String)> {
 }
 
 fn read_text(path: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(AdoptError::ReadFile {
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(AdoptError::ReadFile {
             path: rel.to_owned(),
-            detail: e.to_string(),
+            detail: err.to_string(),
         }),
     }
 }
 
+/// Inspect preset.
+#[inline]
 pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_path = root.join(BAZELRC);
-    let rc_symlink = std::fs::symlink_metadata(&rc_path).is_ok_and(|m| m.file_type().is_symlink());
+    let rc_symlink = fs::symlink_metadata(&rc_path).is_ok_and(|meta| meta.file_type().is_symlink());
     let text = read_text(&rc_path, BAZELRC)?;
     let rc_exists = text.is_some();
     let rc_text = text.unwrap_or_default();
     let ignore_text = ignore_with_missing(read_text(&root.join(GITIGNORE), GITIGNORE)?);
-    let repo = dx_module_bazel::rules_dx_repo(root);
+    let repo = rules_dx_repo(root);
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
         import: import_state(&rc_text),
@@ -107,22 +145,22 @@ pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
 
 fn ignores(lines: &[&str], entry: &str) -> bool {
     let entry_is_dir = entry.ends_with('/');
-    let entry = entry.trim_matches('/');
-    lines.iter().any(|line| {
-        let line = line.trim();
-        let dir_only = line.ends_with('/');
-        let line = line.trim_matches('/');
+    let bare_entry = entry.trim_matches('/');
+    lines.iter().any(|raw| {
+        let trimmed = raw.trim();
+        let dir_only = trimmed.ends_with('/');
+        let line = trimmed.trim_matches('/');
         !line.is_empty()
-            && ((entry == line && (entry_is_dir || !dir_only))
-                || entry
+            && ((bare_entry == line && (entry_is_dir || !dir_only))
+                || bare_entry
                     .strip_prefix(line)
                     .is_some_and(|rest| rest.starts_with('/')))
     })
 }
 
-fn ignore_with_missing(text: Option<String>) -> Option<String> {
-    let new_file = text.is_none();
-    let mut text = text.unwrap_or_default();
+fn ignore_with_missing(existing: Option<String>) -> Option<String> {
+    let new_file = existing.is_none();
+    let mut text = existing.unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     let missing: Vec<&str> = IGNORE_LINES
         .into_iter()
@@ -146,9 +184,9 @@ fn ignore_with_missing(text: Option<String>) -> Option<String> {
 }
 
 fn preset_tracked(root: &Path) -> bool {
-    dx_process::capture::run_checked(
-        dx_process::capture::git(root).args(["ls-files", "--", PRESET_FILE]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+    run_checked(
+        git(root).args(["ls-files", "--", PRESET_FILE]),
+        DEFAULT_TIMEOUT,
     )
     .is_ok_and(|out| !out.stdout.is_empty())
 }
@@ -162,25 +200,29 @@ fn tracked_note() -> String {
 fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
     let dest = scaffold_dest_within_root(root, rel)?;
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| AdoptError::CreateParent {
+        fs::create_dir_all(parent).map_err(|err| AdoptError::CreateParent {
             parent: parent.display().to_string(),
-            detail: e.to_string(),
+            detail: err.to_string(),
         })?;
     }
-    dx_atomic_fs::write_atomic(&dest, content.as_bytes()).map_err(|e| AdoptError::WriteFile {
+    write_atomic(&dest, content.as_bytes()).map_err(|err| AdoptError::WriteFile {
         path: dest.display().to_string(),
-        detail: e.to_string(),
+        detail: err.to_string(),
     })?;
     Ok(dest)
 }
 
+/// Preflight preset.
+#[inline]
 pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
-    inspect_preset(root)?;
-    scaffold_dest_within_root(root, BAZELRC)?;
-    scaffold_dest_within_root(root, GITIGNORE)?;
+    drop(inspect_preset(root)?);
+    drop(scaffold_dest_within_root(root, BAZELRC)?);
+    drop(scaffold_dest_within_root(root, GITIGNORE)?);
     Ok(())
 }
 
+/// Write preset.
+#[inline]
 pub fn write_preset(
     root: &Path,
     applied: &mut Applied,
@@ -189,17 +231,17 @@ pub fn write_preset(
     let state = inspect_preset(root)?;
     notes.extend(state.notes());
     if state.will_import() {
-        let pin = std::fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
-        notes.extend(crate::status::old_pin_note(&pin));
+        let pin = fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
+        notes.extend(old_pin_note(&pin));
         let mut text = prepend_import(&state.rc_text);
         if !state.rc_exists {
             text = with_header(Ownership::Lines, BAZELRC, &text);
         }
-        write(root, BAZELRC, &text)?;
+        drop(write(root, BAZELRC, &text)?);
         applied.wrote.push(BAZELRC.to_owned());
     }
-    if let Some(text) = &state.ignore_text {
-        write(root, GITIGNORE, text)?;
+    if let Some(text) = state.ignore_text.as_ref() {
+        drop(write(root, GITIGNORE, text)?);
         applied.wrote.push(GITIGNORE.to_owned());
     }
     if preset_tracked(root) {
@@ -208,14 +250,9 @@ pub fn write_preset(
     Ok(())
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct PresetDrift {
-    pub missing: Vec<String>,
-    pub stale: Vec<String>,
-    pub other: Vec<String>,
-}
-
+/// Preset drift.
 #[must_use]
+#[inline]
 pub fn preset_drift(root: &Path) -> PresetDrift {
     let mut drift = PresetDrift::default();
     let state = match inspect_preset(root) {
@@ -244,9 +281,20 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use IMPORT_COMMENT;
+    use dx_test_scratch::{git, scratch as temp_scratch};
+
+    use super::*;
+
     #[test]
     fn preset_files_are_the_rc_and_the_ignore_file() {
-        let files: Vec<String> = preset_files().into_iter().map(|(path, _)| path).collect();
+        let files: Vec<String> = preset_files()
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
         assert_eq!(files, [BAZELRC, GITIGNORE]);
         assert!(
             preset_files()
@@ -254,8 +302,6 @@ mod tests {
                 .all(|(_, content)| !content.is_empty())
         );
     }
-
-    use super::*;
 
     fn apply(root: &Path) -> (Vec<String>, Vec<String>) {
         let (mut applied, mut notes) = (Applied::default(), Vec::new());
@@ -265,11 +311,11 @@ mod tests {
 
     #[test]
     fn empty_dir_gets_the_import_then_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-preset-empty-").unwrap();
+        let scratch = temp_scratch("dx-preset-empty-").unwrap();
         let root = scratch.path();
-        let (wrote, notes) = apply(root);
-        assert_eq!(wrote, [BAZELRC, GITIGNORE]);
-        assert_eq!(notes, [] as [String; 0]);
+        let (first_wrote, first_notes) = apply(root);
+        assert_eq!(first_wrote, [BAZELRC, GITIGNORE]);
+        assert_eq!(first_notes, Vec::<String>::new());
         assert_eq!(preset_drift(root), PresetDrift::default());
         let (wrote, notes) = apply(root);
         assert!(wrote.is_empty() && notes.is_empty(), "{wrote:?} {notes:?}");
@@ -277,50 +323,52 @@ mod tests {
 
     #[test]
     fn existing_bazelrc_keeps_its_bytes_below_the_block() {
-        let scratch = dx_test_scratch::scratch("dx-preset-rc-").unwrap();
+        let scratch = temp_scratch("dx-preset-rc-").unwrap();
         let root = scratch.path();
-        std::fs::write(root.join(".bazelrc"), "build --jobs=2\r\n").expect("rc");
-        apply(root);
-        let text = std::fs::read_to_string(root.join(".bazelrc")).expect("read");
+        fs::write(root.join(".bazelrc"), "build --jobs=2\r\n").expect("rc");
+        drop(apply(root));
+        let text = fs::read_to_string(root.join(".bazelrc")).expect("read");
         assert!(
             text.ends_with("\r\n\r\nbuild --jobs=2\r\n\r\ntry-import %workspace%/user.bazelrc\r\n"),
             "{text:?}"
         );
-        assert!(text.starts_with(dx_preset::IMPORT_COMMENT));
+        assert!(text.starts_with(IMPORT_COMMENT));
     }
 
     #[test]
     fn telemetry_opt_out_still_gets_imports() {
-        let scratch = dx_test_scratch::scratch("dx-preset-telemetry-").unwrap();
+        let scratch = temp_scratch("dx-preset-telemetry-").unwrap();
         let root = scratch.path();
-        std::fs::write(root.join(".bazelrc"), "common --repo_env=DO_NOT_TRACK=1\n").expect("rc");
+        fs::write(root.join(".bazelrc"), "common --repo_env=DO_NOT_TRACK=1\n").expect("rc");
         let (wrote, _) = apply(root);
-        assert_ne!(wrote, [] as [String; 0]);
-        let text = std::fs::read_to_string(root.join(".bazelrc")).expect("read");
-        assert!(text.starts_with(dx_preset::IMPORT_COMMENT), "{text:?}");
+        assert_ne!(wrote, Vec::<String>::new());
+        let text = fs::read_to_string(root.join(".bazelrc")).expect("read");
+        assert!(text.starts_with(IMPORT_COMMENT), "{text:?}");
     }
 
     #[test]
     fn collision_and_symlinked_rc_add_no_import() {
-        let scratch = dx_test_scratch::scratch("dx-preset-collide-").unwrap();
+        let scratch = temp_scratch("dx-preset-collide-").unwrap();
         let root = scratch.path();
-        std::fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
-        let (wrote, notes) = apply(root);
-        assert_eq!(wrote, [GITIGNORE.to_owned()]);
-        assert!(notes[0].contains("duplicates preset lines"), "{notes:?}");
+        fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
+        let (first_wrote, first_notes) = apply(root);
+        assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
+        assert!(first_notes[0].contains("duplicates preset lines"), "{first_notes:?}");
         assert_eq!(
-            std::fs::read_to_string(root.join(".bazelrc")).expect("read"),
+            fs::read_to_string(root.join(".bazelrc")).expect("read"),
             "build --verbose_failures\n"
         );
         #[cfg(unix)]
         {
+            use std::os::unix::fs::symlink;
+
             let other = tempdir_sibling(root);
-            std::fs::write(&other, "").expect("target");
-            std::fs::remove_file(root.join(".bazelrc")).expect("rm");
-            std::os::unix::fs::symlink(&other, root.join(".bazelrc")).expect("link");
-            let (wrote, notes) = apply(root);
-            assert_eq!(wrote, [] as [String; 0]);
-            assert!(notes[0].contains("symlink"), "{notes:?}");
+            fs::write(&other, "").expect("target");
+            fs::remove_file(root.join(".bazelrc")).expect("rm");
+            symlink(&other, root.join(".bazelrc")).expect("link");
+            let (linked_wrote, linked_notes) = apply(root);
+            assert_eq!(linked_wrote, Vec::<String>::new());
+            assert!(linked_notes[0].contains("symlink"), "{linked_notes:?}");
         }
     }
 
@@ -331,19 +379,19 @@ mod tests {
 
     #[test]
     fn commented_import_opts_out_and_a_deleted_one_comes_back() {
-        let scratch = dx_test_scratch::scratch("dx-preset-optout-").unwrap();
+        let scratch = temp_scratch("dx-preset-optout-").unwrap();
         let root = scratch.path();
-        apply(root);
+        drop(apply(root));
         let import = import_line();
-        let rc = std::fs::read_to_string(root.join(".bazelrc")).expect("rc");
-        std::fs::write(
+        let rc = fs::read_to_string(root.join(".bazelrc")).expect("rc");
+        fs::write(
             root.join(".bazelrc"),
             rc.replace(&import, &format!("# {import}")),
         )
         .expect("comment");
         assert_eq!(preset_drift(root), PresetDrift::default());
-        assert_eq!(apply(root).0, [] as [String; 0]);
-        std::fs::write(
+        assert_eq!(apply(root).0, Vec::<String>::new());
+        fs::write(
             root.join(".bazelrc"),
             rc.replace(&format!("{import}\n"), ""),
         )
@@ -351,28 +399,28 @@ mod tests {
         assert_eq!(preset_drift(root).stale, [BAZELRC]);
         assert_eq!(apply(root).0, [BAZELRC]);
         assert_eq!(
-            import_state(&std::fs::read_to_string(root.join(".bazelrc")).expect("rc")),
+            import_state(&fs::read_to_string(root.join(".bazelrc")).expect("rc")),
             ImportState::Active
         );
     }
 
     #[test]
     fn wiring_appends_the_missing_ignore_lines() {
-        let scratch = dx_test_scratch::scratch("dx-preset-ignore-").unwrap();
+        let scratch = temp_scratch("dx-preset-ignore-").unwrap();
         let root = scratch.path();
-        std::fs::write(root.join(".bazelrc"), "build --jobs=2\n").expect("rc");
-        std::fs::write(root.join(".gitignore"), "target/\nmine.log").expect("ignore");
+        fs::write(root.join(".bazelrc"), "build --jobs=2\n").expect("rc");
+        fs::write(root.join(".gitignore"), "target/\nmine.log").expect("ignore");
         assert_eq!(preset_drift(root).stale, vec![BAZELRC, GITIGNORE]);
         let (wrote, _) = apply(root);
         assert_eq!(wrote, [BAZELRC, GITIGNORE]);
-        let ignore = std::fs::read_to_string(root.join(".gitignore")).expect("ignore");
-        let added: String = IGNORE_LINES[1..]
-            .iter()
-            .map(|line| format!("{line}\n"))
-            .collect();
+        let ignore = fs::read_to_string(root.join(".gitignore")).expect("ignore");
+        let mut added = String::new();
+        for line in &IGNORE_LINES[1..] {
+            added = format!("{added}{line}\n");
+        }
         assert_eq!(ignore, format!("target/\nmine.log\n{added}"));
         assert_eq!(preset_drift(root), PresetDrift::default());
-        assert_eq!(apply(root).0, [] as [String; 0]);
+        assert_eq!(apply(root).0, Vec::<String>::new());
     }
 
     #[test]
@@ -411,13 +459,13 @@ mod tests {
 
     #[test]
     fn a_tracked_preset_gets_the_git_rm_note() {
-        let scratch = dx_test_scratch::scratch("dx-preset-tracked-").unwrap();
+        let scratch = temp_scratch("dx-preset-tracked-").unwrap();
         let root = scratch.path().join("repo");
-        std::fs::create_dir_all(&root).expect("dir");
-        dx_test_scratch::git(&root, scratch.path(), &["init", "-q"]).unwrap();
-        apply(&root);
-        write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset");
-        dx_test_scratch::git(&root, scratch.path(), &["add", "-f", PRESET_FILE]).unwrap();
+        fs::create_dir_all(&root).expect("dir");
+        git(&root, scratch.path(), &["init", "-q"]).unwrap();
+        drop(apply(&root));
+        drop(write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset"));
+        git(&root, scratch.path(), &["add", "-f", PRESET_FILE]).unwrap();
         assert!(preset_drift(&root).other.contains(&tracked_note()));
         assert!(apply(&root).1.contains(&tracked_note()));
     }

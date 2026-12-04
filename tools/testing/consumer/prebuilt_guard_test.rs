@@ -1,4 +1,4 @@
-//! A consumer whose root module pins every registry tool for the host compiles no `rules_dx` tool.
+//! A consumer whose root module pins every registry tool for the host compiles no rules_dx tool.
 //!
 //! The test writes a stub file per registry tool of the host, adds one `dx_prebuilt.asset`
 //! (or `dx_gazelle.asset`) per tool to a consumer of the `<lang>/tests/consumer` fixtures of the
@@ -12,11 +12,11 @@
 //! not select the download of each of its keys fails the test.
 //! A jar tool gets `os = "any"` and `cpu = "any"`, and its hub target is a root only when a
 //! language is a JVM language. cquery follows exec and target configurations alike. Any compiled binary that a
-//! `rules_dx` repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
+//! rules_dx repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
 //! the `java_binary` the `dx_prebuilt` hub wraps around a downloaded jar compiles nothing, and
-//! so does a `rules_dx` `java_binary` when neither it nor a `rules_dx` JVM rule under it has `srcs`.
-//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: `rules_dx`
-//! registers its pinned rustfmt ahead of `rules_rust`'s own.
+//! so does a rules_dx `java_binary` when neither it nor a rules_dx JVM rule under it has `srcs`.
+//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: rules_dx
+//! registers its pinned rustfmt ahead of rules_rust's own.
 //!
 //! `cquery --aspects` and `aquery --aspects` leave out the tool targets of command-line aspects,
 //! while cquery follows aspects a rule attribute carries. So the test also writes the
@@ -35,8 +35,8 @@
     reason = "test helper: a failed case fails the test"
 )]
 
-use std::collections::BTreeMap;
-
+use alloc::collections::BTreeMap;
+use core::iter;
 use dx_nested::Case;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
@@ -45,96 +45,22 @@ use prebuilt_guard::{
     stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl, upstream_rust_repos,
     wrapper_build, wrapper_bzl,
 };
-
-/// The consumer languages whose fixture roots the jar tools.
-const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
+use std::env::consts::ARCH;
+use std::env::consts::OS;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 
 /// Registry tools served by `dx_gazelle` instead of `dx_prebuilt`.
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
-/// The host as a registry platform key such as `linux_x86_64`.
-fn host() -> Result<String, String> {
-    let os = match std::env::consts::OS {
-        os @ ("linux" | "macos" | "windows") => os,
-        other => return Err(format!("no registry platform for os {other}")),
-    };
-    let cpu = match std::env::consts::ARCH {
-        "x86_64" => "x86_64",
-        "aarch64" => "arm64",
-        other => return Err(format!("no registry platform for cpu {other}")),
-    };
-    Ok(format!("{os}_{cpu}"))
-}
-
-/// The registry keys of each tool in `names`.
-fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
-    let names: Vec<&str> = names.split_whitespace().collect();
-    let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for line in registry.lines() {
-        let mut fields = line.split_whitespace();
-        if let (Some(tool), Some(key)) = (fields.next(), fields.next())
-            && names.contains(&tool)
-        {
-            keys.entry(tool.to_owned())
-                .or_default()
-                .push(key.to_owned());
-        }
-    }
-    keys
-}
-
-/// The registry tools released for `key`, plus every tool released as a jar for any platform.
-fn host_tools(registry: &str, key: &str) -> BTreeMap<String, String> {
-    registry
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            let (tool, platform) = (fields.next()?, fields.next()?);
-            (platform == key || platform == "any").then(|| (tool.to_owned(), platform.to_owned()))
-        })
-        .collect()
-}
-
-/// The extension that serves `tool`.
-fn hub(tool: &str) -> &'static str {
-    if GAZELLE_TOOLS.contains(&tool) {
-        "dx_gazelle"
-    } else {
-        "dx_prebuilt"
-    }
-}
+/// The consumer languages whose fixture roots the jar tools.
+const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
 /// The names the hub serves for one registry tool, one per line.
 struct HubNames {
     dx: String,
     go: String,
-}
-
-/// The hub targets of `tool`, by canonical name so the consumer needs no
-/// `use_repo`. The `dx` registry tool is also served as `dx:<name>` per name in `names.dx`. The `go`
-/// registry tool is the dx-go multicall, served as one hub target per name in `names.go`;
-/// a Python tool in `bundle` is served as `python_tool_<name>`.
-fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<String> {
-    if let Some(python) = bundle.iter().find(|python| python.name == tool) {
-        return vec![python.hub_target()];
-    }
-    let hub = hub(tool);
-    match tool {
-        "dx" => core::iter::once(format!("@@rules_dx++{hub}+{hub}//:dx"))
-            .chain(
-                names
-                    .dx
-                    .split_whitespace()
-                    .map(|name| format!("@@rules_dx++{hub}+{hub}//dx:{name}")),
-            )
-            .collect(),
-        "go" => names
-            .go
-            .split_whitespace()
-            .map(|name| format!("@@rules_dx++{hub}+{hub}//:{name}"))
-            .collect(),
-        _ => vec![format!("@@rules_dx++{hub}+{hub}//:{tool}")],
-    }
 }
 
 /// The `asset` tag of one stub, on the hub that serves `tool`.
@@ -145,65 +71,8 @@ fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String
     )
 }
 
-/// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.
-fn rooted(platform: &str, langs: &[&str]) -> bool {
-    platform != "any" || langs.iter().any(|lang| JVM_LANGS.contains(lang))
-}
-
-fn runfile(var: &str) -> String {
-    let path = dx_testing::rlocation(dx_testing::env_text(var).trim())
-        .unwrap_or_else(|error| panic!("{var}: {error}"));
-    dx_testing::read_text(&path)
-}
-
-fn stub_pins(
-    tools: &BTreeMap<String, String>,
-    targeted: &BTreeMap<String, Vec<String>>,
-    bundle: &[BundleTool],
-    host: (&str, &str),
-) -> String {
-    let stubs = std::path::PathBuf::from(dx_testing::env_text("TEST_TMPDIR").trim()).join("stubs");
-    let mut tags = String::from(
-        "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n\
-         dx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n",
-    );
-    let mut pin = |tool: &str, stub: &std::path::Path, os: &str, cpu: &str| {
-        let sha256 = dx_testing::sha256_file(stub).unwrap_or_else(|error| panic!("{error}"));
-        tags.push_str(&asset_tag(tool, os, cpu, &stub_url(stub), &sha256));
-    };
-    for (tool, platform) in tools {
-        if targeted.contains_key(tool) {
-            continue;
-        }
-        let (os, cpu) = if platform == "any" {
-            ("any", "any")
-        } else {
-            host
-        };
-        let stub = stubs.join(tool);
-        if let Some(python) = bundle.iter().find(|python| &python.name == tool) {
-            let archive = stub_bundle(python, os == "windows")
-                .unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
-            std::fs::create_dir_all(&stubs)
-                .and_then(|()| std::fs::write(&stub, archive))
-                .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));
-        } else {
-            dx_testing::write_text(&stub, &format!("stub {tool}\n"));
-        }
-        pin(tool, &stub, os, cpu);
-    }
-    for (tool, keys) in targeted {
-        let stub = stubs.join(tool);
-        dx_testing::write_text(&stub, &format!("stub {tool}\n"));
-        for target_key in keys {
-            let (os, cpu) = release_platform(target_key)
-                .unwrap_or_else(|| panic!("{tool}: registry key {target_key}"));
-            pin(tool, &stub, os, cpu);
-        }
-    }
-    tags
-}
-
+/// Compiles no rules dx tool.
+#[inline]
 pub fn compiles_no_rules_dx_tool(var: &str) {
     let langs = dx_testing::env_text(var);
     let langs: Vec<&str> = langs.split_whitespace().collect();
@@ -377,21 +246,147 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     );
 }
 
+/// The host as a registry platform key such as `linux_x86_64`.
+fn host() -> Result<String, String> {
+    let os = match OS {
+        os @ ("linux" | "macos" | "windows") => os,
+        other => return Err(format!("no registry platform for os {other}")),
+    };
+    let cpu = match ARCH {
+        "x86_64" => "x86_64",
+        "aarch64" => "arm64",
+        other => return Err(format!("no registry platform for cpu {other}")),
+    };
+    Ok(format!("{os}_{cpu}"))
+}
+
+/// The registry tools released for `key`, plus every tool released as a jar for any platform.
+fn host_tools(registry: &str, key: &str) -> BTreeMap<String, String> {
+    registry
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let (tool, platform) = (fields.next()?, fields.next()?);
+            (platform == key || platform == "any").then(|| (tool.to_owned(), platform.to_owned()))
+        })
+        .collect()
+}
+
+/// The extension that serves `tool`.
+fn hub(tool: &str) -> &'static str {
+    if GAZELLE_TOOLS.contains(&tool) {
+        "dx_gazelle"
+    } else {
+        "dx_prebuilt"
+    }
+}
+
+/// The hub targets of `tool`, by canonical name so the consumer needs no
+/// `use_repo`. The `dx` registry tool is also served as `dx:<name>` per name in `names.dx`. The `go`
+/// registry tool is the dx-go multicall, served as one hub target per name in `names.go`;
+/// a Python tool in `bundle` is served as `python_tool_<name>`.
+fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<String> {
+    if let Some(python) = bundle.iter().find(|python| python.name == tool) {
+        return vec![python.hub_target()];
+    }
+    let hub = hub(tool);
+    match tool {
+        "dx" => core::iter::once(format!("@@rules_dx++{hub}+{hub}//:dx"))
+            .chain(
+                names
+                    .dx
+                    .split_whitespace()
+                    .map(|name| format!("@@rules_dx++{hub}+{hub}//dx:{name}")),
+            )
+            .collect(),
+        "go" => names
+            .go
+            .split_whitespace()
+            .map(|name| format!("@@rules_dx++{hub}+{hub}//:{name}"))
+            .collect(),
+        _ => vec![format!("@@rules_dx++{hub}+{hub}//:{tool}")],
+    }
+}
+
+/// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.
+fn rooted(platform: &str, langs: &[&str]) -> bool {
+    platform != "any" || langs.iter().any(|lang| JVM_LANGS.contains(lang))
+}
+
+fn runfile(var: &str) -> String {
+    let path = dx_testing::rlocation(dx_testing::env_text(var).trim())
+        .unwrap_or_else(|error| panic!("{var}: {error}"));
+    dx_testing::read_text(&path)
+}
+
+fn stub_pins(
+    tools: &BTreeMap<String, String>,
+    targeted: &BTreeMap<String, Vec<String>>,
+    bundle: &[BundleTool],
+    host: (&str, &str),
+) -> String {
+    let stubs = PathBuf::from(dx_testing::env_text("TEST_TMPDIR").trim()).join("stubs");
+    let mut tags = String::from(
+        "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n\
+         dx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n",
+    );
+    let mut pin = |tool: &str, stub: &Path, os: &str, cpu: &str| {
+        let sha256 = dx_testing::sha256_file(stub).unwrap_or_else(|error| panic!("{error}"));
+        tags.push_str(&asset_tag(tool, os, cpu, &stub_url(stub), &sha256));
+    };
+    for (tool, platform) in tools {
+        if targeted.contains_key(tool) {
+            continue;
+        }
+        let (os, cpu) = if platform == "any" {
+            ("any", "any")
+        } else {
+            host
+        };
+        let stub = stubs.join(tool);
+        if let Some(python) = bundle.iter().find(|python| &python.name == tool) {
+            let archive = stub_bundle(python, os == "windows")
+                .unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
+            fs::create_dir_all(&stubs)
+                .and_then(|()| fs::write(&stub, archive))
+                .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));
+        } else {
+            dx_testing::write_text(&stub, &format!("stub {tool}\n"));
+        }
+        pin(tool, &stub, os, cpu);
+    }
+    for (tool, keys) in targeted {
+        let stub = stubs.join(tool);
+        dx_testing::write_text(&stub, &format!("stub {tool}\n"));
+        for target_key in keys {
+            let (os, cpu) = release_platform(target_key)
+                .unwrap_or_else(|| panic!("{tool}: registry key {target_key}"));
+            pin(tool, &stub, os, cpu);
+        }
+    }
+    tags
+}
+
+/// The registry keys of each tool in `names`.
+fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
+    let names: Vec<&str> = names.split_whitespace().collect();
+    let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for line in registry.lines() {
+        let mut fields = line.split_whitespace();
+        if let (Some(tool), Some(key)) = (fields.next(), fields.next())
+            && names.contains(&tool)
+        {
+            keys.entry(tool.to_owned())
+                .or_default()
+                .push(key.to_owned());
+        }
+    }
+    keys
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn host_tools_keep_the_host_key_and_jars() {
-        let registry = "dx linux_x86_64 dx-linux-x86_64\ndx macos_arm64 dx-macos-arm64\njmh_generate any dx-jmh-generate-any.jar\nhlint linux_arm64 dx-hlint-linux-arm64\n";
-        assert_eq!(
-            host_tools(registry, "linux_x86_64"),
-            BTreeMap::from([
-                ("dx".to_owned(), "linux_x86_64".to_owned()),
-                ("jmh_generate".to_owned(), "any".to_owned()),
-            ])
-        );
-    }
 
     #[test]
     fn asset_tags_go_to_the_hub_that_serves_the_tool() {
@@ -435,6 +430,18 @@ mod tests {
                 "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_errcheck",
                 "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_govet",
             ]
+        );
+    }
+
+    #[test]
+    fn host_tools_keep_the_host_key_and_jars() {
+        let registry = "dx linux_x86_64 dx-linux-x86_64\ndx macos_arm64 dx-macos-arm64\njmh_generate any dx-jmh-generate-any.jar\nhlint linux_arm64 dx-hlint-linux-arm64\n";
+        assert_eq!(
+            host_tools(registry, "linux_x86_64"),
+            BTreeMap::from([
+                ("dx".to_owned(), "linux_x86_64".to_owned()),
+                ("jmh_generate".to_owned(), "any".to_owned()),
+            ])
         );
     }
 

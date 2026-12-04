@@ -12,65 +12,100 @@ use super::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Test result file.
 pub struct TestResultFile {
+    /// The name.
     pub name: String,
+    /// The exec path.
     pub exec_path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Test result record.
 pub struct TestResultRecord {
+    /// The label.
     pub label: String,
+    /// The configuration.
     pub configuration: Option<String>,
+    /// The run.
     pub run: u32,
+    /// The shard.
     pub shard: u32,
+    /// The attempt.
     pub attempt: u32,
+    /// The status.
     pub status: Option<String>,
+    /// The cached locally.
     pub cached_locally: Option<bool>,
+    /// The duration millis.
     pub duration_millis: Option<u64>,
+    /// The strategy.
     pub strategy: Option<String>,
+    /// The files.
     pub files: Vec<TestResultFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Test summary record.
 pub struct TestSummaryRecord {
+    /// The label.
     pub label: String,
+    /// The configuration.
     pub configuration: Option<String>,
+    /// The overall status.
     pub overall_status: Option<String>,
+    /// The total num cached.
     pub total_num_cached: Option<u64>,
+    /// The run count.
     pub run_count: Option<u64>,
+    /// The attempt count.
     pub attempt_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Unbuilt test.
 pub struct UnbuiltTest {
+    /// The label.
     pub label: String,
+    /// The configuration.
     pub configuration: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Test events.
 pub struct TestEvents {
+    /// The results.
     pub results: Vec<TestResultRecord>,
+    /// The summaries.
     pub summaries: Vec<TestSummaryRecord>,
+    /// The ended.
     pub ended: bool,
+    /// The gaps.
     pub gaps: Vec<EventGap>,
+    /// The skipped.
     pub skipped: Vec<EventGap>,
+    /// The unbuilt.
     pub unbuilt: Vec<UnbuiltTest>,
+    /// The filtered.
     pub filtered: Vec<UnbuiltTest>,
+    /// The problem.
     pub problem: Option<String>,
+    /// The no coverage collector.
     pub no_coverage_collector: BTreeMap<String, String>,
 }
 
+/// No coverage collector tag.
 pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
 
-struct TestResultId<'a> {
-    label: &'a str,
+struct TestResultId<'input> {
+    label: &'input str,
     run: u32,
     shard: u32,
     attempt: u32,
 }
 
-impl<'a> TestResultId<'a> {
-    fn parse(id: &'a serde_json::Map<String, Value>, line: u64) -> Result<Self, BepError> {
+impl<'input> TestResultId<'input> {
+    fn parse(id: &'input serde_json::Map<String, Value>, line: u64) -> Result<Self, BepError> {
         let label = id
             .get("label")
             .and_then(Value::as_str)
@@ -84,14 +119,14 @@ impl<'a> TestResultId<'a> {
     }
 }
 
-struct TestActionOutput<'a> {
-    name: &'a str,
-    uri: &'a str,
+struct TestActionOutput<'input> {
+    name: &'input str,
+    uri: &'input str,
     path_prefix: Vec<String>,
 }
 
-impl<'a> TestActionOutput<'a> {
-    fn parse(file: &'a Value, index: usize, line: u64) -> Result<Self, BepError> {
+impl<'input> TestActionOutput<'input> {
+    fn parse(file: &'input Value, index: usize, line: u64) -> Result<Self, BepError> {
         let base = format!("testResult.testActionOutput[{index}]");
         let entry = file
             .as_object()
@@ -195,19 +230,30 @@ fn opt_configuration(id: &serde_json::Map<String, Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-pub fn collect_test_events(
-    reader: impl BufRead,
-    locations: impl FnOnce() -> Option<OutputLocations>,
-) -> Result<TestEvents, BepError> {
+/// Collect test events.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn collect_test_events<R, L>(reader: R, locations: L) -> Result<TestEvents, BepError>
+where
+    R: BufRead,
+    L: FnOnce() -> Option<OutputLocations>,
+{
     let (mut events, tail) = read_test_events(reader, locations)?;
     events.problem = tail.map(|(line, reason)| format!("line {line}: {reason}"));
     Ok(events)
 }
 
-fn read_test_events(
-    reader: impl BufRead,
-    locations: impl FnOnce() -> Option<OutputLocations>,
-) -> Result<(TestEvents, Option<(u64, String)>), BepError> {
+fn read_test_events<R, L>(
+    reader: R,
+    locations: L,
+) -> Result<(TestEvents, Option<(u64, String)>), BepError>
+where
+    R: BufRead,
+    L: FnOnce() -> Option<OutputLocations>,
+{
     let locations = LazyCell::new(locations);
     let mut pending: Vec<PendingResult> = Vec::new();
     let mut summaries: Vec<PendingSummary> = Vec::new();
@@ -233,15 +279,15 @@ fn read_test_events(
         })?;
         ledger.observe(object);
         if let Some((config, mnemonic)) = configuration_mnemonic(id, object) {
-            mnemonics.insert(config.to_owned(), mnemonic.to_owned());
+            let _prev = mnemonics.insert(config.to_owned(), mnemonic.to_owned());
         }
         if object.contains_key("aborted") {
             continue;
         }
         if let Some(label) = test_label(id, object) {
-            test_labels.insert(label.to_owned());
+            let _fresh = test_labels.insert(label.to_owned());
             if has_tag(object, NO_COVERAGE_COLLECTOR_TAG) {
-                no_coverage_collector.insert(label.to_owned(), rule_language(object));
+                let _prev = no_coverage_collector.insert(label.to_owned(), rule_language(object));
             }
         }
         if let Some((target, success)) = target_completion(id, object) {
@@ -367,13 +413,13 @@ fn read_test_events(
             files,
         });
     }
-    results.sort_by(|a, b| {
-        a.label
+    results.sort_by(|left, right| {
+        left.label
             .as_bytes()
-            .cmp(b.label.as_bytes())
-            .then(a.run.cmp(&b.run))
-            .then(a.shard.cmp(&b.shard))
-            .then(a.attempt.cmp(&b.attempt))
+            .cmp(right.label.as_bytes())
+            .then(left.run.cmp(&right.run))
+            .then(left.shard.cmp(&right.shard))
+            .then(left.attempt.cmp(&right.attempt))
     });
     let mut summary_records = Vec::with_capacity(summaries.len());
     for summary in &summaries {
@@ -386,7 +432,7 @@ fn read_test_events(
             attempt_count: summary.attempt_count,
         });
     }
-    summary_records.sort_by(|a, b| a.label.as_bytes().cmp(b.label.as_bytes()));
+    summary_records.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
     let skipped = ledger
         .gaps(&["targetCompleted"])
         .into_iter()
@@ -403,7 +449,7 @@ fn read_test_events(
         .into_iter()
         .filter(|target| test_labels.contains(&target.label))
         .collect();
-    unbuilt.sort_by(|a, b| a.label.as_bytes().cmp(b.label.as_bytes()));
+    unbuilt.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
     let gaps = ledger.gaps(&["testResult", "testSummary"]);
     let accounted: HashSet<&str> = results
         .iter()
@@ -418,7 +464,7 @@ fn read_test_events(
             test_labels.contains(&target.label) && !accounted.contains(target.label.as_str())
         })
         .collect();
-    filtered.sort_by(|a, b| a.label.as_bytes().cmp(b.label.as_bytes()));
+    filtered.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
     filtered.dedup();
     let events = TestEvents {
         results,
@@ -454,10 +500,10 @@ fn target_completion(
     Some((target, success))
 }
 
-fn test_label<'a>(
-    id: &'a serde_json::Map<String, Value>,
+fn test_label<'input>(
+    id: &'input serde_json::Map<String, Value>,
     object: &serde_json::Map<String, Value>,
-) -> Option<&'a str> {
+) -> Option<&'input str> {
     let configured = id.get("targetConfigured").and_then(Value::as_object)?;
     if configured.contains_key("aspect") {
         return None;
@@ -512,10 +558,10 @@ fn parse_summary(
     }
 }
 
-fn configuration_mnemonic<'a>(
-    id: &'a serde_json::Map<String, Value>,
-    object: &'a serde_json::Map<String, Value>,
-) -> Option<(&'a str, &'a str)> {
+fn configuration_mnemonic<'input>(
+    id: &'input serde_json::Map<String, Value>,
+    object: &'input serde_json::Map<String, Value>,
+) -> Option<(&'input str, &'input str)> {
     let config = id.get("configuration")?.get("id")?.as_str()?;
     let mnemonic = object.get("configuration")?.get("mnemonic")?.as_str()?;
     (!mnemonic.is_empty()).then_some((config, mnemonic))
@@ -647,6 +693,12 @@ fn test_index(
 
 #[cfg(test)]
 mod tests {
+    use core::cell::Cell;
+    use std::io;
+    use std::io::BufReader;
+    use std::io::ErrorKind;
+    use std::io::Read;
+    use std::path::Path;
     use super::*;
     use std::io::Cursor;
 
@@ -660,10 +712,11 @@ mod tests {
         attempt: u32,
     }
 
-    fn outputs(
-        reader: impl BufRead,
-        locations: impl FnOnce() -> Option<OutputLocations>,
-    ) -> Result<Vec<Output>, BepError> {
+    fn outputs<R, L>(reader: R, locations: L) -> Result<Vec<Output>, BepError>
+    where
+        R: BufRead,
+        L: FnOnce() -> Option<OutputLocations>,
+    {
         let events = collect_test_events(reader, locations)?;
         assert_eq!(events.problem, None);
         Ok(events
@@ -836,13 +889,16 @@ mod tests {
         ]
         .join("\n");
         let got = outputs(Cursor::new(stream), || None).expect("collect");
-        assert_eq!(got, [] as [Output; 0]);
+        assert_eq!(got, Vec::<Output>::new());
     }
 
     #[test]
     fn test_output_shape_failures_fail_collection() {
         let events = collect_test_events(Cursor::new("not json"), || None).expect("cut-off tail");
-        assert_eq!(events.results, [] as [TestResultRecord; 0]);
+        assert_eq!(
+            events.results,
+            Vec::<TestResultRecord>::new()
+        );
         assert!(
             events
                 .problem
@@ -861,7 +917,7 @@ mod tests {
                 r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"testActionOutput":[{{"uri":"{}"}}]}}}}"#,
                 out_uri("a.xml")
             )
-                ,
+                .to_owned(),
             r#"{"id":{"testResult":{"label":"//a:t"}},"testResult":{"testActionOutput":[{"name":"test.xml"}]}}"#
                 .to_owned(),
         ] {
@@ -941,12 +997,12 @@ mod tests {
     #[test]
     fn test_outputs_unreadable_stream_fails() {
         struct FailRead;
-        impl std::io::Read for FailRead {
-            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "boom"))
+        impl Read for FailRead {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::new(ErrorKind::BrokenPipe, "boom"))
             }
         }
-        assert!(outputs(std::io::BufReader::new(FailRead), || None).is_err());
+        assert!(outputs(BufReader::new(FailRead), || None).is_err());
     }
 
     fn test_summary(label: &str, shard_count: Option<u32>) -> String {
@@ -1121,7 +1177,7 @@ mod tests {
         locations.apply_bazel_info(
             b"bazel-testlogs: /out/k8-fastbuild/testlogs\nexecution_root: /out/execroot\n",
         );
-        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_owned()]
+        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs"]}]}}"#.to_string()]
         .join("\n");
         let got = outputs(Cursor::new(stream), || Some(locations.clone())).expect("path prefix");
         assert_eq!(
@@ -1141,7 +1197,7 @@ mod tests {
         );
         let mut workspace_only = OutputLocations::new(Path::new("/ws"));
         workspace_only.apply_bazel_info(b"bazel-testlogs: /out/k8-fastbuild/testlogs\n");
-        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_owned()]
+        let stream = [r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"PASSED","testActionOutput":[{"name":"test.xml","uri":"bytestream://remote.buildbuddy.io/blobs/abc/10","pathPrefix":["bazel-out","k8-fastbuild","testlogs","a","t"]}]}}"#.to_string()]
         .join("\n");
         let got =
             outputs(Cursor::new(stream), || Some(workspace_only.clone())).expect("no execroot");
@@ -1182,7 +1238,7 @@ mod tests {
     }
 
     fn configuration_locations() -> OutputLocations {
-        let mut locations = OutputLocations::new(std::path::Path::new("/ws"));
+        let mut locations = OutputLocations::new(Path::new("/ws"));
         locations.apply_bazel_info(
             b"bazel-testlogs: /out/k8-fastbuild/testlogs\nexecution_root: /out/execroot\noutput_path: /out\n",
         );
@@ -1390,7 +1446,7 @@ mod tests {
 
     #[test]
     fn test_outputs_skip_the_roots_lookup_for_file_uris() {
-        let calls = core::cell::Cell::new(0u32);
+        let calls = Cell::new(0u32);
         let stream = [test_result(
             "//a:t",
             &[("test.xml", out_uri("testlogs/a/t/test.xml").as_str())],
@@ -1410,7 +1466,7 @@ mod tests {
     #[test]
     fn bytestream_test_outputs_look_up_roots_once() {
         use std::path::Path;
-        let calls = core::cell::Cell::new(0u32);
+        let calls = Cell::new(0u32);
         let uri = "bytestream://remote.buildbuddy.io/blobs/abc/10";
         let stream = [
             test_result_with_identity("//a:t", 1, 1, 1, &[("test.xml", uri)]),
@@ -1508,7 +1564,10 @@ mod tests {
         assert_eq!(result.cached_locally, Some(true));
         assert_eq!(result.duration_millis, Some(29));
         assert_eq!(result.strategy.as_deref(), Some("remote"));
-        assert_eq!(events.summaries, [] as [TestSummaryRecord; 0]);
+        assert_eq!(
+            events.summaries,
+            Vec::<TestSummaryRecord>::new()
+        );
     }
 
     #[test]
@@ -1764,6 +1823,9 @@ mod tests {
         let stream = r#"{"id":{"testResult":{"label":"//a:t"}},"testResult":{"status":"PASSED"}}"#;
         let events = collect_test_events(Cursor::new(stream), || None).expect("events");
         assert_eq!(events.results.len(), 1);
-        assert_eq!(events.results[0].files, [] as [TestResultFile; 0]);
+        assert_eq!(
+            events.results[0].files,
+            Vec::<TestResultFile>::new()
+        );
     }
 }

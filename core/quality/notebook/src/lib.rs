@@ -1,27 +1,118 @@
+//! Notebook.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fmt;
+extern crate alloc;
 
 mod cli;
+
+/// Entry.
 pub mod entry;
+
 mod outputs;
 
+use alloc::fmt;
 pub use cli::run_cli;
+use core::cmp::Reverse;
+use core::error::Error;
+use core::iter::Peekable;
+use core::str;
+use core::str::CharIndices;
 pub use outputs::{CELL_OUTPUTS, EXECUTION_COUNT, OutputFinding, output_findings, strip_outputs};
-
-pub(crate) type Span = (usize, usize);
 
 const MAX_DEPTH: usize = 128;
 
+const PYTHON_PRELUDE: &str = "from typing import Any; get_ipython: Any; display: Any";
+
+pub(crate) type Span = (usize, usize);
+
+#[derive(Debug, Clone)]
+enum Node {
+    Array(Span, Vec<Self>),
+    Lit(Span),
+    Object(Span, Vec<(String, Self)>),
+    Str(Span),
+}
+
+/// Notebook error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotebookError {
-    Json(String),
+    /// Format.
     Format(String),
+    /// Json.
+    Json(String),
+    /// Language.
     Language(String),
+    /// Splice.
     Splice(String),
 }
 
+#[derive(Debug, Clone)]
+enum Source {
+    Lines(Span, Vec<Span>),
+    Single(Span),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Cell {
+    pub(crate) execution_count: Option<Span>,
+    pub(crate) kind: String,
+    pub(crate) outputs: Option<Span>,
+    source: Option<Source>,
+}
+
+/// Cell index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellIndex {
+    /// Execution count.
+    pub execution_count: Option<(usize, usize)>,
+    /// Kind.
+    pub kind: String,
+    /// Outputs.
+    pub outputs: Option<(usize, usize)>,
+    /// Source.
+    pub source: Option<(usize, usize)>,
+}
+
+/// Info.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Info {
+    /// Cells.
+    pub cells: usize,
+}
+
+/// Notebook.
+#[derive(Debug)]
+pub struct Notebook<'a> {
+    pub(crate) cells: Vec<Cell>,
+    python: Option<String>,
+    pub(crate) text: &'a str,
+}
+
+/// Python script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PythonScript {
+    /// Cells.
+    pub cells: Vec<ScriptCell>,
+    /// Source.
+    pub source: String,
+}
+
+struct Scanner<'a> {
+    at: usize,
+    bytes: &'a [u8],
+}
+
+/// Script cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScriptCell {
+    /// Cell.
+    pub cell: u64,
+    /// First line.
+    pub first_line: u64,
+}
+
 impl fmt::Display for NotebookError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json(detail) => write!(f, "invalid notebook JSON: {detail}"),
@@ -35,28 +126,7 @@ impl fmt::Display for NotebookError {
     }
 }
 
-impl core::error::Error for NotebookError {}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Info {
-    pub cells: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CellIndex {
-    pub kind: String,
-    pub source: Option<(usize, usize)>,
-    pub outputs: Option<(usize, usize)>,
-    pub execution_count: Option<(usize, usize)>,
-}
-
-#[derive(Debug, Clone)]
-enum Node {
-    Object(Span, Vec<(String, Self)>),
-    Array(Span, Vec<Self>),
-    Str(Span),
-    Lit(Span),
-}
+impl Error for NotebookError {}
 
 impl Node {
     fn span(&self) -> Span {
@@ -68,17 +138,12 @@ impl Node {
     }
 }
 
-struct Scanner<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
 impl Scanner<'_> {
     fn skip_ws(&mut self) {
         while self
             .bytes
             .get(self.at)
-            .is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+            .is_some_and(|right| matches!(right, b' ' | b'\t' | b'\n' | b'\r'))
         {
             self.at += 1;
         }
@@ -99,8 +164,8 @@ impl Scanner<'_> {
             Some(b'"') => Ok(Node::Str(self.string()?)),
             Some(_) => {
                 let start = self.at;
-                while self.bytes.get(self.at).is_some_and(|b| {
-                    !matches!(b, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
+                while self.bytes.get(self.at).is_some_and(|right| {
+                    !matches!(right, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
                 }) {
                     self.at += 1;
                 }
@@ -144,11 +209,11 @@ impl Scanner<'_> {
                 return self.fail("expected a key");
             }
             let key_span = self.string()?;
-            let text = core::str::from_utf8(self.bytes)
+            let text = str::from_utf8(self.bytes)
                 .map_err(|err| NotebookError::Json(err.to_string()))?;
             let key: String = decode_string(text, key_span)
                 .into_iter()
-                .map(|(c, _)| c)
+                .map(|(ch, _)| ch)
                 .collect();
             self.skip_ws();
             if self.bytes.get(self.at) != Some(&b':') {
@@ -193,96 +258,15 @@ impl Scanner<'_> {
     }
 }
 
-fn decode_string(text: &str, span: Span) -> Vec<(char, usize)> {
-    let inner = text.get(span.0 + 1..span.1 - 1).unwrap_or_default();
-    let base = span.0 + 1;
-    let mut out = Vec::with_capacity(inner.len());
-    let mut iter = inner.char_indices().peekable();
-    while let Some((idx, c)) = iter.next() {
-        if c != '\\' {
-            out.push((c, base + idx));
-            continue;
-        }
-        let Some((_, esc)) = iter.next() else { break };
-        let decoded = match esc {
-            'n' => '\n',
-            't' => '\t',
-            'r' => '\r',
-            'b' => '\u{8}',
-            'f' => '\u{c}',
-            'u' => {
-                let high = take_hex4(&mut iter);
-                match high {
-                    Some(0xD800..=0xDBFF) => {
-                        let mut ahead = iter.clone();
-                        let low = match (ahead.next(), ahead.next()) {
-                            (Some((_, '\\')), Some((_, 'u'))) => take_hex4(&mut ahead),
-                            _ => None,
-                        };
-                        match (high, low) {
-                            (Some(h), Some(l @ 0xDC00..=0xDFFF)) => {
-                                iter = ahead;
-                                char::from_u32(0x10000 + ((h - 0xD800) << 10) + (l - 0xDC00))
-                                    .unwrap_or('\u{FFFD}')
-                            }
-                            _ => '\u{FFFD}',
-                        }
-                    }
-                    Some(code) => char::from_u32(code).unwrap_or('\u{FFFD}'),
-                    None => '\u{FFFD}',
-                }
-            }
-            other => other,
-        };
-        out.push((decoded, base + idx));
-    }
-    out
-}
-
-fn take_hex4(iter: &mut core::iter::Peekable<core::str::CharIndices<'_>>) -> Option<u32> {
-    let mut value = 0u32;
-    for _ in 0..4 {
-        let (_, digit) = iter.next()?;
-        value = value * 16 + digit.to_digit(16)?;
-    }
-    Some(value)
-}
-
-#[derive(Debug, Clone)]
-enum Source {
-    Single(Span),
-    Lines(Span, Vec<Span>),
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Cell {
-    pub(crate) kind: String,
-    source: Option<Source>,
-    pub(crate) outputs: Option<Span>,
-    pub(crate) execution_count: Option<Span>,
-}
-
-#[derive(Debug)]
-pub struct Notebook<'a> {
-    pub(crate) text: &'a str,
-    pub(crate) cells: Vec<Cell>,
-    python: Option<String>,
-}
-
-fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
-    let Node::Object(_, members) = node else {
-        return None;
-    };
-    members
-        .iter()
-        .rev()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value)
-}
-
 impl<'a> Notebook<'a> {
+    /// Parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &'a str) -> Result<Self, NotebookError> {
-        serde_json::from_str::<serde_json::Value>(text)
+        let _unused = serde_json::from_str::<serde_json::Value>(text)
             .map_err(|err| NotebookError::Json(err.to_string()))?;
         let mut scanner = Scanner {
             bytes: text.as_bytes(),
@@ -342,7 +326,7 @@ impl<'a> Notebook<'a> {
             Node::Str(span) => Some(
                 decode_string(self.text, *span)
                     .into_iter()
-                    .map(|(c, _)| c)
+                    .map(|(ch, _)| ch)
                     .collect(),
             ),
             Node::Object(..) | Node::Array(..) | Node::Lit(_) => None,
@@ -356,8 +340,8 @@ impl<'a> Notebook<'a> {
                 .and_then(|value| self.string_value(value))
                 .unwrap_or_default()
         };
-        let info = metadata.and_then(|m| self.present(member(m, "language_info")));
-        let spec = metadata.and_then(|m| self.present(member(m, "kernelspec")));
+        let info = metadata.and_then(|item| self.present(member(item, "language_info")));
+        let spec = metadata.and_then(|item| self.present(member(item, "kernelspec")));
         let found = match (info, spec) {
             (Some(info), _) => name(info, "name"),
             (None, Some(spec)) => name(spec, "language"),
@@ -408,7 +392,9 @@ impl<'a> Notebook<'a> {
         })
     }
 
+    /// Index.
     #[must_use]
+    #[inline]
     pub fn index(&self) -> Vec<CellIndex> {
         self.cells
             .iter()
@@ -437,10 +423,12 @@ impl<'a> Notebook<'a> {
 
     fn source_text(&self, cell: &Cell) -> Option<String> {
         self.source_chars(cell)
-            .map(|(chars, _)| chars.into_iter().map(|(c, _)| c).collect())
+            .map(|(chars, _)| chars.into_iter().map(|(ch, _)| ch).collect())
     }
 
+    /// Python script.
     #[must_use]
+    #[inline]
     pub fn python_script(&self) -> Option<PythonScript> {
         let mut source = String::from(PYTHON_PRELUDE);
         source.push('\n');
@@ -476,7 +464,9 @@ impl<'a> Notebook<'a> {
         Some(PythonScript { source, cells })
     }
 
+    /// Locate.
     #[must_use]
+    #[inline]
     pub fn locate(&self, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
         let index = usize::try_from(cell.checked_sub(1)?).ok()?;
         let target = self.cells.get(index)?;
@@ -485,15 +475,15 @@ impl<'a> Notebook<'a> {
         }
         let (chars, end) = self.source_chars(target)?;
         let mut starts = vec![0usize];
-        for (at, (c, _)) in chars.iter().enumerate() {
-            let lone_cr = *c == '\r' && chars.get(at + 1).map(|(n, _)| *n) != Some('\n');
-            if *c == '\n' || lone_cr {
+        for (at, (ch, _)) in chars.iter().enumerate() {
+            let lone_cr = *ch == '\r' && chars.get(at + 1).map(|(n, _)| *n) != Some('\n');
+            if *ch == '\n' || lone_cr {
                 starts.push(at + 1);
             }
         }
         let offset = match usize::try_from(row - 1)
             .ok()
-            .and_then(|r| starts.get(r).copied())
+            .and_then(|item| starts.get(item).copied())
         {
             None => end,
             Some(line_start) => {
@@ -505,7 +495,7 @@ impl<'a> Notebook<'a> {
                 while content_end > line_start
                     && content_end < chars.len() + 1
                     && matches!(
-                        chars.get(content_end - 1).map(|(c, _)| *c),
+                        chars.get(content_end - 1).map(|(ch, _)| *ch),
                         Some('\n' | '\r')
                     )
                 {
@@ -524,68 +514,78 @@ impl<'a> Notebook<'a> {
     }
 }
 
-fn source_span(source: &Source) -> Span {
-    match source {
-        Source::Single(span) | Source::Lines(span, _) => *span,
+impl PythonScript {
+    /// Cell row.
+    #[must_use]
+    #[inline]
+    pub fn cell_row(&self, line: u64) -> Option<(u64, u64)> {
+        let cell = self.cells.iter().rev().find(|ch| ch.first_line <= line)?;
+        Some((cell.cell, line - cell.first_line + 1))
     }
 }
 
-pub fn validate(text: &str) -> Result<Info, NotebookError> {
-    let notebook = Notebook::parse(text)?;
-    Ok(Info {
-        cells: notebook.cells.len(),
-    })
-}
-
-pub fn preflight(text: &str) -> Result<Info, NotebookError> {
-    let notebook = Notebook::parse(text)?;
-    if let Some(language) = notebook.python {
-        return Err(NotebookError::Language(language));
+fn decode_string(text: &str, span: Span) -> Vec<(char, usize)> {
+    let inner = text.get(span.0 + 1..span.1 - 1).unwrap_or_default();
+    let base = span.0 + 1;
+    let mut out = Vec::with_capacity(inner.len());
+    let mut iter = inner.char_indices().peekable();
+    while let Some((idx, ch)) = iter.next() {
+        if ch != '\\' {
+            out.push((ch, base + idx));
+            continue;
+        }
+        let Some((_, esc)) = iter.next() else { break };
+        let decoded = match esc {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            'b' => '\u{8}',
+            'f' => '\u{c}',
+            'u' => {
+                let high = take_hex4(&mut iter);
+                match high {
+                    Some(0xD800..=0xDBFF) => {
+                        let mut ahead = iter.clone();
+                        let low = match (ahead.next(), ahead.next()) {
+                            (Some((_, '\\')), Some((_, 'u'))) => take_hex4(&mut ahead),
+                            _ => None,
+                        };
+                        match (high, low) {
+                            (Some(hh), Some(item @ 0xDC00..=0xDFFF)) => {
+                                iter = ahead;
+                                char::from_u32(0x10000 + ((hh - 0xD800) << 10) + (item - 0xDC00))
+                                    .unwrap_or('\u{FFFD}')
+                            }
+                            _ => '\u{FFFD}',
+                        }
+                    }
+                    Some(code) => char::from_u32(code).unwrap_or('\u{FFFD}'),
+                    None => '\u{FFFD}',
+                }
+            }
+            other => other,
+        };
+        out.push((decoded, base + idx));
     }
-    Ok(Info {
-        cells: notebook.cells.len(),
-    })
-}
-
-#[must_use]
-pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
-    Notebook::parse(text).ok()?.locate(cell, row, column)
+    out
 }
 
 fn encode_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in text.chars() {
-        match c {
+    for ch in text.chars() {
+        match ch {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
+            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
         }
     }
     out.push('"');
     out
-}
-
-fn split_lines(text: &str) -> Vec<&str> {
-    text.split_inclusive('\n').collect()
-}
-
-fn strip_final_newline(text: &str) -> &str {
-    text.strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text)
-}
-
-fn line_indent(text: &str, at: usize) -> &str {
-    let head = text.get(..at).unwrap_or_default();
-    let start = head.rfind('\n').map_or(0, |i| i + 1);
-    let rest = head.get(start..).unwrap_or_default();
-    rest.strip_suffix(rest.trim_start_matches([' ', '\t']))
-        .unwrap_or_default()
 }
 
 fn indent_unit(text: &str) -> &str {
@@ -596,6 +596,48 @@ fn indent_unit(text: &str) -> &str {
         })
         .find(|indent| !indent.is_empty())
         .unwrap_or(" ")
+}
+
+fn line_indent(text: &str, at: usize) -> &str {
+    let head = text.get(..at).unwrap_or_default();
+    let start = head.rfind('\n').map_or(0, |i| i + 1);
+    let rest = head.get(start..).unwrap_or_default();
+    rest.strip_suffix(rest.trim_start_matches([' ', '\t']))
+        .unwrap_or_default()
+}
+
+/// Locate.
+#[must_use]
+#[inline]
+pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
+    Notebook::parse(text).ok()?.locate(cell, row, column)
+}
+
+fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
+    let Node::Object(_, members) = node else {
+        return None;
+    };
+    members
+        .iter()
+        .rev()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
+}
+
+/// Preflight.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn preflight(text: &str) -> Result<Info, NotebookError> {
+    let notebook = Notebook::parse(text)?;
+    if let Some(language) = notebook.python {
+        return Err(NotebookError::Language(language));
+    }
+    Ok(Info {
+        cells: notebook.cells.len(),
+    })
 }
 
 fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> String {
@@ -628,6 +670,18 @@ fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> S
     format!("[{eol}{}{eol}{close}]", body.join(&format!(",{eol}")))
 }
 
+fn source_span(source: &Source) -> Span {
+    match source {
+        Source::Single(span) | Source::Lines(span, _) => *span,
+    }
+}
+
+/// Splice sources.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, NotebookError> {
     let before = Notebook::parse(original)?;
     let after = Notebook::parse(rewritten)?;
@@ -680,7 +734,7 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
         expected.push(Some(new_text));
     }
     let mut out = original.to_owned();
-    edits.sort_by_key(|(span, _)| core::cmp::Reverse(span.0));
+    edits.sort_by_key(|(span, _)| Reverse(span.0));
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, &replacement);
     }
@@ -699,50 +753,97 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
     Ok(out)
 }
 
-const PYTHON_PRELUDE: &str = "from typing import Any; get_ipython: Any; display: Any";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScriptCell {
-    pub cell: u64,
-    pub first_line: u64,
+fn split_lines(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PythonScript {
-    pub source: String,
-    pub cells: Vec<ScriptCell>,
+fn strip_final_newline(text: &str) -> &str {
+    text.strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .unwrap_or(text)
 }
 
-impl PythonScript {
-    #[must_use]
-    pub fn cell_row(&self, line: u64) -> Option<(u64, u64)> {
-        let cell = self.cells.iter().rev().find(|c| c.first_line <= line)?;
-        Some((cell.cell, line - cell.first_line + 1))
+fn take_hex4(iter: &mut Peekable<CharIndices<'_>>) -> Option<u32> {
+    let mut value = 0u32;
+    for _ in 0..4 {
+        let (_, digit) = iter.next()?;
+        value = value * 16 + digit.to_digit(16)?;
     }
+    Some(value)
+}
+
+/// Validate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn validate(text: &str) -> Result<Info, NotebookError> {
+    let notebook = Notebook::parse(text)?;
+    Ok(Info {
+        cells: notebook.cells.len(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn idx(n: u64) -> usize {
-        usize::try_from(n).expect("position fits in usize")
-    }
-
-    fn nb(cells: &str, meta: &str) -> String {
-        format!(
-            "{{\n \"cells\": [{cells}],\n \"metadata\": {meta},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}}\n"
-        )
-    }
-
-    fn md() -> &'static str {
-        "{\"cell_type\": \"markdown\", \"metadata\": {}, \"source\": [\"# hi\"]}"
-    }
-
     fn code(source: &str) -> String {
         format!(
             "{{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {{}}, \"outputs\": [], \"source\": {source}}}"
         )
+    }
+
+    #[test]
+    fn empty_source_array_locates_inside_the_brackets() {
+        let text = nb(&code("[]"), "{}");
+        let (line, col) = locate(&text, 1, 1, 1).unwrap();
+        let raw = text.lines().nth(idx(line) - 1).unwrap();
+        assert_eq!(
+            raw.get(idx(col) - 1..idx(col))
+                .expect("string slice within bounds"),
+            "]"
+        );
+    }
+
+    #[test]
+    fn escapes_and_non_ascii_count_as_scalars() {
+        let text = nb(&code("[\"s = \\\"é\\\" + \\u00e9 + x\"]"), "{}");
+        let (line, col) = locate(&text, 1, 1, 15).unwrap();
+        let raw = text.lines().nth(idx(line) - 1).unwrap();
+        let tail: String = raw.chars().skip(idx(col) - 1).collect();
+        assert!(tail.starts_with("x\"]}"));
+    }
+
+    fn idx(n: u64) -> usize {
+        usize::try_from(n).expect("position fits in usize")
+    }
+
+    #[test]
+    fn index_keeps_output_and_execution_count_spans() {
+        let text = nb(&code("[\"x\"]"), "{}");
+        let index = Notebook::parse(&text).unwrap().index();
+        let cell = &index[0];
+        let (start, end) = cell.outputs.unwrap();
+        assert_eq!(
+            text.get(start..end).expect("string slice within bounds"),
+            "[]"
+        );
+        let (start, end) = cell.execution_count.unwrap();
+        assert_eq!(
+            text.get(start..end).expect("string slice within bounds"),
+            "null"
+        );
+    }
+
+    #[test]
+    fn invalid_json_is_rejected() {
+        assert!(matches!(
+            preflight("{\"cells\": ["),
+            Err(NotebookError::Json(_))
+        ));
+        assert!(matches!(preflight(""), Err(NotebookError::Json(_))));
     }
 
     #[test]
@@ -761,69 +862,23 @@ mod tests {
         assert_eq!(locate(&text, 2, 0, 1), None);
     }
 
-    #[test]
-    fn single_string_source_with_newline_escapes() {
-        let text = nb(&code("\"a = 1\\nb = 2\\n\""), "{}");
-        let (line, col) = locate(&text, 1, 2, 1).unwrap();
-        let raw = text.lines().nth(idx(line) - 1).unwrap();
-        assert!(
-            raw.get(idx(col) - 1..)
-                .expect("string slice within bounds")
-                .starts_with("b = 2\\n\"}")
-        );
+    fn md() -> &'static str {
+        "{\"cell_type\": \"markdown\", \"metadata\": {}, \"source\": [\"# hi\"]}"
     }
 
-    #[test]
-    fn escapes_and_non_ascii_count_as_scalars() {
-        let text = nb(&code("[\"s = \\\"\u{e9}\\\" + \\u00e9 + x\"]"), "{}");
-        let (line, col) = locate(&text, 1, 1, 15).unwrap();
-        let raw = text.lines().nth(idx(line) - 1).unwrap();
-        let tail: String = raw.chars().skip(idx(col) - 1).collect();
-        assert!(tail.starts_with("x\"]}"));
-    }
-
-    #[test]
-    fn surrogate_pair_decodes_to_one_scalar() {
-        let text = nb(&code("[\"a = \\ud83d\\ude00; b\"]"), "{}");
-        let (line, col) = locate(&text, 1, 1, 8).unwrap();
-        let raw = text.lines().nth(idx(line) - 1).unwrap();
-        let tail: String = raw.chars().skip(idx(col) - 1).collect();
-        assert!(tail.starts_with("b\"]}"));
-    }
-
-    #[test]
-    fn out_of_range_row_and_column_clamp_to_the_cell_end() {
-        let text = nb(&code("[\"a\\n\", \"b\"]"), "{}");
-        let end = locate(&text, 1, 2, 2).unwrap();
-        assert_eq!(locate(&text, 1, 9, 1), Some(end));
-        assert_eq!(locate(&text, 1, 2, 99), Some(end));
-    }
-
-    #[test]
-    fn empty_source_array_locates_inside_the_brackets() {
-        let text = nb(&code("[]"), "{}");
-        let (line, col) = locate(&text, 1, 1, 1).unwrap();
-        let raw = text.lines().nth(idx(line) - 1).unwrap();
-        assert_eq!(
-            raw.get(idx(col) - 1..idx(col))
-                .expect("string slice within bounds"),
-            "]"
-        );
-    }
-
-    #[test]
-    fn invalid_json_is_rejected() {
-        assert!(matches!(
-            preflight("{\"cells\": ["),
-            Err(NotebookError::Json(_))
-        ));
-        assert!(matches!(preflight(""), Err(NotebookError::Json(_))));
+    fn nb(cells: &str, meta: &str) -> String {
+        format!(
+            "{{\n \"cells\": [{cells}],\n \"metadata\": {meta},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}}\n"
+        )
     }
 
     #[test]
     fn non_python_kernel_and_old_format_fail_closed() {
-        let r = nb(&code("[\"x\"]"), "{\"kernelspec\": {\"language\": \"R\"}}");
-        assert_eq!(preflight(&r), Err(NotebookError::Language("R".to_owned())));
+        let item = nb(&code("[\"x\"]"), "{\"kernelspec\": {\"language\": \"R\"}}");
+        assert_eq!(
+            preflight(&item),
+            Err(NotebookError::Language("R".to_owned()))
+        );
         let julia = nb(
             &code("[\"x\"]"),
             "{\"language_info\": {\"name\": \"julia\"}, \"kernelspec\": {\"language\": \"python\"}}",
@@ -839,10 +894,51 @@ mod tests {
         assert!(preflight(&nb(&code("[\"x\"]"), "{}")).is_ok());
     }
 
+    #[test]
+    fn out_of_range_row_and_column_clamp_to_the_cell_end() {
+        let text = nb(&code("[\"a\\n\", \"b\"]"), "{}");
+        let end = locate(&text, 1, 2, 2).unwrap();
+        assert_eq!(locate(&text, 1, 9, 1), Some(end));
+        assert_eq!(locate(&text, 1, 2, 99), Some(end));
+    }
+
+    #[test]
+    fn python_script_skips_magics_and_maps_cells() {
+        let text = nb(
+            &format!(
+                "{},{}",
+                code("[\"x = 1\\n\", \"%time y\\n\", \"z = x\"]"),
+                code("[\"w\"]")
+            ),
+            "{}",
+        );
+        let script = Notebook::parse(&text).unwrap().python_script().unwrap();
+        assert!(
+            script.source.ends_with("x = 1\npass\nz = x\nw\n"),
+            "{:?}",
+            script.source
+        );
+        assert_eq!(script.cell_row(1), None);
+        assert_eq!(script.cell_row(4), Some((1, 3)));
+        assert_eq!(script.cell_row(5), Some((2, 1)));
+    }
+
     fn ruff_style(source: &str) -> String {
         format!(
             "{{\n \"cells\": [\n  {{\n   \"cell_type\": \"markdown\",\n   \"id\": \"a1\",\n   \"metadata\": {{}},\n   \"source\": [\n    \"# hi\"\n   ]\n  }},\n  {{\n   \"cell_type\": \"code\",\n   \"execution_count\": null,\n   \"id\": \"b2\",\n   \"metadata\": {{}},\n   \"outputs\": [],\n   \"source\": {source}\n  }}\n ],\n \"metadata\": {{}},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}}\n"
         )
+    }
+
+    #[test]
+    fn single_string_source_with_newline_escapes() {
+        let text = nb(&code("\"a = 1\\nb = 2\\n\""), "{}");
+        let (line, col) = locate(&text, 1, 2, 1).unwrap();
+        let raw = text.lines().nth(idx(line) - 1).unwrap();
+        assert!(
+            raw.get(idx(col) - 1..)
+                .expect("string slice within bounds")
+                .starts_with("b = 2\\n\"}")
+        );
     }
 
     #[test]
@@ -858,19 +954,11 @@ mod tests {
     }
 
     #[test]
-    fn splice_keeps_one_space_indent_and_single_string_kind() {
-        let original = nb(&format!("{},{}", md(), code("\"x=1\\ny=2\\n\"")), "{}");
-        let rewritten = ruff_style("[\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]");
+    fn splice_fills_an_empty_source_array() {
+        let original = nb(&format!("{},{}", md(), code("[]")), "{}");
+        let rewritten = ruff_style("[\n    \"x = 1\"\n   ]");
         let out = splice_sources(&original, &rewritten).unwrap();
-        assert_eq!(out, original.replace("x=1\\ny=2\\n", "x = 1\\ny = 2\\n"));
-    }
-
-    #[test]
-    fn splice_keeps_one_space_array_elements() {
-        let original = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": null,\n   \"metadata\": {},\n   \"outputs\": [],\n   \"source\": [\n    \"x=1\"\n   ]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
-        let rewritten = original.replace("x=1", "x = 1\\n\",\n    \"y = 2");
-        let out = splice_sources(original, &rewritten).unwrap();
-        assert!(out.contains("   \"source\": [\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]"));
+        assert!(out.contains("\"x = 1\""));
         assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
     }
 
@@ -907,19 +995,27 @@ mod tests {
     }
 
     #[test]
+    fn splice_keeps_one_space_array_elements() {
+        let original = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": null,\n   \"metadata\": {},\n   \"outputs\": [],\n   \"source\": [\n    \"x=1\"\n   ]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
+        let rewritten = original.replace("x=1", "x = 1\\n\",\n    \"y = 2");
+        let out = splice_sources(original, &rewritten).unwrap();
+        assert!(out.contains("   \"source\": [\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]"));
+        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
+    }
+
+    #[test]
+    fn splice_keeps_one_space_indent_and_single_string_kind() {
+        let original = nb(&format!("{},{}", md(), code("\"x=1\\ny=2\\n\"")), "{}");
+        let rewritten = ruff_style("[\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]");
+        let out = splice_sources(&original, &rewritten).unwrap();
+        assert_eq!(out, original.replace("x=1\\ny=2\\n", "x = 1\\ny = 2\\n"));
+    }
+
+    #[test]
     fn splice_leaves_an_unchanged_notebook_byte_identical() {
         let original = nb(&format!("{},{}", md(), code("[\"x = 1\\n\"]")), "{}");
         let rewritten = ruff_style("[\n    \"x = 1\"\n   ]");
         assert_eq!(splice_sources(&original, &rewritten).unwrap(), original);
-    }
-
-    #[test]
-    fn splice_fills_an_empty_source_array() {
-        let original = nb(&format!("{},{}", md(), code("[]")), "{}");
-        let rewritten = ruff_style("[\n    \"x = 1\"\n   ]");
-        let out = splice_sources(&original, &rewritten).unwrap();
-        assert!(out.contains("\"x = 1\""));
-        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
     }
 
     #[test]
@@ -942,34 +1038,11 @@ mod tests {
     }
 
     #[test]
-    fn index_keeps_output_and_execution_count_spans() {
-        let text = nb(&code("[\"x\"]"), "{}");
-        let index = Notebook::parse(&text).unwrap().index();
-        let cell = &index[0];
-        let (s, e) = cell.outputs.unwrap();
-        assert_eq!(text.get(s..e).expect("string slice within bounds"), "[]");
-        let (s, e) = cell.execution_count.unwrap();
-        assert_eq!(text.get(s..e).expect("string slice within bounds"), "null");
-    }
-
-    #[test]
-    fn python_script_skips_magics_and_maps_cells() {
-        let text = nb(
-            &format!(
-                "{},{}",
-                code("[\"x = 1\\n\", \"%time y\\n\", \"z = x\"]"),
-                code("[\"w\"]")
-            ),
-            "{}",
-        );
-        let script = Notebook::parse(&text).unwrap().python_script().unwrap();
-        assert!(
-            script.source.ends_with("x = 1\npass\nz = x\nw\n"),
-            "{:?}",
-            script.source
-        );
-        assert_eq!(script.cell_row(1), None);
-        assert_eq!(script.cell_row(4), Some((1, 3)));
-        assert_eq!(script.cell_row(5), Some((2, 1)));
+    fn surrogate_pair_decodes_to_one_scalar() {
+        let text = nb(&code("[\"a = \\ud83d\\ude00; b\"]"), "{}");
+        let (line, col) = locate(&text, 1, 1, 8).unwrap();
+        let raw = text.lines().nth(idx(line) - 1).unwrap();
+        let tail: String = raw.chars().skip(idx(col) - 1).collect();
+        assert!(tail.starts_with("b\"]}"));
     }
 }

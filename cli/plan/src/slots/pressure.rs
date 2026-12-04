@@ -1,16 +1,16 @@
 use core::fmt::Debug;
 use std::time::{Duration, Instant};
 
-pub const PSI_HIGH: f64 = 10.0;
+pub(in crate) const PSI_HIGH: f64 = 10.0;
 
-pub const PRESSURE_WAIT: Duration = Duration::from_secs(30);
+pub(in crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
 
 pub trait Pressure: Debug + Send + Sync {
     fn high(&self) -> Option<bool>;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub struct NoSignal;
+pub(in crate) struct NoSignal;
 
 impl Pressure for NoSignal {
     fn high(&self) -> Option<bool> {
@@ -19,7 +19,7 @@ impl Pressure for NoSignal {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct HostPressure {
+pub(in crate) struct HostPressure {
     low_available: u64,
 }
 
@@ -59,7 +59,7 @@ fn macos_level() -> Option<i32> {
 }
 
 #[must_use]
-pub fn judge_level(level: i32) -> Option<bool> {
+pub(in crate) fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
         2 | 4 => Some(true),
@@ -76,7 +76,7 @@ pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Op
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct PressurePause {
+pub(in crate) struct PressurePause {
     cap: Duration,
     since: Option<Instant>,
     expired: bool,
@@ -111,7 +111,7 @@ impl PressurePause {
 }
 
 #[must_use]
-pub fn parse_psi(text: &str) -> Option<f64> {
+pub(in crate) fn parse_psi(text: &str) -> Option<f64> {
     let line = text.lines().find(|line| line.starts_with("some "))?;
     line.split_whitespace()
         .find_map(|field| field.strip_prefix("avg10="))?

@@ -1,9 +1,10 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::redocly::parse_redocly;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
 
 use super::check::ToolDef;
@@ -29,13 +30,13 @@ fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
     }
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
     run: |backend, call| backend.check_redocly(call.tool_id, call.tool, call.staged, call.config),
 };
 
 impl RealBackend {
-    pub(in super) fn check_redocly(
+    pub(super) fn check_redocly(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -98,7 +99,7 @@ impl RealBackend {
             let cwd = scratch.root().join(&invocation.cwd_rel);
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_redocly(
+                parse_redocly(
                     &out.stdout,
                     out.code,
                     &absolute.to_string_lossy(),

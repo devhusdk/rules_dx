@@ -1,6 +1,9 @@
+//! Reads `gcov` JSON output and renders it as LCOV.
+
+use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -11,22 +14,53 @@ pub(crate) struct FileCoverage {
 
 pub(crate) type Report = BTreeMap<String, FileCoverage>;
 
-pub(crate) fn object_key(path: &str) -> Option<String> {
-    let start = if path.starts_with("bazel-out/")
-        && path
-            .get(1..)
-            .is_some_and(|tail| !tail.contains("/bazel-out/"))
-    {
-        0
-    } else {
-        path.rfind("/bazel-out/")? + 1
+pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
+    for parsed in serde_json::Deserializer::from_str(json).into_iter::<Value>() {
+        let doc = parsed.map_err(|err| format!("bad gcov json: {err}"))?;
+        let files = doc
+            .get("files")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        for file in files {
+            let Some(source) = file["file"].as_str().filter(|name| wanted(name)) else {
+                continue;
+            };
+            let entry = report.entry(source.to_owned()).or_default();
+            for function in file["functions"].as_array().into_iter().flatten() {
+                let name = function["name"].as_str().unwrap_or_default();
+                let start = function["start_line"].as_u64().unwrap_or(0);
+                let count = function["execution_count"].as_u64().unwrap_or(0);
+                let slot = entry
+                    .functions
+                    .entry(name.to_owned())
+                    .or_insert((start, 0));
+                slot.1 = slot.1.saturating_add(count);
+            }
+            for line in file["lines"].as_array().into_iter().flatten() {
+                let number = line["line_number"].as_u64().unwrap_or(0);
+                let count = line["count"].as_u64().unwrap_or(0);
+                let hits = entry.lines.entry(number).or_insert(0);
+                *hits = hits.saturating_add(count);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
-    let key = path.get(start..)?;
-    Some(
-        key.rsplit_once('.')
-            .map_or(key, |(stem, _)| stem)
-            .to_owned(),
-    )
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            gcda_files(&path, found);
+            continue;
+        }
+        if path.extension().is_some_and(|ext| ext == "gcda") {
+            found.push(path);
+        }
+    }
+    found.sort();
 }
 
 pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
@@ -44,16 +78,6 @@ pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
             Some((key, line.to_owned()))
         })
         .collect()
-}
-
-pub(crate) fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
-    let rest = key.strip_prefix("bazel-out/")?;
-    let (_, rest) = rest.split_once('/')?;
-    let rest = rest.strip_prefix("bin/")?;
-    Some(match rest.strip_prefix("external/") {
-        Some(external) => external.to_owned(),
-        None => format!("{workspace}/{rest}"),
-    })
 }
 
 pub(crate) fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
@@ -79,79 +103,64 @@ pub(crate) fn gcov_problem(stderr: &str) -> Option<String> {
     stderr
         .lines()
         .find(|line| {
-            let line = line.to_lowercase();
-            MARKERS.iter().any(|m| line.contains(m))
+            let lowered = line.to_lowercase();
+            MARKERS.iter().any(|marker| lowered.contains(marker))
         })
         .map(|line| line.trim().to_owned())
 }
 
-fn wanted(source: &str) -> bool {
-    let rooted = source.starts_with(['/', '\\']) || Path::new(source).is_absolute();
-    !rooted && !source.starts_with("external/")
-}
-
-pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
-    for doc in serde_json::Deserializer::from_str(json).into_iter::<Value>() {
-        let doc = doc.map_err(|e| format!("bad gcov json: {e}"))?;
-        let files = doc
-            .get("files")
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice);
-        for file in files {
-            let Some(source) = file["file"].as_str().filter(|s| wanted(s)) else {
-                continue;
-            };
-            let entry = report.entry(source.to_owned()).or_default();
-            for function in file["functions"].as_array().into_iter().flatten() {
-                let name = function["name"].as_str().unwrap_or_default();
-                let start = function["start_line"].as_u64().unwrap_or(0);
-                let count = function["execution_count"].as_u64().unwrap_or(0);
-                let slot = entry.functions.entry(name.to_owned()).or_insert((start, 0));
-                slot.1 += count;
-            }
-            for line in file["lines"].as_array().into_iter().flatten() {
-                let number = line["line_number"].as_u64().unwrap_or(0);
-                let count = line["count"].as_u64().unwrap_or(0);
-                *entry.lines.entry(number).or_insert(0) += count;
-            }
-        }
-    }
-    Ok(())
+pub(crate) fn object_key(path: &str) -> Option<String> {
+    let start = if path.starts_with("bazel-out/")
+        && path
+            .get(1..)
+            .is_some_and(|tail| !tail.contains("/bazel-out/"))
+    {
+        0
+    } else {
+        path.rfind("/bazel-out/")?.checked_add(1)?
+    };
+    let key = path.get(start..)?;
+    Some(
+        key.rsplit_once('.')
+            .map_or(key, |(stem, _)| stem)
+            .to_owned(),
+    )
 }
 
 pub(crate) fn render(report: &Report) -> String {
     let mut out = String::new();
     for (source, cov) in report {
         writeln!(out, "SF:{source}").unwrap_or_default();
-        for (name, (start, _)) in &cov.functions {
-            writeln!(out, "FN:{start},{name}").unwrap_or_default();
+        for (name, entry) in &cov.functions {
+            writeln!(out, "FN:{},{name}", entry.0).unwrap_or_default();
         }
-        for (name, (_, count)) in &cov.functions {
-            writeln!(out, "FNDA:{count},{name}").unwrap_or_default();
+        for (name, entry) in &cov.functions {
+            writeln!(out, "FNDA:{},{name}", entry.1).unwrap_or_default();
         }
-        let hit_functions = cov.functions.values().filter(|f| f.1 > 0).count();
+        let hit_functions = cov.functions.values().filter(|entry| entry.1 > 0).count();
         writeln!(out, "FNF:{}\nFNH:{hit_functions}", cov.functions.len()).unwrap_or_default();
         for (line, count) in &cov.lines {
             writeln!(out, "DA:{line},{count}").unwrap_or_default();
         }
-        let hit_lines = cov.lines.values().filter(|c| **c > 0).count();
+        let hit_lines = cov.lines.values().filter(|count| **count > 0).count();
         writeln!(out, "LF:{}\nLH:{hit_lines}\nend_of_record", cov.lines.len()).unwrap_or_default();
     }
     out
 }
 
-pub(crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for path in entries.flatten().map(|e| e.path()) {
-        if path.is_dir() {
-            gcda_files(&path, found);
-        } else if path.extension().is_some_and(|ext| ext == "gcda") {
-            found.push(path);
-        }
-    }
-    found.sort();
+pub(crate) fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
+    let stripped = key.strip_prefix("bazel-out/")?;
+    let (_, configured) = stripped.split_once('/')?;
+    let rest = configured.strip_prefix("bin/")?;
+    Some(
+        rest.strip_prefix("external/")
+            .map_or_else(|| format!("{workspace}/{rest}"), str::to_owned),
+    )
+}
+
+fn wanted(source: &str) -> bool {
+    let rooted = source.starts_with(['/', '\\']) || Path::new(source).is_absolute();
+    !rooted && !source.starts_with("external/")
 }
 
 #[cfg(test)]
@@ -216,7 +225,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_json() {
-        assert!(add_gcov_json(&mut Report::new(), "{").is_err());
+        let _err = add_gcov_json(&mut Report::new(), "{").unwrap_err();
     }
 
     #[test]

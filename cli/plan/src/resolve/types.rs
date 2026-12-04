@@ -144,41 +144,29 @@ impl From<ResolveError> for dx_error::DxError {
         let message = error.to_string();
         match error {
             ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { scope: _ }
-            | ResolveError::ExternalScope { scope: _ }
-            | ResolveError::OutsideWorkspace { scope: _ }
-            | ResolveError::PathNotFound { scope: _ }
-            | ResolveError::NoTargets {
-                scope: _,
-                suggestions: _,
-            }
-            | ResolveError::NotFileOrDir { scope: _ }
-            | ResolveError::NotAPackage { scope: _ }
-            | ResolveError::UnsupportedName { scope: _ }
-            | ResolveError::DeployCount { count: _ }
-            | ResolveError::DeployScope { scope: _ }
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
             | ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { detail: _ },
-                label: _,
+                failure: QueryFailure::Prepare { .. },
+                ..
             } => Self::usage(message),
-            ResolveError::NoOwner {
-                files: _,
-                labels: _,
-            }
-            | ResolveError::NoTests { owners: _ }
-            | ResolveError::NoRunnable { scopes: _ }
-            | ResolveError::AmbiguousRunnable { candidates: _ }
-            | ResolveError::ChooseRunnable {
-                candidates: _,
-                total: _,
-            }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ } => Self::failure(message),
-            ResolveError::QueryFailed {
-                label: _,
-                failure: _,
-            } => Self::infra(message),
+            ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. } => Self::failure(message),
+            ResolveError::QueryFailed { .. } => Self::infra(message),
         }
     }
 }
@@ -221,7 +209,7 @@ fn exit_text(status: Option<i32>, excerpt: Option<&dx_output::Excerpt>) -> Strin
 
 impl QueryFailure {
     fn exited(result: &QueryResult) -> Self {
-        Self::Exit {
+        QueryFailure::Exit {
             status: result.code,
             excerpt: dx_output::diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),
         }
@@ -235,7 +223,7 @@ impl QueryFailure {
                 "; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status",
             );
         }
-        Self::Launch { detail }
+        QueryFailure::Launch { detail }
     }
 }
 
@@ -249,8 +237,8 @@ fn did_you_mean(suggestions: &[String]) -> String {
 
 #[cfg(test)]
 impl QueryFailure {
-    pub(crate) fn exit_for_test(status: i32, excerpt: &str) -> Self {
-        Self::Exit {
+    pub(in crate) fn exit_for_test(status: i32, excerpt: &str) -> Self {
+        QueryFailure::Exit {
             status: Some(status),
             excerpt: Some(dx_output::Excerpt {
                 text: excerpt.to_owned(),
@@ -263,7 +251,7 @@ impl QueryFailure {
 impl ResolveError {
     #[must_use]
     pub fn query(label: &str, failure: QueryFailure) -> Self {
-        Self::QueryFailed {
+        ResolveError::QueryFailed {
             label: label.to_owned(),
             failure,
         }
@@ -276,8 +264,7 @@ impl ResolveError {
         result: &QueryResult,
     ) -> QueryFailure {
         let failure = QueryFailure::exited(result);
-        let (Some(status), QueryFailure::Exit { excerpt, status: _ }) = (result.code, &failure)
-        else {
+        let (Some(status), QueryFailure::Exit { excerpt, .. }) = (result.code, &failure) else {
             return failure;
         };
         if status != crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT {
@@ -299,12 +286,12 @@ impl ResolveError {
         argv: &[String],
         cwd: &Path,
         label: &str,
-    ) -> Result<QueryResult, Self> {
+    ) -> Result<QueryResult, ResolveError> {
         let result = runner
             .run_query(argv, cwd)
-            .map_err(|error| Self::query(label, QueryFailure::launch(&error)))?;
+            .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?;
         if result.code != Some(0) {
-            return Err(Self::query(
+            return Err(ResolveError::query(
                 label,
                 Self::classify(runner, argv, cwd, &result),
             ));
@@ -312,17 +299,17 @@ impl ResolveError {
         Ok(result)
     }
 
-    pub(crate) fn run_partial(
+    pub(in crate) fn run_partial(
         runner: &dyn QueryRunner,
         argv: &[String],
         cwd: &Path,
         label: &str,
-    ) -> Result<QueryResult, Self> {
+    ) -> Result<QueryResult, ResolveError> {
         let result = runner
             .run_query(argv, cwd)
-            .map_err(|error| Self::query(label, QueryFailure::launch(&error)))?;
+            .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?;
         if !matches!(result.code, Some(0 | KEEP_GOING_PARTIAL)) {
-            return Err(Self::query(
+            return Err(ResolveError::query(
                 label,
                 Self::classify(runner, argv, cwd, &result),
             ));
@@ -424,35 +411,26 @@ mod tests {
 
     fn failure(result: Result<QueryResult, ResolveError>) -> QueryFailure {
         match result.expect_err("failed") {
-            ResolveError::QueryFailed { failure, label: _ } => failure,
+            ResolveError::QueryFailed { failure, .. } => failure,
             other @ (ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { scope: _ }
-            | ResolveError::ExternalScope { scope: _ }
-            | ResolveError::OutsideWorkspace { scope: _ }
-            | ResolveError::PathNotFound { scope: _ }
-            | ResolveError::NoTargets {
-                scope: _,
-                suggestions: _,
-            }
-            | ResolveError::NotFileOrDir { scope: _ }
-            | ResolveError::NotAPackage { scope: _ }
-            | ResolveError::UnsupportedName { scope: _ }
-            | ResolveError::NoOwner {
-                files: _,
-                labels: _,
-            }
-            | ResolveError::NoTests { owners: _ }
-            | ResolveError::NoRunnable { scopes: _ }
-            | ResolveError::AmbiguousRunnable { candidates: _ }
-            | ResolveError::ChooseRunnable {
-                candidates: _,
-                total: _,
-            }
-            | ResolveError::DeployCount { count: _ }
-            | ResolveError::DeployScope { scope: _ }
-            | ResolveError::NotDeployable { label: _ }
-            | ResolveError::Config { message: _ }
-            | ResolveError::AllExcluded { scopes: _ }) => panic!("{other}"),
+            | ResolveError::RelativeLabel { .. }
+            | ResolveError::ExternalScope { .. }
+            | ResolveError::OutsideWorkspace { .. }
+            | ResolveError::PathNotFound { .. }
+            | ResolveError::NoTargets { .. }
+            | ResolveError::NotFileOrDir { .. }
+            | ResolveError::NotAPackage { .. }
+            | ResolveError::UnsupportedName { .. }
+            | ResolveError::NoOwner { .. }
+            | ResolveError::NoTests { .. }
+            | ResolveError::NoRunnable { .. }
+            | ResolveError::AmbiguousRunnable { .. }
+            | ResolveError::ChooseRunnable { .. }
+            | ResolveError::DeployCount { .. }
+            | ResolveError::DeployScope { .. }
+            | ResolveError::NotDeployable { .. }
+            | ResolveError::Config { .. }
+            | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
 
@@ -460,13 +438,7 @@ mod tests {
     fn exit_36_with_a_nearly_full_disk_is_disk_full() {
         let (result, probed) = run(36, Some(1 << 20));
         assert!(probed.contains(&PathBuf::from("/ob")), "{probed:?}");
-        let QueryFailure::DiskFull {
-            status,
-            free,
-            path: _,
-            excerpt: _,
-        } = failure(result)
-        else {
+        let QueryFailure::DiskFull { status, free, .. } = failure(result) else {
             panic!("expected DiskFull");
         };
         assert_eq!((status, free), (36, 1 << 20));
@@ -476,13 +448,7 @@ mod tests {
     fn exit_36_with_free_space_or_no_reading_stays_an_exit() {
         for free in [Some(100 << 30), None] {
             let (result, _) = run(36, free);
-            assert!(matches!(
-                failure(result),
-                QueryFailure::Exit {
-                    status: _,
-                    excerpt: _
-                }
-            ));
+            assert!(matches!(failure(result), QueryFailure::Exit { .. }));
         }
     }
 
@@ -490,12 +456,6 @@ mod tests {
     fn other_exits_never_probe_the_disk() {
         let (result, probed) = run(7, Some(1 << 20));
         assert!(probed.is_empty(), "{probed:?}");
-        assert!(matches!(
-            failure(result),
-            QueryFailure::Exit {
-                status: _,
-                excerpt: _
-            }
-        ));
+        assert!(matches!(failure(result), QueryFailure::Exit { .. }));
     }
 }

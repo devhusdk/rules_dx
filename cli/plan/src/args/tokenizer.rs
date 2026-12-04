@@ -1,12 +1,12 @@
 use std::ffi::{OsStr, OsString};
 
-use clap::Parser as _;
+use clap::Parser;
 
 use super::command::Command;
 use super::grammar::{Cli, Flags, Verb};
 use super::{ArgsError, help};
 
-pub(crate) fn without_usage(text: &str) -> String {
+pub(in crate) fn without_usage(text: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for line in text.lines() {
@@ -29,10 +29,7 @@ pub(crate) fn without_usage(text: &str) -> String {
     out.trim_end().to_owned()
 }
 
-fn map_clap_error<S>(args: &[S], error: &clap::Error) -> ArgsError
-where
-    S: AsRef<OsStr>,
-{
+fn map_clap_error<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> ArgsError {
     let kind = error.kind();
     let usage = || ArgsError::Usage {
         text: without_usage(&error.render().to_string()),
@@ -44,9 +41,9 @@ where
         };
         ArgsError::Help { text }
     } else if kind == clap::error::ErrorKind::DisplayVersion {
-        use clap::CommandFactory as _;
+        use clap::CommandFactory;
         ArgsError::Help {
-            text: Cli::command().render_version(),
+            text: Cli::command().render_version().clone(),
         }
     } else if kind == clap::error::ErrorKind::UnknownArgument {
         unsupported_option(args, error).unwrap_or_else(usage)
@@ -57,10 +54,7 @@ where
     }
 }
 
-fn output_value_error<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+fn output_value_error<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Option<ArgsError> {
     use clap::error::{ContextKind, ContextValue};
     let flag = match error.get(ContextKind::InvalidArg) {
         Some(ContextValue::String(token)) => token.clone(),
@@ -107,7 +101,7 @@ fn reported_flag(token: &str) -> Option<String> {
 }
 
 fn known_flags() -> Vec<String> {
-    use clap::CommandFactory as _;
+    use clap::CommandFactory;
     let mut names = Vec::new();
     for sub in Cli::command().get_subcommands() {
         for arg in sub.get_arguments() {
@@ -121,10 +115,7 @@ fn known_flags() -> Vec<String> {
     names
 }
 
-fn words_after_command<S>(args: &[S], command_at: usize) -> Vec<String>
-where
-    S: AsRef<OsStr>,
-{
+fn words_after_command<S: AsRef<OsStr>>(args: &[S], command_at: usize) -> Vec<String> {
     args.iter()
         .skip(command_at + 1)
         .filter_map(|word| word.as_ref().to_str())
@@ -155,10 +146,7 @@ fn spelled(word: &str, next: Option<&str>) -> String {
     }
 }
 
-fn unsupported_option<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+fn unsupported_option<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Option<ArgsError> {
     use clap::error::{ContextKind, ContextValue};
     let token = match error.get(ContextKind::InvalidArg) {
         Some(ContextValue::String(token)) => token.clone(),
@@ -195,7 +183,7 @@ where
     let named = if matches!(token.as_str(), "--output" | "--report") {
         named
     } else {
-        token
+        token.clone()
     };
     Some(ArgsError::UnsupportedOption {
         command: command.name(),
@@ -203,10 +191,7 @@ where
     })
 }
 
-fn parse_tokens<S>(args: &[S]) -> Result<Option<Verb>, ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+fn parse_tokens<S: AsRef<OsStr>>(args: &[S]) -> Result<Option<Verb>, ArgsError> {
     Cli::try_parse_from(
         core::iter::once(OsString::from("dx"))
             .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
@@ -215,10 +200,9 @@ where
     .map_err(|error| map_clap_error(args, &error))
 }
 
-pub(crate) fn selected_identity<S>(args: &[S]) -> Option<(Option<OsString>, Vec<String>)>
-where
-    S: AsRef<OsStr>,
-{
+pub(in crate) fn selected_identity<S: AsRef<OsStr>>(
+    args: &[S],
+) -> Option<(Option<OsString>, Vec<String>)> {
     let cli = Cli::try_parse_from(
         core::iter::once(OsString::from("dx"))
             .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
@@ -228,17 +212,14 @@ where
     Some((flags.workspace, flags.bazel_startup_options))
 }
 
-pub(crate) struct Tokenized {
-    pub(crate) command: Command,
-    pub(crate) flags: Flags,
-    pub(crate) targets: Vec<OsString>,
-    pub(crate) passthrough: Vec<String>,
+pub(in crate) struct Tokenized {
+    pub(in crate) command: Command,
+    pub(in crate) flags: Flags,
+    pub(in crate) targets: Vec<OsString>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
-pub(crate) fn tokenize<S>(args: &[S]) -> Result<Tokenized, ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+pub(in crate) fn tokenize<S: AsRef<OsStr>>(args: &[S]) -> Result<Tokenized, ArgsError> {
     let command = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
     let (command, flags, targets, passthrough) = command.into_parts();
     Ok(Tokenized {

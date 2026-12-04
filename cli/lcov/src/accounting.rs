@@ -4,54 +4,87 @@ use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::{
     FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored, merge_lcov_reports,
 };
+use dx_error::DxError;
+use dx_path::state::DX_DIR;
 
+/// The sources aspect constant.
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
+/// The sources output group constant.
 pub const SOURCES_OUTPUT_GROUP: &str = "dx_coverage_sources";
 
 const MANIFEST_VERSION: &str = "v2";
 const UNKNOWN_CELL: &str = "unknown";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The source row type.
 pub struct SourceRow {
-    pub path: String,
-    pub test: bool,
+    /// The generated field.
     pub generated: bool,
+    /// The path field.
+    pub path: String,
+    /// The test field.
+    pub test: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The source manifest type.
 pub struct SourceManifest {
+    /// The cell field.
     pub cell: String,
+    /// The rows field.
     pub rows: Vec<SourceRow>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The disposition type.
 pub enum Disposition {
+    /// The eligible case.
     Eligible,
-    Support,
+    /// The excluded case.
     Excluded,
+    /// The support case.
+    Support,
+    /// The unsupported case.
     Unsupported,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The cell account type.
 pub struct CellAccount {
-    pub cell: String,
-    pub raw_lines: u64,
-    pub excluded_lines: u64,
-    pub eligible_lines: u64,
-    pub covered_lines: u64,
-    pub eligible_files: u64,
-    pub support_files: u64,
-    pub excluded_files: u64,
-    pub unsupported_files: u64,
-    pub files: BTreeMap<String, Disposition>,
-    pub file_lines: BTreeMap<String, (u64, u64)>,
+    /// The absent field.
     pub absent: Vec<String>,
-    pub orphans: Vec<String>,
+    /// The cell field.
+    pub cell: String,
+    /// The covered lines field.
+    pub covered_lines: u64,
+    /// The eligible files field.
+    pub eligible_files: u64,
+    /// The eligible lines field.
+    pub eligible_lines: u64,
+    /// The errors field.
     pub errors: Vec<String>,
+    /// The excluded files field.
+    pub excluded_files: u64,
+    /// The excluded lines field.
+    pub excluded_lines: u64,
+    /// The file lines field.
+    pub file_lines: BTreeMap<String, (u64, u64)>,
+    /// The files field.
+    pub files: BTreeMap<String, Disposition>,
+    /// The orphans field.
+    pub orphans: Vec<String>,
+    /// The raw lines field.
+    pub raw_lines: u64,
+    /// The support files field.
+    pub support_files: u64,
+    /// The unsupported files field.
+    pub unsupported_files: u64,
 }
 
 impl CellAccount {
     #[must_use]
+    /// Summary.
+    #[inline]
     pub fn summary(&self) -> String {
         format!(
             "coverage sources {}: {} raw, {} excluded, {} eligible, {} covered lines; {} eligible, {} support, {} excluded, {} unsupported files",
@@ -67,6 +100,8 @@ impl CellAccount {
         )
     }
 
+    /// Record orphans.
+    #[inline]
     pub fn record_orphans(&mut self, paths: impl IntoIterator<Item = String>) {
         let found: BTreeSet<String> = paths.into_iter().collect();
         for path in found {
@@ -78,6 +113,8 @@ impl CellAccount {
     }
 
     #[must_use]
+    /// Meets.
+    #[inline]
     pub fn meets(&self, minimum: u32) -> bool {
         self.errors.is_empty()
             && self.eligible_lines > 0
@@ -113,11 +150,13 @@ pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
 }
 
 #[must_use]
+/// Orphan candidates.
+#[inline]
 pub fn orphan_candidates(tracked: &[String], ignored_prefixes: &[String]) -> Vec<String> {
     let mut out: Vec<String> = tracked
         .iter()
         .filter(|path| is_covered_language(path))
-        .filter(|path| *path != dx_path::state::DX_DIR && !path.starts_with(".dx/"))
+        .filter(|path| *path != DX_DIR && !path.starts_with(".dx/"))
         .filter(|path| {
             !ignored_prefixes.iter().any(|prefix| {
                 let prefix = prefix.trim_start_matches("./").trim_end_matches('/');
@@ -171,9 +210,9 @@ pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> Str
 }
 
 enum Resolved {
-    Path(String),
     Dependency,
     Other,
+    Path(String),
 }
 
 fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
@@ -197,22 +236,26 @@ fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
     }
 }
 
+/// Parse source manifest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxError> {
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     let cell = match header.as_slice() {
         [MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => (*cell).to_owned(),
         _ => {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "unsupported source manifest header: {:?}",
                 header.join(" ")
             )));
         }
     };
     if cell == UNKNOWN_CELL {
-        return Err(dx_error::DxError::failure(
-            "source manifest names an unknown cell",
-        ));
+        return Err(DxError::failure("source manifest names an unknown cell"));
     }
     let mut manifest = SourceManifest {
         cell,
@@ -223,12 +266,12 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
         let lineno = index + 2;
         let fields: Vec<&str> = line.splitn(3, ' ').collect();
         let [kind, origin, path] = fields.as_slice() else {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "malformed source manifest row {lineno}: {line:?}"
             )));
         };
         if *kind == "cell" {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "source manifest names more than one cell at row {lineno}"
             )));
         }
@@ -236,7 +279,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             "prod" => false,
             "test" => true,
             _ => {
-                return Err(dx_error::DxError::failure(format!(
+                return Err(DxError::failure(format!(
                     "unknown source kind {kind:?} at row {lineno}"
                 )));
             }
@@ -245,13 +288,13 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             "source" => false,
             "generated" => true,
             _ => {
-                return Err(dx_error::DxError::failure(format!(
+                return Err(DxError::failure(format!(
                     "unknown source origin {origin:?} at row {lineno}"
                 )));
             }
         };
         if path.is_empty() {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "malformed source manifest row {lineno}: {line:?}"
             )));
         }
@@ -276,7 +319,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
     let mut errors = Vec::new();
     alias_errors("source manifest", &paths, &mut errors);
     match errors.into_iter().next() {
-        Some(error) => Err(dx_error::DxError::failure(error)),
+        Some(error) => Err(DxError::failure(error)),
         None => Ok(manifest),
     }
 }
@@ -313,7 +356,7 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
         Some(LineComment::ParenStar) => "(*",
         _ => "//",
     };
-    source.lines().zip(1u32..).all(|(line, number)| {
+    source.lines().zip(1_u32..).all(|(line, number)| {
         let text = line.trim();
         text.is_empty() || text.starts_with(marker) || is_ignored(&ignores, number)
     })
@@ -344,19 +387,24 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
     errors
 }
 
+/// Account.
+#[inline]
 pub fn account(
     manifests: &[SourceManifest],
     lcov_documents: &[String],
     load_source: &dyn Fn(&str) -> Result<String, LcovError>,
 ) -> CellAccount {
     let mut result = CellAccount::default();
-    let cells: BTreeSet<&str> = manifests.iter().map(|m| m.cell.as_str()).collect();
+    let cells: BTreeSet<&str> = manifests
+        .iter()
+        .map(|module| module.cell.as_str())
+        .collect();
     result.cell = cells
         .iter()
         .next()
         .copied()
         .unwrap_or(UNKNOWN_CELL)
-        .to_owned();
+        .to_string();
     if manifests.is_empty() {
         result
             .errors
@@ -370,7 +418,7 @@ pub fn account(
         ));
     }
     let mut owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
-    for row in manifests.iter().flat_map(|m| &m.rows) {
+    for row in manifests.iter().flat_map(|module| &module.rows) {
         let slot = owned
             .entry(source_key(&row.path))
             .or_insert_with(|| (row.path.clone(), row.test));

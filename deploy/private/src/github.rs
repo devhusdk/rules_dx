@@ -1,21 +1,32 @@
 use crate::api_compat::{ApiCheckMode, Baseline, Outcome, conclude};
-use crate::archive::basename;
+use crate::archive::*;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, placeholder_refusal,
     run_publish, scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::copy_verified;
+use crate::stage::*;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use std::fmt;
-use std::io;
+use alloc::fmt;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use core::error;
+use core::num;
+use crate::crates;
+use crate::go_api;
+use dx_process::capture;
+use dx_update::conventional;
+use std::collections::HashMap;
+use std::env;
+use std::ffi;
+use std::fs;
+use std::path;
 
 #[derive(Debug)]
-pub enum GithubError {
+pub(crate) enum GithubError {
     Unresolved(String),
-    CrateVersion(crate::crates::CratesError),
+    CrateVersion(crates::CratesError),
     NoFileName(PathBuf),
     UnknownRegistry(String),
     Git(RunError),
@@ -24,7 +35,7 @@ pub enum GithubError {
     GhFailed(String),
     AssetSize {
         name: String,
-        source: core::num::ParseIntError,
+        source: num::ParseIntError,
     },
     UnexpectedGhOutput(String),
     NoRelease,
@@ -52,12 +63,12 @@ impl fmt::Display for GithubError {
     }
 }
 
-impl core::error::Error for GithubError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl error::Error for GithubError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::CrateVersion(source) => Some(source),
             Self::Git(source) | Self::Gh(source) => Some(source),
-            Self::AssetSize { source, name: _ } => Some(source),
+            Self::AssetSize { source, .. } => Some(source),
             Self::Notes(source) => Some(source),
             Self::Unresolved(_)
             | Self::NoFileName(_)
@@ -71,15 +82,14 @@ impl core::error::Error for GithubError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Notes {
+pub(crate) enum Notes {
     None,
     Commits(Vec<String>),
     File(String),
 }
 
 impl Notes {
-    #[must_use]
-    pub fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Self {
+    pub(crate) fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Self {
         match mode {
             "commits" => Self::Commits(diff.to_vec()),
             "file" => Self::File(rloc.to_owned()),
@@ -90,15 +100,15 @@ impl Notes {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Attestation {
-    pub registry: String,
-    pub rlocs: Vec<String>,
+pub(crate) struct Attestation {
+    pub(crate) registry: String,
+    pub(crate) rlocs: Vec<String>,
     #[serde(default)]
-    pub crate_name: String,
+    pub(crate) crate_name: String,
     #[serde(default)]
-    pub version: String,
+    pub(crate) version: String,
     #[serde(default)]
-    pub attach: bool,
+    pub(crate) attach: bool,
 }
 
 struct AttachedCrate {
@@ -133,7 +143,7 @@ fn attached_crates(
             files.push(resolve(rloc).ok_or_else(|| GithubError::Unresolved(rloc.clone()))?);
         }
         let version =
-            crate::crates::crates_version(&files, &attestation.crate_name, &attestation.version)
+            crates::crates_version(&files, &attestation.crate_name, &attestation.version)
                 .map_err(GithubError::CrateVersion)?;
         crates.push(AttachedCrate {
             name: attestation.crate_name.clone(),
@@ -156,7 +166,7 @@ fn attested_names(
         }
         match attestation.registry.as_str() {
             "crates" => {
-                let version = crate::crates::crates_version(
+                let version = crates::crates_version(
                     &paths,
                     &attestation.crate_name,
                     &attestation.version,
@@ -181,8 +191,7 @@ fn attested_names(
 
 const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
 
-#[must_use]
-pub fn attestation_section(repo: &str, names: &[String]) -> String {
+pub(crate) fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
         text.push_str(&format!(
@@ -208,14 +217,14 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
     }
 }
 
-pub struct ReleaseBody<'a> {
-    pub notes: &'a Notes,
-    pub attestations: &'a [Attestation],
-    pub gh_rloc: &'a str,
+pub(crate) struct ReleaseBody<'a> {
+    pub(crate) notes: &'a Notes,
+    pub(crate) attestations: &'a [Attestation],
+    pub(crate) gh_rloc: &'a str,
 }
 
-#[must_use]
-pub fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
+#[cfg(test)]
+pub(crate) fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
     release_command(tag, asset_bases, false)
 }
 
@@ -233,13 +242,13 @@ fn release_command(tag: &str, asset_bases: &[String], with_notes: bool) -> Strin
 }
 
 fn git_output(
-    workspace: Option<&std::ffi::OsString>,
+    workspace: Option<&ffi::OsString>,
     args: &[&str],
 ) -> Result<String, GithubError> {
     let dir = workspace.map_or_else(|| PathBuf::from("."), PathBuf::from);
-    let out = dx_process::capture::run_checked(
-        dx_process::capture::git(&dir).args(args),
-        dx_process::capture::DEFAULT_TIMEOUT,
+    let out = capture::run_checked(
+        capture::git(&dir).args(args),
+        capture::DEFAULT_TIMEOUT,
     )
     .map_err(GithubError::Git)?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -247,7 +256,7 @@ fn git_output(
 
 pub(crate) fn resolve_tag(
     tag: &str,
-    workspace: Option<&std::ffi::OsString>,
+    workspace: Option<&ffi::OsString>,
 ) -> Result<String, GithubError> {
     if tag != "current" {
         return Ok(tag.to_owned());
@@ -266,7 +275,7 @@ pub(crate) fn resolve_tag(
 pub(crate) fn commit_notes(
     tag: &str,
     diff_paths: &[String],
-    workspace: Option<&std::ffi::OsString>,
+    workspace: Option<&ffi::OsString>,
 ) -> Result<String, GithubError> {
     let previous = git_output(
         workspace,
@@ -287,9 +296,9 @@ pub(crate) fn commit_notes(
         None => tag.to_owned(),
     };
     let log = git_output(workspace, &["log", "--format=%H%x00%s%x00%b%x1e", &range])?;
-    let commits = dx_update::conventional::parse(&log);
+    let commits = conventional::parse(&log);
     let mut notes =
-        dx_update::conventional::notes(&commits, dx_update::conventional::DEFAULT_GROUPS);
+        conventional::notes(&commits, conventional::DEFAULT_GROUPS);
     if !diff_paths.is_empty() {
         let base = match previous.as_deref() {
             Some(previous) => previous.to_owned(),
@@ -329,7 +338,7 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
 }
 
 fn github_asset_bases(srcs: &[&PathBuf]) -> io::Result<Vec<String>> {
-    let mut seen: std::collections::HashMap<String, &Path> = std::collections::HashMap::new();
+    let mut seen: HashMap<String, &Path> = HashMap::new();
     let mut bases = Vec::new();
     for src in srcs {
         let base = basename(src)?;
@@ -360,7 +369,8 @@ fn github_asset_lines(sorted: &[&PathBuf], bases: &[String]) -> io::Result<Vec<S
     Ok(lines)
 }
 
-pub fn github_build_staging(
+#[cfg(test)]
+pub(crate) fn github_build_staging(
     asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
@@ -369,7 +379,7 @@ pub fn github_build_staging(
     github_build_staging_with_notes(asset_srcs, outdir, deploy_name, tag, None)
 }
 
-pub fn github_build_staging_with_notes(
+pub(crate) fn github_build_staging_with_notes(
     asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
@@ -380,7 +390,7 @@ pub fn github_build_staging_with_notes(
     sorted.sort();
     let bases = github_asset_bases(&sorted)?;
     let staging = outdir.join(format!("{deploy_name}-release"));
-    std::fs::create_dir_all(&staging)?;
+    fs::create_dir_all(&staging)?;
     let mut lines = vec![String::from("# would-run manifest for github_deploy")];
     for (src, base) in sorted.iter().zip(&bases) {
         let dest = staging.join(base);
@@ -388,10 +398,10 @@ pub fn github_build_staging_with_notes(
         lines.push(format!("asset-sha256: {digest}  {base}"));
     }
     if let Some(notes) = notes {
-        std::fs::write(staging.join("notes.md"), notes.as_bytes())?;
+        fs::write(staging.join("notes.md"), notes.as_bytes())?;
     }
     lines.push(release_command(tag, &bases, notes.is_some()));
-    std::fs::write(staging.join("would-run.txt"), lines.join("\n").as_bytes())?;
+    fs::write(staging.join("would-run.txt"), lines.join("\n").as_bytes())?;
     Ok(staging)
 }
 
@@ -421,7 +431,7 @@ const PREVIOUS_RELEASE_JQ: &str =
 
 fn previous_release(
     gh: &Path,
-    workspace: Option<std::ffi::OsString>,
+    workspace: Option<ffi::OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
     let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
     cmd.args([
@@ -462,7 +472,7 @@ fn previous_release_lines(gh: Option<&Path>, bases: &[String]) -> Vec<String> {
     let Some(gh) = gh else {
         return vec!["  previous release: unavailable (no pinned gh)".to_owned()];
     };
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
+    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
     let (tag, assets) = match previous_release(gh, workspace) {
         Ok(found) => found,
         Err(reason) => return vec![format!("  previous release: unavailable ({reason})")],
@@ -494,13 +504,13 @@ fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
     lines
 }
 
-#[must_use]
-pub fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
+#[cfg(test)]
+pub(crate) fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
     github_main_with_notes(asset_rlocs, deploy_name, tag, &Notes::None, argv)
 }
 
-#[must_use]
-pub fn github_main_with_notes(
+#[cfg(test)]
+pub(crate) fn github_main_with_notes(
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
@@ -535,22 +545,22 @@ pub fn github_main_with_notes(
     )
 }
 
-pub struct GoApi<'a> {
-    pub mode: &'a str,
-    pub baseline: &'a str,
-    pub apidiff_rloc: &'a str,
-    pub go_rloc: &'a str,
-    pub modules: &'a [String],
+pub(crate) struct GoApi<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) baseline: &'a str,
+    pub(crate) apidiff_rloc: &'a str,
+    pub(crate) go_rloc: &'a str,
+    pub(crate) modules: &'a [String],
 }
 
-pub struct Signing<'a> {
-    pub mode: &'a str,
-    pub cosign_rloc: &'a str,
-    pub cosign_version: &'a str,
-    pub cosign_sha256: &'a str,
+pub(crate) struct Signing<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) cosign_rloc: &'a str,
+    pub(crate) cosign_version: &'a str,
+    pub(crate) cosign_sha256: &'a str,
 }
 
-pub fn github_main_checked(
+pub(crate) fn github_main_checked(
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
@@ -578,10 +588,10 @@ pub fn github_main_checked(
     let Some(gh) = run.resolve_optional(body.gh_rloc) else {
         return 1;
     };
-    let gh = match gh.map(std::path::absolute).transpose() {
+    let gh = match gh.map(path::absolute).transpose() {
         Ok(gh) => gh,
         Err(error) => {
-            eprintln!("github_deploy: cannot resolve gh: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: cannot resolve gh: {error}"));
             return 1;
         }
     };
@@ -590,17 +600,17 @@ pub fn github_main_checked(
     let bases = match github_asset_bases(&sorted) {
         Ok(bases) => bases,
         Err(error) => {
-            eprintln!("github_deploy: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: {error}"));
             return 1;
         }
     };
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
+    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
     let live = OwnerGate::requested(env_or_empty);
     let (tag_text, tag_error) = match resolve_tag(tag, workspace.as_ref()) {
         Ok(resolved) => (resolved, None),
         Err(error) if !live => (tag.to_owned(), Some(error)),
         Err(error) => {
-            eprintln!("github_deploy: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: {error}"));
             return 1;
         }
     };
@@ -624,15 +634,15 @@ pub fn github_main_checked(
         let names = match attested_names(attestations, &|rloc| run.resolve(rloc)) {
             Ok(names) => names,
             Err(error) => {
-                eprintln!("github_deploy: {error}");
+                drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         };
         let repo = env_or_empty("GITHUB_REPOSITORY");
         if repo.is_empty() && live {
-            eprintln!(
+            drop(writeln!(io::stderr(), 
                 "github_deploy: GITHUB_REPOSITORY is not set; the attestation lines need OWNER/REPO"
-            );
+            ));
             return 1;
         }
         let repo = if repo.is_empty() {
@@ -644,33 +654,33 @@ pub fn github_main_checked(
     };
     let notes_text = notes_text.map(|text| with_attestations(text, section.as_deref()));
     let Some(sign_mode) = SignMode::parse(signing.mode) else {
-        eprintln!("github_deploy: invalid sign '{}'", signing.mode);
+        drop(writeln!(io::stderr(), "github_deploy: invalid sign '{}'", signing.mode));
         return 1;
     };
     let attached_crates = match attached_crates(attestations, &|rloc| run.resolve(rloc)) {
         Ok(crates) => crates,
         Err(error) => {
-            eprintln!("github_deploy: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: {error}"));
             return 1;
         }
     };
     let identity = match plan_identity(sign_mode, &env_or_empty) {
         Ok(identity) => identity,
         Err(error) if live => {
-            eprintln!("github_deploy: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: {error}"));
             return 1;
         }
         Err(error) => {
-            println!("github_deploy: {error}; a live run would fail");
+            drop(writeln!(io::stdout(), "github_deploy: {error}; a live run would fail"));
             None
         }
     };
     let mode = ApiCheckMode::parse(go_api.mode);
     let (Some(mode), Some(baseline)) = (mode, Baseline::parse(go_api.baseline)) else {
-        eprintln!(
+        drop(writeln!(io::stderr(), 
             "github_deploy: invalid api_compat '{}' or api_baseline '{}'",
             go_api.mode, go_api.baseline
-        );
+        ));
         return 1;
     };
     if mode != ApiCheckMode::Off {
@@ -688,7 +698,7 @@ pub fn github_main_checked(
             ) else {
                 return 1;
             };
-            crate::go_api::go_api_check(
+            go_api::go_api_check(
                 (&apidiff, Some(&go)),
                 &root,
                 go_api.modules,
@@ -708,7 +718,7 @@ pub fn github_main_checked(
             results.into_iter().collect::<Result<(), String>>()
         });
         if let Err(message) = concluded {
-            eprintln!("{message}");
+            drop(writeln!(io::stderr(), "{message}"));
             return 1;
         }
     }
@@ -717,27 +727,27 @@ pub fn github_main_checked(
         let notes_text = match notes_text {
             Ok(text) => text,
             Err(error) => {
-                eprintln!("github_deploy: {error}");
+                drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         };
         if let Some(error) = placeholder_refusal("github_deploy", tag) {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
         if let Some(error) = GITHUB_GATE.refusal(env_or_empty) {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
         let Some(gh) = gh.as_deref() else {
-            eprintln!("github_deploy: the deploy config pins no gh");
+            drop(writeln!(io::stderr(), "github_deploy: the deploy config pins no gh"));
             return 1;
         };
         let mut assets = assets.clone();
         for attached in &attached_crates {
-            match crate::crates::fetch_published_crate(
-                crate::crates::CRATES_INDEX,
-                crate::crates::CRATES_DL,
+            match crates::fetch_published_crate(
+                crates::CRATES_INDEX,
+                crates::CRATES_DL,
                 &attached.name,
                 &attached.version,
                 &attached.files,
@@ -745,7 +755,7 @@ pub fn github_main_checked(
             ) {
                 Ok(path) => assets.push(path),
                 Err(error) => {
-                    eprintln!("github_deploy: {error}");
+                    drop(writeln!(io::stderr(), "github_deploy: {error}"));
                     return 1;
                 }
             }
@@ -755,14 +765,14 @@ pub fn github_main_checked(
         let bases = match github_asset_bases(&sorted) {
             Ok(bases) => bases,
             Err(error) => {
-                eprintln!("github_deploy: {error}");
+                drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         };
         let asset_lines = match github_asset_lines(&sorted, &bases) {
             Ok(lines) => lines,
             Err(error) => {
-                eprintln!("github_deploy: {error}");
+                drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         };
@@ -779,7 +789,7 @@ pub fn github_main_checked(
                 match sign_assets(&pin, identity, &assets, &outdir.join("signatures")) {
                     Ok(bundles) => bundles,
                     Err(error) => {
-                        eprintln!("github_deploy: {error}");
+                        drop(writeln!(io::stderr(), "github_deploy: {error}"));
                         return 1;
                     }
                 }
@@ -789,22 +799,22 @@ pub fn github_main_checked(
         let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
         cmd.arg("release").arg("create").arg(tag);
         for bundle in &bundles {
-            match std::path::absolute(bundle) {
+            match path::absolute(bundle) {
                 Ok(path) => cmd.arg(path),
                 Err(error) => {
-                    eprintln!(
+                    drop(writeln!(io::stderr(), 
                         "github_deploy: cannot resolve {}: {error}",
                         bundle.display()
-                    );
+                    ));
                     return 1;
                 }
             };
         }
         for src in &assets {
-            match std::path::absolute(src) {
+            match path::absolute(src) {
                 Ok(path) => cmd.arg(path),
                 Err(error) => {
-                    eprintln!("github_deploy: cannot resolve {}: {error}", src.display());
+                    drop(writeln!(io::stderr(), "github_deploy: cannot resolve {}: {error}", src.display()));
                     return 1;
                 }
             };
@@ -813,13 +823,13 @@ pub fn github_main_checked(
         if let Some(text) = &notes_text {
             let file = outdir.join("notes.md");
             if let Err(error) =
-                std::fs::create_dir_all(outdir).and_then(|()| std::fs::write(&file, text))
+                fs::create_dir_all(outdir).and_then(|()| fs::write(&file, text))
             {
-                eprintln!("github_deploy: cannot write {}: {error}", file.display());
+                drop(writeln!(io::stderr(), "github_deploy: cannot write {}: {error}", file.display()));
                 return 1;
             }
             cmd.arg("--notes-file")
-                .arg(std::path::absolute(&file).unwrap_or(file));
+                .arg(path::absolute(&file).unwrap_or(file));
         }
         if let Some(workspace) = workspace {
             cmd.current_dir(workspace);
@@ -828,20 +838,20 @@ pub fn github_main_checked(
             Ok(out) if out.success() => {
                 print!("{}", out.stdout_text());
                 eprint!("{}", String::from_utf8_lossy(&out.stderr));
-                println!("github_deploy: published draft {tag}");
+                drop(writeln!(io::stdout(), "github_deploy: published draft {tag}"));
                 for line in asset_lines {
-                    println!("{line}");
+                    drop(writeln!(io::stdout(), "{line}"));
                 }
                 return 0;
             }
             Ok(out) => {
                 print!("{}", out.stdout_text());
                 eprint!("{}", String::from_utf8_lossy(&out.stderr));
-                eprintln!("github_deploy: gh failed with {}", exit_text(&out));
+                drop(writeln!(io::stderr(), "github_deploy: gh failed with {}", exit_text(&out)));
                 return 1;
             }
             Err(error) => {
-                eprintln!("github_deploy: {error}");
+                drop(writeln!(io::stderr(), "github_deploy: {error}"));
                 return 1;
             }
         }
@@ -849,54 +859,54 @@ pub fn github_main_checked(
     let attached = notes_text.as_ref().ok().and_then(|text| text.as_deref());
     match github_build_staging_with_notes(&assets, outdir, deploy_name, tag_text, attached) {
         Ok(staging) => {
-            println!("github_deploy: staged draft release, publishing nothing:");
-            println!("  tag: {tag_text}");
+            drop(writeln!(io::stdout(), "github_deploy: staged draft release, publishing nothing:"));
+            drop(writeln!(io::stdout(), "  tag: {tag_text}"));
             for (src, base) in sorted.iter().zip(&bases) {
-                println!("  asset: {base} ({})", src.display());
+                drop(writeln!(io::stdout(), "  asset: {base} ({})", src.display()));
             }
             for line in attached_crate_lines(&attached_crates) {
-                println!("{line}");
+                drop(writeln!(io::stdout(), "{line}"));
             }
             for line in sbom_lines(&sorted, &bases) {
-                println!("{line}");
+                drop(writeln!(io::stdout(), "{line}"));
             }
             match &identity {
                 Some(identity) => {
-                    println!("  sign: {}", identity.describe());
+                    drop(writeln!(io::stdout(), "  sign: {}", identity.describe()));
                     for base in &bases {
-                        println!("  signature: {}", bundle_name(base));
+                        drop(writeln!(io::stdout(), "  signature: {}", bundle_name(base)));
                     }
                 }
-                None => println!("  sign: none ({})", signing.mode),
+                None => drop(writeln!(io::stdout(), "  sign: none ({})", signing.mode)),
             }
-            println!(
+            drop(writeln!(io::stdout(), 
                 "  command: {}",
                 release_command(tag_text, &bases, attached.is_some())
-            );
+            ));
             match &notes_text {
                 Ok(Some(text)) => {
-                    println!("  notes:");
+                    drop(writeln!(io::stdout(), "  notes:"));
                     for line in text.lines() {
-                        println!("    {line}");
+                        drop(writeln!(io::stdout(), "    {line}"));
                     }
                 }
                 Ok(None) => {}
                 Err(reason) => {
-                    println!("  notes: unavailable ({reason})");
+                    drop(writeln!(io::stdout(), "  notes: unavailable ({reason})"));
                     for line in section.iter().flat_map(|text| text.lines()) {
-                        println!("    {line}");
+                        drop(writeln!(io::stdout(), "    {line}"));
                     }
                 }
             }
-            println!("  staging: {}", staging.display());
-            println!("  manifest: {}", staging.join("would-run.txt").display());
+            drop(writeln!(io::stdout(), "  staging: {}", staging.display()));
+            drop(writeln!(io::stdout(), "  manifest: {}", staging.join("would-run.txt").display()));
             for line in previous_release_lines(gh.as_deref(), &bases) {
-                println!("{line}");
+                drop(writeln!(io::stdout(), "{line}"));
             }
             0
         }
         Err(error) => {
-            eprintln!("github_deploy: {error}");
+            drop(writeln!(io::stderr(), "github_deploy: {error}"));
             1
         }
     }
@@ -905,17 +915,18 @@ pub fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::slice;
     use crate::test_support::*;
 
     #[test]
     fn github_staging_writes_manifest() {
         let scratch = scratch_dir();
         let asset = scratch.path().join("release_demo.tar.gz");
-        std::fs::write(&asset, b"asset-bytes-v1").expect("write asset");
+        fs::write(&asset, b"asset-bytes-v1").expect("write asset");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let staging = github_build_staging(
-            core::slice::from_ref(&asset),
+            slice::from_ref(&asset),
             &outdir,
             "github_demo",
             "v0.0.0-dryrun",
@@ -945,7 +956,7 @@ mod tests {
         );
         write_crate_file(&repo, "lib.go", "package lib\n");
         for dir in [&runfiles, &bin] {
-            std::fs::create_dir_all(dir).expect("dir");
+            fs::create_dir_all(dir).expect("dir");
         }
         for args in [
             &["init", "-q"][..],
@@ -955,7 +966,7 @@ mod tests {
         ] {
             dx_test_scratch::git(&repo, &repo, args).unwrap();
         }
-        std::fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
+        fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
         let marker = scratch.path().join("apidiff-ran");
         let apidiff = runfiles.join("apidiff");
         dx_testing::executable_script(
@@ -974,7 +985,7 @@ mod tests {
         let path = format!(
             "{}:{}",
             bin.display(),
-            std::env::var("PATH").unwrap_or_default()
+            env::var("PATH").unwrap_or_default()
         );
         let outdir = tempfile_stage_dir("dx-deploy-gh-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
@@ -1018,7 +1029,7 @@ mod tests {
                 )
             },
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(marker.exists(), "the live run skipped the check");
         assert!(!gh_log.exists(), "gh ran after a breaking change");
     }
@@ -1027,14 +1038,14 @@ mod tests {
     fn github_staging_without_artifacts_holds_only_the_manifest() {
         let scratch = scratch_dir();
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let staging = github_build_staging(&[], &outdir, "github_draft", "v1").expect("staging");
-        let names: Vec<_> = std::fs::read_dir(&staging)
+        let names: Vec<_> = fs::read_dir(&staging)
             .expect("staging dir")
             .map(|entry| entry.expect("entry").file_name())
             .collect();
         assert_eq!(names, ["would-run.txt"]);
-        let manifest = std::fs::read_to_string(staging.join("would-run.txt")).expect("manifest");
+        let manifest = fs::read_to_string(staging.join("would-run.txt")).expect("manifest");
         assert!(manifest.ends_with("gh release create v1 --draft --verify-tag"));
     }
 
@@ -1044,8 +1055,8 @@ mod tests {
         let first = scratch.path().join("a").join("app.tar.gz");
         let second = scratch.path().join("b").join("app.tar.gz");
         for (path, bytes) in [(&first, b"linux-bytes"), (&second, b"macos-bytes")] {
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("asset dir");
-            std::fs::write(path, bytes).expect("write asset");
+            fs::create_dir_all(path.parent().expect("parent")).expect("asset dir");
+            fs::write(path, bytes).expect("write asset");
         }
         let outdir = scratch.path().join("out");
         let error = github_build_staging(
@@ -1075,9 +1086,9 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        std::fs::write(runfiles.join("b.tar.gz"), b"bee").expect("write b");
-        std::fs::write(runfiles.join("a.tar.gz"), b"ay").expect("write a");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::write(runfiles.join("b.tar.gz"), b"bee").expect("write b");
+        fs::write(runfiles.join("a.tar.gz"), b"ay").expect("write a");
         let log = scratch.path().join("gh.log");
         dx_testing::executable_script(
             &runfiles.join("gh"),
@@ -1124,8 +1135,8 @@ mod tests {
                 )
             },
         );
-        assert_eq!(code, 0);
-        let logged = std::fs::read_to_string(&log).expect("gh log");
+        assert_eq!(code, 0_i32);
+        let logged = fs::read_to_string(&log).expect("gh log");
         let calls: Vec<&str> = logged.lines().collect();
         let a = runfiles.join("a.tar.gz").display().to_string();
         let b = runfiles.join("b.tar.gz").display().to_string();
@@ -1145,7 +1156,7 @@ mod tests {
     fn github_asset_lines_name_each_asset_with_its_sha256() {
         let scratch = scratch_dir();
         let a = scratch.path().join("a.tar.gz");
-        std::fs::write(&a, b"ay").expect("write a");
+        fs::write(&a, b"ay").expect("write a");
         let lines = github_asset_lines(&[&a], &["a.tar.gz".to_owned()]).expect("lines");
         let digest = dx_digest::sha256_file_hex(&a).expect("digest");
         assert_eq!(lines, [format!("  asset: a.tar.gz sha256:{digest}")]);
@@ -1157,9 +1168,9 @@ mod tests {
         let sbom = scratch.path().join("a.spdx.json");
         let bad = scratch.path().join("b.spdx.json");
         let other = scratch.path().join("c.tar.gz");
-        std::fs::write(&sbom, br#"{"packages":[{"name":"a"},{"name":"b"}]}"#).expect("write");
-        std::fs::write(&bad, b"nope").expect("write");
-        std::fs::write(&other, b"x").expect("write");
+        fs::write(&sbom, br#"{"packages":[{"name":"a"},{"name":"b"}]}"#).expect("write");
+        fs::write(&bad, b"nope").expect("write");
+        fs::write(&other, b"x").expect("write");
         let bases = ["a.spdx.json", "b.spdx.json", "c.tar.gz"].map(str::to_owned);
         let lines = sbom_lines(&[&sbom, &bad, &other], &bases);
         assert_eq!(
@@ -1179,7 +1190,7 @@ mod tests {
         }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
+        fs::create_dir_all(&bin).expect("bin");
         let gh = bin.join("gh");
         dx_testing::executable_script(
             &gh,
@@ -1227,7 +1238,7 @@ mod tests {
 
     #[cfg(unix)]
     fn fake_git(bin: &Path) {
-        std::fs::create_dir_all(bin).expect("bin");
+        fs::create_dir_all(bin).expect("bin");
         let git = bin.join("git");
         let script = r#"#!/bin/sh
 case "$1" in
@@ -1334,12 +1345,12 @@ esac
             ],
             || github_main_with_notes(&[], "demo", "current", &Notes::Commits(Vec::new()), &argv),
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         let staging = outdir.join("demo-release");
-        let notes = std::fs::read_to_string(staging.join("notes.md")).expect("notes");
+        let notes = fs::read_to_string(staging.join("notes.md")).expect("notes");
         assert!(notes.contains("## Features"), "{notes}");
         assert!(notes.contains("## Fixes"), "{notes}");
-        let manifest = std::fs::read_to_string(staging.join("would-run.txt")).expect("manifest");
+        let manifest = fs::read_to_string(staging.join("would-run.txt")).expect("manifest");
         assert!(
             manifest
                 .ends_with("gh release create v1.1.0 --draft --verify-tag --notes-file notes.md"),
@@ -1398,7 +1409,7 @@ mod attestation_tests {
         let attestations = vec![
             Attestation {
                 registry: "crates".to_owned(),
-                rlocs: vec![manifest, "crate/src/lib.rs".to_owned()],
+                rlocs: vec![manifest.clone(), "crate/src/lib.rs".to_owned()],
                 crate_name: "demo".to_owned(),
                 version: String::new(),
                 attach: true,
@@ -1452,7 +1463,7 @@ mod attestation_tests {
                 )
             },
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         let attached =
             attached_crates(&attestations, &|rloc| Some(runfiles.join(rloc))).expect("attached");
         assert_eq!(
@@ -1460,7 +1471,7 @@ mod attestation_tests {
             ["  asset: demo-1.2.3.crate (crates.io, after crates_deploy publishes)"]
         );
         let notes =
-            std::fs::read_to_string(outdir.join("demo-release").join("notes.md")).expect("notes");
+            fs::read_to_string(outdir.join("demo-release").join("notes.md")).expect("notes");
         assert_eq!(
             notes,
             attestation_section(
@@ -1489,15 +1500,19 @@ mod attestation_tests {
             "{error:?}"
         );
         assert_eq!(error.to_string(), "cannot resolve pkg/a.jar");
-        let error = attested_names(&[attestation("npm")], &|rloc| Some(PathBuf::from(rloc)))
-            .expect_err("unknown registry");
+        let error = attested_names(&[attestation("npm")], &|rloc| {
+            Some(PathBuf::from(rloc))
+        })
+        .expect_err("unknown registry");
         assert!(
             matches!(&error, GithubError::UnknownRegistry(registry) if registry == "npm"),
             "{error:?}"
         );
         assert_eq!(error.to_string(), "unknown attestation registry 'npm'");
-        let names = attested_names(&[attestation("maven")], &|rloc| Some(PathBuf::from(rloc)))
-            .expect("maven names");
+        let names = attested_names(&[attestation("maven")], &|rloc| {
+            Some(PathBuf::from(rloc))
+        })
+        .expect("maven names");
         assert_eq!(names, ["a.jar"]);
     }
 }

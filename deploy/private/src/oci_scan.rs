@@ -1,7 +1,6 @@
 use std::ffi::OsString;
-use std::fmt;
+use alloc::fmt;
 use std::path::{Path, PathBuf};
-
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
@@ -9,13 +8,23 @@ use dx_audit::image_scan::{
 };
 use dx_error::DxError;
 use dx_process::capture::RunError;
+use std::io;
+use std::io::Write as _;
+use std::env;
+use std::fs;
+use std::time;
+use std::time::SystemTime;
+use crate::signing::ImageSigning;
+use core::error::Error;
+
+const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 
 #[derive(Debug)]
 pub(crate) enum ScanError {
     Audit(DxError),
+    Policy(SecurityProblem),
     Run { binary: PathBuf, source: RunError },
     TrivyFailed { stderr: String },
-    Policy(SecurityProblem),
 }
 
 impl fmt::Display for ScanError {
@@ -31,26 +40,39 @@ impl fmt::Display for ScanError {
     }
 }
 
-impl core::error::Error for ScanError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl Error for ScanError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Audit(source) => Some(source),
-            Self::Run { source, binary: _ } => Some(source),
+            Self::Run { source, .. } => Some(source),
             Self::Policy(source) => Some(source),
-            Self::TrivyFailed { stderr: _ } => None,
+            Self::TrivyFailed { .. } => None,
         }
     }
 }
 
+/// How a deploy reacts to image scan findings.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum ScanMode {
+pub(crate) enum ScanMode {
+    /// Findings fail the deploy.
+    Fail,
+    /// No scan runs.
     #[default]
     Off,
+    /// Findings are reported but do not fail the deploy.
     Warn,
-    Fail,
 }
 
 impl ScanMode {
+    /// Parses `off`, `warn` or `fail`.
+    #[inline]
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
@@ -62,21 +84,28 @@ impl ScanMode {
     }
 }
 
+/// Image checks a deploy runs before it publishes.
+#[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OciChecks {
-    pub scan: ScanMode,
-    pub scan_severity: String,
+pub(crate) struct OciChecks {
+    /// Label that selects policy exceptions.
     pub label: String,
-    pub signing: crate::signing::ImageSigning,
+    /// How scan findings are handled.
+    pub scan: ScanMode,
+    /// Lowest severity that counts.
+    pub scan_severity: String,
+    /// Image signing settings.
+    pub signing: ImageSigning,
 }
 
 impl Default for OciChecks {
+    #[inline]
     fn default() -> Self {
         Self {
             scan: ScanMode::Off,
             scan_severity: "HIGH".to_owned(),
             label: String::new(),
-            signing: crate::signing::ImageSigning::default(),
+            signing: ImageSigning::default(),
         }
     }
 }
@@ -120,8 +149,8 @@ pub(crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
 }
 
 pub(crate) fn today() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seconds = SystemTime::now()
+        .duration_since(time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
     civil_date(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
 }
@@ -160,14 +189,12 @@ pub(crate) fn scan_layout(
     let cache = trivy_cache(workspace, &today(), false, &download).map_err(ScanError::Audit)?;
     let report = run(&trivy_args(layout, &severities, cache.as_deref(), None))?;
     let findings = parse_report(&report).map_err(ScanError::Audit)?;
-    let toml = workspace.and_then(|root| std::fs::read_to_string(root.join("security.toml")).ok());
+    let toml = workspace.and_then(|root| fs::read_to_string(root.join("security.toml")).ok());
     apply_exceptions(findings, label, toml.as_deref(), &today())
 }
 
-const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
-
 pub(crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
-    let binary = std::env::var_os("DX_TRIVY").unwrap_or_else(|| "trivy".into());
+    let binary = env::var_os("DX_TRIVY").unwrap_or_else(|| "trivy".into());
     let mut cmd = scrubbed_command(
         Path::new(&binary),
         &[PUBLISH_CHILD_ENV_KEEP, TRIVY_CHILD_ENV_EXTRA],
@@ -193,7 +220,7 @@ pub(crate) fn scan_and_report(
     if checks.scan == ScanMode::Off {
         return 0;
     }
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
+    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
     match scan_layout(
         layout,
         &checks.scan_severity,
@@ -203,12 +230,12 @@ pub(crate) fn scan_and_report(
     ) {
         Ok(findings) => {
             for line in summary(&findings, &checks.scan_severity) {
-                println!("oci_deploy: {line}");
+                drop(writeln!(io::stdout(), "oci_deploy: {line}"));
             }
             i32::from(checks.scan == ScanMode::Fail && !findings.is_empty())
         }
         Err(error) => {
-            eprintln!("oci_deploy: image scan: {error}");
+            drop(writeln!(io::stderr(), "oci_deploy: image scan: {error}"));
             i32::from(checks.scan == ScanMode::Fail)
         }
     }
@@ -217,11 +244,17 @@ pub(crate) fn scan_and_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process;
 
     const REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
         {"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"},
         {"VulnerabilityID":"CVE-2024-0002","PkgName":"zlib","InstalledVersion":"1.2","Severity":"CRITICAL"}]},
         {"Target":"empty"}]}"#;
+
+    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
+        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
+        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
 
     fn exception(advisory: &str, package: &str, expires: &str) -> String {
         format!(
@@ -314,30 +347,25 @@ mod tests {
         assert_eq!(scan_and_report(layout, &warn, |_| Ok(REPORT.to_owned())), 0);
     }
 
-    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
-        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
-        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
-        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
-
     fn scan_recorded(security: Option<&str>) -> Vec<ImageFinding> {
-        let dir = std::env::temp_dir().join(format!("dx-oci-scan-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
+        let dir = env::temp_dir().join(format!("dx-oci-scan-{}", process::id()));
+        fs::create_dir_all(&dir).expect("dir");
         if let Some(text) = security {
-            std::fs::write(dir.join("security.toml"), text).expect("security.toml");
+            fs::write(dir.join("security.toml"), text).expect("security.toml");
         }
         let found = scan_layout(Path::new("layout"), "HIGH", "", Some(&dir), |args| {
             let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
             if text.contains(&"--download-db-only".into()) {
                 let cache = Path::new(args.last().expect("cache dir"));
-                std::fs::create_dir_all(cache.join("db")).expect("db");
-                std::fs::write(cache.join("db/metadata.json"), "{}").expect("metadata");
+                fs::create_dir_all(cache.join("db")).expect("db");
+                fs::write(cache.join("db/metadata.json"), "{}").expect("metadata");
                 return Ok(String::new());
             }
             assert!(text.contains(&"HIGH,CRITICAL".into()));
             assert!(text.contains(&"--cache-dir".into()));
             Ok(DEBIAN_REPORT.to_owned())
         });
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+        fs::remove_dir_all(&dir).expect("cleanup");
         found.expect("scan")
     }
 
@@ -350,10 +378,7 @@ mod tests {
             "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nset = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
             exception("CVE-2022-3602", "libssl1.1", "2999-01-01")
         );
-        assert_eq!(
-            scan_recorded(Some(&toml)),
-            [] as [dx_audit::image_scan::ImageFinding; 0]
-        );
+        assert!(scan_recorded(Some(&toml)).is_empty());
     }
 
     #[cfg(unix)]

@@ -1,12 +1,15 @@
 use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use dx_update::backend::UvClosure;
 
+/// Configured uv closure.
+#[inline]
 pub fn configured_uv_closure(
     runner: &dyn dx_process::Runner,
     query_runner: &dyn dx_plan::resolve::QueryRunner,
-    workspace: &std::path::Path,
+    workspace: &Path,
     startup: &[String],
     offline: bool,
-) -> dx_update::backend::UvClosure {
+) -> UvClosure {
     let bazel = QueryBazel {
         query_runner,
         workspace,
@@ -17,18 +20,21 @@ pub fn configured_uv_closure(
 
 type Resolved = (Option<String>, Option<String>);
 
-pub struct UvTools<'a> {
-    runner: &'a dyn dx_process::Runner,
-    bazel: &'a dyn dx_tool_resolve::Bazel,
+/// The uv tools type.
+pub struct UvTools<'input> {
+    bazel: &'input dyn dx_tool_resolve::Bazel,
     offline: bool,
-    uv: Option<Resolved>,
     python: Option<Resolved>,
+    runner: &'input dyn dx_process::Runner,
+    uv: Option<Resolved>,
 }
 
-impl<'a> UvTools<'a> {
+impl<'input> UvTools<'input> {
+    /// New.
+    #[inline]
     pub fn new(
-        runner: &'a dyn dx_process::Runner,
-        bazel: &'a dyn dx_tool_resolve::Bazel,
+        runner: &'input dyn dx_process::Runner,
+        bazel: &'input dyn dx_tool_resolve::Bazel,
         offline: bool,
     ) -> Self {
         UvTools {
@@ -49,7 +55,9 @@ impl<'a> UvTools<'a> {
         }
     }
 
-    pub fn closure(&mut self) -> dx_update::backend::UvClosure {
+    /// Closure.
+    #[inline]
+    pub fn closure(&mut self) -> UvClosure {
         use dx_update::backend as be;
         let runner = self.runner;
         let (uv, uv_detail) = if let Some(done) = self.uv.take() {
@@ -57,12 +65,10 @@ impl<'a> UvTools<'a> {
         } else {
             let (path, detail) = self.resolve(be::UV_BIN_VAR, be::UV_LABEL);
             let path = path.filter(|path| {
-                runner
-                    .tool_version(std::path::Path::new(path))
-                    .is_some_and(|line| {
-                        let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
-                        name_and_version.join(" ") == be::UV_VERSION_LINE
-                    })
+                runner.tool_version(Path::new(path)).is_some_and(|line| {
+                    let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
+                    name_and_version.join(" ") == be::UV_VERSION_LINE
+                })
             });
             (path, detail)
         };
@@ -99,13 +105,14 @@ mod tests {
     use core::cell::RefCell;
     use dx_plan::resolve::{CachedInfo, QueryResult, QueryRunner};
     use dx_update::backend as be;
+    use std::fs;
     use std::io;
     use std::path::Path;
 
     struct Calls {
-        root: String,
-        queries: RefCell<Vec<Vec<String>>>,
         infos: RefCell<Vec<Vec<String>>>,
+        queries: RefCell<Vec<Vec<String>>>,
+        root: String,
     }
 
     fn ok(stdout: String) -> io::Result<QueryResult> {
@@ -158,8 +165,8 @@ mod tests {
         let dir = dx_test_scratch::scratch("dx-uv-tools-").expect("scratch");
         for rel in ["external/uv/uv", "external/py/bin/python"] {
             let file = dir.path().join(rel);
-            std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-            std::fs::write(&file, b"").expect("file");
+            fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+            fs::write(&file, b"").expect("file");
         }
         let calls = Calls {
             root: dir.path().to_string_lossy().into_owned(),

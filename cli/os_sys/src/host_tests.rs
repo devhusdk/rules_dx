@@ -1,4 +1,13 @@
 use super::*;
+use core::time::Duration;
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::fs::TryLockError;
+use std::path::Path;
+use std::process::Command;
+use std::process::Stdio;
+use std::thread;
 
 #[test]
 fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
@@ -6,7 +15,7 @@ fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
     let lock = dir.path().join("lock");
     assert_eq!(server_idle(&lock), None);
     assert_eq!(server_idle(dir.path()), None);
-    std::fs::write(&lock, "").expect("lock");
+    fs::write(&lock, "").expect("lock");
     assert_eq!(server_idle(&lock), Some(true));
     assert_eq!(server_idle(&lock), Some(true));
 }
@@ -28,7 +37,7 @@ fn a_lock_held_through_another_handle_is_busy() {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-const WAIT: core::time::Duration = core::time::Duration::from_secs(30);
+const WAIT: Duration = Duration::from_secs(30);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -39,7 +48,7 @@ const WATCH_MAIN: &str = "host::host_tests::watched_parent_main";
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn watched_parent_main() {
-    if let Some(dir) = std::env::var_os(WATCH_DIR) {
+    if let Some(dir) = env::var_os(WATCH_DIR) {
         watched_main(Path::new(&dir));
     }
 }
@@ -47,18 +56,18 @@ fn watched_parent_main() {
 // LCOV_EXCL_START - reason: runs only as the parent or child of the watch test, issue: 8104
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn watched_main(dir: &Path) -> ! {
-    if std::env::var_os(WATCH_CHILD).is_some() {
-        let alive = std::fs::File::create(dir.join("alive.lock")).expect("alive");
+    if env::var_os(WATCH_CHILD).is_some() {
+        let alive = File::create(dir.join("alive.lock")).expect("alive");
         alive.lock().expect("hold alive");
-        std::fs::write(dir.join("ready"), "").expect("ready");
+        fs::write(dir.join("ready"), "").expect("ready");
         park_forever();
     }
-    let mut command = std::process::Command::new(std::env::current_exe().expect("exe"));
-    command
+    let mut command = Command::new(env::current_exe().expect("exe"));
+    let _unused1 = command
         .args(["--exact", WATCH_MAIN])
         .env(WATCH_DIR, dir)
         .env(WATCH_CHILD, "1")
-        .stdin(std::process::Stdio::null());
+        .stdin(Stdio::null());
     watch_parent(&mut command);
     let mut child = command.spawn().expect("spawn the watched child");
     drop(child.wait());
@@ -68,7 +77,7 @@ fn watched_main(dir: &Path) -> ! {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn park_forever() -> ! {
     loop {
-        std::thread::park();
+        thread::park();
     }
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
@@ -77,20 +86,20 @@ fn park_forever() -> ! {
 #[test]
 fn a_watched_child_stops_when_its_parent_dies() {
     let dir = dx_test_scratch::scratch("dx-os-sys-watch-").expect("scratch");
-    let mut parent = std::process::Command::new(std::env::current_exe().expect("exe"))
+    let mut parent = Command::new(env::current_exe().expect("exe"))
         .args(["--exact", WATCH_MAIN])
         .env(WATCH_DIR, dir.path())
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .spawn()
         .expect("spawn the parent");
     dx_test_wait::path_appears(&dir.path().join("ready"), WAIT).expect("the child starts");
     let alive = dir.path().join("alive.lock");
-    let probe = std::fs::File::open(&alive).expect("open alive");
+    let probe = File::open(&alive).expect("open alive");
     let held = probe.try_lock();
     parent.kill().expect("kill the parent");
-    parent.wait().expect("reap the parent");
+    let _unused2 = parent.wait().expect("reap the parent");
     assert!(
-        matches!(held, Err(std::fs::TryLockError::WouldBlock)),
+        matches!(held, Err(TryLockError::WouldBlock)),
         "the child runs while its parent lives"
     );
     dx_test_wait::lock_free(&alive, WAIT).expect("the child stops with its parent");

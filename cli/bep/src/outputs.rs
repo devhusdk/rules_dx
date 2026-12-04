@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 use std::path::Path;
 
@@ -10,6 +10,7 @@ use super::{
     is_plain_relative, local_path_for_bep_file,
 };
 
+#[derive(Debug)]
 struct RawFile {
     line: u64,
     uri: Option<String>,
@@ -17,12 +18,14 @@ struct RawFile {
     path_prefix: Vec<String>,
 }
 
+#[derive(Debug)]
 struct RawSet {
     line: u64,
     files: Vec<RawFile>,
     children: Vec<String>,
 }
 
+#[derive(Debug)]
 struct RawCompletion {
     line: u64,
     label: String,
@@ -44,15 +47,22 @@ struct PendingTarget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Output account.
 pub struct OutputAccount {
+    /// The targets.
     pub targets: Vec<TargetOutput>,
+    /// The no work.
     pub no_work: Vec<TargetOutput>,
+    /// The ended.
     pub ended: bool,
+    /// The gaps.
     pub gaps: Vec<EventGap>,
+    /// The problem.
     pub problem: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
+/// Output events.
 pub struct OutputEvents {
     sets: BTreeMap<String, RawSet>,
     completions: Vec<RawCompletion>,
@@ -76,17 +86,31 @@ fn named_set_id(id: &serde_json::Map<String, Value>) -> Option<&str> {
     None
 }
 
-pub fn collect_account(
-    reader: impl BufRead,
+/// Collect account.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn collect_account<R>(
+    reader: R,
     config: &CollectorConfig,
     artifacts: &dyn ArtifactReader,
     workspace: Option<&Path>,
-) -> Result<OutputAccount, BepError> {
+) -> Result<OutputAccount, BepError>
+where
+    R: BufRead,
+{
     read_output_events(reader).account(config, artifacts, workspace)
 }
 
 #[must_use]
-pub fn read_output_events(reader: impl BufRead) -> OutputEvents {
+/// Read output events.
+#[inline]
+pub fn read_output_events<R>(reader: R) -> OutputEvents
+where
+    R: BufRead,
+{
     let mut events = OutputEvents::default();
     let mut ledger = EventLedger::default();
     let mut lines = EventLines::new(reader);
@@ -178,7 +202,7 @@ where
                     children.push(child_id.to_owned());
                 }
             }
-            events.sets.entry(set_id.to_owned()).or_insert(RawSet {
+            let _set = events.sets.entry(set_id.to_owned()).or_insert(RawSet {
                 line: line_no,
                 files: raw,
                 children,
@@ -240,6 +264,12 @@ where
 }
 
 impl OutputEvents {
+    /// Account.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn account(
         &self,
         config: &CollectorConfig,
@@ -283,7 +313,7 @@ impl OutputEvents {
                         for set in file_sets {
                             let set_id = set
                                 .as_object()
-                                .and_then(|s| s.get("id"))
+                                .and_then(|set| set.get("id"))
                                 .and_then(Value::as_str)
                                 .ok_or_else(|| BepError::MalformedEvent {
                                     line: line_no,
@@ -347,11 +377,13 @@ impl OutputEvents {
                         line: file.line,
                         reason: "named set file without uri".to_owned(),
                     })?;
-                    seen.entry(uri).or_insert((
-                        file.line,
-                        file.name.clone(),
-                        file.path_prefix.clone(),
-                    ));
+                    let _entry = seen.entry(uri).or_insert_with(|| {
+                        (
+                            file.line,
+                            file.name.clone(),
+                            file.path_prefix.clone(),
+                        )
+                    });
                 }
                 for child in &set.children {
                     stack.push((child.clone(), set.line));
@@ -383,7 +415,7 @@ impl OutputEvents {
                 let bytes =
                     artifacts
                         .read_artifact(&path)
-                        .map_err(|e| BepError::UnreadableArtifact {
+                        .map_err(|error| BepError::UnreadableArtifact {
                             path: path.display().to_string(),
                             message: e.to_string(),
                         })?;
@@ -392,11 +424,11 @@ impl OutputEvents {
                     bytes,
                 });
             }
-            collected.sort_by(|a, b| {
-                a.exec_path
+            collected.sort_by(|left, right| {
+                left.exec_path
                     .as_os_str()
                     .as_encoded_bytes()
-                    .cmp(b.exec_path.as_os_str().as_encoded_bytes())
+                    .cmp(right.exec_path.as_os_str().as_encoded_bytes())
             });
             outputs.push(TargetOutput {
                 label: target.label.clone(),
@@ -408,8 +440,8 @@ impl OutputEvents {
                 artifacts: collected,
             });
         }
-        outputs.sort_by(|a, b| a.label.as_bytes().cmp(b.label.as_bytes()));
-        no_work.sort_by(|a, b| a.label.as_bytes().cmp(b.label.as_bytes()));
+        outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
+        no_work.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
         Ok(OutputAccount {
             targets: outputs,
             no_work,
@@ -432,9 +464,10 @@ fn mentions_group(output_groups: Option<&Value>, group: &str) -> bool {
     output_groups
         .and_then(Value::as_array)
         .is_some_and(|groups| {
-            groups.iter().any(|g| {
-                g.as_object()
-                    .and_then(|g| g.get("name"))
+            groups.iter().any(|entry| {
+                entry
+                    .as_object()
+                    .and_then(|fields| fields.get("name"))
                     .and_then(Value::as_str)
                     == Some(group)
             })
@@ -443,6 +476,12 @@ fn mentions_group(output_groups: Option<&Value>, group: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use core::cell::Cell;
+    use std::fs;
+    use std::io;
+    use std::io::BufReader;
+    use std::io::ErrorKind;
+    use std::io::Read;
     use super::*;
     use crate::{ArtifactReader, CollectorConfig};
     use std::collections::HashMap;
@@ -454,9 +493,9 @@ mod tests {
     }
 
     impl ArtifactReader for FakeArtifacts {
-        fn read_artifact(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
             self.files.get(path).cloned().ok_or_else(|| {
-                std::io::Error::new(std::io::ErrorKind::NotFound, "missing artifact")
+                io::Error::new(ErrorKind::NotFound, "missing artifact")
             })
         }
     }
@@ -464,8 +503,8 @@ mod tests {
     struct FsArtifacts;
 
     impl ArtifactReader for FsArtifacts {
-        fn read_artifact(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-            std::fs::read(path)
+        fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
+            fs::read(path)
         }
     }
 
@@ -476,7 +515,7 @@ mod tests {
     fn named_set(id: &str, uris: &[String]) -> String {
         let files: Vec<String> = uris
             .iter()
-            .map(|u| format!(r#"{{"name": "result.pb", "uri": "{u}"}}"#))
+            .map(|uri| format!(r#"{{"name": "result.pb", "uri": "{uri}"}}"#))
             .collect();
         format!(
             r#"{{"id": {{"namedSetOfFiles": {{"id": "{id}"}}}}, "namedSetOfFiles": {{"files": [{}]}}}}"#,
@@ -491,7 +530,7 @@ mod tests {
     }
 
     fn group_ref(name: &str, sets: &[&str]) -> String {
-        let refs: Vec<String> = sets.iter().map(|s| format!(r#"{{"id": "{s}"}}"#)).collect();
+        let refs: Vec<String> = sets.iter().map(|name| format!(r#"{{"id": "{name}"}}"#)).collect();
         format!(r#"{{"name": "{name}", "fileSets": [{}]}}"#, refs.join(","))
     }
 
@@ -664,25 +703,22 @@ mod tests {
     #[test]
     fn unreadable_stream_lines_fail() {
         struct FailRead;
-        impl std::io::Read for FailRead {
-            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "boom"))
+        impl Read for FailRead {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::new(ErrorKind::BrokenPipe, "boom"))
             }
         }
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
         let err = collect_account(
-            std::io::BufReader::new(FailRead),
+            BufReader::new(FailRead),
             &config(),
             &artifacts,
             None,
         )
         .expect_err("unreadable line");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
     }
 
     fn one_target_stream() -> String {
@@ -775,10 +811,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("object files");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
     }
 
     #[test]
@@ -795,7 +828,7 @@ mod tests {
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
-        assert_eq!(got[0].artifacts, [] as [CollectedArtifact; 0]);
+        assert_eq!(got[0].artifacts, Vec::<CollectedArtifact>::new());
     }
 
     fn modern_set(id: &str, body: &str) -> String {
@@ -883,10 +916,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("child id");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
     }
 
     #[test]
@@ -902,7 +932,7 @@ mod tests {
             err,
             BepError::MalformedEvent {
                 reason,
-                line: _
+                ..
             } if reason.contains("fileSets must be an array")
         ));
     }
@@ -979,7 +1009,7 @@ mod tests {
         assert_eq!(got.len(), 2);
         for output in &got {
             assert!(!output.success);
-            assert_eq!(output.artifacts, [] as [CollectedArtifact; 0]);
+            assert_eq!(output.artifacts, Vec::<CollectedArtifact>::new());
         }
     }
 
@@ -1023,7 +1053,7 @@ mod tests {
         let got = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect("collect")
             .targets;
-        assert_eq!(got, [] as [TargetOutput; 0]);
+        assert_eq!(got, Vec::<TargetOutput>::new());
     }
 
     #[test]
@@ -1037,7 +1067,7 @@ mod tests {
             .targets;
         assert_eq!(got.len(), 1);
         assert!(!got[0].success);
-        assert_eq!(got[0].artifacts, [] as [CollectedArtifact; 0]);
+        assert_eq!(got[0].artifacts, Vec::<CollectedArtifact>::new());
     }
 
     #[test]
@@ -1051,7 +1081,7 @@ mod tests {
             .targets;
         assert_eq!(got.len(), 1);
         assert!(got[0].success);
-        assert_eq!(got[0].artifacts, [] as [CollectedArtifact; 0]);
+        assert_eq!(got[0].artifacts, Vec::<CollectedArtifact>::new());
     }
 
     #[test]
@@ -1067,10 +1097,7 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("uri missing");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
     }
 
     #[test]
@@ -1145,7 +1172,7 @@ mod tests {
             .targets;
         assert_eq!(got.len(), 1);
         assert!(!got[0].success);
-        assert_eq!(got[0].artifacts, [] as [CollectedArtifact; 0]);
+        assert_eq!(got[0].artifacts, Vec::<CollectedArtifact>::new());
     }
 
     #[test]
@@ -1157,7 +1184,7 @@ mod tests {
         let got = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect("collect")
             .targets;
-        assert_eq!(got, [] as [TargetOutput; 0]);
+        assert_eq!(got, Vec::<TargetOutput>::new());
     }
 
     #[test]
@@ -1167,7 +1194,7 @@ mod tests {
         };
         let account = collect_account(Cursor::new("not json\n"), &config(), &artifacts, None)
             .expect("cut-off tail");
-        assert_eq!(account.targets, [] as [TargetOutput; 0]);
+        assert_eq!(account.targets, Vec::<TargetOutput>::new());
         assert!(
             account
                 .problem
@@ -1175,10 +1202,7 @@ mod tests {
         );
         let err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
             .expect_err("array");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
         let err = collect_account(
             Cursor::new(r#"{"completed": {"success": true}}"#),
             &config(),
@@ -1186,10 +1210,7 @@ mod tests {
             None,
         )
         .expect_err("no id");
-        assert!(matches!(
-            err,
-            BepError::MalformedEvent { line: _, reason: _ }
-        ));
+        assert!(matches!(err, BepError::MalformedEvent { line: _, reason: _ }));
     }
 
     #[test]
@@ -1211,13 +1232,13 @@ mod tests {
     #[test]
     fn remote_uris_fail_without_network_fetch() {
         struct NoReadReader {
-            reads: core::cell::Cell<usize>,
+            reads: Cell<usize>,
         }
         impl ArtifactReader for NoReadReader {
-            fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
+            fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
                 self.reads.set(self.reads.get() + 1);
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::Unsupported,
+                Err(io::Error::new(
+                    ErrorKind::Unsupported,
                     "reader must not be reached",
                 ))
             }
@@ -1228,7 +1249,7 @@ mod tests {
         ]
         .join("\n");
         let reader = NoReadReader {
-            reads: core::cell::Cell::new(0),
+            reads: Cell::new(0),
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &reader, None).expect_err("remote");
@@ -1240,7 +1261,7 @@ mod tests {
         );
         assert_eq!(reader.reads.get(), 0);
         let probe = NoReadReader {
-            reads: core::cell::Cell::new(0),
+            reads: Cell::new(0),
         };
         assert!(probe.read_artifact(Path::new("/out/a.pb")).is_err());
         assert_eq!(probe.reads.get(), 1);
@@ -1260,7 +1281,7 @@ mod tests {
         let mut uris = Vec::new();
         for (name, escaped) in names {
             let path = dir.path().join(name);
-            std::fs::write(&path, name.as_bytes()).expect("write");
+            fs::write(&path, name.as_bytes()).expect("write");
             uris.push(format!(
                 "file:///{}/{escaped}",
                 root.trim_start_matches('/')
@@ -1286,7 +1307,7 @@ mod tests {
             .iter()
             .map(|(name, _)| {
                 let path = dir.path().join(name);
-                let bytes = std::fs::read(&path).expect("read");
+                let bytes = fs::read(&path).expect("read");
                 (path, bytes)
             })
             .collect::<Vec<_>>();
@@ -1303,8 +1324,8 @@ mod tests {
         local.push("k8-fastbuild");
         local.push("bin");
         local.push("q/a.pb");
-        std::fs::create_dir_all(local.parent().expect("parent")).expect("dirs");
-        std::fs::write(&local, b"cached-bytes").expect("write");
+        fs::create_dir_all(local.parent().expect("parent")).expect("dirs");
+        fs::write(&local, b"cached-bytes").expect("write");
         let file = r#"{"name": "q/a.pb", "uri": "bytestream://remote.buildbuddy.io/blobs/abc/12", "pathPrefix": ["bazel-out", "k8-fastbuild", "bin"]}"#;
         let stream = [
             format!(
@@ -1346,10 +1367,10 @@ mod tests {
             Some(dir.path()),
         )
         .expect_err("nameless bytestream must fail");
-        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
+        assert!(matches!(err, BepError::UnsupportedUri { .. }));
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("no workspace");
-        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
+        assert!(matches!(err, BepError::UnsupportedUri { .. }));
     }
 
     #[test]
@@ -1364,22 +1385,16 @@ mod tests {
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &artifacts, None).expect_err("missing");
-        assert!(matches!(
-            err,
-            BepError::UnreadableArtifact {
-                path: _,
-                message: _
-            }
-        ));
+        assert!(matches!(err, BepError::UnreadableArtifact { .. }));
     }
 
     #[test]
     fn duplicate_artifacts_deduplicated() {
         struct CountingReader {
-            reads: core::cell::Cell<usize>,
+            reads: Cell<usize>,
         }
         impl ArtifactReader for CountingReader {
-            fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
+            fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
                 self.reads.set(self.reads.get() + 1);
                 Ok(vec![7])
             }
@@ -1391,7 +1406,7 @@ mod tests {
         ]
         .join("\n");
         let reader = CountingReader {
-            reads: core::cell::Cell::new(0),
+            reads: Cell::new(0),
         };
         let got = collect_account(Cursor::new(stream), &config(), &reader, None)
             .expect("collect")
@@ -1504,7 +1519,7 @@ mod tests {
             assert!(problem.starts_with("line 5: invalid JSON"), "{problem}");
         }
         let links = account(&CollectorConfig::new("dx_links").expect("group"));
-        assert_eq!(links.targets, [] as [TargetOutput; 0]);
+        assert!(links.targets.is_empty());
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
             aspects: BTreeSet::new(),

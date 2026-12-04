@@ -1,3 +1,5 @@
+//! Run child processes and capture what they write.
+
 #![forbid(unsafe_code)]
 #![deny(
     clippy::indexing_slicing,
@@ -6,26 +8,89 @@
     clippy::string_slice
 )]
 
-use core::sync::atomic::{AtomicI32, Ordering};
-use std::ffi::{OsStr, OsString};
-use std::path::Path;
-use std::process::Command;
+extern crate alloc;
 
+/// Run a command and capture what it writes.
 pub mod capture;
+/// Process groups.
 pub mod groups;
+/// Child process lifecycle.
 pub mod lifecycle;
+/// Process listing.
 #[cfg(unix)]
 pub mod procs;
+/// Process listing.
 #[cfg(windows)]
 #[path = "procs_windows.rs"]
 pub mod procs;
 #[cfg(test)]
 #[path = "procs_tests.rs"]
 mod procs_tests;
+/// Shell quoting.
 pub mod shell;
 
+use core::sync::atomic::{AtomicI32, Ordering};
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::sync::OnceLock;
+
+/// The variable that marks a process started by dx.
 pub const BAZEL_CHILD_ENV: &str = "DX_BAZEL_CHILD";
 
+/// Changes dx decides at startup for every Bazel it starts, such as `BAZEL_SH`.
+static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
+
+static INTERRUPT: AtomicI32 = AtomicI32::new(0);
+
+/// One change dx makes to the environment of each Bazel it starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnvChange {
+    /// Remove the variable.
+    Remove,
+    /// Set the variable to this value.
+    Set(OsString),
+}
+
+/// Gives `command` the Bazel environment when it runs the Bazel launcher.
+///
+/// That is `bazel_env_defaults` for this host plus the changes recorded by
+/// `init_bazel_env`. Other programs are left alone, and a variable the caller
+/// already set or removed on `command` keeps the caller's choice.
+#[inline]
+pub fn apply_bazel_env(command: &mut Command) {
+    let mut changes: Vec<(&'static str, EnvChange)> =
+        bazel_env_defaults(&|name| env::var_os(name), cfg!(target_os = "linux"))
+            .into_iter()
+            .map(|(key, value)| (key, EnvChange::Set(OsString::from(value))))
+            .collect();
+    changes.extend(BAZEL_ENV.get().into_iter().flatten().cloned());
+    apply_env_changes(command, &changes);
+}
+
+fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {
+    if command.get_program() != OsStr::new(launcher_argv0()) {
+        return;
+    }
+    for &(key, ref change) in changes {
+        if command.get_envs().any(|(name, _)| name == OsStr::new(key)) {
+            continue;
+        }
+        match *change {
+            EnvChange::Set(ref value) => {
+                let _: &mut Command = command.env(key, value);
+            }
+            EnvChange::Remove => {
+                let _: &mut Command = command.env_remove(key);
+            }
+        }
+    }
+}
+
+/// The environment variables dx adds to each Bazel it starts on this host.
+#[inline]
 pub fn bazel_env_defaults(
     get: &dyn Fn(&str) -> Option<OsString>,
     linux: bool,
@@ -39,69 +104,16 @@ pub fn bazel_env_defaults(
     defaults
 }
 
-/// One change dx makes to the environment of each Bazel it starts.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EnvChange {
-    Set(OsString),
-    Remove,
-}
-
-/// Changes dx decides at startup for every Bazel it starts, such as `BAZEL_SH`.
-///
-/// dx keeps them here instead of writing its own environment: `set_var` is
-/// unsound once any thread runs, and the changes only matter to Bazel.
-static BAZEL_ENV: std::sync::OnceLock<Vec<(&'static str, EnvChange)>> = std::sync::OnceLock::new();
-
 /// Records the startup environment changes for every Bazel this process starts.
 ///
 /// The first call wins; dx makes it once, after it parses the command line.
+#[inline]
 pub fn init_bazel_env(changes: Vec<(&'static str, EnvChange)>) {
     drop(BAZEL_ENV.set(changes));
 }
 
-/// Gives `command` the Bazel environment when it runs the Bazel launcher.
-///
-/// That is `bazel_env_defaults` for this host plus the changes recorded by
-/// `init_bazel_env`. Other programs are left alone, and a variable the caller
-/// already set or removed on `command` keeps the caller's choice.
-pub fn apply_bazel_env(command: &mut Command) {
-    let mut changes: Vec<(&'static str, EnvChange)> =
-        bazel_env_defaults(&|name| std::env::var_os(name), cfg!(target_os = "linux"))
-            .into_iter()
-            .map(|(key, value)| (key, EnvChange::Set(OsString::from(value))))
-            .collect();
-    changes.extend(BAZEL_ENV.get().into_iter().flatten().cloned());
-    apply_env_changes(command, &changes);
-}
-
-fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {
-    if command.get_program() != OsStr::new(launcher_argv0()) {
-        return;
-    }
-    for (key, change) in changes {
-        if command.get_envs().any(|(name, _)| name == OsStr::new(key)) {
-            continue;
-        }
-        match change {
-            EnvChange::Set(value) => command.env(key, value),
-            EnvChange::Remove => command.env_remove(key),
-        };
-    }
-}
-
-#[must_use]
-pub fn launcher_argv0() -> &'static str {
-    "bazel"
-}
-
-static INTERRUPT: AtomicI32 = AtomicI32::new(0);
-
-/// Records a stop signal; safe inside a signal handler.
-pub fn record_interrupt(signo: i32) {
-    INTERRUPT.store(signo, Ordering::SeqCst);
-}
-
 /// The stop signal recorded so far, if any.
+#[inline]
 pub fn interrupted() -> Option<i32> {
     match INTERRUPT.load(Ordering::SeqCst) {
         0 => None,
@@ -109,9 +121,17 @@ pub fn interrupted() -> Option<i32> {
     }
 }
 
+/// The program name of the Bazel launcher.
+#[inline]
+#[must_use]
+pub const fn launcher_argv0() -> &'static str {
+    "bazel"
+}
+
 /// Gives the owner full access to `path` and everything under it, never following a symlink.
+#[inline]
 pub fn make_writable(path: &Path) {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
         return;
     };
     if metadata.file_type().is_symlink() {
@@ -131,15 +151,20 @@ pub fn make_writable(path: &Path) {
         )]
         permissions.set_readonly(false);
     }
-    // A directory we cannot chmod is still walked: its children may be ours, and remove_tree reports what stays.
-    if std::fs::set_permissions(path, permissions).is_err() && !metadata.is_dir() {
+    if fs::set_permissions(path, permissions).is_err() && !metadata.is_dir() {
         return;
     }
     if metadata.is_dir() {
-        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
             make_writable(&entry.path());
         }
     }
+}
+
+/// Records a stop signal; safe inside a signal handler.
+#[inline]
+pub fn record_interrupt(signo: i32) {
+    INTERRUPT.store(signo, Ordering::SeqCst);
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ fn quality_entries_merge_by_aspect_file() {
             platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
     );
-    assert!(parse_quality(&["{"]).is_err());
+    let _err = parse_quality(&["{"]).unwrap_err();
 }
 
 #[test]
@@ -58,7 +58,8 @@ fn license_entry_is_wanted_by_its_accepted_license() {
     .expect("parse");
     let accepted = BTreeSet::from([license_mark("some-eula")]);
     assert!(merged[0].wanted(&accepted));
-    let other = BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
+    let other =
+        BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
     assert!(!merged[0].wanted(&other));
 }
 
@@ -82,7 +83,7 @@ fn every_quality_language_is_wanted_by_a_file() {
             "{ext} is in {files:?}"
         );
     }
-    assert_ne!(quality_languages(), []);
+    assert_ne!(quality_languages().len(), 0usize);
 }
 
 #[test]
@@ -212,7 +213,7 @@ fn docs_entries_merge_by_aspect_file() {
             aspects: vec!["a_docs".to_owned()],
         }]
     );
-    assert!(parse_docs(&["{"]).is_err());
+    let _err = parse_docs(&["{"]).unwrap_err();
 }
 
 #[test]
@@ -225,7 +226,7 @@ fn every_docs_extension_has_one_aspect_file() {
             assert!(seen.is_none(), "{ext} is in {seen:?} and {}", language.bzl);
         }
     }
-    assert_ne!(docs_languages(), []);
+    assert_ne!(docs_languages().len(), 0usize);
 }
 
 #[test]
@@ -239,7 +240,7 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
         cc.licenses
             .iter()
             .any(|license| license.id == "visual-studio-build-tools"
-                && license.platforms.iter().any(|p| p == "windows_x86_64")),
+                && license.platforms.iter().any(|platform| platform == "windows_x86_64")),
         "{cc:?}"
     );
     assert!(licenses().iter().all(|entry| !entry.licenses.is_empty()));
@@ -267,7 +268,7 @@ fn setup_flags_follow_the_named_languages() {
         ],
     );
     assert_eq!(setup_flags(["rust", "python"]), vec![python, rust]);
-    assert_eq!(setup_flags(["cc", "go"]), [] as [(String, Vec<String>); 0]);
+    assert_eq!(setup_flags(["cc", "go"]).len(), 0usize);
 }
 
 #[test]
@@ -372,7 +373,7 @@ fn command_looks_up_a_tool_of_a_language() {
     ] {
         assert!(rust.contains(&label), "{label}: {rust:?}");
     }
-    assert_eq!(language_commands("haskell"), [] as [&str; 0]);
+    assert_eq!(language_commands("haskell").len(), 0usize);
 }
 
 #[test]
@@ -384,8 +385,8 @@ fn repo_relative_drops_the_rules_dx_repo() {
 #[test]
 fn resolvers_name_the_setup_hub_resolver_labels() {
     assert_eq!(resolvers("zig"), ["@rules_dx//zig/private/tools/lock"]);
-    assert_eq!(resolvers("go"), [] as [std::string::String; 0]);
-    assert_eq!(resolvers("kotlin"), [] as [std::string::String; 0]);
+    assert_eq!(resolvers("go").len(), 0usize);
+    assert_eq!(resolvers("kotlin").len(), 0usize);
 }
 
 #[test]
@@ -401,10 +402,7 @@ fn installed_lists_every_family_id_of_the_aspect_files() {
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted);
-    assert_eq!(
-        installed(["nope.bzl%real_nope_lint_aspect"]),
-        [] as [std::string::String; 0]
-    );
+    assert_eq!(installed(["nope.bzl%real_nope_lint_aspect"]).len(), 0usize);
 }
 
 #[test]

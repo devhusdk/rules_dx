@@ -1,51 +1,57 @@
+//! Process shim for nfpm staging.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 // LCOV_EXCL_START - reason: thin wrapper, issue: 1055
 use core::time::Duration;
+use std::env;
 use std::io::{self, Write as _};
 use std::path::Path;
+use std::process::{self, Command};
+
+use dx_deploy_tools::{bin_cannot, bin_usage, stage_regular_files};
+use dx_process::capture::{Captured, run_captured};
 
 const NFPM_TIMEOUT: Duration = Duration::from_mins(15);
 
-fn forward(out: &dx_process::capture::Captured) -> io::Result<()> {
+fn forward(out: &Captured) -> io::Result<()> {
     io::stdout().write_all(&out.stdout)?;
     io::stderr().write_all(&out.stderr)
 }
 
 fn run(argv: &[String]) -> i32 {
-    let usage = || dx_deploy_tools::bin_usage("nfpm_stage", "<stage> <src>... -- <nfpm> <arg>...");
-    let Some(split) = argv.iter().position(|a| a == "--") else {
+    let usage = || bin_usage("nfpm_stage", "<stage> <src>... -- <nfpm> <arg>...");
+    let Some(split) = argv.iter().position(|arg| arg == "--") else {
         return usage();
     };
     let (head, tail) = argv.split_at(split);
-    let (Some((stage, srcs)), Some((nfpm, args))) = (
-        head.get(1..).and_then(|h| h.split_first()),
-        tail.get(1..).and_then(|t| t.split_first()),
+    let (Some((stage_arg, srcs)), Some((nfpm, args))) = (
+        head.get(1..).and_then(|rest| rest.split_first()),
+        tail.get(1..).and_then(|rest| rest.split_first()),
     ) else {
         return usage();
     };
-    let stage = Path::new(stage);
+    let stage = Path::new(stage_arg);
     // LCOV_EXCL_STOP - reason: end thin wrapper, issue: 1055
-    if let Err(error) = dx_deploy_tools::stage_regular_files(stage, srcs) {
-        return dx_deploy_tools::bin_cannot("nfpm_stage", "stage files into", stage, error);
+    if let Err(error) = stage_regular_files(stage, srcs) {
+        return bin_cannot("nfpm_stage", "stage files into", stage, error);
     }
-    match dx_process::capture::run_captured(
-        std::process::Command::new(nfpm).args(args),
+    match run_captured(
+        Command::new(nfpm).args(args),
         NFPM_TIMEOUT,
     ) {
         Ok(out) => match forward(&out) {
             Ok(()) => out.code.unwrap_or(1),
-            Err(error) => dx_deploy_tools::bin_cannot(
+            Err(error) => bin_cannot(
                 "nfpm_stage",
                 "forward the output of",
                 Path::new(nfpm),
                 error,
             ),
         },
-        Err(error) => dx_deploy_tools::bin_cannot("nfpm_stage", "run", Path::new(nfpm), error),
+        Err(error) => bin_cannot("nfpm_stage", "run", Path::new(nfpm), error),
     }
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    process::exit(run(&env::args().collect::<Vec<_>>()));
 }

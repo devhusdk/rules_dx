@@ -147,26 +147,23 @@ fn bare_hash_anchor_links_to_top() {
 
 #[test]
 fn slug_matches_github_fixtures() {
-    assert_eq!(
-        slug("\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"),
-        "\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}"
-    );
-    assert_eq!(slug("\u{4f60}\u{597d}"), "\u{4f60}\u{597d}");
-    assert_eq!(slug("\u{1f604} emoji"), "-emoji");
-    assert_eq!(slug("\u{c6}\u{fa}\u{171}"), "\u{e6}\u{fa}\u{171}");
+    assert_eq!(slug("Привет"), "привет");
+    assert_eq!(slug("你好"), "你好");
+    assert_eq!(slug("😄 emoji"), "-emoji");
+    assert_eq!(slug("Æúű"), "æúű");
     assert_eq!(slug("a   b"), "a---b");
     assert_eq!(slug("rules_android"), "rules_android");
     assert_eq!(slug("C# basics"), "c-basics");
-    assert_eq!(slug("x\u{b2}"), "x");
+    assert_eq!(slug("x²"), "x");
     assert_eq!(slug("dx check --here"), "dx-check---here");
 }
 
 #[test]
 fn unicode_anchors_resolve() {
-    let text = "# T\n\n## \u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\n\n## \u{4f60}\u{597d}\n\nSee [ru](#\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}) and [zh](#\u{4f60}\u{597d}).\n";
+    let text = "# T\n\n## Привет\n\n## 你好\n\nSee [ru](#привет) and [zh](#你好).\n";
     let outcome = check_markdown(text);
     assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
-    let text = "# T\n\n## \u{1f604} emoji\n\n## \u{c6}\u{fa}\u{171}\n\nSee [e](#-emoji) and [a](#\u{e6}\u{fa}\u{171}).\n";
+    let text = "# T\n\n## 😄 emoji\n\n## Æúű\n\nSee [e](#-emoji) and [a](#æúű).\n";
     let outcome = check_markdown(text);
     assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
 }
@@ -298,8 +295,8 @@ fn cli_no_sources_is_a_no_op() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &[]);
     assert_eq!(code, 0);
-    assert_eq!(out, [] as [std::string::String; 0]);
-    assert_eq!(err, [] as [std::string::String; 0]);
+    assert!(out.is_empty());
+    assert!(err.is_empty());
 }
 
 #[test]
@@ -307,7 +304,7 @@ fn cli_unknown_argument_fails() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--bogus", "x"]);
     assert_eq!(code, 2);
-    assert_eq!(out, [] as [std::string::String; 0]);
+    assert!(out.is_empty());
     assert!(err[0].contains("unknown argument: --bogus"), "{err:?}");
 }
 
@@ -334,7 +331,7 @@ fn cli_unreadable_file_fails_closed() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
     assert_eq!(code, 2);
-    assert_eq!(out, [] as [std::string::String; 0]);
+    assert!(out.is_empty());
     assert_eq!(err, vec!["cannot read page.md: missing fixture".to_owned()]);
 }
 
@@ -362,7 +359,7 @@ fn cli_bare_positional_is_unknown_argument() {
     for token in ["oops", "-x", "--help"] {
         let (code, out, err) = run_harness(&files, &[token]);
         assert_eq!(code, 2, "{token}");
-        assert_eq!(out, [] as [std::string::String; 0]);
+        assert!(out.is_empty());
         assert_eq!(err[0], format!("unknown argument: {token}"), "{token}");
         assert!(err[1].starts_with("usage: quality_markdown"), "{err:?}");
     }
@@ -472,11 +469,11 @@ fn cli_findings_serialize_as_stable_json_lines() {
         path: "p.md",
         line: 3,
         kind: "heading-hierarchy",
-        message: "a\"b\\c\n\u{e9}\u{2713}",
+        message: "a\"b\\c\né✓",
     };
     assert_eq!(
         serde_json::to_string(&line).expect("serializes"),
-        "{\"path\":\"p.md\",\"line\":3,\"kind\":\"heading-hierarchy\",\"message\":\"a\\\"b\\\\c\\n\u{e9}\u{2713}\"}"
+        "{\"path\":\"p.md\",\"line\":3,\"kind\":\"heading-hierarchy\",\"message\":\"a\\\"b\\\\c\\né✓\"}"
     );
 }
 

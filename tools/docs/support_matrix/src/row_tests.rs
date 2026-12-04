@@ -1,10 +1,13 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+use core::error;
 use std::collections::{BTreeMap, BTreeSet};
+use std::env;
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -61,18 +64,13 @@ impl fmt::Display for RowTestsError {
     }
 }
 
-impl core::error::Error for RowTestsError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl error::Error for RowTestsError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
-            Self::Spawn { source, program: _ } => Some(source),
-            Self::QueryLine { source, line: _ } | Self::Serialize { source, path: _ } => {
-                Some(source)
-            }
+            Self::Spawn { source, .. } => Some(source),
+            Self::QueryLine { source, .. } | Self::Serialize { source, .. } => Some(source),
             Self::Write(source) => Some(source),
-            Self::Usage
-            | Self::NoWorkspace
-            | Self::Bazel { verb: _, stderr: _ }
-            | Self::NoRule { line: _ } => None,
+            Self::Usage | Self::NoWorkspace | Self::Bazel { .. } | Self::NoRule { .. } => None,
         }
     }
 }
@@ -122,7 +120,7 @@ fn rules(text: &str) -> Result<Vec<Value>, RowTestsError> {
         .collect()
 }
 
-fn attribute<'a>(rule: &'a Value, name: &str) -> Option<&'a Value> {
+fn attribute<'input>(rule: &'input Value, name: &str) -> Option<&'input Value> {
     rule.get("attribute")?
         .as_array()?
         .iter()
@@ -164,7 +162,7 @@ fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<Str
         }
         for tag in strings(rule, "tags") {
             if let Some(row) = tag.strip_prefix(prefix) {
-                out.entry(row.to_owned()).or_default().insert(label.clone());
+                let _unused1 = out.entry(row.to_owned()).or_default().insert(label.clone());
             }
         }
     }
@@ -186,12 +184,11 @@ fn write_json(
 }
 
 fn run() -> Result<(), RowTestsError> {
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     let program = args.next().ok_or(RowTestsError::Usage)?;
     let platform = args.next().ok_or(RowTestsError::Usage)?;
     let flags: Vec<String> = args.collect();
-    let workspace =
-        std::env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
+    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").ok_or(RowTestsError::NoWorkspace)?;
     let workspace = Path::new(&workspace);
     let tagged = rules(&bazel(
         &program,

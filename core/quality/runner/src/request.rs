@@ -1,29 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-
-use serde::Deserialize;
-
 use crate::StageSpec;
 use crate::real::{PathTool, REAL_TOOLS};
+use alloc::collections::{BTreeMap, BTreeSet};
+use serde::Deserialize;
+use std::path::PathBuf;
 
-pub const REQUEST_SCHEMA_VERSION: u32 = 1;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RequestTool {
-    pub binary: Option<PathBuf>,
-    pub config_rel: Option<String>,
-    pub edition: Option<String>,
-    pub dialect: Option<String>,
-    pub args: Vec<String>,
-    pub files: Vec<(String, String)>,
-    pub file_lists: Vec<PathBuf>,
-    pub dep_lists: Vec<PathBuf>,
-    pub env: Vec<(String, String)>,
-    pub upstream: Vec<PathBuf>,
-    pub search_paths: Vec<PathBuf>,
-    pub path_tools: Vec<PathTool>,
-}
-
+/// Path tool allowlist.
 pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("vale", &["rst2html", "asciidoctor"]),
     ("helm", &["kubeconform"]),
@@ -33,103 +14,76 @@ pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("actionlint", &["shellcheck"]),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RealRequest {
-    pub producer: String,
-    pub capability: String,
-    pub stages: Vec<StageSpec>,
-    pub sources: Vec<(String, String)>,
-    pub siblings: Vec<(String, String)>,
-    pub resolves: Vec<(String, String)>,
-    pub resolve_lists: Vec<ResolveList>,
-    pub tools: BTreeMap<String, RequestTool>,
-    pub scratch_parent: Option<String>,
-    pub unsafe_fixes: bool,
-}
+/// Request schema version.
+pub const REQUEST_SCHEMA_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResolveList {
-    pub list: PathBuf,
-    pub extensions: Vec<String>,
-    pub strip_roots: Option<PathBuf>,
-}
-
+/// Request error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RequestError {
-    #[error("malformed request: {detail}")]
-    Json { detail: String },
-    #[error("unsupported request schema {found}: want {REQUEST_SCHEMA_VERSION}")]
-    UnsupportedSchema { found: u32 },
-    #[error("empty producer: want a non-empty producer")]
-    EmptyProducer,
-    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability { capability: String },
-    #[error("empty stages: want at least one stage")]
-    EmptyStages,
-    #[error("empty tool id at stage {stage}")]
-    EmptyToolId { stage: usize },
-    #[error("unknown tool {tool:?}: want a real adapter tool")]
-    UnknownTool { tool: String },
-    #[error("duplicate stage for tool {tool:?}")]
-    DuplicateStage { tool: String },
-    #[error("empty class ids at stage {stage}")]
-    EmptyClassIds { stage: usize },
-    #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources { stage: usize },
+    /// Bad path.
     #[error("invalid {role} {path:?}: {reason}")]
     BadPath {
+        /// Role.
         role: String,
+        /// Path.
         path: String,
+        /// Reason.
         reason: String,
     },
-    #[error("tool {tool:?} may not be given {name:?} on its PATH")]
-    UnknownPathTool { tool: String, name: String },
-    #[error("empty exec path for {role} {workspace:?}")]
-    EmptyExec { role: String, workspace: String },
+    /// Duplicate mapping.
     #[error("duplicate {role} {path:?}")]
     DuplicateMapping { role: String, path: String },
-    #[error("{role} {path:?} shadows a checked source")]
-    ShadowedMapping { role: String, path: String },
+    /// Duplicate stage.
+    #[error("duplicate stage for tool {tool:?}")]
+    DuplicateStage { tool: String },
+    /// Empty class ids.
+    #[error("empty class ids at stage {stage}")]
+    EmptyClassIds { stage: usize },
+    /// Empty exec.
+    #[error("empty exec path for {role} {workspace:?}")]
+    EmptyExec { role: String, workspace: String },
+    /// Empty producer.
+    #[error("empty producer: want a non-empty producer")]
+    EmptyProducer,
+    /// Empty stage sources.
+    #[error("empty stage sources at stage {stage}")]
+    EmptyStageSources { stage: usize },
+    /// Empty stages.
+    #[error("empty stages: want at least one stage")]
+    EmptyStages,
+    /// Empty tool id.
+    #[error("empty tool id at stage {stage}")]
+    EmptyToolId { stage: usize },
+    /// Json.
+    #[error("malformed request: {detail}")]
+    Json { detail: String },
+    /// Missing source.
     #[error("stage source {path:?} has no declared source input")]
     MissingSource { path: String },
+    /// Missing tool.
     #[error("stage tool {tool:?} has no declared tool entry")]
     MissingTool { tool: String },
-    #[error("tool entry {tool:?} is used by no stage")]
-    UnreferencedTool { tool: String },
+    /// Shadowed mapping.
+    #[error("{role} {path:?} shadows a checked source")]
+    ShadowedMapping { role: String, path: String },
+    /// Tool without binary.
     #[error("tool entry {tool:?} has neither a binary nor upstream diagnostics")]
     ToolWithoutBinary { tool: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StageDoc {
-    tool: String,
-    classes: Vec<String>,
-    sources: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MappingDoc {
-    workspace: String,
-    exec: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToolFileDoc {
-    mirror_rel: String,
-    exec: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ResolveListDoc {
-    list: String,
-    #[serde(default)]
-    extensions: Vec<String>,
-    #[serde(default)]
-    strip_roots: Option<String>,
+    /// Unknown capability.
+    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
+    UnknownCapability { capability: String },
+    /// Unknown path tool.
+    #[error("tool {tool:?} may not be given {name:?} on its PATH")]
+    UnknownPathTool { tool: String, name: String },
+    /// Unknown tool.
+    #[error("unknown tool {tool:?}: want a real adapter tool")]
+    UnknownTool { tool: String },
+    /// Unreferenced tool.
+    #[error("tool entry {tool:?} is used by no stage")]
+    UnreferencedTool { tool: String },
+    /// Unsupported schema.
+    #[error("unsupported request schema {found}: want {REQUEST_SCHEMA_VERSION}")]
+    UnsupportedSchema { found: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -141,73 +95,159 @@ struct EnvDoc {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ToolDoc {
-    #[serde(default)]
-    binary: Option<String>,
-    #[serde(default)]
-    config: Option<String>,
-    #[serde(default)]
-    edition: Option<String>,
-    #[serde(default)]
-    dialect: Option<String>,
-    #[serde(default)]
-    args: Vec<String>,
-    #[serde(default)]
-    files: Vec<ToolFileDoc>,
-    #[serde(default)]
-    file_lists: Vec<String>,
-    #[serde(default)]
-    dep_lists: Vec<String>,
-    #[serde(default)]
-    env: Vec<EnvDoc>,
-    #[serde(default)]
-    upstream: Vec<String>,
-    #[serde(default)]
-    search_paths: Vec<String>,
-    #[serde(default)]
-    path_tools: Vec<PathToolDoc>,
+struct MappingDoc {
+    exec: String,
+    workspace: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PathToolDoc {
-    name: String,
-    binary: String,
     #[serde(default)]
     args: Vec<String>,
+    binary: String,
+    name: String,
+}
+
+/// Real request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RealRequest {
+    /// Capability.
+    pub capability: String,
+    /// Producer.
+    pub producer: String,
+    /// Resolve lists.
+    pub resolve_lists: Vec<ResolveList>,
+    /// Resolves.
+    pub resolves: Vec<(String, String)>,
+    /// Scratch parent.
+    pub scratch_parent: Option<String>,
+    /// Siblings.
+    pub siblings: Vec<(String, String)>,
+    /// Sources.
+    pub sources: Vec<(String, String)>,
+    /// Stages.
+    pub stages: Vec<StageSpec>,
+    /// Tools.
+    pub tools: BTreeMap<String, RequestTool>,
+    /// Unsafe fixes.
+    pub unsafe_fixes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestDoc {
-    schema_version: u32,
-    producer: String,
     capability: String,
-    stages: Vec<StageDoc>,
-    sources: Vec<MappingDoc>,
-    #[serde(default)]
-    siblings: Vec<MappingDoc>,
-    #[serde(default)]
-    resolves: Vec<MappingDoc>,
+    producer: String,
     #[serde(default)]
     resolve_lists: Vec<ResolveListDoc>,
     #[serde(default)]
-    tools: BTreeMap<String, ToolDoc>,
+    resolves: Vec<MappingDoc>,
+    schema_version: u32,
     #[serde(default)]
     scratch_parent: Option<String>,
+    #[serde(default)]
+    siblings: Vec<MappingDoc>,
+    sources: Vec<MappingDoc>,
+    stages: Vec<StageDoc>,
+    #[serde(default)]
+    tools: BTreeMap<String, ToolDoc>,
     #[serde(default)]
     unsafe_fixes: bool,
 }
 
-fn check_workspace(role: &str, path: &str) -> Result<(), RequestError> {
-    if let Some(reason) = dx_path::reject_reason(path) {
-        return Err(RequestError::BadPath {
-            role: role.to_owned(),
-            path: path.to_owned(),
-            reason: reason.to_owned(),
-        });
-    }
-    Ok(())
+/// Request tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestTool {
+    /// Args.
+    pub args: Vec<String>,
+    /// Binary.
+    pub binary: Option<PathBuf>,
+    /// Config rel.
+    pub config_rel: Option<String>,
+    /// Dep lists.
+    pub dep_lists: Vec<PathBuf>,
+    /// Dialect.
+    pub dialect: Option<String>,
+    /// Edition.
+    pub edition: Option<String>,
+    /// Env.
+    pub env: Vec<(String, String)>,
+    /// File lists.
+    pub file_lists: Vec<PathBuf>,
+    /// Files.
+    pub files: Vec<(String, String)>,
+    /// Path tools.
+    pub path_tools: Vec<PathTool>,
+    /// Search paths.
+    pub search_paths: Vec<PathBuf>,
+    /// Upstream.
+    pub upstream: Vec<PathBuf>,
+}
+
+/// Resolve list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolveList {
+    /// Extensions.
+    pub extensions: Vec<String>,
+    /// List.
+    pub list: PathBuf,
+    /// Strip roots.
+    pub strip_roots: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolveListDoc {
+    #[serde(default)]
+    extensions: Vec<String>,
+    list: String,
+    #[serde(default)]
+    strip_roots: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageDoc {
+    classes: Vec<String>,
+    sources: Vec<String>,
+    tool: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolDoc {
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    binary: Option<String>,
+    #[serde(default)]
+    config: Option<String>,
+    #[serde(default)]
+    dep_lists: Vec<String>,
+    #[serde(default)]
+    dialect: Option<String>,
+    #[serde(default)]
+    edition: Option<String>,
+    #[serde(default)]
+    env: Vec<EnvDoc>,
+    #[serde(default)]
+    file_lists: Vec<String>,
+    #[serde(default)]
+    files: Vec<ToolFileDoc>,
+    #[serde(default)]
+    path_tools: Vec<PathToolDoc>,
+    #[serde(default)]
+    search_paths: Vec<String>,
+    #[serde(default)]
+    upstream: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolFileDoc {
+    exec: String,
+    mirror_rel: String,
 }
 
 fn check_mappings(
@@ -238,56 +278,8 @@ fn check_mappings(
                 path: mapping.workspace.clone(),
             });
         }
-        seen.insert(mapping.workspace.clone());
+        let _unused = seen.insert(mapping.workspace.clone());
         out.push((mapping.workspace.clone(), mapping.exec.clone()));
-    }
-    Ok(out)
-}
-
-fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, RequestError> {
-    let mut out = Vec::with_capacity(docs.len());
-    for doc in docs {
-        if doc.list.is_empty() {
-            return Err(RequestError::EmptyExec {
-                role: "resolve list".to_owned(),
-                workspace: String::new(),
-            });
-        }
-        if doc.extensions.iter().any(String::is_empty) {
-            return Err(RequestError::EmptyExec {
-                role: "resolve list extension".to_owned(),
-                workspace: doc.list.clone(),
-            });
-        }
-        if doc.strip_roots.as_deref() == Some("") {
-            return Err(RequestError::EmptyExec {
-                role: "resolve list strip roots".to_owned(),
-                workspace: doc.list.clone(),
-            });
-        }
-        out.push(ResolveList {
-            list: PathBuf::from(&doc.list),
-            extensions: doc.extensions.clone(),
-            strip_roots: doc.strip_roots.as_ref().map(PathBuf::from),
-        });
-    }
-    Ok(out)
-}
-
-fn non_empty_paths(
-    role: &str,
-    tool_id: &str,
-    values: &[String],
-) -> Result<Vec<PathBuf>, RequestError> {
-    let mut out = Vec::with_capacity(values.len());
-    for value in values {
-        if value.is_empty() {
-            return Err(RequestError::EmptyExec {
-                role: role.to_owned(),
-                workspace: tool_id.to_owned(),
-            });
-        }
-        out.push(PathBuf::from(value));
     }
     Ok(out)
 }
@@ -323,6 +315,36 @@ fn check_path_tools(tool_id: &str, doc: &ToolDoc) -> Result<Vec<PathTool>, Reque
         });
     }
     Ok(path_tools)
+}
+
+fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, RequestError> {
+    let mut out = Vec::with_capacity(docs.len());
+    for doc in docs {
+        if doc.list.is_empty() {
+            return Err(RequestError::EmptyExec {
+                role: "resolve list".to_owned(),
+                workspace: String::new(),
+            });
+        }
+        if doc.extensions.iter().any(String::is_empty) {
+            return Err(RequestError::EmptyExec {
+                role: "resolve list extension".to_owned(),
+                workspace: doc.list.clone(),
+            });
+        }
+        if doc.strip_roots.as_deref() == Some("") {
+            return Err(RequestError::EmptyExec {
+                role: "resolve list strip roots".to_owned(),
+                workspace: doc.list.clone(),
+            });
+        }
+        out.push(ResolveList {
+            list: PathBuf::from(&doc.list),
+            extensions: doc.extensions.clone(),
+            strip_roots: doc.strip_roots.as_ref().map(PathBuf::from),
+        });
+    }
+    Ok(out)
 }
 
 fn check_tool(
@@ -409,6 +431,41 @@ fn check_tool(
     })
 }
 
+fn check_workspace(role: &str, path: &str) -> Result<(), RequestError> {
+    if let Some(reason) = dx_path::reject_reason(path) {
+        return Err(RequestError::BadPath {
+            role: role.to_owned(),
+            path: path.to_owned(),
+            reason: reason.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn non_empty_paths(
+    role: &str,
+    tool_id: &str,
+    values: &[String],
+) -> Result<Vec<PathBuf>, RequestError> {
+    let mut out = Vec::with_capacity(values.len());
+    for value in values {
+        if value.is_empty() {
+            return Err(RequestError::EmptyExec {
+                role: role.to_owned(),
+                workspace: tool_id.to_owned(),
+            });
+        }
+        out.push(PathBuf::from(value));
+    }
+    Ok(out)
+}
+
+/// Parse real request.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     let doc: RequestDoc = serde_json::from_slice(bytes).map_err(|error| RequestError::Json {
         detail: error.to_string(),
@@ -481,7 +538,7 @@ pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     let resolve_lists = check_resolve_lists(&doc.resolve_lists)?;
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &doc.tools {
-        tools.insert(tool_id.clone(), check_tool(tool_id, entry, &staged_tools)?);
+        let _unused = tools.insert(tool_id.clone(), check_tool(tool_id, entry, &staged_tools)?);
     }
     for tool_id in &staged_tools {
         if !tools.contains_key(tool_id) {
@@ -509,200 +566,72 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn skeleton(
-        stages: serde_json::Value,
-        sources: serde_json::Value,
-        tools: serde_json::Value,
-    ) -> Vec<u8> {
-        let mut document = json!({
-            "schema_version": 1,
-            "producer": "//pkg:target",
-            "capability": "lint",
-            "siblings": [],
-            "resolves": [],
-        });
-        document["stages"] = stages;
-        document["sources"] = sources;
-        document["tools"] = tools;
-        serde_json::to_vec(&document).expect("skeleton encodes")
-    }
-
-    fn stage(tool: &str, classes: &[&str], sources: &[String]) -> serde_json::Value {
-        json!({"tool": tool, "classes": classes, "sources": sources})
-    }
-
-    fn mapping(workspace: &str, exec: &str) -> serde_json::Value {
-        json!({"workspace": workspace, "exec": exec})
-    }
-
     fn binary_tool(binary: &str) -> serde_json::Value {
         json!({"binary": binary, "files": [], "env": [], "upstream": []})
     }
 
-    fn one_source() -> (serde_json::Value, serde_json::Value, serde_json::Value) {
-        (
-            json!([{"tool": "ruff", "classes": ["python"], "sources": ["a.py"]}]),
-            json!([{"workspace": "a.py", "exec": "exec/a.py"}]),
-            json!({"ruff": {"binary": "bin/ruff", "files": [], "env": [], "upstream": []}}),
-        )
-    }
-
-    fn parse_skeleton(
-        stages: serde_json::Value,
-        sources: serde_json::Value,
-        tools: serde_json::Value,
-    ) -> Result<RealRequest, RequestError> {
-        parse_real_request(&skeleton(stages, sources, tools))
+    #[test]
+    fn delegated_tools_carry_upstream_diagnostics_without_a_binary() {
+        let bytes = serde_json::to_vec(&json!({
+            "schema_version": 1,
+            "producer": "//pkg:target",
+            "capability": "lint",
+            "stages": [{"tool": "clippy", "classes": ["rust"], "sources": ["src/lib.rs"]}],
+            "sources": [{"workspace": "src/lib.rs", "exec": "exec/lib.rs"}],
+            "siblings": [],
+            "resolves": [],
+            "tools": {"clippy": {"files": [], "env": [], "upstream": ["out/clippy.diag"]}},
+        }))
+        .expect("delegated encodes");
+        let request = parse_real_request(&bytes).expect("delegated parses");
+        let tool = &request.tools["clippy"];
+        assert_eq!(tool.binary, None);
+        assert_eq!(tool.upstream, [PathBuf::from("out/clippy.diag")]);
     }
 
     #[test]
-    fn unsafe_fixes_default_off_and_parse_when_set() {
+    fn duplicates_and_shadows_fail() {
+        let (stages, _sources, tools) = one_source();
+        assert_eq!(
+            parse_skeleton(
+                stages.clone(),
+                json!([
+                    mapping("a.py", "exec/a.py"),
+                    mapping("a.py", "exec/other.py")
+                ]),
+                tools.clone(),
+            )
+            .expect_err("duplicate source"),
+            RequestError::DuplicateMapping {
+                role: "source".to_owned(),
+                path: "a.py".to_owned()
+            }
+        );
+        let bytes = serde_json::to_vec(&json!({
+            "schema_version": 1,
+            "producer": "//pkg:target",
+            "capability": "lint",
+            "stages": stages,
+            "sources": [mapping("a.py", "exec/a.py")],
+            "siblings": [mapping("a.py", "exec/sib.py")],
+            "resolves": [],
+            "tools": tools,
+        }))
+        .expect("sibling shadow encodes");
+        assert_eq!(
+            parse_real_request(&bytes).expect_err("sibling shadow"),
+            RequestError::ShadowedMapping {
+                role: "sibling".to_owned(),
+                path: "a.py".to_owned()
+            }
+        );
         let (stages, sources, tools) = one_source();
-        let request = parse_skeleton(stages, sources, tools).expect("parses");
-        assert!(!request.unsafe_fixes);
-
-        let (stages, sources, tools) = one_source();
-        let mut doc: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
-        doc["unsafe_fixes"] = json!(true);
-        let request =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
-        assert!(request.unsafe_fixes);
-    }
-
-    #[test]
-    fn resolve_lists_parse_and_reject_empty_entries() {
-        let (stages, sources, tools) = one_source();
-        let request =
-            parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
-        assert_eq!(request.resolve_lists, [] as [request::ResolveList; 0]);
-
-        let mut doc: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
-        doc["resolve_lists"] =
-            json!([{"list": "out/ty-resolves.txt", "extensions": ["py", "pyi"]}]);
-        let request =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        let doubled = json!([stages[0].clone(), stages[0].clone()]);
         assert_eq!(
-            request.resolve_lists,
-            [ResolveList {
-                list: PathBuf::from("out/ty-resolves.txt"),
-                extensions: vec!["py".to_owned(), "pyi".to_owned()],
-                strip_roots: None,
-            }]
-        );
-        doc["resolve_lists"] =
-            json!([{"list": "out/buf-resolves.txt", "strip_roots": "out/buf-roots.txt"}]);
-        let request =
-            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
-        assert_eq!(
-            request.resolve_lists,
-            [ResolveList {
-                list: PathBuf::from("out/buf-resolves.txt"),
-                extensions: Vec::new(),
-                strip_roots: Some(PathBuf::from("out/buf-roots.txt")),
-            }]
-        );
-        for bad in [
-            json!({"list": ""}),
-            json!({"list": "a.txt", "extensions": [""]}),
-            json!({"list": "a.txt", "strip_roots": ""}),
-        ] {
-            doc["resolve_lists"] = json!([bad]);
-            assert!(matches!(
-                parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
-                Err(RequestError::EmptyExec {
-                    role: _,
-                    workspace: _
-                })
-            ));
-        }
-    }
-
-    #[test]
-    fn unusual_filenames_survive_the_request_verbatim() {
-        let weird: Vec<String> = [
-            "a,b.py",
-            "a;b.py",
-            "a=b.py",
-            "a b.py",
-            "dir=x/a;b,c.py",
-            "caf\u{e9}.py",
-            "\u{65e5}\u{672c}\u{8a9e}.py",
-        ]
-        .iter()
-        .map(|name| (*name).to_owned())
-        .collect();
-        let sources: Vec<serde_json::Value> = weird
-            .iter()
-            .enumerate()
-            .map(|(index, name)| mapping(name, &format!("exec/{index}.py")))
-            .collect();
-        let request = parse_skeleton(
-            json!([stage("ruff", &["python"], &weird)]),
-            serde_json::Value::Array(sources),
-            json!({"ruff": {
-                "binary": "bin/ruff",
-                "config": "ruff,;=.toml",
-                "files": [{"mirror_rel": "conf,ig/x=y.toml", "exec": "exec/conf.toml"}],
-                "env": [{"key": "EXTRA", "value": "a=b;c,d"}],
-                "upstream": [],
-            }}),
-        )
-        .expect("weird names parse");
-        assert_eq!(request.stages[0].source_paths, weird);
-        assert_eq!(
-            request.sources,
-            weird
-                .iter()
-                .enumerate()
-                .map(|(index, name)| (name.clone(), format!("exec/{index}.py")))
-                .collect::<Vec<(String, String)>>()
-        );
-        let tool = &request.tools["ruff"];
-        assert_eq!(tool.config_rel.as_deref(), Some("ruff,;=.toml"));
-        assert_eq!(
-            tool.files,
-            [("conf,ig/x=y.toml".to_owned(), "exec/conf.toml".to_owned())]
-        );
-        assert_eq!(tool.env, [("EXTRA".to_owned(), "a=b;c,d".to_owned())]);
-    }
-
-    #[test]
-    fn schema_version_is_pinned_and_unknown_fields_rejected() {
-        let (stages, sources, tools) = one_source();
-        let mut raw: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages.clone(), sources.clone(), tools.clone()))
-                .expect("skeleton decodes");
-        raw["schema_version"] = json!(2);
-        assert_eq!(
-            parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("v2"),
-            RequestError::UnsupportedSchema { found: 2 }
-        );
-        raw["schema_version"] = json!("1");
-        assert!(
-            matches!(
-                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { detail: _ })
-            ),
-            "a string schema version must fail"
-        );
-        let mut raw: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("skeleton decodes");
-        raw["bogus"] = json!(true);
-        assert!(
-            matches!(
-                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { detail: _ })
-            ),
-            "an unknown field must fail"
-        );
-        assert!(
-            matches!(
-                parse_real_request(b"{not json"),
-                Err(RequestError::Json { detail: _ })
-            ),
-            "non-JSON must fail"
+            parse_skeleton(doubled, sources, tools).expect_err("duplicate stage"),
+            RequestError::DuplicateStage {
+                tool: "ruff".to_owned()
+            }
         );
     }
 
@@ -761,47 +690,227 @@ mod tests {
     }
 
     #[test]
-    fn duplicates_and_shadows_fail() {
-        let (stages, _sources, tools) = one_source();
-        assert_eq!(
-            parse_skeleton(
-                stages.clone(),
-                json!([
-                    mapping("a.py", "exec/a.py"),
-                    mapping("a.py", "exec/other.py")
-                ]),
-                tools.clone(),
-            )
-            .expect_err("duplicate source"),
-            RequestError::DuplicateMapping {
-                role: "source".to_owned(),
-                path: "a.py".to_owned()
-            }
+    fn escaping_paths_are_rejected_at_every_mapping() {
+        let (_stages, _sources, tools) = one_source();
+        assert!(
+            matches!(
+                parse_skeleton(
+                    json!([{"tool": "ruff", "classes": ["python"], "sources": ["../escape.py"]}]),
+                    json!([mapping("../escape.py", "exec/escape.py")]),
+                    tools.clone(),
+                ),
+                Err(RequestError::BadPath { role, .. }) if role == "stage source"
+            ),
+            "a '..' stage source must fail"
         );
-        let bytes = serde_json::to_vec(&json!({
+        let (stages, _sources, tools) = one_source();
+        assert!(
+            matches!(
+                parse_skeleton(
+                    stages,
+                    json!([mapping("/abs.py", "exec/abs.py")]),
+                    tools,
+                ),
+                Err(RequestError::BadPath { role, .. }) if role == "source"
+            ),
+            "an absolute source must fail"
+        );
+        let (stages, sources, _tools) = one_source();
+        assert!(
+            matches!(
+                parse_skeleton(
+                    stages,
+                    sources,
+                    json!({"ruff": {
+                        "binary": "bin/ruff",
+                        "files": [{"mirror_rel": "a\\b.toml", "exec": "exec/b.toml"}],
+                        "env": [],
+                        "upstream": [],
+                    }}),
+                ),
+                Err(RequestError::BadPath { role, .. }) if role == "tool file"
+            ),
+            "a backslash tool file must fail"
+        );
+        let (stages, sources, _tools) = one_source();
+        assert!(
+            matches!(
+                parse_skeleton(
+                    stages,
+                    sources,
+                    json!({"ruff": {
+                        "binary": "",
+                        "files": [],
+                        "env": [],
+                        "upstream": [],
+                    }}),
+                ),
+                Err(RequestError::EmptyExec { .. })
+            ),
+            "an empty binary must fail"
+        );
+    }
+
+    #[test]
+    fn large_source_sets_parse_in_order() {
+        let count = 3000;
+        let names: Vec<String> = (0..count)
+            .map(|index| format!("src/file{index:05}.py"))
+            .collect();
+        let mappings: Vec<serde_json::Value> = names
+            .iter()
+            .map(|name| mapping(name, &format!("exec/{name}")))
+            .collect();
+        let request = parse_skeleton(
+            json!([stage("ruff", &["python"], &names)]),
+            serde_json::Value::Array(mappings),
+            json!({"ruff": binary_tool("bin/ruff")}),
+        )
+        .expect("large request parses");
+        assert_eq!(request.stages[0].source_paths, names);
+        assert_eq!(request.sources.len(), count);
+        assert_eq!(request.sources[0].0, "src/file00000.py");
+        assert_eq!(request.sources[count - 1].0, "src/file02999.py");
+    }
+
+    fn mapping(workspace: &str, exec: &str) -> serde_json::Value {
+        json!({"workspace": workspace, "exec": exec})
+    }
+
+    fn one_source() -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+        (
+            json!([{"tool": "ruff", "classes": ["python"], "sources": ["a.py"]}]),
+            json!([{"workspace": "a.py", "exec": "exec/a.py"}]),
+            json!({"ruff": {"binary": "bin/ruff", "files": [], "env": [], "upstream": []}}),
+        )
+    }
+
+    fn parse_skeleton(
+        stages: serde_json::Value,
+        sources: serde_json::Value,
+        tools: serde_json::Value,
+    ) -> Result<RealRequest, RequestError> {
+        parse_real_request(&skeleton(stages, sources, tools))
+    }
+
+    #[test]
+    fn resolve_lists_parse_and_reject_empty_entries() {
+        let (stages, sources, tools) = one_source();
+        let request =
+            parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
+        assert!(request.resolve_lists.is_empty());
+
+        let mut doc: serde_json::Value =
+            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
+        doc["resolve_lists"] =
+            json!([{"list": "out/ty-resolves.txt", "extensions": ["py", "pyi"]}]);
+        let request =
+            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        assert_eq!(
+            request.resolve_lists,
+            [ResolveList {
+                list: PathBuf::from("out/ty-resolves.txt"),
+                extensions: vec!["py".to_owned(), "pyi".to_owned()],
+                strip_roots: None,
+            }]
+        );
+        doc["resolve_lists"] =
+            json!([{"list": "out/buf-resolves.txt", "strip_roots": "out/buf-roots.txt"}]);
+        let request =
+            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        assert_eq!(
+            request.resolve_lists,
+            [ResolveList {
+                list: PathBuf::from("out/buf-resolves.txt"),
+                extensions: Vec::new(),
+                strip_roots: Some(PathBuf::from("out/buf-roots.txt")),
+            }]
+        );
+        for bad in [
+            json!({"list": ""}),
+            json!({"list": "a.txt", "extensions": [""]}),
+            json!({"list": "a.txt", "strip_roots": ""}),
+        ] {
+            doc["resolve_lists"] = json!([bad]);
+            assert!(matches!(
+                parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
+                Err(RequestError::EmptyExec { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn schema_version_is_pinned_and_unknown_fields_rejected() {
+        let (stages, sources, tools) = one_source();
+        let mut raw: serde_json::Value =
+            serde_json::from_slice(&skeleton(stages.clone(), sources.clone(), tools.clone()))
+                .expect("skeleton decodes");
+        raw["schema_version"] = json!(2);
+        assert_eq!(
+            parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("v2"),
+            RequestError::UnsupportedSchema { found: 2 }
+        );
+        raw["schema_version"] = json!("1");
+        assert!(
+            matches!(
+                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
+                Err(RequestError::Json { .. })
+            ),
+            "a string schema version must fail"
+        );
+        let mut raw: serde_json::Value =
+            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("skeleton decodes");
+        raw["bogus"] = json!(true);
+        assert!(
+            matches!(
+                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
+                Err(RequestError::Json { .. })
+            ),
+            "an unknown field must fail"
+        );
+        assert!(
+            matches!(
+                parse_real_request(b"{not json"),
+                Err(RequestError::Json { .. })
+            ),
+            "non-JSON must fail"
+        );
+    }
+
+    fn skeleton(
+        stages: serde_json::Value,
+        sources: serde_json::Value,
+        tools: serde_json::Value,
+    ) -> Vec<u8> {
+        let mut document = json!({
             "schema_version": 1,
             "producer": "//pkg:target",
             "capability": "lint",
-            "stages": stages,
-            "sources": [mapping("a.py", "exec/a.py")],
-            "siblings": [mapping("a.py", "exec/sib.py")],
+            "siblings": [],
             "resolves": [],
-            "tools": tools,
-        }))
-        .expect("sibling shadow encodes");
+        });
+        document["stages"] = stages;
+        document["sources"] = sources;
+        document["tools"] = tools;
+        serde_json::to_vec(&document).expect("skeleton encodes")
+    }
+
+    fn stage(tool: &str, classes: &[&str], sources: &[String]) -> serde_json::Value {
+        json!({"tool": tool, "classes": classes, "sources": sources})
+    }
+
+    #[test]
+    fn stage_sources_must_be_declared() {
+        let (_stages, _sources, tools) = one_source();
         assert_eq!(
-            parse_real_request(&bytes).expect_err("sibling shadow"),
-            RequestError::ShadowedMapping {
-                role: "sibling".to_owned(),
-                path: "a.py".to_owned()
-            }
-        );
-        let (stages, sources, tools) = one_source();
-        let doubled = json!([stages[0].clone(), stages[0].clone()]);
-        assert_eq!(
-            parse_skeleton(doubled, sources, tools).expect_err("duplicate stage"),
-            RequestError::DuplicateStage {
-                tool: "ruff".to_owned()
+            parse_skeleton(
+                json!([{"tool": "ruff", "classes": ["python"], "sources": ["absent.py"]}]),
+                json!([mapping("a.py", "exec/a.py")]),
+                tools,
+            )
+            .expect_err("absent source"),
+            RequestError::MissingSource {
+                path: "absent.py".to_owned()
             }
         );
     }
@@ -816,7 +925,7 @@ mod tests {
             }
         );
         let (stages, sources, tools) = one_source();
-        let mut with_extra: serde_json::Value = tools;
+        let mut with_extra: serde_json::Value = tools.clone();
         with_extra["ty"] = binary_tool("bin/ty");
         assert_eq!(
             parse_skeleton(stages, sources, with_extra).expect_err("unreferenced tool"),
@@ -850,84 +959,26 @@ mod tests {
     }
 
     #[test]
-    fn escaping_paths_are_rejected_at_every_mapping() {
-        let (_stages, _sources, tools) = one_source();
-        assert!(
-            matches!(
-                parse_skeleton(
-                    json!([{"tool": "ruff", "classes": ["python"], "sources": ["../escape.py"]}]),
-                    json!([mapping("../escape.py", "exec/escape.py")]),
-                    tools,
-                ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "stage source"
-            ),
-            "a '..' stage source must fail"
-        );
-        let (stages, _sources, tools) = one_source();
-        assert!(
-            matches!(
-                parse_skeleton(
-                    stages,
-                    json!([mapping("/abs.py", "exec/abs.py")]),
-                    tools,
-                ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "source"
-            ),
-            "an absolute source must fail"
-        );
-        let (stages, sources, _tools) = one_source();
-        assert!(
-            matches!(
-                parse_skeleton(
-                    stages,
-                    sources,
-                    json!({"ruff": {
-                        "binary": "bin/ruff",
-                        "files": [{"mirror_rel": "a\\b.toml", "exec": "exec/b.toml"}],
-                        "env": [],
-                        "upstream": [],
-                    }}),
-                ),
-                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "tool file"
-            ),
-            "a backslash tool file must fail"
-        );
-        let (stages, sources, _tools) = one_source();
-        assert!(
-            matches!(
-                parse_skeleton(
-                    stages,
-                    sources,
-                    json!({"ruff": {
-                        "binary": "",
-                        "files": [],
-                        "env": [],
-                        "upstream": [],
-                    }}),
-                ),
-                Err(RequestError::EmptyExec {
-                    role: _,
-                    workspace: _
-                })
-            ),
-            "an empty binary must fail"
-        );
-    }
-
-    #[test]
-    fn stage_sources_must_be_declared() {
-        let (_stages, _sources, tools) = one_source();
+    fn tools_carry_a_dialect_and_reject_an_empty_one() {
+        let doc = |dialect: &str| {
+            serde_json::to_vec(&json!({
+                "schema_version": 1,
+                "producer": "//pkg:target",
+                "capability": "format",
+                "stages": [{"tool": "prettier", "classes": ["sql"], "sources": ["a.sql"]}],
+                "sources": [{"workspace": "a.sql", "exec": "exec/a.sql"}],
+                "siblings": [],
+                "resolves": [],
+                "tools": {"prettier": {"binary": "bin/prettier", "dialect": dialect, "files": [], "env": [], "upstream": []}},
+            }))
+            .expect("encodes")
+        };
+        let request = parse_real_request(&doc("postgresql")).expect("parses");
         assert_eq!(
-            parse_skeleton(
-                json!([{"tool": "ruff", "classes": ["python"], "sources": ["absent.py"]}]),
-                json!([mapping("a.py", "exec/a.py")]),
-                tools,
-            )
-            .expect_err("absent source"),
-            RequestError::MissingSource {
-                path: "absent.py".to_owned()
-            }
+            request.tools["prettier"].dialect.as_deref(),
+            Some("postgresql")
         );
+        assert!(parse_real_request(&doc("")).is_err());
     }
 
     #[test]
@@ -993,29 +1044,6 @@ mod tests {
     }
 
     #[test]
-    fn tools_carry_a_dialect_and_reject_an_empty_one() {
-        let doc = |dialect: &str| {
-            serde_json::to_vec(&json!({
-                "schema_version": 1,
-                "producer": "//pkg:target",
-                "capability": "format",
-                "stages": [{"tool": "prettier", "classes": ["sql"], "sources": ["a.sql"]}],
-                "sources": [{"workspace": "a.sql", "exec": "exec/a.sql"}],
-                "siblings": [],
-                "resolves": [],
-                "tools": {"prettier": {"binary": "bin/prettier", "dialect": dialect, "files": [], "env": [], "upstream": []}},
-            }))
-            .expect("encodes")
-        };
-        let request = parse_real_request(&doc("postgresql")).expect("parses");
-        assert_eq!(
-            request.tools["prettier"].dialect.as_deref(),
-            Some("postgresql")
-        );
-        assert!(parse_real_request(&doc("")).is_err());
-    }
-
-    #[test]
     fn tools_carry_args() {
         let doc = |tool: serde_json::Value| {
             serde_json::to_vec(&json!({
@@ -1041,7 +1069,7 @@ mod tests {
             doc(json!({"binary": "bin/clang_tidy", "files": [], "env": [], "upstream": []}));
         assert_eq!(
             parse_real_request(&without).expect("parses").tools["clang_tidy"].args,
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -1066,43 +1094,66 @@ mod tests {
     }
 
     #[test]
-    fn delegated_tools_carry_upstream_diagnostics_without_a_binary() {
-        let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
-            "producer": "//pkg:target",
-            "capability": "lint",
-            "stages": [{"tool": "clippy", "classes": ["rust"], "sources": ["src/lib.rs"]}],
-            "sources": [{"workspace": "src/lib.rs", "exec": "exec/lib.rs"}],
-            "siblings": [],
-            "resolves": [],
-            "tools": {"clippy": {"files": [], "env": [], "upstream": ["out/clippy.diag"]}},
-        }))
-        .expect("delegated encodes");
-        let request = parse_real_request(&bytes).expect("delegated parses");
-        let tool = &request.tools["clippy"];
-        assert_eq!(tool.binary, None);
-        assert_eq!(tool.upstream, [PathBuf::from("out/clippy.diag")]);
+    fn unsafe_fixes_default_off_and_parse_when_set() {
+        let (stages, sources, tools) = one_source();
+        let request = parse_skeleton(stages, sources, tools).expect("parses");
+        assert!(!request.unsafe_fixes);
+
+        let (stages, sources, tools) = one_source();
+        let mut doc: serde_json::Value =
+            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
+        doc["unsafe_fixes"] = json!(true);
+        let request =
+            parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
+        assert!(request.unsafe_fixes);
     }
 
     #[test]
-    fn large_source_sets_parse_in_order() {
-        let count = 3000;
-        let names: Vec<String> = (0..count)
-            .map(|index| format!("src/file{index:05}.py"))
-            .collect();
-        let mappings: Vec<serde_json::Value> = names
+    fn unusual_filenames_survive_the_request_verbatim() {
+        let weird: Vec<String> = [
+            "a,b.py",
+            "a;b.py",
+            "a=b.py",
+            "a b.py",
+            "dir=x/a;b,c.py",
+            "caf\u{e9}.py",
+            "\u{65e5}\u{672c}\u{8a9e}.py",
+        ]
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+        let sources: Vec<serde_json::Value> = weird
             .iter()
-            .map(|name| mapping(name, &format!("exec/{name}")))
+            .enumerate()
+            .map(|(index, name)| mapping(name, &format!("exec/{index}.py")))
             .collect();
         let request = parse_skeleton(
-            json!([stage("ruff", &["python"], &names)]),
-            serde_json::Value::Array(mappings),
-            json!({"ruff": binary_tool("bin/ruff")}),
+            json!([stage("ruff", &["python"], &weird)]),
+            serde_json::Value::Array(sources),
+            json!({"ruff": {
+                "binary": "bin/ruff",
+                "config": "ruff,;=.toml",
+                "files": [{"mirror_rel": "conf,ig/x=y.toml", "exec": "exec/conf.toml"}],
+                "env": [{"key": "EXTRA", "value": "a=b;c,d"}],
+                "upstream": [],
+            }}),
         )
-        .expect("large request parses");
-        assert_eq!(request.stages[0].source_paths, names);
-        assert_eq!(request.sources.len(), count);
-        assert_eq!(request.sources[0].0, "src/file00000.py");
-        assert_eq!(request.sources[count - 1].0, "src/file02999.py");
+        .expect("weird names parse");
+        assert_eq!(request.stages[0].source_paths, weird);
+        assert_eq!(
+            request.sources,
+            weird
+                .iter()
+                .enumerate()
+                .map(|(index, name)| (name.clone(), format!("exec/{index}.py")))
+                .collect::<Vec<(String, String)>>()
+        );
+        let tool = &request.tools["ruff"];
+        assert_eq!(tool.config_rel.as_deref(), Some("ruff,;=.toml"));
+        assert_eq!(
+            tool.files,
+            [("conf,ig/x=y.toml".to_owned(), "exec/conf.toml".to_owned())]
+        );
+        assert_eq!(tool.env, [("EXTRA".to_owned(), "a=b;c,d".to_owned())]);
     }
 }

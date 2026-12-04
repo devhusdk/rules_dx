@@ -1,5 +1,6 @@
 use crate::LcovError;
 
+/// The max reason len constant.
 pub const MAX_REASON_LEN: usize = 120;
 
 fn key_value(line: &str, key: &str) -> Option<String> {
@@ -9,7 +10,7 @@ fn key_value(line: &str, key: &str) -> Option<String> {
         .strip_suffix("*)")
         .unwrap_or(value)
         .trim_end()
-        .to_owned();
+        .to_string();
     if value.is_empty() { None } else { Some(value) }
 }
 
@@ -19,7 +20,11 @@ fn reason_value(line: &str) -> Option<String> {
 
 fn issue_value(line: &str) -> Option<String> {
     let value = key_value(line, "issue:")?;
-    value.chars().any(|c| c.is_ascii_digit()).then(|| value)
+    if value.chars().any(|ch| ch.is_ascii_digit()) {
+        Some(value)
+    } else {
+        None
+    }
 }
 
 fn has_policy(line: &str) -> bool {

@@ -30,6 +30,7 @@ exports_files([
 rust_library(
     name = "dx_module_bazel",
     srcs = [
+        "src/build_edit.rs",
         "src/flow.rs",
         "src/identity.rs",
         "src/lib.rs",
@@ -50,6 +51,7 @@ rust_test(
     name = "dx_module_bazel_test",
     size = "small",
     srcs = [
+        "src/build_edit.rs",
         "src/flow.rs",
         "src/identity.rs",
         "src/lib.rs",

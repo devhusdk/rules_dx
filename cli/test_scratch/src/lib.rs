@@ -1,3 +1,4 @@
+//! Scratch directories and sandboxed git for tests.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -7,11 +8,35 @@
     )
 )]
 
-use std::path::{Component, Path, PathBuf};
+use core::time::Duration;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, ErrorKind, Write};
+use std::path::{self, Component, Path, PathBuf};
 use std::process::Command;
+
+use dx_process::capture;
 pub use tempfile::TempDir;
 
+const GIT_DEADLINE: Duration = Duration::from_secs(120);
 const PREFIX_KEEP: usize = 24;
+
+/// A writer whose every call fails with the given error kind.
+#[derive(Clone, Copy, Debug)]
+pub struct FailingWriter(pub ErrorKind);
+
+impl Write for FailingWriter {
+    #[inline]
+    fn flush(&mut self) -> io::Result<()> {
+        Err(self.0.into())
+    }
+
+    #[inline]
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(self.0.into())
+    }
+}
 
 fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -40,56 +65,68 @@ fn bounded_prefix(prefix: &str) -> String {
     format!("{kept}-{:x}", fnv1a(prefix.as_bytes()))
 }
 
-fn scratch_base(lookup: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+fn scratch_base(lookup: impl Fn(&str) -> Option<OsString>) -> PathBuf {
     lookup("TEST_TMPDIR")
         .filter(|dir| !dir.is_empty())
-        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .map_or_else(env::temp_dir, PathBuf::from)
 }
 
+/// Creates a unique scratch directory under `TEST_TMPDIR` or the system temp dir.
+///
+/// # Errors
+///
+/// Fails when the base directory cannot be created or resolved.
+#[inline]
 pub fn scratch(prefix: &str) -> Result<TempDir, String> {
-    scratch_in(&scratch_base(|key| std::env::var_os(key)), prefix)
+    scratch_in(&scratch_base(|name| env::var_os(name)), prefix)
 }
 
 fn scratch_in(base: &Path, prefix: &str) -> Result<TempDir, String> {
-    std::fs::create_dir_all(base).map_err(|err| format!("test scratch creates {base:?}: {err}"))?;
-    let base = std::path::absolute(base)
-        .map_err(|err| format!("test scratch resolves {base:?}: {err}"))?;
+    fs::create_dir_all(base)
+        .map_err(|err| format!("test scratch creates {}: {err}", base.display()))?;
+    let absolute = path::absolute(base)
+        .map_err(|err| format!("test scratch resolves {}: {err}", base.display()))?;
     tempfile::Builder::new()
         .prefix(&bounded_prefix(prefix))
-        .tempdir_in(&base)
-        .map_err(|err| format!("test scratch creates {prefix:?} in {base:?}: {err}"))
+        .tempdir_in(&absolute)
+        .map_err(|err| {
+            format!(
+                "test scratch creates {prefix:?} in {}: {err}",
+                absolute.display()
+            )
+        })
 }
 
-pub struct FailingWriter(pub std::io::ErrorKind);
-
-impl std::io::Write for FailingWriter {
-    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-        Err(self.0.into())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Err(self.0.into())
-    }
-}
-
+/// Writes `text` to `rel` under `root`, creating parents.
+///
+/// # Errors
+///
+/// Fails when `rel` leaves `root` or the write fails.
+#[inline]
 pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     let stays_inside = Path::new(rel)
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
     if !stays_inside {
-        return Err(format!("test scratch refuses {rel:?}: it leaves {root:?}"));
+        return Err(format!(
+            "test scratch refuses {rel:?}: it leaves {}",
+            root.display()
+        ));
     }
     let full = root.join(rel);
     if let Some(parent) = full.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|err| format!("test scratch creates {parent:?}: {err}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("test scratch creates {}: {err}", parent.display()))?;
     }
-    std::fs::write(&full, text).map_err(|err| format!("test scratch writes {full:?}: {err}"))
+    fs::write(&full, text)
+        .map_err(|err| format!("test scratch writes {}: {err}", full.display()))
 }
 
-pub fn isolate_git<'a>(cmd: &'a mut Command, sandbox: &Path) -> &'a mut Command {
+/// Points a git command at a sandbox so it ignores the ambient repository and config.
+#[inline]
+pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Command {
     let home = sandbox.join(".home");
-    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+    let _env: &mut Command = cmd.env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -111,12 +148,10 @@ pub fn isolate_git<'a>(cmd: &'a mut Command, sandbox: &Path) -> &'a mut Command 
         "GIT_COMMITTER_DATE",
         "GIT_NAMESPACE",
     ] {
-        cmd.env_remove(var);
+        let _removed: &mut Command = cmd.env_remove(var);
     }
     cmd
 }
-
-const GIT_DEADLINE: core::time::Duration = core::time::Duration::from_secs(120);
 
 fn git_beside_bash(bash: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let bin = bash.parent().filter(|dir| dir.ends_with("usr/bin"))?;
@@ -124,19 +159,27 @@ fn git_beside_bash(bash: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBu
     exists(&git).then_some(git)
 }
 
+/// The git program to run, the Git for Windows one beside bash on Windows.
 #[must_use]
+#[inline]
 pub fn git_program() -> PathBuf {
-    std::env::var_os("BAZEL_SH")
+    env::var_os("BAZEL_SH")
         .filter(|_| cfg!(windows))
         .and_then(|bash| git_beside_bash(Path::new(&bash), &|path| path.is_file()))
         .unwrap_or_else(|| PathBuf::from("git"))
 }
 
+/// Runs git in `root` under a sandbox and returns its trimmed stdout.
+///
+/// # Errors
+///
+/// Fails when git cannot run or exits non-zero.
+#[inline]
 pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new(git_program());
-    cmd.arg("-C").arg(root);
-    isolate_git(&mut cmd, sandbox);
-    cmd.args([
+    let _root: &mut Command = cmd.arg("-C").arg(root);
+    let _isolated = isolate_git(&mut cmd, sandbox);
+    let _args: &mut Command = cmd.args([
         "-c",
         "user.name=dx",
         "-c",
@@ -147,8 +190,8 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
         "tag.gpgsign=false",
     ])
     .args(args);
-    let output = dx_process::capture::run_captured(&mut cmd, GIT_DEADLINE)
-        .map_err(|err| format!("git {args:?} in {root:?}: {err}"))?;
+    let output = capture::run_captured(&mut cmd, GIT_DEADLINE)
+        .map_err(|err| format!("git {args:?} in {}: {err}", root.display()))?;
     if !output.success() {
         let stderr = output.stderr_text();
         let detail = if stderr.is_empty() {
@@ -165,15 +208,23 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     Ok(output.stdout_text().trim().to_owned())
 }
 
-pub fn remove_directory_link(path: &Path) -> std::io::Result<()> {
+/// Removes a directory link without touching its target.
+///
+/// # Errors
+///
+/// Fails when the link cannot be removed.
+#[inline]
+pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
-    let removed = std::fs::remove_dir(path);
+    let removed = fs::remove_dir(path);
     #[cfg(not(windows))]
-    let removed = std::fs::remove_file(path);
+    let removed = fs::remove_file(path);
     removed
 }
 
+/// Whether the process runs as the superuser.
 #[must_use]
+#[inline]
 pub fn running_as_root() -> bool {
     #[cfg(unix)]
     let root = dx_os_sys::process::effective_user_id() == 0;
@@ -185,31 +236,39 @@ pub fn running_as_root() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir;
+    #[cfg(not(windows))]
+    use std::os::unix::fs::symlink;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt as _;
+    #[cfg(unix)]
+    use std::fs::Permissions;
 
     fn git_in(repo: &Path) -> Command {
         let mut cmd = Command::new(git_program());
-        cmd.arg("-C").arg(repo);
+        let _repo: &mut Command = cmd.arg("-C").arg(repo);
         cmd
     }
 
     #[cfg(windows)]
-    fn directory_link(target: &Path, link: &Path) -> std::io::Result<()> {
-        std::os::windows::fs::symlink_dir(target, link)
+    fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
+        symlink_dir(target, link)
     }
 
     #[cfg(not(windows))]
-    fn directory_link(target: &Path, link: &Path) -> std::io::Result<()> {
-        std::os::unix::fs::symlink(target, link)
+    fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
+        symlink(target, link)
     }
 
     #[test]
     fn git_reads_only_sandbox_config() {
         let sandbox = scratch("git-helper").unwrap();
         let root = sandbox.path().join("repo");
-        std::fs::create_dir_all(&root).expect("dir");
-        git(&root, sandbox.path(), &["init", "-q"]).unwrap();
+        fs::create_dir_all(&root).expect("dir");
+        let _init = git(&root, sandbox.path(), &["init", "-q"]).unwrap();
         assert!(root.join(".git").is_dir());
-        git(
+        let _commit = git(
             &root,
             sandbox.path(),
             &["commit", "-q", "--allow-empty", "-m", "x"],
@@ -277,7 +336,7 @@ mod tests {
     fn write_creates_nested_parents() {
         let dir = scratch("dx-test-scratch-write-").unwrap();
         write(dir.path(), "a/b/c.txt", "hello").unwrap();
-        let text = std::fs::read_to_string(dir.path().join("a/b/c.txt")).expect("read back");
+        let text = fs::read_to_string(dir.path().join("a/b/c.txt")).expect("read back");
         assert_eq!(text, "hello");
     }
 
@@ -286,7 +345,7 @@ mod tests {
         let dir = scratch("dx-test-scratch-write-").unwrap();
         write(dir.path(), "file.txt", "first").unwrap();
         write(dir.path(), "file.txt", "second").unwrap();
-        let text = std::fs::read_to_string(dir.path().join("file.txt")).expect("read back");
+        let text = fs::read_to_string(dir.path().join("file.txt")).expect("read back");
         assert_eq!(text, "second");
     }
 
@@ -305,13 +364,13 @@ mod tests {
     fn scratch_base_prefers_test_tmpdir() {
         let set = scratch_base(|_| Some("/bazel/test_tmp".into()));
         assert_eq!(set, PathBuf::from("/bazel/test_tmp"));
-        assert_eq!(scratch_base(|_| Some("".into())), std::env::temp_dir());
-        assert_eq!(scratch_base(|_| None), std::env::temp_dir());
+        assert_eq!(scratch_base(|_| Some("".into())), env::temp_dir());
+        assert_eq!(scratch_base(|_| None), env::temp_dir());
     }
 
     #[test]
     fn scratch_lives_under_test_tmpdir_under_bazel() {
-        let Some(base) = std::env::var_os("TEST_TMPDIR").filter(|dir| !dir.is_empty()) else {
+        let Some(base) = env::var_os("TEST_TMPDIR").filter(|dir| !dir.is_empty()) else {
             return;
         };
         let dir = scratch("dx-test-scratch-base-").unwrap();
@@ -344,14 +403,14 @@ mod tests {
     fn remove_directory_link_keeps_the_target() {
         let dir = scratch("dx-test-scratch-link-").unwrap();
         let target = dir.path().join("target");
-        std::fs::create_dir_all(&target).expect("target");
-        std::fs::write(target.join("marker"), "marker").expect("marker");
+        fs::create_dir_all(&target).expect("target");
+        fs::write(target.join("marker"), "marker").expect("marker");
         let link = dir.path().join("link");
         directory_link(&target, &link).expect("directory link");
         remove_directory_link(&link).expect("remove directory link");
-        assert!(std::fs::symlink_metadata(&link).is_err(), "link removed");
+        assert!(fs::symlink_metadata(&link).is_err(), "link removed");
         assert_eq!(
-            std::fs::read_to_string(target.join("marker")).expect("marker survives"),
+            fs::read_to_string(target.join("marker")).expect("marker survives"),
             "marker",
             "the target is not followed"
         );
@@ -362,18 +421,18 @@ mod tests {
         let dir = scratch("dx-isolate-git-").unwrap();
         let sandbox = dir.path().canonicalize().expect("canonical");
         let repo = sandbox.join("repo");
-        std::fs::create_dir_all(&repo).expect("repo dir");
+        fs::create_dir_all(&repo).expect("repo dir");
         let mut probe = git_in(&repo);
-        probe.args(["rev-parse", "--is-inside-work-tree"]);
-        isolate_git(&mut probe, &sandbox);
+        let _probe_args: &mut Command = probe.args(["rev-parse", "--is-inside-work-tree"]);
+        let _probe_sandbox = isolate_git(&mut probe, &sandbox);
         assert!(!probe.output().expect("git").status.success(), "not a repo");
         let mut init = git_in(&repo);
-        init.args(["init", "-q"]);
-        isolate_git(&mut init, &sandbox);
+        let _init_args: &mut Command = init.args(["init", "-q"]);
+        let _init_sandbox = isolate_git(&mut init, &sandbox);
         assert!(init.status().expect("git").success());
         let mut list = git_in(&repo);
-        list.args(["config", "--global", "--list"]);
-        isolate_git(&mut list, &sandbox);
+        let _list_args: &mut Command = list.args(["config", "--global", "--list"]);
+        let _list_sandbox = isolate_git(&mut list, &sandbox);
         let out = list.output().expect("git");
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "");
     }
@@ -381,19 +440,18 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn running_as_root_matches_reading_a_mode_000_file() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = scratch("dx-test-scratch-root-").unwrap();
         let locked = dir.path().join("locked");
-        std::fs::write(&locked, "x").unwrap();
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        assert_eq!(running_as_root(), std::fs::read(&locked).is_ok());
+        fs::write(&locked, "x").unwrap();
+        fs::set_permissions(&locked, Permissions::from_mode(0o000_u32)).unwrap();
+        assert_eq!(running_as_root(), fs::read(&locked).is_ok());
     }
 
     #[test]
     fn write_refuses_paths_that_leave_the_root() {
         let dir = scratch("dx-test-scratch-escape-").unwrap();
         let root = dir.path().join("root");
-        std::fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&root).unwrap();
         let outside = dir.path().join("outside.txt");
         let absolute = outside.to_string_lossy().into_owned();
         for rel in [
@@ -414,9 +472,9 @@ mod tests {
     fn git_error_names_stdout_when_stderr_is_empty() {
         let sandbox = scratch("git-empty-stderr").unwrap();
         let root = sandbox.path().join("repo");
-        std::fs::create_dir_all(&root).unwrap();
-        git(&root, sandbox.path(), &["init", "-q"]).unwrap();
-        git(
+        fs::create_dir_all(&root).unwrap();
+        let _init = git(&root, sandbox.path(), &["init", "-q"]).unwrap();
+        let _commit = git(
             &root,
             sandbox.path(),
             &["commit", "-q", "--allow-empty", "-m", "x"],
@@ -431,10 +489,10 @@ mod tests {
     fn isolate_git_drops_identity_and_date_overrides() {
         let sandbox = scratch("git-identity").unwrap();
         let root = sandbox.path().join("repo");
-        std::fs::create_dir_all(&root).unwrap();
-        git(&root, sandbox.path(), &["init", "-q"]).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        let _init = git(&root, sandbox.path(), &["init", "-q"]).unwrap();
         let mut commit = git_in(&root);
-        commit.args([
+        let _commit_args: &mut Command = commit.args([
             "-c",
             "user.name=dx",
             "-c",
@@ -451,9 +509,9 @@ mod tests {
             "GIT_COMMITTER_NAME",
             "GIT_COMMITTER_EMAIL",
         ] {
-            commit.env(var, "ambient");
+            let _ambient: &mut Command = commit.env(var, "ambient");
         }
-        isolate_git(&mut commit, sandbox.path());
+        let _commit_sandbox = isolate_git(&mut commit, sandbox.path());
         assert!(commit.status().unwrap().success());
         assert_eq!(
             git(

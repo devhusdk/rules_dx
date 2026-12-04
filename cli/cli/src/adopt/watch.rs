@@ -1,5 +1,5 @@
 use crate::exec::{ActionTally, print_actions};
-use core::cell::RefCell;
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -13,7 +13,15 @@ use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::QueryRunner;
 
 use super::{from_adopt, pre_exec, summaries_suppressed};
+use crate::exec;
+use dx_adopt::watch::WatchSession;
 use dx_error::DxError;
+use dx_plan::reports;
+use dx_plan::slots;
+use dx_plan::slots::AfterFirstLine;
+use dx_plan::slots::Phase;
+use dx_plan::slots::Stop;
+use dx_process::capture;
 
 const WATCH_POLL: Duration = Duration::from_millis(100);
 
@@ -50,11 +58,7 @@ impl<'a> QuietStretch<'a> {
 }
 
 fn git_status(query: &dyn QueryRunner, workspace: &Path) -> Vec<u8> {
-    let mut argv = vec![
-        dx_process::capture::git_program()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
     argv.extend(["--no-optional-locks", "status", "--porcelain"].map(str::to_owned));
     match query.run_query(&argv, workspace) {
         Ok(result) if result.code == Some(0) => result.stdout,
@@ -68,7 +72,7 @@ pub(crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
         env,
         None,
         &dx_process::interrupted,
-        dx_adopt::watch::WatchSession::wait,
+        WatchSession::wait,
     )
 }
 
@@ -77,7 +81,7 @@ fn report_paths(iteration: &Invocation, workspace: &Path) -> Vec<PathBuf> {
         .reports
         .iter()
         .filter(|report| report.destination != "-")
-        .map(|report| dx_plan::reports::resolve_destination(workspace, &report.destination))
+        .map(|report| reports::resolve_destination(workspace, &report.destination))
         .collect()
 }
 
@@ -91,7 +95,7 @@ enum Progress {
 impl Progress {
     fn of(invocation: &Invocation) -> Self {
         if summaries_suppressed(invocation) {
-            return Self::Silent;
+            return Progress::Silent;
         }
         let text = matches!(invocation.output, OutputMode::Text { quiet: _ });
         let report_on_stdout = invocation
@@ -99,17 +103,17 @@ impl Progress {
             .iter()
             .any(|report| report.destination == "-");
         if text && !report_on_stdout {
-            Self::Stdout
+            Progress::Stdout
         } else {
-            Self::Stderr
+            Progress::Stderr
         }
     }
 
     fn say(self, out: &mut dyn Write, err: &mut dyn Write, line: &str) -> Result<(), i32> {
         match self {
-            Self::Silent => Ok(()),
-            Self::Stdout => check_stdout_write(writeln!(out, "{line}")),
-            Self::Stderr => {
+            Progress::Silent => Ok(()),
+            Progress::Stdout => check_stdout_write(writeln!(out, "{line}")),
+            Progress::Stderr => {
                 write_stderr(err, format_args!("{line}\n"));
                 Ok(())
             }
@@ -146,7 +150,7 @@ fn stopped(progress: Progress, out: &mut dyn Write, err: &mut dyn Write, signo: 
 struct Waiter<'a, F> {
     invocation: &'a Invocation,
     progress: Progress,
-    session: &'a dx_adopt::watch::WatchSession,
+    session: &'a WatchSession,
     wait: &'a RefCell<F>,
     stop: &'a dyn Fn() -> Option<i32>,
 }
@@ -159,7 +163,7 @@ fn wait_for_edit<F>(
     err: &mut dyn Write,
 ) -> Result<(), i32>
 where
-    F: FnMut(&dx_adopt::watch::WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
+    F: FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
 {
     let Waiter {
         invocation,
@@ -220,23 +224,21 @@ fn run_iteration(
         edit_commit_json,
     } = env;
     let mut notices = Vec::new();
-    let mut phase = dx_plan::slots::Phase::new(iteration.command);
+    let mut phase = Phase::new(iteration.command);
     if let Err(stop) = phase.need(
-        dx_plan::slots::needs_slot(iteration.command),
+        slots::needs_slot(iteration.command),
         &mut *err,
         &mut notices,
     ) {
         return Err(match stop {
-            dx_plan::slots::Stop::Signal(signo) => stopped(progress, out, err, signo),
-            busy @ dx_plan::slots::Stop::Busy(_) => {
-                crate::exec::slot_stop(iteration.output, out, err, busy)
-            }
+            Stop::Signal(signo) => stopped(progress, out, err, signo),
+            busy @ Stop::Busy(_) => exec::slot_stop(iteration.output, out, err, busy),
         });
     }
     let held = phase.slot().map(|slot| slot.runner(runner));
-    let mut iteration_out = dx_plan::slots::AfterFirstLine::new(&mut *out, notices);
+    let mut iteration_out = AfterFirstLine::new(&mut *out, notices);
     let tally = ActionTally::default();
-    let code = crate::exec::execute_until(
+    let code = exec::execute_until(
         iteration,
         Env {
             workspace,
@@ -284,8 +286,8 @@ fn announce_round(
 type Change = Result<Vec<PathBuf>, AdoptError>;
 
 fn withdraw_requested(
-    wait: &RefCell<impl FnMut(&dx_adopt::watch::WatchSession, Duration) -> Change>,
-    session: &dx_adopt::watch::WatchSession,
+    wait: &RefCell<impl FnMut(&WatchSession, Duration) -> Change>,
+    session: &WatchSession,
     pending: &RefCell<Option<Change>>,
 ) -> bool {
     if pending.borrow().is_some() {
@@ -304,8 +306,8 @@ fn start_session(
     invocation: &Invocation,
     workspace: &Path,
     iteration: &Invocation,
-) -> Result<dx_adopt::watch::WatchSession, String> {
-    dx_adopt::watch::WatchSession::start(
+) -> Result<WatchSession, String> {
+    WatchSession::start(
         workspace,
         &report_paths(iteration, workspace),
         invocation.poll,
@@ -318,10 +320,7 @@ fn watch(
     env: Env<'_>,
     max_iterations: Option<u32>,
     stop: &dyn Fn() -> Option<i32>,
-    wait_for_change: impl FnMut(
-        &dx_adopt::watch::WatchSession,
-        Duration,
-    ) -> Result<Vec<PathBuf>, AdoptError>,
+    wait_for_change: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
 ) -> i32 {
     let Env {
         workspace,
@@ -478,6 +477,23 @@ fn changed_line(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support;
+    use dx_adopt::watch::WatchSession;
+    use dx_output::Threshold;
+    use dx_plan::args;
+    use dx_plan::plan::BAZEL_SETTINGS;
+    use dx_plan::slots;
+    use dx_plan::slots::Gate;
+    use dx_plan::slots::SLOT_ENV_VAR;
+    use dx_process::ChildStatus;
+    use serde_json::Value;
+    use std::cell::Cell;
+    use std::fs;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
+    use std::thread;
 
     #[test]
     fn verdict_line_reports_exit_and_time() {
@@ -517,13 +533,13 @@ mod tests {
     use crate::adopt::test_support::{
         NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
     };
-    use core::cell::RefCell;
-    use core::time::Duration;
     use dx_plan::args::OperationMode;
     use dx_plan::resolve::QueryResult;
+    use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::io;
     use std::path::Path;
+    use std::time::Duration;
 
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,
@@ -583,7 +599,7 @@ mod tests {
 
     fn passed_bep(bep: &str, label: &str) {
         let xml = Path::new(bep).with_file_name("watch-test.xml");
-        std::fs::write(&xml, MINIMAL_TEST_XML).expect("test.xml");
+        fs::write(&xml, MINIMAL_TEST_XML).expect("test.xml");
         let uri = format!("file://{}", xml.display());
         let lines = [
             serde_json::json!({
@@ -608,10 +624,10 @@ mod tests {
         ];
         let text = lines
             .iter()
-            .map(serde_json::Value::to_string)
+            .map(Value::to_string)
             .collect::<Vec<_>>()
             .join("\n");
-        std::fs::write(bep, text).unwrap_or_else(|e| panic!("BEP {bep}: {e}"));
+        fs::write(bep, text).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
     }
 
     impl dx_process::Runner for CountingRunner {
@@ -628,7 +644,7 @@ mod tests {
             {
                 passed_bep(bep, "//a:one");
             }
-            Ok(dx_process::ChildStatus::exited(0))
+            Ok(ChildStatus::exited(0))
         }
     }
 
@@ -647,7 +663,7 @@ mod tests {
             let scratch = dx_test_scratch::scratch(name).unwrap();
             let root = scratch.path().to_path_buf();
             let temp_dir = root.join(".tmp");
-            std::fs::create_dir_all(&temp_dir).expect("temp dir");
+            fs::create_dir_all(&temp_dir).expect("temp dir");
             Self {
                 out: Vec::new(),
                 err: Vec::new(),
@@ -668,9 +684,7 @@ mod tests {
             &mut self,
             words: &[&str],
             max_iterations: Option<u32>,
-            wait: &mut dyn FnMut(
-                &dx_adopt::watch::WatchSession,
-            ) -> Result<Vec<PathBuf>, AdoptError>,
+            wait: &mut dyn FnMut(&WatchSession) -> Result<Vec<PathBuf>, AdoptError>,
         ) -> i32 {
             self.run_until(words, max_iterations, &|| None, wait)
         }
@@ -680,9 +694,7 @@ mod tests {
             words: &[&str],
             max_iterations: Option<u32>,
             stop: &dyn Fn() -> Option<i32>,
-            wait: &mut dyn FnMut(
-                &dx_adopt::watch::WatchSession,
-            ) -> Result<Vec<PathBuf>, AdoptError>,
+            wait: &mut dyn FnMut(&WatchSession) -> Result<Vec<PathBuf>, AdoptError>,
         ) -> i32 {
             let query = NullQuery;
             let runner = CountingRunner {
@@ -941,7 +953,7 @@ mod tests {
     #[test]
     fn watch_wraps_a_validated_quality_request() {
         let wrapped = invocation(&["watch", "lint", "//..."]);
-        let mut iteration = wrapped;
+        let mut iteration = wrapped.clone();
         iteration.command = Command::Lint;
         iteration.targets = vec!["//...".to_owned()];
         let request = iteration.quality_request().expect("validated request");
@@ -955,7 +967,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let temp_scratch = dx_test_scratch::scratch("dx-watch-report-tmp-").unwrap();
         let temp_dir = temp_scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("src")).expect("src dir");
+        fs::create_dir_all(workspace.join("src")).expect("src dir");
         let query = NullQuery;
         let runner = CountingRunner {
             seen: RefCell::new(Vec::new()),
@@ -984,7 +996,7 @@ mod tests {
             &|| None,
             |session, _| {
                 *first.borrow_mut() = Some(session.wait(Duration::from_secs(2))?);
-                std::fs::write(workspace.join("src/main.rs"), "fn main() {}").expect("write src");
+                fs::write(workspace.join("src/main.rs"), "fn main() {}").expect("write src");
                 session.wait(Duration::from_secs(10))
             },
         );
@@ -1016,8 +1028,8 @@ mod tests {
                 _env: &[(&str, &str)],
             ) -> io::Result<dx_process::ChildStatus> {
                 self.seen.borrow_mut().push(argv.join(" "));
-                std::fs::write(self.workspace.join("trigger.txt"), "edited")?;
-                Ok(dx_process::ChildStatus::exited(0))
+                fs::write(self.workspace.join("trigger.txt"), "edited")?;
+                Ok(ChildStatus::exited(0))
             }
         }
 
@@ -1113,7 +1125,7 @@ mod tests {
             "{:?}",
             release.raw_bazel_options()
         );
-        assert!(dx_plan::args::parse(&["watch", "--debug", "lint", "//..."]).is_err());
+        drop(args::parse(&["watch", "--debug", "lint", "//..."]).expect_err("expected an error"));
     }
 
     #[test]
@@ -1122,14 +1134,18 @@ mod tests {
         assert_eq!(got.raw_bazel_options(), vec!["--jobs=4".to_owned()]);
         let got = invocation(&["watch", "--apply", "check", "//app:bin"]);
         assert!(got.apply);
-        assert!(dx_plan::args::parse(&["watch", "--apply", "run", "//app:bin"]).is_err());
+        drop(
+            args::parse(&["watch", "--apply", "run", "//app:bin"]).expect_err("expected an error"),
+        );
         let got = invocation(&["watch", "lint", "--fail-on=error", "--report=sarif=a.sarif"]);
-        assert_eq!(got.fail_on, dx_output::Threshold::Error);
+        assert_eq!(got.fail_on, Threshold::Error);
         assert_eq!(got.reports.len(), 1);
         let got = invocation(&["watch", "-v", "test", "//..."]);
         assert!(got.verbose);
-        assert!(dx_plan::args::parse(&["watch", "--fail-on=error", "build"]).is_err());
-        assert!(dx_plan::args::parse(&["watch", "--report=failures=a.json", "build"]).is_ok());
+        drop(args::parse(&["watch", "--fail-on=error", "build"]).expect_err("expected an error"));
+        drop(
+            args::parse(&["watch", "--report=failures=a.json", "build"]).expect("expected success"),
+        );
     }
 
     #[test]
@@ -1146,7 +1162,7 @@ mod tests {
         ]))
         .expect("lint iteration");
         assert_eq!(iteration.command, Command::Lint);
-        assert_eq!(iteration.fail_on, dx_output::Threshold::Error);
+        assert_eq!(iteration.fail_on, Threshold::Error);
         assert_eq!(iteration.reports.len(), 1);
         assert_eq!(iteration.targets, vec!["//a:one".to_owned()]);
         assert_eq!(
@@ -1260,7 +1276,7 @@ mod tests {
     }
 
     fn stop_after(calls: u32, signo: i32) -> impl Fn() -> Option<i32> {
-        let seen = core::cell::Cell::new(0u32);
+        let seen = Cell::new(0u32);
         move || {
             seen.set(seen.get() + 1);
             (seen.get() > calls).then_some(signo)
@@ -1457,7 +1473,7 @@ mod tests {
         assert!(stderr.contains("watch:lint:debounce=200ms"), "{stderr}");
         assert!(stderr.contains("iteration=2"), "{stderr}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"x = 1\n",
             "a diff watch never writes"
         );
@@ -1465,14 +1481,14 @@ mod tests {
 
     struct AppRunner {
         events: RefCell<Vec<String>>,
-        running: core::cell::Cell<bool>,
+        running: Cell<bool>,
     }
 
     impl AppRunner {
         fn new() -> Self {
             Self {
                 events: RefCell::new(Vec::new()),
-                running: core::cell::Cell::new(false),
+                running: Cell::new(false),
             }
         }
     }
@@ -1487,7 +1503,7 @@ mod tests {
             self.events
                 .borrow_mut()
                 .push(format!("exit {}", argv.join(" ")));
-            Ok(dx_process::ChildStatus::exited(0))
+            Ok(ChildStatus::exited(0))
         }
 
         fn run_withdrawable(
@@ -1501,7 +1517,7 @@ mod tests {
                 self.events
                     .borrow_mut()
                     .push(format!("build {}", argv.join(" ")));
-                return Ok(Some(dx_process::ChildStatus::exited(0)));
+                return Ok(Some(ChildStatus::exited(0)));
             }
             if self.running.get() {
                 return Err(io::Error::other("app instances overlap"));
@@ -1519,19 +1535,19 @@ mod tests {
             }
             self.events.borrow_mut().push("exited".to_owned());
             self.running.set(false);
-            Ok(Some(dx_process::ChildStatus::exited(0)))
+            Ok(Some(ChildStatus::exited(0)))
         }
     }
 
     fn run_app_watch(
         words: &[&str],
         runner: &AppRunner,
-        wait: impl FnMut(&dx_adopt::watch::WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
+        wait: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
     ) -> (i32, String, String) {
         let scratch = dx_test_scratch::scratch("dx-watch-run-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let temp_dir = workspace.join(".tmp");
-        std::fs::create_dir_all(&temp_dir).expect("temp dir");
+        fs::create_dir_all(&temp_dir).expect("temp dir");
         let query = NullQuery;
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -1604,7 +1620,7 @@ mod tests {
             ],
             "{events:?}"
         );
-        let settings = dx_plan::plan::BAZEL_SETTINGS.join(" ");
+        let settings = BAZEL_SETTINGS.join(" ");
         assert!(
             events[1].ends_with(&format!(
                 " run --config=dx_build_dev {settings} //app:bin -- --help"
@@ -1719,8 +1735,8 @@ mod tests {
             cwd: &Path,
             env: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
-            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
-            let marked = env.contains(&(dx_plan::slots::SLOT_ENV_VAR, "1"));
+            let busy = !test_support::slot_settles_free(&self.dir, 1);
+            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
             self.busy.borrow_mut().push((busy, marked));
             self.inner.run(argv, cwd, env)
         }
@@ -1730,24 +1746,18 @@ mod tests {
         dir: &Path,
         words: &[&str],
         max_iterations: Option<u32>,
-        wait_for_change: impl FnMut(
-            &dx_adopt::watch::WatchSession,
-            Duration,
-        ) -> Result<Vec<PathBuf>, AdoptError>,
+        wait_for_change: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
     ) -> (i32, Vec<(bool, bool)>, String) {
-        let gate = dx_plan::slots::Gate::new(dir.to_path_buf(), 1, "watch-tree".to_owned(), false);
+        let gate = Gate::new(dir.to_path_buf(), 1, "watch-tree".to_owned(), false);
         slot_watch_through(gate, dir, words, max_iterations, wait_for_change)
     }
 
     fn slot_watch_through(
-        gate: dx_plan::slots::Gate,
+        gate: Gate,
         dir: &Path,
         words: &[&str],
         max_iterations: Option<u32>,
-        wait_for_change: impl FnMut(
-            &dx_adopt::watch::WatchSession,
-            Duration,
-        ) -> Result<Vec<PathBuf>, AdoptError>,
+        wait_for_change: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
     ) -> (i32, Vec<(bool, bool)>, String) {
         let harness = Harness::new("dx-watch-slot-");
         let runner = SlotProbe {
@@ -1759,7 +1769,7 @@ mod tests {
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = dx_plan::slots::with_gate(Some(gate), || {
+        let code = slots::with_gate(Some(gate), || {
             watch(
                 &invocation(words),
                 Env {
@@ -1790,7 +1800,7 @@ mod tests {
     fn watch_holds_a_slot_per_iteration_and_none_while_idle() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-idle-").unwrap();
         let dir = scratch.path().join("slots");
-        let idle_checks = core::cell::Cell::new(0);
+        let idle_checks = Cell::new(0);
         let (code, busy, err) = slot_watch(
             &dir,
             &["watch", "build", "//a:one"],
@@ -1798,7 +1808,7 @@ mod tests {
             |_, timeout| {
                 if timeout > Duration::ZERO {
                     assert!(
-                        crate::test_support::slot_settles_free(&dir, 1),
+                        test_support::slot_settles_free(&dir, 1),
                         "watch holds a slot while idle"
                     );
                     idle_checks.set(idle_checks.get() + 1);
@@ -1813,18 +1823,18 @@ mod tests {
             "each iteration builds under a slot its Bazel child sees"
         );
         assert_eq!(idle_checks.get(), 1);
-        assert!(crate::test_support::slot_settles_free(&dir, 1));
+        assert!(test_support::slot_settles_free(&dir, 1));
     }
 
     #[test]
     fn each_watch_iteration_reclaims() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-reclaim-").unwrap();
         let dir = scratch.path().join("slots");
-        let calls = std::sync::Arc::new(core::sync::atomic::AtomicUsize::new(0));
-        let counter = std::sync::Arc::clone(&calls);
-        let gate = dx_plan::slots::Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
-            .reclaiming(move || {
-                counter.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let gate =
+            Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reclaiming(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
                 Some("low disk: reclaimed".to_owned())
             });
         let (code, busy, err) = slot_watch_through(
@@ -1836,11 +1846,7 @@ mod tests {
         );
         assert_eq!(code, 0, "{err}");
         assert_eq!(busy.len(), 2);
-        assert_eq!(
-            calls.load(core::sync::atomic::Ordering::SeqCst),
-            2,
-            "one reclaim per iteration"
-        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "one reclaim per iteration");
         assert_eq!(err.matches("dx: low disk: reclaimed\n").count(), 2, "{err}");
     }
 
@@ -1848,17 +1854,17 @@ mod tests {
     fn watch_iteration_waits_for_a_taken_slot() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-wait-").unwrap();
         let dir = scratch.path().join("slots");
-        let held = dx_plan::slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
-        let (blocked, waiting) = std::sync::mpsc::channel();
-        let releaser = std::thread::spawn(move || {
+        let held = slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
+        let (blocked, waiting) = mpsc::channel();
+        let releaser = thread::spawn(move || {
             waiting
                 .recv_timeout(Duration::from_secs(30))
                 .expect("the watch iteration waits for the slot");
             drop(held);
             waiting
         });
-        let gate = dx_plan::slots::Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
-            .reaping(move |_, _| {
+        let gate =
+            Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reaping(move |_, _| {
                 blocked.send(()).expect("the releaser is listening");
                 0
             });
@@ -1884,8 +1890,8 @@ mod tests {
     fn watch_stops_with_slots_busy_when_the_wait_limit_runs_out() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-busy-").unwrap();
         let dir = scratch.path().join("slots");
-        let _held = dx_plan::slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
-        let gate = dx_plan::slots::Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
+        let _held = slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
+        let gate = Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
             .waiting_at_most(Some(Duration::ZERO));
         let (code, busy, err) = slot_watch_through(
             gate,

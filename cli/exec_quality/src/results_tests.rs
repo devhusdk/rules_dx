@@ -2,12 +2,14 @@ use super::{
     Collected, Unstable, collect_results_in, map_diagnostic, map_severity, stage_artifact,
     stage_result,
 };
+use crate::quality_apply;
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full, temp_dir};
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 
 #[test]
@@ -35,7 +37,7 @@ fn keep_paths_drops_other_files() {
             original_digest: [0; 32],
             edits: Vec::new(),
         });
-        collected.original_digests.insert(path.to_owned(), [0; 32]);
+        let _unused1 = collected.original_digests.insert(path.to_owned(), [0; 32]);
     }
     collected.keep_paths(&["src/a.py".to_owned()]);
     assert_eq!(collected.initial.len(), 1);
@@ -69,11 +71,11 @@ fn diagnostic_mapping_rejects_bad_shapes() {
     let mut partial = base.clone();
     partial.end_byte = None;
     assert!(map_diagnostic(&partial, Snapshot::Initial, Path::new(".")).is_none());
-    let mut pathless = base;
+    let mut pathless = base.clone();
     pathless.path = String::new();
     assert!(map_diagnostic(&pathless, Snapshot::Initial, Path::new(".")).is_none());
     assert!(map_diagnostic(&pathless, Snapshot::Terminal, Path::new(".")).is_none());
-    let mut stripped = pathless;
+    let mut stripped = pathless.clone();
     stripped.start_byte = None;
     stripped.end_byte = None;
     assert!(map_diagnostic(&stripped, Snapshot::Terminal, Path::new(".")).is_some());
@@ -82,9 +84,9 @@ fn diagnostic_mapping_rejects_bad_shapes() {
 #[test]
 fn unused_dependency_is_placed_on_its_build_line() {
     let root = tempfile::tempdir().expect("workspace");
-    std::fs::create_dir_all(root.path().join("p")).expect("package");
+    fs::create_dir_all(root.path().join("p")).expect("package");
     let build = "rust_library(\n    name = \"lib\",\n    deps = [\"//a:a\"],\n)\n";
-    std::fs::write(root.path().join("p/BUILD.bazel"), build).expect("build");
+    fs::write(root.path().join("p/BUILD.bazel"), build).expect("build");
     let mut diagnostic = diagnostic("unused", false);
     diagnostic.path = String::new();
     diagnostic.start_byte = None;
@@ -103,7 +105,7 @@ fn unused_dependency_is_placed_on_its_build_line() {
         Some("\"//a:a\"")
     );
 
-    std::fs::remove_file(root.path().join("p/BUILD.bazel")).expect("remove");
+    fs::remove_file(root.path().join("p/BUILD.bazel")).expect("remove");
     let kept = map_diagnostic(&diagnostic, Snapshot::Terminal, root.path()).expect("mapped");
     assert!(kept.path.is_none() && kept.range.is_none());
 }
@@ -129,13 +131,13 @@ fn staging_rejects_results_the_report_cannot_carry() {
     assert!(stage_artifact(b"not-a-validated-result", Path::new(".")).is_none());
 
     let mut short_snapshot = result.clone();
-    short_snapshot.terminal_snapshot[0].digest.pop();
+    let _unused2 = short_snapshot.terminal_snapshot[0].digest.pop();
     let mut no_severity = result.clone();
     no_severity.initial_diagnostics[0].severity = proto::Severity::Unspecified as i32;
     let mut no_end = result.clone();
     no_end.terminal_diagnostics[0].end_byte = None;
-    let mut short_original = result;
-    short_original.replacements[0].original_digest.pop();
+    let mut short_original = result.clone();
+    let _unused3 = short_original.replacements[0].original_digest.pop();
     for broken in [short_snapshot, no_severity, no_end, short_original] {
         assert!(stage_result(&broken, Path::new(".")).is_none());
         assert!(
@@ -187,7 +189,7 @@ fn unstable_description_names_target_configuration_and_cause() {
 fn invalid_output_group_rejected() {
     let dir = temp_dir("group-tmp");
     let bep = dir.path().join("empty.json");
-    std::fs::write(&bep, "").expect("bep");
+    fs::write(&bep, "").expect("bep");
     let Err(error) = collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
@@ -226,7 +228,7 @@ fn configured(labels: &[&str]) -> String {
 
 fn produced(harness: &QualityWorkspace, label: &str, set: &str) -> Vec<String> {
     let artifact = harness.temp.join(format!("{set}.pb"));
-    std::fs::write(&artifact, harness.valid_result(vec![], vec![])).expect("artifact");
+    fs::write(&artifact, harness.valid_result(vec![], vec![])).expect("artifact");
     vec![
         serde_json::json!({
             "id": {"namedSet": {"id": set}},
@@ -246,7 +248,7 @@ fn produced(harness: &QualityWorkspace, label: &str, set: &str) -> Vec<String> {
 
 fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
     let bep = harness.temp.join("events.json");
-    std::fs::write(&bep, lines.join("\n")).expect("bep");
+    fs::write(&bep, lines.join("\n")).expect("bep");
     collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
@@ -315,7 +317,10 @@ fn no_applicable_work_is_complete_only_once_every_target_reported() {
         "children": [{"targetCompleted": {"label": "//a:docs", "configuration": {"id": "cfg1"}}}],
     })
     .to_string();
-    let clean = collect(&harness, &[announce.clone(), done, LAST_EVENT.to_owned()]);
+    let clean = collect(
+        &harness,
+        &[announce.clone(), done.clone(), LAST_EVENT.to_owned()],
+    );
     assert!(clean.complete, "{:?}", clean.problems);
     assert!(clean.tools.is_empty(), "{:?}", clean.tools);
     assert_eq!(clean.targets, 0);
@@ -384,7 +389,7 @@ fn aborted_and_incomplete_producers_name_their_cause() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("//a:one") && p.contains("incomplete")),
+            .any(|path_value| path_value.contains("//a:one") && path_value.contains("incomplete")),
         "{:?}",
         collected.problems
     );
@@ -394,7 +399,7 @@ fn aborted_and_incomplete_producers_name_their_cause() {
 fn an_invalid_result_names_its_producer() {
     let harness = QualityWorkspace::new("producers-invalid");
     let artifact = harness.temp.join("bad.pb");
-    std::fs::write(&artifact, b"not a result").expect("artifact");
+    fs::write(&artifact, b"not a result").expect("artifact");
     let lines = vec![
         serde_json::json!({
             "id": {"namedSet": {"id": "0"}},
@@ -417,7 +422,7 @@ fn an_invalid_result_names_its_producer() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("//a:one") && p.contains("invalid")),
+            .any(|path_value| path_value.contains("//a:one") && path_value.contains("invalid")),
         "{:?}",
         collected.problems
     );
@@ -452,7 +457,7 @@ fn an_artifact_reported_by_two_targets_is_read_once() {
     harness.write_source("src/a.py", "x = 1\n");
     let artifact = harness.temp.join("shared.pb");
     let bytes = harness.valid_result(vec![diagnostic("unused", false)], vec![]);
-    std::fs::write(&artifact, bytes).expect("artifact");
+    fs::write(&artifact, bytes).expect("artifact");
     let report = |label: &str| {
         serde_json::json!({
             "id": completion_id(label),
@@ -486,7 +491,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     lines.extend(produced(&harness, "//a:one", "0"));
     lines.push(LAST_EVENT.to_owned());
     let bep = harness.temp.join("events.json");
-    std::fs::write(&bep, lines.join("\n")).expect("bep");
+    fs::write(&bep, lines.join("\n")).expect("bep");
     let collected = collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
@@ -499,7 +504,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("line 1: invalid JSON")),
+            .any(|path_value| path_value.contains("line 1: invalid JSON")),
         "{:?}",
         collected.problems
     );
@@ -532,7 +537,7 @@ fn collect_artifacts(harness: &QualityWorkspace, artifacts: &[(&str, Vec<u8>)]) 
     for (index, (label, bytes)) in artifacts.iter().enumerate() {
         let set = index.to_string();
         let artifact = harness.temp.join(format!("{set}.pb"));
-        std::fs::write(&artifact, bytes).expect("artifact");
+        fs::write(&artifact, bytes).expect("artifact");
         lines.push(
             serde_json::json!({
                 "id": {"namedSet": {"id": set}},
@@ -556,7 +561,10 @@ fn collect_artifacts(harness: &QualityWorkspace, artifacts: &[(&str, Vec<u8>)]) 
 }
 
 fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
-    let found: Vec<proto::Diagnostic> = deps.iter().map(|(t, d)| unused(t, d)).collect();
+    let found: Vec<proto::Diagnostic> = deps
+        .iter()
+        .map(|(item_value, dir_value)| unused(item_value, dir_value))
+        .collect();
     result_full(found.clone(), found, vec![], vec![])
 }
 
@@ -580,9 +588,9 @@ fn unused_deps_in_one_build_file_become_one_change() {
         collected
             .terminal
             .iter()
-            .all(|e| e.path.as_deref() != Some("p/BUILD.bazel"))
+            .all(|err| err.path.as_deref() != Some("p/BUILD.bazel"))
     );
-    assert!(collected.initial.iter().all(|e| e.fixable));
+    assert!(collected.initial.iter().all(|err| err.fixable));
 }
 
 fn missing(target: &str, label: &str) -> proto::Diagnostic {
@@ -619,15 +627,15 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     let external = collected
         .initial
         .iter()
-        .find(|e| on_list(e))
+        .find(|err| on_list(err))
         .expect("event");
     assert!(external.path.is_some() && !external.fixable);
     assert!(
         collected
             .initial
             .iter()
-            .filter(|e| !on_list(e))
-            .all(|e| e.fixable)
+            .filter(|err| !on_list(err))
+            .all(|err| err.fixable)
     );
 }
 
@@ -660,7 +668,7 @@ fn rewritten_build_file_makes_the_unused_dep_change_stale() {
     let bytes = unused_deps_artifact(&[("one", "a")]);
     let collected = collect_artifacts(&harness, &[("//p:one", bytes)]);
     harness.write_source("p/BUILD.bazel", "# changed\n");
-    let outcome = crate::quality_apply::apply_collected_changes(
+    let outcome = quality_apply::apply_collected_changes(
         &dx_apply::RealFileSystem,
         &harness.workspace,
         true,

@@ -1,3 +1,4 @@
+/// The coverage excluded tags.
 pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
     "no-coverage",
     "dx-no-coverage-collector",
@@ -7,6 +8,7 @@ pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
 
 const TAG_FILTERS: &str = "--test_tag_filters";
 
+/// The takes coverage.
 #[must_use]
 pub fn takes_coverage(tags: &[String]) -> bool {
     !tags
@@ -22,7 +24,7 @@ pub struct TagFilter {
 
 impl TagFilter {
     #[must_use]
-    pub fn from_options(options: &[String]) -> Self {
+    pub fn from_options(options: &[String]) -> TagFilter {
         let mut value: Option<&str> = None;
         let mut tokens = options.iter();
         while let Some(token) = tokens.next() {
@@ -35,11 +37,11 @@ impl TagFilter {
                 value = tokens.next().map(String::as_str);
             }
         }
-        Self::parse(value.unwrap_or_default())
+        TagFilter::parse(value.unwrap_or_default())
     }
 
-    fn parse(value: &str) -> Self {
-        let mut filter = Self::default();
+    fn parse(value: &str) -> TagFilter {
+        let mut filter = TagFilter::default();
         for tag in value
             .split(',')
             .map(str::trim)
@@ -70,6 +72,7 @@ impl TagFilter {
     }
 }
 
+/// The exclude tags.
 #[must_use]
 pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     let mut filter = TagFilter::from_options(options);
@@ -81,6 +84,7 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     with_filter(options, &filter)
 }
 
+/// The require tags.
 #[must_use]
 pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>> {
     let mut filter = TagFilter::from_options(options);

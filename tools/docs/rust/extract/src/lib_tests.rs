@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
 use super::{Options, Source, extract, map_source, mark_generated, parse, parse_sources, ty};
+use documentation_ir::proto::DocIr;
+use documentation_ir::proto::Symbol;
 use documentation_ir::proto::SymbolKind;
 use rustdoc_types::{FORMAT_VERSION, Type};
 
@@ -95,7 +97,7 @@ fn demo() -> Value {
                 Some("add"),
                 "public",
                 Some("Adds."),
-                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty),
+                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty.clone()),
             ),
             item(
                 2,
@@ -168,7 +170,7 @@ fn demo() -> Value {
     )
 }
 
-fn run(value: &Value) -> Result<documentation_ir::proto::DocIr, String> {
+fn run(value: &Value) -> Result<DocIr, String> {
     extract(&value.to_string(), "demo", "demo", &sources())
 }
 
@@ -197,7 +199,7 @@ fn parse_reads_every_flag() {
             package: "p".to_owned(),
             krate: "c".to_owned(),
             srcs_file: "s".to_owned(),
-            generated: vec!["g1".to_owned(), "g2".to_owned()],
+            generated: vec!["g1".to_string(), "g2".to_string()],
             out: "o".to_owned(),
         })
     );
@@ -498,7 +500,7 @@ fn ids(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn symbol(shard: &documentation_ir::proto::DocIr, id: &str) -> documentation_ir::proto::Symbol {
+fn symbol(shard: &DocIr, id: &str) -> Symbol {
     shard
         .symbols
         .iter()

@@ -7,6 +7,8 @@
     )
 )]
 
+extern crate alloc;
+
 pub mod args;
 pub mod disk;
 pub mod finalize;

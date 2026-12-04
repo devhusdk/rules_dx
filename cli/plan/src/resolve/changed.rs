@@ -62,6 +62,7 @@ fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
     Some(workspace.join(gitdir_path))
 }
 
+/// The shallow clone.
 #[must_use]
 pub fn shallow_clone(workspace: &Path) -> bool {
     let Some(git_dir) = git_dir_of(workspace) else {
@@ -77,16 +78,17 @@ pub fn shallow_clone(workspace: &Path) -> bool {
 }
 
 #[must_use]
-pub fn shallow_error() -> String {
+pub(in crate) fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
+/// The missing base shallow error.
 #[must_use]
 pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, run `git fetch origin <base>`, or pass --base".to_owned()
 }
 
-pub fn diff_name_status(
+pub(in crate) fn diff_name_status(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -407,10 +409,7 @@ fn rc_import_paths(content: &str) -> Vec<String> {
         let raw = raw
             .strip_prefix('"')
             .and_then(|r| r.strip_suffix('"'))
-            .or_else(|| {
-                let r = raw.strip_prefix('\'')?;
-                r.strip_suffix('\'')
-            })
+            .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
             .unwrap_or(raw);
         let Some(rest) = raw.strip_prefix("%workspace%/") else {
             continue;
@@ -502,6 +501,18 @@ fn rc_keeps_builds(
     )
 }
 
+fn edited_build_targets(
+    path: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    base: Option<(&Path, &str)>,
+) -> Option<BTreeSet<String>> {
+    let (git, base) = base?;
+    let head = std::fs::read_to_string(workspace.join(path)).ok()?;
+    let old = show_at_base(git, workspace, runner, base, path).ok()??;
+    dx_module_bazel::build_edit::edited_targets(&old, &head)
+}
+
 fn is_lock_input(path: &str, hubs: &[Hub]) -> bool {
     let name = file_name_of(path);
     (Path::new(name)
@@ -546,12 +557,13 @@ fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool 
 
 fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     let hubs_of = |path: &Path| {
-        let text = std::fs::read_to_string(path).ok()?;
-        let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
-        hubs.extend(lock_inputs::pip_hubs(&text));
-        hubs.extend(lock_inputs::maven_hubs(&text));
-        hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
-        Some(hubs)
+        std::fs::read_to_string(path).ok().and_then(|text| {
+            let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
+            hubs.extend(lock_inputs::pip_hubs(&text));
+            hubs.extend(lock_inputs::maven_hubs(&text));
+            hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
+            Some(hubs)
+        })
     };
     let root_hubs = hubs_of(&workspace.join("MODULE.bazel"));
     let mut hubs = root_hubs.clone().unwrap_or_default();
@@ -620,7 +632,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     (hubs, inputs)
 }
 
-pub(crate) fn show_at_base(
+pub(in crate) fn show_at_base(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -1344,6 +1356,7 @@ pub fn resolve_affected(
     let mut widened: Vec<WidenedScope> = Vec::new();
     let mut aspect_widened: Vec<WidenedScope> = Vec::new();
     let mut candidates: Vec<(String, String, Fallback)> = Vec::new();
+    let mut edited: Vec<(String, String, BTreeSet<String>)> = Vec::new();
     let mut bzl_paths: Vec<String> = Vec::new();
     let mut lock_paths: Vec<String> = Vec::new();
     let mut module_paths: Vec<String> = Vec::new();
@@ -1381,7 +1394,7 @@ pub fn resolve_affected(
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { scope: _ }) => {}
+                    Err(ResolveError::NotAPackage { .. }) => {}
                     Err(error) => return Err(error),
                 }
                 continue;
@@ -1418,7 +1431,7 @@ pub fn resolve_affected(
                         let scope = package_all(&label);
                         candidates.push((path, label, Fallback::Package { scope, reason }));
                     }
-                    Err(ResolveError::NotAPackage { scope: _ }) => {
+                    Err(ResolveError::NotAPackage { .. }) => {
                         push_widened(&mut widened, "//...".to_owned(), reason);
                     }
                     Err(error) => return Err(error),
@@ -1433,6 +1446,9 @@ pub fn resolve_affected(
                             "//...".to_owned(),
                             format!("new package {path}"),
                         );
+                    } else if let Some(names) = edited_build_targets(&path, workspace, runner, base)
+                    {
+                        edited.push((path.clone(), label.clone(), names));
                     } else {
                         push_widened(
                             &mut widened,
@@ -1450,8 +1466,8 @@ pub fn resolve_affected(
                     };
                     candidates.push((path, label, fallback));
                 }
-                Err(ResolveError::NotAPackage { scope: _ }) if bzl => {}
-                Err(ResolveError::NotAPackage { scope: _ }) => push_widened(
+                Err(ResolveError::NotAPackage { .. }) if bzl => {}
+                Err(ResolveError::NotAPackage { .. }) => push_widened(
                     &mut widened,
                     dx_adopt::nearest_package_pattern(workspace, &path),
                     format!("no enclosing package for {path}"),
@@ -1506,7 +1522,7 @@ pub fn resolve_affected(
                 );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { scope: _ }) => {}
+                    Err(ResolveError::NotAPackage { .. }) => {}
                     Err(error) => return Err(error),
                 }
                 narrowed.push((path, narrowing));
@@ -1538,7 +1554,7 @@ pub fn resolve_affected(
                 {
                     match cache.file_label(workspace, path, path) {
                         Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                        Err(ResolveError::NotAPackage { scope: _ }) => {}
+                        Err(ResolveError::NotAPackage { .. }) => {}
                         Err(error) => return Err(error),
                     }
                 }
@@ -1562,6 +1578,18 @@ pub fn resolve_affected(
             aspect_labels,
             graph: &loaded,
         };
+        for (path, label, names) in &edited {
+            let package = Label::parse(label).map_or("", |label| label.package);
+            let seeds = loaded.declared_by(package, names);
+            users.widen_repo_users(
+                &seeds,
+                &format!("changed targets in {path}"),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
+            targets.extend(seeds);
+        }
         for (name, files) in &extensions {
             let scope = Scope::extension(extension_scope::ROOT, name);
             let seeds =
@@ -2127,6 +2155,89 @@ mod tests {
         assert_eq!(selection.targets, strings(&["//:all"]));
         assert_eq!(selection.widened.len(), 1);
         assert_eq!(selection.widened[0].reason, "build file BUILD");
+    }
+
+    const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
+filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
+filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
+
+    fn root_build_edit(prefix: &str, head: &str) -> AffectedSelection {
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let workspace = scratch.path();
+        write(workspace, "BUILD.bazel", head).unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(ROOT_BUILD),
+            graph(&[
+                ("//:a", &["//:a.txt"]),
+                ("//:a_test", &["//:a"]),
+                ("//:b", &["//:b.txt"]),
+                ("//:b_test", &["//:b"]),
+                ("//:corpus_starlark", &["//:BUILD.bazel"]),
+                ("//pkg:uses_a", &["//:a"]),
+            ]),
+        ]);
+        resolve_affected(
+            &[change("BUILD.bazel", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("root build edit resolves")
+    }
+
+    #[test]
+    fn root_build_target_edit_selects_that_target_and_its_users() {
+        let head = ROOT_BUILD.replace("\"a.txt\"", "\"a.txt\", \"a2.txt\"");
+        let selection = root_build_edit("dx-changed-build-target-", &head);
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.targets, strings(&["//:a", "//:corpus_starlark"]));
+        let graph = selection.graph.as_ref().expect("graph");
+        assert_eq!(
+            graph.affected(&selection.targets),
+            strings(&["//:a", "//:a_test", "//:corpus_starlark", "//pkg:uses_a"])
+        );
+    }
+
+    #[test]
+    fn root_build_added_target_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nfilegroup(name = \"new_test\")\n");
+        let selection = root_build_edit("dx-changed-build-added-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+        assert_eq!(
+            selection.targets,
+            strings(&["//:all", "//:corpus_starlark"])
+        );
+    }
+
+    #[test]
+    fn root_build_macro_binding_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nX = my_macro(name = \"foo\")\n");
+        let selection = root_build_edit("dx-changed-build-macro-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+    }
+
+    #[test]
+    fn root_build_comment_edit_selects_only_build_file_owners() {
+        let head = format!("# note\n{ROOT_BUILD}");
+        let selection = root_build_edit("dx-changed-build-comment-", &head);
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.targets, strings(&["//:corpus_starlark"]));
+    }
+
+    #[test]
+    fn root_build_package_edit_still_selects_the_package() {
+        let head = ROOT_BUILD.replace("//visibility:public", "//pkg:__pkg__");
+        let selection = root_build_edit("dx-changed-build-package-", &head);
+        assert_eq!(
+            selection.targets,
+            strings(&["//:all", "//:corpus_starlark"])
+        );
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
     }
 
     #[test]

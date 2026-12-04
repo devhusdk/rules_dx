@@ -1,36 +1,48 @@
+use super::Evidence;
+use super::LiveTests;
+use super::Sources;
+use super::Streamed;
+use super::account;
+use super::account::LOG_TAIL_BYTES;
+use super::live::PROGRESS_EVERY;
 use super::stable_exec_path;
+use dx_bep::TestEvents;
+use dx_lcov::CellAccount;
+use dx_output::OutputMode;
+use dx_output::TestOutcome;
+use dx_plan::plan::WorkflowVerb;
+use dx_plan::reports;
+use dx_plan::reports::Destination;
+use std::fs;
+use std::io;
+use std::io::ErrorKind;
 use std::path::Path;
+use std::time::Instant;
 
 #[test]
 fn log_tail_keeps_last_forty_lines() {
     let text: String = (1..=50)
-        .map(|n| format!("line {n}\n"))
+        .map(|num| format!("line {num}\n"))
         .collect::<Vec<_>>()
         .concat();
-    let want: Vec<String> = (11..=50).map(|n| format!("line {n}")).collect();
-    assert_eq!(
-        super::account::log_tail(text.as_bytes()),
-        Some(want.join("\n"))
-    );
+    let want: Vec<String> = (11..=50).map(|num| format!("line {num}")).collect();
+    assert_eq!(account::log_tail(text.as_bytes()), Some(want.join("\n")));
 }
 
 #[test]
 fn log_tail_returns_short_logs_whole() {
-    assert_eq!(
-        super::account::log_tail(b"a\nb\nc\n"),
-        Some("a\nb\nc".to_owned())
-    );
+    assert_eq!(account::log_tail(b"a\nb\nc\n"), Some("a\nb\nc".to_owned()));
 }
 
 #[test]
 fn log_tail_drops_partial_first_line_when_capped() {
     let lines: Vec<String> = (0..40)
-        .map(|n| format!("{n:02}{}", "x".repeat(298)))
+        .map(|num| format!("{num:02}{}", "x".repeat(298)))
         .collect();
-    let tail = super::account::log_tail(lines.join("\n").as_bytes()).unwrap();
-    assert!(tail.len() <= super::account::LOG_TAIL_BYTES);
+    let tail = account::log_tail(lines.join("\n").as_bytes()).unwrap();
+    assert!(tail.len() <= LOG_TAIL_BYTES);
     let got: Vec<&str> = tail.split('\n').collect();
-    assert!(got.iter().all(|l| l.len() == 300));
+    assert!(got.iter().all(|left| left.len() == 300));
     assert_eq!(
         got,
         lines[40 - got.len()..]
@@ -43,30 +55,30 @@ fn log_tail_drops_partial_first_line_when_capped() {
 
 #[test]
 fn log_tail_cuts_one_oversize_multibyte_line_at_char_boundary() {
-    let tail = super::account::log_tail("\u{65e5}".repeat(3500).as_bytes()).unwrap();
-    assert!(!tail.is_empty() && tail.len() <= super::account::LOG_TAIL_BYTES);
+    let tail = account::log_tail("日".repeat(3500).as_bytes()).unwrap();
+    assert!(!tail.is_empty() && tail.len() <= LOG_TAIL_BYTES);
 }
 
 #[test]
 fn log_tail_is_none_for_blank_input() {
-    assert_eq!(super::account::log_tail(b""), None);
-    assert_eq!(super::account::log_tail(b"  \n\t\n\n"), None);
+    assert_eq!(account::log_tail(b""), None);
+    assert_eq!(account::log_tail(b"  \n\t\n\n"), None);
 }
 
 #[test]
 fn log_tail_tolerates_invalid_utf8() {
-    assert!(super::account::log_tail(b"ok\n\xff\xfe bad\n").is_some());
+    assert!(account::log_tail(b"ok\n\xff\xfe bad\n").is_some());
 }
 
 #[test]
 fn coverage_sources_returns_the_write_code_when_stdout_fails() {
-    let account = dx_lcov::CellAccount::default();
+    let account = CellAccount::default();
     let got = super::coverage_sources(
-        &super::Sources::default(),
+        &Sources::default(),
         &account,
-        dx_output::OutputMode::Json,
+        OutputMode::Json,
         false,
-        &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+        &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
         &mut Vec::new(),
     );
     assert_eq!(got, Err(dx_process::broken_pipe_code()));
@@ -98,7 +110,7 @@ fn an_exec_path_reads_the_same_on_every_host() {
 fn a_windows_exec_path_keeps_its_forward_slashes() {
     assert_eq!(
         stable_exec_path(Path::new(
-            "C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
+            r"C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
         )),
         "env/shard/test.xml"
     );
@@ -131,7 +143,7 @@ fn a_testlogs_path_keeps_its_package_and_identity() {
 }
 
 fn evidence(problems: &[&str]) -> super::Evidence {
-    let mut evidence = super::Evidence::default();
+    let mut evidence = Evidence::default();
     for problem in problems {
         evidence.record((*problem).to_owned());
     }
@@ -159,11 +171,11 @@ fn evidence_gap_names_what_made_results_incomplete() {
 }
 
 fn located(xml: &str) -> Vec<(Option<String>, Option<u64>)> {
-    let cases = dx_plan::reports::parse_test_xml(xml.as_bytes(), 0, 0).expect("cases");
+    let cases = reports::parse_test_xml(xml.as_bytes(), 0, 0).expect("cases");
     cases
         .iter()
         .map(|case| {
-            let found = super::account::test_case(case);
+            let found = account::test_case(case);
             (found.file, found.line)
         })
         .collect()
@@ -213,7 +225,7 @@ fn parse_cases_stamps_run_and_configuration() {
         assert_eq!(case.run, 1);
         assert_eq!(case.configuration.as_deref(), Some("cfg"));
     }
-    assert!(super::parse_cases(&result, b"no elements").is_err());
+    drop(super::parse_cases(&result, b"no elements").expect_err("expected an error"));
 }
 
 #[test]
@@ -221,12 +233,12 @@ fn coverage_summary_prints_the_total_and_the_worst_files() {
     let mut account = dx_lcov::CellAccount {
         eligible_lines: 20,
         covered_lines: 13,
-        ..dx_lcov::CellAccount::default()
+        ..CellAccount::default()
     };
     for (path, counts) in [("a.rs", (10, 10)), ("b.rs", (3, 6)), ("c.rs", (0, 4))] {
         account.file_lines.insert(path.to_owned(), counts);
     }
-    let text = dx_output::OutputMode::Text { quiet: false };
+    let text = OutputMode::Text { quiet: false };
     let mut err = Vec::new();
     super::coverage_summary(&account, true, text, &mut err);
     let got = String::from_utf8(err).unwrap();
@@ -240,7 +252,7 @@ fn coverage_summary_prints_the_total_and_the_worst_files() {
     super::coverage_summary(&account, false, text, &mut err);
     assert!(!String::from_utf8(err).unwrap().contains("dx: coverage 65"));
     let mut err = Vec::new();
-    super::coverage_summary(&account, true, dx_output::OutputMode::Json, &mut err);
+    super::coverage_summary(&account, true, OutputMode::Json, &mut err);
     assert!(err.is_empty(), "{err:?}");
 }
 
@@ -248,8 +260,8 @@ fn coverage_summary_prints_the_total_and_the_worst_files() {
 fn coverage_threshold_passes_without_minimum_and_fails_on_incomplete_evidence() {
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let sources = super::Sources::default();
-    let text = dx_output::OutputMode::Text { quiet: false };
+    let sources = Sources::default();
+    let text = OutputMode::Text { quiet: false };
     assert_eq!(
         super::coverage_threshold(None, None, &sources, text, &mut out, &mut err),
         Ok(true)
@@ -266,8 +278,8 @@ fn announce_incomplete_returns_the_stdout_code_when_stdout_breaks() {
     let mut err = Vec::new();
     assert_eq!(
         super::announce_incomplete(
-            dx_output::OutputMode::Json,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            OutputMode::Json,
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "no test.xml"
         ),
@@ -278,14 +290,14 @@ fn announce_incomplete_returns_the_stdout_code_when_stdout_breaks() {
 #[test]
 fn coverage_threshold_returns_the_stdout_code_when_stdout_breaks() {
     let mut err = Vec::new();
-    let account = dx_lcov::CellAccount::default();
+    let account = CellAccount::default();
     assert_eq!(
         super::coverage_threshold(
             Some(80),
             Some(&account),
-            &super::Sources::default(),
-            dx_output::OutputMode::Json,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &Sources::default(),
+            OutputMode::Json,
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
         ),
         Err(dx_process::broken_pipe_code())
@@ -297,15 +309,15 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
     let dir = dx_test_scratch::scratch("dx-exec-test-report-sink-broken-").expect("scratch");
     let mut err = Vec::new();
     let mut sink = super::ReportSink {
-        out: &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+        out: &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
         err: &mut err,
-        output: dx_output::OutputMode::Text { quiet: false },
+        output: OutputMode::Text { quiet: false },
         workspace: dir.path(),
         stdout_report: false,
     };
     let got = sink.write(
         "junit",
-        &dx_plan::reports::Destination::File("junit.xml".to_owned()),
+        &Destination::File("junit.xml".to_owned()),
         "<testsuites/>",
         true,
     );
@@ -317,26 +329,26 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
 fn results_document_fails_on_an_outcome_without_a_target() {
     let outcome = dx_output::TestOutcome {
         outcome: "passed".to_owned(),
-        ..dx_output::TestOutcome::default()
+        ..TestOutcome::default()
     };
-    assert!(super::results_document(&[outcome], true, 0, "run").is_err());
+    drop(super::results_document(&[outcome], true, 0, "run").expect_err("expected an error"));
 }
 
 #[test]
 fn an_outcome_that_fails_to_build_ends_the_stream_once() {
     let outcome = dx_output::TestOutcome {
         outcome: "failed".to_owned(),
-        ..dx_output::TestOutcome::default()
+        ..TestOutcome::default()
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
     let ended = super::emit_outcomes(
-        dx_output::OutputMode::Json,
+        OutputMode::Json,
         &mut out,
         &mut err,
         &[outcome],
         &[],
-        &super::Streamed::default(),
+        &Streamed::default(),
     );
     assert_eq!(ended.err(), Some(dx_process::operational_code()));
     let events: Vec<serde_json::Value> = String::from_utf8(out)
@@ -355,7 +367,7 @@ fn an_outcome_that_fails_to_build_ends_the_stream_once() {
 struct EmptyReports;
 
 impl dx_bep::ArtifactReader for EmptyReports {
-    fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
+    fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
         Ok(b"\n".to_vec())
     }
 }
@@ -383,7 +395,7 @@ fn coverage_run(statuses: &[(&str, &str)]) -> dx_bep::TestEvents {
             })
             .collect(),
         ended: true,
-        ..dx_bep::TestEvents::default()
+        ..TestEvents::default()
     }
 }
 
@@ -394,15 +406,15 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         &events,
         &super::summary_statuses(&events),
         &EmptyReports,
-        super::Evidence::default(),
-        super::Sources::default(),
+        Evidence::default(),
+        Sources::default(),
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert_eq!(collected.lcov_documents, [] as [std::string::String; 0]);
+    assert!(collected.lcov_documents.is_empty());
     let mut err = Vec::new();
     super::announce_empty_coverage(
-        dx_output::OutputMode::Text { quiet: false },
+        OutputMode::Text { quiet: false },
         &mut Vec::new(),
         &mut err,
         collected.empty_coverage,
@@ -416,8 +428,8 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         &failed,
         &super::summary_statuses(&failed),
         &EmptyReports,
-        super::Evidence::default(),
-        super::Sources::default(),
+        Evidence::default(),
+        Sources::default(),
     );
     assert_eq!(collected.empty_coverage, 0);
     assert!(collected.gap.is_some(), "{:?}", collected.gap);
@@ -432,7 +444,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-").expect("scratch");
     let bep = dir.path().join("bep.json");
     let xml = dir.path().join("test.xml");
-    std::fs::write(
+    fs::write(
         &xml,
         r#"<testsuites><testsuite name="s" tests="1"><testcase name="breaks"><failure message="no"/></testcase></testsuite></testsuites>"#,
     )
@@ -445,13 +457,13 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     };
     let mut stream = configured("//a:t");
     stream.push_str(&configured("//b:t"));
-    std::fs::write(&bep, &stream).expect("bep");
-    let start = std::time::Instant::now();
-    let mut live = super::LiveTests::new(
+    fs::write(&bep, &stream).expect("bep");
+    let start = Instant::now();
+    let mut live = LiveTests::new(
         dir.path(),
         &bep,
-        dx_plan::plan::WorkflowVerb::Test,
-        dx_output::OutputMode::Json,
+        WorkflowVerb::Test,
+        OutputMode::Json,
         start,
     );
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -467,13 +479,8 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "id": {"testSummary": {"label": "//a:t"}},
         "testSummary": {"overallStatus": "FAILED"},
     })));
-    std::fs::write(&bep, &stream).expect("bep");
-    live.poll(
-        &mut out,
-        &mut err,
-        start + super::live::PROGRESS_EVERY,
-        false,
-    );
+    fs::write(&bep, &stream).expect("bep");
+    live.poll(&mut out, &mut err, start + PROGRESS_EVERY, false);
     let events: Vec<serde_json::Value> = String::from_utf8(out.clone())
         .expect("utf-8")
         .lines()
@@ -488,12 +495,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "{progress}"
     );
     assert!(!progress.contains("interrupted"), "{progress}");
-    live.poll(
-        &mut out,
-        &mut err,
-        start + super::live::PROGRESS_EVERY,
-        true,
-    );
+    live.poll(&mut out, &mut err, start + PROGRESS_EVERY, true);
     let interrupted = String::from_utf8_lossy(&err).into_owned();
     assert!(interrupted.contains("(interrupted)"), "{interrupted}");
     assert!(
@@ -507,7 +509,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         run: Some(1),
         shard: Some(1),
         attempt: Some(1),
-        ..dx_output::TestOutcome::default()
+        ..TestOutcome::default()
     };
     assert!(streamed.contains(&failed));
 }

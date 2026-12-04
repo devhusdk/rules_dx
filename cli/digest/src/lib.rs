@@ -4,127 +4,178 @@ use std::io;
 use std::path::Path;
 
 use sha2::{Digest as _, Sha256, Sha384, Sha512};
+use std::fs::File;
 
 const FILE_CHUNK: usize = 64 << 10;
 
+/// DIGEST LEN.
 pub const DIGEST_LEN: usize = 32;
 
+/// SHA1 LEN.
 pub const SHA1_LEN: usize = 20;
 
+/// RawDigest.
 pub type RawDigest = [u8; DIGEST_LEN];
 
+/// DigestError.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DigestError {
+    /// BadDigest.
+    /// BadDigest.
     #[error("invalid digest {value:?}: want 64-character lowercase hex")]
     BadDigest { value: String },
 }
 
+/// Digest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Digest(pub RawDigest);
 
 impl Digest {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(bytes: RawDigest) -> Self {
         Self(bytes)
     }
 
+    /// As bytes.
     #[must_use]
+    #[inline]
     pub fn as_bytes(&self) -> &RawDigest {
         &self.0
     }
 
+    /// Into bytes.
     #[must_use]
+    #[inline]
     pub fn into_bytes(self) -> RawDigest {
         self.0
     }
 
+    /// Blake3.
     #[must_use]
+    #[inline]
     pub fn blake3(bytes: &[u8]) -> Self {
         Self(blake3(bytes))
     }
 
+    /// To hex.
     #[must_use]
+    #[inline]
     pub fn to_hex(&self) -> String {
         to_hex(&self.0)
     }
 
+    /// Parse hex.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse_hex(text: &str) -> Result<Self, DigestError> {
         parse_hex(text).map(Self)
     }
 }
 
 impl From<RawDigest> for Digest {
+    #[inline]
     fn from(bytes: RawDigest) -> Self {
         Self(bytes)
     }
 }
 
 impl From<Digest> for RawDigest {
+    #[inline]
     fn from(digest: Digest) -> Self {
         digest.0
     }
 }
 
+/// Blake3.
 #[must_use]
+#[inline]
 pub fn blake3(bytes: &[u8]) -> RawDigest {
     *blake3::hash(bytes).as_bytes()
 }
 
+/// Sha256 hex.
 #[must_use]
+#[inline]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex::encode(hasher.finalize())
 }
 
+/// Sha384 hex.
 #[must_use]
+#[inline]
 pub fn sha384_hex(bytes: &[u8]) -> String {
     hex::encode(Sha384::digest(bytes))
 }
 
+/// Sha512 hex.
 #[must_use]
+#[inline]
 pub fn sha512_hex(bytes: &[u8]) -> String {
     hex::encode(sha512(bytes))
 }
 
+/// Sha512.
 #[must_use]
+#[inline]
 pub fn sha512(bytes: &[u8]) -> [u8; 64] {
     Sha512::digest(bytes).into()
 }
 
+/// Verify.
 #[must_use]
+#[inline]
 pub fn verify(expected_hex: &str, actual_hex: &str) -> bool {
     is_hex_any_case(expected_hex, DIGEST_LEN) && expected_hex.eq_ignore_ascii_case(actual_hex)
 }
 
+/// Sha256Writer.
 #[derive(Default)]
 pub struct Sha256Writer {
     hasher: Sha256,
 }
 
 impl Sha256Writer {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Finish hex.
     #[must_use]
+    #[inline]
     pub fn finish_hex(self) -> String {
         hex::encode(self.hasher.finalize())
     }
 }
 
 impl io::Write for Sha256Writer {
+    #[inline]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.hasher.update(buf);
         Ok(buf.len())
     }
 
+    #[inline]
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
 
+/// Sha256 reader hex.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
     let mut sink = Sha256Writer::new();
     let mut buf = vec![0u8; FILE_CHUNK];
@@ -145,16 +196,26 @@ pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
     Ok(sink.finish_hex())
 }
 
+/// Sha256 file hex.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
-    sha256_reader_hex(std::fs::File::open(path)?)
+    sha256_reader_hex(File::open(path)?)
 }
 
+/// Is hex.
 #[must_use]
+#[inline]
 pub fn is_hex(text: &str) -> bool {
     is_lower_hex(text, DIGEST_LEN)
 }
 
+/// Is lower hex.
 #[must_use]
+#[inline]
 pub fn is_lower_hex(text: &str, byte_len: usize) -> bool {
     match hex::decode(text) {
         Ok(bytes) => bytes.len() == byte_len && hex::encode(&bytes) == text,
@@ -162,7 +223,9 @@ pub fn is_lower_hex(text: &str, byte_len: usize) -> bool {
     }
 }
 
+/// Is hex any case.
 #[must_use]
+#[inline]
 pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
     match hex::decode(text) {
         Ok(bytes) => bytes.len() == byte_len,
@@ -170,21 +233,33 @@ pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
     }
 }
 
+/// Is commit sha.
 #[must_use]
+#[inline]
 pub fn is_commit_sha(text: &str) -> bool {
     is_hex_any_case(text, SHA1_LEN) || is_hex_any_case(text, DIGEST_LEN)
 }
 
+/// To hex.
 #[must_use]
+#[inline]
 pub fn to_hex(bytes: &RawDigest) -> String {
     hex::encode(bytes)
 }
 
+/// To hex bytes.
 #[must_use]
+#[inline]
 pub fn to_hex_bytes(bytes: &[u8]) -> String {
     hex::encode(bytes)
 }
 
+/// Parse hex.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_hex(text: &str) -> Result<RawDigest, DigestError> {
     let bad = || DigestError::BadDigest {
         value: text.to_owned(),
@@ -200,6 +275,7 @@ pub fn parse_hex(text: &str) -> Result<RawDigest, DigestError> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use std::fs;
 
     proptest! {
         #[test]
@@ -209,7 +285,7 @@ mod tests {
             prop_assert!(is_hex(&hex));
             prop_assert_eq!(parse_hex(&hex), Ok(bytes));
             let wrapped = Digest::new(bytes);
-            prop_assert_eq!(wrapped.to_hex(), hex);
+            prop_assert_eq!(wrapped.to_hex(), hex.clone());
             prop_assert_eq!(Digest::parse_hex(&hex).unwrap().into_bytes(), bytes);
         }
 
@@ -289,7 +365,7 @@ mod tests {
                 .map(|i| u8::try_from(i % 251).expect("byte"))
                 .collect();
             let path = scratch.path().join(format!("payload-{len}.bin"));
-            std::fs::write(&path, &bytes).expect("write");
+            fs::write(&path, &bytes).expect("write");
             assert_eq!(
                 sha256_file_hex(&path).expect("digest"),
                 sha256_hex(&bytes),
@@ -405,7 +481,7 @@ mod tests {
     fn sha256_of_a_file_matches_the_bytes_hash() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("data");
-        std::fs::write(&path, b"abc").unwrap();
+        fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));
         assert!(sha256_file_hex(&dir.path().join("missing")).is_err());
     }

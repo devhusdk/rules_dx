@@ -1,11 +1,17 @@
 use super::{Ignores, comment_text, nearby_reason, take_word};
 use crate::LcovError;
 
+/// Find ignores.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     let lines: Vec<&str> = source.lines().collect();
     let mut ignores = Ignores::default();
     let mut open: Option<(usize, u32, String)> = None;
-    for ((index, line), number) in lines.iter().enumerate().zip(1u32..) {
+    for ((index, line), number) in lines.iter().enumerate().zip(1_u32..) {
         let lineno = index + 1;
         let comment = comment_text(path, line);
         for (pos, marker) in comment.match_indices("LCOV_EXCL") {

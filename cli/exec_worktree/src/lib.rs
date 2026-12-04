@@ -1,3 +1,4 @@
+//! The `dx worktree` subcommand and its agent hooks.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -7,9 +8,13 @@
     clippy::wildcard_enum_match_arm
 )]
 
-use std::borrow::Cow;
+extern crate alloc;
+
+use alloc::borrow::Cow;
+use core::fmt::Write as _;
+use std::env;
 use std::ffi::OsStr;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use dx_exec_core::common::{
@@ -20,6 +25,8 @@ use dx_output::{
     command_started, notice_event, slot_event, summary_event,
 };
 use dx_plan::args::Invocation;
+use dx_plan::slots::{self, admit};
+use dx_worktree::bazel;
 use dx_worktree::host::{Host, SystemHost};
 use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Row, Warning, size};
 use dx_worktree::pool::{Pool, Who, cache_base};
@@ -27,8 +34,25 @@ use dx_worktree::{HookKind, WorktreeError, hook};
 
 const CODE_WORKTREE_FAILED: &str = "worktree_failed";
 
+enum Failed {
+    Error(WorktreeError),
+    Exit(i32),
+}
+
+impl From<WorktreeError> for Failed {
+    fn from(error: WorktreeError) -> Self {
+        Self::Error(error)
+    }
+}
+
+impl From<i32> for Failed {
+    fn from(code: i32) -> Self {
+        Self::Exit(code)
+    }
+}
+
 fn env_var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
+    env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 fn open_pool(dir: &Path) -> Result<Pool, WorktreeError> {
@@ -51,8 +75,8 @@ fn row_event(action: &str, row: &Row) -> serde_json::Value {
     })
     .unwrap_or(serde_json::Value::Null);
     if let Some(map) = event.as_object_mut() {
-        map.insert("busy".to_owned(), serde_json::Value::Bool(row.busy));
-        map.insert("prunable".to_owned(), serde_json::Value::Bool(row.prunable));
+        let _busy = map.insert("busy".to_owned(), serde_json::Value::Bool(row.busy));
+        let _prunable = map.insert("prunable".to_owned(), serde_json::Value::Bool(row.prunable));
     }
     event
 }
@@ -120,38 +144,28 @@ fn fail(
     )
 }
 
-pub fn execute_worktree(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let Env {
-        workspace,
-        out,
-        err,
-        runner: _,
-        query_runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
+/// Runs `dx worktree` and returns the exit code.
+#[inline]
+pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
+    let workspace = env.workspace;
+    let out = env.out;
+    let err = env.err;
     let host = SystemHost;
     let who = Who::from_env(&env_var);
-    let mut words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
+    let mut words: Vec<&str> = requested.targets.iter().map(String::as_str).collect();
     if words.is_empty() {
         words.push("list");
     }
     let verb = words.first().copied().unwrap_or("list");
-    if let Some(flag) = misplaced_flag(invocation, verb) {
+    if let Some(flag) = misplaced_flag(requested, verb) {
         let error = WorktreeError::usage(
             "invalid_arguments",
             &format!("option {flag:?} is not supported by dx worktree {verb}"),
         );
-        return fail(invocation, out, err, &error);
+        return fail(requested, out, err, &error);
     }
-    let invocation = &*path_only_output(invocation);
-    if let ["hook", word] = words.as_slice()
+    let invocation = &*path_only_output(requested);
+    if let ["hook", word] = *words.as_slice()
         && let Some(kind) = HookKind::from_word(word)
     {
         if kind == HookKind::Bazel {
@@ -160,7 +174,7 @@ pub fn execute_worktree(invocation: &Invocation, env: Env<'_>) -> i32 {
         let stdin = read_stdin();
         return run_hook(kind, &stdin, workspace, &host, &who, out, err);
     }
-    let result = match words.as_slice() {
+    let result = match *words.as_slice() {
         ["add", branch] => add(invocation, workspace, &host, &who, branch, out, err),
         ["release"] => release(invocation, workspace, &host, &who, None, out),
         ["release", path] => release(invocation, workspace, &host, &who, Some(path), out),
@@ -210,23 +224,6 @@ fn path_only_output(invocation: &Invocation) -> Cow<'_, Invocation> {
     Cow::Owned(quiet)
 }
 
-enum Failed {
-    Exit(i32),
-    Error(WorktreeError),
-}
-
-impl From<WorktreeError> for Failed {
-    fn from(error: WorktreeError) -> Self {
-        Self::Error(error)
-    }
-}
-
-impl From<i32> for Failed {
-    fn from(code: i32) -> Self {
-        Self::Exit(code)
-    }
-}
-
 fn add(
     invocation: &Invocation,
     workspace: &Path,
@@ -237,7 +234,7 @@ fn add(
     err: &mut dyn Write,
 ) -> Result<i32, Failed> {
     let pool = open_pool(workspace)?;
-    ops::claim(&pool, host, who, workspace)?;
+    let _claim = ops::claim(&pool, host, who, workspace)?;
     let added = ops::add(
         &pool,
         host,
@@ -294,7 +291,7 @@ fn add_output(
         emit_event(out, &event)?;
     } else if invocation.path_only || quiet_text(invocation) {
         warn_lines(err, &added.warnings);
-        if let Some(base) = &added.base {
+        if let Some(base) = added.base.as_deref() {
             dx_output::write_stderr(
                 err,
                 format_args!("dx worktree: started {branch} from {base}\n"),
@@ -305,7 +302,7 @@ fn add_output(
         for warning in &added.warnings {
             write_line(out, &format!("dx worktree: {}", warning.message))?;
         }
-        if let Some(base) = &added.base {
+        if let Some(base) = added.base.as_deref() {
             write_line(out, &format!("dx worktree: started {branch} from {base}"))?;
         }
         write_line(
@@ -321,11 +318,17 @@ fn add_output(
 }
 
 fn release_target(path: Option<&str>, workspace: &Path, run_dir: &Path) -> PathBuf {
-    match path.map(PathBuf::from) {
-        None => workspace.to_path_buf(),
-        Some(path) if path.is_absolute() => path,
-        Some(path) => run_dir.join(path),
-    }
+    path.map_or_else(
+        || workspace.to_path_buf(),
+        |given| {
+            let candidate = PathBuf::from(given);
+            if candidate.is_absolute() {
+                candidate
+            } else {
+                run_dir.join(candidate)
+            }
+        },
+    )
 }
 
 fn release_pool(workspace: &Path, target: &Path) -> Result<Pool, WorktreeError> {
@@ -345,10 +348,8 @@ fn slot_number(path: &str, target: &Path) -> Option<u32> {
 }
 
 fn slot_target(path: Option<&str>, target: PathBuf, slot_path: impl Fn(u32) -> PathBuf) -> PathBuf {
-    match path.and_then(|path| slot_number(path, &target)) {
-        Some(slot) => slot_path(slot),
-        None => target,
-    }
+    path.and_then(|text| slot_number(text, &target))
+        .map_or(target, slot_path)
 }
 
 fn release(
@@ -365,7 +366,7 @@ fn release(
     let pool = release_pool(workspace, &target)?;
     target = slot_target(path, target, |slot| pool.slot_path(slot));
     if !gone {
-        ops::claim(&pool, host, who, workspace)?;
+        let _claim = ops::claim(&pool, host, who, workspace)?;
     }
     let released = ops::release(&pool, host, who, &target, invocation.force)?;
     release_output(out, invocation, &released)?;
@@ -398,23 +399,22 @@ fn release_output(
     for warning in &released.warnings {
         write_line(out, &format!("dx worktree: {}", warning.message))?;
     }
-    if released.removed {
-        write_line(
+    match (released.removed, released.slot) {
+        (true, _) => write_line(
             out,
             &format!("dx worktree: removed {}", released.path.display()),
-        )?;
-    } else if let Some(slot) = released.slot {
-        if released.already_free {
+        )?,
+        (false, Some(slot)) if released.already_free => {
             write_line(out, &format!("dx worktree: slot {slot} is already free"))?;
-        } else {
-            write_line(
-                out,
-                &format!(
-                    "dx worktree: released slot {slot} at {}",
-                    released.path.display()
-                ),
-            )?;
         }
+        (false, Some(slot)) => write_line(
+            out,
+            &format!(
+                "dx worktree: released slot {slot} at {}",
+                released.path.display()
+            ),
+        )?,
+        (false, None) => {}
     }
     Ok(())
 }
@@ -425,10 +425,10 @@ fn list_lines(listing: &Listing) -> Vec<String> {
         let slot = row
             .slot
             .map_or_else(|| "-".to_owned(), |slot| slot.to_string());
-        let mut state = match row.reason {
-            Some(reason) => format!("{} ({reason})", row.state.name()),
-            None => row.state.name().to_owned(),
-        };
+        let mut state = row.reason.map_or_else(
+            || row.state.name().to_owned(),
+            |reason| format!("{} ({reason})", row.state.name()),
+        );
         if row.busy {
             state.push_str(" busy");
         }
@@ -451,10 +451,10 @@ fn list_lines(listing: &Listing) -> Vec<String> {
         size(listing.servers_rss_bytes)
     );
     if let Some(bytes) = listing.disk_bytes {
-        totals.push_str(&format!(", {} across slots", size(bytes)));
+        let _written = write!(totals, ", {} across slots", size(bytes));
     }
     if let Some(bytes) = listing.disk_cache_bytes {
-        totals.push_str(&format!(", {} disk cache", size(bytes)));
+        let _written = write!(totals, ", {} disk cache", size(bytes));
     }
     lines.push(totals);
     lines
@@ -480,7 +480,8 @@ fn list(
         emit_event(
             out,
             &summary_event(&SummaryEvent {
-                slots: listing.rows.iter().filter(|row| row.slot.is_some()).count() as u64,
+                slots: u64::try_from(listing.rows.iter().filter(|row| row.slot.is_some()).count())
+                    .unwrap_or(u64::MAX),
                 servers: listing.servers,
                 servers_rss_bytes: listing.servers_rss_bytes,
                 disk_bytes: listing.disk_bytes,
@@ -541,7 +542,7 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
         ));
     }
     for base in &plan.bases {
-        lines.push(match &base.owner {
+        lines.push(match base.owner {
             ops::BaseOwner::Slot(slot) => format!(
                 "output base of free slot {slot}, {}: {}",
                 size(base.bytes),
@@ -590,7 +591,7 @@ fn skipped_lines(
             )
         })
         .collect();
-    lines.extend(bases.iter().map(|base| match &base.owner {
+    lines.extend(bases.iter().map(|base| match base.owner {
         ops::BaseOwner::Slot(slot) => format!(
             "skipped output base of free slot {slot} ({}): {}",
             base.reason,
@@ -635,13 +636,11 @@ fn prune(
 }
 
 fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
-    let ops::Pruned {
-        plan,
-        kept,
-        skipped_slots,
-        skipped_bases,
-        skipped_caches,
-    } = pruned;
+    let plan = &pruned.plan;
+    let kept = &pruned.kept;
+    let skipped_slots = &pruned.skipped_slots;
+    let skipped_bases = &pruned.skipped_bases;
+    let skipped_caches = &pruned.skipped_caches;
     let mut events = Vec::new();
     for slot in &plan.slots {
         let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "free");
@@ -719,13 +718,11 @@ fn prune_output(
     pruned: &ops::Pruned,
 ) -> Result<i32, i32> {
     let apply = invocation.applies();
-    let ops::Pruned {
-        plan,
-        kept,
-        skipped_slots,
-        skipped_bases,
-        skipped_caches,
-    } = pruned;
+    let plan = &pruned.plan;
+    let kept = &pruned.kept;
+    let skipped_slots = &pruned.skipped_slots;
+    let skipped_bases = &pruned.skipped_bases;
+    let skipped_caches = &pruned.skipped_caches;
     start(out, invocation, if apply { "default" } else { "check" })?;
     if invocation.output == OutputMode::Json {
         for event in prune_events(pruned) {
@@ -788,33 +785,39 @@ fn prune_exit(apply: bool, plan: &PrunePlan) -> i32 {
 }
 
 fn read_stdin() -> String {
-    std::io::read_to_string(std::io::stdin()).unwrap_or_default()
+    io::read_to_string(io::stdin()).unwrap_or_default()
 }
 
+/// Parses `worktree hook <kind> [-- bazel args]` into a hook kind and its bazel arguments.
+#[must_use]
+#[inline]
 pub fn hook_kind<S>(args: &[S]) -> Option<(HookKind, Vec<String>)>
 where
     S: AsRef<OsStr>,
 {
-    let [command, sub, word, rest @ ..] = args else {
+    let (Some(command), Some(sub), Some(word)) = (args.first(), args.get(1), args.get(2)) else {
         return None;
     };
+    let rest = args.get(3..).unwrap_or_default();
     if command.as_ref() != "worktree" || sub.as_ref() != "hook" {
         return None;
     }
     let kind = word.as_ref().to_str().and_then(HookKind::from_word)?;
-    match rest {
-        [] => Some((kind, Vec::new())),
-        [dashes, bazel_args @ ..] if kind == HookKind::Bazel && dashes.as_ref() == "--" => {
-            let bazel_args = bazel_args
+    match rest.split_first() {
+        None => Some((kind, Vec::new())),
+        Some((dashes, tail)) if kind == HookKind::Bazel && dashes.as_ref() == "--" => {
+            let owned = tail
                 .iter()
                 .map(|arg| arg.as_ref().to_string_lossy().into_owned())
                 .collect();
-            Some((kind, bazel_args))
+            Some((kind, owned))
         }
-        _ => None,
+        Some(_) => None,
     }
 }
 
+/// Runs one agent hook and returns the exit code.
+#[inline]
 pub fn run_worktree_hook(
     kind: HookKind,
     bazel_args: &[String],
@@ -836,22 +839,19 @@ pub fn run_worktree_hook(
 }
 
 fn bazel_hook(dir: &Path, bazel_args: &[String], err: &mut dyn Write) -> i32 {
-    if let Some(reason) = dx_worktree::bazel::refusal(dir, bazel_args) {
+    if let Some(reason) = bazel::refusal(dir, bazel_args) {
         dx_output::write_stderr(err, format_args!("dx: refused: {reason}\n"));
-        return dx_worktree::bazel::REFUSED_EXIT;
+        return bazel::REFUSED_EXIT;
     }
-    if matches!(
-        dx_worktree::bazel::command(bazel_args),
-        None | Some("shutdown")
-    ) {
+    if matches!(bazel::command(bazel_args), None | Some("shutdown")) {
         return 0;
     }
     let Ok(workspace) = dx_process::discover_real(dir, None) else {
         return 0;
     };
-    let set = dx_plan::slots::admit::env_setting(&env_var, dx_process::is_ci());
-    let setting = dx_plan::slots::effective_setting(set, &workspace);
-    match dx_plan::slots::admit::admit_here(&workspace, setting, &env_var, err) {
+    let set = admit::env_setting(&env_var, dx_process::is_ci());
+    let setting = slots::effective_setting(set, &workspace);
+    match admit::admit_here(&workspace, setting, &env_var, err) {
         Ok(()) => 0,
         Err(signo) => dx_process::interrupted_code(signo),
     }
@@ -872,8 +872,8 @@ fn create_output(out: &mut dyn Write, err: &mut dyn Write, added: &Added) -> i32
 }
 
 fn remove_output(err: &mut dyn Write, released: Option<&Released>) -> i32 {
-    if let Some(released) = released {
-        warn_lines(err, &released.warnings);
+    if let Some(slot) = released {
+        warn_lines(err, &slot.warnings);
     }
     0
 }
@@ -890,15 +890,15 @@ fn run_hook(
     match kind {
         HookKind::Guard => guard_hook(stdin, who, out, err),
         HookKind::Bazel => bazel_hook(workspace, &[], err),
-        HookKind::Create => pool_hook(kind, stdin, workspace, err, |pool, input, err| {
-            hook::create(pool, host, who, input).map(|added| create_output(out, err, &added))
+        HookKind::Create => pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
+            hook::create(pool, host, who, input).map(|added| create_output(out, sink, &added))
         }),
         HookKind::Stop => pool_hook(kind, stdin, workspace, err, |pool, input, _| {
-            hook::stop(pool, host, who, input).map(|_| 0)
+            hook::stop(pool, host, who, input).map(|_| 0_i32)
         }),
-        HookKind::Remove => pool_hook(kind, stdin, workspace, err, |pool, input, err| {
+        HookKind::Remove => pool_hook(kind, stdin, workspace, err, |pool, input, sink| {
             hook::remove(pool, host, who, input)
-                .map(|released| remove_output(err, released.as_ref()))
+                .map(|released| remove_output(sink, released.as_ref()))
         }),
     }
 }
@@ -936,15 +936,16 @@ fn pool_hook(
     err: &mut dyn Write,
     op: impl FnOnce(&Pool, &serde_json::Value, &mut dyn Write) -> Result<i32, WorktreeError>,
 ) -> i32 {
-    let result = hook::parse(stdin).and_then(|input| {
+    let run = || -> Result<i32, WorktreeError> {
+        let input = hook::parse(stdin)?;
         if hook::ignored(kind, &input) {
             return Ok(0);
         }
         let dir = hook::cwd(&input).unwrap_or_else(|| workspace.to_path_buf());
         let pool = open_pool(&dir)?;
         op(&pool, &input, &mut *err)
-    });
-    match result {
+    };
+    match run() {
         Ok(code) => code,
         Err(error) => hook_error(err, &error),
     }
@@ -958,11 +959,15 @@ fn hook_error(err: &mut dyn Write, error: &WorktreeError) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_plan::args;
+    use dx_testing::cli;
     use dx_worktree::host::Download;
     use dx_worktree::ops::State;
+    use dx_worktree::setup;
+    use std::fs;
 
     fn parsed(words: &[&str]) -> Invocation {
-        dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parse")
+        args::parse(&cli::strings(words)).expect("parse")
     }
 
     fn listing(disk: Option<u64>) -> Listing {
@@ -1054,7 +1059,7 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = fail(&invocation, &mut out, &mut err, &WorktreeError::stopped(15));
-        assert_eq!(code, 143);
+        assert_eq!(code, 143_i32);
         assert_eq!(
             String::from_utf8(err).expect("utf8"),
             "dx: cancelled: stopped by signal 15\n"
@@ -1125,18 +1130,21 @@ mod tests {
             String::from_utf8(out).expect("utf8"),
             "dx worktree: x is in slot 3 at /cache/slots/3\n"
         );
-        let mut out = Vec::new();
-        let invocation = parsed(&["worktree", "add", "x", "--output=json"]);
-        add_output(&mut out, &mut err, &invocation, "x", &reused).expect("output");
-        let text = String::from_utf8(out).expect("utf8");
+        let mut json_out = Vec::new();
+        let json_invocation = parsed(&["worktree", "add", "x", "--output=json"]);
+        add_output(&mut json_out, &mut err, &json_invocation, "x", &reused).expect("output");
+        let text = String::from_utf8(json_out).expect("utf8");
         let slot: serde_json::Value =
             serde_json::from_str(text.lines().last().expect("slot")).expect("json");
         assert_eq!(slot["event"], "slot");
         assert!(slot.get("base").is_none(), "{text}");
-        let mut out = Vec::new();
-        let invocation = parsed(&["worktree", "add", "x", "--path-only"]);
-        add_output(&mut out, &mut err, &invocation, "x", &reused).expect("output");
-        assert_eq!(String::from_utf8(out).expect("utf8"), "/cache/slots/3\n");
+        let mut path_out = Vec::new();
+        let path_invocation = parsed(&["worktree", "add", "x", "--path-only"]);
+        add_output(&mut path_out, &mut err, &path_invocation, "x", &reused).expect("output");
+        assert_eq!(
+            String::from_utf8(path_out).expect("utf8"),
+            "/cache/slots/3\n"
+        );
         assert_eq!(String::from_utf8(err).expect("utf8"), "");
     }
 
@@ -1148,7 +1156,7 @@ mod tests {
         let mut err = Vec::new();
         start(&mut out, &invocation, "default").expect("start");
         add_output(&mut out, &mut err, &invocation, "x", &added()).expect("output");
-        assert_eq!(finish(&mut out, &invocation, 0), 0);
+        assert_eq!(finish(&mut out, &invocation, 0_i32), 0_i32);
         assert_eq!(String::from_utf8(out).expect("utf8"), "/cache/slots/3\n");
         assert_eq!(
             String::from_utf8(err).expect("utf8"),
@@ -1214,7 +1222,7 @@ mod tests {
     #[test]
     fn hook_create_prints_only_the_path_and_warns_on_stderr() {
         let (code, text, stderr) = render_create(&added());
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(text, "/cache/slots/3\n");
         assert_eq!(
             stderr,
@@ -1248,14 +1256,14 @@ mod tests {
             ],
         };
         let (code, stderr) = render_remove(Some(&released));
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(
             stderr,
             "dx worktree: low disk: 1 GiB free\ndx worktree: second\n"
         );
         released.warnings.clear();
-        assert_eq!(render_remove(Some(&released)), (0, String::new()));
-        assert_eq!(render_remove(None), (0, String::new()));
+        assert_eq!(render_remove(Some(&released)), (0_i32, String::new()));
+        assert_eq!(render_remove(None), (0_i32, String::new()));
     }
 
     #[test]
@@ -1266,7 +1274,7 @@ mod tests {
             message: "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
         });
         let (code, text, stderr) = render_create(&warned);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(text, "/cache/slots/3\n");
         assert_eq!(
             stderr,
@@ -1277,10 +1285,10 @@ mod tests {
             warnings: Vec::new(),
             ..added()
         };
-        let (code, text, stderr) = render_create(&quiet);
-        assert_eq!(code, 0);
-        assert_eq!(text, "/cache/slots/3\n");
-        assert_eq!(stderr, "");
+        let (quiet_code, quiet_out, quiet_err) = render_create(&quiet);
+        assert_eq!(quiet_code, 0_i32);
+        assert_eq!(quiet_out, "/cache/slots/3\n");
+        assert_eq!(quiet_err, "");
     }
 
     #[test]
@@ -1369,11 +1377,11 @@ mod tests {
     #[test]
     fn release_pool_of_a_gone_workspace_comes_from_the_marker() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let root = std::fs::canonicalize(dir.path()).expect("canonical");
+        let root = fs::canonicalize(dir.path()).expect("canonical");
         let main = root.join("repo");
-        std::fs::create_dir_all(&main).expect("main");
-        std::fs::create_dir_all(root.join("pool/.dx")).expect("dx");
-        std::fs::write(
+        fs::create_dir_all(&main).expect("main");
+        fs::create_dir_all(root.join("pool/.dx")).expect("dx");
+        fs::write(
             root.join("pool/.dx/repo"),
             main.to_string_lossy().as_bytes(),
         )
@@ -1381,8 +1389,8 @@ mod tests {
         let gone = root.join("pool/3");
         let pool = release_pool(&gone, &gone).expect("pool from marker");
         assert_eq!(pool.slot_of(&gone), Some(3));
-        std::fs::remove_file(root.join("pool/.dx/repo")).expect("remove marker");
-        assert!(release_pool(&gone, &gone).is_err());
+        fs::remove_file(root.join("pool/.dx/repo")).expect("remove marker");
+        let _error = release_pool(&gone, &gone).expect_err("the marker is gone");
     }
 
     #[test]
@@ -1589,22 +1597,22 @@ mod tests {
     fn prune_exit_is_1_only_for_pending_work_without_apply() {
         let full = pruned().plan;
         let empty = PrunePlan::default();
-        assert_eq!(prune_exit(false, &full), 1);
-        assert_eq!(prune_exit(false, &empty), 0);
-        assert_eq!(prune_exit(true, &full), 0);
-        assert_eq!(prune_exit(true, &empty), 0);
+        assert_eq!(prune_exit(false, &full), 1_i32);
+        assert_eq!(prune_exit(false, &empty), 0_i32);
+        assert_eq!(prune_exit(true, &full), 0_i32);
+        assert_eq!(prune_exit(true, &empty), 0_i32);
         let only_kept = PrunePlan {
             kept_bases: full.kept_bases.clone(),
             kept_externals: full.kept_externals.clone(),
             ..PrunePlan::default()
         };
-        assert_eq!(prune_exit(false, &only_kept), 0);
+        assert_eq!(prune_exit(false, &only_kept), 0_i32);
         let only_downloads = PrunePlan {
             downloads: full.downloads,
             ..PrunePlan::default()
         };
-        assert_eq!(prune_exit(false, &only_downloads), 1);
-        assert_eq!(prune_exit(true, &only_downloads), 0);
+        assert_eq!(prune_exit(false, &only_downloads), 1_i32);
+        assert_eq!(prune_exit(true, &only_downloads), 0_i32);
     }
 
     #[test]
@@ -1625,8 +1633,8 @@ mod tests {
         assert_eq!(events[0]["state"], "skipped");
         assert_eq!(events[0]["reason"], "busy");
         assert_eq!(events[1]["state"], "free");
-        assert_eq!(events[1]["disk_bytes"], 7);
-        assert_eq!(events[1]["slot"], 2);
+        assert_eq!(events[1]["disk_bytes"], 7_u64);
+        assert_eq!(events[1]["slot"], 2_u64);
     }
 
     #[test]
@@ -1657,7 +1665,7 @@ mod tests {
                 ("prune_downloads", "stale"),
             ]
         );
-        assert_eq!(events[10]["entries"], 2);
+        assert_eq!(events[10]["entries"], 2_u64);
         #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
         let expected: [(&str, Option<u64>, Option<&str>, Option<u64>, Option<&str>); 11] = [
             ("/cache/slots/3", Some(3), None, Some(100), None),
@@ -1688,7 +1696,7 @@ mod tests {
                 "{event}"
             );
             assert_eq!(
-                object.get("branch").and_then(|v| v.as_str()),
+                object.get("branch").and_then(|value| value.as_str()),
                 branch,
                 "{event}"
             );
@@ -1698,7 +1706,7 @@ mod tests {
                 "{event}"
             );
             assert_eq!(
-                object.get("reason").and_then(|v| v.as_str()),
+                object.get("reason").and_then(|value| value.as_str()),
                 reason,
                 "{event}"
             );
@@ -1723,16 +1731,16 @@ mod tests {
     fn prune_output_exit_follows_apply_in_text_and_json() {
         let full = pruned();
         for (flags, code) in [
-            (&[][..], 1),
-            (&["--apply"], 0),
-            (&["--output=json"], 1),
-            (&["--output=json", "--apply"], 0),
+            (&[][..], 1_i32),
+            (&["--apply"], 0_i32),
+            (&["--output=json"], 1_i32),
+            (&["--output=json", "--apply"], 0_i32),
         ] {
             let words: Vec<&str> = ["worktree", "prune"].iter().chain(flags).copied().collect();
             assert_eq!(run_prune_output(&words, &full).0, code, "{flags:?}");
         }
         let (code, text) = run_prune_output(&["worktree", "prune"], &full);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert_eq!(
             text,
             "kept output base of removed /moved (locked): /bazel/kkk\n\
@@ -1748,16 +1756,20 @@ mod tests {
              repository cache downloads unused for 30 days, 2 entries, 1.0 KiB: /bazel/cache/repos/v1/content_addressable\n\
              dx worktree: 4.3 KiB to reclaim; run `dx worktree prune --apply`\n"
         );
-        let (code, text) = run_prune_output(&["worktree", "prune", "--apply"], &full);
-        assert_eq!(code, 0);
-        assert!(text.ends_with("dx worktree: pruned 4.3 KiB\n"), "{text}");
+        let (applied_code, applied_text) =
+            run_prune_output(&["worktree", "prune", "--apply"], &full);
+        assert_eq!(applied_code, 0_i32);
+        assert!(
+            applied_text.ends_with("dx worktree: pruned 4.3 KiB\n"),
+            "{applied_text}"
+        );
         for words in [
             &["worktree", "prune"][..],
             &["worktree", "prune", "--apply"],
         ] {
-            let (code, text) = run_prune_output(words, &ops::Pruned::default());
-            assert_eq!(code, 0, "{words:?}");
-            assert_eq!(text, "dx worktree: nothing to prune\n", "{words:?}");
+            let (empty_code, empty_text) = run_prune_output(words, &ops::Pruned::default());
+            assert_eq!(empty_code, 0_i32, "{words:?}");
+            assert_eq!(empty_text, "dx worktree: nothing to prune\n", "{words:?}");
         }
         for (words, mode) in [
             (&["worktree", "prune", "--output=json"][..], "check"),
@@ -1766,15 +1778,15 @@ mod tests {
                 "default",
             ),
         ] {
-            let (_, text) = run_prune_output(words, &full);
-            let lines: Vec<serde_json::Value> = text
+            let (_, json) = run_prune_output(words, &full);
+            let lines: Vec<serde_json::Value> = json
                 .lines()
                 .map(|line| serde_json::from_str(line).expect("json line"))
                 .collect();
-            assert_eq!(lines[0]["event"], "command_started", "{text}");
-            assert_eq!(lines[0]["command"], "worktree", "{text}");
-            assert_eq!(lines[0]["mode"], mode, "{text}");
-            assert_eq!(lines[1..], prune_events(&full)[..], "{text}");
+            assert_eq!(lines[0]["event"], "command_started", "{json}");
+            assert_eq!(lines[0]["command"], "worktree", "{json}");
+            assert_eq!(lines[0]["mode"], mode, "{json}");
+            assert_eq!(lines[1..], prune_events(&full)[..], "{json}");
         }
     }
 
@@ -1794,9 +1806,10 @@ mod tests {
     fn quiet_prune_prints_nothing_and_keeps_the_exit_code() {
         let (code, text) = run_prune_output(&["worktree", "prune", "-q"], &pruned());
         assert_eq!(text, "");
-        assert_eq!(code, 1);
-        let (code, text) = run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
-        assert_eq!((code, text.as_str()), (0, ""));
+        assert_eq!(code, 1_i32);
+        let (quiet_code, quiet_text) =
+            run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
+        assert_eq!((quiet_code, quiet_text.as_str()), (0_i32, ""));
     }
 
     #[test]
@@ -1813,7 +1826,7 @@ mod tests {
             &["worktree", "prune", "--apply"],
         ] {
             let (code, text) = run_prune_output(words, &only_kept);
-            assert_eq!(code, 0, "{words:?}");
+            assert_eq!(code, 0_i32, "{words:?}");
             assert_eq!(
                 text,
                 "kept external worktree (detached) (recent): /agent\n\
@@ -1874,23 +1887,23 @@ mod tests {
     #[test]
     fn every_generated_hook_command_parses_back_to_its_kind() {
         const LAUNCHER: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx ";
-        for file in dx_worktree::setup::HOOK_FILES {
+        for file in setup::HOOK_FILES {
             let settings: serde_json::Value =
-                serde_json::from_str(&dx_worktree::setup::settings_text(file))
-                    .expect("settings json");
+                serde_json::from_str(&setup::settings_text(file)).expect("settings json");
             let mut kinds: Vec<HookKind> = settings["hooks"]
                 .as_object()
                 .expect("hooks object")
                 .values()
                 .flat_map(|groups| groups.as_array().into_iter().flatten())
-                .flat_map(|group| match group["hooks"].as_array() {
-                    Some(list) => list.clone(),
-                    None => vec![group.clone()],
+                .flat_map(|group| {
+                    group["hooks"]
+                        .as_array()
+                        .map_or_else(|| vec![group.clone()], Clone::clone)
                 })
                 .filter_map(|hook| {
                     hook["command"]
                         .as_str()
-                        .or(hook["bash"].as_str())
+                        .or_else(|| hook["bash"].as_str())
                         .map(str::to_owned)
                 })
                 .collect::<Vec<_>>()
@@ -1907,7 +1920,7 @@ mod tests {
                 })
                 .collect();
             kinds.sort_by_key(|kind| kind.word());
-            let mut want: Vec<HookKind> = file.hooks.iter().map(|(kind, _, _)| *kind).collect();
+            let mut want: Vec<HookKind> = file.hooks.iter().map(|item| item.0).collect();
             want.sort_by_key(|kind| kind.word());
             assert_eq!(kinds, want, "{}", file.path);
         }
@@ -1918,7 +1931,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         for stdin in ["", "not json"] {
             let (code, out, err) = hook(HookKind::Guard, stdin, dir.path());
-            assert_eq!(code, 0, "{stdin:?}: {err}");
+            assert_eq!(code, 0_i32, "{stdin:?}: {err}");
             assert_eq!(out, "");
             assert!(err.contains("command not checked"), "{err}");
         }
@@ -1929,27 +1942,27 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let blocked = r#"{"tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, _, err) = hook(HookKind::Guard, blocked, dir.path());
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2_i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
-        let (code, out, err) = hook(
+        let (ls_code, ls_out, ls_err) = hook(
             HookKind::Guard,
             r#"{"tool_input":{"command":"ls"}}"#,
             dir.path(),
         );
-        assert_eq!((code, out.as_str(), err.as_str()), (0, "", ""));
+        assert_eq!((ls_code, ls_out.as_str(), ls_err.as_str()), (0_i32, "", ""));
     }
 
     #[test]
     fn guard_tells_the_agent_about_slots_in_the_main_checkout() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir(dir.path().join(".git")).expect("git dir");
+        fs::create_dir_all(dir.path().join(".git")).expect("git dir");
         let stdin = serde_json::json!({
             "cwd": dir.path(),
             "tool_input": {"command": "git commit -m x"},
         })
         .to_string();
         let (code, out, err) = hook(HookKind::Guard, &stdin, dir.path());
-        assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        assert_eq!((code, err.as_str()), (0_i32, ""), "{out}");
         let output: serde_json::Value = serde_json::from_str(&out).expect("json");
         assert_eq!(
             output,
@@ -1967,7 +1980,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let payload = r#"{"hook_event_name":"PreToolUse","session_id":"c1","timestamp":"2026-11-05T00:00:00.000Z","cwd":"/r","tool_name":"Bash","tool_input":{"command":"git worktree remove ../x"}}"#;
         let (code, _, err) = hook(HookKind::Guard, payload, dir.path());
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2_i32, "{err}");
         assert!(!err.is_empty(), "expected non-empty");
     }
 
@@ -1976,11 +1989,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let gemini = r#"{"session_id":"m1","hook_event_name":"BeforeTool","tool_name":"run_shell_command","tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, out, err) = hook(HookKind::Guard, gemini, dir.path());
-        assert_eq!((code, out.as_str()), (2, ""), "{err}");
+        assert_eq!((code, out.as_str()), (2_i32, ""), "{err}");
         assert!(err.contains("dx worktree add"), "{err}");
         let cursor = r#"{"conversation_id":"k1","cursor_version":"2.0","hook_event_name":"subagentStop","subagent_type":"explore","status":"completed"}"#;
-        let (code, out, err) = hook(HookKind::Stop, cursor, dir.path());
-        assert_eq!((code, out.as_str(), err.as_str()), (0, "", ""));
+        let (stop_code, stop_out, stop_err) = hook(HookKind::Stop, cursor, dir.path());
+        assert_eq!(
+            (stop_code, stop_out.as_str(), stop_err.as_str()),
+            (0_i32, "", "")
+        );
     }
 
     #[test]
@@ -1997,7 +2013,7 @@ mod tests {
             (HookKind::Stop, ""),
         ] {
             let (code, out, err) = hook(kind, stdin, dir.path());
-            assert_eq!(code, 1, "{kind:?} {stdin:?}: {err}");
+            assert_eq!(code, 1_i32, "{kind:?} {stdin:?}: {err}");
             assert_eq!(out, "", "{kind:?} {stdin:?}");
             assert!(err.starts_with("dx worktree: "), "{err}");
             if matches!(stdin, "" | "not json") {

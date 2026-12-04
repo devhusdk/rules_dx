@@ -32,8 +32,8 @@ impl OperationMode {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Check => "check",
-            Self::Apply => "apply",
+            OperationMode::Check => "check",
+            OperationMode::Apply => "apply",
         }
     }
 }
@@ -313,8 +313,8 @@ pub struct Invocation {
     pub online: bool,
     pub coverage_minimums: dx_config::CoverageConfig,
     pub targets: Vec<String>,
-    pub(super) bazel_options: Vec<String>,
-    pub(super) app_args: Vec<String>,
+    pub(in super) bazel_options: Vec<String>,
+    pub(in super) app_args: Vec<String>,
     pub agents: Vec<crate::args::Agent>,
     pub ci: Option<crate::args::Ci>,
     pub no_generate: bool,
@@ -386,7 +386,7 @@ impl Invocation {
     }
 
     #[must_use]
-    pub fn agent_quiet_flags(&self) -> Vec<String> {
+    pub(in crate) fn agent_quiet_flags(&self) -> Vec<String> {
         let agent_json = self.agent && self.output == OutputMode::Json;
         if (agent_json || self.piped) && !self.verbose {
             AGENT_QUIET_FLAGS
@@ -486,7 +486,7 @@ impl Invocation {
     }
 
     #[must_use]
-    pub fn common_options(&self) -> CommonOptions {
+    pub(in crate) fn common_options(&self) -> CommonOptions {
         CommonOptions {
             output: self.output,
             include_edits: self.include_edits,
@@ -553,7 +553,7 @@ impl Invocation {
         tests: &[String],
         reports: Vec<ReportRequest>,
         bazel_options: Vec<String>,
-    ) -> Option<Box<Self>> {
+    ) -> Option<Box<Invocation>> {
         if tests.is_empty() {
             return None;
         }
@@ -681,11 +681,13 @@ impl Invocation {
     }
 
     fn writable(&self) -> Option<Vec<String>> {
-        let handoff = self.affected_handoff.as_ref()?;
-        handoff.writable.clone()
+        self.affected_handoff
+            .as_ref()
+            .and_then(|handoff| handoff.writable.clone())
     }
 }
 
+/// The here scope.
 pub fn here_scope(
     workspace: &std::path::Path,
     cwd: &std::path::Path,
@@ -798,7 +800,7 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
     (invocation.command, 0)
 }
 
-pub(crate) fn is_version(word: &str) -> bool {
+pub(in crate) fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|c| c.is_ascii_hexdigit());
     (sha || digits.starts_with(|c: char| c.is_ascii_digit())) && !word.contains([':', '/', '@'])
@@ -1364,7 +1366,7 @@ mod tests {
         let mut json = bare.clone();
         json.output = OutputMode::Json;
         assert_eq!(bare_scope_note(&json, workspace, sub), None);
-        let mut here = bare;
+        let mut here = bare.clone();
         here.here = true;
         assert_eq!(bare_scope_note(&here, workspace, sub), None);
     }

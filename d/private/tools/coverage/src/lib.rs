@@ -1,4 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Runs a D test binary and converts its `.lst` coverage into lcov.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -8,8 +9,9 @@ mod lst;
 
 use std::env;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command};
+use std::process::{self, Command, ExitCode};
 
 fn runfiles_root() -> Option<PathBuf> {
     env::var_os("RUNFILES_DIR")
@@ -40,7 +42,7 @@ fn lcov_of(dir: &Path) -> String {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .map(|items| {
             items
-                .filter_map(|item| item.ok().map(|item| item.path()))
+                .filter_map(|entry| entry.ok().map(|found| found.path()))
                 .filter(|path| path.extension().is_some_and(|ext| ext == "lst"))
                 .collect()
         })
@@ -54,39 +56,41 @@ fn lcov_of(dir: &Path) -> String {
 }
 
 fn run() -> Result<i32, String> {
-    let upstream = env::var("DX_D_COVERAGE_UPSTREAM")
-        .map_err(|e| format!("DX_D_COVERAGE_UPSTREAM is not set: {e}"))?;
-    let upstream = resolve(&upstream)?;
-    let mut command = Command::new(&upstream);
-    command.args(env::args().skip(1));
+    let upstream_name = env::var("DX_D_COVERAGE_UPSTREAM")
+        .map_err(|err| format!("DX_D_COVERAGE_UPSTREAM is not set: {err}"))?;
+    let upstream = resolve(&upstream_name)?;
+    let mut args: Vec<String> = env::args().skip(1).collect();
     let coverage_dir = env::var_os("COVERAGE_DIR").map(PathBuf::from);
     let lst_dir = env::var_os("TEST_TMPDIR")
         .map_or_else(env::temp_dir, PathBuf::from)
         .join("dx_d_lst");
     if coverage_dir.is_some() {
         fs::create_dir_all(&lst_dir)
-            .map_err(|e| format!("cannot create {}: {e}", lst_dir.display()))?;
-        command.arg(format!(
+            .map_err(|err| format!("cannot create {}: {err}", lst_dir.display()))?;
+        args.push(format!(
             "--DRT-covopt=dstpath:{} merge:0",
             lst_dir.display()
         ));
     }
-    let status = command
+    let status = Command::new(&upstream)
+        .args(&args)
         .status()
-        .map_err(|e| format!("cannot run {}: {e}", upstream.display()))?;
+        .map_err(|err| format!("cannot run {}: {err}", upstream.display()))?;
     if let Some(dir) = coverage_dir {
         let dat = dir.join("d.dat");
         fs::write(&dat, lcov_of(&lst_dir))
-            .map_err(|e| format!("cannot write {}: {e}", dat.display()))?;
+            .map_err(|err| format!("cannot write {}: {err}", dat.display()))?;
     }
     Ok(status.code().unwrap_or(1))
 }
 
+/// Runs the launcher and exits with the D binary's status.
+#[inline]
 #[must_use]
-pub fn main() -> process::ExitCode {
+pub fn main() -> ExitCode {
     let code = run().unwrap_or_else(|message| {
-        eprintln!("dx: {message}");
-        1
+        drop(writeln!(io::stderr(), "dx: {message}"));
+        1i32
     });
     process::exit(code);
 }

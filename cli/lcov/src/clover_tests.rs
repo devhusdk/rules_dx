@@ -36,25 +36,27 @@ fn output_is_valid_lcov() {
 
 #[test]
 fn rejects_reports_without_files() {
-    assert!(clover_to_lcov("<coverage/>").is_err());
+    drop(clover_to_lcov("<coverage/>").expect_err("expected an error"));
 }
 
 #[test]
 fn rejects_a_line_outside_a_file() {
-    assert!(clover_to_lcov(r#"<line num="1" type="stmt" count="1"/>"#).is_err());
+    drop(
+        clover_to_lcov(r#"<line num="1" type="stmt" count="1"/>"#).expect_err("expected an error"),
+    );
 }
 
 #[test]
 fn rejects_a_non_numeric_count() {
     let xml = r#"<file name="a.php"><line num="1" type="stmt" count="x"/></file>"#;
-    assert!(clover_to_lcov(xml).is_err());
+    drop(clover_to_lcov(xml).expect_err("expected an error"));
 }
 
 #[test]
 fn decodes_numeric_character_references_in_filenames() {
     let xml = r#"<coverage><project><file name="/w/caf&#233;.php"><line num="1" type="stmt" count="1"/></file></project></coverage>"#;
     let lcov = clover_to_lcov(xml).expect("converts");
-    assert!(lcov.starts_with("SF:/w/caf\u{e9}.php\n"), "{lcov}");
+    assert!(lcov.starts_with("SF:/w/café.php\n"), "{lcov}");
 }
 
 #[test]
@@ -82,13 +84,13 @@ fn skips_tags_inside_cdata() {
 fn rejects_an_unterminated_comment() {
     let xml =
         r#"<coverage><file name="/w/a.php"><line num="1" type="stmt" count="1"/></file><!-- a > b"#;
-    assert!(clover_to_lcov(xml).is_err());
+    drop(clover_to_lcov(xml).expect_err("expected an error"));
 }
 
 #[test]
 fn rejects_a_line_after_an_empty_file_element() {
     let xml = r#"<coverage><project><file name="/w/a.php"/><line num="1" type="stmt" count="1"/></project></coverage>"#;
-    assert!(clover_to_lcov(xml).is_err());
+    drop(clover_to_lcov(xml).expect_err("expected an error"));
 }
 
 #[test]

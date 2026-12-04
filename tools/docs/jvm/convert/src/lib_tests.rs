@@ -7,7 +7,7 @@ fn sym(qualified: &str, kind: &str, overload: Value, doc: &str) -> Value {
     let mut symbol = json!({
         "qualified": qualified, "kind": kind,
         "signature": format!("sig {qualified}"), "doc": doc,
-        "params": [], "returns": null, "file": "ext/a/Circle.java", "line": 7,
+        "params": [], "returns": null, "file": "ext/a/Circle.java", "line": 7u64,
         "member_of": null, "implements": []
     });
     symbol["overload"] = overload;
@@ -16,7 +16,7 @@ fn sym(qualified: &str, kind: &str, overload: Value, doc: &str) -> Value {
 
 fn doc(symbols: Value) -> Value {
     let mut document = json!({
-        "format": 1, "language": "java", "tool": "javadoc", "tool_version": "21"
+        "format": 1u64, "language": "java", "tool": "javadoc", "tool_version": "21"
     });
     document["symbols"] = symbols;
     document
@@ -60,23 +60,23 @@ fn run_convert(value: &Value) -> Result<DocIr, String> {
     convert(&value.to_string(), "java", "demo", MANIFEST, &[])
 }
 
-fn symbol<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn symbol<'shard>(shard: &'shard DocIr, id: &str) -> &'shard Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|sym| sym.id == id)
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
 #[test]
 fn ids_escape_each_segment_and_the_overload_suffix() {
     let shard = run_convert(&full()).unwrap();
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|sym| sym.id.as_str()).collect();
     assert!(ids.contains(&"java:demo:a"));
     assert!(ids.contains(&"java:demo:a.Circle.scale~28double~29"));
     let two = symbol(&shard, "java:demo:a.Circle.scale~28double~2Cdouble~29");
     assert_eq!(two.display_name, "a.Circle.scale(double, double)");
-    assert_eq!(two.kind, SymbolKind::Method as i32);
+    assert_eq!(two.kind, i32::from(SymbolKind::Method));
     assert!(ids.contains(&"java:demo:a.Circle.Circle~28~29"));
     assert_eq!(id_of("p:", "a.B$C.\u{e9}", None, None), "p:a.B~24C.~C3~A9");
 }
@@ -147,7 +147,7 @@ fn bad_inputs_are_rejected() {
     };
     let one = |item: Value| doc(json!([item]));
     let mut wrong_format = full();
-    wrong_format["format"] = json!(2);
+    wrong_format["format"] = json!(2u64);
     reject(wrong_format, "format");
     let mut wrong_language = full();
     wrong_language["language"] = json!("kotlin");
@@ -156,7 +156,7 @@ fn bad_inputs_are_rejected() {
     foreign["file"] = json!("nope/X.java");
     reject(one(foreign), "not in the srcs manifest");
     let mut zero = sym("a.X", "class", Value::Null, "");
-    zero["line"] = json!(0);
+    zero["line"] = json!(0u64);
     reject(one(zero), "line");
     reject(
         one(sym("a.X", "object", Value::Null, "")),
@@ -174,14 +174,14 @@ fn bad_inputs_are_rejected() {
         sym("a.X", "interface", Value::Null, "")
     ]));
     reject(twice, "duplicate id");
-    assert!(convert("{", "java", "demo", MANIFEST, &[]).is_err());
+    convert("{", "java", "demo", MANIFEST, &[]).expect_err("malformed");
 }
 
 #[test]
 fn output_is_deterministic() {
-    let a = documentation_ir::encode_shard(&run_convert(&full()).unwrap()).unwrap();
-    let b = documentation_ir::encode_shard(&run_convert(&full()).unwrap()).unwrap();
-    assert_eq!(a, b);
+    let first = documentation_ir::encode_shard(&run_convert(&full()).unwrap()).unwrap();
+    let second = documentation_ir::encode_shard(&run_convert(&full()).unwrap()).unwrap();
+    assert_eq!(first, second);
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn parse_requires_every_flag() {
         "o",
     ]
     .iter()
-    .map(|s| (*s).to_owned())
+    .map(|arg| (*arg).to_owned())
     .collect();
     assert_eq!(parse(&args).unwrap().dep_shards, vec!["d1", "d2"]);
 }
@@ -237,27 +237,34 @@ fn kotlin_kinds_and_receiver_overload_ids() {
     assert!(kinds.contains(&SymbolKind::TypeAlias));
     assert!(kinds.contains(&SymbolKind::Property));
     assert!(kinds.contains(&SymbolKind::Function));
-    let grow = shard
+    let found = shard
         .symbols
         .iter()
-        .find(|s| s.id.contains("grow"))
+        .find(|sym| sym.id.contains("grow"))
         .expect("grow");
-    assert!(grow.id.contains("Circle"), "{}", grow.id);
+    assert!(found.id.contains("Circle"), "{}", found.id);
 }
 
 #[test]
 fn kotlin_rejects_foreign_kinds_and_duplicate_overloads() {
     let one = |item: Value| kotlin_doc(json!([item]));
-    let error = run_kotlin(&one(sym("a.X", "trait", Value::Null, ""))).expect_err("trait");
-    assert!(error.contains("not valid for kotlin"), "{error}");
-    let error = run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
-    assert!(error.contains("not valid for kotlin"), "{error}");
+    let trait_error = run_kotlin(&one(sym("a.X", "trait", Value::Null, ""))).expect_err("trait");
+    assert!(
+        trait_error.contains("not valid for kotlin"),
+        "{trait_error}"
+    );
+    let method_error =
+        run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
+    assert!(
+        method_error.contains("not valid for kotlin"),
+        "{method_error}"
+    );
     let twice = kotlin_doc(json!([
         sym("a.f", "function", json!(["Int"]), ""),
         sym("a.f", "function", json!(["Int"]), "")
     ]));
-    let error = run_kotlin(&twice).expect_err("duplicate");
-    assert!(error.contains("duplicate id"), "{error}");
+    let duplicate = run_kotlin(&twice).expect_err("duplicate");
+    assert!(duplicate.contains("duplicate id"), "{duplicate}");
 }
 
 fn scala_doc(symbols: Value) -> Value {
@@ -280,24 +287,24 @@ fn scala_companion_object_gets_its_own_id() {
         sym("a.Color.Red", "enum_constant", Value::Null, ""),
     ])))
     .expect("scala converts");
-    let ids: BTreeSet<_> = shard.symbols.iter().map(|s| s.id.clone()).collect();
+    let ids: BTreeSet<_> = shard.symbols.iter().map(|sym| sym.id.clone()).collect();
     assert_eq!(ids.len(), 4, "{ids:?}");
-    let error = run_scala(&scala_doc(json!([sym(
+    let unmarked = run_scala(&scala_doc(json!([sym(
         "a.Circle",
         "object",
         Value::Null,
         ""
     )])))
     .expect_err("unmarked object");
-    assert!(error.contains("scala object"), "{error}");
-    let error = run_scala(&scala_doc(json!([sym(
+    assert!(unmarked.contains("scala object"), "{unmarked}");
+    let marked = run_scala(&scala_doc(json!([sym(
         "a.Circle$",
         "class",
         Value::Null,
         ""
     )])))
     .expect_err("marked class");
-    assert!(error.contains("scala object"), "{error}");
+    assert!(marked.contains("scala object"), "{marked}");
 }
 
 #[test]
@@ -314,7 +321,7 @@ fn kotlin_extension_properties_include_the_receiver() {
         sym("a.area", "function", json!(["Circle"]), ""),
     ])))
     .expect("kotlin converts");
-    let ids: BTreeSet<_> = shard.symbols.iter().map(|s| s.id.clone()).collect();
+    let ids: BTreeSet<_> = shard.symbols.iter().map(|sym| sym.id.clone()).collect();
     assert_eq!(ids.len(), 4, "{ids:?}");
     let mut bad = sym("a.f", "function", json!([]), "");
     bad["receiver"] = json!("Circle");

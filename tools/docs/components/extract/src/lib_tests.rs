@@ -44,18 +44,22 @@ fn convert_ok(components: Value) -> DocIr {
     shard
 }
 
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn find<'input>(shard: &'input DocIr, id: &str) -> &'input Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|text_value| text_value.id == id)
         .unwrap_or_else(|| panic!("missing {id}"))
 }
 
 #[test]
 fn maps_every_kind_with_ids_signatures_and_membership() {
     let shard = convert_ok(json!([button()]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -149,9 +153,9 @@ fn config_is_recorded_on_every_symbol() {
 
 #[test]
 fn components_sort_by_id_regardless_of_input_order() {
-    let a = json!({"name": "Zed", "props": []});
-    let b = json!({"name": "Alpha", "props": []});
-    let shard = convert_ok(json!([a, b]));
+    let first = json!({"name": "Zed", "props": []});
+    let second = json!({"name": "Alpha", "props": []});
+    let shard = convert_ok(json!([first, second]));
     assert_eq!(shard.symbols[0].id, "vue:ui:Alpha");
     assert_eq!(shard.symbols[1].id, "vue:ui:Zed");
     assert_eq!(shard.symbols[1].display_name, "Zed");
@@ -180,10 +184,7 @@ fn rejects_malformed_or_mismatched_metadata() {
     );
     assert!(matches!(
         error,
-        ComponentExtractError::WrongFramework {
-            found: _,
-            expected: _
-        }
+        ComponentExtractError::WrongFramework { .. }
     ));
     assert_eq!(
         error.to_string(),
@@ -207,7 +208,7 @@ fn rejects_duplicates_and_unusable_names() {
         error,
         ComponentExtractError::BadName {
             what: "component",
-            name: _
+            ..
         }
     ));
     assert_eq!(
@@ -215,10 +216,7 @@ fn rejects_duplicates_and_unusable_names() {
         "component name '' is empty or has whitespace"
     );
     let error = failure(&doc(json!([{"name": "A.B"}])));
-    assert!(matches!(
-        error,
-        ComponentExtractError::DottedName { name: _ }
-    ));
+    assert!(matches!(error, ComponentExtractError::DottedName { .. }));
     assert_eq!(
         error.to_string(),
         "component name 'A.B' must not contain '.'"
@@ -228,11 +226,7 @@ fn rejects_duplicates_and_unusable_names() {
     let error = failure(&doc(json!([twice])));
     assert!(matches!(
         error,
-        ComponentExtractError::DuplicateMember {
-            what: "prop",
-            member: _,
-            component: _
-        }
+        ComponentExtractError::DuplicateMember { what: "prop", .. }
     ));
     assert_eq!(error.to_string(), "duplicate prop 'x' in component 'A'");
 }
@@ -258,7 +252,11 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text_value| (*text_value).to_owned())
+            .collect::<Vec<_>>()
+    };
     let ok = parse(&args(&[
         "--meta",
         "m",
@@ -303,7 +301,11 @@ fn member_and_component_names_are_escaped_in_ids() {
         "slots": [{"name": "a/../../x", "type": "any"}],
     });
     let shard = convert_ok(json!([component]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [

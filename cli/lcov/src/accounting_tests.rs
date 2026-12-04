@@ -1,4 +1,5 @@
 use super::*;
+use dx_error::ErrorKind;
 
 fn marker(kind: &str) -> String {
     ["LCOV", "_EXCL", kind].concat()
@@ -82,7 +83,7 @@ fn rejects_bad_headers_and_unknown_cells() {
         .to_string();
     assert!(error.contains("unknown cell"), "{error}");
     let error = parse_source_manifest("").unwrap_err();
-    assert_eq!(error.kind(), dx_error::ErrorKind::Failure);
+    assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]
@@ -289,7 +290,7 @@ fn cell_only_file_is_required_in_that_cell_only() {
     let documents = [lcov("a.rs", &[(1, 1)])];
     assert_eq!(
         account(&x86, &documents, &blank_sources()).errors,
-        [] as [String; 0]
+        Vec::<String>::new()
     );
     let result = account(&arm, &documents, &blank_sources());
     assert_eq!(result.cell, "linux_arm64");
@@ -510,7 +511,7 @@ fn whole_file_excluded_source_is_not_absent() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let source = format!("\n{}", excluded_source());
     let result = account(&manifests, &[], &sources(&[("a.rs", source.as_str())]));
-    assert_eq!(result.absent, [] as [String; 0]);
+    assert_eq!(result.absent, Vec::<String>::new());
 }
 
 #[test]
@@ -672,7 +673,7 @@ fn unreadable_source_is_an_error_for_reported_and_absent_files() {
         result
             .errors
             .iter()
-            .any(|e| e.starts_with("cannot read a.rs for LCOV_EXCL markers")),
+            .any(|error| error.starts_with("cannot read a.rs for LCOV_EXCL markers")),
         "{:?}",
         result.errors
     );
@@ -680,7 +681,7 @@ fn unreadable_source_is_an_error_for_reported_and_absent_files() {
         result
             .errors
             .iter()
-            .any(|e| e.starts_with("cannot read b.rs for LCOV_EXCL markers")),
+            .any(|error| error.starts_with("cannot read b.rs for LCOV_EXCL markers")),
         "{:?}",
         result.errors
     );
@@ -717,7 +718,7 @@ fn stale_line_ignore_is_an_error() {
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("stale coverage ignore at a.rs:2")),
+            .any(|error| error.starts_with("stale coverage ignore at a.rs:2")),
         "{errors:?}"
     );
 }
@@ -733,7 +734,7 @@ fn stale_range_is_an_error() {
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("stale coverage range at a.rs:2-4")),
+            .any(|error| error.starts_with("stale coverage range at a.rs:2-4")),
         "{errors:?}"
     );
 }
@@ -749,7 +750,7 @@ fn ignoring_every_instrumented_line_is_an_error() {
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("broad coverage ignore at a.rs")),
+            .any(|error| error.starts_with("broad coverage ignore at a.rs")),
         "{errors:?}"
     );
 }
@@ -762,7 +763,7 @@ fn ignore_on_an_instrumented_line_is_clean() {
     );
     assert_eq!(
         hygiene_errors(&source, &[(1, 1), (2, 0)]),
-        [] as [String; 0]
+        Vec::<String>::new()
     );
 }
 

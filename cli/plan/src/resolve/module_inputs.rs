@@ -7,7 +7,7 @@ use serde_json::{Map, Value as Json};
 
 use super::extension_scope::{self, Names, Scope};
 
-pub(crate) const BUILTIN_TOOLS_DEPS: &[&str] = &[
+pub(in crate) const BUILTIN_TOOLS_DEPS: &[&str] = &[
     "abseil-cpp",
     "apple_support",
     "bazel_features",
@@ -24,7 +24,7 @@ pub(crate) const BUILTIN_TOOLS_DEPS: &[&str] = &[
     "zlib",
 ];
 
-pub(crate) const BUILTIN_TOOLS: &str = "bazel_tools";
+pub(in crate) const BUILTIN_TOOLS: &str = "bazel_tools";
 
 const OWNED_SECTIONS: &[&str] = &[
     "registryFileHashes",
@@ -34,31 +34,31 @@ const OWNED_SECTIONS: &[&str] = &[
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct LockChanges {
-    pub(crate) modules: BTreeSet<String>,
-    pub(crate) owned: Vec<(String, String)>,
-    pub(crate) scopes: BTreeSet<Scope>,
+pub(in crate) struct LockChanges {
+    pub(in crate) modules: BTreeSet<String>,
+    pub(in crate) owned: Vec<(String, String)>,
+    pub(in crate) scopes: BTreeSet<Scope>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RegistryFile {
-    pub(crate) name: String,
-    pub(crate) version: String,
-    pub(crate) file: String,
-    pub(crate) hash: String,
-    pub(crate) url: String,
+pub(in crate) struct RegistryFile {
+    pub(in crate) name: String,
+    pub(in crate) version: String,
+    pub(in crate) file: String,
+    pub(in crate) hash: String,
+    pub(in crate) url: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ModuleGraph {
-    pub(crate) deps: BTreeMap<String, BTreeSet<String>>,
-    pub(crate) registers: BTreeSet<String>,
-    pub(crate) registered: BTreeMap<String, BTreeSet<Scope>>,
-    pub(crate) usages: BTreeMap<String, BTreeSet<Scope>>,
-    pub(crate) opaque: BTreeSet<String>,
+pub(in crate) struct ModuleGraph {
+    pub(in crate) deps: BTreeMap<String, BTreeSet<String>>,
+    pub(in crate) registers: BTreeSet<String>,
+    pub(in crate) registered: BTreeMap<String, BTreeSet<Scope>>,
+    pub(in crate) usages: BTreeMap<String, BTreeSet<Scope>>,
+    pub(in crate) opaque: BTreeSet<String>,
 }
 
-pub(crate) fn lock_pins(
+pub(in crate) fn lock_pins(
     lock: &str,
     updated: &BTreeMap<String, String>,
 ) -> Result<(), dx_error::DxError> {
@@ -87,7 +87,7 @@ pub(crate) fn lock_pins(
     }
 }
 
-pub(crate) fn registry_url_parts(url: &str) -> Option<(&str, &str, &str, &str)> {
+pub(in crate) fn registry_url_parts(url: &str) -> Option<(&str, &str, &str, &str)> {
     let (registry, rest) = url.split_once("/modules/")?;
     let parts: Vec<&str> = rest.split('/').collect();
     let [name, version, file] = parts.as_slice() else {
@@ -149,7 +149,7 @@ fn same_extension_result(before: Option<&Json>, after: Option<&Json>) -> bool {
     }
 }
 
-pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_error::DxError> {
+pub(in crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_error::DxError> {
     let base = parse_lock(base)?;
     let head = parse_lock(head)?;
     let empty = Map::new();
@@ -199,7 +199,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
     Ok(changes)
 }
 
-pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
+pub(in crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
     let lock = parse_lock(lock)?;
     let Some(Json::Object(hashes)) = lock.get("registryFileHashes") else {
         return Ok(Vec::new());
@@ -236,7 +236,7 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
     Ok(kept)
 }
 
-pub(crate) fn module_file_of<'a>(
+pub(in crate) fn module_file_of<'a>(
     files: &'a [RegistryFile],
     read: &'a dyn Fn(&str) -> Option<String>,
 ) -> impl Fn(&str) -> Option<String> + 'a {
@@ -250,7 +250,7 @@ pub(crate) fn module_file_of<'a>(
     }
 }
 
-pub(crate) fn cached(caches: &[PathBuf], hash: &str) -> Option<String> {
+pub(in crate) fn cached(caches: &[PathBuf], hash: &str) -> Option<String> {
     caches.iter().find_map(|cache| {
         let path = cache
             .join("content_addressable")
@@ -261,7 +261,7 @@ pub(crate) fn cached(caches: &[PathBuf], hash: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn verified(bytes: Vec<u8>, hash: &str) -> Option<String> {
+pub(in crate) fn verified(bytes: Vec<u8>, hash: &str) -> Option<String> {
     if dx_digest::sha256_hex(&bytes) != hash {
         return None;
     }
@@ -279,11 +279,11 @@ fn registration(call: &Call) -> bool {
     ) && !dev_only(call)
 }
 
-pub(crate) fn registers_toolchains(file: &ModuleFile) -> bool {
+pub(in crate) fn registers_toolchains(file: &ModuleFile) -> bool {
     file.calls().iter().any(registration)
 }
 
-pub(crate) fn registered_repo(label: &str) -> Option<&str> {
+pub(in crate) fn registered_repo(label: &str) -> Option<&str> {
     label
         .strip_prefix('@')
         .map(|rest| rest.trim_start_matches('@'))
@@ -329,7 +329,7 @@ fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
     scopes
 }
 
-pub(crate) fn module_graph(
+pub(in crate) fn module_graph(
     files: &[RegistryFile],
     read: &dyn Fn(&str) -> Option<String>,
     multiple: &BTreeSet<String>,
@@ -409,7 +409,7 @@ pub(crate) fn module_graph(
     Ok(graph)
 }
 
-pub(crate) fn shared_scope(
+pub(in crate) fn shared_scope(
     graph: &ModuleGraph,
     scope: &Scope,
     allowed: &BTreeSet<String>,
@@ -434,7 +434,7 @@ pub(crate) fn shared_scope(
         .or_else(|| other_user(graph, scope, allowed))
 }
 
-pub(crate) fn other_user(
+pub(in crate) fn other_user(
     graph: &ModuleGraph,
     scope: &Scope,
     allowed: &BTreeSet<String>,
@@ -455,7 +455,7 @@ pub(crate) fn other_user(
         })
 }
 
-pub(crate) fn closure(
+pub(in crate) fn closure(
     changed: &BTreeSet<String>,
     deps: &BTreeMap<String, BTreeSet<String>>,
 ) -> BTreeSet<String> {
@@ -488,7 +488,7 @@ fn binding_label(call: &Call, key: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
+pub(in crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
     let mut deps: BTreeMap<String, String> = BTreeMap::new();
     let mut own: Vec<String> = Vec::new();
     for file in files {
@@ -702,7 +702,7 @@ fn module_file_edits<'a>(patch: &'a str, original: Option<&'a str>) -> Option<Ve
     Some(edits)
 }
 
-pub(crate) fn overrides_that_widen(
+pub(in crate) fn overrides_that_widen(
     files: &[ModuleFile],
     affected: &BTreeSet<String>,
     read: &dyn Fn(&str) -> Option<String>,
@@ -769,7 +769,7 @@ fn root_owned(repo: &str) -> bool {
     repo.starts_with('+')
 }
 
-pub(crate) fn module_seeds<'a>(
+pub(in crate) fn module_seeds<'a>(
     labels: impl Iterator<Item = &'a str>,
     modules: &BTreeSet<String>,
 ) -> Vec<String> {

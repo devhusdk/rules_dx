@@ -1,7 +1,9 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+use core::fmt::Display;
+use std::fs::read_to_string;
 use std::path::Path;
 
-use dx_module_bazel::{Arg, ModuleFile, NewTag};
+use dx_module_bazel::{Arg, ModuleFile, NewTag, include_rel, load_with_includes};
 use dx_path::label::repo_of;
 
 use crate::AdoptError;
@@ -19,15 +21,20 @@ const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
 const TS_BINDING: &str = "rules_ts";
 
-fn refuse(detail: impl core::fmt::Display) -> AdoptError {
+fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
     }
 }
 
+/// Plans `bazel_dep` and `use_repo` lines for rule sets that BUILD files load.
+///
+/// # Errors
+/// Returns [`AdoptError`] when `MODULE.bazel` cannot be parsed or edited.
+#[inline]
 pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
-    let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);
@@ -43,9 +50,9 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
     });
     let mut new = text.clone();
     let mut notes = Vec::new();
-    for (name, version) in RULES_DX_DEPS {
-        let needed = loaded.contains(*name) || (*name == JS_MODULE && links_npm);
-        if !needed || declared.contains(*name) {
+    for &(name, version) in RULES_DX_DEPS {
+        let needed = loaded.contains(name) || (name == JS_MODULE && links_npm);
+        if !needed || declared.contains(name) {
             continue;
         }
         new = ModuleFile::parse(&new)
@@ -99,12 +106,11 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
 
 fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| -> Result<String, AdoptError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(refuse)?;
-        std::fs::read_to_string(root.join(rel))
-            .map_err(|e| refuse(format!("cannot read included {label}: {e}")))
+        let rel = include_rel("", label).map_err(refuse)?;
+        read_to_string(root.join(rel))
+            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    dx_module_bazel::load_with_includes(text, &read_include)
-        .map_err(|error| error.into_error(refuse))
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
 }
 
 fn imports_ts_compiler(modules: &[ModuleFile]) -> bool {
@@ -113,17 +119,19 @@ fn imports_ts_compiler(modules: &[ModuleFile]) -> bool {
         module
             .hub_bindings(&extension, TS_EXTENSION)
             .iter()
-            .any(|(binding, _)| {
+            .any(|&(binding, _)| {
                 module
                     .use_repos(binding)
                     .iter()
-                    .any(|(repo, _)| *repo == TS_COMPILER)
+                    .any(|&(repo, _)| repo == TS_COMPILER)
             })
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{create_dir_all, write};
+
     use super::*;
 
     const MODULE: &str =
@@ -131,10 +139,10 @@ mod tests {
 
     fn plan(files: &[(&str, &str)]) -> LockHubs {
         let dir = dx_test_scratch::scratch("loaded-deps").unwrap();
-        for (rel, text) in files {
+        for &(rel, text) in files {
             let path = dir.path().join(rel);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write");
+            create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            write(path, text).expect("write");
         }
         plan_loaded_deps(dir.path()).expect("plan")
     }
@@ -142,8 +150,8 @@ mod tests {
     fn version(name: &str) -> &'static str {
         RULES_DX_DEPS
             .iter()
-            .find(|(dep, _)| *dep == name)
-            .map(|(_, version)| *version)
+            .find(|&&(dep, _)| dep == name)
+            .map(|&(_, version)| version)
             .expect("pinned")
     }
 

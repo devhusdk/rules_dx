@@ -1,4 +1,8 @@
+//! Default library of the hello fixture.
+
+/// Returns the fixture value.
+#[inline]
 #[must_use]
-pub fn value() -> u32 {
+pub const fn value() -> u32 {
     7
 }

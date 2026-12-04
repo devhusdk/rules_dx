@@ -1,5 +1,17 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use dx_process::capture;
+use std::env;
+use std::env::consts::ARCH;
+use std::env::consts::OS;
+use std::error::Error;
+use std::fmt::Display;
+use std::fmt::Formatter;
+use std::fmt;
+use std::fs;
+use std::io::ErrorKind;
+use std::process::Command;
+use std::time::Duration;
 
 pub const SHIM_VERSION: &str = "0.0.3";
 pub const DEFAULT_RELEASE_BASE: &str = "https://github.com/devhusdk/rules_dx/releases/download";
@@ -29,13 +41,13 @@ impl LaunchError {
     }
 }
 
-impl core::fmt::Display for LaunchError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl Display for LaunchError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "dx: {}", self.message)
     }
 }
 
-impl core::error::Error for LaunchError {}
+impl Error for LaunchError {}
 #[must_use]
 pub fn version_is_valid(version: &str) -> bool {
     !version.is_empty() && semver::Version::parse(version).is_ok()
@@ -45,9 +57,9 @@ fn without_bom(text: &str) -> &str {
 }
 
 fn read_optional(path: &Path) -> Result<Option<String>, LaunchError> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(LaunchError::failure(format!(
             "cannot read {}: {e}",
             path.display()
@@ -99,12 +111,12 @@ pub enum VersionSource {
     Bazel,
 }
 
-impl core::fmt::Display for VersionSource {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl Display for VersionSource {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Env => "DX_VERSION",
-            Self::ModuleBazel => "MODULE.bazel",
-            Self::Bazel => "bazel",
+            VersionSource::Env => "DX_VERSION",
+            VersionSource::ModuleBazel => "MODULE.bazel",
+            VersionSource::Bazel => "bazel",
         })
     }
 }
@@ -203,23 +215,23 @@ pub fn effective_arch(
     if on_apple_silicon { "aarch64" } else { arch }
 }
 
-const SYSCTL_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(10);
+const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn read_sysctl(key: &str) -> Option<String> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<_> = std::env::split_paths(&path).collect();
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<_> = env::split_paths(&path).collect();
     dirs.extend(["/usr/sbin".into(), "/sbin".into()]);
-    let mut command = std::process::Command::new("sysctl");
+    let mut command = Command::new("sysctl");
     command
         .args(["-n", key])
-        .env("PATH", std::env::join_paths(dirs).ok()?);
-    let output = dx_process::capture::run_captured(&mut command, SYSCTL_TIMEOUT).ok()?;
+        .env("PATH", env::join_paths(dirs).ok()?);
+    let output = capture::run_captured(&mut command, SYSCTL_TIMEOUT).ok()?;
     String::from_utf8(output.stdout).ok()
 }
 
 #[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
-    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    let (os, arch) = (OS, ARCH);
     (os, effective_arch(os, arch, &read_sysctl))
 }
 #[must_use]

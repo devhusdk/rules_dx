@@ -1,20 +1,21 @@
+use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
 
-pub(crate) const PREFIX: &str = "conda-ocaml-";
+pub const PREFIX: &str = "conda-ocaml-";
 
 const LINKING: [&str; 3] = ["cc", "mkdll", "mkexe"];
 
-pub(crate) const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"];
+pub const TOOLS: [&str; 7] = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"];
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Plan {
+pub struct Plan {
     pub program: String,
     pub args: Vec<OsString>,
 }
 
-pub(crate) fn tool_of(program: &str) -> Result<&'static str, String> {
+pub fn tool_of(program: &str) -> Result<&'static str, String> {
     let stem = Path::new(program)
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -29,7 +30,7 @@ fn set(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     env(name).filter(|value| !value.trim().is_empty())
 }
 
-pub(crate) fn plan(
+pub fn plan(
     tool: &str,
     env: &dyn Fn(&str) -> Option<String>,
     args: Vec<OsString>,
@@ -63,7 +64,7 @@ pub(crate) fn plan(
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--debug-prefix-map" {
-                args.next();
+                let _unused1 = args.next();
             } else {
                 planned.push(arg);
             }
@@ -77,9 +78,9 @@ pub(crate) fn plan(
     })
 }
 
-pub(crate) fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
+pub fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let tool = tool_of(&program.to_string_lossy())?;
-    let planned = plan(tool, &|name| std::env::var(name).ok(), args)?;
+    let planned = plan(tool, &|name| env::var(name).ok(), args)?;
     let status = Command::new(&planned.program)
         .args(&planned.args)
         .status()

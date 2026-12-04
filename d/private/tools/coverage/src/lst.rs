@@ -1,3 +1,5 @@
+//! Converts D `.lst` coverage listings to lcov records.
+
 pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
     let mut lines: Vec<&str> = text.lines().collect();
     let summary = lines.pop()?;
@@ -6,22 +8,22 @@ pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
         .or_else(|| summary.rsplit_once(" has no code"))
         .map(|(path, _)| path)?;
     let mut out = format!("SF:{path}\n");
-    let (mut found, mut hit) = (0, 0);
+    let (mut found, mut hit) = (0usize, 0usize);
     for (index, line) in lines.iter().enumerate() {
-        let Some((count, _)) = line.split_once('|') else {
+        let Some((hits, _)) = line.split_once('|') else {
             continue;
         };
-        let Ok(count) = count.trim().parse::<u64>() else {
+        let Ok(count) = hits.trim().parse::<u64>() else {
             continue;
         };
-        found += 1;
-        hit += usize::from(count > 0);
-        out.push_str(&format!("DA:{},{count}\n", index + 1));
+        found = found.saturating_add(1);
+        hit = hit.saturating_add(usize::from(count > 0));
+        out = format!("{out}DA:{},{count}\n", index.saturating_add(1));
     }
-    if found == 0 {
+    if found == 0usize {
         return None;
     }
-    out.push_str(&format!("LF:{found}\nLH:{hit}\nend_of_record\n"));
+    out = format!("{out}LF:{found}\nLH:{hit}\nend_of_record\n");
     Some(out)
 }
 

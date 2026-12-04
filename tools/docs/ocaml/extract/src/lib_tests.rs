@@ -24,11 +24,11 @@ fn pages() -> Vec<(String, String)> {
     ]
 }
 
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn find<'input>(shard: &'input DocIr, id: &str) -> &'input Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == format!("ocaml:geo:{id}"))
+        .find(|text| text.id == format!("ocaml:geo:{id}"))
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
@@ -74,25 +74,22 @@ fn colliding_names_stay_unique_and_undocumented_items_are_incomplete() {
     let shard = convert(&pages(), "geo", "").unwrap();
     let value = find(&shard, "Shapes.t~2Dval");
     assert_eq!(value.kind, SymbolKind::Function as i32);
-    assert!(value.extensions.iter().any(|e| e.key == KEY_INCOMPLETE));
+    assert!(value.extensions.iter().any(|err| err.key == KEY_INCOMPLETE));
 }
 
 #[test]
 fn rejects_bad_input() {
     assert!(matches!(
         convert(&pages(), "a b", ""),
-        Err(OcamlExtractError::InvalidPackage { package: _ })
+        Err(OcamlExtractError::InvalidPackage { .. })
     ));
     assert!(matches!(
         convert(&[], "geo", ""),
-        Err(OcamlExtractError::NoPublicApi { package: _ })
+        Err(OcamlExtractError::NoPublicApi { .. })
     ));
     let bad = vec![("geo/M".to_owned(), "{".to_owned())];
     let error = convert(&bad, "geo", "").unwrap_err();
-    assert!(matches!(
-        error,
-        OcamlExtractError::Malformed { key: _, source: _ }
-    ));
+    assert!(matches!(error, OcamlExtractError::Malformed { .. }));
     assert!(
         error
             .to_string()
@@ -166,7 +163,7 @@ fn config_is_recorded_on_every_symbol() {
         let found = symbol
             .extensions
             .iter()
-            .find(|e| e.key == KEY_CONFIG)
+            .find(|err| err.key == KEY_CONFIG)
             .unwrap();
         assert_eq!(found.value, b"odoc=3.2.2");
     }
@@ -174,7 +171,7 @@ fn config_is_recorded_on_every_symbol() {
     assert!(
         bare.symbols
             .iter()
-            .all(|s| s.extensions.iter().all(|e| e.key != KEY_CONFIG))
+            .all(|text| text.extensions.iter().all(|err| err.key != KEY_CONFIG))
     );
 }
 

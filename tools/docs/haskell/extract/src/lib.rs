@@ -1,78 +1,110 @@
+//! Hoogle text to documentation IR shard converter for Haskell.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use core::error::Error;
+use core::fmt::{self, Write as _};
+use core::mem;
 use documentation_ir::proto::{DocIr, Extension, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{
-    FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
+    self, FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
-use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
 use std::path::Path;
 
 const LANGUAGE: &str = "haskell";
 const KEY_CONFIG: &str = "haskell.config";
 
 #[derive(Debug)]
-pub enum HaskellExtractError {
-    Read(PathIoError),
+enum HaskellExtractError {
+    InvalidIr(documentation_ir::Error),
+    ModuleNotInManifest { module: String },
     NoHoogleFile { dir: String },
+    Read(PathIoError),
     SeveralHoogleFiles { dir: String },
     Sources(SourcesError),
-    ModuleNotInManifest { module: String },
-    InvalidIr(documentation_ir::Error),
     Write(WriteShardError),
 }
 
 impl fmt::Display for HaskellExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::NoHoogleFile { dir } => write!(f, "no *.txt Hoogle file in {dir}"),
-            Self::SeveralHoogleFiles { dir } => write!(f, "several *.txt files in {dir}"),
-            Self::Sources(error) => error.fmt(f),
-            Self::ModuleNotInManifest { module } => {
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::NoHoogleFile { ref dir } => write!(f, "no *.txt Hoogle file in {dir}"),
+            Self::SeveralHoogleFiles { ref dir } => write!(f, "several *.txt files in {dir}"),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::ModuleNotInManifest { ref module } => {
                 write!(f, "module '{module}' is not in the srcs manifest")
             }
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => {
+                f.write_str("invalid IR: ")?;
+                fmt::Debug::fmt(error, f)
+            }
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
 
-impl core::error::Error for HaskellExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Sources(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::NoHoogleFile { dir: _ }
-            | Self::SeveralHoogleFiles { dir: _ }
-            | Self::ModuleNotInManifest { module: _ }
-            | Self::InvalidIr(_) => None,
+impl Error for HaskellExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        if let Self::Read(ref error) = *self {
+            return Some(error);
         }
+        if let Self::Sources(ref error) = *self {
+            return Some(error);
+        }
+        if let Self::Write(ref error) = *self {
+            return Some(error);
+        }
+        None
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub hoogle: String,
-    pub sources: String,
-    pub out: String,
-    pub package: String,
-    pub config: String,
+struct Options {
+    config: String,
+    hoogle: String,
+    out: String,
+    package: String,
+    sources: String,
 }
 
+struct Module<'src> {
+    name: String,
+    source: &'src Source,
+    text: &'src str,
+}
+
+struct Context<'pkg> {
+    config: String,
+    package: &'pkg str,
+}
+
+struct Parent {
+    id: String,
+    is_class: bool,
+    line: usize,
+    name: String,
+}
+
+/// Run the haskell_extract tool with command line arguments and return its exit code.
+#[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("haskell_extract", usage(), parse, run, args)
+    tool::run_process("haskell_extract", usage(), parse, run, args)
 }
 
-#[must_use]
-pub fn usage() -> &'static str {
+const fn usage() -> &'static str {
     "usage: haskell_extract --hoogle DIR --sources FILE --out FILE --package NAME [--config TEXT]"
 }
 
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(
+fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(
         args,
         &["--hoogle", "--sources", "--out", "--package", "--config"],
     )?;
@@ -85,15 +117,15 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-pub fn run(options: &Options) -> Result<(), HaskellExtractError> {
+fn run(options: &Options) -> Result<(), HaskellExtractError> {
     let read = |path: &Path| path_io::read_to_string(path).map_err(HaskellExtractError::Read);
     let files: Vec<_> = path_io::read_dir(Path::new(&options.hoogle))
         .map_err(HaskellExtractError::Read)?
         .into_iter()
-        .filter(|path| path.extension().is_some_and(|ext| ext == "txt"))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "txt"))
         .collect();
-    let hoogle = match files.as_slice() {
-        [one] => read(one)?,
+    let hoogle = match *files.as_slice() {
+        [ref one] => read(one)?,
         [] => {
             return Err(HaskellExtractError::NoHoogleFile {
                 dir: options.hoogle.clone(),
@@ -109,31 +141,11 @@ pub fn run(options: &Options) -> Result<(), HaskellExtractError> {
         parse_sources(&read(Path::new(&options.sources))?).map_err(HaskellExtractError::Sources)?;
     let mut texts = BTreeMap::new();
     for source in &sources {
-        texts.insert(
-            source.exec_path.clone(),
-            read(Path::new(&source.exec_path))?,
-        );
+        let text = read(Path::new(&source.exec_path))?;
+        texts.extend([(source.exec_path.clone(), text)]);
     }
     let shard = convert(&hoogle, &sources, &texts, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(HaskellExtractError::Write)
-}
-
-struct Module<'a> {
-    name: String,
-    source: &'a Source,
-    text: &'a str,
-}
-
-struct Context<'a> {
-    package: &'a str,
-    config: String,
-}
-
-struct Parent {
-    id: String,
-    name: String,
-    is_class: bool,
-    line: usize,
+    tool::write_shard(&options.out, &shard).map_err(HaskellExtractError::Write)
 }
 
 fn type_declaration(
@@ -148,12 +160,12 @@ fn type_declaration(
     let skip = words
         .iter()
         .skip(1)
-        .take_while(|w| matches!(**w, "family" | "role"))
+        .take_while(|word| matches!(**word, "family" | "role"))
         .count();
     if words.get(1) == Some(&"instance") {
         return None;
     }
-    let rest_words = words.get(1 + skip..)?;
+    let rest_words = words.get(skip.saturating_add(1)..)?;
     let name = declared_name(rest_words, first == "class")?;
     let kind = match first {
         "class" => SymbolKind::Interface,
@@ -161,9 +173,9 @@ fn type_declaration(
         _ => SymbolKind::Class,
     };
     let id = qualified(module_id, &name);
-    let at = line_of(current.text, |l| {
-        let t = l.trim_start();
-        t.starts_with(first) && tokens(t).any(|w| w == name)
+    let at = line_of(current.text, |text_line| {
+        let trimmed = text_line.trim_start();
+        trimmed.starts_with(first) && tokens(trimmed).any(|token| token == name)
     });
     let symbol = symbol(context, current, &id, kind, line.to_owned(), docs, at);
     let parent = matches!(kind, SymbolKind::Class | SymbolKind::Interface).then(|| Parent {
@@ -187,22 +199,22 @@ fn signature_symbols(
         return Vec::new();
     };
     let mut out = Vec::new();
-    for name in names.trim_matches(['[', ']']).split(',') {
-        let name = name.trim().trim_matches(['(', ')']);
+    for raw_name in names.trim_matches(['[', ']']).split(',') {
+        let name = raw_name.trim().trim_matches(['(', ')']);
         if name.is_empty() {
             continue;
         }
         let is_field = names.starts_with('[');
         let constructor = !is_field
-            && line.starts_with(|c: char| c.is_uppercase() || c == '(')
-            && name.starts_with(|c: char| c.is_uppercase() || c == ':');
+            && line.starts_with(|ch: char| ch.is_uppercase() || ch == '(')
+            && name.starts_with(|ch: char| ch.is_uppercase() || ch == ':');
         let method = parent
-            .filter(|p| p.is_class && !is_field && !constructor)
-            .is_some_and(|p| sig.starts_with(&format!("{} ", p.name)));
+            .filter(|owner| owner.is_class && !is_field && !constructor)
+            .is_some_and(|owner| sig.starts_with(&format!("{} ", owner.name)));
         let (kind, base, from) = match (parent, is_field, constructor, method) {
-            (Some(p), true, _, _) => (SymbolKind::Field, p.id.as_str(), p.line),
-            (Some(p), _, true, _) => (SymbolKind::EnumVariant, p.id.as_str(), p.line),
-            (Some(p), _, _, true) => (SymbolKind::Method, p.id.as_str(), p.line),
+            (Some(owner), true, _, _) => (SymbolKind::Field, owner.id.as_str(), owner.line),
+            (Some(owner), _, true, _) => (SymbolKind::EnumVariant, owner.id.as_str(), owner.line),
+            (Some(owner), _, _, true) => (SymbolKind::Method, owner.id.as_str(), owner.line),
             _ => (SymbolKind::Function, module_id, 1),
         };
         let at = locate(current.text, name, from, constructor);
@@ -220,7 +232,7 @@ fn signature_symbols(
     out
 }
 
-pub fn convert(
+fn convert(
     hoogle: &str,
     sources: &[Source],
     texts: &BTreeMap<String, String>,
@@ -242,27 +254,31 @@ pub fn convert(
     let mut doc: Vec<String> = Vec::new();
     for raw in hoogle.lines() {
         let line = raw.trim_end();
-        if let Some(rest) = line.strip_prefix("--") {
-            let rest = rest.strip_prefix(' ').unwrap_or(rest);
-            if let Some(first) = rest.strip_prefix('|').or_else(|| rest.strip_prefix('^')) {
-                doc.clear();
-                doc.push(first.trim().to_owned());
-            } else if !doc.is_empty() {
-                doc.push(rest.trim().to_owned());
+        if let Some(comment) = line.strip_prefix("--") {
+            let rest = comment.strip_prefix(' ').unwrap_or(comment);
+            match rest.strip_prefix('|').or_else(|| rest.strip_prefix('^')) {
+                Some(first) => {
+                    doc.clear();
+                    doc.push(first.trim().to_owned());
+                }
+                None if !doc.is_empty() => doc.push(rest.trim().to_owned()),
+                None => {}
             }
             continue;
         }
-        let taken = core::mem::take(&mut doc);
+        let taken = mem::take(&mut doc);
         let docs = taken.join("\n").trim().to_owned();
         if line.is_empty() || line.starts_with('@') {
             continue;
         }
-        if let Some(name) = line.strip_prefix("module ") {
-            let name = name.trim().to_owned();
+        if let Some(title) = line.strip_prefix("module ") {
+            let name = title.trim().to_owned();
             let found = find_source(sources, texts, &name)?;
             module_id = qualified("", &name);
             parent = None;
-            let at = line_of(found.text, |l| l.trim_start().starts_with("module "));
+            let at = line_of(found.text, |text_line| {
+                text_line.trim_start().starts_with("module ")
+            });
             symbols.push(symbol(
                 &context,
                 &found,
@@ -280,7 +296,7 @@ pub fn convert(
         };
         let first = line.split_whitespace().next().unwrap_or_default();
         match first {
-            "instance" | "infixl" | "infixr" | "infix" | "default" | "deriving" => continue,
+            "instance" | "infixl" | "infixr" | "infix" | "default" | "deriving" => {}
             "data" | "newtype" | "type" | "class" => {
                 if let Some((declared, declared_parent)) =
                     type_declaration(&context, current, &module_id, line, docs)
@@ -301,16 +317,16 @@ pub fn convert(
             }
         }
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for symbol in &mut symbols {
         let count = seen.entry(symbol.id.clone()).or_insert(0);
-        *count += 1;
+        *count = count.saturating_add(1);
         if *count > 1 {
             symbol.id = format!("{}@{}", symbol.id, count);
         }
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
@@ -320,11 +336,11 @@ pub fn convert(
     Ok(shard)
 }
 
-fn find_source<'a>(
-    sources: &'a [Source],
-    texts: &'a BTreeMap<String, String>,
+fn find_source<'src>(
+    sources: &'src [Source],
+    texts: &'src BTreeMap<String, String>,
     module: &str,
-) -> Result<Module<'a>, HaskellExtractError> {
+) -> Result<Module<'src>, HaskellExtractError> {
     let wanted = module.replace('.', "/");
     for source in sources {
         for ext in [".hs", ".lhs"] {
@@ -347,43 +363,46 @@ fn find_source<'a>(
 }
 
 fn tokens(line: &str) -> impl Iterator<Item = &str> {
-    line.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '\''))
-        .filter(|w| !w.is_empty())
+    line.split(|ch: char| !(ch.is_alphanumeric() || ch == '_' || ch == '\''))
+        .filter(|word| !word.is_empty())
 }
 
 fn declared_name(words: &[&str], is_class: bool) -> Option<String> {
-    let mut rest = words;
-    if (is_class || words.contains(&"=>"))
-        && let Some(at) = words.iter().position(|w| *w == "=>")
+    let rest = if (is_class || words.contains(&"=>"))
+        && let Some(at) = words.iter().position(|word| *word == "=>")
     {
-        rest = words.get(at + 1..)?;
-    }
-    let word = rest.first()?;
-    let word = word.trim_matches(['(', ')']);
+        words.get(at.saturating_add(1)..)?
+    } else {
+        words
+    };
+    let head = rest.first()?;
+    let word = head.trim_matches(['(', ')']);
     (!word.is_empty()).then(|| word.to_owned())
 }
 
 fn line_of(text: &str, matches: impl Fn(&str) -> bool) -> usize {
-    text.lines().position(matches).map_or(1, |at| at + 1)
+    text.lines()
+        .position(matches)
+        .map_or(1, |at| at.saturating_add(1))
 }
 
 fn locate(text: &str, name: &str, from: usize, constructor: bool) -> usize {
     let start = from.saturating_sub(1);
-    let found = text.lines().enumerate().skip(start).find(|(_, line)| {
+    let found = text.lines().enumerate().skip(start).find(|&(_, line)| {
         if constructor {
-            return tokens(line).any(|w| w == name);
+            return tokens(line).any(|token| token == name);
         }
-        let t = line
+        let trimmed = line
             .trim_start()
             .trim_start_matches(['{', ','])
             .trim_start();
-        let t = t.strip_prefix('(').map_or(t, |inner| inner);
-        t.strip_prefix(name).is_some_and(|rest| {
-            let rest = rest.trim_start_matches(')').trim_start();
-            rest.starts_with("::") || rest.starts_with(',')
+        let unwrapped = trimmed.strip_prefix('(').unwrap_or(trimmed);
+        unwrapped.strip_prefix(name).is_some_and(|tail| {
+            let after = tail.trim_start_matches(')').trim_start();
+            after.starts_with("::") || after.starts_with(',')
         })
     });
-    found.map_or(from.max(1), |(at, _)| at + 1)
+    found.map_or_else(|| from.max(1), |(at, _)| at.saturating_add(1))
 }
 
 fn qualified(parent: &str, name: &str) -> String {
@@ -414,15 +433,15 @@ fn symbol(
     let _: &String = &module.name;
     Symbol {
         id: format!("{LANGUAGE}:{}:{id}", context.package),
-        kind: kind as i32,
+        kind: i32::from(kind),
         signature_text: signature,
         doc_markdown: docs,
         source: Some(SourceRef {
             file: module.source.rel.clone(),
-            line: line.max(1) as u64,
+            line: u64::try_from(line.max(1)).unwrap_or(u64::MAX),
             generated: module.source.generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         extensions: vec![Extension {
             key: KEY_CONFIG.to_owned(),
             value: context.config.as_bytes().to_vec(),

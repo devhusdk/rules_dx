@@ -2,11 +2,12 @@ use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
 use crate::{Ctx, Plugin, link};
+use std::fs;
 
 const SITE_PACKAGES: &str = "site-packages";
 const OUTPUT_GROUP: &str = "install_dir";
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub const PLUGIN: Plugin = Plugin {
     name: "python",
     extensions: &["py"],
     commands: &[("python", "python_tool")],
@@ -42,7 +43,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
 fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let target = ctx.dir.join(SITE_PACKAGES);
     dx_atomic_fs::discard_dir(&target);
-    std::fs::create_dir_all(&target).map_err(|error| {
+    fs::create_dir_all(&target).map_err(|error| {
         DxError::from_io(format!("creating {}: {error}", target.display()), &error)
     })?;
     let labels = locked_labels(&ctx.workspace.join(lock_name()));
@@ -63,7 +64,7 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
 }
 
 fn locked_labels(lock: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(lock) else {
+    let Ok(text) = fs::read_to_string(lock) else {
         return Vec::new();
     };
     let mut names = Vec::new();
@@ -97,7 +98,7 @@ fn normalize(name: &str) -> String {
 }
 
 fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
-    let Ok(libs) = std::fs::read_dir(install.join("lib")) else {
+    let Ok(libs) = fs::read_dir(install.join("lib")) else {
         return Vec::new();
     };
     libs.flatten()
@@ -108,7 +109,7 @@ fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
 
 fn link_entries(site: &Path, target: &Path) -> Result<(), DxError> {
     let entries =
-        std::fs::read_dir(site).map_err(|error| DxError::from_io(error.to_string(), &error))?;
+        fs::read_dir(site).map_err(|error| DxError::from_io(error.to_string(), &error))?;
     for entry in entries.flatten() {
         let name = entry.file_name();
         if target.join(&name).symlink_metadata().is_ok() {
@@ -123,12 +124,13 @@ fn link_entries(site: &Path, target: &Path) -> Result<(), DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn locked_labels_skip_the_workspace_projects() {
         let scratch = dx_test_scratch::scratch("dx-ide-lock-").unwrap();
         let lock = scratch.path().join(lock_name());
-        std::fs::write(
+        fs::write(
             &lock,
             "version = 1\n\n[[package]]\nname = \"app\"\nversion = \"0.1\"\nsource = { editable = \".\" }\n\n[[package]]\nname = \"Typing-Extensions\"\nversion = \"4\"\nsource = { registry = \"https://pypi.org/simple\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"https://mirror.example/pypi-virtual/simple\" }\n\n[[package]]\nname = \"lib\"\nversion = \"0.1\"\nsource = { virtual = \"libs/lib\" }\n",
         )

@@ -1,3 +1,4 @@
+//! The fuzz runner behind the generated `<name>_run` targets.
 #![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
@@ -13,10 +14,14 @@ mod run;
 #[cfg(test)]
 mod run_tests;
 
-#[must_use]
-pub fn main() -> std::process::ExitCode {
-    std::process::exit(run::main_code(
-        &std::env::args_os()
+use std::env;
+use std::process;
+
+/// Runs the fuzz runner on the process arguments and exits with its code.
+#[inline]
+pub fn main() -> process::ExitCode {
+    process::exit(run::main_code(
+        &env::args_os()
             .skip(1)
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>(),

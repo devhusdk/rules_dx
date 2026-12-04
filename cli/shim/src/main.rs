@@ -1,3 +1,7 @@
+use dx_shim::run;
+use std::env;
+use std::process;
+
 #![deny(
     clippy::indexing_slicing,
     clippy::panic,
@@ -7,5 +11,5 @@
 )]
 
 fn main() {
-    std::process::exit(dx_shim::run::main(std::env::args_os().skip(1).collect()));
+    process::exit(run::main(env::args_os().skip(1).collect()));
 }

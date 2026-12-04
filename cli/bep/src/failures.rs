@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 
@@ -9,19 +9,29 @@ use super::file_uri_to_path;
 const MESSAGE_LIMIT: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Failure stage.
 pub enum FailureStage {
+    /// The analysis case.
     Analysis,
+    /// The tool acquisition case.
     ToolAcquisition,
+    /// The compilation case.
     Compilation,
+    /// The linking case.
     Linking,
+    /// The test execution case.
     TestExecution,
+    /// The other case.
     Other,
+    /// The unknown case.
     Unknown,
 }
 
 impl FailureStage {
     #[must_use]
-    pub fn name(self) -> &'static str {
+    /// Name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Analysis => "analysis",
             Self::ToolAcquisition => "tool_acquisition",
@@ -35,15 +45,21 @@ impl FailureStage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Failed target kind.
 pub enum FailedTargetKind {
+    /// The test case.
     Test,
+    /// The other case.
     Other,
+    /// The unknown case.
     Unknown,
 }
 
 impl FailedTargetKind {
     #[must_use]
-    pub fn name(self) -> &'static str {
+    /// Name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Test => "test",
             Self::Other => "other",
@@ -53,29 +69,47 @@ impl FailedTargetKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Stderr ref.
 pub enum StderrRef {
+    /// The local case.
     Local(PathBuf),
+    /// The remote case.
     Remote,
+    /// The absent case.
     Absent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Build failure.
 pub struct BuildFailure {
+    /// The target.
     pub target: Option<String>,
+    /// The configuration.
     pub configuration: Option<String>,
+    /// The target kind.
     pub target_kind: FailedTargetKind,
+    /// The stage.
     pub stage: FailureStage,
+    /// The category.
     pub category: &'static str,
+    /// The mnemonic.
     pub mnemonic: Option<String>,
+    /// The primary output.
     pub primary_output: Option<String>,
+    /// The exit code.
     pub exit_code: Option<i64>,
+    /// The stderr.
     pub stderr: StderrRef,
+    /// The message.
     pub message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Build failures.
 pub struct BuildFailures {
+    /// The failures.
     pub failures: Vec<BuildFailure>,
+    /// The problem.
     pub problem: Option<String>,
 }
 
@@ -122,8 +156,8 @@ fn first_line(text: &str) -> Option<String> {
     Some(line.chars().take(MESSAGE_LIMIT).collect())
 }
 
-fn detail_stage(detail: &Value) -> Option<(FailureStage, &'static str)> {
-    let detail = detail.as_object()?;
+fn detail_stage(value: &Value) -> Option<(FailureStage, &'static str)> {
+    let detail = value.as_object()?;
     if detail.contains_key("analysis") {
         return Some((FailureStage::Analysis, "analysis_failed"));
     }
@@ -160,18 +194,14 @@ fn stderr_ref(action: &Map<String, Value>) -> StderrRef {
     if super::is_bytestream_uri(uri) {
         return StderrRef::Remote;
     }
-    match file_uri_to_path(uri) {
-        Ok(path) => StderrRef::Local(path),
-        Err(_) => StderrRef::Absent,
-    }
+    file_uri_to_path(uri).map_or(StderrRef::Absent, StderrRef::Local)
 }
 
 fn exit_code_of(action: &Map<String, Value>) -> Option<i64> {
-    match action.get("exitCode") {
-        Some(Value::Number(number)) => number.as_i64(),
-        Some(Value::String(text)) => text.parse().ok(),
-        _ => None,
-    }
+    let value = action.get("exitCode")?;
+    value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
 }
 
 fn classify_mnemonic(mnemonic: Option<&str>) -> (FailureStage, &'static str) {
@@ -206,7 +236,7 @@ fn aborted_class(reason: Option<&str>) -> Option<(FailureStage, &'static str)> {
     }
 }
 
-fn label_of<'a>(id: &'a Map<String, Value>, keys: &[&str]) -> Option<(&'a str, Option<String>)> {
+fn label_of<'id>(id: &'id Map<String, Value>, keys: &[&str]) -> Option<(&'id str, Option<String>)> {
     for key in keys {
         if let Some(entry) = id.get(*key).and_then(Value::as_object)
             && let Some(label) = entry.get("label").and_then(Value::as_str)
@@ -217,13 +247,18 @@ fn label_of<'a>(id: &'a Map<String, Value>, keys: &[&str]) -> Option<(&'a str, O
     None
 }
 
-pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
+/// Collect build failures.
+#[inline]
+pub fn collect_build_failures<R>(reader: R) -> BuildFailures
+where
+    R: BufRead,
+{
     let mut actions: Vec<ActionFailure> = Vec::new();
     let mut targets: Vec<TargetFailure> = Vec::new();
     let mut kinds: BTreeMap<String, FailedTargetKind> = BTreeMap::new();
     let mut problem = None;
     for (index, line) in reader.lines().enumerate() {
-        let line_no = index + 1;
+        let line_no = index.saturating_add(1);
         let text = match line {
             Ok(text) => text,
             Err(error) => {
@@ -261,17 +296,15 @@ pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
             } else {
                 FailedTargetKind::Other
             };
-            kinds.insert(label.to_owned(), kind);
+            let _replaced = kinds.insert(label.to_owned(), kind);
         }
         if let Some(action) = object.get("action").and_then(Value::as_object) {
             if action.get("success").and_then(Value::as_bool) == Some(true) {
                 continue;
             }
             let identity = id.get("actionCompleted").and_then(Value::as_object);
-            let label = string_of(action, "label").or_else(|| {
-                let entry = identity?;
-                string_of(entry, "label")
-            });
+            let label = string_of(action, "label")
+                .or_else(|| string_of(identity?, "label"));
             actions.push(ActionFailure {
                 label,
                 configuration: configuration_of(action)
@@ -334,7 +367,7 @@ pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
                 message: detail
                     .and_then(Value::as_object)
                     .filter(|_| stage != FailureStage::Unknown)
-                    .and_then(|detail| detail.get("message"))
+                    .and_then(|object| object.get("message"))
                     .and_then(Value::as_str)
                     .and_then(first_line),
             });
@@ -342,7 +375,7 @@ pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
     }
     let kind_of = |label: Option<&str>| {
         label
-            .and_then(|label| kinds.get(label).copied())
+            .and_then(|name| kinds.get(name).copied())
             .unwrap_or(FailedTargetKind::Unknown)
     };
     let mut failures = Vec::new();
@@ -357,8 +390,8 @@ pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
         if !seen_actions.insert(key) {
             continue;
         }
-        if let Some(label) = &action.label {
-            labels_with_action.insert(label);
+        if let Some(label) = action.label.as_ref() {
+            let _fresh = labels_with_action.insert(label);
         }
         let (stage, category) = action
             .detail_stage
@@ -501,12 +534,7 @@ mod tests {
 
     #[test]
     fn non_ascii_paths_survive() {
-        let line = action_line(
-            "//\u{fc}:\u{df}",
-            "c",
-            "Rustc",
-            "bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib",
-        );
+        let line = action_line("//\u{fc}:\u{df}", "c", "Rustc", "bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib");
         let found = collect(&[&line]);
         assert_eq!(
             found.failures[0].primary_output.as_deref(),
@@ -527,7 +555,7 @@ mod tests {
     #[test]
     fn a_non_object_event_is_a_problem() {
         let found = collect(&["[1]"]);
-        assert_eq!(found.failures, [] as [BuildFailure; 0]);
+        assert_eq!(found.failures, Vec::<BuildFailure>::new());
         assert!(found.problem.is_some());
     }
 
@@ -558,7 +586,10 @@ mod tests {
     fn successful_actions_and_targets_report_nothing() {
         let ok = r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":true}}"#;
         let action = r#"{"id":{"actionCompleted":{"label":"//a:t"}},"action":{"success":true,"type":"Rustc"}}"#;
-        assert_eq!(collect(&[ok, action]).failures, [] as [BuildFailure; 0]);
+        assert_eq!(
+            collect(&[ok, action]).failures,
+            Vec::<BuildFailure>::new()
+        );
     }
 
     #[test]
@@ -670,7 +701,7 @@ mod tests {
         let mut bytes = b"\n{\"note\":1}\n".to_vec();
         bytes.extend_from_slice(&[0xff, 0xfe, b'\n']);
         let found = collect_build_failures(bytes.as_slice());
-        assert_eq!(found.failures, [] as [BuildFailure; 0]);
+        assert_eq!(found.failures, Vec::<BuildFailure>::new());
         let problem = found.problem.expect("problem");
         assert!(problem.starts_with("line 3: unreadable"), "{problem}");
     }
@@ -696,7 +727,7 @@ mod tests {
             r#"{"id":{"targetCompleted":{"label":"//a:t"}},"aborted":{"reason":"NO_BUILD"}}"#;
         let nameless_completion = r#"{"id":{"progress":{}},"completed":{"success":false}}"#;
         let found = collect(&[nameless_abort, silent_abort, nameless_completion]);
-        assert_eq!(found.failures, [] as [BuildFailure; 0]);
+        assert_eq!(found.failures, Vec::<BuildFailure>::new());
     }
 
     #[test]
@@ -720,6 +751,9 @@ mod tests {
         let found = collect(&[blank]);
         assert_eq!(found.failures[0].message, None);
         let other_id = r#"{"id":{"progress":{}},"configured":{"targetKind":"rust_test rule"}}"#;
-        assert_eq!(collect(&[other_id]).failures, [] as [BuildFailure; 0]);
+        assert_eq!(
+            collect(&[other_id]).failures,
+            Vec::<BuildFailure>::new()
+        );
     }
 }

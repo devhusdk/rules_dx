@@ -1,13 +1,16 @@
 use super::*;
+use core::cell::Cell;
+use core::cell::RefCell;
+use dx_update::edit::UpdateRequest;
 
-fn tag_request() -> dx_update::edit::UpdateRequest {
-    dx_update::edit::UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("request")
+fn tag_request() -> UpdateRequest {
+    UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("request")
 }
 
 #[test]
 fn gha_tag_is_resolved_through_the_fetch() {
     let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    let seen = core::cell::RefCell::new(Vec::new());
+    let seen = RefCell::new(Vec::new());
     let fetch = |url: &str| {
         seen.borrow_mut().push(url.to_owned());
         Ok(format!("{{\"sha\": \"{sha}\"}}"))
@@ -29,7 +32,7 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
         resolve_gha_tag_request(&tag_request(), None, false, &failing).expect_err("error");
     assert_eq!(code, CODE_UPDATE_WIDEN_FAILED);
     assert!(message.message().contains("HTTP 404"), "{message}");
-    let calls = core::cell::Cell::new(0);
+    let calls = Cell::new(0);
     let counting = |_: &str| {
         calls.set(calls.get() + 1);
         Err(DxError::failure("unused"))

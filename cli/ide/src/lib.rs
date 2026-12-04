@@ -9,14 +9,17 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
-use dx_error::DxError;
 use std::collections::BTreeMap;
+use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
 pub use link::link;
 
+/// IDE DIR.
 pub const IDE_DIR: &str = ".dx/local/ide";
+/// STATE FILE.
 pub const STATE_FILE: &str = ".dx/local/ide/state.json";
+/// OUTPUTS.
 pub const OUTPUTS: [&str; 9] = [
     "cc",
     "cc/clangd",
@@ -29,22 +32,39 @@ pub const OUTPUTS: [&str; 9] = [
     "typescript/lib",
 ];
 
+/// Ctx.
 pub struct Ctx<'a> {
+    /// Workspace.
     pub workspace: &'a Path,
+    /// Dir.
     pub dir: &'a Path,
+    /// Outputs.
     pub outputs: &'a [PathBuf],
+    /// Runner.
     pub runner: &'a dyn Runner,
 }
 
+/// Plugin.
 pub struct Plugin {
+    /// Str.
     pub name: &'static str,
+    /// Str.
     pub extensions: &'static [&'static str],
+    /// Str.
     pub commands: &'static [(&'static str, &'static str)],
+    /// Str.
     pub outputs: &'static [&'static str],
+    /// Write.
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
 
 impl Plugin {
+    /// Labels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn labels(&self) -> Result<Vec<&'static str>, DxError> {
         self.commands
             .iter()
@@ -59,21 +79,47 @@ impl Plugin {
     }
 }
 
+/// Runner.
 pub trait Runner {
+    /// Build.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
+    /// Build group.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
+    /// Aquery.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
+    /// Execution root.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<PathBuf, DxError>;
 }
 
+/// Report.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Report {
+    /// Ran.
     pub ran: bool,
+    /// Failed.
     pub failed: Vec<(String, String)>,
 }
 
 impl Report {
+    /// Warning.
     #[must_use]
+    #[inline]
     pub fn warning(&self) -> Option<String> {
         if self.failed.is_empty() {
             return None;
@@ -97,6 +143,12 @@ const PLUGINS: &[&Plugin] = &[
     &rust_analyzer::PLUGIN,
 ];
 
+/// Refresh.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn refresh(workspace: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
     refresh_with(workspace, runner, PLUGINS)
 }
@@ -288,7 +340,9 @@ fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     }
 }
 
+/// Failed plugins.
 #[must_use]
+#[inline]
 pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(workspace.join(STATE_FILE)).ok()?).ok()?;
@@ -311,7 +365,9 @@ fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
         .collect()
 }
 
+/// Missing outputs.
 #[must_use]
+#[inline]
 pub fn missing_outputs(workspace: &Path) -> Vec<String> {
     let Some(state) = read_state(&workspace.join(STATE_FILE)) else {
         return Vec::new();
@@ -327,6 +383,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use core::cell::Cell;
+    use std::ffi::OsStr;
 
     #[test]
     fn ide_dir_is_the_local_ide_dir() {
@@ -678,7 +735,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn go_writes_an_executable_driver_wrapper_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt;
         let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
@@ -792,13 +849,13 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn go_refuses_a_driver_path_that_is_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
+        use std::os::unix::ffi::OsStrExt;
         let scratch = dx_test_scratch::scratch("dx-ide-go-bytes-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
         runner.lib = root
-            .join(std::ffi::OsStr::from_bytes(b"st\xffore"))
+            .join(OsStr::from_bytes(b"st\xffore"))
             .join("gopackagesdriver");
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1, "{report:?}");
@@ -809,7 +866,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn python_keeps_package_names_that_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
+        use std::os::unix::ffi::OsStrExt;
         let scratch = dx_test_scratch::scratch("dx-ide-py-bytes-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
@@ -820,7 +877,7 @@ mod tests {
         .expect("lock");
         let site = root.join("store/requests.install/lib/python3.12/site-packages");
         std::fs::create_dir_all(&site).expect("site");
-        let odd = std::ffi::OsStr::from_bytes(b"m\xffod.py");
+        let odd = OsStr::from_bytes(b"m\xffod.py");
         std::fs::write(site.join(odd), "").expect("module");
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");
@@ -887,7 +944,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn rust_analyzer_copies_the_launchers_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::PermissionsExt;
         let scratch = dx_test_scratch::scratch("dx-ide-rust-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("lib.rs"), "").expect("rs");

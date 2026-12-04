@@ -49,6 +49,7 @@ pub fn plan_managed_with_roots(
     Ok(BuildPlan { argv, summary })
 }
 
+/// The managed aspects.
 #[must_use]
 pub fn managed_aspects() -> [String; 2] {
     let repo = super::rules_dx_repo();

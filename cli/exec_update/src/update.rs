@@ -1,4 +1,6 @@
 use super::{update_add_missing, update_outdated, update_prune, update_unused};
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Registry;
 use dx_exec_core::common::{
     CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
     CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, emit_built, emit_event, pre_exec,
@@ -10,7 +12,27 @@ use dx_output::{
 };
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::plan_reports;
+use dx_plan::resolve::QueryRunner;
+use dx_plan::slots::Phase;
+use dx_plan::slots::Stop;
+use dx_process::root_lock;
+use dx_update::backend;
+use dx_update::backend::BackendError;
+use dx_update::discover::Fetch;
+use dx_update::outcome;
+use dx_update::outcome::ReportedOutcome;
+use dx_update::outcome::ReportedStatus;
+use dx_update::outcome::SetOutcome;
+use dx_update::outcome::SetStatus;
+use dx_update::outcome::UpdateReport;
+use dx_update::recovery;
+use dx_update::recovery::RecoveryPlan;
+use dx_update::recovery::RetryMode;
+use dx_update::report;
 use std::collections::BTreeMap;
+use std::io;
+use std::io::Write;
+use std::path::Path;
 
 pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
@@ -28,7 +50,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let verbose = invocation.chatty();
     let mode = RunMode::of(invocation);
-    if let Some(registry) = match dx_adopt::dependency_sets::load(env.workspace) {
+    if let Some(registry) = match dependency_sets::load(env.workspace) {
         Ok(registry) => registry,
         Err(error) => return pre_exec(invocation.output, env.out, env.err, &error.to_string()),
     } {
@@ -78,7 +100,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     pre_exec(invocation.output, env.out, env.err, &message)
 }
 
-pub(super) fn no_sets_message(workspace: &std::path::Path) -> String {
+pub(super) fn no_sets_message(workspace: &Path) -> String {
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
         Err(error) => return format!("lock hubs not read: {error}"),
@@ -95,13 +117,13 @@ pub(super) fn no_sets_message(workspace: &std::path::Path) -> String {
 
 fn prune_unused(
     invocation: &Invocation,
-    workspace: &std::path::Path,
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
-    registry: &dx_adopt::dependency_sets::Registry,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    registry: &Registry,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dx_adopt::dependency_sets::resolve(registry, &invocation.targets) {
+    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
         Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
     };
@@ -139,14 +161,14 @@ fn prune_unused(
 
 fn add_missing(
     invocation: &Invocation,
-    workspace: &std::path::Path,
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
-    registry: &dx_adopt::dependency_sets::Registry,
-    fetch: &dyn dx_update::discover::Fetch,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    registry: &Registry,
+    fetch: &dyn Fetch,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dx_adopt::dependency_sets::resolve(registry, &invocation.targets) {
+    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
         Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
     };
@@ -166,13 +188,13 @@ fn add_missing(
 
 fn add_named(
     invocation: &Invocation,
-    workspace: &std::path::Path,
-    registry: &dx_adopt::dependency_sets::Registry,
-    fetch: &dyn dx_update::discover::Fetch,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    workspace: &Path,
+    registry: &Registry,
+    fetch: &dyn Fetch,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dx_adopt::dependency_sets::resolve(registry, &invocation.targets) {
+    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
         Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
     };
@@ -187,8 +209,8 @@ fn add_named(
 fn report_added(
     invocation: &Invocation,
     added: Result<Vec<update_add_missing::Added>, dx_error::DxError>,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<(), i32> {
     match added {
         Ok(added) => {
@@ -220,11 +242,9 @@ enum RunMode {
 }
 
 impl RunMode {
-    fn of(invocation: &Invocation) -> Self {
-        if invocation.applies() {
-            Self::Update
-        } else {
-            Self::Check
+    fn command_text(self) -> &'static str {
+        match self {
+            Self::Update | Self::Check => "dx update",
         }
     }
 
@@ -235,16 +255,18 @@ impl RunMode {
         }
     }
 
-    fn command_text(self) -> &'static str {
-        match self {
-            Self::Update | Self::Check => "dx update",
+    fn of(invocation: &Invocation) -> Self {
+        if invocation.applies() {
+            Self::Update
+        } else {
+            Self::Check
         }
     }
 
-    fn retry_mode(self) -> dx_update::recovery::RetryMode {
+    fn retry_mode(self) -> RetryMode {
         match self {
-            Self::Update => dx_update::recovery::RetryMode::Apply,
-            Self::Check => dx_update::recovery::RetryMode::Check,
+            Self::Update => RetryMode::Apply,
+            Self::Check => RetryMode::Check,
         }
     }
 
@@ -256,17 +278,17 @@ impl RunMode {
     }
 }
 
-struct FinishUpdate<'a> {
-    invocation: &'a Invocation,
-    out: &'a mut dyn std::io::Write,
-    err: &'a mut dyn std::io::Write,
-    selected: Vec<String>,
-    attempted: Vec<dx_update::outcome::SetOutcome>,
+struct FinishUpdate<'input> {
+    attempted: Vec<SetOutcome>,
     details: BTreeMap<String, SetDetail>,
-    verbose: bool,
-    mode: RunMode,
+    err: &'input mut dyn Write,
+    invocation: &'input Invocation,
     locks: BTreeMap<String, Vec<String>>,
+    mode: RunMode,
+    out: &'input mut dyn Write,
     refresh_failure: Option<String>,
+    selected: Vec<String>,
+    verbose: bool,
 }
 
 fn finish_update(finish: FinishUpdate<'_>) -> i32 {
@@ -283,7 +305,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         refresh_failure,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut report = match dx_update::outcome::aggregate(&selected, &attempted, &depends) {
+    let mut report = match outcome::aggregate(&selected, &attempted, &depends) {
         Ok(report) => report,
         Err(error) => {
             return report_dx_error(
@@ -295,15 +317,15 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             );
         }
     };
-    let recovery = dx_update::recovery::plan(&report, mode.retry_mode(), &locks);
+    let recovery = recovery::plan(&report, mode.retry_mode(), &locks);
     if let Some(message) = refresh_failure {
-        let set = dx_process::root_lock::ROOT_LOCK.to_owned();
-        report.outcomes.push(dx_update::outcome::ReportedOutcome {
+        let set = root_lock::ROOT_LOCK.to_owned();
+        report.outcomes.push(ReportedOutcome {
             set: set.clone(),
-            status: dx_update::outcome::ReportedStatus::Failed,
+            status: ReportedStatus::Failed,
         });
         report.overall_failure = true;
-        details.insert(
+        let _unused1 = details.insert(
             set,
             SetDetail {
                 message,
@@ -327,17 +349,17 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
 }
 
 pub(super) fn record_named(
-    attempted: &mut Vec<dx_update::outcome::SetOutcome>,
+    attempted: &mut Vec<SetOutcome>,
     details: &mut BTreeMap<String, SetDetail>,
     name: &str,
-    status: dx_update::outcome::SetStatus,
+    status: SetStatus,
     message: String,
 ) {
-    attempted.push(dx_update::outcome::SetOutcome {
+    attempted.push(SetOutcome {
         set: name.to_owned(),
         status,
     });
-    details.insert(
+    let _unused2 = details.insert(
         name.to_owned(),
         SetDetail {
             message,
@@ -347,19 +369,19 @@ pub(super) fn record_named(
 }
 
 pub(super) struct SetDetail {
-    message: String,
     failure_code: Option<&'static str>,
+    message: String,
 }
 
 pub(super) fn record_backend_error(
-    attempted: &mut Vec<dx_update::outcome::SetOutcome>,
+    attempted: &mut Vec<SetOutcome>,
     details: &mut BTreeMap<String, SetDetail>,
-    error: &dx_update::backend::BackendError,
+    error: &BackendError,
     verb: &str,
     name: &str,
 ) {
     let (status, message) = backend_error_status(error, verb, name);
-    let failure_code = (status == dx_update::outcome::SetStatus::Failed).then(|| error.code());
+    let failure_code = (status == SetStatus::Failed).then(|| error.code());
     record_named(attempted, details, name, status, message);
     if let Some(detail) = details.get_mut(name) {
         detail.failure_code = failure_code;
@@ -372,79 +394,67 @@ fn unavailable_message(name: &str) -> String {
     )
 }
 
-type Status = (dx_update::outcome::SetStatus, String);
+type Status = (SetStatus, String);
 
-fn backend_error_status(
-    error: &dx_update::backend::BackendError,
-    verb: &str,
-    name: &str,
-) -> Status {
+fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status {
     match error {
-        dx_update::backend::BackendError::Unsupported { set: _, reason: _ } => (
-            dx_update::outcome::SetStatus::Unsupported,
+        BackendError::Unsupported { .. } => (
+            SetStatus::Unsupported,
             format!("cannot {verb} {name}: {error}"),
         ),
-        dx_update::backend::BackendError::OfflineRequired { set: _ }
-        | dx_update::backend::BackendError::FrozenLocked { set: _ }
-        | dx_update::backend::BackendError::NonUtf8Path { set: _, path: _ }
-        | dx_update::backend::BackendError::BackendUnavailable {
-            set: _,
-            tool: _,
-            var: _,
-            what: _,
-            detail: _,
-        }
-        | dx_update::backend::BackendError::NoCacheDir { set: _, tool: _ }
-        | dx_update::backend::BackendError::Hubs { detail: _ } => (
-            dx_update::outcome::SetStatus::Failed,
+        BackendError::OfflineRequired { .. }
+        | BackendError::FrozenLocked { .. }
+        | BackendError::NonUtf8Path { .. }
+        | BackendError::BackendUnavailable { .. }
+        | BackendError::NoCacheDir { .. }
+        | BackendError::Hubs { .. } => (
+            SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
         ),
     }
 }
 
 fn runner_status(
-    launched: std::io::Result<dx_process::ChildStatus>,
+    launched: io::Result<dx_process::ChildStatus>,
     verb: &str,
     name: &str,
     ok: Status,
 ) -> Status {
     match launched {
         Err(error) => (
-            dx_update::outcome::SetStatus::Failed,
+            SetStatus::Failed,
             format!("failed to {verb} {name}: failed to launch updater: {error}"),
         ),
         Ok(status) => match status.code {
             Some(0) => ok,
             Some(code) => (
-                dx_update::outcome::SetStatus::Failed,
+                SetStatus::Failed,
                 format!("failed to {verb} {name}: updater exited {code}"),
             ),
             None => (
-                dx_update::outcome::SetStatus::Failed,
+                SetStatus::Failed,
                 format!("failed to {verb} {name}: updater terminated by signal"),
             ),
         },
     }
 }
 
-struct SlotGate<'a> {
-    err: &'a mut dyn std::io::Write,
-    events: &'a mut dyn std::io::Write,
-    phase: dx_plan::slots::Phase,
+struct SlotGate<'input> {
     busy: Option<String>,
+    err: &'input mut dyn Write,
+    events: &'input mut dyn Write,
+    phase: Phase,
 }
 
 impl SlotGate<'_> {
     fn before(&mut self, argv: &[String]) -> Result<(), i32> {
-        let taken = self.phase.need(
-            dx_update::backend::runs_bazel(argv),
-            &mut *self.err,
-            &mut *self.events,
-        );
+        let taken = self
+            .phase
+            .need(backend::runs_bazel(argv), &mut *self.err, &mut *self.events);
         match taken {
             Ok(_) => Ok(()),
-            Err(dx_plan::slots::Stop::Signal(signo)) => Err(signo),
-            Err(dx_plan::slots::Stop::Busy(holder)) => {
+            Err(Stop::Signal(signo)) => Err(signo),
+            Err(Stop::Busy(holder)) => {
                 self.busy = Some(holder);
                 Err(1)
             }
@@ -453,22 +463,22 @@ impl SlotGate<'_> {
 }
 
 fn emit_settled_json(
-    out: &mut dyn std::io::Write,
-    status: &dx_update::outcome::ReportedStatus,
+    out: &mut dyn Write,
+    status: &ReportedStatus,
     set_name: &str,
     details: &BTreeMap<String, SetDetail>,
     correlation: &str,
 ) -> Result<(), i32> {
     let (code, fallback) = match status {
-        dx_update::outcome::ReportedStatus::Current => (
+        ReportedStatus::Current => (
             CODE_UPDATE_SET_CURRENT,
             format!("{set_name} lockfile current"),
         ),
-        dx_update::outcome::ReportedStatus::Updated
-        | dx_update::outcome::ReportedStatus::Pinned
-        | dx_update::outcome::ReportedStatus::Unsupported
-        | dx_update::outcome::ReportedStatus::Failed
-        | dx_update::outcome::ReportedStatus::Blocked => (
+        ReportedStatus::Updated
+        | ReportedStatus::Pinned
+        | ReportedStatus::Unsupported
+        | ReportedStatus::Failed
+        | ReportedStatus::Blocked => (
             CODE_UPDATE_SET_PINNED,
             format!("{set_name} pins are manual; nothing to resolve"),
         ),
@@ -489,16 +499,16 @@ fn emit_settled_json(
 }
 
 fn emit_outcome_json(
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    outcome: &dx_update::outcome::ReportedOutcome,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    outcome: &ReportedOutcome,
     details: &BTreeMap<String, SetDetail>,
     verbose: bool,
 ) -> Result<(), i32> {
     let set_name = outcome.set.as_str();
     let correlation = format!("update:{set_name}");
     match outcome.status {
-        dx_update::outcome::ReportedStatus::Updated => {
+        ReportedStatus::Updated => {
             let message = details.get(set_name).map_or_else(
                 || format!("updated {set_name}"),
                 |detail| detail.message.clone(),
@@ -511,11 +521,10 @@ fn emit_outcome_json(
             .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
             emit_built(out, built)?;
         }
-        dx_update::outcome::ReportedStatus::Current
-        | dx_update::outcome::ReportedStatus::Pinned => {
+        ReportedStatus::Current | ReportedStatus::Pinned => {
             emit_settled_json(out, &outcome.status, set_name, details, &correlation)?;
         }
-        dx_update::outcome::ReportedStatus::Unsupported => {
+        ReportedStatus::Unsupported => {
             let message = details.get(set_name).map_or_else(
                 || format!("cannot update {set_name}"),
                 |detail| detail.message.clone(),
@@ -533,7 +542,7 @@ fn emit_outcome_json(
             )?;
             dx_output::write_stderr(err, format_args!("dx: update_set_unsupported: {message}\n"));
         }
-        dx_update::outcome::ReportedStatus::Failed => {
+        ReportedStatus::Failed => {
             let message = details.get(set_name).map_or_else(
                 || format!("failed to update {set_name}"),
                 |detail| detail.message.clone(),
@@ -549,7 +558,7 @@ fn emit_outcome_json(
             )?;
             dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
         }
-        dx_update::outcome::ReportedStatus::Blocked => {
+        ReportedStatus::Blocked => {
             let message = format!("blocked {set_name} (depends on a failed update)");
             emit_built(
                 out,
@@ -569,14 +578,14 @@ fn emit_outcome_json(
 }
 
 fn emit_update_json(
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    report: &dx_update::outcome::UpdateReport,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    report: &UpdateReport,
     details: &BTreeMap<String, SetDetail>,
     verbose: bool,
-    recovery: Option<&dx_update::recovery::RecoveryPlan>,
+    recovery: Option<&RecoveryPlan>,
 ) -> i32 {
-    let exit = dx_update::report::exit_code(report);
+    let exit = report::exit_code(report);
     for outcome in &report.outcomes {
         if let Err(exit) = emit_outcome_json(out, err, outcome, details, verbose) {
             return exit;
@@ -588,18 +597,14 @@ fn emit_update_json(
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(plan.retry_sets.clone()),
-                ..NoticeEvent::warning(dx_update::recovery::RECOVERY_CODE, plan.message.clone())
+                ..NoticeEvent::warning(recovery::RECOVERY_CODE, plan.message.clone())
             }),
         ) {
             return exit;
         }
         dx_output::write_stderr(
             err,
-            format_args!(
-                "dx: {}: {}\n",
-                dx_update::recovery::RECOVERY_CODE,
-                plan.message
-            ),
+            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
         );
     }
     let finished = command_finished(
@@ -616,20 +621,18 @@ fn emit_update_json(
 }
 
 fn emit_update_text(
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    report: &dx_update::outcome::UpdateReport,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    report: &UpdateReport,
     details: &BTreeMap<String, SetDetail>,
     verbose: bool,
-    recovery: Option<&dx_update::recovery::RecoveryPlan>,
+    recovery: Option<&RecoveryPlan>,
     mode: RunMode,
 ) -> i32 {
-    let exit = dx_update::report::exit_code(report);
+    let exit = report::exit_code(report);
     for outcome in &report.outcomes {
         match outcome.status {
-            dx_update::outcome::ReportedStatus::Updated
-            | dx_update::outcome::ReportedStatus::Current
-            | dx_update::outcome::ReportedStatus::Pinned => {
+            ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned => {
                 if verbose && let Some(detail) = details.get(outcome.set.as_str()) {
                     let message = &detail.message;
                     if let Err(exit) = check_stdout_write(writeln!(out, "{message}")) {
@@ -637,7 +640,7 @@ fn emit_update_text(
                     }
                 }
             }
-            dx_update::outcome::ReportedStatus::Unsupported => {
+            ReportedStatus::Unsupported => {
                 if let Some(detail) = details.get(outcome.set.as_str()) {
                     let message = &detail.message;
                     dx_output::write_stderr(
@@ -646,14 +649,14 @@ fn emit_update_text(
                     );
                 }
             }
-            dx_update::outcome::ReportedStatus::Failed => {
+            ReportedStatus::Failed => {
                 if let Some(detail) = details.get(outcome.set.as_str()) {
                     let code = detail.failure_code.unwrap_or(CODE_UPDATE_FAILED);
                     let message = &detail.message;
                     dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
                 }
             }
-            dx_update::outcome::ReportedStatus::Blocked => {
+            ReportedStatus::Blocked => {
                 if verbose
                     && let Err(exit) = check_stdout_write(writeln!(
                         out,
@@ -669,11 +672,7 @@ fn emit_update_text(
     if let Some(plan) = recovery {
         dx_output::write_stderr(
             err,
-            format_args!(
-                "dx: {}: {}\n",
-                dx_update::recovery::RECOVERY_CODE,
-                plan.message
-            ),
+            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
         );
     }
     if verbose
@@ -684,18 +683,15 @@ fn emit_update_text(
     exit
 }
 
-fn status_summary(report: &dx_update::outcome::UpdateReport, mode: RunMode) -> String {
+fn status_summary(report: &UpdateReport, mode: RunMode) -> String {
     let mut parts = Vec::new();
     for (status, verb) in [
-        (dx_update::outcome::ReportedStatus::Updated, "updated"),
-        (dx_update::outcome::ReportedStatus::Current, "current"),
-        (dx_update::outcome::ReportedStatus::Pinned, "pinned"),
-        (
-            dx_update::outcome::ReportedStatus::Unsupported,
-            "unsupported",
-        ),
-        (dx_update::outcome::ReportedStatus::Failed, "failed"),
-        (dx_update::outcome::ReportedStatus::Blocked, "blocked"),
+        (ReportedStatus::Updated, "updated"),
+        (ReportedStatus::Current, "current"),
+        (ReportedStatus::Pinned, "pinned"),
+        (ReportedStatus::Unsupported, "unsupported"),
+        (ReportedStatus::Failed, "failed"),
+        (ReportedStatus::Blocked, "blocked"),
     ] {
         let count = report
             .outcomes
@@ -720,28 +716,29 @@ mod tests {
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem, Registry};
     use dx_error::DxError;
     use dx_plan::args::parse;
+    use dx_plan::resolve::QueryResult;
+    use dx_plan::resolve::QueryRunner;
+    use std::fs;
+    use std::fs::Permissions;
+    use std::io;
     use std::path::Path;
 
     struct NoQuery;
 
-    impl dx_plan::resolve::QueryRunner for NoQuery {
-        fn run_query(
-            &self,
-            _argv: &[String],
-            _cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
-            Err(std::io::Error::other("no bazel"))
+    impl QueryRunner for NoQuery {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("no bazel"))
         }
     }
 
     fn workspace(manifest: &str, source: &str) -> (tempfile::TempDir, Registry) {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("web")).unwrap();
+        fs::create_dir_all(dir.path().join("web")).unwrap();
         let manifest_path = format!("web/{}", Ecosystem::Npm.manifest_name());
         let lock_path = format!("web/{}", Ecosystem::Npm.lockfiles()[0]);
-        std::fs::write(dir.path().join(&manifest_path), manifest).unwrap();
-        std::fs::write(dir.path().join("web/index.js"), source).unwrap();
-        std::fs::write(
+        fs::write(dir.path().join(&manifest_path), manifest).unwrap();
+        fs::write(dir.path().join("web/index.js"), source).unwrap();
+        fs::write(
             dir.path().join(&lock_path),
             "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
         )
@@ -811,8 +808,8 @@ mod tests {
             .path()
             .join(format!("web/{}", Ecosystem::Npm.manifest_name()));
         let parent = manifest.parent().expect("manifest dir");
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o555)).unwrap();
-        if std::fs::write(parent.join("probe"), b"").is_ok() {
+        fs::set_permissions(parent, Permissions::from_mode(0o555)).unwrap();
+        if fs::write(parent.join("probe"), b"").is_ok() {
             return;
         }
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -825,7 +822,7 @@ mod tests {
             &mut err,
         )
         .expect_err("fails");
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(parent, Permissions::from_mode(0o755)).unwrap();
         assert_runtime_failure(code, dx_error::EXIT_INFRA, &out, &err);
     }
 }

@@ -185,9 +185,9 @@ fn expand_for_test(
 mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
-    use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
+    use core::cell::RefCell;
 
     #[test]
     fn generate_scope_maps_new_files_and_dirs_without_a_query() {
@@ -204,10 +204,7 @@ mod tests {
             .expect("dir and label");
         assert_eq!(got.targets, strings(&["//fresh/...", "//other/..."]));
         let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
-        assert!(
-            matches!(err, ResolveError::PathNotFound { scope: _ }),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::PathNotFound { .. }), "{err:?}");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use super::update_unused::{self, Missing, Unused};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
+use dx_audit::locks;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_OFFLINE_REQUIRED, Env, check_stdout_write, emit_built, operational, pre_exec,
@@ -9,14 +10,27 @@ use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
 };
+use dx_path::workspace;
 use dx_plan::args::Invocation;
+use dx_process::capture;
+use dx_process::capture::RunError;
+use dx_process::capture::RunOptions;
+use dx_update::discover::LookupError;
+use dx_update::discover::Overridden;
 use dx_update::discover::{
     Candidate, Fetch, Findings, Registry, bcr, cabal, cargo, composer, containers, cpan, dub,
     github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby, swiftpm,
 };
+use dx_update::edit::gha;
+use dx_update::pins;
 use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::io;
+use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub(crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
@@ -30,7 +44,7 @@ pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overri
 const ACTIONS_SELECTOR: &str = "github-actions";
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
 const CONTAINERS_SELECTOR: &str = containers::SET;
-const PINS_SELECTOR: &str = dx_update::pins::SET;
+const PINS_SELECTOR: &str = pins::SET;
 const BCR_NEWEST_SELECTOR: &str = "bcr:newest";
 const BCR_NEWEST_FILE: &str = "core/modules/bcr_newest.json";
 
@@ -124,9 +138,10 @@ fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)>
         .then(|| ("Authorization", format!("Bearer {token}")))
 }
 
-#[must_use]
+/// The `registry_fetch` function.
+#[inline]
 pub fn registry_fetch() -> Box<dyn Fetch> {
-    match std::env::var_os(REGISTRY_DIR_ENV) {
+    match env::var_os(REGISTRY_DIR_ENV) {
         Some(dir) => Box::new(DirFetch(PathBuf::from(dir))),
         None => Box::new(HttpFetch::new()),
     }
@@ -143,15 +158,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         query_runner,
         out,
         err,
-        runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
+        ..
     } = env;
     if invocation.offline {
         return operational(
@@ -188,7 +195,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         found,
         unsupported,
         ecosystems,
-        registries: _,
+        ..
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let unused = match update_unused::find(
         workspace,
@@ -241,7 +248,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
 const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
-    if let Some(dir) = std::env::var_os(OPAM_SNAPSHOT_ENV) {
+    if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
     let mut argv = dx_process::BazelHead::default().argv("run");
@@ -251,33 +258,21 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
     let Some((program, tail)) = argv.split_first() else {
         return Err(DxError::infra("bazel run has no program".to_owned()));
     };
-    let output = dx_process::capture::run_checked_with(
-        std::process::Command::new(program)
-            .args(tail)
-            .current_dir(workspace),
+    let output = capture::run_checked_with(
+        Command::new(program).args(tail).current_dir(workspace),
         BAZEL_TIMEOUT,
-        dx_process::capture::RunOptions {
+        RunOptions {
             foreground: true,
             ..Default::default()
         },
     )
     .map_err(|error| match error {
-        dx_process::capture::RunError::Spawn { source, command: _ } => {
+        RunError::Spawn { source, .. } => {
             DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
         }
-        dx_process::capture::RunError::TimedOut {
-            command: _,
-            timeout: _,
+        RunError::TimedOut { .. } | RunError::OutputTooLarge { .. } | RunError::Failed { .. } => {
+            DxError::failure("bazel could not provide the opam-repository snapshot")
         }
-        | dx_process::capture::RunError::OutputTooLarge {
-            command: _,
-            limit: _,
-        }
-        | dx_process::capture::RunError::Failed {
-            command: _,
-            code: _,
-            stderr: _,
-        } => DxError::failure("bazel could not provide the opam-repository snapshot"),
     })?;
     let text = output.stdout_text();
     match text.lines().last().map(str::trim).filter(|l| !l.is_empty()) {
@@ -289,21 +284,21 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
 }
 
 pub(super) struct Collected {
-    pub found: Findings,
-    pub unsupported: Vec<String>,
-    pub registries: BTreeMap<String, Registry>,
     pub ecosystems: BTreeMap<String, Ecosystem>,
+    pub found: Findings,
+    pub registries: BTreeMap<String, Registry>,
+    pub unsupported: Vec<String>,
 }
 
 fn hub_name(
     lookup: Result<&'static str, dx_adopt::AdoptError>,
     set: &str,
-    read_errors: &mut Vec<dx_update::discover::LookupError>,
+    read_errors: &mut Vec<LookupError>,
 ) -> Option<&'static str> {
     match lookup {
         Ok(name) => Some(name),
         Err(error) => {
-            read_errors.push(dx_update::discover::LookupError {
+            read_errors.push(LookupError {
                 set: set.to_owned(),
                 package: String::new(),
                 reason: error.to_string(),
@@ -315,21 +310,21 @@ fn hub_name(
 
 #[derive(Default)]
 struct Acc {
-    found: Findings,
-    read_errors: Vec<dx_update::discover::LookupError>,
-    unsupported: Vec<String>,
-    registries: BTreeMap<String, Registry>,
     ecosystems: BTreeMap<String, Ecosystem>,
+    found: Findings,
+    read_errors: Vec<LookupError>,
+    registries: BTreeMap<String, Registry>,
+    unsupported: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
 struct Ctx<'a> {
-    workspace: &'a Path,
-    target: &'a dependency_sets::ResolvedTarget,
-    only: &'a [String],
-    name: &'a str,
-    prereleases: bool,
     fetch: &'a dyn Fetch,
+    name: &'a str,
+    only: &'a [String],
+    prereleases: bool,
+    target: &'a dependency_sets::ResolvedTarget,
+    workspace: &'a Path,
 }
 
 pub(super) fn collect(
@@ -347,7 +342,7 @@ pub(super) fn collect(
             Selection::Packages(names) => names,
         };
         let name = target.set.name.as_str();
-        acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
+        let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
         let cx = Ctx {
             workspace,
             target,
@@ -389,7 +384,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
     } = *cx;
     match target.set.ecosystem {
         Ecosystem::Cargo => {
-            acc.registries.insert(name.to_owned(), Registry::Crates);
+            let _unused2 = acc.registries.insert(name.to_owned(), Registry::Crates);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -405,7 +400,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Go => {
-            acc.registries.insert(name.to_owned(), Registry::Go);
+            let _unused3 = acc.registries.insert(name.to_owned(), Registry::Go);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -413,7 +408,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Nuget => {
-            acc.registries.insert(name.to_owned(), Registry::Nuget);
+            let _unused4 = acc.registries.insert(name.to_owned(), Registry::Nuget);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -421,7 +416,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Ruby => {
-            acc.registries.insert(name.to_owned(), Registry::Rubygems);
+            let _unused5 = acc.registries.insert(name.to_owned(), Registry::Rubygems);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -429,7 +424,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Cpan => {
-            acc.registries.insert(name.to_owned(), Registry::Metacpan);
+            let _unused6 = acc.registries.insert(name.to_owned(), Registry::Metacpan);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -437,7 +432,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Npm => {
-            acc.registries.insert(name.to_owned(), Registry::Npm);
+            let _unused7 = acc.registries.insert(name.to_owned(), Registry::Npm);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -445,7 +440,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             );
         }
         Ecosystem::Uv => {
-            acc.registries.insert(name.to_owned(), Registry::Pypi);
+            let _unused8 = acc.registries.insert(name.to_owned(), Registry::Pypi);
             let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
             merge(
                 &mut acc.found,
@@ -479,10 +474,11 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Bcr);
+    let _unused9 = acc.registries.insert(name.to_owned(), Registry::Bcr);
     for manifest in &target.set.manifests {
-        let parsed = std::fs::read_to_string(workspace.join(manifest))
+        let parsed = fs::read_to_string(workspace.join(manifest))
             .map_err(|e| e.to_string())
             .and_then(|text| dx_module_bazel::ModuleFile::parse(&text).map_err(|e| e.to_string()));
         match parsed {
@@ -490,7 +486,7 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
                 &mut acc.found,
                 bcr::outdated(name, &module, only, prereleases, bcr::DEFAULT_BASE, fetch),
             ),
-            Err(reason) => acc.found.errors.push(dx_update::discover::LookupError {
+            Err(reason) => acc.found.errors.push(LookupError {
                 set: name.to_owned(),
                 package: manifest.clone(),
                 reason,
@@ -507,17 +503,18 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Maven);
+    let _unused10 = acc.registries.insert(name.to_owned(), Registry::Maven);
     let resolved: BTreeMap<String, String> =
         read_texts(workspace, name, &target.set.locks, &mut acc.read_errors)
             .iter()
-            .filter_map(|text| dx_audit::locks::parse_maven_install(text).ok())
+            .filter_map(|text| locks::parse_maven_install(text).ok())
             .flatten()
             .map(|package| (package.name, package.version))
             .collect();
     for manifest in &target.set.manifests {
-        let parsed = std::fs::read_to_string(workspace.join(manifest))
+        let parsed = fs::read_to_string(workspace.join(manifest))
             .map_err(|e| e.to_string())
             .and_then(|text| dx_module_bazel::ModuleFile::parse(&text).map_err(|e| e.to_string()));
         match parsed {
@@ -533,7 +530,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                     fetch,
                 ),
             ),
-            Err(reason) => acc.found.errors.push(dx_update::discover::LookupError {
+            Err(reason) => acc.found.errors.push(LookupError {
                 set: name.to_owned(),
                 package: manifest.clone(),
                 reason,
@@ -550,8 +547,9 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Packagist);
+    let _unused11 = acc.registries.insert(name.to_owned(), Registry::Packagist);
     let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
     let Some(lock_name) = hub_name(dependency_sets::composer_lock(), name, &mut acc.read_errors)
     else {
@@ -585,9 +583,9 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         only,
         name,
         fetch,
-        prereleases: _,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Hackage);
+    let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
     let cabal_files = cabal::cabal_files(workspace, &target.set.manifests);
     let freezes: Vec<String> = target
         .set
@@ -621,8 +619,9 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
+    let _unused13 = acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
     let Some(lock_name) = hub_name(
         dependency_sets::package_resolved(),
         name,
@@ -658,16 +657,16 @@ fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
         only,
         name,
         prereleases,
-        fetch: _,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Opam);
+    let _unused14 = acc.registries.insert(name.to_owned(), Registry::Opam);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
     match opam_snapshot_dir(workspace) {
         Ok(snapshot) => merge(
             &mut acc.found,
             opam::outdated(name, &texts, only, prereleases, &snapshot),
         ),
-        Err(reason) => acc.found.errors.push(dx_update::discover::LookupError {
+        Err(reason) => acc.found.errors.push(LookupError {
             set: name.to_owned(),
             package: String::new(),
             reason: reason.message().to_owned(),
@@ -683,8 +682,10 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries
+    let _unused15 = acc
+        .registries
         .insert(name.to_owned(), Registry::JuliaGeneral);
     let manifests: Vec<String> = target
         .set
@@ -715,8 +716,9 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::CodeDlang);
+    let _unused16 = acc.registries.insert(name.to_owned(), Registry::CodeDlang);
     let Some(lock_name) = hub_name(
         dependency_sets::dub_selections(),
         name,
@@ -752,8 +754,10 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries
+    let _unused17 = acc
+        .registries
         .insert(name.to_owned(), Registry::LuaRocksOrg);
     let Some(lock_name) = hub_name(dependency_sets::luarocks_lock(), name, &mut acc.read_errors)
     else {
@@ -768,11 +772,11 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         .collect();
     let mut pins = Vec::new();
     for text in read_texts(workspace, name, &locks, &mut acc.read_errors) {
-        match dx_audit::locks::parse_luarocks_lock(&text) {
+        match locks::parse_luarocks_lock(&text) {
             Ok(parsed) => {
                 pins.extend(parsed.into_iter().map(|p| (p.name, p.version)));
             }
-            Err(reason) => acc.read_errors.push(dx_update::discover::LookupError {
+            Err(reason) => acc.read_errors.push(LookupError {
                 set: name.to_owned(),
                 package: lock_name.to_owned(),
                 reason: reason.message().to_owned(),
@@ -800,8 +804,9 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::PubDev);
+    let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
     merge(
         &mut acc.found,
@@ -824,8 +829,9 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
-    acc.registries.insert(name.to_owned(), Registry::Hex);
+    let _unused19 = acc.registries.insert(name.to_owned(), Registry::Hex);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
     merge(
         &mut acc.found,
@@ -840,7 +846,7 @@ pub(super) fn registry_for(
     if candidate.set == github::ACTIONS_SET {
         return Some(Registry::GitHub);
     }
-    if candidate.set == dx_update::pins::SET {
+    if candidate.set == pins::SET {
         return Some(Registry::GitHub);
     }
     if candidate.set == "bazel" && candidate.package == ".bazelversion" {
@@ -853,15 +859,15 @@ fn read_texts(
     workspace: &Path,
     set: &str,
     manifests: &[String],
-    errors: &mut Vec<dx_update::discover::LookupError>,
+    errors: &mut Vec<LookupError>,
 ) -> Vec<String> {
     let mut texts = Vec::new();
     for manifest in manifests {
-        let read = dx_path::workspace::resolve_in_workspace(workspace, manifest)
-            .and_then(std::fs::read_to_string);
+        let read =
+            workspace::resolve_in_workspace(workspace, manifest).and_then(fs::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(e) => errors.push(dx_update::discover::LookupError {
+            Err(e) => errors.push(LookupError {
                 set: set.to_owned(),
                 package: manifest.clone(),
                 reason: format!("cannot read {manifest}: {e}"),
@@ -874,8 +880,8 @@ fn read_texts(
 fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     if let Some(only) = &builtins.actions {
         let mut flows = Vec::new();
-        for path in dx_update::edit::gha::list_workflows(workspace).unwrap_or_default() {
-            if let Ok(text) = std::fs::read_to_string(workspace.join(&path)) {
+        for path in gha::list_workflows(workspace).unwrap_or_default() {
+            if let Ok(text) = fs::read_to_string(workspace.join(&path)) {
                 flows.push((path, text));
             }
         }
@@ -885,11 +891,11 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
         );
     }
     if let Some(only) = &builtins.containers
-        && let Ok(text) = std::fs::read_to_string(workspace.join("MODULE.bazel"))
+        && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
     {
         match dx_module_bazel::ModuleFile::parse(&text) {
             Ok(module) => merge(found, containers::outdated(&module, only, fetch)),
-            Err(error) => found.errors.push(dx_update::discover::LookupError {
+            Err(error) => found.errors.push(LookupError {
                 set: containers::SET.to_owned(),
                 package: "MODULE.bazel".to_owned(),
                 reason: error.to_string(),
@@ -897,19 +903,19 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
         }
     }
     if let Some(only) = &builtins.pins {
-        let listed = dx_update::pins::listed(workspace);
+        let listed = pins::listed(workspace);
         let paths: Vec<String> = if only.is_empty() {
             listed
         } else {
             only.clone()
         };
         for path in paths {
-            let read = dx_path::workspace::resolve_in_workspace(workspace, &path)
-                .and_then(std::fs::read_to_string);
+            let read =
+                workspace::resolve_in_workspace(workspace, &path).and_then(fs::read_to_string);
             match read {
                 Ok(text) => merge(
                     found,
-                    dx_update::pins::outdated(
+                    pins::outdated(
                         &path,
                         &text,
                         github::DEFAULT_BASE,
@@ -917,8 +923,8 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
                         fetch,
                     ),
                 ),
-                Err(error) => found.errors.push(dx_update::discover::LookupError {
-                    set: dx_update::pins::SET.to_owned(),
+                Err(error) => found.errors.push(LookupError {
+                    set: pins::SET.to_owned(),
                     package: path.clone(),
                     reason: format!("cannot read {path}: {error}"),
                 }),
@@ -929,7 +935,7 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
         write_bcr_newest(workspace, fetch, found);
     }
     if builtins.bazelversion
-        && let Ok(text) = std::fs::read_to_string(workspace.join(".bazelversion"))
+        && let Ok(text) = fs::read_to_string(workspace.join(".bazelversion"))
     {
         merge(
             found,
@@ -940,13 +946,13 @@ fn run_builtins(builtins: &Builtins, workspace: &Path, fetch: &dyn Fetch, found:
 
 fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     let mut fail = |reason: String| {
-        found.errors.push(dx_update::discover::LookupError {
+        found.errors.push(LookupError {
             set: "bcr".to_owned(),
             package: "newest".to_owned(),
             reason,
         });
     };
-    let text = match std::fs::read_to_string(workspace.join("MODULE.bazel")) {
+    let text = match fs::read_to_string(workspace.join("MODULE.bazel")) {
         Ok(text) => text,
         Err(error) => return fail(format!("cannot read MODULE.bazel: {error}")),
     };
@@ -1070,7 +1076,7 @@ fn emit_json(
     )
 }
 
-fn overridden_message(over: &dx_update::discover::Overridden) -> String {
+fn overridden_message(over: &Overridden) -> String {
     format!(
         "{} asks for {}, but the lock resolved {}",
         over.package, over.requested, over.resolved
@@ -1145,29 +1151,29 @@ fn emit_text(
     update_unused::emit_missing_text(out, missing)
 }
 
-pub(super) struct DirFetch(pub(super) PathBuf);
+pub(super) struct DirFetch(pub PathBuf);
 
 impl Fetch for DirFetch {
-    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
-        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-        std::fs::read(self.0.join(rest))
-            .map(|bytes| dx_digest::sha256_hex(&bytes))
-            .map_err(|error| fixture_error(url, &error))
-    }
-
     fn digest(&self, url: &str) -> Result<String, DxError> {
         self.get(url).map(|text| text.trim().to_owned())
+    }
+
+    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        fs::read(self.0.join(rest))
+            .map(|bytes| dx_digest::sha256_hex(&bytes))
+            .map_err(|error| fixture_error(url, &error))
     }
 
     fn get(&self, url: &str) -> Result<String, DxError> {
         let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
         let path: &Path = &self.0.join(rest);
-        std::fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
+        fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
     }
 }
 
-fn fixture_error(url: &str, error: &std::io::Error) -> DxError {
-    if error.kind() == std::io::ErrorKind::NotFound {
+fn fixture_error(url: &str, error: &io::Error) -> DxError {
+    if error.kind() == ErrorKind::NotFound {
         DxError::failure("HTTP 404")
     } else {
         DxError::from_io(format!("cannot read the registry fixture for {url}"), error)
@@ -1191,45 +1197,30 @@ fn http_settings(https_only: bool) -> dx_http::Settings {
 
 fn http_error(error: dx_http::Error) -> DxError {
     match error {
-        dx_http::Error::Status { code, url: _ } => DxError::failure(format!("HTTP {code}")),
+        dx_http::Error::Status { code, .. } => DxError::failure(format!("HTTP {code}")),
         dx_http::Error::Config(message) | dx_http::Error::Blocked(message) => {
             DxError::failure(message)
         }
-        other @ (dx_http::Error::Transport { url: _, message: _ }
-        | dx_http::Error::TooLarge { url: _, limit: _ }
-        | dx_http::Error::Write { url: _, message: _ }) => DxError::infra(other.to_string()),
+        other @ (dx_http::Error::Transport { .. }
+        | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }
 
 impl HttpFetch {
+    fn client(&self) -> Result<&dx_http::Client, DxError> {
+        self.0.as_ref().map_err(|error| http_error(error.clone()))
+    }
+
     fn new() -> Self {
         Self(
             dx_http::Client::new(http_settings(true)),
             dx_process::github_token(),
         )
     }
-
-    fn client(&self) -> Result<&dx_http::Client, DxError> {
-        self.0.as_ref().map_err(|error| http_error(error.clone()))
-    }
 }
 
 impl Fetch for HttpFetch {
-    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
-        self.client()?
-            .sha256(url, &[], ARCHIVE_LIMIT)
-            .map_err(|error| match error {
-                dx_http::Error::Status { code, url } => {
-                    DxError::failure(format!("HTTP {code} for {url}"))
-                }
-                other @ (dx_http::Error::Config(_)
-                | dx_http::Error::Blocked(_)
-                | dx_http::Error::Transport { url: _, message: _ }
-                | dx_http::Error::TooLarge { url: _, limit: _ }
-                | dx_http::Error::Write { url: _, message: _ }) => http_error(other),
-            })
-    }
-
     fn digest(&self, url: &str) -> Result<String, DxError> {
         let headers = self
             .client()?
@@ -1240,6 +1231,21 @@ impl Fetch for HttpFetch {
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
             .ok_or_else(|| DxError::failure("no Docker-Content-Digest header"))
+    }
+
+    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+        self.client()?
+            .sha256(url, &[], ARCHIVE_LIMIT)
+            .map_err(|error| match error {
+                dx_http::Error::Status { code, url } => {
+                    DxError::failure(format!("HTTP {code} for {url}"))
+                }
+                other @ (dx_http::Error::Config(_)
+                | dx_http::Error::Blocked(_)
+                | dx_http::Error::Transport { .. }
+                | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Write { .. }) => http_error(other),
+            })
     }
 
     fn get(&self, url: &str) -> Result<String, DxError> {
@@ -1259,11 +1265,11 @@ impl Fetch for HttpFetch {
 
 const COMMAND_MODE: &str = "default";
 
-fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<dx_update::discover::LookupError> {
+fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
     locks
         .iter()
         .filter(|l| l.ends_with("stack.yaml.lock"))
-        .map(|lock| dx_update::discover::LookupError {
+        .map(|lock| LookupError {
             set: set.to_owned(),
             package: lock.clone(),
             reason: format!(
@@ -1307,12 +1313,19 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read as _, Write as _};
+    use dx_update::discover::LookupError;
+    use dx_update::discover::Overridden;
+    use std::env;
+    use std::fs;
+    use std::io::Read as _;
+    use std::net::TcpListener;
+    use std::process;
+    use std::thread;
 
     fn serve_once(response: &'static str) -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
+        let _unused20 = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut buf = [0u8; 4096];
             drop(stream.read(&mut buf));
@@ -1424,7 +1437,7 @@ mod tests {
             tags: None,
         };
         let mut map = BTreeMap::new();
-        map.insert("bazel".to_owned(), Registry::Bcr);
+        let _unused21 = map.insert("bazel".to_owned(), Registry::Bcr);
         assert_eq!(
             registry_for(&map, &cand("github-actions", "actions/checkout")),
             Some(Registry::GitHub)
@@ -1442,9 +1455,9 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_urls_to_mirrored_files() {
-        let dir = std::env::temp_dir().join(format!("dx-outdated-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("index.crates.io/3/o")).expect("mkdir");
-        std::fs::write(dir.join("index.crates.io/3/o/old"), "body").expect("write");
+        let dir = env::temp_dir().join(format!("dx-outdated-{}", process::id()));
+        fs::create_dir_all(dir.join("index.crates.io/3/o")).expect("mkdir");
+        fs::write(dir.join("index.crates.io/3/o/old"), "body").expect("write");
         let fetch = DirFetch(dir.clone());
         assert_eq!(
             fetch.get("https://index.crates.io/3/o/old"),
@@ -1459,9 +1472,9 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_scoped_npm_urls() {
-        let dir = std::env::temp_dir().join(format!("dx-outdated-npm-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("registry.npmjs.org/@scope")).expect("mkdir");
-        std::fs::write(dir.join("registry.npmjs.org/@scope/pkg"), "{}").expect("write");
+        let dir = env::temp_dir().join(format!("dx-outdated-npm-{}", process::id()));
+        fs::create_dir_all(dir.join("registry.npmjs.org/@scope")).expect("mkdir");
+        fs::write(dir.join("registry.npmjs.org/@scope/pkg"), "{}").expect("write");
         let fetch = DirFetch(dir.clone());
         assert_eq!(
             fetch.get("https://registry.npmjs.org/@scope/pkg"),
@@ -1484,10 +1497,10 @@ mod tests {
 
     #[test]
     fn download_sha256_reads_the_file_a_dir_fetch_serves() {
-        let dir = std::env::temp_dir().join(format!("dx-pins-dl-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("dx-pins-dl-{}", process::id()));
         dx_atomic_fs::discard_dir(&dir);
-        std::fs::create_dir_all(dir.join("host/p")).unwrap();
-        std::fs::write(dir.join("host/p/f.tgz"), b"abc").unwrap();
+        fs::create_dir_all(dir.join("host/p")).unwrap();
+        fs::write(dir.join("host/p/f.tgz"), b"abc").unwrap();
         let fetch = DirFetch(dir.clone());
         assert_eq!(
             fetch.download_sha256("https://host/p/f.tgz").unwrap(),
@@ -1574,11 +1587,11 @@ mod tests {
     fn containers_builtin_reports_a_moved_latest_digest() {
         let old = format!("sha256:{}", "1".repeat(64));
         let new = format!("sha256:{}", "2".repeat(64));
-        let root = std::env::temp_dir().join(format!("dx-containers-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-containers-{}", process::id()));
         let manifest = root.join("mirror/gcr.io/v2/distroless/static-debian12/manifests");
-        std::fs::create_dir_all(&manifest).expect("mirror");
-        std::fs::write(manifest.join("latest"), format!("{new}\n")).expect("digest");
-        std::fs::write(
+        fs::create_dir_all(&manifest).expect("mirror");
+        fs::write(manifest.join("latest"), format!("{new}\n")).expect("digest");
+        fs::write(
             root.join("MODULE.bazel"),
             format!(
                 "oci.pull(name = \"distroless_static\", image = \"gcr.io/distroless/static-debian12\", digest = \"{old}\")\n"
@@ -1603,16 +1616,16 @@ mod tests {
 
     #[test]
     fn bcr_newest_selector_writes_the_snapshot() {
-        let root = std::env::temp_dir().join(format!("dx-bcr-newest-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-bcr-newest-{}", process::id()));
         let metadata = root.join("mirror/bcr.bazel.build/modules/rules_cc");
-        std::fs::create_dir_all(&metadata).expect("mirror");
-        std::fs::create_dir_all(root.join("core/modules")).expect("out dir");
-        std::fs::write(
+        fs::create_dir_all(&metadata).expect("mirror");
+        fs::create_dir_all(root.join("core/modules")).expect("out dir");
+        fs::write(
             metadata.join("metadata.json"),
             r#"{"versions": ["0.1.0", "0.2.0", "0.3.0-rc1"], "yanked_versions": {}}"#,
         )
         .expect("metadata");
-        std::fs::write(
+        fs::write(
             root.join("MODULE.bazel"),
             "bazel_dep(name = \"rules_cc\", version = \"0.1.0\")\n",
         )
@@ -1620,7 +1633,7 @@ mod tests {
         let (builtins, rest) = split_builtin(&["bcr:newest".to_owned()]);
         assert!(builtins.bcr_newest && rest.is_empty());
         let collected = collect(&root, &[], &builtins, false, &DirFetch(root.join("mirror")));
-        let written = std::fs::read_to_string(root.join(BCR_NEWEST_FILE));
+        let written = fs::read_to_string(root.join(BCR_NEWEST_FILE));
         dx_atomic_fs::discard_dir(&root);
         assert!(
             collected.found.errors.is_empty(),
@@ -1652,9 +1665,9 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_github_release_urls() {
-        let dir = std::env::temp_dir().join(format!("dx-outdated-gh-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("api.github.com/repos/o/r/releases")).expect("mkdir");
-        std::fs::write(dir.join("api.github.com/repos/o/r/releases/latest"), "{}").expect("write");
+        let dir = env::temp_dir().join(format!("dx-outdated-gh-{}", process::id()));
+        fs::create_dir_all(dir.join("api.github.com/repos/o/r/releases")).expect("mkdir");
+        fs::write(dir.join("api.github.com/repos/o/r/releases/latest"), "{}").expect("write");
         let fetch = DirFetch(dir.clone());
         assert_eq!(
             fetch.get("https://api.github.com/repos/o/r/releases/latest"),
@@ -1666,7 +1679,7 @@ mod tests {
     #[test]
     fn text_output_shows_unknown_pins() {
         let found = Findings {
-            unknown: vec![dx_update::discover::LookupError {
+            unknown: vec![LookupError {
                 set: "github-actions".into(),
                 package: "o/r".into(),
                 reason: "no GitHub release".into(),
@@ -1684,7 +1697,7 @@ mod tests {
     #[test]
     fn an_overridden_version_warns_in_text_and_json() {
         let found = Findings {
-            overridden: vec![dx_update::discover::Overridden {
+            overridden: vec![Overridden {
                 set: "maven".into(),
                 package: "com.google.guava:guava".into(),
                 requested: "33.4.0-jre".into(),

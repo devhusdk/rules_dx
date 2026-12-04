@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use dx_path::label::{Label, Repo};
@@ -21,6 +21,7 @@ pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
+    generators: HashMap<String, String>,
 }
 
 struct Reached<'a> {
@@ -51,7 +52,7 @@ const QUERY_FLAGS: [&str; 8] = [
     "query",
     "--keep_going",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,size,tags,upstream",
+    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -67,14 +68,14 @@ fn expression(workspace: &Path) -> &'static str {
 }
 
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
-pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
+pub(in crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::startup_argv(startup_options);
     argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
     argv.push(expression(workspace).to_owned());
     argv
 }
 
-pub(crate) fn is_graph_query(argv: &[String]) -> bool {
+pub(in crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
@@ -179,7 +180,7 @@ fn has_tag(rule: &Value, wanted: &str) -> bool {
         })
 }
 
-pub(crate) fn is_pattern(scope: &str) -> bool {
+pub(in crate) fn is_pattern(scope: &str) -> bool {
     scope.ends_with("/...") || scope.ends_with(":all") || scope.ends_with(":*")
 }
 
@@ -219,7 +220,7 @@ impl RuleGraph {
         workspace: &Path,
         runner: &dyn QueryRunner,
         startup_options: &[String],
-    ) -> Result<Self, ResolveError> {
+    ) -> Result<RuleGraph, ResolveError> {
         let expression = expression(workspace);
         let argv = query_argv(workspace, startup_options);
         let result = ResolveError::run(runner, &argv, workspace, expression)?;
@@ -232,7 +233,7 @@ impl RuleGraph {
             )
         })?;
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
-        let mut graph = Self {
+        let mut graph = RuleGraph {
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
@@ -241,6 +242,7 @@ impl RuleGraph {
             filter_tags: HashMap::new(),
             test_tags: HashMap::new(),
             source_readers: HashMap::new(),
+            generators: HashMap::new(),
         };
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -300,6 +302,14 @@ impl RuleGraph {
                     .or_default()
                     .push(name.to_owned());
             }
+            if let Some(generator) = attribute(rule, "generator_name")
+                .and_then(|generator| generator.get("stringValue"))
+                .and_then(Value::as_str)
+            {
+                graph
+                    .generators
+                    .insert(name.to_owned(), generator.to_owned());
+            }
             if has_manual_tag(rule) {
                 graph.manual.insert(name.to_owned());
             }
@@ -351,7 +361,7 @@ impl RuleGraph {
         }
     }
 
-    pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
+    pub(in crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
         let mut owners: Vec<String> = labels
             .iter()
             .filter_map(|label| self.users.get(label))
@@ -363,11 +373,11 @@ impl RuleGraph {
         owners
     }
 
-    pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
+    pub(in crate) fn selects_any_rule(&self, scope: &str) -> bool {
         self.inputs.keys().any(|rule| matches_scope(scope, rule))
     }
 
-    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
+    pub(in crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
         rules
             .iter()
             .filter_map(|rule| self.inputs.get(rule))
@@ -376,14 +386,14 @@ impl RuleGraph {
             .collect()
     }
 
-    pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
+    pub(in crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()
             .map(String::as_str)
             .filter(|label| label.starts_with("@@"))
     }
 
-    pub(crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
+    pub(in crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()
             .map(String::as_str)
@@ -469,6 +479,29 @@ impl RuleGraph {
         seen
     }
 
+    /// Labels in `package` declared by the BUILD calls named `names`.
+    #[must_use]
+    pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
+        let target = |label: &str| {
+            Label::parse(label)
+                .filter(|label| {
+                    label.repo == Repo::Local && !label.relative && label.package == package
+                })
+                .map(|label| label.name.to_owned())
+        };
+        let rules = self.inputs.keys().filter(|rule| {
+            target(rule).is_some_and(|name| {
+                names.contains(&name)
+                    || self
+                        .generators
+                        .get(*rule)
+                        .is_some_and(|call| names.contains(call))
+            })
+        });
+        let labels: BTreeSet<&String> = rules.collect();
+        labels.into_iter().cloned().collect()
+    }
+
     #[must_use]
     pub fn affected(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.reach(scopes), |label| !self.manual.contains(label))
@@ -515,7 +548,7 @@ impl RuleGraph {
         top
     }
 
-    pub(crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
+    pub(in crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
         self.keep(self.reach(owners), |label| {
             !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
         })
@@ -595,11 +628,11 @@ impl RuleGraph {
         tests
     }
 
-    pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
+    pub(in crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
         self.reach(owners)
     }
 
-    pub(crate) fn dependents_of_kind(
+    pub(in crate) fn dependents_of_kind(
         &self,
         label: &str,
         kind: impl Fn(&str) -> bool,
@@ -609,7 +642,7 @@ impl RuleGraph {
         })
     }
 
-    pub(crate) fn reached_of_kind(
+    pub(in crate) fn reached_of_kind(
         &self,
         seeds: &[String],
         kind: impl Fn(&str) -> bool,
@@ -619,11 +652,11 @@ impl RuleGraph {
         })
     }
 
-    pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
+    pub(in crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
         self.keep(self.reach(seeds), |_| true)
     }
 
-    pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
+    pub(in crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
         let seeds: Vec<String> = settings
             .iter()
             .flat_map(|setting| self.seeds_for(setting))
@@ -709,7 +742,7 @@ impl RuleGraph {
     }
 }
 
-pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
+pub(in crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
     repo == name || repo.strip_suffix('+') == Some(name) || repo.ends_with(&format!("+{name}"))
 }
 
@@ -717,13 +750,13 @@ pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::resolve::QueryResult;
-    use core::cell::RefCell;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
+    use core::cell::RefCell;
 
-    pub(crate) struct Answer {
-        pub(crate) code: Option<i32>,
-        pub(crate) stdout: String,
-        pub(crate) argv: RefCell<Vec<Vec<String>>>,
+    pub(in crate) struct Answer {
+        pub(in crate) code: Option<i32>,
+        pub(in crate) stdout: String,
+        pub(in crate) argv: RefCell<Vec<Vec<String>>>,
     }
 
     impl QueryRunner for Answer {
@@ -775,6 +808,30 @@ mod tests {
         ] {
             assert!(!matches_scope(scope, label), "{scope} {label}");
         }
+    }
+
+    #[test]
+    fn declared_by_finds_named_and_generated_labels() {
+        let generated = serde_json::json!({"type": "RULE", "rule": {
+            "name": "//:node_modules/pkg",
+            "attribute": [{"name": "generator_name", "stringValue": "node_modules"}],
+        }})
+        .to_string();
+        let graph = graph(&[
+            rule("//:schema", &["//:schema.json"], &[]),
+            rule("//:schema_test", &["//:schema"], &[]),
+            generated,
+            rule("//:user", &["//:node_modules/pkg", "//:gone_bin"], &[]),
+            rule("//sub:schema", &[], &[]),
+        ]);
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(graph.declared_by("", &names(&["schema"])), ["//:schema"]);
+        assert_eq!(
+            graph.declared_by("", &names(&["node_modules"])),
+            ["//:node_modules/pkg"]
+        );
+        assert!(graph.declared_by("", &names(&["gone"])).is_empty());
+        assert!(graph.declared_by("sub", &names(&["absent"])).is_empty());
     }
 
     #[test]
@@ -1416,7 +1473,7 @@ mod tests {
         );
     }
 
-    fn rule_reading(name: &str, inputs: &[&str], attribute: Value) -> String {
+    fn rule_reading(name: &str, inputs: &[&str], attribute: serde_json::Value) -> String {
         serde_json::json!({
             "type": "RULE",
             "rule": {"name": name, "ruleInput": inputs, "attribute": [attribute]},
@@ -1603,10 +1660,7 @@ mod tests {
                 };
                 assert!(matches!(
                     RuleGraph::load(Path::new("/w"), &failed, &[]),
-                    Err(ResolveError::QueryFailed {
-                        label: _,
-                        failure: _
-                    })
+                    Err(ResolveError::QueryFailed { .. })
                 ));
             }
         }
@@ -1666,10 +1720,7 @@ mod tests {
             }
             assert!(matches!(
                 RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
-                Err(ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                })
+                Err(ResolveError::QueryFailed { .. })
             ));
         }
     }
@@ -1687,10 +1738,7 @@ mod tests {
         }
         assert!(matches!(
             RuleGraph::load(Path::new("/w"), &Missing, &[]),
-            Err(ResolveError::QueryFailed {
-                label: _,
-                failure: _
-            })
+            Err(ResolveError::QueryFailed { .. })
         ));
     }
 }

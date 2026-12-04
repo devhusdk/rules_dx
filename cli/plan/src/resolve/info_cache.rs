@@ -120,7 +120,7 @@ mod tests {
 
     impl Counting {
         fn new(code: Option<i32>) -> Self {
-            Self {
+            Counting {
                 argv: RefCell::new(Vec::new()),
                 code,
             }

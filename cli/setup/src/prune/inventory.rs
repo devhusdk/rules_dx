@@ -11,21 +11,33 @@ use crate::prune::PruneError;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::state;
 
+/// CollectedInventory.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CollectedInventory {
+    /// Records.
     pub records: Vec<SetupRecordView>,
+    /// Generations.
     pub generations: Vec<GenerationView>,
+    /// Current hex.
     pub current_hex: Option<String>,
+    /// Active setup hexes.
     pub active_setup_hexes: Vec<String>,
+    /// Active generation hexes.
     pub active_generation_hexes: Vec<String>,
+    /// Unmanaged names.
     pub unmanaged_names: Vec<String>,
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Previous hex.
     pub previous_hex: Option<String>,
 }
 
 impl CollectedInventory {
+    /// Prune inputs.
     #[must_use]
+    #[inline]
     pub fn prune_inputs(&self) -> PruneInputs<'_> {
         PruneInputs {
             records: &self.records,
@@ -39,7 +51,9 @@ impl CollectedInventory {
         }
     }
 
+    /// Plan.
     #[must_use]
+    #[inline]
     pub fn plan(&self) -> PrunePlan {
         plan_prune(self.prune_inputs())
     }
@@ -79,6 +93,12 @@ fn generation_hex_from_link_target(target: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Collect inventory.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn collect_inventory(
     workspace_root: &Path,
     active_setup_hexes: &[String],
@@ -89,7 +109,7 @@ pub fn collect_inventory(
             path: workspace_root.to_path_buf(),
         });
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
+    let dx_dir = state::local_dir(workspace_root);
     let setups_dir = dx_dir.join(SETUPS_DIR_NAME);
     let mut inventory = CollectedInventory {
         active_setup_hexes: active_setup_hexes.to_vec(),
@@ -187,6 +207,8 @@ pub fn collect_inventory(
 mod tests {
     use super::*;
     use crate::prune::fixtures::*;
+    use dx_path::state;
+    use std::fs;
 
     #[cfg(windows)]
     fn symlink_dir(target: &Path, link: &Path) {
@@ -207,7 +229,7 @@ mod tests {
         };
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, current_hex) = two_record_workspace(&root);
-        let dx_dir = dx_path::state::local_dir(&workspace);
+        let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(dx_dir.join("environments").join("latest")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("generated").join("not-hex")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("setups").join("scratch")).expect("unmanaged record");
@@ -256,12 +278,12 @@ mod tests {
     fn generation_root_that_is_a_file_is_an_error() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-file-root-").unwrap();
         let workspace = workspace_of(scratch.path());
-        let dx_dir = dx_path::state::local_dir(&workspace);
+        let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
         fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::Install { reason: _ })
+            Err(PruneError::Install { .. })
         ));
     }
 
@@ -274,14 +296,12 @@ mod tests {
         let (hex, _, _) = pair_env_gen('1', '2');
         let foreign = scratch.path().join("foreign").join(&hex);
         fs::create_dir_all(&foreign).expect("foreign record");
-        let current = dx_path::state::local_dir(&workspace)
-            .join("setups")
-            .join("current");
+        let current = state::local_dir(&workspace).join("setups").join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
         symlink_dir(&foreign, &current);
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::CurrentInvalid { reason: _ })
+            Err(PruneError::CurrentInvalid { .. })
         ));
     }
 
@@ -289,10 +309,10 @@ mod tests {
     #[test]
     fn distinct_non_utf8_names_stay_distinct() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt as _;
+        use std::os::unix::ffi::OsStrExt;
         let scratch = dx_test_scratch::scratch("dx-prune-test-non-utf8-").unwrap();
         let workspace = workspace_of(scratch.path());
-        let environments = dx_path::state::local_dir(&workspace).join("environments");
+        let environments = state::local_dir(&workspace).join("environments");
         fs::create_dir_all(&environments).expect("environments");
         for raw in [&b"a\xff"[..], &b"b\xfe"[..]] {
             fs::create_dir_all(environments.join(OsStr::from_bytes(raw))).expect("odd name");

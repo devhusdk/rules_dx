@@ -56,7 +56,7 @@ fn parse_requires_every_input_and_names_the_missing_one() {
 fn parse_rejects_an_unknown_flag() {
     let error = parse(&["--nope".to_owned(), "x".to_owned()]).expect_err("an unknown flag");
     assert_eq!(error.to_string(), "unknown argument '--nope'");
-    assert!(matches!(error, ArgsError::Unknown { flag: _ }), "{error:?}");
+    assert!(matches!(error, ArgsError::Unknown { .. }), "{error:?}");
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn page_lists_reject_a_repeated_route_and_a_page_without_a_path() {
         "docs_site: route 'docs/README.md' is declared twice"
     );
     assert!(
-        matches!(error, BuildError::DuplicateRoute { route: _ }),
+        matches!(error, BuildError::DuplicateRoute { .. }),
         "{error:?}"
     );
     let pages = vec![page("docs/README.md", "")];
@@ -116,10 +116,7 @@ fn page_lists_reject_a_repeated_route_and_a_page_without_a_path() {
         error.to_string(),
         "docs_site: route 'docs/README.md' names no source page"
     );
-    assert!(
-        matches!(error, BuildError::NoSource { route: _ }),
-        "{error:?}"
-    );
+    assert!(matches!(error, BuildError::NoSource { .. }), "{error:?}");
     let pages = vec![
         page("docs/README.md", "a.md"),
         page("docs/other.md", "b.md"),
@@ -169,7 +166,7 @@ fn manifest_lines_carry_a_route_and_a_path() {
         "docs_site: page line needs a route and a path: docs/README.md"
     );
     assert!(
-        matches!(error, BuildError::ManifestLine { line: _ }),
+        matches!(error, BuildError::ManifestLine { .. }),
         "{error:?}"
     );
     let error = check_manifest("docs/README.md\t\n").expect_err("an empty path");
@@ -178,7 +175,7 @@ fn manifest_lines_carry_a_route_and_a_path() {
         "docs_site: page line for route 'docs/README.md' names no path"
     );
     assert!(
-        matches!(error, BuildError::ManifestPath { route: _ }),
+        matches!(error, BuildError::ManifestPath { .. }),
         "{error:?}"
     );
 }
@@ -219,7 +216,7 @@ fn run_rejects_an_unreadable_manifest() {
     };
     let error = run(&options).expect_err("an unreadable manifest");
     assert!(
-        matches!(&error, BuildError::Io(PathIoError::Read { path, source: _ }) if path == Path::new("no-such-manifest")),
+        matches!(&error, BuildError::Io(PathIoError::Read { path, .. }) if path == Path::new("no-such-manifest")),
         "{error:?}"
     );
     assert!(
@@ -249,7 +246,7 @@ fn run_rejects_an_empty_manifest() {
         format!("docs_site: page manifest '{manifest}' holds no page")
     );
     assert!(
-        matches!(error, BuildError::EmptyManifest { path: _ }),
+        matches!(error, BuildError::EmptyManifest { .. }),
         "{error:?}"
     );
 }
@@ -271,7 +268,7 @@ fn run_names_a_missing_summary() {
     };
     let error = run(&options).expect_err("a missing summary");
     assert!(
-        matches!(&error, BuildError::Io(PathIoError::Read { path, source: _ }) if *path == summary),
+        matches!(&error, BuildError::Io(PathIoError::Read { path, .. }) if *path == summary),
         "{error:?}"
     );
     assert!(
@@ -320,16 +317,7 @@ fn run_reports_a_missing_mdbook_binary() {
         ..Options::default()
     };
     let error = run(&options).expect_err("a missing mdbook");
-    assert!(
-        matches!(
-            error,
-            BuildError::RunMdbook {
-                mdbook: _,
-                source: _
-            }
-        ),
-        "{error:?}"
-    );
+    assert!(matches!(error, BuildError::RunMdbook { .. }), "{error:?}");
     assert!(
         error.to_string().starts_with("cannot run mdbook "),
         "{error}"
@@ -365,14 +353,14 @@ fn parse_takes_the_api_tree_and_summary_together() {
     .map(ToString::to_string)
     .collect();
     let mut both = base.clone();
-    both.extend(["--api-tree", "t", "--api-summary", "f"].map(str::to_owned));
+    both.extend(["--api-tree", "t", "--api-summary", "f"].map(str::to_string));
     let options = parse(&both).expect("both api inputs");
     assert_eq!(
         (options.api_tree.as_str(), options.api_summary.as_str()),
         ("t", "f")
     );
     let mut tree_only = base.clone();
-    tree_only.extend(["--api-tree", "t"].map(str::to_owned));
+    tree_only.extend(["--api-tree", "t"].map(str::to_string));
     let error = parse(&tree_only).expect_err("a tree without a summary");
     assert_eq!(error, ArgsError::ApiPair);
     assert_eq!(
@@ -402,7 +390,7 @@ fn an_api_tree_routes_every_page_under_api() {
         message(check_pages(&with_manifest)),
         "docs_site: route 'api/rust/demo/add.md' is declared twice"
     );
-    let _unused: String = write(&dir, "tree/rust/demo/bad name.md", "# bad\n");
+    let _: String = write(&dir, "tree/rust/demo/bad name.md", "# bad\n");
     let bad = api_pages(&dir.join("tree")).expect("pages");
     assert_eq!(
         message(check_pages(&bad)),
@@ -411,7 +399,7 @@ fn an_api_tree_routes_every_page_under_api() {
     fs::create_dir_all(dir.join("empty")).expect("empty tree");
     let error = api_pages(&dir.join("empty")).expect_err("empty tree");
     assert!(
-        matches!(error, BuildError::EmptyApiTree { tree: _ }),
+        matches!(error, BuildError::EmptyApiTree { .. }),
         "{error:?}"
     );
     assert!(error.to_string().ends_with("holds no page"), "{error}");
@@ -427,7 +415,7 @@ fn run_rejects_an_api_page_that_collides_with_a_manifest_route() {
         "pages.tsv",
         &format!("api/rust/demo/add.md\t{page_path}\n"),
     );
-    let _unused: String = write(&dir, "tree/rust/demo/add.md", "# add\n");
+    let _: String = write(&dir, "tree/rust/demo/add.md", "# add\n");
     let options = Options {
         mdbook: "mdbook".to_owned(),
         book: write(&dir, "book.toml", "[book]\n"),

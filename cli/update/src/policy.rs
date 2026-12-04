@@ -1,15 +1,22 @@
 use crate::discover::Candidate;
 use crate::pr::GroupPlan;
+use dx_semver::Version;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The level type.
 pub enum Level {
-    Patch,
-    Minor,
-    Major,
+    /// The major case.
+    Major = 2,
+    /// The minor case.
+    Minor = 1,
+    /// The patch case.
+    Patch = 0,
 }
 
 impl Level {
     #[must_use]
+    /// Limit.
+    #[inline]
     pub fn limit(text: &str) -> Option<Self> {
         match text {
             "patch" => Some(Self::Patch),
@@ -21,24 +28,28 @@ impl Level {
 }
 
 fn numbers(version: &str) -> Option<(u64, u64)> {
-    let start = version.find(|c: char| c.is_ascii_digit())?;
+    let start = version.find(|ch: char| ch.is_ascii_digit())?;
     let tail = version.get(start..)?;
     let end = tail
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
         .unwrap_or(tail.len());
     let dotted = tail.get(..end)?.trim_end_matches('.');
-    let version = dx_semver::Version::parse(dotted).ok()?;
-    Some((version.major(), version.minor()))
+    let parsed = Version::parse(dotted).ok()?;
+    Some((parsed.major(), parsed.minor()))
 }
 
 #[must_use]
+/// Level.
+#[inline]
 pub fn level(current: &str, latest: &str) -> Level {
-    let (Some((cm, cn)), Some((lm, ln))) = (numbers(current), numbers(latest)) else {
+    let (Some((cur_major, cur_minor)), Some((new_major, new_minor))) =
+        (numbers(current), numbers(latest))
+    else {
         return Level::Major;
     };
-    if cm != lm || (cm == 0 && cn != ln) {
+    if cur_major != new_major || (cur_major == 0 && cur_minor != new_minor) {
         Level::Major
-    } else if cn != ln {
+    } else if cur_minor != new_minor {
         Level::Minor
     } else {
         Level::Patch
@@ -46,17 +57,25 @@ pub fn level(current: &str, latest: &str) -> Level {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The policy type.
 pub struct Policy {
+    /// The allow major field.
     pub allow_major: bool,
+    /// The cutoff field.
     pub cutoff: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The skip type.
 pub struct Skip {
+    /// The candidate field.
     pub candidate: Candidate,
+    /// The reason field.
     pub reason: &'static str,
 }
 
+/// Filter.
+#[inline]
 pub fn filter(
     candidates: &[Candidate],
     policy: &Policy,
@@ -65,7 +84,7 @@ pub fn filter(
     let mut kept = Vec::new();
     let mut skipped = Vec::new();
     for candidate in candidates {
-        let reason = if !policy.allow_major
+        let verdict = if !policy.allow_major
             && level(&candidate.current, &candidate.latest) == Level::Major
         {
             Some("major")
@@ -74,7 +93,7 @@ pub fn filter(
         } else {
             None
         };
-        match reason {
+        match verdict {
             Some(reason) => skipped.push(Skip {
                 candidate: candidate.clone(),
                 reason,
@@ -86,31 +105,33 @@ pub fn filter(
 }
 
 fn too_new(candidate: &Candidate, cutoff: Option<&str>) -> bool {
-    let (Some(cutoff), Some(published)) = (cutoff, candidate.published.as_deref()) else {
+    let (Some(limit), Some(published)) = (cutoff, candidate.published.as_deref()) else {
         return false;
     };
     let Some(date) = published.get(..10) else {
         return false;
     };
     let iso = date.len() == 10
-        && date.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
+        && date.bytes().enumerate().all(|(index, byte)| {
+            if index == 4 || index == 7 {
+                byte == b'-'
             } else {
-                b.is_ascii_digit()
+                byte.is_ascii_digit()
             }
         });
-    iso && date > cutoff
+    iso && date > limit
 }
 
 #[must_use]
+/// Automerge.
+#[inline]
 pub fn automerge(limit: Option<Level>, plan: &GroupPlan) -> bool {
-    let Some(limit) = limit else {
+    let Some(ceiling) = limit else {
         return false;
     };
     plan.items.iter().all(|item| {
         !item.candidate.prerelease
-            && level(&item.candidate.current, &item.candidate.latest) <= limit
+            && level(&item.candidate.current, &item.candidate.latest) <= ceiling
     })
 }
 
@@ -164,9 +185,9 @@ mod tests {
             cutoff: Some("2026-01-31".into()),
         };
         let (kept, skipped) = filter(&all, &policy, &mut |_| false);
-        let kept: Vec<_> = kept.iter().map(|c| c.package.as_str()).collect();
-        assert_eq!(kept, ["a", "b", "e"]);
-        let why: Vec<_> = skipped.iter().map(|s| s.reason).collect();
+        let names: Vec<_> = kept.iter().map(|item| item.package.as_str()).collect();
+        assert_eq!(names, ["a", "b", "e"]);
+        let why: Vec<_> = skipped.iter().map(|skip| skip.reason).collect();
         assert_eq!(why, ["major", "too new"]);
     }
 
@@ -197,15 +218,15 @@ mod tests {
             cutoff: Some("2026-01-31".into()),
         };
         let mut asked = Vec::new();
-        let (kept, skipped) = filter(&all, &policy, &mut |c| {
-            asked.push(c.package.clone());
-            c.package != "b"
+        let (kept, skipped) = filter(&all, &policy, &mut |item| {
+            asked.push(item.package.clone());
+            item.package != "b"
         });
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].package, "a");
         let why: Vec<_> = skipped
             .iter()
-            .map(|s| (s.candidate.package.as_str(), s.reason))
+            .map(|skip| (skip.candidate.package.as_str(), skip.reason))
             .collect();
         assert_eq!(why, [("b", "too new"), ("c", "major")]);
         assert_eq!(asked, ["a", "b"]);
@@ -215,8 +236,8 @@ mod tests {
     fn automerge_checks_every_package() {
         let items: Vec<Item> = [("a", "1.0.0", "1.0.1"), ("b", "1.0.0", "1.2.0")]
             .into_iter()
-            .map(|(p, c, l)| Item {
-                candidate: candidate(p, c, l, None),
+            .map(|(package, current, latest)| Item {
+                candidate: candidate(package, current, latest, None),
                 registry: Registry::Crates,
                 untagged: false,
             })

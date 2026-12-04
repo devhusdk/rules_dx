@@ -65,13 +65,7 @@ fn parses_library_archives_and_stubs() {
     .unwrap();
     match request.step {
         Step::Library {
-            stubs,
-            archives,
-            workspace: _,
-            dune: _,
-            package: _,
-            stubs_name: _,
-            tree: _,
+            stubs, archives, ..
         } => {
             assert_eq!(stubs.as_deref(), Some("out/libp_stubs.a"));
             assert_eq!(
@@ -82,22 +76,13 @@ fn parses_library_archives_and_stubs() {
                 ]
             );
         }
-        other @ (Step::Bootstrap {
-            source: _,
-            output: _,
-        }
-        | Step::Build {
-            workspace: _,
-            dune: _,
-            target: _,
-            output: _,
-        }) => panic!("{other:?}"),
+        other @ (Step::Bootstrap { .. } | Step::Build { .. }) => panic!("{other:?}"),
     }
 }
 
 #[test]
 fn rejects_bad_requests() {
-    assert!(parse(&[]).is_err());
+    let _error1 = parse(&[]).expect_err("expected an error");
     assert!(
         parse(&args(&["nope"]))
             .unwrap_err()

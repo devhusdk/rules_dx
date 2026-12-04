@@ -1,3 +1,4 @@
+//! The crate.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -6,6 +7,7 @@
 )]
 
 mod breaking_base;
+/// The `check_build` module.
 pub mod check_build;
 mod generated_drift;
 mod link_check;
@@ -25,6 +27,7 @@ use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
 use crate::results::{Collected, collect_results, invert_repo_mapping};
+use dx_adopt::build_output;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
@@ -51,37 +54,27 @@ use dx_plan::resolve::{
     MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
     with_source_labels,
 };
+use quality_runner::entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-#[must_use]
+/// The `execute_quality` function.
+#[inline]
 pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.quality_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env {
-                out,
-                err,
-                workspace: _,
-                runner: _,
-                query_runner: _,
-                temp_dir: _,
-                pid: _,
-                nonce: _,
-                ci: _,
-                audit_today: _,
-                actions: _,
-                proc_root: _,
-                edit_commit_json: _,
-            } = env;
+            let Env { out, err, .. } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
     execute_quality_request(&request, env)
 }
 
+/// The `execute_quality_request` function.
+#[inline]
 pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
         request,
@@ -93,7 +86,8 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     )
 }
 
-#[must_use]
+/// The `execute_quality_phase` function.
+#[inline]
 pub fn execute_quality_phase(
     request: &QualityRequest,
     env: Env<'_>,
@@ -102,6 +96,8 @@ pub fn execute_quality_phase(
     execute_quality_phase_with_fs(request, env, &RealFileSystem, shared)
 }
 
+/// The `execute_quality_phase_with_fs` function.
+#[inline]
 pub fn execute_quality_phase_with_fs(
     request: &QualityRequest,
     env: Env<'_>,
@@ -183,13 +179,15 @@ pub(crate) fn operational_build_output(
     )
 }
 
+/// The `guard_build_output` function.
+#[inline]
 pub fn guard_build_output(
     workspace: &Path,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    match dx_adopt::build_output::scan(workspace) {
+    match build_output::scan(workspace) {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
             Some(report_failure(
@@ -255,18 +253,18 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
 }
 
 struct Settled {
-    sources: BTreeMap<String, SourceRead>,
     applied: BTreeMap<String, bool>,
-    not_applied: Vec<(String, &'static str)>,
-    status: Vec<DiagnosticEvent>,
     failed: bool,
+    not_applied: Vec<(String, &'static str)>,
+    sources: BTreeMap<String, SourceRead>,
+    status: Vec<DiagnosticEvent>,
 }
 
 struct BepRead {
-    path: PathBuf,
+    events: Option<Rc<dx_bep::OutputEvents>>,
     foreign: dx_bep::Foreign,
     owned: bool,
-    events: Option<Rc<dx_bep::OutputEvents>>,
+    path: PathBuf,
 }
 
 impl BepRead {
@@ -411,18 +409,9 @@ fn run_quality_request(
         Ok(emitted) => emitted,
         Err(exit) => return exit,
     };
-    let Settled {
-        status,
-        failed,
-        sources: _,
-        applied: _,
-        not_applied: _,
-    } = &settled;
+    let Settled { status, failed, .. } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { quiet: _ })
-        && collected.complete
-        && !failed
-    {
+    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets)),
@@ -458,10 +447,10 @@ fn run_quality_request(
 }
 
 struct BuildRun {
+    actions: Option<ActionCounts>,
+    build_stage: bool,
     code: i32,
     compile_only: bool,
-    build_stage: bool,
-    actions: Option<ActionCounts>,
 }
 
 fn run_quality_build(
@@ -754,7 +743,7 @@ fn collect_run(
                     temp_dir,
                     &tag,
                     &|request, output| {
-                        quality_runner::entry::run_request(request, output, Some("link-check"))
+                        entry::run_request(request, output, Some("link-check"))
                             .map_err(|error| error.to_string())
                     },
                 );
@@ -780,7 +769,7 @@ fn report_bazel_failure(
         code: bazel_code,
         compile_only,
         build_stage,
-        actions: _,
+        ..
     } = *run;
     if bazel_code == 0 {
         return Ok(());
@@ -849,7 +838,7 @@ fn settle_changes(
     dx_output::sort_diagnostics(&mut collected.terminal);
     collected
         .changes
-        .sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+        .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
 
     let applied_outcome = apply_collected_changes(
         fs,
@@ -864,7 +853,7 @@ fn settle_changes(
     let mut not_applied = applied_outcome.not_applied;
     if apply {
         for conflict in &collected.conflicts {
-            applied.insert(conflict.path.clone(), false);
+            let _unused1 = applied.insert(conflict.path.clone(), false);
             not_applied.push((conflict.path.clone(), conflict.reason));
         }
     }
@@ -886,9 +875,9 @@ fn settle_changes(
         request.fail_on,
         !collected.changes.is_empty(),
     );
-    quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
+    crate::quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
     if request.command == Command::Lint {
-        status.extend(generated_drift::findings(
+        status.extend(crate::generated_drift::findings(
             workspace,
             query_runner,
             &preset_rewritten(),
@@ -926,7 +915,7 @@ fn emit_results(
         applied,
         not_applied,
         status,
-        failed: _,
+        ..
     } = settled;
     let workspace = env.workspace;
     let apply = request.applies();
@@ -958,7 +947,7 @@ fn emit_results(
 
     let snapshots: Snapshots = if matches!(
         request.common.output,
-        OutputMode::Json | OutputMode::Text { quiet: _ }
+        OutputMode::Json | OutputMode::Text { .. }
     ) {
         verified_snapshots(workspace, collected, sources, status)
     } else {
@@ -983,7 +972,7 @@ fn emit_results(
     )?;
 
     if !apply && !collected.changes.is_empty() {
-        if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
+        if matches!(request.common.output, OutputMode::Text { .. }) {
             dx_output::write_stderr(
                 err,
                 format_args!("{}\n", apply_hint(request, collected.changes.len())),

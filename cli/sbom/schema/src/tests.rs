@@ -1,5 +1,7 @@
 use super::*;
+use dx_sbom::cyclonedx::CycloneDxDocument;
 use serde_json::json;
+use spdx::identifiers::LICENSES;
 
 fn minimal() -> Value {
     json!({
@@ -54,7 +56,9 @@ fn verification_code_fails_the_schema() {
     value["packages"][0]["verificationCode"] = json!({"packageVerificationCodeValue": "abc"});
     let errors = schema_errors(&value);
     assert!(
-        errors.iter().any(|e| e.contains("verificationCode")),
+        errors
+            .iter()
+            .any(|message| message.contains("verificationCode")),
         "{errors:?}"
     );
 }
@@ -62,13 +66,15 @@ fn verification_code_fails_the_schema() {
 #[test]
 fn a_missing_creation_info_fails_the_schema() {
     let mut value = minimal();
-    value
+    let _removed: Option<Value> = value
         .as_object_mut()
         .expect("object")
         .remove("creationInfo");
     let errors = schema_errors(&value);
     assert!(
-        errors.iter().any(|e| e.contains("creationInfo")),
+        errors
+            .iter()
+            .any(|message| message.contains("creationInfo")),
         "{errors:?}"
     );
 }
@@ -76,13 +82,15 @@ fn a_missing_creation_info_fails_the_schema() {
 #[test]
 fn a_package_without_download_location_fails_the_schema() {
     let mut value = minimal();
-    value["packages"][0]
+    let _removed: Option<Value> = value["packages"][0]
         .as_object_mut()
         .expect("object")
         .remove("downloadLocation");
     let errors = schema_errors(&value);
     assert!(
-        errors.iter().any(|e| e.contains("downloadLocation")),
+        errors
+            .iter()
+            .any(|message| message.contains("downloadLocation")),
         "{errors:?}"
     );
 }
@@ -91,7 +99,7 @@ fn a_package_without_download_location_fails_the_schema() {
 fn a_null_field_fails_the_schema() {
     let mut value = minimal();
     value["packages"][0]["filesAnalyzed"] = Value::Null;
-    assert_ne!(schema_errors(&value), [] as [String; 0]);
+    assert_ne!(schema_errors(&value), Vec::<String>::new());
 }
 
 #[test]
@@ -107,12 +115,12 @@ fn a_label_as_element_id_passes_the_schema_but_fails_the_reference_check() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("//services/payments:image")),
+            .any(|message| message.contains("//services/payments:image")),
         "{errors:?}"
     );
 }
 
-fn cyclonedx_document() -> dx_sbom::cyclonedx::CycloneDxDocument {
+fn cyclonedx_document() -> CycloneDxDocument {
     use dx_sbom::cyclonedx::*;
     let mut document = CycloneDxDocument::new("//app", "1970-01-01T00:00:00Z", "dx-license");
     for (index, license) in ["MIT", "MIT OR Apache-2.0", "UNKNOWN"].iter().enumerate() {
@@ -138,14 +146,14 @@ fn the_cyclonedx_builder_output_passes() {
 fn a_cyclonedx_document_with_a_bad_license_id_fails_the_schema() {
     let mut value = serde_json::to_value(cyclonedx_document()).expect("value");
     value["components"][0]["licenses"] = json!([{"license": {"id": "Not-A-License"}}]);
-    assert_ne!(cyclonedx_schema_errors(&value), [] as [String; 0]);
+    assert_ne!(cyclonedx_schema_errors(&value), Vec::<String>::new());
 }
 
 #[test]
 fn a_cyclonedx_document_without_a_spec_version_fails_the_schema() {
     let mut value = serde_json::to_value(cyclonedx_document()).expect("value");
-    value.as_object_mut().expect("object").remove("specVersion");
-    assert_ne!(cyclonedx_schema_errors(&value), [] as [String; 0]);
+    let _removed: Option<Value> = value.as_object_mut().expect("object").remove("specVersion");
+    assert_ne!(cyclonedx_schema_errors(&value), Vec::<String>::new());
 }
 
 #[test]
@@ -158,7 +166,7 @@ fn a_dangling_cyclonedx_dependency_fails_the_reference_check() {
     assert!(
         cyclonedx_errors(&text)
             .iter()
-            .any(|e| e.contains("missing")),
+            .any(|message| message.contains("missing")),
         "{:?}",
         cyclonedx_errors(&text)
     );
@@ -168,7 +176,7 @@ fn a_dangling_cyclonedx_dependency_fails_the_reference_check() {
 fn every_spdx_license_id_passes_the_cyclonedx_schema() {
     use dx_sbom::cyclonedx::*;
     let mut document = CycloneDxDocument::new("//app", "1970-01-01T00:00:00Z", "dx-license");
-    for (index, license) in spdx::identifiers::LICENSES.iter().enumerate() {
+    for (index, license) in LICENSES.iter().enumerate() {
         document.add_library(CdxComponent {
             kind: "library".to_owned(),
             bom_ref: format!("pkg-{index}"),
@@ -193,6 +201,6 @@ fn a_license_id_newer_than_the_schema_is_an_expression() {
     );
     assert!(matches!(
         license_choices("MIT").as_slice(),
-        [CdxLicenseChoice::License { license: _ }]
+        [CdxLicenseChoice::License { license: _license }]
     ));
 }

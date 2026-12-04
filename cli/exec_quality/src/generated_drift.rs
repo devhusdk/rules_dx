@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fs;
 use std::path::Path;
 
 use dx_output::{DiagnosticEvent, Severity};
@@ -43,7 +44,7 @@ pub(crate) fn findings(
             continue;
         };
         let staged = git_output(runner, workspace, "show", &["show", &format!(":./{path}")]).ok();
-        let on_disk = std::fs::read(workspace.join(path)).ok();
+        let on_disk = fs::read(workspace.join(path)).ok();
         if staged.as_ref() != Some(bytes)
             || on_disk.as_ref() != Some(bytes)
             || rewritten.contains(path)
@@ -90,6 +91,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use dx_plan::resolve::QueryResult;
+    use dx_process::capture;
     use std::io;
     use std::process::Command;
 
@@ -100,8 +102,8 @@ mod tests {
     impl QueryRunner for Git {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             let mut command = Command::new(&argv[0]);
-            command.args(&argv[1..]).current_dir(cwd);
-            let output = dx_process::capture::run_captured(&mut command, Duration::from_secs(60))
+            let _unused1 = command.args(&argv[1..]).current_dir(cwd);
+            let output = capture::run_captured(&mut command, Duration::from_secs(60))
                 .map_err(io::Error::other)?;
             Ok(QueryResult {
                 code: output.code,
@@ -122,15 +124,16 @@ mod tests {
         dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
         dx_test_scratch::write(&root, "dx.toml", "schema_version = 1\n").unwrap();
         dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-        dx_generate::sync(
+        let _unused2 = dx_generate::sync(
             &root,
             dx_generate::Mode::Full,
             &mut dx_adopt::detected_families,
         )
         .expect("sync");
-        dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
-        dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
-        dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
+        let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
+        let _unused4 = dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
+        let _unused5 =
+            dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
         scratch
     }
 
@@ -156,8 +159,9 @@ mod tests {
         let scratch = committed_in("e2e");
         let repo = scratch.path();
         dx_test_scratch::write(repo, BASE, "root\n").unwrap();
-        dx_test_scratch::git(repo, repo, &["add", BASE]).unwrap();
-        dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "root"]).unwrap();
+        let _unused6 = dx_test_scratch::git(repo, repo, &["add", BASE]).unwrap();
+        let _unused7 =
+            dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "root"]).unwrap();
         let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
         dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
@@ -179,9 +183,10 @@ mod tests {
         let scratch = committed();
         let root = scratch.path();
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", BASE]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "edit"]).unwrap();
-        dx_generate::sync(
+        let _unused8 = dx_test_scratch::git(root, root, &["add", BASE]).unwrap();
+        let _unused9 =
+            dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "edit"]).unwrap();
+        let _unused10 = dx_generate::sync(
             root,
             dx_generate::Mode::Full,
             &mut dx_adopt::detected_families,
@@ -195,7 +200,8 @@ mod tests {
     fn untracked_dx_is_not_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::git(root, root, &["rm", "--quiet", "--cached", "-r", ".dx"]).unwrap();
+        let _unused11 =
+            dx_test_scratch::git(root, root, &["rm", "--quiet", "--cached", "-r", ".dx"]).unwrap();
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
         assert!(
             rules(root, &[BASE.to_owned()]).is_empty(),

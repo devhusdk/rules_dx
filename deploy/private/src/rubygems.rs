@@ -2,18 +2,22 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::{
-    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
-};
+use crate::stage::*;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use std::collections::BTreeSet;
-use std::fmt;
-use std::io;
+use alloc::collections::BTreeSet;
+use alloc::fmt;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use core::error;
+use crate::archive;
+use crate::run;
+use dx_process::capture;
+use std::env;
+use std::fs::File;
 
 #[derive(Debug)]
-pub enum RubygemsError {
+pub(crate) enum RubygemsError {
     Paths(io::Error),
     Stage(StageError),
     TempDir(io::Error),
@@ -76,28 +80,18 @@ impl fmt::Display for RubygemsError {
     }
 }
 
-impl core::error::Error for RubygemsError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl error::Error for RubygemsError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Paths(source) | Self::TempDir(source) | Self::Copy(source) => Some(source),
             Self::Stage(source) => Some(source),
             Self::Io(source) => Some(source),
             Self::Run(source) => Some(source),
-            Self::NameMismatch {
-                found: _,
-                target: _,
-            }
+            Self::NameMismatch { .. }
             | Self::Refused(_)
-            | Self::NoDataArchive { gem: _ }
-            | Self::FileListMismatch {
-                missing: _,
-                extra: _,
-            }
-            | Self::GemFailed {
-                step: _,
-                status: _,
-                lines: _,
-            } => None,
+            | Self::NoDataArchive { .. }
+            | Self::FileListMismatch { .. }
+            | Self::GemFailed { .. } => None,
         }
     }
 }
@@ -150,7 +144,7 @@ fn gemspec_version(text: &str, gem_name: &str, version: &str) -> Result<String, 
     .map_err(RubygemsError::Refused)
 }
 
-pub fn rubygems_package_paths(
+pub(crate) fn rubygems_package_paths(
     files: &[PathBuf],
     gem_name: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
@@ -164,12 +158,12 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
             source,
         })
     };
-    let file = std::fs::File::open(gem).map_err(fail)?;
+    let file = File::open(gem).map_err(fail)?;
     let mut data = None;
     dx_archive::visit(
         file,
         dx_archive::Format::Tar,
-        crate::archive::LISTING_LIMITS,
+        archive::LISTING_LIMITS,
         |name, _, body| {
             if data.is_none() && name == "data.tar.gz" {
                 let mut bytes = Vec::new();
@@ -185,7 +179,7 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
         dx_archive::visit(
             io::Cursor::new(data),
             dx_archive::Format::TarGz,
-            crate::archive::LISTING_LIMITS,
+            archive::LISTING_LIMITS,
             |name, kind, _| {
                 if kind == dx_archive::EntryKind::File {
                     paths.insert(name.to_owned());
@@ -220,13 +214,13 @@ fn file_list_refusal(
     })
 }
 
-fn gem_failure_lines(output: &dx_process::capture::Captured, token: &str) -> Vec<String> {
+fn gem_failure_lines(output: &capture::Captured, token: &str) -> Vec<String> {
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     if !token.is_empty() {
         text = text.replace(token, "[redacted]");
     }
-    crate::run::tail_lines(text.lines(), GEM_FAILURE_LINES)
+    run::tail_lines(text.lines(), GEM_FAILURE_LINES)
 }
 
 fn gem_path(program: &Path) -> String {
@@ -235,10 +229,10 @@ fn gem_path(program: &Path) -> String {
         .map(Path::to_path_buf)
         .into_iter()
         .collect();
-    dirs.extend(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
+    dirs.extend(env::split_paths(
+        &env::var_os("PATH").unwrap_or_default(),
     ));
-    std::env::join_paths(dirs)
+    env::join_paths(dirs)
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
@@ -322,12 +316,12 @@ fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
         .map(|bin| bin.join(name))
         .filter(|gem| gem.is_file());
     if gem.is_none() {
-        eprintln!("rubygems_deploy: no {name} next to {}", ruby.display());
+        drop(writeln!(io::stderr(), "rubygems_deploy: no {name} next to {}", ruby.display()));
     }
     gem
 }
 
-pub fn rubygems_main(
+pub(crate) fn rubygems_main(
     gem_rlocs: &[String],
     gem_name: &str,
     version: &str,
@@ -346,7 +340,7 @@ pub fn rubygems_main(
         match RUBYGEMS_GATE.authorize(env_or_empty) {
             Ok(secrets) => Some(secrets),
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         }
@@ -366,7 +360,7 @@ pub fn rubygems_main(
     let staging = match tempfile_stage_dir("rubygems-") {
         Ok(dir) => dir,
         Err(error) => {
-            eprintln!("{}", RubygemsError::TempDir(error));
+            drop(writeln!(io::stderr(), "{}", RubygemsError::TempDir(error)));
             return 1;
         }
     };
@@ -395,11 +389,11 @@ pub fn rubygems_main(
     dx_atomic_fs::discard_dir(&staging);
     match result {
         Ok(message) => {
-            println!("{message}");
+            drop(writeln!(io::stdout(), "{message}"));
             0
         }
         Err(message) => {
-            eprintln!("{message}");
+            drop(writeln!(io::stderr(), "{message}"));
             1
         }
     }
@@ -408,6 +402,8 @@ pub fn rubygems_main(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::Permissions;
+    use std::fs;
     use crate::test_support::*;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";
@@ -424,13 +420,7 @@ mod tests {
         );
         let wrong = gemspec_version(GEMSPEC, "other", "").expect_err("name refused");
         assert!(
-            matches!(
-                wrong,
-                RubygemsError::NameMismatch {
-                    found: _,
-                    target: _
-                }
-            ),
+            matches!(wrong, RubygemsError::NameMismatch { .. }),
             "{wrong:?}"
         );
         assert!(
@@ -488,7 +478,7 @@ mod tests {
         let data = inner.finish().expect("data.tar.gz");
         let mut outer = dx_archive::TarWriter::new();
         outer.add_file("data.tar.gz", &data, 0o644).expect("outer");
-        std::fs::write(path, outer.finish_tar().expect("finish")).expect("gem");
+        fs::write(path, outer.finish_tar().expect("finish")).expect("gem");
     }
 
     #[test]
@@ -500,7 +490,7 @@ mod tests {
             .map(str::to_owned)
             .into();
         assert_eq!(gem_file_list(&gem).expect("file list"), want);
-        std::fs::write(&gem, b"not a tar").expect("corrupt");
+        fs::write(&gem, b"not a tar").expect("corrupt");
         let error = gem_file_list(&gem).expect_err("corrupt gem");
         assert!(
             error
@@ -510,10 +500,10 @@ mod tests {
         );
         let mut outer = dx_archive::TarWriter::new();
         outer.add_file("metadata.gz", b"x\n", 0o644).expect("outer");
-        std::fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
+        fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
         let error = gem_file_list(&gem).expect_err("no data archive");
         assert!(
-            matches!(error, RubygemsError::NoDataArchive { gem: _ }),
+            matches!(error, RubygemsError::NoDataArchive { .. }),
             "{error:?}"
         );
         assert!(error.to_string().contains("has no data.tar.gz"), "{error}");
@@ -526,7 +516,7 @@ mod tests {
         let data = raw_tar_gz("../lib/demo.rb", b"x\n");
         let mut outer = dx_archive::TarWriter::new();
         outer.add_file("data.tar.gz", &data, 0o644).expect("outer");
-        std::fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
+        fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
         let error = gem_file_list(&gem).expect_err("dot dot");
         assert!(error.to_string().contains("'..'"), "{error}");
     }
@@ -556,15 +546,15 @@ mod tests {
     fn write_script(path: &Path, text: &str) {
         use std::os::unix::fs::PermissionsExt as _;
         let _spawn = dx_testing::spawning();
-        std::fs::write(path, text).expect("write script");
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        fs::write(path, text).expect("write script");
+        fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod");
     }
 
     #[cfg(unix)]
     fn emit_file(path: &Path) -> String {
         use core::fmt::Write as _;
         let mut escaped = String::new();
-        for byte in std::fs::read(path).expect("read gem") {
+        for byte in fs::read(path).expect("read gem") {
             write!(escaped, "\\{byte:03o}").expect("format");
         }
         format!("printf '%b' '{escaped}' > \"$4\"")
@@ -583,7 +573,7 @@ mod tests {
         let prebuilt = scratch.path().join("prebuilt.gem");
         write_gem(&prebuilt, &["lib/demo.rb"]);
         let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
+        fs::create_dir_all(&bin).expect("bin");
         let build = fake_gem(
             &bin,
             &format!("[ \"$1\" = build ] && {}", emit_file(&prebuilt)),
@@ -607,13 +597,7 @@ mod tests {
             rubygems_build_checked(&bad, &mapped, &scratch.path().join("s2"), "demo", "1.2.3")
                 .expect_err("file list refused");
         assert!(
-            matches!(
-                error,
-                RubygemsError::FileListMismatch {
-                    missing: _,
-                    extra: _
-                }
-            ),
+            matches!(error, RubygemsError::FileListMismatch { .. }),
             "{error:?}"
         );
         assert!(
@@ -627,14 +611,7 @@ mod tests {
         );
         let error = gem_push(&push, &gem, "s3cret").expect_err("push fails");
         assert!(
-            matches!(
-                error,
-                RubygemsError::GemFailed {
-                    step: _,
-                    status: _,
-                    lines: _
-                }
-            ),
+            matches!(error, RubygemsError::GemFailed { .. }),
             "{error:?}"
         );
         let message = error.to_string();

@@ -372,8 +372,8 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     assert!(matches!(
         collect_records(&ambiguous),
         Err(CollectError::DuplicateArtifact {
+            claimants: _,
             exec_path: _,
-            claimants: _
         })
     ));
     let unreported = vec![output(
@@ -416,8 +416,8 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     assert!(matches!(
         collect_records(&duplicate),
         Err(CollectError::DuplicateArtifact {
+            claimants: _,
             exec_path: _,
-            claimants: _
         })
     ));
 }
@@ -429,7 +429,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxcodegen.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { path: _, error: _ }));
+    assert!(matches!(error, CollectError::Shard { error: _, path: _ }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -811,7 +811,7 @@ fn collect_plan_rejects_conflicts() {
 #[test]
 fn empty_outputs_select_an_empty_plan() {
     let plan = collect_plan(&[]).expect("empty plan");
-    assert_eq!(plan.records, [] as [CodegenRecord; 0]);
+    assert_eq!(plan.records, Vec::<CodegenRecord>::new());
     assert_eq!(plan.fingerprint, "[]");
     assert_eq!(plan.digest, dx_digest::blake3(b"[]"));
 }
@@ -873,9 +873,9 @@ fn projection_rejects_bad_indexes() {
     assert!(matches!(
         plan_projection(&missing_records, &[]),
         Err(CollectError::MissingArtifact {
-            producer: _,
+            exec_path: _,
             logical_path: _,
-            exec_path: _
+            producer: _,
         })
     ));
     let unreported_outputs = vec![output(
@@ -966,6 +966,6 @@ fn sources_sidecars_merge_sorted_and_stay_out_of_the_generated_artifacts() {
     );
     assert_eq!(
         generated_artifact_paths(&outputs).unwrap(),
-        [] as [String; 0]
+        Vec::<String>::new()
     );
 }

@@ -2,7 +2,7 @@ use super::tree::run;
 use std::fs;
 
 fn args(items: &[&str]) -> Vec<String> {
-    items.iter().map(|s| (*s).to_owned()).collect()
+    items.iter().map(|item| (*item).to_owned()).collect()
 }
 
 #[test]

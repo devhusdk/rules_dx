@@ -51,7 +51,7 @@ fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error
             check: false,
             upgrade: Vec::new(),
         },
-        &Cpan,
+        &Cpan::default(),
         archives,
     )
 }
@@ -77,7 +77,7 @@ fn a_fresh_lock_downloads_nothing() {
     assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
     let archives = archives();
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-    assert_eq!(archives.asked(), [] as [std::string::String; 0]);
+    assert!(archives.asked().is_empty());
 }
 
 #[test]

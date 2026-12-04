@@ -3,6 +3,8 @@ use crate::{Ctx, Plugin};
 use dx_error::DxError;
 #[cfg(not(windows))]
 use dx_process::shell::quote;
+use std::fs;
+use std::path::Path;
 
 const WRAPPER: &str = if cfg!(windows) {
     "gopackagesdriver.cmd"
@@ -10,7 +12,7 @@ const WRAPPER: &str = if cfg!(windows) {
     "gopackagesdriver"
 };
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub const PLUGIN: Plugin = Plugin {
     name: "go",
     extensions: &["go"],
     commands: &[("go", "gopackagesdriver")],
@@ -28,7 +30,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         })
         .ok_or_else(|| DxError::failure("the Go packages driver was not built"))?;
     let script = script(utf8(ctx.workspace)?, utf8(driver)?);
-    std::fs::create_dir_all(ctx.dir)
+    fs::create_dir_all(ctx.dir)
         .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
     let path = ctx.dir.join(WRAPPER);
     dx_atomic_fs::write_atomic(&path, script.as_bytes())
@@ -36,7 +38,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     make_executable(&path).map_err(|e| DxError::infra(format!("making {WRAPPER} executable: {e}")))
 }
 
-fn utf8(path: &std::path::Path) -> Result<&str, DxError> {
+fn utf8(path: &Path) -> Result<&str, DxError> {
     path.to_str()
         .ok_or_else(|| DxError::failure(format!("{} is not valid UTF-8", path.display())))
 }

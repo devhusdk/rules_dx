@@ -5,10 +5,10 @@ use dx_module_bazel::{Call, ModuleFile, Value};
 use super::extension_scope::{Names, ROOT, Scope, module_base};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ModuleDiff {
-    pub(crate) deps: BTreeMap<String, String>,
-    pub(crate) modules: BTreeSet<String>,
-    pub(crate) scopes: BTreeSet<Scope>,
+pub(in crate) struct ModuleDiff {
+    pub(in crate) deps: BTreeMap<String, String>,
+    pub(in crate) modules: BTreeSet<String>,
+    pub(in crate) scopes: BTreeSet<Scope>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,7 +69,7 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push('}');
         }
-        Value::Computed { line: _ } => return false,
+        Value::Computed { .. } => return false,
     }
     true
 }
@@ -363,16 +363,11 @@ fn repo_scope(scope: &Scope, name: String) -> Scope {
             extension: extension.clone(),
             name,
         },
-        Scope::Repo {
-            base: _,
-            extension: _,
-            name: _,
-        }
-        | Scope::Module(_) => scope.clone(),
+        Scope::Repo { .. } | Scope::Module(_) => scope.clone(),
     }
 }
 
-pub(crate) fn module_diff(
+pub(in crate) fn module_diff(
     base: &[ModuleFile],
     head: &[ModuleFile],
 ) -> Result<ModuleDiff, dx_error::DxError> {
@@ -461,7 +456,7 @@ pub(crate) fn module_diff(
     Ok(diff)
 }
 
-pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, Scope> {
+pub(in crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, Scope> {
     let names = Names::of(files, module);
     let mut repos = BTreeMap::new();
     for file in files {
@@ -513,7 +508,7 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Named {
+pub(in crate) enum Named {
     Scope(Scope),
     Module(String),
 }
@@ -541,11 +536,11 @@ fn string_values<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
             string_values(key, out);
             string_values(item, out);
         }),
-        Value::Ident(_) | Value::Computed { line: _ } => {}
+        Value::Ident(_) | Value::Computed { .. } => {}
     }
 }
 
-pub(crate) fn named_files(
+pub(in crate) fn named_files(
     files: &[ModuleFile],
     labels: &[Option<String>],
 ) -> BTreeMap<String, BTreeSet<Named>> {
@@ -619,14 +614,14 @@ pub(crate) fn named_files(
     named
 }
 
-pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
+pub(in crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
     match repo {
         Scope::Repo {
             base,
             extension,
             name,
         } => changed.matches(&format!("{base}+{extension}+{name}")),
-        Scope::Extension { base: _, name: _ } | Scope::Module(_) => changed == repo,
+        Scope::Extension { .. } | Scope::Module(_) => changed == repo,
     }
 }
 

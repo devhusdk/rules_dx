@@ -1,6 +1,8 @@
 use super::gha::WORKFLOW_DIR;
 use super::sets::UpdateSet;
 use super::version::{self, VersionError, WidenVersion};
+use crate::pins;
+use dx_adopt::lock_hubs;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UpdateRequest {
@@ -39,21 +41,21 @@ impl ConfiguredKind {
     #[must_use]
     pub fn grammar(self) -> UpdateSet {
         match self {
-            Self::Cargo => UpdateSet::Cargo,
-            Self::Maven => UpdateSet::Maven,
-            Self::Nuget => UpdateSet::NuGet,
-            Self::Go => UpdateSet::Go,
-            Self::Ruby => UpdateSet::Ruby,
-            Self::Cpan => UpdateSet::Cpan,
-            Self::Pub => UpdateSet::Pub,
-            Self::Composer => UpdateSet::Composer,
-            Self::Cabal => UpdateSet::Cabal,
-            Self::SwiftPm => UpdateSet::SwiftPm,
-            Self::Opam => UpdateSet::Opam,
-            Self::Hex => UpdateSet::Hex,
-            Self::Julia => UpdateSet::Julia,
-            Self::Npm => UpdateSet::Npm,
-            Self::Uv | Self::Bazel => UpdateSet::Bazel,
+            ConfiguredKind::Cargo => UpdateSet::Cargo,
+            ConfiguredKind::Maven => UpdateSet::Maven,
+            ConfiguredKind::Nuget => UpdateSet::NuGet,
+            ConfiguredKind::Go => UpdateSet::Go,
+            ConfiguredKind::Ruby => UpdateSet::Ruby,
+            ConfiguredKind::Cpan => UpdateSet::Cpan,
+            ConfiguredKind::Pub => UpdateSet::Pub,
+            ConfiguredKind::Composer => UpdateSet::Composer,
+            ConfiguredKind::Cabal => UpdateSet::Cabal,
+            ConfiguredKind::SwiftPm => UpdateSet::SwiftPm,
+            ConfiguredKind::Opam => UpdateSet::Opam,
+            ConfiguredKind::Hex => UpdateSet::Hex,
+            ConfiguredKind::Julia => UpdateSet::Julia,
+            ConfiguredKind::Npm => UpdateSet::Npm,
+            ConfiguredKind::Uv | ConfiguredKind::Bazel => UpdateSet::Bazel,
         }
     }
 }
@@ -163,7 +165,7 @@ impl DepTarget {
             .map_or(".", |(dir, _)| dir);
         Ok(Some(format!(
             "{} is not re-resolved: run `paket update` in {dir}, then `dx update {}`",
-            dx_adopt::lock_hubs::state_of("nuget")?,
+            lock_hubs::state_of("nuget")?,
             set.name
         )))
     }
@@ -247,7 +249,7 @@ fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a st
         }
         UpdateSet::GithubActions => WORKFLOW_DIR,
         UpdateSet::Containers => "MODULE.bazel",
-        UpdateSet::Pins => crate::pins::split(package).0,
+        UpdateSet::Pins => pins::split(package).0,
         UpdateSet::Cargo
         | UpdateSet::Go
         | UpdateSet::Maven
@@ -266,7 +268,7 @@ fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a st
 }
 
 impl UpdateRequest {
-    pub fn parse(selector: &str, version: &str) -> Result<Self, EditError> {
+    pub fn parse(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
         let head = selector.split_once(':').map_or(selector, |(head, _)| head);
         if !selector.is_empty() && !UpdateSet::builtin_names().contains(&head) {
             return Err(EditError::UnknownSelector {
@@ -276,13 +278,13 @@ impl UpdateRequest {
         Self::parse_grammar(selector, version)
     }
 
-    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<Self, EditError> {
+    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
         let (set, package) = parse_selector(selector)?;
         let parsed = version::parse(set, version)?;
-        Ok(Self {
+        Ok(UpdateRequest {
             set,
             package,
             version: parsed,
@@ -301,7 +303,7 @@ impl UpdateRequest {
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<Self, EditError> {
+    ) -> Result<UpdateRequest, EditError> {
         Self::parse_configured_as(ConfiguredKind::Bazel, set_name, manifest, selector, version)
     }
 
@@ -311,7 +313,7 @@ impl UpdateRequest {
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<Self, EditError> {
+    ) -> Result<UpdateRequest, EditError> {
         Self::parse_configured_set(
             kind,
             set_name,
@@ -329,7 +331,7 @@ impl UpdateRequest {
         repository: Option<&str>,
         selector: &str,
         version: &str,
-    ) -> Result<Self, EditError> {
+    ) -> Result<UpdateRequest, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
@@ -353,7 +355,7 @@ impl UpdateRequest {
         };
         let set = kind.grammar();
         let parsed = version::parse(set, version)?;
-        Ok(Self {
+        Ok(UpdateRequest {
             set,
             package,
             version: parsed,
@@ -412,8 +414,8 @@ impl UpdateRequest {
         version: WidenVersion,
         selector: &str,
         raw_version: &str,
-    ) -> Self {
-        Self {
+    ) -> UpdateRequest {
+        UpdateRequest {
             set: target.set,
             package: target.package.clone(),
             version,
@@ -426,18 +428,18 @@ impl UpdateRequest {
         }
     }
 
-    pub fn with_resolved_sha(&self, sha: &str) -> Result<Self, EditError> {
+    pub fn with_resolved_sha(&self, sha: &str) -> Result<UpdateRequest, EditError> {
         let WidenVersion::GitTag(tag) = &self.version else {
             return Err(EditError::Empty);
         };
-        let mut resolved = Self::parse(&self.selector, sha)?;
+        let mut resolved = UpdateRequest::parse(&self.selector, sha)?;
         resolved.resolved_tag = Some(tag.clone());
         Ok(resolved)
     }
 
     #[must_use]
-    pub fn with_resolved_pins(&self, text: String) -> Self {
-        Self {
+    pub fn with_resolved_pins(&self, text: String) -> UpdateRequest {
+        UpdateRequest {
             resolved_pins: Some(text),
             ..self.clone()
         }
@@ -635,8 +637,8 @@ pub(crate) fn parse_foreign_selector(
     if kind == ConfiguredKind::Uv {
         let valid = tail
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            && tail.starts_with(|c: char| c.is_ascii_alphanumeric());
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+            && tail.starts_with(|ch: char| ch.is_ascii_alphanumeric());
         if !valid {
             return Err(EditError::InvalidPackage {
                 set: "uv",
@@ -675,7 +677,7 @@ mod tests;
 
 impl EditError {
     pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
-        match dx_adopt::lock_hubs::manifest_of(hub) {
+        match lock_hubs::manifest_of(hub) {
             Ok(manifest) => Self::UnsupportedManifest {
                 manifest: manifest.to_owned(),
                 reason: reason.into(),

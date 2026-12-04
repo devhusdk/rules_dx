@@ -1,6 +1,9 @@
+use std::fs;
+use std::os::unix::fs as unix_fs;
+use std::path::PathBuf;
 use super::*;
 
-type Spec<'a> = (&'a str, Ecosystem, &'a [&'a str], &'a [&'a str]);
+type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);
 
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
@@ -8,16 +11,16 @@ fn strings(words: &[&str]) -> Vec<String> {
 
 fn try_registry(specs: &[Spec<'_>]) -> Result<Registry, DependencySetsError> {
     let mut sets = Vec::new();
-    for (name, ecosystem, manifests, locks) in specs {
+    for spec in specs {
         sets.push(hub_set(
-            name,
-            *ecosystem,
-            strings(manifests),
-            strings(locks),
+            spec.0,
+            spec.1,
+            strings(spec.2),
+            strings(spec.3),
         )?);
     }
     check_conflicts(&sets)?;
-    sets.sort_by(|a, b| a.name.cmp(&b.name));
+    sets.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(Registry { sets })
 }
 
@@ -43,12 +46,12 @@ fn two_uv() -> Registry {
 }
 
 fn discovered(root: &str, files: &[(&str, &str)]) -> Result<Option<Registry>, DependencySetsError> {
-    let files: BTreeMap<String, String> = files
+    let files_next: BTreeMap<String, String> = files
         .iter()
-        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
         .collect();
     discover(root, &|rel: &str| {
-        files
+        files_next
             .get(rel)
             .cloned()
             .ok_or_else(|| format!("{rel}: missing"))
@@ -153,7 +156,7 @@ fn opam_packages_become_opam_sets() {
         set.locks,
         ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
     );
-    assert!(check_opam_layout(&ResolvedSet::of(set)).is_ok());
+    let _ok_1 = check_opam_layout(&ResolvedSet::of(set)).unwrap();
 }
 
 #[test]
@@ -191,8 +194,8 @@ fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
 fn cabal_layout_compares_freeze_and_sidecar_versions() {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-cabal-").unwrap();
     let root = scratch.path();
-    std::fs::create_dir_all(root.join("hs")).expect("dir");
-    std::fs::write(
+    fs::create_dir_all(root.join("hs")).expect("dir");
+    fs::write(
         root.join("hs/cabal.project.freeze"),
         "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
     )
@@ -213,9 +216,9 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         ],
         repository: None,
     };
-    std::fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
-    assert!(check_cabal_layout(root, &set).is_ok());
-    std::fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.20")).expect("sidecar");
+    fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
+    let _ok_2 = check_cabal_layout(root, &set).unwrap();
+    fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.20")).expect("sidecar");
     let message = check_cabal_layout(root, &set)
         .expect_err("stale")
         .to_string();
@@ -260,10 +263,10 @@ const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTION
 fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-cpan-").unwrap();
     let root = scratch.path();
-    std::fs::create_dir_all(root.join("perl")).expect("dir");
+    fs::create_dir_all(root.join("perl")).expect("dir");
     let (manifest, [state_path, lock_path]) = cpan_paths("perl");
-    std::fs::write(root.join(&state_path), CPAN_SNAPSHOT).expect("snapshot");
-    std::fs::write(root.join(&lock_path), lock).expect("lock");
+    fs::write(root.join(&state_path), CPAN_SNAPSHOT).expect("snapshot");
+    fs::write(root.join(&lock_path), lock).expect("lock");
     let set = ResolvedSet {
         name: "perl_cpan".to_owned(),
         ecosystem: Ecosystem::Cpan,
@@ -343,11 +346,11 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
     assert_eq!(set.manifests, ["lua/*.rockspec"]);
     assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
-    assert!(check_backend_settings(Path::new("."), &ResolvedSet::of(set)).is_ok());
+    let _ok_3 = check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
-    assert!(validate_package(Ecosystem::LuaRocks, "lua-cjson").is_ok());
+    let _ok_4 = validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
 }
 
 #[test]
@@ -358,7 +361,7 @@ fn ansible_and_bicep_tags_become_sets() {
     assert_eq!(cols.ecosystem, Ecosystem::Ansible);
     assert_eq!(cols.manifests, ["play/requirements.yml"]);
     assert_eq!(cols.locks, ["play/ansible.lock.json"]);
-    assert!(check_ansible_layout(&ResolvedSet::of(cols)).is_ok());
+    let _ok_5 = check_ansible_layout(&ResolvedSet::of(cols)).unwrap();
     let bicep = registry.find("bicep").expect("set");
     assert_eq!(bicep.ecosystem, Ecosystem::Bicep);
     assert_eq!(bicep.manifests, ["infra/*.bicep"]);
@@ -416,8 +419,8 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
     let scratch = dx_test_scratch::scratch("dx-julia-layout-").unwrap();
     let dir = scratch.path().to_path_buf();
     let manifest = "manifest_format = \"2.0\"\n[[deps.Glob]]\nversion = \"1.3.1\"\n[[deps.Dates]]\nuuid = \"x\"\n";
-    std::fs::write(dir.join("Manifest.toml"), manifest).expect("write");
-    std::fs::write(
+    fs::write(dir.join("Manifest.toml"), manifest).expect("write");
+    fs::write(
         dir.join("Manifest.bazel.json"),
         "{\"Glob\": {\"version\": \"1.3.1\"}}",
     )
@@ -430,8 +433,8 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
         locks: vec!["Manifest.toml".to_owned(), "Manifest.bazel.json".to_owned()],
         repository: None,
     };
-    assert!(check_julia_layout(&dir, &set).is_ok());
-    std::fs::write(
+    let _ok_6 = check_julia_layout(&dir, &set).unwrap();
+    fs::write(
         dir.join("Manifest.bazel.json"),
         "{\"Glob\": {\"version\": \"1.3.0\"}}",
     )
@@ -532,19 +535,19 @@ fn hub_problems_fail_closed() {
     );
     assert!(matches!(
         discovered(&shared, &[]),
-        Err(DependencySetsError::ConflictingOwnership { path: _, names: _ })
+        Err(DependencySetsError::ConflictingOwnership { names: _names, path: _path })
     ));
     let computed = format!("{NPM_EXT}npm.npm_translate_lock(name = NAME)\n");
     assert!(matches!(
         discovered(&computed, &[]),
-        Err(DependencySetsError::Module { detail: _ })
+        Err(DependencySetsError::Module { detail: _detail })
     ));
     assert!(matches!(
         discovered(
             "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\")\n",
             &[]
         ),
-        Err(DependencySetsError::Module { detail: _ })
+        Err(DependencySetsError::Module { detail: _detail })
     ));
 }
 
@@ -552,7 +555,7 @@ fn hub_problems_fail_closed() {
 fn load_reads_the_workspace_module() {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-absent-").unwrap();
     assert_eq!(load(&scratch.path().join("absent")).expect("absent"), None);
-    std::fs::write(
+    fs::write(
         scratch.path().join(MODULE_BAZEL),
         "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:go.mod\")\n",
     )
@@ -589,15 +592,13 @@ fn names_and_repositories_must_be_plain() {
             repository: "1crates".to_owned(),
         })
     );
-    assert!(
-        hub_set(
-            "Crate_index.v2-x",
-            Ecosystem::Cargo,
-            strings(&["a/Cargo.toml"]),
-            strings(&["a/Cargo.lock"])
-        )
-        .is_ok()
-    );
+    let _ok_a = hub_set(
+        "Crate_index.v2-x",
+        Ecosystem::Cargo,
+        strings(&["a/Cargo.toml"]),
+        strings(&["a/Cargo.lock"])
+    )
+    .unwrap();
     for bad in [
         "../up/pyproject.toml",
         "a/../../pyproject.toml",
@@ -606,7 +607,7 @@ fn names_and_repositories_must_be_plain() {
         assert!(
             matches!(
                 hub_set("a", Ecosystem::Uv, strings(&[bad]), strings(&["a/uv.lock"])),
-                Err(DependencySetsError::EscapingPath { name: _, path: _ })
+                Err(DependencySetsError::EscapingPath { name: _name, path: _path })
             ),
             "{bad}"
         );
@@ -641,25 +642,25 @@ fn names_scopes_and_packages_resolve() {
     let resolved = resolve(&registry, &strings(&["frontend"])).expect("name");
     assert_eq!(resolved.len(), 1);
     assert_eq!(resolved[0].set.name, "frontend");
-    let resolved = resolve(&registry, &strings(&["apps/frontend/app"])).expect("nested scope");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0].set.name, "frontend");
-    let resolved =
+    let resolved_2 = resolve(&registry, &strings(&["apps/frontend/app"])).expect("nested scope");
+    assert_eq!(resolved_2.len(), 1);
+    assert_eq!(resolved_2[0].set.name, "frontend");
+    let resolved_3 =
         resolve(&registry, &strings(&["//services/worker:target"])).expect("label scope");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0].set.name, "worker");
-    let resolved = resolve(&registry, &strings(&["//..."])).expect("repo scope");
-    assert_eq!(resolved.len(), 2);
-    let resolved =
+    assert_eq!(resolved_3.len(), 1);
+    assert_eq!(resolved_3[0].set.name, "worker");
+    let resolved_4 = resolve(&registry, &strings(&["//..."])).expect("repo scope");
+    assert_eq!(resolved_4.len(), 2);
+    let resolved_5 =
         resolve(&registry, &strings(&["frontend:anyio", "frontend:httpx"])).expect("packages");
-    assert_eq!(resolved.len(), 1);
+    assert_eq!(resolved_5.len(), 1);
     assert_eq!(
-        resolved[0].request,
+        resolved_5[0].request,
         Selection::Packages(vec!["anyio".to_owned(), "httpx".to_owned()])
     );
-    let resolved =
+    let resolved_6 =
         resolve(&registry, &strings(&["frontend", "frontend:httpx"])).expect("full wins");
-    assert_eq!(resolved[0].request, Selection::Full);
+    assert_eq!(resolved_6[0].request, Selection::Full);
 }
 
 #[test]
@@ -667,30 +668,19 @@ fn unknown_selectors_and_scopes_fail_closed() {
     let registry = two_uv();
     assert!(matches!(
         resolve(&registry, &strings(&["cargo"])),
-        Err(DependencySetsError::UnknownSelector {
-            selector: _,
-            names: _
-        })
+        Err(DependencySetsError::UnknownSelector { names: _names, selector: _selector })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["docs/cli/README.md"])),
-        Err(DependencySetsError::NoOwningSet { scope: _, names: _ })
+        Err(DependencySetsError::NoOwningSet { names: _names, scope: _scope })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:"])),
-        Err(DependencySetsError::InvalidPackage {
-            set: _,
-            package: _,
-            reason: _
-        })
+        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:bad name"])),
-        Err(DependencySetsError::InvalidPackage {
-            set: _,
-            package: _,
-            reason: _
-        })
+        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
     ));
 }
 
@@ -777,8 +767,8 @@ fn overlapping_scopes_resolve_to_every_owner() {
     ]);
     let resolved = resolve(&registry, &strings(&["apps/leaf/app"])).expect("overlap");
     assert_eq!(resolved.len(), 2);
-    let resolved = resolve(&registry, &strings(&["//apps/..."])).expect("recursive");
-    assert_eq!(resolved.len(), 2);
+    let resolved_7 = resolve(&registry, &strings(&["//apps/..."])).expect("recursive");
+    assert_eq!(resolved_7.len(), 2);
 }
 
 fn settings_workspace(
@@ -789,11 +779,11 @@ fn settings_workspace(
     let scratch =
         dx_test_scratch::scratch(&format!("dx-dependency-sets-settings-{name}-")).unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::create_dir_all(workspace.join("apps/frontend")).expect("mkdir");
-    std::fs::write(workspace.join("apps/frontend/pyproject.toml"), pyproject).expect("pyproject");
-    if let Some(config) = config {
-        std::fs::write(
-            workspace.join(config),
+    fs::create_dir_all(workspace.join("apps/frontend")).expect("mkdir");
+    fs::write(workspace.join("apps/frontend/pyproject.toml"), pyproject).expect("pyproject");
+    if let Some(config_next) = config {
+        fs::write(
+            workspace.join(config_next),
             "exclude-newer = \"2020-01-01T00:00:00Z\"\n",
         )
         .expect("uv.toml");
@@ -810,9 +800,9 @@ fn uv_settings_allow_project_metadata_only() {
     let workspace = scratch.path().to_path_buf();
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
     let resolver = "[project]\nname = \"frontend\"\nversion = \"0.1.0\"\n\n[tool.uv]\nexclude-newer = \"2020-01-01T00:00:00Z\"\nindex-url = \"https://example.invalid/simple\"\n";
-    let scratch = settings_workspace("tool", resolver, None);
-    let workspace = scratch.path().to_path_buf();
-    let error = check_backend_settings(&workspace, &frontend).expect_err("resolver settings");
+    let scratch_2 = settings_workspace("tool", resolver, None);
+    let workspace_2 = scratch_2.path().to_path_buf();
+    let error = check_backend_settings(&workspace_2, &frontend).expect_err("resolver settings");
     assert_eq!(
         error,
         DependencySetsError::UnsupportedSettings {
@@ -849,10 +839,10 @@ fn uv_config_files_in_the_set_or_its_parents_are_unsupported() {
     }
     let scratch = settings_workspace("missing", plain, None);
     let workspace = scratch.path().to_path_buf();
-    std::fs::remove_file(workspace.join("apps/frontend/pyproject.toml")).expect("rm");
+    fs::remove_file(workspace.join("apps/frontend/pyproject.toml")).expect("rm");
     assert!(matches!(
         check_backend_settings(&workspace, &frontend),
-        Err(DependencySetsError::Read { rel: _, detail: _ })
+        Err(DependencySetsError::Read { detail: _detail, rel: _rel })
     ));
 }
 
@@ -870,7 +860,7 @@ fn parent_uv_workspaces_are_unsupported() {
     ] {
         let scratch = settings_workspace(&parent.replace('/', "-"), plain, None);
         let workspace = scratch.path().to_path_buf();
-        std::fs::write(
+        fs::write(
             workspace.join(parent),
             "[tool.uv.workspace]\nmembers = [\"frontend\"]\n",
         )
@@ -886,7 +876,7 @@ fn parent_uv_workspaces_are_unsupported() {
     }
     let scratch = settings_workspace("plain-parent", plain, None);
     let workspace = scratch.path().to_path_buf();
-    std::fs::write(workspace.join("pyproject.toml"), plain).expect("parent pyproject");
+    fs::write(workspace.join("pyproject.toml"), plain).expect("parent pyproject");
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
 }
 
@@ -898,11 +888,7 @@ fn missing_files_fail_closed_with_paths() {
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     assert!(matches!(
         check_files(&workspace, &frontend, true),
-        Err(DependencySetsError::MissingFile {
-            name: _,
-            path: _,
-            rel: _
-        })
+        Err(DependencySetsError::MissingFile { name: _name, path: _path, rel: _rel })
     ));
 }
 
@@ -910,39 +896,32 @@ fn missing_files_fail_closed_with_paths() {
 mod link_confinement {
     use super::*;
 
-    fn setup() -> (dx_test_scratch::TempDir, std::path::PathBuf, ResolvedSet) {
+    fn setup() -> (dx_test_scratch::TempDir, PathBuf, ResolvedSet) {
         let outer = dx_test_scratch::scratch("dx-linkconf-").unwrap();
         let workspace = outer.path().join("ws");
-        std::fs::create_dir_all(&workspace).expect("ws");
+        fs::create_dir_all(&workspace).expect("ws");
         let registry = two_uv();
         let set = ResolvedSet::of(registry.find("frontend").expect("frontend"));
         (outer, workspace, set)
     }
 
-    fn link_out(outer: &Path, workspace: &Path, rel: &str) -> std::path::PathBuf {
+    fn link_out(outer: &Path, workspace: &Path, rel: &str) -> PathBuf {
         let outside = outer.join("outside.txt");
-        std::fs::write(&outside, "x").expect("outside");
+        fs::write(&outside, "x").expect("outside");
         let at = workspace.join(rel);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(&outside, at).expect("link");
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(&outside, at).expect("link");
         outside
     }
 
     fn is_outside(result: &Result<(), DependencySetsError>) -> bool {
-        matches!(
-            result,
-            Err(DependencySetsError::OutsideWorkspace {
-                name: _,
-                path: _,
-                rel: _
-            })
-        )
+        matches!(result, Err(DependencySetsError::OutsideWorkspace { name: _name, path: _path, rel: _rel }))
     }
 
     #[test]
     fn manifest_linking_outside_is_rejected() {
         let (outer, workspace, set) = setup();
-        link_out(outer.path(), &workspace, &set.manifests[0]);
+        let _output_2 = link_out(outer.path(), &workspace, &set.manifests[0]);
         assert!(is_outside(&check_files(&workspace, &set, false)));
     }
 
@@ -951,10 +930,10 @@ mod link_confinement {
         let (outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
-        link_out(outer.path(), &workspace, &set.locks[0]);
+        let _output = link_out(outer.path(), &workspace, &set.locks[0]);
         assert!(is_outside(&check_files(&workspace, &set, false)));
         assert!(is_outside(&check_files(&workspace, &set, true)));
     }
@@ -964,12 +943,12 @@ mod link_confinement {
         let (outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
         let at = workspace.join(&set.locks[0]);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(outer.path().join("nope"), at).expect("link");
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(outer.path().join("nope"), at).expect("link");
         assert!(is_outside(&check_files(&workspace, &set, false)));
     }
 
@@ -978,14 +957,14 @@ mod link_confinement {
         let (_outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
         let real = workspace.join("real.lock");
-        std::fs::write(&real, "x").expect("real");
+        fs::write(&real, "x").expect("real");
         let at = workspace.join(&set.locks[0]);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(&real, at).expect("link");
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(&real, at).expect("link");
         assert_eq!(check_files(&workspace, &set, true), Ok(()));
     }
 }
@@ -1074,15 +1053,13 @@ fn manifests_must_carry_the_ecosystem_file_name() {
         );
         assert!(error.to_string().contains(want), "{error}");
     }
-    assert!(
-        hub_set(
-            "root",
-            Ecosystem::Npm,
-            strings(&["package.json"]),
-            strings(&["pnpm-lock.yaml"])
-        )
-        .is_ok()
-    );
+    let _ok_a = hub_set(
+        "root",
+        Ecosystem::Npm,
+        strings(&["package.json"]),
+        strings(&["pnpm-lock.yaml"])
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1121,11 +1098,7 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
         assert!(
             matches!(
                 resolve(&registry, &[format!("frontend:{package}")]),
-                Err(DependencySetsError::InvalidPackage {
-                    set: _,
-                    package: _,
-                    reason: _
-                })
+                Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
             ),
             "{package} must be rejected"
         );
@@ -1135,8 +1108,8 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
 fn npm_workspace(name: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::scratch(&format!("dx-dependency-sets-npm-{name}-")).unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
-    std::fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
+    fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
+    fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
     scratch
 }
 
@@ -1147,19 +1120,19 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
     let scratch = npm_workspace("plain");
     let workspace = scratch.path().to_path_buf();
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
-    std::fs::write(
+    fs::write(
         workspace.join("apps/web/pnpm-workspace.yaml"),
         "packages: []\n",
     )
     .expect("own workspace");
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
     for parent in ["apps/pnpm-workspace.yaml", "pnpm-workspace.yaml"] {
-        let scratch = npm_workspace(&parent.replace('/', "-"));
-        let workspace = scratch.path().to_path_buf();
-        std::fs::write(workspace.join(parent), "packages: [\"apps/*\"]\n")
+        let scratch_3 = npm_workspace(&parent.replace('/', "-"));
+        let workspace_3 = scratch_3.path().to_path_buf();
+        fs::write(workspace_3.join(parent), "packages: [\"apps/*\"]\n")
             .expect("parent workspace");
         assert_eq!(
-            check_backend_settings(&workspace, &frontend),
+            check_backend_settings(&workspace_3, &frontend),
             Err(DependencySetsError::UnsupportedNpmLayout {
                 name: "frontend".to_owned(),
                 dir: "apps/web".to_owned(),
@@ -1168,35 +1141,35 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
             "{parent}"
         );
     }
-    let scratch = npm_workspace("root-only");
-    let workspace = scratch.path().to_path_buf();
-    std::fs::write(
-        workspace.join("pnpm-workspace.yaml"),
+    let scratch_4 = npm_workspace("root-only");
+    let workspace_4 = scratch_4.path().to_path_buf();
+    fs::write(
+        workspace_4.join("pnpm-workspace.yaml"),
         "packages:\n  - \".\" # root\nallowBuilds: {}\n",
     )
     .expect("root-only workspace");
-    assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
-    assert!(npm_ignore_workspace(&workspace, &frontend).expect("hub"));
-    std::fs::write(
-        workspace.join("apps/web/pnpm-workspace.yaml"),
+    assert_eq!(check_backend_settings(&workspace_4, &frontend), Ok(()));
+    assert!(npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    fs::write(
+        workspace_4.join("apps/web/pnpm-workspace.yaml"),
         "packages: []\n",
     )
     .expect("own workspace");
-    assert!(!npm_ignore_workspace(&workspace, &frontend).expect("hub"));
-    let scratch = npm_workspace("members");
-    let workspace = scratch.path().to_path_buf();
-    std::fs::write(
-        workspace.join("pnpm-workspace.yaml"),
+    assert!(!npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    let scratch_5 = npm_workspace("members");
+    let workspace_5 = scratch_5.path().to_path_buf();
+    fs::write(
+        workspace_5.join("pnpm-workspace.yaml"),
         "packages: [\"apps/*\"]\n",
     )
     .expect("members workspace");
-    assert!(!npm_ignore_workspace(&workspace, &frontend).expect("hub"));
-    let scratch = npm_workspace("other-lock");
-    let workspace = scratch.path().to_path_buf();
+    assert!(!npm_ignore_workspace(&workspace_5, &frontend).expect("hub"));
+    let scratch_6 = npm_workspace("other-lock");
+    let workspace_6 = scratch_6.path().to_path_buf();
     let mut other = frontend;
     other.locks = vec!["apps/web/bun.lockb".to_owned()];
     assert_eq!(
-        check_backend_settings(&workspace, &other),
+        check_backend_settings(&workspace_6, &other),
         Err(DependencySetsError::UnsupportedNpmLayout {
             name: "frontend".to_owned(),
             dir: "apps/web".to_owned(),
@@ -1209,7 +1182,7 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
         ("apps/web/package-lock.json", NpmBackend::Npm),
     ] {
         other.locks = vec![lock.to_owned()];
-        assert_eq!(check_backend_settings(&workspace, &other), Ok(()), "{lock}");
+        assert_eq!(check_backend_settings(&workspace_6, &other), Ok(()), "{lock}");
         assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
     }
 }
@@ -1234,7 +1207,7 @@ fn pinned() -> Registry {
 #[test]
 fn cpan_module_names_allow_double_colons() {
     for good in ["Moo", "Text::CSV", "Text::CSV_XS"] {
-        assert!(validate_package(Ecosystem::Cpan, good).is_ok(), "{good}");
+        let _ok_good = validate_package(Ecosystem::Cpan, good).expect(good);
     }
     for bad in ["Text::", "::CSV", "Text:CSV", "Text::CSV-XS", ""] {
         assert!(validate_package(Ecosystem::Cpan, bad).is_err(), "{bad}");
@@ -1376,13 +1349,9 @@ const CARGO_HUBS: &str = "crate = use_extension(\"@rules_rust//crate_universe:ex
 
 fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-hub-").unwrap();
-    std::fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
+    fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
     match check_backend_settings(scratch.path(), set) {
-        Err(DependencySetsError::UnsupportedCargoHub {
-            detail,
-            name: _,
-            repository: _,
-        }) => detail,
+        Err(DependencySetsError::UnsupportedCargoHub { detail, name: _name, repository: _repository }) => detail,
         other => panic!("expected UnsupportedCargoHub, got {other:?}"),
     }
 }
@@ -1401,7 +1370,7 @@ fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
         ("use_repo(crate, \"crates\")\n", "crates"),
         ("use_repo(crate, deps = \"crates\")\n", "deps"),
     ] {
-        std::fs::write(scratch.path().join(MODULE_BAZEL), hub(import)).expect("module");
+        fs::write(scratch.path().join(MODULE_BAZEL), hub(import)).expect("module");
         assert_eq!(check_backend_settings(scratch.path(), &crates), Ok(()));
         assert_eq!(
             cargo_fetch_repository(scratch.path(), &crates).as_deref(),
@@ -1481,7 +1450,7 @@ fn cargo_sets_must_declare_cargo_lock_beside_the_manifest() {
     let registry = cargo_sets();
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-").unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::write(workspace.join(MODULE_BAZEL), CARGO_HUBS).expect("module");
+    fs::write(workspace.join(MODULE_BAZEL), CARGO_HUBS).expect("module");
     for name in ["crates", "tool_crates"] {
         let set = ResolvedSet::of(registry.find(name).expect("set"));
         assert_eq!(check_backend_settings(&workspace, &set), Ok(()), "{name}");
@@ -1558,9 +1527,9 @@ const SIGNED_LOCK: &str = "{\"__AUTOGENERATED_FILE_DO_NOT_MODIFY_THIS_FILE_MANUA
 fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-maven-").unwrap();
     let root = scratch.path();
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
-    std::fs::create_dir_all(root.join("third_party")).expect("dir");
-    std::fs::write(root.join("third_party/maven_install.json"), lock).expect("lock");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::create_dir_all(root.join("third_party")).expect("dir");
+    fs::write(root.join("third_party/maven_install.json"), lock).expect("lock");
     let registry = maven_sets();
     let set = ResolvedSet::of(registry.find("maven").expect("maven"));
     (scratch, set)
@@ -1568,11 +1537,7 @@ fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, Resol
 
 fn hub_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedMavenHub {
-            detail,
-            name: _,
-            repository: _,
-        }) => detail,
+        Err(DependencySetsError::UnsupportedMavenHub { detail, name: _name, repository: _repository }) => detail,
         other => panic!("expected UnsupportedMavenHub, got {other:?}"),
     }
 }
@@ -1607,14 +1572,14 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
                 &["third_party/maven_install.json"],
             ),
         ]),
-        Err(DependencySetsError::ConflictingOwnership { path: _, names: _ })
+        Err(DependencySetsError::ConflictingOwnership { names: _names, path: _path })
     ));
 }
 
 #[test]
 fn maven_packages_are_group_and_artifact() {
     let registry = maven_sets();
-    assert!(resolve(&registry, &["maven:com.google.guava:guava".to_owned()]).is_ok());
+    let _ok_7 = resolve(&registry, &["maven:com.google.guava:guava".to_owned()]).unwrap();
     for package in ["guava", "a:", ":b", "a:b:1.0", "a b:c", "a;x:b"] {
         assert_eq!(
             resolve(&registry, &[format!("maven:{package}")]),
@@ -1664,12 +1629,12 @@ fn maven_hub_must_exist_in_the_root_module() {
         ),
     ];
     for (module, want) in cases {
-        std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+        fs::write(root.join("MODULE.bazel"), module).expect("module");
         let detail = hub_detail(check_backend_settings(root, &set));
         assert!(detail.contains(want), "{detail} should contain {want}");
     }
-    std::fs::write(root.join("MODULE.bazel"), MAVEN_MODULE_TEXT).expect("module");
-    std::fs::remove_file(root.join("third_party/maven_install.json")).expect("rm");
+    fs::write(root.join("MODULE.bazel"), MAVEN_MODULE_TEXT).expect("module");
+    fs::remove_file(root.join("third_party/maven_install.json")).expect("rm");
     assert!(hub_detail(check_backend_settings(root, &set)).contains("does not exist"));
 }
 
@@ -1681,11 +1646,11 @@ fn a_catalog_set_without_a_rules_jvm_external_signature_uses_the_lock_step() {
     );
     let root = scratch.path();
     assert!(!maven_resolver_set(root, &set));
-    std::fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
+    fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
     assert!(maven_resolver_set(root, &set));
     assert_eq!(check_backend_settings(root, &set), Ok(()));
     assert_eq!(check_lock_ready(root, &set), Ok(()));
-    std::fs::write(root.join("third_party/maven_install.json"), SIGNED_LOCK).expect("lock");
+    fs::write(root.join("third_party/maven_install.json"), SIGNED_LOCK).expect("lock");
     assert!(!maven_resolver_set(root, &set));
     assert!(hub_detail(check_backend_settings(root, &set)).contains("no maven.install"));
 }
@@ -1704,20 +1669,20 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
         "{\"__INPUT_ARTIFACTS_HASH\":1}",
         "{\"dependency_tree\":{}}",
     ] {
-        std::fs::write(&lock, bad).expect("lock");
+        fs::write(&lock, bad).expect("lock");
         assert!(
             hub_detail(check_lock_ready(root, &set)).contains("signatures"),
             "{bad}"
         );
     }
-    std::fs::write(&lock, SIGNED_LOCK).expect("lock");
+    fs::write(&lock, SIGNED_LOCK).expect("lock");
     for policy in ["False", "FLAG"] {
         let module = MAVEN_MODULE_TEXT.replacen(
             "maven_install.json\")",
             &format!("maven_install.json\", fail_if_repin_required = {policy})"),
             1,
         );
-        std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+        fs::write(root.join("MODULE.bazel"), module).expect("module");
         assert!(hub_detail(check_lock_ready(root, &set)).contains("fail_if_repin_required"));
     }
     let module = MAVEN_MODULE_TEXT.replacen(
@@ -1725,7 +1690,7 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
         "maven_install.json\", fail_if_repin_required = True)",
         1,
     );
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
     assert_eq!(check_lock_ready(root, &set), Ok(()));
     let registry = two_uv();
     let uv = ResolvedSet::of(registry.find("frontend").expect("frontend"));
@@ -1770,14 +1735,9 @@ fn nuget_sets_load_with_paket_manifests() {
             strings(&["third_party/dotnet/packages.config"]),
             strings(&NUGET_LOCKS),
         ),
-        Err(DependencySetsError::InvalidManifest {
-            name: _,
-            path: _,
-            want: _,
-            ecosystem: _
-        })
+        Err(DependencySetsError::InvalidManifest { ecosystem: _ecosystem, name: _name, path: _path, want: _want })
     ));
-    assert!(resolve(&registry, &["dotnet:Newtonsoft.Json".to_owned()]).is_ok());
+    let _ok_8 = resolve(&registry, &["dotnet:Newtonsoft.Json".to_owned()]).unwrap();
     for package in ["a b", "a;b", "a/b"] {
         assert_eq!(
             resolve(&registry, &[format!("dotnet:{package}")]),
@@ -1809,16 +1769,16 @@ fn go_workspace(
 ) -> (dx_test_scratch::TempDir, ResolvedSet) {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-go-").unwrap();
     let root = scratch.path();
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
-    std::fs::create_dir_all(root.join("third_party/go")).expect("dir");
-    std::fs::write(root.join("third_party/go/go.mod"), go_mod).expect("go.mod");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::create_dir_all(root.join("third_party/go")).expect("dir");
+    fs::write(root.join("third_party/go/go.mod"), go_mod).expect("go.mod");
     let set = go_set("third_party/go/go.mod", locks).expect("valid");
     (scratch, ResolvedSet::of(&set))
 }
 
 fn go_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedGoLayout { detail, name: _ }) => detail,
+        Err(DependencySetsError::UnsupportedGoLayout { detail, name: _name }) => detail,
         other => panic!("expected UnsupportedGoLayout, got {other:?}"),
     }
 }
@@ -1837,21 +1797,12 @@ fn go_sets_load_with_go_mod_manifests() {
     assert!(!Ecosystem::Go.uses_repository());
     assert!(matches!(
         go_set("third_party/go/go.work", &GO_SUM),
-        Err(DependencySetsError::InvalidManifest {
-            name: _,
-            path: _,
-            want: _,
-            ecosystem: _
-        })
+        Err(DependencySetsError::InvalidManifest { ecosystem: _ecosystem, name: _name, path: _path, want: _want })
     ));
-    assert!(resolve(&registry, &["go:github.com/google/go-cmp".to_owned()]).is_ok());
+    let _ok_9 = resolve(&registry, &["go:github.com/google/go-cmp".to_owned()]).unwrap();
     assert!(matches!(
         resolve(&registry, &["go:a b".to_owned()]),
-        Err(DependencySetsError::InvalidPackage {
-            set: _,
-            package: _,
-            reason: _
-        })
+        Err(DependencySetsError::InvalidPackage { package: _package, reason: _reason, set: _set })
     ));
 }
 
@@ -1866,11 +1817,7 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
     let (scratch, set) = go_workspace(&["third_party/go/go.work.sum"], GO_MODULE, GO_MOD_TEXT);
     assert!(matches!(
         check_backend_settings(scratch.path(), &set),
-        Err(DependencySetsError::MissingPinnedLock {
-            name: _,
-            path: _,
-            ecosystem: _
-        })
+        Err(DependencySetsError::MissingPinnedLock { ecosystem: _ecosystem, name: _name, path: _path })
     ));
     let extra: &[&str] = &["third_party/go/go.sum", "third_party/go/go.work.sum"];
     let replaced = format!("{GO_MOD_TEXT}\nreplace example.com/x => ../x\n");
@@ -1883,8 +1830,8 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
         (&GO_SUM, GO_MODULE, "not a go.mod {", "cannot parse"),
     ];
     for (locks, module, go_mod, want) in cases {
-        let (scratch, set) = go_workspace(locks, module, go_mod);
-        let detail = go_detail(check_backend_settings(scratch.path(), &set));
+        let (scratch_7, set_2) = go_workspace(locks, module, go_mod);
+        let detail = go_detail(check_backend_settings(scratch_7.path(), &set_2));
         assert!(detail.contains(want), "{want}: {detail}");
     }
 }

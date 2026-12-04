@@ -1,3 +1,4 @@
+//! The ocaml cc driver crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -17,6 +18,8 @@ mod dune_tests;
 mod lib_tests;
 
 #[must_use]
+/// Implements is driver.
+#[inline]
 pub fn is_driver(argv0: &OsStr) -> bool {
     Path::new(argv0)
         .file_stem()
@@ -26,11 +29,15 @@ pub fn is_driver(argv0: &OsStr) -> bool {
 }
 
 #[must_use]
+/// Implements run tool.
+#[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
     exit_code(driver::run(argv0, args))
 }
 
 #[must_use]
+/// Implements run dune.
+#[inline]
 pub fn run_dune(args: &[String]) -> i32 {
     exit_code(dune::run_from_args(args))
 }

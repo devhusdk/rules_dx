@@ -1,4 +1,5 @@
 use super::{PolicyError, load_security_policy, today_utc};
+use std::fs;
 
 #[test]
 fn a_pinned_date_makes_the_audit_date_reproducible() {
@@ -31,18 +32,18 @@ fn security_policy_read_failures_and_absent_file_are_explicit() {
     let absent = load_security_policy(workspace).expect("absent file");
     assert!(absent.exceptions.is_empty(), "{:?}", absent.exceptions);
     let path = workspace.join("security.toml");
-    std::fs::write(&path, " \n").expect("empty");
+    fs::write(&path, " \n").expect("empty");
     let empty = load_security_policy(workspace).expect("empty file");
     assert!(empty.exceptions.is_empty(), "{:?}", empty.exceptions);
-    std::fs::write(&path, [0xff]).expect("invalid utf8");
+    fs::write(&path, [0xff]).expect("invalid utf8");
     assert!(matches!(
         load_security_policy(workspace),
-        Err(PolicyError::NotUtf8 { rel: _ })
+        Err(PolicyError::NotUtf8 { .. })
     ));
-    std::fs::remove_file(&path).expect("remove");
-    std::fs::create_dir_all(&path).expect("directory");
+    fs::remove_file(&path).expect("remove");
+    fs::create_dir_all(&path).expect("directory");
     assert!(matches!(
         load_security_policy(workspace),
-        Err(PolicyError::Read { rel: _, error: _ })
+        Err(PolicyError::Read { .. })
     ));
 }

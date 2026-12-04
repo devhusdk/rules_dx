@@ -9,18 +9,26 @@ use documentation_ir::proto::{
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::Value;
+use std::error::Error;
 
 const LANGUAGE: &str = "avro";
 const KEY_INCOMPLETE: &str = "avro.incomplete";
 
+/// ArgsError.
 #[derive(Debug)]
 pub enum ArgsError {
+    /// Flag.
     Flag(FlagError),
+    /// NotPair.
+    /// NotPair.
+    /// NotPair.
     NotPair { flag: String, value: String },
+    /// NoSchema.
     NoSchema,
 }
 
 impl fmt::Display for ArgsError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Flag(error) => error.fmt(f),
@@ -30,39 +38,53 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl core::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl Error for ArgsError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
-            Self::NotPair { flag: _, value: _ } | Self::NoSchema => None,
+            Self::NotPair { .. } | Self::NoSchema => None,
         }
     }
 }
 
 impl From<FlagError> for ArgsError {
+    #[inline]
     fn from(error: FlagError) -> Self {
         Self::Flag(error)
     }
 }
 
+/// AvroExtractError.
 #[derive(Debug)]
 pub enum AvroExtractError {
+    /// Read.
     Read(PathIoError),
+    /// InvalidPackage.
     InvalidPackage {
+        /// Package.
         package: String,
     },
+    /// InvalidJson.
     InvalidJson {
+        /// File.
         file: String,
+        /// Source.
         source: serde_json::Error,
     },
+    /// NoNamedType.
     NoNamedType {
+        /// Package.
         package: String,
     },
+    /// InvalidIr.
     InvalidIr(documentation_ir::Error),
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for AvroExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -78,34 +100,43 @@ impl fmt::Display for AvroExtractError {
     }
 }
 
-impl core::error::Error for AvroExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl Error for AvroExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
-            Self::InvalidJson { source, file: _ } => Some(source),
+            Self::InvalidJson { source, .. } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { package: _ }
-            | Self::NoNamedType { package: _ }
-            | Self::InvalidIr(_) => None,
+            Self::InvalidPackage { .. } | Self::NoNamedType { .. } | Self::InvalidIr(_) => None,
         }
     }
 }
 
+/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// Package.
     pub package: String,
+    /// Out.
     pub out: String,
+    /// Schemas.
     pub schemas: Vec<(String, String)>,
+    /// Schema dirs.
     pub schema_dirs: Vec<(String, String)>,
+    /// Generated.
     pub generated: Vec<String>,
 }
 
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("avro_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: avro_extract --package NAME --out FILE (--schema FILE=SRC | --schema-dir DIR=SRC)... [--generated SRC]..."
 }
@@ -122,6 +153,12 @@ fn pair(flag: &str, value: &str) -> Result<(String, String), ArgsError> {
     }
 }
 
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut flags = documentation_ir::tool::flags(
         args,
@@ -154,6 +191,12 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     Ok(options)
 }
 
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), AvroExtractError> {
     let mut inputs: Vec<(String, String, String)> = Vec::new();
     for (file, source) in &options.schemas {
@@ -548,6 +591,12 @@ impl Builder<'_> {
     }
 }
 
+/// Convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn convert(
     inputs: &[(String, String, String)],
     options: &Options,

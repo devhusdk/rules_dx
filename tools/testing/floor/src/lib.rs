@@ -1,24 +1,39 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Checks that a consumer module graph resolves every dependency at its floor.
 
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
+
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
+/// Environment variable that carries the version overrides.
 pub const OVERRIDES_ENV: &str = "DX_CONSUMER_OVERRIDES";
 
+/// Override value that selects every tested version.
 pub const TESTED_KEYWORD: &str = "tested";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pins {
+    /// The lowest supported version.
     pub floor: String,
+    /// The version the tests run against.
     pub tested: String,
 }
 
+/// Pins keyed by module name.
 pub type Table = BTreeMap<String, Pins>;
 
+/// Overridden versions keyed by module name.
 pub type Overrides = BTreeMap<String, String>;
 
+/// Parses the JSON table of pins.
+///
+/// # Errors
+///
+/// Fails when the JSON is malformed or an entry lacks a string `floor` or `tested`.
+#[inline]
 pub fn parse_table(json: &str) -> Result<Table, String> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|error| format!("table JSON: {error}"))?;
@@ -31,13 +46,13 @@ pub fn parse_table(json: &str) -> Result<Table, String> {
                 .map(str::to_owned)
                 .ok_or_else(|| format!("table entry {module:?} has no string {key:?}"))
         };
-        table.insert(
+        drop(table.insert(
             module.clone(),
             Pins {
                 floor: pin("floor")?,
                 tested: pin("tested")?,
             },
-        );
+        ));
     }
     Ok(table)
 }
@@ -49,6 +64,12 @@ fn safe(token: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
 
+/// Parses `module=version` pairs without checking a table.
+///
+/// # Errors
+///
+/// Fails when an item is malformed, unsafe or names a module twice.
+#[inline]
 pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     let mut overrides = Overrides::new();
     for item in spec
@@ -56,12 +77,12 @@ pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
         .map(str::trim)
         .filter(|item| !item.is_empty())
     {
-        let Some((module, version)) = item.split_once('=') else {
+        let Some((raw_module, raw_version)) = item.split_once('=') else {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} is not module=version"
             ));
         };
-        let (module, version) = (module.trim(), version.trim());
+        let (module, version) = (raw_module.trim(), raw_version.trim());
         if !safe(module) || !safe(version) {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} needs a module name and a version of letters, digits and . _ + -"
@@ -77,26 +98,32 @@ pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     Ok(overrides)
 }
 
+/// Parses an override spec, accepting `tested` or `module=version` pairs known to the table.
+///
+/// # Errors
+///
+/// Fails when an item is malformed, unsafe, unknown to the table or names a module twice.
+#[inline]
 pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
-    let spec = spec.trim();
-    if spec.is_empty() {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
         return Ok(Overrides::new());
     }
-    if spec == TESTED_KEYWORD {
+    if trimmed == TESTED_KEYWORD {
         return Ok(table
             .iter()
             .map(|(module, pins)| (module.clone(), pins.tested.clone()))
             .collect());
     }
     let mut overrides = Overrides::new();
-    for item in spec.split(',') {
-        let item = item.trim();
-        let Some((module, version)) = item.split_once('=') else {
+    for raw_item in trimmed.split(',') {
+        let item = raw_item.trim();
+        let Some((raw_module, raw_version)) = item.split_once('=') else {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} is not module=version"
             ));
         };
-        let (module, version) = (module.trim(), version.trim());
+        let (module, version) = (raw_module.trim(), raw_version.trim());
         if !safe(module) || !safe(version) {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} needs a module name and a version of letters, digits and . _ + -"
@@ -117,24 +144,33 @@ pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
     Ok(overrides)
 }
 
+/// Renders one `single_version_override` call per override.
+#[inline]
 #[must_use]
 pub fn render_overrides(overrides: &Overrides) -> String {
-    let mut text = String::new();
-    for (module, version) in overrides {
-        text.push_str(&format!(
-            "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)\n"
-        ));
-    }
-    text
+    overrides
+        .iter()
+        .map(|(module, version)| {
+            format!(
+                "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)\n"
+            )
+        })
+        .collect()
 }
 
+/// Pins the direct deps in `module_bazel` and appends the override calls.
+///
+/// # Errors
+///
+/// Fails when `module_bazel` does not parse or an edit is rejected.
+#[inline]
 pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<String, String> {
     let mut text = module_bazel.to_owned();
     for (module, version) in overrides {
         let file = ModuleFile::parse(&text).map_err(|error| error.to_string())?;
         match file.set_bazel_dep_version(module, version) {
             Ok(edited) => text = edited,
-            Err(ModuleError::NotFound { name: _ }) => {}
+            Err(ModuleError::NotFound { .. }) => {}
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -144,7 +180,7 @@ pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<Stri
     Ok(text)
 }
 
-fn collect<'a>(node: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Value>) {
+fn collect<'node>(node: &'node serde_json::Value, found: &mut Vec<&'node serde_json::Value>) {
     found.push(node);
     if let Some(children) = node
         .get("dependencies")
@@ -156,6 +192,9 @@ fn collect<'a>(node: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Valu
     }
 }
 
+/// Returns one problem per module that does not resolve to its expected version.
+#[inline]
+#[must_use]
 pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<String> {
     let root: serde_json::Value = match serde_json::from_str(graph) {
         Ok(root) => root,
@@ -173,12 +212,16 @@ pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<Str
             .filter(|node| node.get("name").and_then(serde_json::Value::as_str) == Some(module))
         {
             if let Some(version) = node.get("version").and_then(serde_json::Value::as_str) {
-                resolved.insert(version.to_owned());
+                resolved.extend([version.to_owned()]);
                 if let Some(by) = node
                     .get("resolvedRequestedBy")
                     .and_then(serde_json::Value::as_array)
                 {
-                    requesters.extend(by.iter().filter_map(|v| v.as_str()).map(str::to_owned));
+                    requesters.extend(
+                        by.iter()
+                            .filter_map(|value| value.as_str())
+                            .map(str::to_owned),
+                    );
                 }
             }
         }
@@ -190,7 +233,9 @@ pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<Str
             problems.push(format!(
                 "{module} resolves to several versions {resolved:?}"
             ));
-        } else if version != expected {
+            continue;
+        }
+        if version != expected {
             let direction = match compare_module_versions(version, expected) {
                 Ordering::Greater => "above",
                 Ordering::Less | Ordering::Equal => "below",

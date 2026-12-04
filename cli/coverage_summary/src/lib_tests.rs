@@ -1,22 +1,5 @@
 use super::*;
 
-fn inputs(invocation_id: &str) -> Inputs {
-    Inputs {
-        platform: "linux_x86_64".to_owned(),
-        invocation_id: invocation_id.to_owned(),
-        run: Run {
-            sha: "abc123".to_owned(),
-            server_url: "https://github.example".to_owned(),
-            repository: "devhusdk/rules_dx".to_owned(),
-            run_id: "1".to_owned(),
-        },
-        dx_rc: Some("0\n".to_owned()),
-        events: String::new(),
-        changed_lines: String::new(),
-        profiles: Vec::new(),
-    }
-}
-
 const CASES: [(&str, &str); 4] = [
     ("", "<!-- dx-coverage-summary: coverage linux_x86_64 -->"),
     ("b", "<!-- dx-coverage-summary: coverage linux_x86_64 b -->"),
@@ -27,12 +10,26 @@ const CASES: [(&str, &str); 4] = [
     ("c", "<!-- dx-coverage-summary: coverage linux_x86_64 c -->"),
 ];
 
+fn inputs(invocation_id: &str) -> Inputs {
+    Inputs::new(
+        "linux_x86_64".to_owned(),
+        invocation_id.to_owned(),
+        Run::new(
+            "abc123".to_owned(),
+            "https://github.example".to_owned(),
+            "devhusdk/rules_dx".to_owned(),
+            "1".to_owned(),
+        ),
+        Some("0\n".to_owned()),
+        String::new(),
+        String::new(),
+        Vec::new(),
+    )
+}
+
 #[test]
 fn each_invocation_has_its_own_coverage_marker() {
-    let bodies: Vec<String> = CASES
-        .iter()
-        .map(|(invocation, _)| render(&inputs(invocation)))
-        .collect();
+    let bodies: Vec<String> = CASES.iter().map(|case| render(&inputs(case.0))).collect();
     for (index, &(invocation, marker)) in CASES.iter().enumerate() {
         assert_eq!(
             bodies[index].lines().next(),
@@ -166,15 +163,15 @@ fn a_changed_line_line_never_changes_a_passing_exit() {
 
 #[test]
 fn clock_rounds_down_to_whole_seconds() {
-    assert_eq!(clock(0.0), "0m00s");
-    assert_eq!(clock(59_999_999.0), "0m59s");
-    assert_eq!(clock(3_661_000_000.0), "61m01s");
+    assert_eq!(clock(0), "0m00s");
+    assert_eq!(clock(59_999_999), "0m59s");
+    assert_eq!(clock(3_661_000_000), "61m01s");
 }
 
 #[test]
 fn clock_never_goes_negative() {
-    assert_eq!(clock(-5_000_000.0), "0m00s");
-    assert_eq!(clock(f64::NAN), "0m00s");
+    assert_eq!(clock(-5_000_000), "0m00s");
+    assert_eq!(clock(i64::MIN), "0m00s");
 }
 
 #[test]

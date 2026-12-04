@@ -2,7 +2,8 @@ use super::ReportError;
 use super::junit_types::{JunitCase, JunitMessage};
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
+use std::str;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
     ReportError::InvalidJunit {
@@ -10,6 +11,12 @@ fn junit_error(detail: impl Into<String>) -> ReportError {
     }
 }
 
+/// Parse test xml.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_test_xml(
     bytes: &[u8],
     shard: u32,
@@ -28,19 +35,18 @@ pub fn parse_test_xml(
                 return Err(junit_error("testcase without name"));
             }
             let (failure, error, skipped) = match &case.status {
-                quick_junit::TestCaseStatus::Success { flaky_runs: _ } => (None, None, None),
+                quick_junit::TestCaseStatus::Success { .. } => (None, None, None),
                 quick_junit::TestCaseStatus::NonSuccess {
                     kind,
                     message,
                     description,
-                    ty: _,
-                    reruns: _,
+                    ..
                 } => {
                     let note = JunitMessage {
-                        message: message.as_ref().map(|m| m.as_str().to_owned()),
+                        message: message.as_ref().map(|item| item.as_str().to_owned()),
                         text: description
                             .as_ref()
-                            .map(|d| d.as_str().to_owned())
+                            .map(|item| item.as_str().to_owned())
                             .unwrap_or_default(),
                     };
                     match kind {
@@ -51,37 +57,37 @@ pub fn parse_test_xml(
                 quick_junit::TestCaseStatus::Skipped {
                     message,
                     description,
-                    ty: _,
+                    ..
                 } => (
                     None,
                     None,
                     Some(JunitMessage {
-                        message: message.as_ref().map(|m| m.as_str().to_owned()),
+                        message: message.as_ref().map(|item| item.as_str().to_owned()),
                         text: description
                             .as_ref()
-                            .map(|d| d.as_str().to_owned())
+                            .map(|item| item.as_str().to_owned())
                             .unwrap_or_default(),
                     }),
                 ),
             };
             cases.push(JunitCase {
                 name: case.name.as_str().to_owned(),
-                classname: case.classname.as_ref().map(|c| c.as_str().to_owned()),
-                time: case.time.map_or(0.0, |d| d.as_secs_f64()),
+                classname: case.classname.as_ref().map(|ch| ch.as_str().to_owned()),
+                time: case.time.map_or(0.0, |item| item.as_secs_f64()),
                 failure,
                 error,
                 skipped,
-                system_out: case.system_out.as_ref().map(|s| s.as_str().to_owned()),
-                system_err: case.system_err.as_ref().map(|s| s.as_str().to_owned()),
+                system_out: case.system_out.as_ref().map(|text_value| text_value.as_str().to_owned()),
+                system_err: case.system_err.as_ref().map(|text_value| text_value.as_str().to_owned()),
                 shard,
                 attempt,
                 run: 0,
                 configuration: None,
-                file: case.extra.get("file").map(|f| f.as_str().to_owned()),
+                file: case.extra.get("file").map(|item| item.as_str().to_owned()),
                 line: case
                     .extra
                     .get("line")
-                    .and_then(|l| l.as_str().trim().parse().ok()),
+                    .and_then(|item| item.as_str().trim().parse().ok()),
             });
         }
     }
@@ -97,7 +103,7 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
                     "<testsuites><testsuite name=\"dx\">{normalized}</testsuite></testsuites>"
                 );
                 quick_junit::Report::deserialize_from_str(&wrapped)
-                    .map_err(|e| junit_error(format!("malformed test XML: {e}")))
+                    .map_err(|err| junit_error(format!("malformed test XML: {err}")))
             } else {
                 Ok(report)
             }
@@ -108,7 +114,7 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
                 let inner = strip_leading_decl(&normalized);
                 let wrapped = format!("<testsuites>{inner}</testsuites>");
                 quick_junit::Report::deserialize_from_str(&wrapped)
-                    .map_err(|e| junit_error(format!("malformed test XML: {e}")))
+                    .map_err(|err| junit_error(format!("malformed test XML: {err}")))
             } else {
                 Err(junit_error(format!("malformed test XML: {first}")))
             }
@@ -148,18 +154,18 @@ fn decode_markup(out: &mut String, text: &str) {
                     Some(hex) => u32::from_str_radix(hex, 16).ok()?,
                     None => digits.parse::<u32>().ok()?,
                 };
-                let c = char::from_u32(code)
-                    .filter(|c| matches!(c, '\t' | '\n' | '\r') || *c >= ' ')?;
-                Some((c, after))
+                let ch = char::from_u32(code)
+                    .filter(|ch| matches!(ch, '\t' | '\n' | '\r') || *ch >= ' ')?;
+                Some((ch, after))
             });
-        if let Some((c, after)) = decoded {
-            match c {
+        if let Some((ch, after)) = decoded {
+            match ch {
                 '&' => out.push_str("&amp;"),
                 '<' => out.push_str("&lt;"),
                 '>' => out.push_str("&gt;"),
                 '"' => out.push_str("&quot;"),
                 '\'' => out.push_str("&apos;"),
-                _ => out.push(c),
+                _ => out.push(ch),
             }
             rest = after;
         } else {
@@ -205,7 +211,7 @@ fn normalize_document(text: &str) -> String {
     loop {
         match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) => match rewrite_attributes(&e) {
+            Ok(Event::Start(err)) => match rewrite_attributes(&err) {
                 Ok(Some(elem)) => {
                     changed = true;
                     if writer.write_event(Event::Start(elem)).is_err() {
@@ -213,13 +219,13 @@ fn normalize_document(text: &str) -> String {
                     }
                 }
                 Ok(None) => {
-                    if writer.write_event(Event::Start(e)).is_err() {
+                    if writer.write_event(Event::Start(err)).is_err() {
                         return text.to_owned();
                     }
                 }
                 Err(()) => return text.to_owned(),
             },
-            Ok(Event::Empty(e)) => match rewrite_attributes(&e) {
+            Ok(Event::Empty(err)) => match rewrite_attributes(&err) {
                 Ok(Some(elem)) => {
                     changed = true;
                     if writer.write_event(Event::Empty(elem)).is_err() {
@@ -227,7 +233,7 @@ fn normalize_document(text: &str) -> String {
                     }
                 }
                 Ok(None) => {
-                    if writer.write_event(Event::Empty(e)).is_err() {
+                    if writer.write_event(Event::Empty(err)).is_err() {
                         return text.to_owned();
                     }
                 }
@@ -249,11 +255,11 @@ fn normalize_document(text: &str) -> String {
     String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
 }
 
-fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'static>>, ()> {
+fn rewrite_attributes<'a>(err: &'a BytesStart<'_>) -> Result<Option<BytesStart<'static>>, ()> {
     let mut kept: Vec<Attribute<'a>> = Vec::new();
     let mut changed = false;
     let mut named = false;
-    for attr in e.attributes() {
+    for attr in err.attributes() {
         let Attribute { key, value } = attr.map_err(drop)?;
         named |= key.as_ref() == b"name";
         if key.as_ref() == b"timestamp" {
@@ -271,11 +277,11 @@ fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'st
             });
         }
     }
-    let unnamed_suite = e.name().as_ref() == b"testsuite" && !named;
+    let unnamed_suite = err.name().as_ref() == b"testsuite" && !named;
     if !changed && !unnamed_suite {
         return Ok(None);
     }
-    let name = e.name();
+    let name = err.name();
     let name = core::str::from_utf8(name.as_ref()).map_err(drop)?;
     let mut elem = BytesStart::new(name).into_owned();
     for attr in kept {
@@ -292,7 +298,7 @@ fn escape_inner_quotes(value: Cow<'_, [u8]>) -> Cow<'_, [u8]> {
         return value;
     }
     let mut out = Vec::with_capacity(value.len());
-    for (index, part) in value.split(|b| *b == b'"').enumerate() {
+    for (index, part) in value.split(|right| *right == b'"').enumerate() {
         if index > 0 {
             out.extend_from_slice(b"&quot;");
         }

@@ -1,35 +1,58 @@
 use crate::prune::records::SetupRecordView;
 use dx_atomic_fs::lease::GenerationUse;
+use std::mem;
 
+/// GenerationView.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationView {
+    /// Kind.
     pub kind: GenerationUse,
+    /// Hex.
     pub hex: String,
 }
 
+/// PruneInputs.
 #[derive(Clone, Copy)]
 pub struct PruneInputs<'a> {
+    /// Records.
     pub records: &'a [SetupRecordView],
+    /// Generations.
     pub generations: &'a [GenerationView],
+    /// Current hex.
     pub current_hex: Option<&'a str>,
+    /// Active setup hexes.
     pub active_setup_hexes: &'a [String],
+    /// Active generation hexes.
     pub active_generation_hexes: &'a [String],
+    /// Unmanaged names.
     pub unmanaged_names: &'a [String],
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Previous hex.
     pub previous_hex: Option<&'a str>,
 }
 
+/// PrunePlan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrunePlan {
+    /// Prune setup records.
     pub prune_setup_records: Vec<String>,
+    /// Prune generations.
     pub prune_generations: Vec<GenerationView>,
+    /// Refused unmanaged.
     pub refused_unmanaged: Vec<String>,
+    /// Preserved current.
     pub preserved_current: Option<String>,
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Preserved unobserved setup records.
     pub preserved_unobserved_setup_records: Vec<String>,
+    /// Preserved unobserved generations.
     pub preserved_unobserved_generations: Vec<GenerationView>,
 }
 
+/// Plan prune.
+#[inline]
 pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     let mut retained: Vec<&str> = Vec::new();
     if let Some(current) = inputs.current_hex {
@@ -86,8 +109,8 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     if inputs.observation_unknown {
         match inputs.previous_hex {
             None => {
-                preserved_unobserved_setup_records = core::mem::take(&mut prune_setup_records);
-                preserved_unobserved_generations = core::mem::take(&mut prune_generations);
+                preserved_unobserved_setup_records = mem::take(&mut prune_setup_records);
+                preserved_unobserved_generations = mem::take(&mut prune_generations);
             }
             Some(previous) => {
                 let sides = inputs
@@ -182,7 +205,7 @@ mod tests {
             generation(GenerationUse::Generated, '4'),
         ];
         let plan = plan_prune(inputs(&records, &generations, Some(&current.hex)));
-        assert_eq!(plan.prune_setup_records, vec![stale.hex]);
+        assert_eq!(plan.prune_setup_records, vec![stale.hex.clone()]);
         assert_eq!(
             plan.prune_generations,
             vec![
@@ -190,7 +213,7 @@ mod tests {
                 generation(GenerationUse::Generated, '4'),
             ]
         );
-        assert_eq!(plan.preserved_current, Some(current.hex));
+        assert_eq!(plan.preserved_current, Some(current.hex.clone()));
         assert_eq!(plan.refused_unmanaged, [] as [String; 0]);
     }
 
@@ -204,7 +227,10 @@ mod tests {
         ];
         let plan = plan_prune(inputs(&records, &generations, Some(&current.hex)));
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(
+            plan.prune_generations,
+            [] as [crate::prune::planning::GenerationView; 0]
+        );
     }
 
     #[test]
@@ -216,7 +242,7 @@ mod tests {
             generation(GenerationUse::Environment, '3'),
             generation(GenerationUse::Generated, '4'),
         ];
-        let active_setup = vec![active_record.hex];
+        let active_setup = vec![active_record.hex.clone()];
         let active_generations = vec![digest('3'), digest('4')];
         let plan = plan_prune(PruneInputs {
             records: &records,
@@ -229,7 +255,10 @@ mod tests {
             previous_hex: None,
         });
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(
+            plan.prune_generations,
+            [] as [crate::prune::planning::GenerationView; 0]
+        );
     }
 
     #[test]
@@ -276,7 +305,10 @@ mod tests {
         });
         assert!(plan.observation_unknown);
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(
+            plan.prune_generations,
+            [] as [crate::prune::planning::GenerationView; 0]
+        );
         assert_eq!(plan.preserved_unobserved_setup_records, vec![stale.hex]);
         assert_eq!(plan.preserved_unobserved_generations, generations);
         assert_eq!(plan.preserved_current, Some(current.hex));
@@ -328,7 +360,7 @@ mod tests {
         assert_eq!(plan.preserved_unobserved_setup_records, [] as [String; 0]);
         assert_eq!(
             plan.preserved_unobserved_generations,
-            [] as [GenerationView; 0]
+            [] as [crate::prune::planning::GenerationView; 0]
         );
     }
 }

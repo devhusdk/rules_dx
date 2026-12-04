@@ -1,9 +1,13 @@
-use core::time::Duration;
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use alloc::sync::{Arc, Mutex};
+use core::time::Duration;
 
 use super::*;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::thread;
 
 #[derive(Clone)]
 enum Reply {
@@ -43,7 +47,7 @@ impl Server {
         let full = Arc::new(Mutex::new(Vec::new()));
         let full_log = Arc::clone(&full);
         let replies = replies.to_vec();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             for (index, stream) in listener.incoming().enumerate() {
                 let Ok(stream) = stream else { return };
                 let reply = replies
@@ -53,7 +57,7 @@ impl Server {
                     .expect("a reply");
                 let log = Arc::clone(&log);
                 let full_log = Arc::clone(&full_log);
-                std::thread::spawn(move || answer(stream, &reply, &log, &full_log));
+                thread::spawn(move || answer(stream, &reply, &log, &full_log));
             }
         });
         Self { url, seen, full }
@@ -218,7 +222,7 @@ fn a_stalled_server_fails_after_the_idle_timeout() {
         .sha256(&url, &[], 10_000_000)
         .expect_err("stalled");
     assert!(
-        matches!(&error, Error::Transport { url: failed, message: _ } if *failed == url),
+        matches!(&error, Error::Transport { url: failed, .. } if *failed == url),
         "{error}"
     );
     assert_eq!(server.requests().len(), 2, "the stall is retried");
@@ -241,10 +245,7 @@ fn a_refused_connection_is_reported() {
     let url = format!("http://{}/a", listener.local_addr().expect("address"));
     drop(listener);
     let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
-    assert!(
-        matches!(&error, Error::Transport { url: _, message: _ }),
-        "{error}"
-    );
+    assert!(matches!(&error, Error::Transport { .. }), "{error}");
 }
 
 #[test]
@@ -255,7 +256,7 @@ fn head_returns_the_headers() {
         .head(&url, &[("Accept", "x/y")])
         .expect("head");
     assert_eq!(
-        headers.get("content-length").and_then(|v| v.to_str().ok()),
+        headers.get("content-length").and_then(|value| value.to_str().ok()),
         Some("0")
     );
     assert_eq!(server.requests(), ["HEAD /a HTTP/1.1"]);
@@ -336,10 +337,7 @@ fn no_proxy_hosts_skip_the_proxy() {
         .expect("client")
         .bytes(&url, &[], 1024)
         .expect_err("nothing listens");
-    assert!(
-        matches!(&error, Error::Transport { url: _, message: _ }),
-        "{error}"
-    );
+    assert!(matches!(&error, Error::Transport { .. }), "{error}");
     assert_eq!(proxy.requests(), [] as [String; 0]);
 }
 
@@ -388,7 +386,7 @@ fn bundle_env(path: &Path) -> impl Fn(&str) -> Option<String> {
 fn the_ca_bundle_replaces_the_os_trust_store() {
     let dir = tempfile::tempdir().expect("dir");
     let path = dir.path().join("ca.pem");
-    std::fs::write(&path, CA).expect("write");
+    fs::write(&path, CA).expect("write");
     assert!(matches!(
         root_certs(&bundle_env(&path)),
         Ok(RootCerts::Specific(certs)) if certs.len() == 1
@@ -411,7 +409,7 @@ fn an_unusable_ca_bundle_fails_the_client() {
         "{error}"
     );
     let empty = dir.path().join("empty.pem");
-    std::fs::write(&empty, "no certificates here\n").expect("write");
+    fs::write(&empty, "no certificates here\n").expect("write");
     let error = Client::with_env(Settings::default(), bundle_env(&empty))
         .map(|_| ())
         .expect_err("no certificates");
@@ -554,7 +552,7 @@ fn without_redirects_the_3xx_answer_is_returned() {
 }
 
 fn entries(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
+    let mut names: Vec<String> = fs::read_dir(dir)
         .expect("list")
         .map(|entry| {
             entry
@@ -578,7 +576,7 @@ fn download_to_lands_the_file() {
         client(quick()).download_to(&url, &[], &dest, 1024),
         Ok(dx_digest::sha256_hex(b"alpha"))
     );
-    assert_eq!(std::fs::read(&dest).expect("read"), b"alpha");
+    assert_eq!(fs::read(&dest).expect("read"), b"alpha");
     assert_eq!(entries(&dir.path().join("sub")), ["a.bin"]);
 }
 
@@ -599,9 +597,6 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
     let error = client(once())
         .download_to(&url, &[], &dest, 1024)
         .expect_err("cut");
-    assert!(
-        matches!(error, Error::Transport { url: _, message: _ }),
-        "{error}"
-    );
+    assert!(matches!(error, Error::Transport { .. }), "{error}");
     assert_eq!(entries(dir.path()), [] as [String; 0]);
 }

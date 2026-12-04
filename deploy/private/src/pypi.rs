@@ -10,84 +10,61 @@ use crate::run::{
 use crate::stage::{copy_verified, tempfile_stage_dir};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use std::fmt;
+use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::io::Write as _;
+use crate::http;
+use std::fs;
+use core::iter;
+use crate::run;
+use base64::engine::general_purpose;
+use std::fs::File;
+use core::error::Error;
+use alloc::string::FromUtf8Error;
+
+const NATIVE_SUFFIXES: &[&str] = &[".so", ".pyd", ".dylib"];
+const BUILD_ONLY_SUFFIXES: &[&str] = &[".h", ".a", ".lib", ".obj", ".o", ".pdb"];
+
+pub(crate) const PYPI_GATE: OwnerGate = OwnerGate {
+    tool: "pypi_deploy",
+    action: "upload",
+    credentials: &[],
+    approved: "PYPI_PUBLISH_APPROVED",
+};
+
+const PYPI_OIDC_ENV: &[&str] = &[
+    "ACTIONS_ID_TOKEN_REQUEST_URL",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+    "SIGSTORE_ID_TOKEN",
+    "REQUESTS_CA_BUNDLE",
+    "SSL_CERT_FILE",
+];
+
+const TWINE_CHILD_ENV_EXTRA: &[&str] = &["REQUESTS_CA_BUNDLE"];
 
 #[derive(Debug)]
-pub struct PairMismatch {
-    pub wheel: String,
-    pub project: String,
-    pub version: String,
-    pub sdist: String,
-    pub sdist_project: String,
-    pub sdist_version: String,
+pub(crate) struct PairMismatch {
+    project: String,
+    sdist: String,
+    sdist_project: String,
+    sdist_version: String,
+    version: String,
+    wheel: String,
 }
 
 #[derive(Debug)]
-pub enum PypiError {
-    InvalidWheelName(String),
-    InvalidSdistName(String),
-    UnsupportedArtifact(String),
-    InvalidIdentity(String),
+pub(crate) enum PypiError {
+    ApiCheck(ApiCheckError),
     Basename(io::Error),
-    OpenWheel {
-        name: String,
-        source: io::Error,
-    },
-    NotZip {
-        name: String,
-        source: io::Error,
-    },
-    NoRecord(String),
-    ReadMember {
-        member: String,
-        name: String,
-        source: io::Error,
-    },
-    MissingMember {
-        member: String,
-        name: String,
-    },
-    MemberUtf8 {
-        member: String,
-        name: String,
-        source: std::string::FromUtf8Error,
-    },
-    NativeInNoneAny {
-        name: String,
-        path: String,
-    },
     BuildOnlyFile {
         name: String,
         path: String,
     },
-    TagNotListed {
-        name: String,
-        tag: String,
-    },
-    PurelibWithPlatform(String),
-    WrongPlatform {
-        name: String,
-        platforms: String,
-        path: String,
-    },
-    WrongAbi {
-        name: String,
-        abi: String,
-        path: String,
-        built: String,
-    },
-    PairMismatch(Box<PairMismatch>),
-    Wheelhouse(PathIoError),
     Copy {
         path: PathBuf,
         source: io::Error,
     },
-    NoTrustedPublishing(String),
-    HttpClient(dx_http::Error),
-    IdentityRequest(dx_http::Error),
-    IdentityNoValue,
     CrossRepo {
         workflow_ref: String,
         repository: String,
@@ -97,14 +74,66 @@ pub enum PypiError {
         status: u16,
         detail: String,
     },
-    MissingCredentials,
-    SignRun(RunError),
-    SignFailed(String),
-    NoAttestation(PathBuf),
-    InvalidBaseline(String),
-    TempDir(io::Error),
     Griffe(RunError),
-    ApiCheck(ApiCheckError),
+    HttpClient(dx_http::Error),
+    IdentityNoValue,
+    IdentityRequest(dx_http::Error),
+    InvalidBaseline(String),
+    InvalidIdentity(String),
+    InvalidSdistName(String),
+    InvalidWheelName(String),
+    MemberUtf8 {
+        member: String,
+        name: String,
+        source: FromUtf8Error,
+    },
+    MissingCredentials,
+    MissingMember {
+        member: String,
+        name: String,
+    },
+    NativeInNoneAny {
+        name: String,
+        path: String,
+    },
+    NoAttestation(PathBuf),
+    NoRecord(String),
+    NoTrustedPublishing(String),
+    NotZip {
+        name: String,
+        source: io::Error,
+    },
+    OpenWheel {
+        name: String,
+        source: io::Error,
+    },
+    PairMismatch(Box<PairMismatch>),
+    PurelibWithPlatform(String),
+    ReadMember {
+        member: String,
+        name: String,
+        source: io::Error,
+    },
+    SignFailed(String),
+    SignRun(RunError),
+    TagNotListed {
+        name: String,
+        tag: String,
+    },
+    TempDir(io::Error),
+    UnsupportedArtifact(String),
+    Wheelhouse(PathIoError),
+    WrongAbi {
+        name: String,
+        abi: String,
+        path: String,
+        built: String,
+    },
+    WrongPlatform {
+        name: String,
+        platforms: String,
+        path: String,
+    },
 }
 
 impl fmt::Display for PypiError {
@@ -225,24 +254,22 @@ impl fmt::Display for PypiError {
     }
 }
 
-impl core::error::Error for PypiError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl Error for PypiError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Basename(source)
-            | Self::OpenWheel { source, name: _ }
-            | Self::NotZip { source, name: _ }
-            | Self::ReadMember {
-                source,
-                member: _,
-                name: _,
-            }
-            | Self::Copy { source, path: _ }
+            | Self::OpenWheel { source, .. }
+            | Self::NotZip { source, .. }
+            | Self::ReadMember { source, .. }
+            | Self::Copy { source, .. }
             | Self::TempDir(source) => Some(source),
-            Self::MemberUtf8 {
-                source,
-                member: _,
-                name: _,
-            } => Some(source),
+            Self::MemberUtf8 { source, .. } => Some(source),
             Self::Wheelhouse(source) => Some(source),
             Self::HttpClient(source) | Self::IdentityRequest(source) | Self::Exchange(source) => {
                 Some(source)
@@ -254,33 +281,18 @@ impl core::error::Error for PypiError {
             | Self::UnsupportedArtifact(_)
             | Self::InvalidIdentity(_)
             | Self::NoRecord(_)
-            | Self::MissingMember { member: _, name: _ }
-            | Self::NativeInNoneAny { name: _, path: _ }
-            | Self::BuildOnlyFile { name: _, path: _ }
-            | Self::TagNotListed { name: _, tag: _ }
+            | Self::MissingMember { .. }
+            | Self::NativeInNoneAny { .. }
+            | Self::BuildOnlyFile { .. }
+            | Self::TagNotListed { .. }
             | Self::PurelibWithPlatform(_)
-            | Self::WrongPlatform {
-                name: _,
-                platforms: _,
-                path: _,
-            }
-            | Self::WrongAbi {
-                name: _,
-                abi: _,
-                path: _,
-                built: _,
-            }
+            | Self::WrongPlatform { .. }
+            | Self::WrongAbi { .. }
             | Self::PairMismatch(_)
             | Self::NoTrustedPublishing(_)
             | Self::IdentityNoValue
-            | Self::CrossRepo {
-                workflow_ref: _,
-                repository: _,
-            }
-            | Self::ExchangeRefused {
-                status: _,
-                detail: _,
-            }
+            | Self::CrossRepo { .. }
+            | Self::ExchangeRefused { .. }
             | Self::MissingCredentials
             | Self::SignFailed(_)
             | Self::NoAttestation(_)
@@ -289,129 +301,13 @@ impl core::error::Error for PypiError {
     }
 }
 
-fn pypi_valid_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    !bytes.is_empty()
-        && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
-        && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-}
-
-pub fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {
-    let (name, version) = if let Some(stem) = base.strip_suffix(".whl") {
-        let parts: Vec<&str> = stem.split('-').collect();
-        match parts.as_slice() {
-            &[name, version, _, _, _] | &[name, version, _, _, _, _] => (name, version),
-            _ => return Err(PypiError::InvalidWheelName(base.to_owned())),
-        }
-    } else if let Some(stem) = base.strip_suffix(".tar.gz") {
-        stem.rsplit_once('-')
-            .ok_or_else(|| PypiError::InvalidSdistName(base.to_owned()))?
-    } else {
-        return Err(PypiError::UnsupportedArtifact(base.to_owned()));
-    };
-    if !pypi_valid_name(name) || version.is_empty() {
-        return Err(PypiError::InvalidIdentity(base.to_owned()));
-    }
-    Ok((dx_ecosystems::pep503_name(name), version.to_owned()))
-}
-
-const NATIVE_SUFFIXES: &[&str] = &[".so", ".pyd", ".dylib"];
-const BUILD_ONLY_SUFFIXES: &[&str] = &[".h", ".a", ".lib", ".obj", ".o", ".pdb"];
-
-fn pypi_check_wheel_contents(wheel: &Path) -> Result<(), PypiError> {
-    let name = basename(wheel).map_err(PypiError::Basename)?;
-    let file = std::fs::File::open(wheel).map_err(|source| PypiError::OpenWheel {
-        name: name.clone(),
-        source,
-    })?;
-    let names = dx_archive::zip_names(file).map_err(|source| PypiError::NotZip {
-        name: name.clone(),
-        source,
-    })?;
-    let record_name = names
-        .into_iter()
-        .find(|entry| entry.ends_with(".dist-info/RECORD") && entry.matches('/').count() == 1)
-        .ok_or_else(|| PypiError::NoRecord(name.clone()))?;
-    let record = read_wheel_text(wheel, &name, &record_name)?;
-    let none_any = name.ends_with("-none-any.whl");
-    let tags = FilenameTags::parse(&name);
-    let mut has_native = false;
-    for line in record.lines() {
-        let path = line.split(',').next().unwrap_or("");
-        let lower = path.to_ascii_lowercase();
-        let native = NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix));
-        has_native |= native;
-        if native && let Some(tags) = &tags {
-            tags.check_native(&name, path, &lower)?;
-        }
-        if none_any && NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
-            return Err(PypiError::NativeInNoneAny {
-                name,
-                path: path.to_owned(),
-            });
-        }
-        if BUILD_ONLY_SUFFIXES
-            .iter()
-            .any(|suffix| lower.ends_with(suffix))
-        {
-            return Err(PypiError::BuildOnlyFile {
-                name,
-                path: path.to_owned(),
-            });
-        }
-    }
-    if let Some(tags) = tags
-        && (has_native || !tags.platforms.iter().all(|platform| platform == "any"))
-    {
-        let wheel_name = record_name.replace("RECORD", "WHEEL");
-        let metadata = read_wheel_text(wheel, &name, &wheel_name)?;
-        tags.check_metadata(&name, &metadata)?;
-    }
-    Ok(())
-}
-
-fn read_wheel_text(wheel: &Path, name: &str, member: &str) -> Result<String, PypiError> {
-    let bytes = dx_archive::read_zip_member(wheel, member, 64 << 20)
-        .map_err(|source| PypiError::ReadMember {
-            member: member.to_owned(),
-            name: name.to_owned(),
-            source,
-        })?
-        .ok_or_else(|| PypiError::MissingMember {
-            member: member.to_owned(),
-            name: name.to_owned(),
-        })?;
-    String::from_utf8(bytes).map_err(|source| PypiError::MemberUtf8 {
-        member: member.to_owned(),
-        name: name.to_owned(),
-        source,
-    })
-}
-
 struct FilenameTags {
-    pythons: Vec<String>,
     abis: Vec<String>,
     platforms: Vec<String>,
+    pythons: Vec<String>,
 }
 
 impl FilenameTags {
-    fn parse(name: &str) -> Option<Self> {
-        let stem = name.strip_suffix(".whl")?;
-        let mut fields = stem.rsplit('-');
-        let platform = fields.next()?;
-        let abi = fields.next()?;
-        let python = fields.next()?;
-        let split = |field: &str| field.split('.').map(str::to_owned).collect();
-        Some(Self {
-            pythons: split(python),
-            abis: split(abi),
-            platforms: split(platform),
-        })
-    }
-
     fn abi_label(&self) -> String {
         self.abis.join(".")
     }
@@ -479,6 +375,144 @@ impl FilenameTags {
         }
         Ok(())
     }
+
+    fn parse(name: &str) -> Option<Self> {
+        let stem = name.strip_suffix(".whl")?;
+        let mut fields = stem.rsplit('-');
+        let platform = fields.next()?;
+        let abi = fields.next()?;
+        let python = fields.next()?;
+        let split = |field: &str| field.split('.').map(str::to_owned).collect();
+        Some(Self {
+            pythons: split(python),
+            abis: split(abi),
+            platforms: split(platform),
+        })
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum PypiAuth {
+    Missing,
+    Token(String),
+    TrustedPublishing,
+}
+
+/// Inputs of the PyPI API check.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct PypiApiCheck<'a> {
+    /// Runfile path of the attestations tool.
+    pub attestations_rloc: &'a str,
+    /// Baseline to compare against.
+    pub baseline: &'a str,
+    /// Runfile path of griffe.
+    pub griffe_rloc: &'a str,
+    /// API check mode.
+    pub mode: &'a str,
+    /// Package file name.
+    pub package: &'a str,
+    /// Source directory.
+    pub src: &'a str,
+}
+
+fn pypi_valid_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+pub(crate) fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {
+    let (name, version) = if let Some(stem) = base.strip_suffix(".whl") {
+        let parts: Vec<&str> = stem.split('-').collect();
+        match parts.as_slice() {
+            &[name, version, _, _, _] | &[name, version, _, _, _, _] => (name, version),
+            _ => return Err(PypiError::InvalidWheelName(base.to_owned())),
+        }
+    } else if let Some(stem) = base.strip_suffix(".tar.gz") {
+        stem.rsplit_once('-')
+            .ok_or_else(|| PypiError::InvalidSdistName(base.to_owned()))?
+    } else {
+        return Err(PypiError::UnsupportedArtifact(base.to_owned()));
+    };
+    if !pypi_valid_name(name) || version.is_empty() {
+        return Err(PypiError::InvalidIdentity(base.to_owned()));
+    }
+    Ok((dx_ecosystems::pep503_name(name), version.to_owned()))
+}
+
+fn pypi_check_wheel_contents(wheel: &Path) -> Result<(), PypiError> {
+    let name = basename(wheel).map_err(PypiError::Basename)?;
+    let file = File::open(wheel).map_err(|source| PypiError::OpenWheel {
+        name: name.clone(),
+        source,
+    })?;
+    let names = dx_archive::zip_names(file).map_err(|source| PypiError::NotZip {
+        name: name.clone(),
+        source,
+    })?;
+    let record_name = names
+        .into_iter()
+        .find(|entry| entry.ends_with(".dist-info/RECORD") && entry.matches('/').count() == 1)
+        .ok_or_else(|| PypiError::NoRecord(name.clone()))?;
+    let record = read_wheel_text(wheel, &name, &record_name)?;
+    let none_any = name.ends_with("-none-any.whl");
+    let tags = FilenameTags::parse(&name);
+    let mut has_native = false;
+    for line in record.lines() {
+        let path = line.split(',').next().unwrap_or("");
+        let lower = path.to_ascii_lowercase();
+        let native = NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix));
+        has_native |= native;
+        if native && let Some(tags) = &tags {
+            tags.check_native(&name, path, &lower)?;
+        }
+        if none_any && NATIVE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
+            return Err(PypiError::NativeInNoneAny {
+                name,
+                path: path.to_owned(),
+            });
+        }
+        if BUILD_ONLY_SUFFIXES
+            .iter()
+            .any(|suffix| lower.ends_with(suffix))
+        {
+            return Err(PypiError::BuildOnlyFile {
+                name,
+                path: path.to_owned(),
+            });
+        }
+    }
+    if let Some(tags) = tags
+        && (has_native || !tags.platforms.iter().all(|platform| platform == "any"))
+    {
+        let wheel_name = record_name.replace("RECORD", "WHEEL");
+        let metadata = read_wheel_text(wheel, &name, &wheel_name)?;
+        tags.check_metadata(&name, &metadata)?;
+    }
+    Ok(())
+}
+
+fn read_wheel_text(wheel: &Path, name: &str, member: &str) -> Result<String, PypiError> {
+    let bytes = dx_archive::read_zip_member(wheel, member, 64 << 20)
+        .map_err(|source| PypiError::ReadMember {
+            member: member.to_owned(),
+            name: name.to_owned(),
+            source,
+        })?
+        .ok_or_else(|| PypiError::MissingMember {
+            member: member.to_owned(),
+            name: name.to_owned(),
+        })?;
+    String::from_utf8(bytes).map_err(|source| PypiError::MemberUtf8 {
+        member: member.to_owned(),
+        name: name.to_owned(),
+        source,
+    })
 }
 
 fn path_python_tag(lower: &str) -> Option<String> {
@@ -522,7 +556,7 @@ fn pypi_check_pair(
     Ok((project, version))
 }
 
-pub fn pypi_build_wheelhouse(
+pub(crate) fn pypi_build_wheelhouse(
     wheel_src: &Path,
     sdist_src: Option<&Path>,
     outdir: &Path,
@@ -560,31 +594,9 @@ pub fn pypi_build_wheelhouse(
     Ok(house)
 }
 
-pub(crate) const PYPI_GATE: OwnerGate = OwnerGate {
-    tool: "pypi_deploy",
-    action: "upload",
-    credentials: &[],
-    approved: "PYPI_PUBLISH_APPROVED",
-};
-
-const PYPI_OIDC_ENV: &[&str] = &[
-    "ACTIONS_ID_TOKEN_REQUEST_URL",
-    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
-    "SIGSTORE_ID_TOKEN",
-    "REQUESTS_CA_BUNDLE",
-    "SSL_CERT_FILE",
-];
-
 fn pypi_oidc_present(var: impl Fn(&str) -> String) -> bool {
     !var("ACTIONS_ID_TOKEN_REQUEST_URL").is_empty()
         && !var("ACTIONS_ID_TOKEN_REQUEST_TOKEN").is_empty()
-}
-
-#[derive(Debug, PartialEq)]
-enum PypiAuth {
-    Token(String),
-    TrustedPublishing,
-    Missing,
 }
 
 fn pypi_auth(var: impl Fn(&str) -> String) -> PypiAuth {
@@ -615,7 +627,7 @@ fn pypi_cross_repo_refusal(jwt: &str) -> Option<PypiError> {
     use base64::Engine as _;
     let payload = jwt.split('.').nth(1)?.trim_end_matches('=');
     let claims: serde_json::Value = serde_json::from_slice(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD
+        &general_purpose::URL_SAFE_NO_PAD
             .decode(payload)
             .ok()?,
     )
@@ -663,7 +675,7 @@ fn pypi_mint_token(
     let mut url = var("ACTIONS_ID_TOKEN_REQUEST_URL");
     url.push(if url.contains('?') { '&' } else { '?' });
     url.push_str("audience=");
-    url.push_str(&crate::http::query_escape(audience));
+    url.push_str(&http::query_escape(audience));
     let authorization = format!("bearer {}", var("ACTIONS_ID_TOKEN_REQUEST_TOKEN"));
     let identity = client
         .text(&url, &[("Authorization", authorization.as_str())], 64 << 10)
@@ -711,10 +723,10 @@ fn pypi_credentials(
 
 fn pypi_sign(signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
     let mut cmd = scrubbed_command(signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
-    cmd.arg("sign").args(files);
+    let _unused9 = cmd.arg("sign").args(files);
     let out = run_publish(&mut cmd).map_err(PypiError::SignRun)?;
     if !out.success() {
-        eprint!("{}", pypi_scrub(&out.stderr, ""));
+        drop(write!(io::stderr(), "{}", pypi_scrub(&out.stderr, "")));
         return Err(PypiError::SignFailed(exit_text(&out)));
     }
     let attestations: Vec<PathBuf> = files
@@ -731,10 +743,8 @@ fn pypi_sign(signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError
     }
 }
 
-const TWINE_CHILD_ENV_EXTRA: &[&str] = &["REQUESTS_CA_BUNDLE"];
-
 fn pypi_scrub(text: &[u8], token: &str) -> String {
-    crate::run::pages_redact(&String::from_utf8_lossy(text), token)
+    run::pages_redact(&String::from_utf8_lossy(text), token)
 }
 
 fn pypi_duplicate_note(output: &str, base: &str, version: &str, url: &str) -> Option<String> {
@@ -760,7 +770,7 @@ fn pypi_upload(
     let (_, version) = match pypi_check_pair(wheel, sdist) {
         Ok(identity) => identity,
         Err(error) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
     };
@@ -783,17 +793,17 @@ fn pypi_upload_staged(
     version: &str,
 ) -> i32 {
     let mut files = Vec::new();
-    for src in core::iter::once(wheel).chain(sdist) {
+    for src in iter::once(wheel).chain(sdist) {
         let copied = basename(src).and_then(|base| {
-            std::fs::create_dir_all(stage)?;
+            fs::create_dir_all(stage)?;
             let dest = stage.join(base);
-            copy_verified(src, &dest)?;
+            let _unused8 = copy_verified(src, &dest)?;
             Ok(dest)
         });
         match copied {
             Ok(dest) => files.push(dest),
             Err(error) => {
-                eprintln!("pypi_deploy: {error}");
+                drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
                 return 1;
             }
         }
@@ -804,73 +814,64 @@ fn pypi_upload_staged(
             &[PUBLISH_CHILD_ENV_KEEP, TWINE_CHILD_ENV_EXTRA],
             &[("TWINE_USERNAME", "__token__"), ("TWINE_PASSWORD", token)],
         );
-        cmd.arg(verb);
+        let _unused7 = cmd.arg(verb);
         cmd
     };
     let mut check = command("check");
-    check.arg("--strict").args(&files);
+    let _unused6 = check.arg("--strict").args(&files);
     match run_publish(&mut check) {
         Ok(out) if out.success() => {}
         Ok(out) => {
-            eprint!("{}", pypi_scrub(&out.stdout, token));
-            eprint!("{}", pypi_scrub(&out.stderr, token));
-            eprintln!("pypi_deploy: twine check failed with {}", exit_text(&out));
+            drop(write!(io::stderr(), "{}", pypi_scrub(&out.stdout, token)));
+            drop(write!(io::stderr(), "{}", pypi_scrub(&out.stderr, token)));
+            drop(writeln!(io::stderr(), "pypi_deploy: twine check failed with {}", exit_text(&out)));
             return 1;
         }
         Err(error) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
     }
     let attestations = match signer.map(|signer| pypi_sign(signer, &files)) {
         Some(Ok(paths)) => paths,
         Some(Err(error)) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
         None => Vec::new(),
     };
     let mut upload = command("upload");
-    upload
+    let _unused5 = upload
         .arg("--non-interactive")
         .arg("--repository-url")
         .arg(registry_url)
         .args(&files);
     if !attestations.is_empty() {
-        upload.arg("--attestations").args(&attestations);
+        let _unused4 = upload.arg("--attestations").args(&attestations);
     }
     let out = match run_publish(&mut upload) {
         Ok(out) => out,
         Err(error) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
     };
     let stdout = pypi_scrub(&out.stdout, token);
     let stderr = pypi_scrub(&out.stderr, token);
-    print!("{stdout}");
-    eprint!("{stderr}");
+    drop(write!(io::stdout(), "{stdout}"));
+    drop(write!(io::stderr(), "{stderr}"));
     let base = wheel.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if out.success() {
-        println!("pypi_deploy: uploaded {base} to {registry_url}");
+        drop(writeln!(io::stdout(), "pypi_deploy: uploaded {base} to {registry_url}"));
         return 0;
     }
     if let Some(note) =
         pypi_duplicate_note(&format!("{stdout}{stderr}"), base, version, registry_url)
     {
-        eprintln!("{note}");
+        drop(writeln!(io::stderr(), "{note}"));
     }
-    eprintln!("pypi_deploy: twine failed with {}", exit_text(&out));
+    drop(writeln!(io::stderr(), "pypi_deploy: twine failed with {}", exit_text(&out)));
     1
-}
-
-pub struct PypiApiCheck<'a> {
-    pub mode: &'a str,
-    pub baseline: &'a str,
-    pub package: &'a str,
-    pub src: &'a str,
-    pub griffe_rloc: &'a str,
-    pub attestations_rloc: &'a str,
 }
 
 fn griffe_changes(output: &str) -> Vec<String> {
@@ -923,7 +924,7 @@ fn pypi_registry_baseline(
         Ok(false) => return Err(Outcome::Skipped(format!("{wheel_url} not found"))),
         Err(error) => return Err(Outcome::Skipped(error.to_string())),
     }
-    let extracted = std::fs::copy(wheel, work.join("new.zip"))
+    let extracted = fs::copy(wheel, work.join("new.zip"))
         .map(drop)
         .and_then(|()| archive_extract(&work.join("old.zip"), &work.join("old")).map(drop))
         .and_then(|()| archive_extract(&work.join("new.zip"), &work.join("new")).map(drop));
@@ -971,7 +972,7 @@ fn pypi_api_check(
     let outcome = match found {
         Ok((previous, args)) => {
             let mut cmd = scrubbed_command(griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
-            cmd.args(["check", check.package])
+            let _unused3 = cmd.args(["check", check.package])
                 .args(&args)
                 .current_dir(workspace);
             run_publish(&mut cmd)
@@ -1000,8 +1001,8 @@ fn pypi_api_check(
     outcome
 }
 
-#[must_use]
-pub fn pypi_main(
+#[cfg(test)]
+pub(crate) fn pypi_main(
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,
@@ -1019,7 +1020,7 @@ pub fn pypi_main(
     pypi_main_checked(wheel_rloc, sdist_rloc, dist_name, registry_url, &off, argv)
 }
 
-pub fn pypi_main_checked(
+pub(crate) fn pypi_main_checked(
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,
@@ -1042,7 +1043,7 @@ pub fn pypi_main_checked(
         return 1;
     };
     let Some(mode) = ApiCheckMode::parse(api.mode) else {
-        eprintln!("pypi_deploy: invalid api_compat '{}'", api.mode);
+        drop(writeln!(io::stderr(), "pypi_deploy: invalid api_compat '{}'", api.mode));
         return 1;
     };
     let checked = pypi_check_pair(&wheel, sdist.as_deref()).and_then(|(project, version)| {
@@ -1065,36 +1066,37 @@ pub fn pypi_main_checked(
     match checked {
         Ok(()) => {}
         Err(PypiError::ApiCheck(error)) => {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
         Err(error) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
     }
     if OwnerGate::requested(env_or_empty) {
         if let Err(error) = PYPI_GATE.authorize(env_or_empty) {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
         let credentials = pypi_credentials(pypi_auth(env_or_empty), || {
-            let client = crate::http::client().map_err(PypiError::HttpClient)?;
-            pypi_mint_token(&client, registry_url, env_or_empty)
+            http::client()
+                .map_err(PypiError::HttpClient)
+                .and_then(|client| pypi_mint_token(&client, registry_url, env_or_empty))
         });
         let (token, attest) = match credentials {
             Ok(credentials) => credentials,
             Err(error) => {
-                eprintln!("pypi_deploy: {error}");
+                drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
                 return 1;
             }
         };
         let signer = if !attest {
             None
         } else if api.attestations_rloc.is_empty() {
-            eprintln!(
+            drop(writeln!(io::stderr(), 
                 "pypi_deploy: attestation signing needs the pinned pypi-attestations; refusing"
-            );
+            ));
             return 1;
         } else {
             match run.resolve(api.attestations_rloc) {
@@ -1120,26 +1122,26 @@ pub fn pypi_main_checked(
                 .map(|(project, _)| project)
                 .unwrap_or_default();
             let build_mode = deploy_build_mode();
-            println!("pypi_deploy: staged {dist_name} (build_mode: {build_mode})");
+            drop(writeln!(io::stdout(), "pypi_deploy: staged {dist_name} (build_mode: {build_mode})"));
             let auth = match pypi_auth(env_or_empty) {
                 PypiAuth::Token(_) => "PYPI_API_TOKEN",
                 PypiAuth::TrustedPublishing => "trusted publishing",
                 PypiAuth::Missing => "none",
             };
-            println!("  auth: {auth}");
-            println!("  wheelhouse: {}", house.display());
-            println!(
+            drop(writeln!(io::stdout(), "  auth: {auth}"));
+            drop(writeln!(io::stdout(), "  wheelhouse: {}", house.display()));
+            drop(writeln!(io::stdout(), 
                 "  index: {}",
                 house
                     .join("simple-index")
                     .join(&project)
                     .join("index.html")
                     .display()
-            );
+            ));
             0
         }
         Err(error) => {
-            eprintln!("pypi_deploy: {error}");
+            drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             1
         }
     }
@@ -1148,7 +1150,13 @@ pub fn pypi_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::zip_archive;
     use crate::test_support::*;
+
+    const CROSS_REPO_REFUSAL: &str = "PyPI trusted publishing does not accept a \
+        reusable workflow from another repository \
+        (devhusdk/rules_dx/.github/workflows/reusable-release.yml@refs/tags/x/y); \
+        set PYPI_API_TOKEN or publish from a workflow in acme/widget";
 
     #[cfg(unix)]
     #[test]
@@ -1160,8 +1168,8 @@ mod tests {
         }
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
-        std::fs::create_dir_all(&repo).expect("repo dir");
-        write_crate_file(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
+        fs::create_dir_all(&repo).expect("repo dir");
+        let _unused2 = write_crate_file(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
         with_env(&[], || {
             for args in [
                 &["init", "-q"][..],
@@ -1169,7 +1177,7 @@ mod tests {
                 &["commit", "-q", "-m", "x"],
                 &["tag", "v1.2.0"],
             ] {
-                dx_test_scratch::git(&repo, &repo, args).unwrap();
+                let _unused1 = dx_test_scratch::git(&repo, &repo, args).unwrap();
             }
         });
         let args_log = scratch.path().join("args");
@@ -1210,7 +1218,7 @@ mod tests {
                 ],
             }
         );
-        let logged = std::fs::read_to_string(&args_log).expect("args");
+        let logged = fs::read_to_string(&args_log).expect("args");
         assert!(logged.contains("--against v1.2.0"), "{logged}");
         assert_eq!(run("1.0.0").expect("ran"), Outcome::FirstRelease);
     }
@@ -1270,7 +1278,7 @@ mod tests {
     fn wheel_error(name: &str, bytes: &[u8]) -> String {
         let scratch = scratch_dir();
         let wheel = scratch.path().join(name);
-        std::fs::write(&wheel, bytes).expect("wheel");
+        fs::write(&wheel, bytes).expect("wheel");
         pypi_check_pair(&wheel, None)
             .expect_err("rejected")
             .to_string()
@@ -1286,7 +1294,7 @@ mod tests {
         let scratch = scratch_dir();
         let wheel = scratch.path().join("pkg-1.0-cp312-cp312-linux_x86_64.whl");
         let tagged = wheel_file(&["cp312-cp312-linux_x86_64"], false);
-        std::fs::write(&wheel, wheel_bytes_with(&["pkg/_core.so"], Some(&tagged))).expect("wheel");
+        fs::write(&wheel, wheel_bytes_with(&["pkg/_core.so"], Some(&tagged))).expect("wheel");
         assert!(pypi_check_pair(&wheel, None).is_ok());
     }
 
@@ -1325,7 +1333,7 @@ mod tests {
         let windows = scratch.path().join("pkg-1.0-cp312-cp312-win_amd64.whl");
         let metadata = wheel_file(&["cp312-cp312-win_amd64"], false);
         let bytes = wheel_bytes_with(&["pkg/_core.cp312-win_amd64.pyd"], Some(&metadata));
-        std::fs::write(&windows, &bytes).expect("wheel");
+        fs::write(&windows, &bytes).expect("wheel");
         assert!(pypi_check_pair(&windows, None).is_ok());
         let metadata = wheel_file(&["cp312-cp312-linux_x86_64"], false);
         let bytes = wheel_bytes_with(&["pkg/_core.pyd"], Some(&metadata));
@@ -1338,7 +1346,7 @@ mod tests {
         let scratch = scratch_dir();
         let wheel = scratch.path().join("pkg-1.0-py3-none-any.whl");
         let metadata = wheel_file(&["py2-none-any", "py3-none-any"], false);
-        std::fs::write(&wheel, wheel_bytes_with(&[], Some(&metadata))).expect("wheel");
+        fs::write(&wheel, wheel_bytes_with(&[], Some(&metadata))).expect("wheel");
         assert!(pypi_check_pair(&wheel, None).is_ok());
     }
 
@@ -1361,11 +1369,11 @@ mod tests {
     fn pypi_wheelhouse_builds_index() {
         let scratch = scratch_dir();
         let wheel = scratch.path().join("pypi_demo-0.0.0-py3-none-any.whl");
-        std::fs::write(&wheel, wheel_bytes(&[])).expect("write wheel");
+        fs::write(&wheel, wheel_bytes(&[])).expect("write wheel");
         let sdist = scratch.path().join("pypi_demo-0.0.0.tar.gz");
-        std::fs::write(&sdist, b"pypi-demo-sdist-bytes-v1").expect("write sdist");
+        fs::write(&sdist, b"pypi-demo-sdist-bytes-v1").expect("write sdist");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let house =
             pypi_build_wheelhouse(&wheel, Some(&sdist), &outdir, "pypi_demo").expect("house");
         assert_eq!(house, outdir.join("pypi_demo-wheelhouse"));
@@ -1382,7 +1390,7 @@ mod tests {
             .join("simple-index")
             .join("pypi-demo")
             .join("index.html");
-        let body = std::fs::read_to_string(&index).expect("index");
+        let body = fs::read_to_string(&index).expect("index");
         assert!(body.contains("pypi_demo-0.0.0-py3-none-any.whl"));
         assert!(body.contains("pypi_demo-0.0.0.tar.gz"));
         assert!(body.contains("#sha256="));
@@ -1405,11 +1413,11 @@ mod tests {
         assert!(pypi_artifact_identity("pkg.zip").is_err());
         let scratch = scratch_dir();
         let wheel = scratch.path().join("My_Pkg.Name-1.0-py3-none-any.whl");
-        std::fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
+        fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
         let sdist = scratch.path().join("my-pkg-name-1.0.tar.gz");
-        std::fs::write(&sdist, b"s").expect("sdist");
+        fs::write(&sdist, b"s").expect("sdist");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let house = pypi_build_wheelhouse(&wheel, Some(&sdist), &outdir, "publish").expect("house");
         assert_eq!(house, outdir.join("publish-wheelhouse"));
         assert!(
@@ -1421,12 +1429,12 @@ mod tests {
         );
         assert!(!house.join("simple-index").join("publish").exists());
         let other = scratch.path().join("other-1.0.tar.gz");
-        std::fs::write(&other, b"o").expect("other");
+        fs::write(&other, b"o").expect("other");
         let error =
             pypi_build_wheelhouse(&wheel, Some(&other), &outdir, "publish").expect_err("conflict");
         assert!(error.to_string().contains("my-pkg-name 1.0"), "{error}");
         let newer = scratch.path().join("my_pkg_name-2.0.tar.gz");
-        std::fs::write(&newer, b"n").expect("newer");
+        fs::write(&newer, b"n").expect("newer");
         assert!(pypi_build_wheelhouse(&wheel, Some(&newer), &outdir, "publish").is_err());
     }
 
@@ -1445,9 +1453,9 @@ mod tests {
     #[cfg(unix)]
     fn upload_fixture(dir: &Path, sdist_name: &str) -> (PathBuf, PathBuf) {
         let wheel = dir.join("pkg-1.0-py3-none-any.whl");
-        std::fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
+        fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
         let sdist = dir.join(sdist_name);
-        std::fs::write(&sdist, b"s").expect("sdist");
+        fs::write(&sdist, b"s").expect("sdist");
         (wheel, sdist)
     }
 
@@ -1466,7 +1474,7 @@ mod tests {
         );
         assert!(!argv.exists());
         let good = dir.join("pkg-1.0.tar.gz");
-        std::fs::write(&good, b"s").expect("sdist");
+        fs::write(&good, b"s").expect("sdist");
         assert_eq!(
             pypi_upload(
                 &twine,
@@ -1479,7 +1487,7 @@ mod tests {
             ),
             0
         );
-        let lines = std::fs::read_to_string(&argv).expect("argv");
+        let lines = fs::read_to_string(&argv).expect("argv");
         let lines: Vec<&str> = lines.lines().collect();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with("check --strict "), "{}", lines[0]);
@@ -1576,7 +1584,7 @@ mod tests {
             Some(&signer),
         );
         assert_eq!(code, 0);
-        let lines = std::fs::read_to_string(&argv).expect("argv");
+        let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         let (files, attestations) = upload.split_once(" --attestations ").expect(upload);
         assert!(!files.contains(".publish.attestation"), "{upload}");
@@ -1585,7 +1593,7 @@ mod tests {
 
     fn fake_jwt(claims: &serde_json::Value) -> String {
         use base64::Engine as _;
-        let part = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let part = |bytes: &[u8]| general_purpose::URL_SAFE_NO_PAD.encode(bytes);
         format!(
             "{}.{}.sig",
             part(br#"{"alg":"RS256"}"#),
@@ -1599,11 +1607,6 @@ mod tests {
             "job_workflow_ref": "devhusdk/rules_dx/.github/workflows/reusable-release.yml@refs/tags/x/y",
         }))
     }
-
-    const CROSS_REPO_REFUSAL: &str = "PyPI trusted publishing does not accept a \
-        reusable workflow from another repository \
-        (devhusdk/rules_dx/.github/workflows/reusable-release.yml@refs/tags/x/y); \
-        set PYPI_API_TOKEN or publish from a workflow in acme/widget";
 
     #[test]
     fn pypi_cross_repo_workflow_is_refused() {
@@ -1639,7 +1642,7 @@ mod tests {
         };
         assert_eq!(
             pypi_mint_token(
-                &crate::http::test_client(),
+                &http::test_client(),
                 "https://test.pypi.org/legacy/",
                 vars
             )
@@ -1683,7 +1686,7 @@ mod tests {
             None,
         );
         assert_eq!(code, 0);
-        let lines = std::fs::read_to_string(&argv).expect("argv");
+        let lines = fs::read_to_string(&argv).expect("argv");
         let upload = lines.lines().nth(1).expect("upload line");
         assert!(!upload.contains("--attestations"), "{upload}");
     }

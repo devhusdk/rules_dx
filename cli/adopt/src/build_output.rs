@@ -1,7 +1,12 @@
-use dx_error::DxError;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+use core::str::from_utf8;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
+
+use dx_error::DxError;
+use dx_process::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
+use dx_process::capture::git as git_command;
 
 use crate::AdoptError;
 use crate::git_changes::{
@@ -9,7 +14,8 @@ use crate::git_changes::{
 };
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
 
-pub const MAX_FILE_BYTES: u64 = 1_048_576;
+/// Max file bytes.
+pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
 const LOCK_FILES: [&str; 10] = [
     "MODULE.bazel.lock",
@@ -28,8 +34,10 @@ const REGISTRY_LOCKS: [&str; 6] = ["cargo", "uv", "npm", "go", "maven", "ruby"];
 
 const REGISTRY_STATES: [&str; 1] = ["composer"];
 
+/// Build output dirs.
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
+/// Ignore lines.
 pub const IGNORE_LINES: [&str; 10] = [
     "target/",
     "/bazel-*",
@@ -53,10 +61,66 @@ const SOURCE_MANIFESTS: [&str; 5] = [
 
 const REGISTRY_MANIFESTS: [&str; 4] = ["cargo", "npm", "go", "uv"];
 
+/// Build output finding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildOutputFinding {
+    /// Path.
     pub path: String,
+    /// Reason.
     pub reason: String,
+}
+
+/// Scan report.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScanReport {
+    /// Committed skipped.
+    pub committed_skipped: Option<String>,
+    /// Findings.
+    pub findings: Vec<BuildOutputFinding>,
+}
+
+struct Git<'src> {
+    configure: &'src dyn Fn(&mut Command),
+    root: &'src Path,
+}
+
+impl Git<'_> {
+    fn ok_text(&self, args: &[&str]) -> Result<Option<String>, DxError> {
+        let Some(output) = self.run(args)? else {
+            return Ok(None);
+        };
+        if !output.success() {
+            return Ok(None);
+        }
+        let text = output.stdout_text().trim().to_owned();
+        Ok((!text.is_empty()).then_some(text))
+    }
+
+    fn run(&self, args: &[&str]) -> Result<Option<Captured>, DxError> {
+        let mut cmd = git_command(self.root);
+        let _args = cmd.args(args);
+        (self.configure)(&mut cmd);
+        match run_captured(&mut cmd, DEFAULT_TIMEOUT) {
+            Ok(output) => Ok(Some(output)),
+            Err(RunError::Spawn {
+                command: _,
+                source: _,
+            }) => Ok(None),
+            Err(error) => Err(DxError::infra(error.to_string())),
+        }
+    }
+
+    fn stdout(&self, args: &[&str]) -> Result<Vec<u8>, DxError> {
+        let output = self
+            .run(args)?
+            .ok_or_else(|| DxError::infra("git did not start"))?;
+        if output.success() {
+            return Ok(output.stdout);
+        }
+        let stderr = output.stderr_text();
+        let line = stderr.lines().next().unwrap_or("git failed").trim();
+        Err(DxError::infra(line))
+    }
 }
 
 fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
@@ -77,7 +141,7 @@ fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 
 fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
     let Ok(manifest) =
-        std::fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
+        fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
     else {
         return Ok(false);
     };
@@ -116,7 +180,7 @@ fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
         detail: error.to_string(),
     })?;
     Ok(config
-        .map(|config| config.large_files.allow)
+        .map(|settings| settings.large_files.allow)
         .unwrap_or_default())
 }
 
@@ -155,11 +219,11 @@ fn classify_kinds(
     let allow = allowed(root)?;
     let mut findings = Vec::new();
     let mut seen_dirs = BTreeSet::new();
-    for (path, added) in paths {
+    for &(ref path, added) in paths {
         if is_allowed(&allow, path) {
             continue;
         }
-        if *added && let Some(dir) = output_dir(root, path)? {
+        if added && let Some(dir) = output_dir(root, path)? {
             if seen_dirs.insert(dir.clone()) {
                 findings.push((
                     BuildOutputFinding {
@@ -171,7 +235,7 @@ fn classify_kinds(
             }
             continue;
         }
-        if let Ok(meta) = std::fs::symlink_metadata(root.join(path))
+        if let Ok(meta) = fs::symlink_metadata(root.join(path))
             && meta.is_file()
             && meta.len() > MAX_FILE_BYTES
             && !is_lock_file(path)?
@@ -191,6 +255,12 @@ fn classify_kinds(
     Ok(findings)
 }
 
+/// Classify.
+///
+/// # Errors
+///
+/// Returns an error when the config or manifests cannot be read.
+#[inline]
 pub fn classify(
     root: &Path,
     paths: &[(String, bool)],
@@ -199,56 +269,6 @@ pub fn classify(
         .into_iter()
         .map(|(finding, _)| finding)
         .collect())
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ScanReport {
-    pub findings: Vec<BuildOutputFinding>,
-    pub committed_skipped: Option<String>,
-}
-
-struct Git<'a> {
-    root: &'a Path,
-    configure: &'a dyn Fn(&mut Command),
-}
-
-impl Git<'_> {
-    fn run(&self, args: &[&str]) -> Result<Option<dx_process::capture::Captured>, DxError> {
-        let mut cmd = dx_process::capture::git(self.root);
-        cmd.args(args);
-        (self.configure)(&mut cmd);
-        match dx_process::capture::run_captured(&mut cmd, dx_process::capture::DEFAULT_TIMEOUT) {
-            Ok(output) => Ok(Some(output)),
-            Err(dx_process::capture::RunError::Spawn {
-                command: _,
-                source: _,
-            }) => Ok(None),
-            Err(error) => Err(DxError::infra(error.to_string())),
-        }
-    }
-
-    fn ok_text(&self, args: &[&str]) -> Result<Option<String>, DxError> {
-        let Some(output) = self.run(args)? else {
-            return Ok(None);
-        };
-        if !output.success() {
-            return Ok(None);
-        }
-        let text = output.stdout_text().trim().to_owned();
-        Ok((!text.is_empty()).then_some(text))
-    }
-
-    fn stdout(&self, args: &[&str]) -> Result<Vec<u8>, DxError> {
-        let output = self
-            .run(args)?
-            .ok_or_else(|| DxError::infra("git did not start"))?;
-        if output.success() {
-            return Ok(output.stdout);
-        }
-        let stderr = output.stderr_text();
-        let line = stderr.lines().next().unwrap_or("git failed").trim();
-        Err(DxError::infra(line))
-    }
 }
 
 fn default_base(git: &Git<'_>) -> Result<Option<String>, DxError> {
@@ -261,7 +281,7 @@ fn default_base(git: &Git<'_>) -> Result<Option<String>, DxError> {
     ])? {
         candidates.push(head);
     }
-    candidates.extend(DEFAULT_BRANCH_CANDIDATES.iter().map(|c| (*c).to_owned()));
+    candidates.extend(DEFAULT_BRANCH_CANDIDATES.iter().map(|name| (*name).to_owned()));
     for candidate in candidates {
         let spec = format!("{candidate}^{{commit}}");
         if git
@@ -281,15 +301,19 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
     let fields: Vec<&[u8]> = stdout.split(|byte| *byte == 0).collect();
     Ok(fields
         .chunks(3)
-        .filter_map(|chunk| match chunk {
-            [path, _, kind] if *kind == b"lfs" => {
-                core::str::from_utf8(path).ok().map(ToOwned::to_owned)
-            }
+        .filter_map(|chunk| match *chunk {
+            [path, _, kind] if kind == b"lfs" => from_utf8(path).ok().map(ToOwned::to_owned),
             _ => None,
         })
         .collect())
 }
 
+/// Scan.
+///
+/// # Errors
+///
+/// Returns an error when git fails or a path is not UTF-8.
+#[inline]
 pub fn scan(root: &Path) -> Result<ScanReport, DxError> {
     scan_with(root, &|_| {})
 }
@@ -305,7 +329,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
     }
     let mut paths: Vec<(String, bool)> = Vec::new();
     let others = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
-    for field in others.split(|byte| *byte == 0).filter(|f| !f.is_empty()) {
+    for field in others.split(|byte| *byte == 0).filter(|part| !part.is_empty()) {
         let path = git_path(field)?;
         paths.push((path.to_owned(), true));
     }
@@ -319,7 +343,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
             None => None,
         };
         match base {
-            Some(base) => reference = base,
+            Some(merge_base) => reference = merge_base,
             None => {
                 report.committed_skipped = Some(
                     "no default branch or merge base found; checked the working tree only"
@@ -344,7 +368,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
         }
     } else {
         let cached = git.stdout(&["ls-files", "-z", "--cached"])?;
-        for field in cached.split(|byte| *byte == 0).filter(|f| !f.is_empty()) {
+        for field in cached.split(|byte| *byte == 0).filter(|part| !part.is_empty()) {
             let path = git_path(field)?;
             paths.push((path.to_owned(), true));
         }
@@ -354,8 +378,8 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
     let found = classify_kinds(root, &paths).map_err(|error| DxError::infra(error.to_string()))?;
     let oversized: Vec<String> = found
         .iter()
-        .filter(|(_, size)| *size)
-        .map(|(finding, _)| finding.path.clone())
+        .filter(|&&(_, size)| size)
+        .map(|&(ref finding, _)| finding.path.clone())
         .collect();
     let lfs = if oversized.is_empty() {
         BTreeSet::new()
@@ -372,7 +396,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
 }
 
 fn git_path(field: &[u8]) -> Result<&str, DxError> {
-    core::str::from_utf8(field).map_err(|error| {
+    from_utf8(field).map_err(|error| {
         let lossy = String::from_utf8_lossy(field);
         DxError::failure(format!(
             "git path {lossy:?} is not UTF-8 ({error}): rename the file to a UTF-8 name"
@@ -382,15 +406,21 @@ fn git_path(field: &[u8]) -> Result<&str, DxError> {
 
 #[cfg(test)]
 mod tests {
+    use core::ops::Deref;
+    use std::fs;
+    use PathBuf;
+
+    use dx_process::capture::run_checked;
+
     use super::*;
 
     struct Fixture {
         _sandbox: dx_test_scratch::TempDir,
-        repo: std::path::PathBuf,
+        repo: PathBuf,
     }
 
-    impl core::ops::Deref for Fixture {
-        type Target = std::path::PathBuf;
+    impl Deref for Fixture {
+        type Target = PathBuf;
         fn deref(&self) -> &Self::Target {
             &self.repo
         }
@@ -407,7 +437,7 @@ mod tests {
             .canonicalize()
             .expect("canonical")
             .join("repo");
-        std::fs::create_dir_all(&repo).expect("dir");
+        fs::create_dir_all(&repo).expect("dir");
         Fixture {
             _sandbox: sandbox,
             repo,
@@ -416,17 +446,17 @@ mod tests {
 
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
         let sandbox = sandbox_of(root);
-        scan_with(root, &|c| {
-            dx_test_scratch::isolate_git(c, sandbox);
+        scan_with(root, &|command| {
+            let _isolated = dx_test_scratch::isolate_git(command, sandbox);
         })
     }
 
     fn names(root: &Path, paths: &[&str]) -> Vec<String> {
-        let owned: Vec<(String, bool)> = paths.iter().map(|p| ((*p).to_owned(), true)).collect();
+        let owned: Vec<(String, bool)> = paths.iter().map(|item| ((*item).to_owned(), true)).collect();
         classify(root, &owned)
             .expect("hub")
             .into_iter()
-            .map(|f| f.path)
+            .map(|finding| finding.path)
             .collect()
     }
 
@@ -462,8 +492,8 @@ mod tests {
     #[test]
     fn build_directories_inside_source_trees_pass() {
         let root = temp();
-        std::fs::create_dir_all(root.join("tools/site/build")).expect("dir");
-        std::fs::write(root.join("tools/site/build/BUILD.bazel"), "").expect("file");
+        fs::create_dir_all(root.join("tools/site/build")).expect("dir");
+        fs::write(root.join("tools/site/build/BUILD.bazel"), "").expect("file");
         let found = names(&root, &["tools/site/build/src/lib.rs"]);
         assert!(found.is_empty(), "{found:?}");
     }
@@ -471,8 +501,8 @@ mod tests {
     #[test]
     fn build_directory_beside_a_cargo_manifest_passes() {
         let root = temp();
-        std::fs::create_dir_all(root.join("crate")).expect("dir");
-        std::fs::write(
+        fs::create_dir_all(root.join("crate")).expect("dir");
+        fs::write(
             root.join("crate").join(manifest_of("cargo").expect("hub")),
             "[package]\nbuild = \"build/script.rs\"\n",
         )
@@ -484,7 +514,7 @@ mod tests {
     #[test]
     fn build_output_in_a_cargo_workspace_root_is_rejected() {
         let root = temp();
-        std::fs::write(
+        fs::write(
             root.join(manifest_of("cargo").expect("hub")),
             "[workspace]\n",
         )
@@ -496,9 +526,9 @@ mod tests {
     #[test]
     fn build_output_next_to_a_manifest_is_rejected() {
         let root = temp();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("file");
-        std::fs::create_dir_all(root.join("app")).expect("dir");
-        std::fs::write(root.join("app/build.gradle"), "").expect("file");
+        fs::write(root.join("BUILD.bazel"), "").expect("file");
+        fs::create_dir_all(root.join("app")).expect("dir");
+        fs::write(root.join("app/build.gradle"), "").expect("file");
         let found = names(&root, &["build/out.o", "app/build/outputs/app.apk"]);
         assert_eq!(found, ["build/out.o", "app/build/outputs/app.apk"]);
     }
@@ -507,15 +537,15 @@ mod tests {
     fn oversized_files_need_an_allow_entry() {
         let root = temp();
         let big = vec![0u8; usize::try_from(MAX_FILE_BYTES + 1).expect("size")];
-        std::fs::write(root.join("big.bin"), &big).expect("big");
-        std::fs::write(root.join("kept.bin"), &big).expect("kept");
-        std::fs::write(root.join("small.txt"), "x").expect("small");
-        std::fs::write(
+        fs::write(root.join("big.bin"), &big).expect("big");
+        fs::write(root.join("kept.bin"), &big).expect("kept");
+        fs::write(root.join("small.txt"), "x").expect("small");
+        fs::write(
             root.join("dx.toml"),
             "schema_version = 1\n[large_files]\nallow = [\"kept.bin\"]\n",
         )
         .expect("allow");
-        std::fs::write(root.join("MODULE.bazel.lock"), &big).expect("lock");
+        fs::write(root.join("MODULE.bazel.lock"), &big).expect("lock");
         let findings = classify(
             &root,
             &[
@@ -534,19 +564,19 @@ mod tests {
     #[test]
     fn broken_dx_toml_is_an_error() {
         let root = temp();
-        std::fs::write(root.join("dx.toml"), "schema_version = 1\n[large_files\n").expect("toml");
+        fs::write(root.join("dx.toml"), "schema_version = 1\n[large_files\n").expect("toml");
         let error = classify(&root, &[("big.bin".to_owned(), true)]).expect_err("broken");
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     }
 
     fn git(root: &Path, args: &[&str]) {
-        dx_test_scratch::git(root, sandbox_of(root), args).unwrap();
+        let _output = dx_test_scratch::git(root, sandbox_of(root), args).unwrap();
     }
 
     fn write(root: &Path, rel: &str, body: &[u8]) {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(path, body).expect("write");
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, body).expect("write");
     }
 
     fn big() -> Vec<u8> {
@@ -567,7 +597,7 @@ mod tests {
             .expect("scan")
             .findings
             .into_iter()
-            .map(|f| f.path)
+            .map(|finding| finding.path)
             .collect()
     }
 
@@ -590,7 +620,7 @@ mod tests {
         write(&root, "src/lib.rs", b"x");
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "work"]);
-        assert_eq!(found(&root), [] as [String; 0]);
+        assert_eq!(found(&root), Vec::<String>::new());
         git(&root, &["switch", "-q", "main"]);
         assert!(
             scan_isolated(&root)
@@ -617,7 +647,7 @@ mod tests {
         let root = repo_on_main();
         write(&root, ".gitignore", b"target/\n");
         write(&root, "target/debug/out", b"x");
-        assert_eq!(found(&root), [] as [String; 0]);
+        assert_eq!(found(&root), Vec::<String>::new());
     }
 
     #[test]
@@ -628,7 +658,7 @@ mod tests {
         git(&root, &["commit", "-q", "-m", "legacy"]);
         git(&root, &["switch", "-q", "-c", "feature"]);
         write(&root, "target/x", b"y");
-        assert_eq!(found(&root), [] as [String; 0]);
+        assert_eq!(found(&root), Vec::<String>::new());
         write(&root, "target/x", &big());
         assert_eq!(found(&root), ["target/x"]);
     }
@@ -656,7 +686,7 @@ mod tests {
         write(&root, "outside.bin", &big());
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "big"]);
-        std::os::unix::fs::symlink("outside.bin", root.join("link.bin")).expect("link");
+        symlink("outside.bin", root.join("link.bin")).expect("link");
         assert_eq!(found(&root), Vec::<String>::new());
     }
 
@@ -695,11 +725,8 @@ mod tests {
     #[test]
     fn scan_outside_git_finds_nothing() {
         let root = temp();
-        dx_process::capture::run_checked(
-            dx_process::capture::git(&root).arg("--version"),
-            dx_process::capture::DEFAULT_TIMEOUT,
-        )
-        .expect("git is installed");
+        let _captured = run_checked(git_command(&root).arg("--version"), DEFAULT_TIMEOUT)
+            .expect("git is installed");
         write(&root, "target/x", b"x");
         assert_eq!(scan_isolated(&root), Ok(ScanReport::default()));
     }
@@ -707,7 +734,7 @@ mod tests {
     #[test]
     fn corrupt_index_is_an_error() {
         let root = repo_on_main();
-        std::fs::write(root.join(".git/index"), b"garbage").expect("index");
+        fs::write(root.join(".git/index"), b"garbage").expect("index");
         let error = scan_isolated(&root).expect_err("error");
         assert_ne!(error.message(), "");
     }
@@ -750,13 +777,13 @@ mod tests {
             .as_bytes(),
         );
         write(&root, "cli/target/debug/dx", b"x");
-        let report = scan_with(&root, &|c| {
-            c.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
-            c.env("XDG_CONFIG_HOME", &ambient);
-            dx_test_scratch::isolate_git(c, sandbox);
+        let report = scan_with(&root, &|command| {
+            let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
+            let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
+            let _isolated = dx_test_scratch::isolate_git(command, sandbox);
         })
         .expect("scan");
-        let paths: Vec<String> = report.findings.into_iter().map(|f| f.path).collect();
+        let paths: Vec<String> = report.findings.into_iter().map(|finding| finding.path).collect();
         assert_eq!(paths, ["cli/target/debug/dx"]);
     }
 }

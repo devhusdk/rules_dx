@@ -1,3 +1,5 @@
+/// The fatbin magic.
+use std::env;
 pub const FATBIN_MAGIC: u32 = 0xBA55_ED50;
 const FATBIN_VERSION: u16 = 1;
 const FATBIN_HEADER_SIZE: usize = 16;
@@ -6,14 +8,20 @@ const ENTRY_MIN_HEADER: usize = 32;
 const FATBIN_SECTIONS: [&str; 3] = [".nv_fatbin", ".nv_fatb", "__nv_relfatbin"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// The kind.
 pub enum Kind {
+    /// The ptx case.
     Ptx,
+    /// The elf case.
     Elf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// The entry.
 pub struct Entry {
+    /// The kind.
     pub kind: Kind,
+    /// The arch.
     pub arch: u32,
 }
 
@@ -46,6 +54,12 @@ fn to_usize(value: u64) -> Result<usize, String> {
     usize::try_from(value).map_err(|error| format!("value {value} does not fit in usize: {error}"))
 }
 
+/// Implements fatbin entries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     let mut at = 0;
@@ -122,10 +136,10 @@ struct Section<'a> {
 
 fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
     if bytes.get(0..4) != Some(b"\x7fELF".as_slice()) {
-        return Err("not an ELF file".to_string());
+        return Err("not an ELF file".to_owned());
     }
     if bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
-        return Err("only little-endian ELF64 is supported".to_string());
+        return Err("only little-endian ELF64 is supported".to_owned());
     }
     let shoff = to_usize(u64_at(bytes, 0x28)?)?;
     let shentsize = usize::from(u16_at(bytes, 0x3A)?);
@@ -193,6 +207,12 @@ fn elf_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+/// Implements archive members.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
     let mut members = Vec::new();
     let mut long_names: &[u8] = &[];
@@ -203,7 +223,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
         else {
             return Err(format!("bad ar member header at offset {at}"));
         };
-        let raw_name = String::from_utf8_lossy(name_field).trim_end().to_string();
+        let raw_name = String::from_utf8_lossy(name_field).trim_end().to_owned();
         let size: usize = String::from_utf8_lossy(size_field)
             .trim()
             .parse()
@@ -229,7 +249,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
                         .trim_end_matches('/')
                         .to_string()
                 }
-                None => raw_name.trim_end_matches('/').to_string(),
+                None => raw_name.trim_end_matches('/').to_owned(),
             };
             members.push((name, data));
         }
@@ -280,7 +300,7 @@ fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
     let (coff, optional_size) = if is_pe_image(bytes) {
         let pe = to_usize(u64::from(u32_at(bytes, 0x3C)?))?;
         if bytes.get(pe..pe + 4) != Some(b"PE\0\0".as_slice()) {
-            return Err("not a PE file".to_string());
+            return Err("not a PE file".to_owned());
         }
         let coff = pe + 4;
         (coff, usize::from(u16_at(bytes, coff + 16)?))
@@ -369,17 +389,25 @@ fn object_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     } else if is_pe_image(bytes) || is_coff_object(bytes) {
         coff_device_code(bytes)
     } else {
-        Err("not an ELF, COFF or PE file".to_string())
+        Err("not an ELF, COFF or PE file".to_owned())
     }
 }
 
 #[must_use]
+/// Implements sorted.
+#[inline]
 pub fn sorted(mut entries: Vec<Entry>) -> Vec<Entry> {
     entries.sort();
     entries.dedup();
     entries
 }
 
+/// Implements device code.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     if bytes.starts_with(b"!<arch>\n") {
         let mut entries = Vec::new();
@@ -454,6 +482,12 @@ fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
+/// Implements needed libraries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
     if is_pe_image(bytes) {
         return pe_imports(bytes);
@@ -461,6 +495,12 @@ pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
     dynamic_strings(bytes, &[1])
 }
 
+/// Implements library search paths.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     let joined = dynamic_strings(bytes, &[15, 29])?;
     Ok(joined
@@ -476,8 +516,10 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     clippy::panic,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements assert archives hold.
+#[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
+    let archives = env::var("DX_CUDA_ARCHIVES").unwrap();
     let mut checked = 0;
     for path in archives
         .split_whitespace()
@@ -507,8 +549,10 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     clippy::unwrap_used,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements binary with device code.
+#[inline]
 pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
+    let binary = dx_testing::read_runfile(&env::var("DX_CUDA_BINARY").unwrap());
     assert_eq!(
         sorted(device_code(&binary).unwrap()),
         sorted(expected.to_vec())
@@ -522,6 +566,8 @@ pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
     clippy::unwrap_used,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements static runtime needed.
+#[inline]
 pub fn static_runtime_needed(binary: &[u8], what: &str) -> Vec<String> {
     let needed = needed_libraries(binary).unwrap();
     assert!(!needed.is_empty(), "the {what} links libc dynamically");

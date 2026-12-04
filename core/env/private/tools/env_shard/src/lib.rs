@@ -1,44 +1,86 @@
+//! Codec and validation for env shards.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
+use dx_path::proto_validate;
 use prost as _;
 
+/// Writer binary entry point for env shards.
 pub mod writer;
 
 pub use plan_proto::rules_dx::env as proto;
 use proto::{DxEnvEntry, DxEnvShard};
 
+/// The textual shape of one `--entry` value.
+pub const ENTRY_SHAPE: &str = "KEY|VALUE[|EXEC_PATH]";
+
+/// Why an env shard failed to decode or validate.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("cannot decode env shard: {0}")]
-    Decode(String),
-    #[error("empty producer: want a non-empty label")]
-    EmptyProducer,
-    #[error("invalid producer {value:?}: want a // or @ label")]
-    BadProducer { value: String },
-    #[error("empty integration for {producer}: want a non-empty integration")]
-    EmptyIntegration { producer: String },
-    #[error("empty entries for {producer}: want at least one entry")]
-    EmptyEntries { producer: String },
-    #[error("invalid key for {producer} {key:?}: {reason}")]
-    BadKey {
-        producer: String,
-        key: String,
-        reason: &'static str,
-    },
-    #[error("invalid value for {producer} {key:?}: {reason}")]
-    BadValue {
-        producer: String,
-        key: String,
-        reason: &'static str,
-    },
+    /// The exec path is not a clean relative path.
     #[error("invalid exec path for {producer} {path:?}: {reason}")]
     BadExecPath {
-        producer: String,
+        /// The offending exec path.
         path: String,
+        /// The producing label.
+        producer: String,
+        /// Why the path was rejected.
         reason: &'static str,
     },
+    /// The key is not a single token.
+    #[error("invalid key for {producer} {key:?}: {reason}")]
+    BadKey {
+        /// The offending key.
+        key: String,
+        /// The producing label.
+        producer: String,
+        /// Why the key was rejected.
+        reason: &'static str,
+    },
+    /// The producer is not a label.
+    #[error("invalid producer {value:?}: want a // or @ label")]
+    BadProducer {
+        /// The offending producer.
+        value: String,
+    },
+    /// The value is empty or contains a separator.
+    #[error("invalid value for {producer} {key:?}: {reason}")]
+    BadValue {
+        /// The key the value belongs to.
+        key: String,
+        /// The producing label.
+        producer: String,
+        /// Why the value was rejected.
+        reason: &'static str,
+    },
+    /// The bytes are not a valid shard encoding.
+    #[error("cannot decode env shard: {0}")]
+    Decode(String),
+    /// Two entries share a key.
     #[error("duplicate key for {producer} {key:?}")]
-    DuplicateKey { producer: String, key: String },
+    DuplicateKey {
+        /// The repeated key.
+        key: String,
+        /// The producing label.
+        producer: String,
+    },
+    /// The shard has no entries.
+    #[error("empty entries for {producer}: want at least one entry")]
+    EmptyEntries {
+        /// The producing label.
+        producer: String,
+    },
+    /// The shard names no integration.
+    #[error("empty integration for {producer}: want a non-empty integration")]
+    EmptyIntegration {
+        /// The producing label.
+        producer: String,
+    },
+    /// The shard names no producer.
+    #[error("empty producer: want a non-empty label")]
+    EmptyProducer,
 }
 
 fn check_key(producer: &str, key: &str) -> Result<(), Error> {
@@ -51,14 +93,13 @@ fn check_key(producer: &str, key: &str) -> Result<(), Error> {
     } else {
         None
     };
-    match reason {
-        Some(reason) => Err(Error::BadKey {
-            producer: producer.to_owned(),
+    reason.map_or(Ok(()), |why| {
+        Err(Error::BadKey {
             key: key.to_owned(),
-            reason,
-        }),
-        None => Ok(()),
-    }
+            producer: producer.to_owned(),
+            reason: why,
+        })
+    })
 }
 
 fn check_value(producer: &str, key: &str, value: &str) -> Result<(), Error> {
@@ -69,14 +110,13 @@ fn check_value(producer: &str, key: &str, value: &str) -> Result<(), Error> {
     } else {
         None
     };
-    match reason {
-        Some(reason) => Err(Error::BadValue {
-            producer: producer.to_owned(),
+    reason.map_or(Ok(()), |why| {
+        Err(Error::BadValue {
             key: key.to_owned(),
-            reason,
-        }),
-        None => Ok(()),
-    }
+            producer: producer.to_owned(),
+            reason: why,
+        })
+    })
 }
 
 fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
@@ -85,33 +125,37 @@ fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
     }
     if path.ends_with(".dxenv.pb") {
         return Err(Error::BadExecPath {
-            producer: producer.to_owned(),
             path: path.to_owned(),
+            producer: producer.to_owned(),
             reason: "must not use the reserved shard suffix",
         });
     }
     let reason = match dx_path::classify(path) {
-        None | Some(dx_path::PathProblem::Empty) => None,
+        None | Some(dx_path::PathProblem::Empty | dx_path::PathProblem::EmptyComponent) => None,
         Some(dx_path::PathProblem::Absolute) => Some("must not be absolute"),
         Some(dx_path::PathProblem::Backslash) => Some("must not contain '\\'"),
         Some(dx_path::PathProblem::ControlCharacter) => {
             Some("must not contain a control character")
         }
-        Some(dx_path::PathProblem::EmptyComponent) => None,
         Some(dx_path::PathProblem::Dot | dx_path::PathProblem::DotDot) => {
             Some("must not contain '.' or '..' segments")
         }
     };
-    match reason {
-        Some(reason) => Err(Error::BadExecPath {
-            producer: producer.to_owned(),
+    reason.map_or(Ok(()), |why| {
+        Err(Error::BadExecPath {
             path: path.to_owned(),
-            reason,
-        }),
-        None => Ok(()),
-    }
+            producer: producer.to_owned(),
+            reason: why,
+        })
+    })
 }
 
+/// Checks a shard's producer, integration and entries.
+///
+/// # Errors
+///
+/// Returns the first [`Error`] naming the invalid field.
+#[inline]
 pub fn validate(shard: &DxEnvShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
         return Err(Error::EmptyProducer);
@@ -131,51 +175,65 @@ pub fn validate(shard: &DxEnvShard) -> Result<(), Error> {
             producer: shard.producer.clone(),
         });
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for entry in &shard.entries {
         check_key(&shard.producer, &entry.key)?;
         check_value(&shard.producer, &entry.key, &entry.value)?;
         check_exec_path(&shard.producer, &entry.exec_path)?;
-        dx_path::proto_validate::check_unique_insert(&mut seen, &entry.key, |existing| {
+        proto_validate::check_unique_insert(&mut seen, &entry.key, |existing| {
             Error::DuplicateKey {
-                producer: shard.producer.clone(),
                 key: (*existing).clone(),
+                producer: shard.producer.clone(),
             }
         })?;
     }
     Ok(())
 }
 
+/// Validates a shard and encodes it.
+///
+/// # Errors
+///
+/// Returns [`Error`] when validation fails.
+#[inline]
 pub fn encode_validated(shard: &DxEnvShard) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(shard, validate)
+    proto_validate::encode_with_validation(shard, validate)
 }
 
+/// Decodes a shard and validates it.
+///
+/// # Errors
+///
+/// Returns [`Error::Decode`] for bad bytes, or the validation [`Error`].
+#[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<DxEnvShard, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
+    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
-pub const ENTRY_SHAPE: &str = "KEY|VALUE[|EXEC_PATH]";
-
+/// Splits a `KEY|VALUE[|EXEC_PATH]` entry.
 #[must_use]
+#[inline]
 pub fn parse_entry(raw: &str) -> Option<DxEnvEntry> {
     let parts: Vec<&str> = raw.split('|').collect();
-    match parts.as_slice() {
+    match *parts.as_slice() {
         [key, value] => Some(DxEnvEntry {
-            key: (*key).into(),
-            value: (*value).into(),
+            key: key.into(),
+            value: value.into(),
             exec_path: String::new(),
         }),
         [key, value, exec_path] => Some(DxEnvEntry {
-            key: (*key).into(),
-            value: (*value).into(),
-            exec_path: (*exec_path).into(),
+            key: key.into(),
+            value: value.into(),
+            exec_path: exec_path.into(),
         }),
         _ => None,
     }
 }
 
+/// Builds a shard from its parts.
 #[must_use]
-pub fn shard(producer: String, integration: String, entries: Vec<DxEnvEntry>) -> DxEnvShard {
+#[inline]
+pub const fn shard(producer: String, integration: String, entries: Vec<DxEnvEntry>) -> DxEnvShard {
     DxEnvShard {
         producer,
         integration,
@@ -219,8 +277,8 @@ mod tests {
         assert_eq!(decode_validated(&bytes).unwrap(), shard);
         let mut with_exec = sample();
         with_exec.entries[0] = entry_with_exec("abi", "gnu", "toolchain/rustc");
-        let bytes = encode_validated(&with_exec).unwrap();
-        assert_eq!(decode_validated(&bytes).unwrap(), with_exec);
+        let more = encode_validated(&with_exec).unwrap();
+        assert_eq!(decode_validated(&more).unwrap(), with_exec);
     }
 
     #[test]
@@ -263,14 +321,7 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].key = key.into();
             assert!(
-                matches!(
-                    validate(&shard),
-                    Err(Error::BadKey {
-                        producer: _,
-                        key: _,
-                        reason: _
-                    })
-                ),
+                matches!(validate(&shard), Err(Error::BadKey { key: _, producer: _, reason: _ })),
                 "key {key:?} must fail",
             );
         }
@@ -278,36 +329,22 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].value = value.into();
             assert!(
-                matches!(
-                    validate(&shard),
-                    Err(Error::BadValue {
-                        producer: _,
-                        key: _,
-                        reason: _
-                    })
-                ),
+                matches!(validate(&shard), Err(Error::BadValue { key: _, producer: _, reason: _ })),
                 "value {value:?} must fail",
             );
         }
-        assert!(validate(&sample()).is_ok());
+        assert_eq!(validate(&sample()), Ok(()));
         for path in ["/out/rustc", "tool\\chain", "src/./rustc", "a.dxenv.pb"] {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(
-                    validate(&shard),
-                    Err(Error::BadExecPath {
-                        producer: _,
-                        path: _,
-                        reason: _
-                    })
-                ),
+                matches!(validate(&shard), Err(Error::BadExecPath { path: _, producer: _, reason: _ })),
                 "exec path {path:?} must fail",
             );
         }
         let mut ok = sample();
         ok.entries[0].exec_path = "toolchain/rustc".into();
-        assert!(validate(&ok).is_ok());
+        assert_eq!(validate(&ok), Ok(()));
     }
 
     #[test]
@@ -320,10 +357,10 @@ mod tests {
             ("src/../rustc", "must not contain '.' or '..' segments"),
             ("a.dxenv.pb", "must not use the reserved shard suffix"),
         ] {
-            let mut shard = sample();
-            shard.entries[0].exec_path = path.into();
+            let mut bad = sample();
+            bad.entries[0].exec_path = path.into();
             assert_eq!(
-                validate(&shard),
+                validate(&bad),
                 Err(Error::BadExecPath {
                     producer: "//core/env:alpha".into(),
                     path: path.into(),
@@ -332,11 +369,12 @@ mod tests {
                 "exec path {path:?}"
             );
         }
-        assert!(validate(&sample()).is_ok());
+        assert_eq!(validate(&sample()), Ok(()));
         let mut allowed = sample();
         allowed.entries[0].exec_path = "a//b".into();
-        assert!(
-            validate(&allowed).is_ok(),
+        assert_eq!(
+            validate(&allowed),
+            Ok(()),
             "empty-component stays allowed for Starlark parity"
         );
         let mut ordered = sample();

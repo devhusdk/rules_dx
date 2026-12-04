@@ -1,8 +1,10 @@
 use crate::http::{basic_auth, query_escape};
 use dx_atomic_fs::path_io::{self, PathIoError};
-use std::fmt;
+use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use core::error;
+use std::fs::File;
 
 pub(crate) const OCI_BAD_CREDENTIALS: &str =
     "registry refused the credentials; check OCI_API_USER and OCI_API_TOKEN";
@@ -98,7 +100,7 @@ impl fmt::Display for RegistryError {
             Self::Transport { what, source } => write!(f, "registry: {what} failed: {source}"),
             Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
             Self::Status { what, status } => write!(f, "registry: {what} returned HTTP {status}"),
-            Self::MalformedToken { source: _ } => f.write_str("registry auth: malformed token response"),
+            Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
             Self::NoToken => f.write_str("registry auth: token response has no token"),
             Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
             Self::RelativeLocation => {
@@ -137,40 +139,33 @@ impl fmt::Display for RegistryError {
     }
 }
 
-impl core::error::Error for RegistryError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+impl error::Error for RegistryError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
-            Self::Transport { source, what: _ } => Some(source),
-            Self::MalformedToken { source } | Self::MalformedLayout { source, what: _ } => {
-                Some(source)
-            }
-            Self::BlobOpen { source, digest: _ } | Self::BlobStat { source, digest: _ } => {
-                Some(source)
-            }
+            Self::Transport { source, .. } => Some(source),
+            Self::MalformedToken { source } | Self::MalformedLayout { source, .. } => Some(source),
+            Self::BlobOpen { source, .. } | Self::BlobStat { source, .. } => Some(source),
             Self::ReadLayout { source } => Some(source),
-            Self::BadHost { registry: _ }
-            | Self::BadRepository { name: _ }
-            | Self::BadTag { tag: _ }
-            | Self::BadDigest { digest: _ }
+            Self::BadHost { .. }
+            | Self::BadRepository { .. }
+            | Self::BadTag { .. }
+            | Self::BadDigest { .. }
             | Self::UnsupportedChallenge
             | Self::NoRealm
             | Self::MalformedChallenge
             | Self::NoChallenge
             | Self::RefusedRealm
             | Self::BadCredentials
-            | Self::Status { what: _, status: _ }
+            | Self::Status { .. }
             | Self::NoToken
             | Self::NoLocation
             | Self::RelativeLocation
             | Self::NonHttpLocation
             | Self::WeakerScheme
-            | Self::DigestMismatch {
-                pushed: _,
-                staged: _,
-            }
-            | Self::ManifestMismatch { digest: _ }
-            | Self::MediaType { media_type: _ }
-            | Self::ManifestCount { count: _ } => None,
+            | Self::DigestMismatch { .. }
+            | Self::ManifestMismatch { .. }
+            | Self::MediaType { .. }
+            | Self::ManifestCount { .. } => None,
         }
     }
 }
@@ -465,15 +460,7 @@ impl<'a> Session<'a> {
         }
         let challenge = parsed
             .iter()
-            .find(|challenge| {
-                matches!(
-                    challenge,
-                    Challenge::Bearer {
-                        realm: _,
-                        service: _
-                    }
-                )
-            })
+            .find(|challenge| matches!(challenge, Challenge::Bearer { .. }))
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
         let authorization = match challenge {
@@ -588,7 +575,7 @@ impl<'a> Session<'a> {
         if !same_origin && !origin.starts_with(&format!("{}://", self.target.endpoint.scheme())) {
             return Err(RegistryError::WeakerScheme);
         }
-        let file = std::fs::File::open(&path).map_err(|source| RegistryError::BlobOpen {
+        let file = File::open(&path).map_err(|source| RegistryError::BlobOpen {
             digest: digest.to_owned(),
             source,
         })?;
@@ -766,6 +753,8 @@ pub(crate) fn push_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http;
+    use std::fs;
     use crate::test_support::*;
 
     const USER: &str = "me";
@@ -779,13 +768,13 @@ mod tests {
     }
 
     fn client() -> dx_http::Client {
-        crate::http::test_client()
+        http::test_client()
     }
 
     fn write_layout(dir: &Path) -> (PathBuf, String, Vec<String>) {
         let layout = dir.join("layout");
         let blobs = layout.join("blobs").join("sha256");
-        std::fs::create_dir_all(&blobs).expect("blobs");
+        fs::create_dir_all(&blobs).expect("blobs");
         let mut digests = Vec::new();
         for body in [
             b"{\"os\":\"linux\"}".to_vec(),
@@ -793,27 +782,27 @@ mod tests {
             vec![7u8; 70_000],
         ] {
             let hex = dx_digest::sha256_hex(&body);
-            std::fs::write(blobs.join(&hex), &body).expect("blob");
+            fs::write(blobs.join(&hex), &body).expect("blob");
             digests.push(format!("sha256:{hex}"));
         }
         let manifest = serde_json::to_vec(&serde_json::json!({
-            "schemaVersion": 2,
+            "schemaVersion": 2_i32,
             "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14},
+            "config": {"digest": digests[0], "mediaType": "application/vnd.oci.image.config.v1+json", "size": 14_i32},
             "layers": [
-                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9},
-                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000},
+                {"digest": digests[1], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 9_i32},
+                {"digest": digests[2], "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": 70000_i32},
             ],
         }))
         .expect("manifest");
         let hex = dx_digest::sha256_hex(&manifest);
-        std::fs::write(blobs.join(&hex), &manifest).expect("manifest blob");
+        fs::write(blobs.join(&hex), &manifest).expect("manifest blob");
         let digest = format!("sha256:{hex}");
         let index = serde_json::json!({
-            "schemaVersion": 2,
+            "schemaVersion": 2_i32,
             "manifests": [{"digest": digest, "mediaType": "application/vnd.oci.image.manifest.v1+json", "size": manifest.len()}],
         });
-        std::fs::write(layout.join("index.json"), index.to_string()).expect("index");
+        fs::write(layout.join("index.json"), index.to_string()).expect("index");
         (layout, digest, digests)
     }
 
@@ -964,7 +953,7 @@ mod tests {
         });
         assert_eq!(push(&fake, &layout).expect("push"), digest);
         let requests = fake.requests();
-        let basic = basic_auth(USER, SECRET);
+        let basic = http::basic_auth(USER, SECRET);
         let token: Vec<&FakeRequest> = requests
             .iter()
             .filter(|r| r.path.starts_with("/token"))
@@ -1004,7 +993,7 @@ mod tests {
             ..FakeConfig::default()
         });
         assert_eq!(push(&fake, &layout).expect("push"), digest);
-        let basic = basic_auth(USER, SECRET);
+        let basic = http::basic_auth(USER, SECRET);
         let requests = fake.requests();
         assert!(requests.iter().all(|r| !r.path.starts_with("/token")));
         assert!(
@@ -1148,7 +1137,7 @@ mod tests {
         });
         let error = push(&fake, &layout).expect_err("mismatch");
         assert!(
-            matches!(&error, RegistryError::DigestMismatch { staged, pushed: _ } if *staged == digest),
+            matches!(&error, RegistryError::DigestMismatch { staged, .. } if *staged == digest),
             "{error}"
         );
         let error = error.to_string();
@@ -1172,7 +1161,7 @@ mod tests {
             });
             let error = push(&fake, &layout).expect_err("blob failure");
             assert!(
-                matches!(&error, RegistryError::Status { status: got, what: _ } if *got == status),
+                matches!(&error, RegistryError::Status { status: got, .. } if *got == status),
                 "{error}"
             );
             assert!(
@@ -1198,15 +1187,15 @@ mod tests {
         };
         assert!(matches!(
             push_layout(&client(), &target, "bad tag", &layout, creds()),
-            Err(RegistryError::BadTag { tag: _ })
+            Err(RegistryError::BadTag { .. })
         ));
         let index = layout.join("index.json");
-        let one = std::fs::read_to_string(&index).expect("index");
+        let one = fs::read_to_string(&index).expect("index");
         let value: serde_json::Value = serde_json::from_str(&one).expect("json");
         let descriptor = value["manifests"][0].clone();
         let two =
-            serde_json::json!({"schemaVersion": 2, "manifests": [descriptor.clone(), descriptor]});
-        std::fs::write(&index, two.to_string()).expect("two");
+            serde_json::json!({"schemaVersion": 2_i32, "manifests": [descriptor.clone(), descriptor]});
+        fs::write(&index, two.to_string()).expect("two");
         let error = push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("two");
         assert!(
             matches!(error, RegistryError::ManifestCount { count: 2 }),
@@ -1217,15 +1206,15 @@ mod tests {
             "{error}"
         );
         let hex = digest.trim_start_matches("sha256:");
-        std::fs::write(&index, one).expect("restore");
-        std::fs::write(layout.join("blobs/sha256").join(hex), b"{}").expect("tamper");
+        fs::write(&index, one).expect("restore");
+        fs::write(layout.join("blobs/sha256").join(hex), b"{}").expect("tamper");
         let error = push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("tamper");
         assert!(
-            matches!(error, RegistryError::ManifestMismatch { digest: _ }),
+            matches!(error, RegistryError::ManifestMismatch { .. }),
             "{error}"
         );
         assert!(error.to_string().contains("does not match"), "{error}");
-        std::fs::remove_file(&index).expect("remove index");
+        fs::remove_file(&index).expect("remove index");
         let error =
             push_layout(&client(), &target, "1.2.3", &layout, creds()).expect_err("missing");
         assert!(

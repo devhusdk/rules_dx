@@ -1,6 +1,8 @@
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::sets::UpdateSet;
 use super::version::WidenVersion;
+use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleFile;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddRequest {
@@ -28,10 +30,10 @@ pub enum AddError {
 }
 
 impl From<EditError> for AddError {
-    fn from(error: EditError) -> Self {
+    fn from(error: EditError) -> AddError {
         match error {
             EditError::UnsupportedManifest { manifest, reason } => {
-                Self::UnsupportedManifest { manifest, reason }
+                AddError::UnsupportedManifest { manifest, reason }
             }
             other @ (EditError::Hubs { detail: _ }
             | EditError::Empty
@@ -54,7 +56,7 @@ impl From<EditError> for AddError {
             }
             | EditError::NeedsSha { package: _, tag: _ }
             | EditError::PinsUnresolved { package: _ }
-            | EditError::Version(_)) => Self::Update(other),
+            | EditError::Version(_)) => AddError::Update(other),
         }
     }
 }
@@ -63,8 +65,8 @@ const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pi
 
 impl AddRequest {
     #[must_use]
-    pub fn from_request(request: &UpdateRequest) -> Self {
-        Self {
+    pub fn from_request(request: &UpdateRequest) -> AddRequest {
+        AddRequest {
             target: request.target(),
             version: request.version.clone(),
             selector: request.selector.clone(),
@@ -154,17 +156,17 @@ impl AddRequest {
         }
         let package = self.package();
         match self.set() {
-            UpdateSet::Bazel => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Bazel => ModuleFile::parse(content)
                 .and_then(|module| module.insert_bazel_dep(package, &version))
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::Maven => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Maven => ModuleFile::parse(content)
                 .and_then(|module| {
                     let coordinate = format!("{package}:{version}");
                     match self
                         .target
                         .configured
                         .as_ref()
-                        .and_then(|c| c.repository.as_deref())
+                        .and_then(|cand| cand.repository.as_deref())
                     {
                         Some(repository) => {
                             module.insert_maven_artifact_in(repository, &coordinate)
@@ -175,9 +177,10 @@ impl AddRequest {
                 .map_err(|error| unsupported(error.to_string())),
             UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
                 .map_err(|error| match error {
-                    dx_gomod::GoEditError::Invalid(reason) => unsupported(reason),
-                    other @ (dx_gomod::GoEditError::NotFound
-                    | dx_gomod::GoEditError::Ambiguous(_)) => unsupported(format!("{other:?}")),
+                    GoEditError::Invalid(reason) => unsupported(reason),
+                    other @ (GoEditError::NotFound | GoEditError::Ambiguous(_)) => {
+                        unsupported(format!("{other:?}"))
+                    }
                 }),
             UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, &version)
                 .map_err(|error| unsupported(error.to_string())),

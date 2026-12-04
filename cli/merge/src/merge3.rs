@@ -1,13 +1,18 @@
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 
+/// Labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Labels<'a> {
+    /// Ours.
     pub ours: &'a str,
+    /// Base.
     pub base: &'a str,
+    /// Theirs.
     pub theirs: &'a str,
 }
 
 impl Default for Labels<'_> {
+    #[inline]
     fn default() -> Self {
         Self {
             ours: "ours",
@@ -17,13 +22,20 @@ impl Default for Labels<'_> {
     }
 }
 
+/// Merge3.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge3 {
+    /// Merged.
     Merged(String),
+    /// Conflicts.
+    /// Conflicts.
+    /// Conflicts.
     Conflicts { text: String, hunks: usize },
 }
 
+/// Merge3.
 #[must_use]
+#[inline]
 pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> Merge3 {
     let base: Vec<&str> = ancestor.split_inclusive('\n').collect();
     let our: Vec<&str> = ours.split_inclusive('\n').collect();
@@ -161,7 +173,7 @@ mod tests {
             base: "old base 1234",
             theirs: "new base",
         };
-        let Merge3::Conflicts { text, hunks: _ } = merge3("a\n", "b\n", "c\n", labels) else {
+        let Merge3::Conflicts { text, .. } = merge3("a\n", "b\n", "c\n", labels) else {
             panic!("expected a conflict");
         };
         assert_eq!(
@@ -249,7 +261,7 @@ mod tests {
         let a = "a\nb\nc\nd\ne\n";
         let o = "A1\nb\nc\nd\nE1\n";
         let t = "A2\nb\nc\nd\nE2\n";
-        let Merge3::Conflicts { hunks, text: _ } = run(a, o, t) else {
+        let Merge3::Conflicts { hunks, .. } = run(a, o, t) else {
             panic!("expected conflicts");
         };
         assert_eq!(hunks, 2);

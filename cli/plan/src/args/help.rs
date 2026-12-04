@@ -4,19 +4,13 @@ use super::ArgsError;
 use super::command::Command;
 use super::grammar::{Cli, option_at};
 
-fn skip_flag<S>(args: &[S], index: usize, arg: &str) -> usize
-where
-    S: AsRef<OsStr>,
-{
+fn skip_flag<S: AsRef<OsStr>>(args: &[S], index: usize, arg: &str) -> usize {
     let next = args.get(index + 1).and_then(|next| next.as_ref().to_str());
     let used_next = option_at(arg, next).is_some_and(|option| option.used_next);
     index + 1 + usize::from(used_next)
 }
 
-pub fn help_command_in<S>(args: &[S]) -> Option<Command>
-where
-    S: AsRef<OsStr>,
-{
+pub fn help_command_in<S: AsRef<OsStr>>(args: &[S]) -> Option<Command> {
     let mut index = 0;
     while let Some(raw) = args.get(index) {
         let arg = raw.as_ref().to_str()?;
@@ -32,10 +26,7 @@ where
     None
 }
 
-pub(crate) fn help_verb_error_in<S>(args: &[S]) -> Option<ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+pub(in crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsError> {
     let mut index = 0;
     let mut help_at: Option<usize> = None;
     while let Some(raw) = args.get(index) {
@@ -91,8 +82,8 @@ where
     }
 }
 
-pub(crate) fn unknown_command_text(word: &str) -> String {
-    use clap::CommandFactory as _;
+pub(in crate) fn unknown_command_text(word: &str) -> String {
+    use clap::CommandFactory;
     let root = Cli::command();
     let names: Vec<String> = root
         .get_subcommands()
@@ -106,8 +97,8 @@ pub(crate) fn unknown_command_text(word: &str) -> String {
     out
 }
 
-pub(crate) fn render_top_help() -> String {
-    use clap::CommandFactory as _;
+pub(in crate) fn render_top_help() -> String {
+    use clap::CommandFactory;
     let mut out = String::new();
     if let Some(about) = Cli::command().get_about() {
         out.push_str(&format!("dx - {about}\n\n"));
@@ -117,7 +108,7 @@ pub(crate) fn render_top_help() -> String {
     out
 }
 
-pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
+pub(in crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
     ("NO_COLOR", "non-empty", "Disable color output."),
     (
         "BUILD_WORKSPACE_DIRECTORY",
@@ -153,7 +144,7 @@ fn render_env_help() -> String {
     out
 }
 
-pub(crate) fn exit_codes(command: Command) -> &'static str {
+pub(in crate) fn exit_codes(command: Command) -> &'static str {
     if command == Command::Watch {
         "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
     } else if matches!(
@@ -192,7 +183,7 @@ see `dx <command> --help`."
     )
 }
 
-pub(crate) fn output_modes(command: Command) -> String {
+pub(in crate) fn output_modes(command: Command) -> String {
     let mut modes = vec!["text"];
     if command.supports_json() {
         modes.push("json");
@@ -208,7 +199,7 @@ fn report_clause(command: Command) -> String {
     format!("--report {formats}=<destination> (repeatable).")
 }
 
-pub(crate) fn output_line(command: Command) -> String {
+pub(in crate) fn output_line(command: Command) -> String {
     if !command.supports_json() {
         return format!("Output: text only; {}", report_clause(command));
     }
@@ -322,7 +313,7 @@ fn examples_text(command: Command) -> String {
     out
 }
 
-pub(crate) fn after_long_help(command: Command) -> String {
+pub(in crate) fn after_long_help(command: Command) -> String {
     let mut out = examples_text(command);
     out.push_str(command.scopes_text());
     out.push('\n');
@@ -337,7 +328,7 @@ pub(crate) fn after_long_help(command: Command) -> String {
 const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
 BUILD_WORKSPACE_DIRECTORY=<dir> sets the workspace start. `dx --help` lists every DX_ default.";
 
-pub(crate) fn render_command_help(command: Command) -> String {
+pub(in crate) fn render_command_help(command: Command) -> String {
     let root = super::grammar::cli_command();
     let mut out = String::new();
     if let Some(sub) = root.find_subcommand(command.name()) {
@@ -371,7 +362,7 @@ mod tests {
 
     #[test]
     fn every_command_has_two_examples_that_parse() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let lines: Vec<&&str> = super::EXAMPLES
                 .iter()
@@ -383,7 +374,7 @@ mod tests {
                 let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
                 let outcome = parse(&words);
                 assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { text: _ })),
+                    !matches!(outcome, Err(ArgsError::Usage { .. })),
                     "stale example `dx {line}`: {outcome:?}"
                 );
             }
@@ -392,7 +383,7 @@ mod tests {
 
     #[test]
     fn every_command_has_a_help_subcommand() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let root = super::super::grammar::cli_command();
         for command in Command::value_variants() {
             assert!(
@@ -487,7 +478,7 @@ mod tests {
 
     #[test]
     fn per_command_help_names_owned_flags_and_reconciles_bazel_naming() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let clean = match parse(&strings(&["clean", "--help"])) {
             Err(ArgsError::Help { text }) => text,
             other => panic!("clean --help: want Help, got {other:?}"),
@@ -632,7 +623,7 @@ mod tests {
 
     #[test]
     fn output_line_names_only_accepted_modes_and_registry_reports() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let command = *command;
             let help = render_command_help(command);

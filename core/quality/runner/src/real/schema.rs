@@ -1,9 +1,18 @@
+use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
+use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
+use quality_adapter::parsers::capnp::parse_capnp;
+use quality_adapter::parsers::flatc::parse_flatc;
+use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::{buf_preflight, parsers};
 
 use super::check::{ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
+use std::fs;
+use std::path;
+use std::path::Component;
+use std::path::MAIN_SEPARATOR;
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buf",
         run: |backend, call| {
@@ -18,7 +27,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 .map(Path::to_path_buf)
                 .or_else(|| Some(root.join("buf.yaml")).filter(|path| path.is_file()));
             if let Some(config) = config {
-                let text = std::fs::read_to_string(&config)
+                let text = fs::read_to_string(&config)
                     .map_err(|err| execution(call.tool_id, format!("read config: {err}")))?;
                 buf_preflight::check_config(&text).map_err(|err| execution(call.tool_id, err))?;
             }
@@ -33,18 +42,12 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     );
                     let out =
                         backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                    let input = std::fs::read(absolute).map_err(|err| {
+                    let input = fs::read(absolute).map_err(|err| {
                         execution(call.tool_id, format!("read {workspace}: {err}"))
                     })?;
                     let found = parsed(
                         call.tool_id,
-                        parsers::parse_buf_format(
-                            &out.stdout,
-                            &out.stderr,
-                            out.code,
-                            &input,
-                            workspace,
-                        ),
+                        parse_buf_format(&out.stdout, &out.stderr, out.code, &input, workspace),
                     )?;
                     for mut item in found {
                         item.file = absolute.to_string_lossy().into_owned();
@@ -81,7 +84,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     .map(|(copy, import)| (copy.as_str(), *import))
                     .collect();
                 let image_dir = call.staged.scratch.root().join(".dx-buf-out");
-                std::fs::create_dir_all(&image_dir)
+                fs::create_dir_all(&image_dir)
                     .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
                 let invocation = if typecheck {
                     commands::buf_build_check(
@@ -98,7 +101,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
                 let mut found = parsed(
                     call.tool_id,
-                    parsers::parse_buf_lint(
+                    parse_buf_lint(
                         if typecheck { &out.stderr } else { &out.stdout },
                         out.code,
                         &names,
@@ -112,7 +115,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     .find(|(name, _)| name == "DX_BUF_BREAKING_AGAINST")
                     .map(|(_, image)| image.as_str());
                 if let Some(image) = base.filter(|_| !typecheck) {
-                    let image = std::path::absolute(image).map_err(|err| {
+                    let image = path::absolute(image).map_err(|err| {
                         execution(call.tool_id, format!("resolve base image {image}: {err}"))
                     })?;
                     let invocation =
@@ -121,7 +124,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                         backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
                     found.extend(parsed(
                         call.tool_id,
-                        parsers::parse_buf_lint(&out.stdout, out.code, &names, &context),
+                        parse_buf_lint(&out.stdout, out.code, &names, &context),
                     )?);
                 }
                 let mut owned = Vec::with_capacity(found.len());
@@ -144,11 +147,10 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root = dx_path::without_verbatim(
-                &std::fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
+                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
+                )?);
             let mut findings = Vec::new();
             for (workspace, absolute) in pairs {
                 let invocation =
@@ -167,9 +169,9 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 }
                 let found = parsed(
                     call.tool_id,
-                    parsers::parse_capnp(&out.stderr, out.code, &[workspace.as_str()]),
+                    parse_capnp(&out.stderr, out.code, &[workspace.as_str()]),
                 )?;
-                let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
+                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in found {
                     if capability == "typecheck"
                         && !matches!(item.finding.severity, quality_adapter::ToolSeverity::Error)
@@ -190,13 +192,13 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root = std::fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+            let root = fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
                 execution(call.tool_id, format!("canonicalize scratch root: {err}"))
             })?;
             let out_dir = root.join(".dx-flatc-out");
             let mut findings = Vec::new();
             for (workspace, absolute) in pairs {
-                let file = std::fs::canonicalize(absolute).map_err(|err| {
+                let file = fs::canonicalize(absolute).map_err(|err| {
                     execution(call.tool_id, format!("resolve {workspace}: {err}"))
                 })?;
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
@@ -215,7 +217,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let report = parsed(
                     call.tool_id,
-                    parsers::parse_flatc(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_flatc(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
                 declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
                 for mut item in report.findings {
@@ -238,21 +240,19 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root = dx_path::without_verbatim(
-                &std::fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
+                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
+                )?);
             let out_dir = root.join(".dx-thrift-out");
-            std::fs::create_dir_all(&out_dir)
+            fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
             let mut findings = Vec::new();
             for (workspace, absolute) in pairs {
-                let file = dx_path::without_verbatim(
-                    &std::fs::canonicalize(root.join(workspace)).map_err(|err| {
-                        execution(call.tool_id, format!("resolve {workspace}: {err}"))
-                    })?,
-                );
+                let file =
+                    dx_path::without_verbatim(&fs::canonicalize(root.join(workspace)).map_err(
+                        |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
+                    )?);
                 let invocation = commands::thrift_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
@@ -269,10 +269,10 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let report = parsed(
                     call.tool_id,
-                    parsers::parse_thrift(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_thrift(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
                 declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
-                let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
+                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in report.findings {
                     if capability == "typecheck"
                         && !matches!(item.finding.severity, quality_adapter::ToolSeverity::Error)
@@ -294,11 +294,11 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let resolve_pairs = &call.staged.resolve_pairs;
             let sibling_pairs = &call.staged.sibling_pairs;
 
-            let root = std::fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+            let root = fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
                 execution(call.tool_id, format!("canonicalize scratch root: {err}"))
             })?;
             let out_dir = root.join(".dx-avro-out");
-            std::fs::create_dir_all(&out_dir)
+            fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
             let mut staged: Vec<PathBuf> = pairs
                 .iter()
@@ -308,7 +308,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             staged.extend(resolve_pairs.iter().map(|(_, copy)| copy.clone()));
             let mut findings = Vec::new();
             for (workspace, absolute) in pairs {
-                let file = std::fs::canonicalize(root.join(workspace)).map_err(|err| {
+                let file = fs::canonicalize(root.join(workspace)).map_err(|err| {
                     execution(call.tool_id, format!("resolve {workspace}: {err}"))
                 })?;
                 let deps: Vec<&Path> = staged
@@ -318,7 +318,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     .map(PathBuf::as_path)
                     .collect();
                 if file.extension().is_some_and(|ext| ext == "avdl") {
-                    let source = std::fs::read_to_string(&file).map_err(|err| {
+                    let source = fs::read_to_string(&file).map_err(|err| {
                         execution(call.tool_id, format!("read {workspace}: {err}"))
                     })?;
                     let outside = avdl_imports_outside(&source, &file, &root);
@@ -330,9 +330,9 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let name = file.to_string_lossy().into_owned();
                 let found = parsed(
                     call.tool_id,
-                    parsers::parse_avro(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
+                    parse_avro(&out.stdout, &out.stderr, out.code, &[name.as_str()]),
                 )?;
-                let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
+                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in found {
                     item.file = absolute.to_string_lossy().into_owned();
                     item.finding.message = item.finding.message.replace(&scratch_prefix, "");
@@ -348,13 +348,13 @@ fn lexical_normal(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                out.pop();
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let _unused = out.pop();
             }
-            other @ (std::path::Component::Prefix(_)
-            | std::path::Component::RootDir
-            | std::path::Component::Normal(_)) => out.push(other.as_os_str()),
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other.as_os_str())
+            }
         }
     }
     out
@@ -369,7 +369,7 @@ fn declared_input_escape(
     let root = dx_path::without_verbatim(root);
     for dependency in dependencies {
         let normal = lexical_normal(Path::new(dependency));
-        let inside = std::fs::canonicalize(&normal)
+        let inside = fs::canonicalize(&normal)
             .map(|real| dx_path::without_verbatim(&real))
             .is_ok_and(|real| real.starts_with(&root));
         if !inside {
@@ -384,7 +384,7 @@ fn declared_input_escape(
 
 fn avdl_imports_outside(source: &str, file: &Path, root: &Path) -> Vec<String> {
     let dir = file.parent().unwrap_or(root);
-    parsers::avdl_imports(source)
+    avdl_imports(source)
         .into_iter()
         .map(|import| lexical_normal(&dir.join(import)))
         .filter(|path| !path.starts_with(root))
@@ -398,8 +398,8 @@ fn import_path_copy(
     absolute: &Path,
     resolve_pairs: &[(String, PathBuf)],
 ) -> Result<Option<PathBuf>, RunnerError> {
-    let bytes = std::fs::read(absolute)
-        .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
+    let bytes =
+        fs::read(absolute).map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
     let name = Path::new(workspace).file_name();
     let mut same = Vec::new();
     for (path, copy) in resolve_pairs {
@@ -407,7 +407,7 @@ fn import_path_copy(
             continue;
         }
         let other =
-            std::fs::read(copy).map_err(|err| execution(tool_id, format!("read {path}: {err}")))?;
+            fs::read(copy).map_err(|err| execution(tool_id, format!("read {path}: {err}")))?;
         if other == bytes {
             same.push((path, copy));
         }
@@ -422,14 +422,15 @@ fn import_path_copy(
 #[cfg(test)]
 mod declared_input_tests {
     use super::{avdl_imports_outside, declared_input_escape};
+    use std::fs;
 
     #[test]
     fn dependencies_inside_the_root_pass_and_escapes_fail() {
         let dir = tempfile::tempdir().expect("scratch");
-        let root = std::fs::canonicalize(dir.path()).expect("root");
-        std::fs::create_dir_all(root.join("root/pkg")).expect("pkg");
-        std::fs::write(root.join("root/pkg/a.fbs"), "table A {}").expect("a");
-        std::fs::write(root.join("outside.fbs"), "table O {}").expect("outside");
+        let root = fs::canonicalize(dir.path()).expect("root");
+        fs::create_dir_all(root.join("root/pkg")).expect("pkg");
+        fs::write(root.join("root/pkg/a.fbs"), "table A {}").expect("a");
+        fs::write(root.join("outside.fbs"), "table O {}").expect("outside");
         let inner = root.join("root");
         let ok = vec![inner.join("pkg/a.fbs").to_string_lossy().into_owned()];
         declared_input_escape("flatc", "pkg/a.fbs", &inner, &ok).expect("inside");
@@ -451,8 +452,8 @@ mod declared_input_tests {
     #[test]
     fn avdl_imports_outside_the_root_fail() {
         let dir = tempfile::tempdir().expect("scratch");
-        let root = std::fs::canonicalize(dir.path()).expect("root");
-        std::fs::create_dir_all(root.join("pkg")).expect("pkg");
+        let root = fs::canonicalize(dir.path()).expect("root");
+        fs::create_dir_all(root.join("pkg")).expect("pkg");
         let file = root.join("pkg/a.avdl");
         let source = "protocol P { import schema \"b.avsc\"; import schema \"../../outside.avsc\"; import idl \"/etc/hosts\"; }";
         let outside = avdl_imports_outside(source, &file, &root);
@@ -465,17 +466,17 @@ mod declared_input_tests {
         );
         assert_eq!(
             avdl_imports_outside("import schema \"b.avsc\";", &file, &root),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
     #[test]
     fn thrift_absolute_and_parent_includes_outside_the_root_fail() {
         let dir = tempfile::tempdir().expect("scratch");
-        let root = std::fs::canonicalize(dir.path()).expect("root");
-        std::fs::create_dir_all(root.join("root/pkg")).expect("pkg");
-        std::fs::write(root.join("root/pkg/a.thrift"), "struct A {}").expect("a");
-        std::fs::write(root.join("outside.thrift"), "struct O {}").expect("outside");
+        let root = fs::canonicalize(dir.path()).expect("root");
+        fs::create_dir_all(root.join("root/pkg")).expect("pkg");
+        fs::write(root.join("root/pkg/a.thrift"), "struct A {}").expect("a");
+        fs::write(root.join("outside.thrift"), "struct O {}").expect("outside");
         let inner = root.join("root");
         let own = vec![inner.join("pkg/a.thrift").to_string_lossy().into_owned()];
         declared_input_escape("thrift", "pkg/a.thrift", &inner, &own).expect("inside");

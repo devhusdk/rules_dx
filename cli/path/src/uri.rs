@@ -5,21 +5,54 @@ use url::Url;
 use crate::verbatim::without_verbatim;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Uri error.
 pub enum UriError {
     #[error("path {path:?} is not absolute: a file URI names an absolute path")]
-    NotAbsolute { path: String },
+    /// The not absolute case.
+    NotAbsolute {
+        /// The path.
+        path: String,
+    },
     #[error("path {path:?} has no file URI that reads back as the same path")]
-    NotEncodable { path: String },
+    /// The not encodable case.
+    NotEncodable {
+        /// The path.
+        path: String,
+    },
     #[error("{uri:?} is not a URI: {reason}")]
-    Malformed { uri: String, reason: String },
+    /// The malformed case.
+    Malformed {
+        /// The uri.
+        uri: String,
+        /// The reason.
+        reason: String,
+    },
     #[error("{uri:?} is not a file URI")]
-    NotAFileUri { uri: String },
+    /// The not afile uri case.
+    NotAFileUri {
+        /// The uri.
+        uri: String,
+    },
     #[error("file URI {uri:?} carries a query or fragment: it does not name one path")]
-    NotOnePath { uri: String },
+    /// The not one path case.
+    NotOnePath {
+        /// The uri.
+        uri: String,
+    },
     #[error("file URI {uri:?} does not name a local path")]
-    NotLocalPath { uri: String },
+    /// The not local path case.
+    NotLocalPath {
+        /// The uri.
+        uri: String,
+    },
 }
 
+/// Uri.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn uri(path: &Path) -> Result<String, UriError> {
     if !path.is_absolute() {
         return Err(UriError::NotAbsolute {
@@ -36,6 +69,12 @@ pub fn uri(path: &Path) -> Result<String, UriError> {
     }
 }
 
+/// Uri to path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
     let parsed = Url::parse(uri).map_err(|error| UriError::Malformed {
         uri: uri.to_owned(),
@@ -70,6 +109,8 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+    use std::fs;
     use super::*;
 
     fn uri_of(text: &str) -> String {
@@ -130,10 +171,7 @@ mod tests {
             ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
             ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
             ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
-            (
-                "/tmp/\u{65e5}\u{672c}.py",
-                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
-            ),
+            ("/tmp/\u{65e5}\u{672c}.py", "file:///tmp/%E6%97%A5%E6%9C%AC.py"),
         ] {
             assert_eq!(uri_of(path), want, "path: {path:?}");
         }
@@ -325,13 +363,13 @@ mod tests {
         let dir = tempfile::TempDir::new().expect("scratch");
         for (name, escaped) in escapes() {
             let path = dir.path().join(name);
-            std::fs::write(&path, name.as_bytes()).expect("write");
+            fs::write(&path, name.as_bytes()).expect("write");
             let uri = uri(&path).expect("absolute");
             assert!(uri.ends_with(&format!("/{escaped}")), "uri: {uri}");
             let round_tripped = uri_to_path(&uri).expect("local");
             assert_eq!(round_tripped, path, "name: {name:?}");
             assert_eq!(
-                std::fs::read(&round_tripped).expect("read"),
+                fs::read(&round_tripped).expect("read"),
                 name.as_bytes(),
                 "name: {name:?}"
             );
@@ -356,7 +394,7 @@ mod tests {
     #[test]
     fn uri_round_trips_a_path_that_is_not_text() {
         use std::os::unix::ffi::OsStrExt as _;
-        let path = Path::new(std::ffi::OsStr::from_bytes(b"/srv/\xff.pb"));
+        let path = Path::new(OsStr::from_bytes(b"/srv/\xff.pb"));
         let spelled = uri(path).expect("absolute");
         assert_eq!(spelled, "file:///srv/%FF.pb");
         assert_eq!(uri_to_path(&spelled).expect("local"), path);

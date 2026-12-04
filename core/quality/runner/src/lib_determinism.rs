@@ -31,12 +31,12 @@ fn assemble_covers_insertion_deletion_and_multibyte_boundaries() {
     ];
     for (label, original, terminal_body) in cases {
         let mut initial = BTreeMap::new();
-        initial.insert("src/a.rs".to_owned(), original.to_owned());
+        let _unused = initial.insert("src/a.rs".to_owned(), original.to_owned());
         let mut terminal = BTreeMap::new();
-        terminal.insert("src/a.rs".to_owned(), terminal_body.to_owned());
+        let _unused = terminal.insert("src/a.rs".to_owned(), terminal_body.to_owned());
         let result = assemble(
             "//core/quality:test",
-            Capability::Lint as i32,
+            i32::from(Capability::Lint),
             &stages,
             &initial,
             &terminal,
@@ -79,8 +79,8 @@ fn source_declaration_reorder_yields_identical_manifests() {
     let reversed = vec![stage("lint-a", &["rust"], &["src/b.rs", "src/a.rs"])];
     let first = synthetic::run_pipeline("//core/quality:test", "lint", &forward, &files).unwrap();
     let second = synthetic::run_pipeline("//core/quality:test", "lint", &reversed, &files).unwrap();
-    assert_eq!(first.convergence, Convergence::Stable as i32);
-    assert_eq!(second.convergence, Convergence::Stable as i32);
+    assert_eq!(first.convergence, i32::from(Convergence::Stable));
+    assert_eq!(second.convergence, i32::from(Convergence::Stable));
     assert_eq!(first.completed_rounds, second.completed_rounds);
     assert_eq!(first.original_snapshot, second.original_snapshot);
     assert_eq!(first.terminal_snapshot, second.terminal_snapshot);
@@ -100,12 +100,12 @@ fn source_declaration_reorder_yields_identical_manifests() {
 fn stale_source_digest_mismatch_must_reject_write() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
-    initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
+    let _unused = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
     let mut terminal = BTreeMap::new();
-    terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
+    let _unused = terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
     let result = assemble(
         "//core/quality:test",
-        Capability::Lint as i32,
+        i32::from(Capability::Lint),
         &stages,
         &initial,
         &terminal,
@@ -115,7 +115,7 @@ fn stale_source_digest_mismatch_must_reject_write() {
     .unwrap();
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
-    assert_eq!(edits.original_digest, digest(b"BAD\n"));
+    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
     let stale = "OTHER\n";
     assert_ne!(digest(stale.as_bytes()).to_vec(), edits.original_digest);
     let edit = &edits.edits[0];
@@ -137,11 +137,15 @@ fn mutation_outcome_depends_on_bytes_not_git_status() {
         let files = vec![file("src/lib.rs", "BAD\n")];
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, Convergence::Stable as i32, "{status}");
+        assert_eq!(
+            result.convergence,
+            i32::from(Convergence::Stable),
+            "{status}"
+        );
         assert_eq!(result.replacements.len(), 1, "{status}");
         assert_eq!(
             result.replacements[0].original_digest,
-            digest(b"BAD\n"),
+            digest("BAD\n".as_bytes()),
             "{status}"
         );
         assert!(validate(&result).is_ok(), "{status}");
@@ -151,7 +155,7 @@ fn mutation_outcome_depends_on_bytes_not_git_status() {
     let clean = vec![file("src/lib.rs", "GOOD\n")];
     let clean_result =
         synthetic::run_pipeline("//core/quality:test", "lint", &stages, &clean).unwrap();
-    assert_eq!(clean_result.replacements, [] as [FileEdits; 0]);
+    assert_eq!(clean_result.replacements, Vec::<FileEdits>::new());
     assert_ne!(manifests[0], encode_validated(&clean_result).unwrap());
 }
 
@@ -183,14 +187,17 @@ fn check_mode_must_fail_on_replacements_without_diagnostics() {
     let stages = vec![stage("fmt-a", &["python"], &["src/main.py"])];
     let files = vec![file("src/main.py", "x  \n")];
     let result = synthetic::run_pipeline("//core/quality:test", "format", &stages, &files).unwrap();
-    assert_eq!(result.convergence, Convergence::Stable as i32);
-    assert_eq!(result.initial_diagnostics, [] as [Diagnostic; 0]);
-    assert_eq!(result.terminal_diagnostics, [] as [Diagnostic; 0]);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
+    assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 3);
-    assert_eq!(result.replacements[0].edits[0].replacement, [] as [u8; 0]);
-    assert_ne!(result.replacements, [] as [FileEdits; 0]);
+    assert_eq!(
+        result.replacements[0].edits[0].replacement,
+        Vec::<u8>::new()
+    );
+    assert_ne!(result.replacements, Vec::<FileEdits>::new());
     assert!(validate(&result).is_ok());
 }
 
@@ -202,8 +209,8 @@ fn file_arrival_reorder_yields_identical_manifests() {
     let first = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &forward).unwrap();
     let second =
         synthetic::run_pipeline("//core/quality:test", "lint", &stages, &reversed).unwrap();
-    assert_eq!(first.convergence, Convergence::Stable as i32);
-    assert_eq!(second.convergence, Convergence::Stable as i32);
+    assert_eq!(first.convergence, i32::from(Convergence::Stable));
+    assert_eq!(second.convergence, i32::from(Convergence::Stable));
     assert_eq!(first.completed_rounds, second.completed_rounds);
     assert_eq!(first.original_snapshot, second.original_snapshot);
     assert_eq!(first.terminal_snapshot, second.terminal_snapshot);
@@ -233,9 +240,12 @@ fn env_permutations_do_not_alter_pipeline_outputs() {
         let files = vec![file("src/lib.rs", "BAD\n")];
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, Convergence::Stable as i32);
+        assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.replacements.len(), 1);
-        assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
+        assert_eq!(
+            result.replacements[0].original_digest,
+            digest("BAD\n".as_bytes())
+        );
         assert!(validate(&result).is_ok());
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -243,7 +253,7 @@ fn env_permutations_do_not_alter_pipeline_outputs() {
     let clean = vec![file("src/lib.rs", "GOOD\n")];
     let clean_result =
         synthetic::run_pipeline("//core/quality:test", "lint", &stages, &clean).unwrap();
-    assert_eq!(clean_result.replacements, [] as [FileEdits; 0]);
+    assert_eq!(clean_result.replacements, Vec::<FileEdits>::new());
     assert_ne!(manifests[0], encode_validated(&clean_result).unwrap());
 }
 
@@ -259,9 +269,12 @@ fn checkout_paths_do_not_alter_pipeline_outputs() {
         let files = vec![file(relative, "BAD\n")];
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, Convergence::Stable as i32);
+        assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.replacements.len(), 1);
-        assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
+        assert_eq!(
+            result.replacements[0].original_digest,
+            digest("BAD\n".as_bytes())
+        );
         assert!(validate(&result).is_ok());
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -269,7 +282,7 @@ fn checkout_paths_do_not_alter_pipeline_outputs() {
     let clean = vec![file("src/lib.rs", "GOOD\n")];
     let clean_result =
         synthetic::run_pipeline("//core/quality:test", "lint", &stages, &clean).unwrap();
-    assert_eq!(clean_result.replacements, [] as [FileEdits; 0]);
+    assert_eq!(clean_result.replacements, Vec::<FileEdits>::new());
     assert_ne!(manifests[0], encode_validated(&clean_result).unwrap());
 }
 
@@ -285,11 +298,11 @@ fn mixed_changed_and_unchanged_files_apply_independently() {
         file("src/clean.rs", "GOOD\n"),
     ];
     let result = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/changed.rs");
-    assert_eq!(edits.original_digest, digest(b"BAD\n"));
+    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 2);
@@ -301,13 +314,13 @@ fn mixed_changed_and_unchanged_files_apply_independently() {
 fn incomplete_terminal_collection_rejects_before_any_replacement() {
     let stages = vec![stage("lint-a", &["rust"], &["src/a.rs", "src/b.rs"])];
     let mut initial = BTreeMap::new();
-    initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
-    initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
+    let _unused = initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
+    let _unused = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
     let mut partial_terminal = BTreeMap::new();
-    partial_terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
+    let _unused = partial_terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
     let err = assemble(
         "//core/quality:test",
-        Capability::Lint as i32,
+        i32::from(Capability::Lint),
         &stages,
         &initial,
         &partial_terminal,
@@ -328,22 +341,22 @@ fn adjacent_edits_coalesce_to_single_whole_file_candidate() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let files = vec![file("src/lib.rs", "BADBAD\n")];
     let result = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.initial_diagnostics.len(), 2);
     assert_eq!(result.initial_diagnostics[0].start_byte, Some(0));
     assert_eq!(result.initial_diagnostics[0].end_byte, Some(3));
     assert_eq!(result.initial_diagnostics[1].start_byte, Some(3));
     assert_eq!(result.initial_diagnostics[1].end_byte, Some(6));
-    assert_eq!(result.terminal_diagnostics, [] as [Diagnostic; 0]);
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest(b"BADBAD\n"));
+    assert_eq!(edits.original_digest, digest("BADBAD\n".as_bytes()));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 5);
     assert_eq!(&edits.edits[0].replacement, b"GOODGOO");
-    let original = b"BADBAD\n";
+    let original = "BADBAD\n".as_bytes();
     let replacement = &edits.edits[0].replacement;
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(edits.edits[0].start_byte).unwrap()]);
@@ -357,7 +370,7 @@ fn adjacent_edits_coalesce_to_single_whole_file_candidate() {
 fn longer_cycle_repeated_state_reports_oscillation() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
-    initial.insert("src/lib.rs".to_owned(), "a".to_owned());
+    let _unused = initial.insert("src/lib.rs".to_owned(), "a".to_owned());
     let cycle = |_: &str, _: &str, text: &str| match text {
         "a" => Ok("b".to_owned()),
         "b" => Ok("c".to_owned()),
@@ -392,8 +405,8 @@ fn tool_selection_reorder_yields_identical_manifests() {
     ];
     let first = synthetic::run_pipeline("//core/quality:test", "lint", &forward, &files).unwrap();
     let second = synthetic::run_pipeline("//core/quality:test", "lint", &reversed, &files).unwrap();
-    assert_eq!(first.convergence, Convergence::Stable as i32);
-    assert_eq!(second.convergence, Convergence::Stable as i32);
+    assert_eq!(first.convergence, i32::from(Convergence::Stable));
+    assert_eq!(second.convergence, i32::from(Convergence::Stable));
     assert_eq!(first.completed_rounds, second.completed_rounds);
     assert_eq!(first.initial_diagnostics.len(), 4);
     assert_eq!(first.terminal_diagnostics.len(), 2);
@@ -406,19 +419,19 @@ fn tool_selection_reorder_yields_identical_manifests() {
     let mut first_stages: Vec<(String, Vec<String>)> = first
         .stages
         .iter()
-        .map(|s| {
-            let mut sources = s.source_paths.clone();
+        .map(|text| {
+            let mut sources = text.source_paths.clone();
             sources.sort();
-            (s.tool_id.clone(), sources)
+            (text.tool_id.clone(), sources)
         })
         .collect();
     let mut second_stages: Vec<(String, Vec<String>)> = second
         .stages
         .iter()
-        .map(|s| {
-            let mut sources = s.source_paths.clone();
+        .map(|text| {
+            let mut sources = text.source_paths.clone();
             sources.sort();
-            (s.tool_id.clone(), sources)
+            (text.tool_id.clone(), sources)
         })
         .collect();
     first_stages.sort();
@@ -439,22 +452,22 @@ fn shared_source_across_owners_converges_without_duplication() {
         stage("lint-b", &["rust"], &["src/a.rs"]),
     ];
     let result = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 2);
     assert_eq!(result.initial_diagnostics.len(), 2);
-    assert_eq!(result.terminal_diagnostics, [] as [Diagnostic; 0]);
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 2);
     let shared = result
         .replacements
         .iter()
         .find(|edits| edits.path == "src/a.rs")
         .expect("shared file candidate");
-    assert_eq!(shared.original_digest, digest(b"BAD shared\n"));
+    assert_eq!(shared.original_digest, digest("BAD shared\n".as_bytes()));
     assert_eq!(shared.edits.len(), 1);
     assert_eq!(shared.edits[0].start_byte, 0);
     assert_eq!(shared.edits[0].end_byte, 2);
     assert_eq!(&shared.edits[0].replacement, b"GOO");
-    let original = b"BAD shared\n";
+    let original = "BAD shared\n".as_bytes();
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(shared.edits[0].start_byte).unwrap()]);
     spliced.extend_from_slice(&shared.edits[0].replacement);
@@ -471,8 +484,8 @@ fn iteration_limit_with_mixed_stable_and_growing_files_emits_none() {
         &["src/stable.rs", "src/growing.rs"],
     )];
     let mut initial = BTreeMap::new();
-    initial.insert("src/stable.rs".to_owned(), "BAD\n".to_owned());
-    initial.insert("src/growing.rs".to_owned(), "a".to_owned());
+    let _unused = initial.insert("src/stable.rs".to_owned(), "BAD\n".to_owned());
+    let _unused = initial.insert("src/growing.rs".to_owned(), "a".to_owned());
     let mixed = |_: &str, path: &str, text: &str| {
         if path == "src/stable.rs" {
             Ok(text.replace("BAD", "GOOD"))
@@ -494,7 +507,7 @@ fn iteration_limit_with_mixed_stable_and_growing_files_emits_none() {
     assert_ne!(terminal["src/growing.rs"], initial["src/growing.rs"]);
     let result = assemble(
         "//core/quality:test",
-        Capability::Lint as i32,
+        i32::from(Capability::Lint),
         &stages,
         &initial,
         &terminal,
@@ -502,7 +515,7 @@ fn iteration_limit_with_mixed_stable_and_growing_files_emits_none() {
         (completed, convergence),
     )
     .unwrap();
-    assert_eq!(result.replacements, [] as [FileEdits; 0]);
+    assert_eq!(result.replacements, Vec::<FileEdits>::new());
     assert!(validate(&result).is_ok());
 }
 
@@ -514,19 +527,19 @@ fn chained_mutating_stages_see_virtual_snapshot() {
     ];
     let files = vec![file("src/lib.rs", "BAD   \n")];
     let result = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 2);
     assert_eq!(result.initial_diagnostics.len(), 1);
-    assert_eq!(result.terminal_diagnostics, [] as [Diagnostic; 0]);
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     let edits = &result.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest(b"BAD   \n"));
+    assert_eq!(edits.original_digest, digest("BAD   \n".as_bytes()));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 6);
     assert_eq!(&edits.edits[0].replacement, b"GOOD");
-    let original = b"BAD   \n";
+    let original = "BAD   \n".as_bytes();
     let mut spliced = Vec::new();
     spliced.extend_from_slice(&original[..usize::try_from(edits.edits[0].start_byte).unwrap()]);
     spliced.extend_from_slice(&edits.edits[0].replacement);
@@ -538,7 +551,7 @@ fn chained_mutating_stages_see_virtual_snapshot() {
         stage("lint-a", &["rust"], &["src/lib.rs"]),
     ];
     let other = synthetic::run_pipeline("//core/quality:test", "lint", &reversed, &files).unwrap();
-    assert_eq!(other.convergence, Convergence::Stable as i32);
+    assert_eq!(other.convergence, i32::from(Convergence::Stable));
     assert_eq!(other.terminal_snapshot, result.terminal_snapshot);
     assert_eq!(other.replacements, result.replacements);
     assert!(validate(&other).is_ok());
@@ -656,7 +669,7 @@ fn per_stage_malformed_digests_and_paths_rejected_by_validate_gate() {
     let empty_edits = mk(vec![]);
     assert!(validate(&empty_edits).is_err());
     let mut unstable = valid.clone();
-    unstable.convergence = Convergence::Oscillation as i32;
+    unstable.convergence = i32::from(Convergence::Oscillation);
     assert!(validate(&unstable).is_err());
     let mut duplicated = valid.clone();
     duplicated.replacements.push(valid.replacements[0].clone());

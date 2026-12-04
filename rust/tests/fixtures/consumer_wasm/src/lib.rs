@@ -1,10 +1,13 @@
-#[must_use]
+//! The crate.
+/// The `greeting` function.
+#[inline]
 pub fn greeting() -> String {
     let words = ["Hello", "from", "an", "opt-in", "wasm", "consumer"];
     words.join(" ")
 }
 
-#[must_use]
+/// The `shout` function.
+#[inline]
 pub fn shout(text: &str) -> String {
     text.to_uppercase()
 }

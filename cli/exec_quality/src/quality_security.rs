@@ -1,3 +1,4 @@
+use dx_exec_core::audit_policy;
 use dx_output::{DiagnosticEvent, Severity};
 use std::path::Path;
 
@@ -14,7 +15,7 @@ pub(crate) fn drop_excepted_findings(
     {
         return;
     }
-    let policy = match dx_exec_core::audit_policy::load_security_policy(workspace) {
+    let policy = match audit_policy::load_security_policy(workspace) {
         Ok(policy) => policy,
         Err(error) => {
             status.push(DiagnosticEvent {
@@ -24,7 +25,7 @@ pub(crate) fn drop_excepted_findings(
             return;
         }
     };
-    let today = dx_exec_core::audit_policy::today_utc(audit_today);
+    let today = audit_policy::today_utc(audit_today);
     let live: Vec<_> = TOOLS
         .iter()
         .map(|tool| dx_audit::exception::live_exceptions_for_set(&policy, tool, &today))
@@ -49,6 +50,7 @@ pub(crate) fn drop_excepted_findings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const TOOL: &str = TOOLS[0];
     const TODAY: Option<&str> = Some("2026-11-06");
@@ -76,7 +78,7 @@ mod tests {
     fn run(security_toml: Option<&str>, findings: Vec<DiagnosticEvent>) -> Vec<DiagnosticEvent> {
         let workspace = tempfile::tempdir().expect("tempdir");
         if let Some(text) = security_toml {
-            std::fs::write(workspace.path().join("security.toml"), text).expect("write");
+            fs::write(workspace.path().join("security.toml"), text).expect("write");
         }
         let mut status = findings;
         drop_excepted_findings(workspace.path(), TODAY, &mut status);
@@ -153,7 +155,7 @@ mod tests {
         assert!(
             run(Some(&text), findings.clone()).is_empty(),
             "{:?}",
-            run(Some(&text), findings)
+            run(Some(&text), findings.clone())
         );
         let other = exception("DS-0002", "BUILD.bazel", TOOL, "*", "2027-01-01");
         assert_eq!(run(Some(&other), findings.clone()), findings);

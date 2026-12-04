@@ -5,9 +5,10 @@
 
 #![cfg(test)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use dx_testing::serde_json;
 use dx_testing::serde_json::Value;
 
 const ANALYSIS_SUFFIX: &str = "_check";
@@ -69,7 +70,7 @@ fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
             )),
         }
     }
-    for key in budget.keys() {
+    for key in budget.keys().collect::<BTreeSet<_>>() {
         if key.ends_with(ANALYSIS_SUFFIX) || !stems.contains(key.as_str()) {
             problems.push(format!(
                 "{key} has a byte budget but no recorded build list"
@@ -95,7 +96,7 @@ fn every_recorded_build_list_has_a_byte_budget() {
     let lists = recorded_lists();
     let stems: BTreeSet<&str> = lists.keys().map(String::as_str).collect();
     let text = runfile(&dx_testing::env_text("DX_COLD_START_BYTE_BUDGET"));
-    let budget: Value = dx_testing::serde_json::from_str(&text)
+    let budget: Value = serde_json::from_str(&text)
         .unwrap_or_else(|error| panic!("cold_start_byte_budget.json: {error}"));
     assert_eq!(budget_problems(&stems, &budget), Vec::<String>::new());
 }

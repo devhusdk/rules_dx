@@ -1,12 +1,17 @@
 use std::collections::BTreeMap;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
+/// The ignores type.
 pub struct Ignores {
-    pub singles: BTreeMap<u32, String>,
+    /// The ranges field.
     pub ranges: Vec<(u32, u32, String)>,
+    /// The singles field.
+    pub singles: BTreeMap<u32, String>,
 }
 
 #[must_use]
+/// Is ignored.
+#[inline]
 pub fn is_ignored(ignores: &Ignores, line: u32) -> bool {
     if ignores.singles.contains_key(&line) {
         return true;

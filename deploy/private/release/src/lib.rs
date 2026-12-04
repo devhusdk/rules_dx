@@ -1,32 +1,38 @@
+//! Release candidate, notice, SBOM and signing tooling.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
+extern crate alloc;
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-
+/// Candidate.
 pub mod candidate;
+/// Cell.
 pub mod cell;
 mod deploy;
+/// Inventory.
 pub mod inventory;
+/// Ledger.
 pub mod ledger;
+/// Modules.
 pub mod modules;
+/// Presubmit.
 pub mod presubmit;
 mod provenance;
 mod publish;
+/// Runtimes.
 pub mod runtimes;
 mod spdx;
 mod tool;
 
-macro_rules! release_repository {
-    () => {
-        "https://github.com/devhusdk/rules_dx"
-    };
-}
+#[cfg(test)]
+#[path = "release_lib_tests.rs"]
+mod tests;
 
-pub const RELEASE_REPOSITORY: &str = release_repository!();
-pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
+use alloc::fmt::{Display, Formatter, Result as FmtResult, Write as _};
+use core::error::Error;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 pub use publish::{
     PublishDryRunInputs, PublishDryRunOutcome, PublishError, REPORT_SCHEMA, publish_dry_run_check,
@@ -47,174 +53,254 @@ pub use dx_deploy_tools::signing::{
     verify_argv as signing_verify_argv,
 };
 use dx_error::DxError;
+use dx_audit::locks;
 use dx_fingerprint::FingerprintError;
 use spdx::SpdxDocument;
 
 use candidate::{CandidateError, GitError};
 use cell::CellError;
 
-#[derive(Debug)]
-pub enum BcrError {
-    InvalidDigest {
-        digest: String,
-        source: dx_digest::DigestError,
-    },
-    UnpublishableVersion,
-    InvalidVersion {
-        version: String,
-    },
-    InvalidModule {
-        module: String,
-    },
-    SourceNotJson(serde_json::Error),
-    IntegrityMismatch {
-        digest: String,
-        want: String,
-        have: String,
-    },
-    StripPrefixMismatch {
-        want: String,
-        have: String,
-    },
-    UrlMismatch {
-        want: String,
-        have: String,
-    },
-    Render(FingerprintError),
-    SubmittedByWorkflow,
-    Hash {
-        path: PathBuf,
-        source: io::Error,
-    },
-    Io(PathIoError),
+pub use dx_audit::notice_manifest::{
+    NoticeEntry, notice_text_path_error, notice_text_sha256, parse_notice_manifest,
+    render_notice_manifest,
+};
+
+macro_rules! release_repository {
+    () => {
+        "https://github.com/devhusdk/rules_dx"
+    };
 }
 
-impl fmt::Display for BcrError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidDigest { digest, source: _ } => write!(
+pub(in crate) const RELEASE_REPOSITORY: &str = release_repository!();
+/// Release remote.
+pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
+
+/// Bcr want module.
+pub const BCR_WANT_MODULE: &str = "rules_dx";
+pub(in crate) const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
+pub(in crate) const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
+/// Signing issuer default.
+pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
+/// Provenance builder release.
+pub const PROVENANCE_BUILDER_RELEASE: &str =
+    concat!(release_repository!(), "/.github/workflows/release.yml");
+
+const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
+
+/// Bcr error.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum BcrError {
+    /// Hash.
+    Hash {
+        /// The path.
+        path: PathBuf,
+        /// The source.
+        source: io::Error,
+    },
+    /// Integrity mismatch.
+    IntegrityMismatch {
+        /// The digest.
+        digest: String,
+        /// The have.
+        have: String,
+        /// The want.
+        want: String,
+    },
+    /// Invalid digest.
+    InvalidDigest {
+        /// The digest.
+        digest: String,
+        /// The source.
+        source: dx_digest::DigestError,
+    },
+    /// Invalid module.
+    InvalidModule {
+        /// The module.
+        module: String,
+    },
+    /// Invalid version.
+    InvalidVersion {
+        /// The version.
+        version: String,
+    },
+    /// Io.
+    Io(PathIoError),
+    /// Render.
+    Render(FingerprintError),
+    /// Source not json.
+    SourceNotJson(serde_json::Error),
+    /// Strip prefix mismatch.
+    StripPrefixMismatch {
+        /// The have.
+        have: String,
+        /// The want.
+        want: String,
+    },
+    /// Submitted by workflow.
+    SubmittedByWorkflow,
+    /// Unpublishable version.
+    UnpublishableVersion,
+    /// Url mismatch.
+    UrlMismatch {
+        /// The have.
+        have: String,
+        /// The want.
+        want: String,
+    },
+}
+
+impl Display for BcrError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::InvalidDigest { ref digest, source: _} => write!(
                 f,
                 "bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars"
             ),
             Self::UnpublishableVersion => f.write_str(
                 "bcr: version 0.0.0 is unpublishable (shape check only); candidate source metadata needs an owner-approved SemVer release version",
             ),
-            Self::InvalidVersion { version } => write!(
+            Self::InvalidVersion { ref version } => write!(
                 f,
                 "bcr: invalid version '{version}': want SemVer MAJOR.MINOR.PATCH (for example '1.2.3-rc1')"
             ),
-            Self::InvalidModule { module } => {
+            Self::InvalidModule { ref module } => {
                 write!(f, "bcr: invalid module '{module}': want 'rules_dx'")
             }
-            Self::SourceNotJson(source) => write!(
+            Self::SourceNotJson(ref source) => write!(
                 f,
                 "bcr: candidate source.json is not JSON (interrupted publication?): {source}"
             ),
-            Self::IntegrityMismatch { digest, want, have } => write!(
+            Self::IntegrityMismatch { ref digest, ref want, ref have } => write!(
                 f,
                 "bcr: candidate source.json integrity mismatch: archive sha256 {digest} wants {want:?}, metadata carries {have:?} (refusing to replace immutable version artifacts)"
             ),
-            Self::StripPrefixMismatch { want, have } => write!(
+            Self::StripPrefixMismatch { ref want, ref have } => write!(
                 f,
                 "bcr: candidate source.json strip_prefix mismatch: want {want:?}, got {have:?}"
             ),
-            Self::UrlMismatch { want, have } => write!(
+            Self::UrlMismatch { ref want, ref have } => write!(
                 f,
                 "bcr: candidate source.json url mismatch: want {want:?}, got {have:?}"
             ),
-            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
+            Self::Render(ref source) => write!(f, "cannot render JSON: {source}"),
             Self::SubmittedByWorkflow => f.write_str(
                 "bcr: this target only checks the shape (BCR_DRY_RUN=1); the bcr job in .github/workflows/release-consumer.yml submits",
             ),
-            Self::Hash { path, source } => write!(f, "cannot hash {}: {source}", path.display()),
-            Self::Io(source) => write!(f, "{source}"),
+            Self::Hash { ref path, ref source } => write!(f, "cannot hash {}: {source}", path.display()),
+            Self::Io(ref source) => write!(f, "{source}"),
         }
     }
 }
 
-impl core::error::Error for BcrError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::InvalidDigest { source, digest: _ } => Some(source),
-            Self::SourceNotJson(source) => Some(source),
-            Self::Render(source) => Some(source),
-            Self::Hash { source, path: _ } => Some(source),
-            Self::Io(source) => Some(source),
+impl Error for BcrError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::InvalidDigest { ref source, digest: _} => Some(source),
+            Self::SourceNotJson(ref source) => Some(source),
+            Self::Render(ref source) => Some(source),
+            Self::Hash { ref source, path: _} => Some(source),
+            Self::Io(ref source) => Some(source),
             Self::UnpublishableVersion
             | Self::SubmittedByWorkflow
-            | Self::InvalidVersion { version: _ }
-            | Self::InvalidModule { module: _ }
-            | Self::IntegrityMismatch {
-                digest: _,
-                want: _,
-                have: _,
-            }
-            | Self::StripPrefixMismatch { want: _, have: _ }
-            | Self::UrlMismatch { want: _, have: _ } => None,
+            | Self::InvalidVersion { version: _}
+            | Self::InvalidModule { module: _}
+            | Self::IntegrityMismatch { digest: _, want: _, have: _}
+            | Self::StripPrefixMismatch { want: _, have: _}
+            | Self::UrlMismatch { want: _, have: _} => None,
         }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
+/// Tag error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum TagError {
-    NotApproved,
-    PlaceholderTag,
-    NotVPrefixed {
-        tag: String,
-    },
-    NoCommit {
-        tag: String,
-    },
+    /// Candidate.
     Candidate(CandidateError),
-    RemoteUnreadable {
+    /// No commit.
+    NoCommit {
+        /// The tag.
         tag: String,
-        remote: &'static str,
-        source: GitError,
     },
-    RemoteTag {
+    /// Not approved.
+    NotApproved,
+    /// Not vprefixed.
+    NotVPrefixed {
+        /// The tag.
+        tag: String,
+    },
+    /// Placeholder tag.
+    PlaceholderTag,
+    /// Remote mismatch.
+    RemoteMismatch {
+        /// The commit.
+        commit: String,
+        /// The remote.
         remote: &'static str,
+        /// The sha.
+        sha: String,
+        /// The tag.
+        tag: String,
+    },
+    /// Remote tag.
+    RemoteTag {
+        /// The remote.
+        remote: &'static str,
+        /// The source.
         source: CandidateError,
     },
-    RemoteMismatch {
-        tag: String,
-        sha: String,
-        commit: String,
+    /// Remote unreadable.
+    RemoteUnreadable {
+        /// The remote.
         remote: &'static str,
+        /// The source.
+        source: GitError,
+        /// The tag.
+        tag: String,
     },
 }
 
-impl fmt::Display for TagError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
+impl Display for TagError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
             Self::NotApproved => f.write_str(
                 "release: real release needs RELEASE_APPROVE=1 plus explicit owner approval",
             ),
             Self::PlaceholderTag => f.write_str(
                 "release: placeholder tag v0.0.0-dryrun is dry-run only; pass a real SemVer tag already pushed to the remote",
             ),
-            Self::NotVPrefixed { tag } => write!(f, "release: tag {tag} must be v<SemVer>"),
-            Self::NoCommit { tag } => write!(
+            Self::NotVPrefixed { ref tag } => write!(f, "release: tag {tag} must be v<SemVer>"),
+            Self::NoCommit { ref tag } => write!(
                 f,
                 "release: live release of {tag} needs the candidate commit: release_driver {tag} <commit>"
             ),
-            Self::Candidate(source) => write!(f, "release: {source}"),
+            Self::Candidate(ref source) => write!(f, "release: {source}"),
             Self::RemoteUnreadable {
-                tag,
-                remote,
-                source,
+                ref tag,
+                ref remote,
+                ref source,
             } => write!(
                 f,
                 "release: cannot verify remote tag {tag} (git ls-remote --tags {remote} failed: {source}); push it beforehand with owner approval (this program never creates or pushes tags)"
             ),
-            Self::RemoteTag { remote, source } => write!(
+            Self::RemoteTag { ref remote, ref source } => write!(
                 f,
                 "{source} (git ls-remote --tags {remote}); push it beforehand with owner approval (this program never creates or pushes tags)"
             ),
             Self::RemoteMismatch {
-                tag,
-                sha,
-                commit,
-                remote,
+                ref tag,
+                ref sha,
+                ref commit,
+                ref remote,
             } => write!(
                 f,
                 "release: remote tag {tag} points at {sha}, candidate is {commit} (git ls-remote --tags {remote})"
@@ -223,180 +309,499 @@ impl fmt::Display for TagError {
     }
 }
 
-impl core::error::Error for TagError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Candidate(source) | Self::RemoteTag { source, remote: _ } => Some(source),
-            Self::RemoteUnreadable {
-                source,
-                tag: _,
-                remote: _,
-            } => Some(source),
+impl Error for TagError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Candidate(ref source) | Self::RemoteTag { ref source, remote: _} => Some(source),
+            Self::RemoteUnreadable { ref source, tag: _, remote: _} => Some(source),
             Self::NotApproved
             | Self::PlaceholderTag
-            | Self::NotVPrefixed { tag: _ }
-            | Self::NoCommit { tag: _ }
-            | Self::RemoteMismatch {
-                tag: _,
-                sha: _,
-                commit: _,
-                remote: _,
-            } => None,
+            | Self::NotVPrefixed { tag: _}
+            | Self::NoCommit { tag: _}
+            | Self::RemoteMismatch { tag: _, sha: _, commit: _, remote: _} => None,
         }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
+/// Release error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ReleaseError {
+    /// Bad approve.
+    BadApprove,
+    /// Candidate.
     Candidate(CandidateError),
+    /// Cell.
     Cell(CellError),
-    Tag(TagError),
+    /// Io.
+    Io {
+        /// The source.
+        source: PathIoError,
+        /// The tool.
+        tool: &'static str,
+    },
+    /// Ledger.
     Ledger(LedgerError),
-    Publish(PublishError),
+    /// Missing flag.
     MissingFlag {
+        /// The name.
         name: &'static str,
     },
-    BadApprove,
+    /// No workspace.
     NoWorkspace {
+        /// The tool.
         tool: &'static str,
     },
-    Io {
-        tool: &'static str,
-        source: PathIoError,
-    },
+    /// Publish.
+    Publish(PublishError),
+    /// Tag.
+    Tag(TagError),
 }
 
-impl fmt::Display for ReleaseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Candidate(source) => source.fmt(f),
-            Self::Cell(source) => write!(f, "release_cell: {source}"),
-            Self::Tag(source) => source.fmt(f),
-            Self::Ledger(source) => source.fmt(f),
-            Self::Publish(source) => source.fmt(f),
-            Self::MissingFlag { name } => {
+impl Display for ReleaseError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::Candidate(ref source) => source.fmt(f),
+            Self::Cell(ref source) => write!(f, "release_cell: {source}"),
+            Self::Tag(ref source) => source.fmt(f),
+            Self::Ledger(ref source) => source.fmt(f),
+            Self::Publish(ref source) => source.fmt(f),
+            Self::MissingFlag { ref name } => {
                 write!(f, "publish_dry_run_check: missing required {name} <path>")
             }
             Self::BadApprove => f.write_str(
                 "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)",
             ),
-            Self::NoWorkspace { tool } => write!(
+            Self::NoWorkspace { ref tool } => write!(
                 f,
                 "{tool}: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
             ),
-            Self::Io { tool, source } => write!(f, "{tool}: {source}"),
+            Self::Io { ref tool, ref source } => write!(f, "{tool}: {source}"),
         }
     }
 }
 
-impl core::error::Error for ReleaseError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Candidate(source) => Some(source),
-            Self::Cell(source) => Some(source),
-            Self::Tag(source) => Some(source),
-            Self::Ledger(source) => Some(source),
-            Self::Publish(source) => Some(source),
-            Self::Io { source, tool: _ } => Some(source),
-            Self::NoWorkspace { tool: _ } | Self::MissingFlag { name: _ } | Self::BadApprove => {
-                None
-            }
+impl Error for ReleaseError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Candidate(ref source) => Some(source),
+            Self::Cell(ref source) => Some(source),
+            Self::Tag(ref source) => Some(source),
+            Self::Ledger(ref source) => Some(source),
+            Self::Publish(ref source) => Some(source),
+            Self::Io { ref source, .. } => Some(source),
+            Self::NoWorkspace { tool: _} | Self::MissingFlag { name: _} | Self::BadApprove => None,
         }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
 impl From<CandidateError> for ReleaseError {
+    #[inline]
     fn from(source: CandidateError) -> Self {
         Self::Candidate(source)
     }
 }
 
 impl From<CellError> for ReleaseError {
+    #[inline]
     fn from(source: CellError) -> Self {
         Self::Cell(source)
     }
 }
 
 impl From<TagError> for ReleaseError {
+    #[inline]
     fn from(source: TagError) -> Self {
         Self::Tag(source)
     }
 }
 
 impl From<LedgerError> for ReleaseError {
+    #[inline]
     fn from(source: LedgerError) -> Self {
         Self::Ledger(source)
     }
 }
 
 impl From<PublishError> for ReleaseError {
+    #[inline]
     fn from(source: PublishError) -> Self {
         Self::Publish(source)
     }
 }
 
+/// Sbom error.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum SbomError {
-    Render(FingerprintError),
-    Hash { path: PathBuf, source: io::Error },
+    /// Basename.
     Basename { path: PathBuf },
-    LockKind { kind: String },
-    Lock(DxError),
-    Manifest(DxError),
-    Runtimes(runtimes::RuntimesError),
+    /// Builder.
     Builder { builder: String },
-    SpdxJson(serde_json::Error),
-    Spdx(spdx::SpdxError),
-    ProvenanceJson(serde_json::Error),
-    Provenance(provenance::ProvenanceError),
+    /// Hash.
+    Hash { path: PathBuf, source: io::Error },
+    /// Io.
     Io(PathIoError),
+    /// Lock.
+    Lock(DxError),
+    /// Lock kind.
+    LockKind { kind: String },
+    /// Manifest.
+    Manifest(DxError),
+    /// Provenance.
+    Provenance(provenance::ProvenanceError),
+    /// Provenance json.
+    ProvenanceJson(serde_json::Error),
+    /// Render.
+    Render(FingerprintError),
+    /// Runtimes.
+    Runtimes(runtimes::RuntimesError),
+    /// Spdx.
+    Spdx(spdx::SpdxError),
+    /// Spdx json.
+    SpdxJson(serde_json::Error),
 }
 
-impl fmt::Display for SbomError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
-            Self::Hash { path, source } => write!(f, "cannot hash {}: {source}", path.display()),
-            Self::Basename { path } => write!(f, "path {} has no UTF-8 basename", path.display()),
-            Self::LockKind { kind } => {
+impl Display for SbomError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::Render(ref source) => write!(f, "cannot render JSON: {source}"),
+            Self::Hash { ref path, ref source } => write!(f, "cannot hash {}: {source}", path.display()),
+            Self::Basename { ref path } => write!(f, "path {} has no UTF-8 basename", path.display()),
+            Self::LockKind { ref kind } => {
                 write!(f, "unknown lock kind '{kind}': want npm, go, maven or pip")
             }
-            Self::Lock(source) | Self::Manifest(source) => write!(f, "{source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Builder { builder } => write!(
+            Self::Lock(ref source) | Self::Manifest(ref source) => write!(f, "{source}"),
+            Self::Runtimes(ref source) => write!(f, "{source}"),
+            Self::Builder { ref builder } => write!(
                 f,
                 "provenance: invalid builder '{builder}': want '{PROVENANCE_BUILDER_RELEASE}'"
             ),
-            Self::SpdxJson(source) => write!(f, "sbom SPDX is not a document: {source}"),
-            Self::Spdx(source) => write!(f, "{source}"),
-            Self::ProvenanceJson(source) => {
+            Self::SpdxJson(ref source) => write!(f, "sbom SPDX is not a document: {source}"),
+            Self::Spdx(ref source) => write!(f, "{source}"),
+            Self::ProvenanceJson(ref source) => {
                 write!(f, "provenance is not an in-toto statement: {source}")
             }
-            Self::Provenance(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
+            Self::Provenance(ref source) => write!(f, "{source}"),
+            Self::Io(ref source) => write!(f, "{source}"),
         }
     }
 }
 
-impl core::error::Error for SbomError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Render(source) => Some(source),
-            Self::Hash { source, path: _ } => Some(source),
-            Self::Lock(source) | Self::Manifest(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::SpdxJson(source) | Self::ProvenanceJson(source) => Some(source),
-            Self::Spdx(source) => Some(source),
-            Self::Provenance(source) => Some(source),
-            Self::Io(source) => Some(source),
-            Self::Basename { path: _ }
-            | Self::LockKind { kind: _ }
-            | Self::Builder { builder: _ } => None,
+impl Error for SbomError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Render(ref source) => Some(source),
+            Self::Hash { ref source, path: _} => Some(source),
+            Self::Lock(ref source) | Self::Manifest(ref source) => Some(source),
+            Self::Runtimes(ref source) => Some(source),
+            Self::SpdxJson(ref source) | Self::ProvenanceJson(ref source) => Some(source),
+            Self::Spdx(ref source) => Some(source),
+            Self::Provenance(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
+            Self::Basename { path: _} | Self::LockKind { kind: _} | Self::Builder { builder: _} => None,
         }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
 impl From<PathIoError> for SbomError {
+    #[inline]
+    fn from(source: PathIoError) -> Self {
+        Self::Io(source)
+    }
+}
+
+/// Signing error.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum SigningError {
+    /// Cosign.
+    Cosign(CosignError),
+    /// No assets.
+    NoAssets,
+    /// No identity.
+    NoIdentity,
+    /// Outdir.
+    Outdir(PathIoError),
+    /// Pin.
+    Pin(CosignError),
+    /// Sign.
+    Sign(String),
+}
+
+impl Display for SigningError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::NoAssets => f.write_str("signing: need at least one artifact"),
+            Self::NoIdentity => f.write_str(
+                "signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)",
+            ),
+            Self::Pin(ref source) | Self::Cosign(ref source) => write!(f, "{source}"),
+            Self::Sign(ref message) => f.write_str(message),
+            Self::Outdir(ref source) => write!(f, "signing: {source}"),
+        }
+    }
+}
+
+impl Error for SigningError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Outdir(ref source) => Some(source),
+            Self::Pin(ref source) | Self::Cosign(ref source) => Some(source),
+            Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
+        }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+/// Git state.
+#[derive(Debug)]
+pub struct GitState {
+    /// The head.
+    pub head: String,
+    /// The tag commit.
+    pub tag_commit: Option<String>,
+    /// The tree dirty.
+    pub tree_dirty: bool,
+}
+
+/// Notice text error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NoticeTextError {
+    /// Body digest.
+    BodyDigest {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+        /// The got.
+        got: String,
+    },
+    /// Empty body.
+    EmptyBody {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+    },
+    /// Missing header.
+    MissingHeader {
+        /// The header.
+        header: String,
+    },
+    /// No entries.
+    NoEntries,
+    /// No root.
+    NoRoot,
+    /// No text.
+    NoText {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+    },
+    /// Outside.
+    Outside,
+    /// Repeated header.
+    RepeatedHeader {
+        /// The header.
+        header: String,
+    },
+}
+
+impl Display for NoticeTextError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::NoEntries => {
+                f.write_str("notice manifest lists no packages; refusing empty NOTICE")
+            }
+            Self::NoRoot => f.write_str("NOTICE missing 'NOTICE for <root>' header"),
+            Self::NoText { ref entry } => write!(
+                f,
+                "missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling",
+                entry.package, entry.version, entry.license
+            ),
+            Self::RepeatedHeader { ref header } => write!(
+                f,
+                "NOTICE repeats entry header '{header}' (fail closed before install)"
+            ),
+            Self::MissingHeader { ref header } => write!(
+                f,
+                "NOTICE missing entry header '{header}' (fail closed before install)"
+            ),
+            Self::EmptyBody { ref entry } => write!(
+                f,
+                "NOTICE missing words for {}@{} ({}): entry body is empty",
+                entry.package, entry.version, entry.license
+            ),
+            Self::BodyDigest { ref entry, ref got } => write!(
+                f,
+                "NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}",
+                entry.package, entry.version, entry.license, entry.text_sha256
+            ),
+            Self::Outside => f.write_str("NOTICE has content outside the audited entries"),
+        }
+    }
+}
+
+impl Error for NoticeTextError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+/// Notice error.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum NoticeError {
+    /// Ambiguous.
+    Ambiguous {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+        /// The paths.
+        paths: Vec<PathBuf>,
+    },
+    /// Digest.
+    Digest {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+        /// The got.
+        got: String,
+    },
+    /// Empty text.
+    EmptyText {
+        /// The path.
+        path: PathBuf,
+    },
+    /// Io.
+    Io(PathIoError),
+    /// Manifest.
+    Manifest(DxError),
+    /// No entries.
+    NoEntries,
+    /// No match.
+    NoMatch {
+        /// The entry.
+        entry: Box<NoticeEntry>,
+    },
+    /// No root.
+    NoRoot,
+    /// Read.
+    Read(PathIoError),
+    /// Runtimes.
+    Runtimes(runtimes::RuntimesError),
+    /// Text.
+    Text(NoticeTextError),
+    /// Text name.
+    TextName {
+        /// The path.
+        path: PathBuf,
+    },
+}
+
+impl Display for NoticeError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        match *self {
+            Self::TextName { ref path } => write!(
+                f,
+                "notice: text input {} has no UTF-8 basename",
+                path.display()
+            ),
+            Self::Read(ref source) => write!(f, "notice: {source}"),
+            Self::EmptyText { ref path } => write!(
+                f,
+                "notice: missing-notice-text: {} is empty",
+                path.display()
+            ),
+            Self::Manifest(ref source) => write!(f, "{source}"),
+            Self::NoEntries => {
+                f.write_str("notice: manifest lists no packages; refusing empty NOTICE")
+            }
+            Self::NoMatch { ref entry } => write!(
+                f,
+                "notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)",
+                entry.package, entry.version, entry.license, entry.text_path
+            ),
+            Self::Ambiguous { ref entry, ref paths } => {
+                let listed: Vec<String> = paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect();
+                write!(
+                    f,
+                    "notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input",
+                    entry.package,
+                    entry.version,
+                    entry.license,
+                    entry.set,
+                    entry.text_path,
+                    listed.len(),
+                    listed.join(", ")
+                )
+            }
+            Self::Digest { ref entry, ref got } => write!(
+                f,
+                "notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}",
+                entry.package, entry.version, entry.license, entry.text_path, entry.text_sha256
+            ),
+            Self::NoRoot => f.write_str("notice: missing 'NOTICE for <root>' header"),
+            Self::Text(ref source) => write!(f, "notice: {source}"),
+            Self::Runtimes(ref source) => write!(f, "{source}"),
+            Self::Io(ref source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl Error for NoticeError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref source) | Self::Io(ref source) => Some(source),
+            Self::Manifest(ref source) => Some(source),
+            Self::Text(ref source) => Some(source),
+            Self::Runtimes(ref source) => Some(source),
+            Self::TextName { path: _}
+            | Self::EmptyText { path: _}
+            | Self::NoEntries
+            | Self::NoMatch { entry: _}
+            | Self::Ambiguous { entry: _, paths: _}
+            | Self::Digest { entry: _, got: _}
+            | Self::NoRoot => None,
+        }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+impl From<PathIoError> for NoticeError {
+    #[inline]
     fn from(source: PathIoError) -> Self {
         Self::Io(source)
     }
@@ -418,31 +823,48 @@ fn sha256_of(path: &Path) -> Result<String, SbomError> {
     })
 }
 
-pub(crate) fn pretty_json<T>(value: &T) -> Result<String, FingerprintError>
+pub(in crate) fn pretty_json<T>(value: &T) -> Result<String, FingerprintError>
 where
     T: serde::Serialize + ?Sized,
 {
-    let value = serde_json::to_value(value).map_err(dx_fingerprint::FingerprintError::from)?;
-    dx_fingerprint::to_json_ascii_pretty(&value)
+    let json = serde_json::to_value(value).map_err(FingerprintError::from)?;
+    dx_fingerprint::to_json_ascii_pretty(&json)
 }
 
+/// Bin usage.
 #[must_use]
+#[inline]
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
-    eprintln!("usage: {prog} {usage}");
+    writeln!(io::stderr(), "usage: {prog} {usage}").unwrap_or_default();
     1
 }
 
-pub fn bin_cannot_write(prog: &str, target: &Path, error: impl core::fmt::Display) -> i32 {
-    eprintln!("{prog}: cannot write {}: {error}", target.display());
+/// Bin cannot write.
+#[inline]
+pub fn bin_cannot_write<E>(prog: &str, target: &Path, error: E) -> i32
+where
+    E: Display,
+{
+    writeln!(
+        io::stderr(),
+        "{prog}: cannot write {}: {error}",
+        target.display()
+    )
+    .unwrap_or_default();
     1
 }
 
-pub fn bin_error(diagnostic: impl core::fmt::Display) -> i32 {
-    eprintln!("{diagnostic}");
+/// Bin error.
+#[inline]
+pub fn bin_error<D>(diagnostic: D) -> i32
+where
+    D: Display,
+{
+    writeln!(io::stderr(), "{diagnostic}").unwrap_or_default();
     1
 }
 
-pub fn render_spdx(
+pub(in crate) fn render_spdx(
     base: &str,
     digest: &str,
     package: &str,
@@ -451,7 +873,7 @@ pub fn render_spdx(
     render_spdx_with_crates(base, digest, package, supplier, &[])
 }
 
-pub fn render_spdx_with_crates(
+pub(in crate) fn render_spdx_with_crates(
     base: &str,
     digest: &str,
     package: &str,
@@ -461,7 +883,7 @@ pub fn render_spdx_with_crates(
     render_spdx_full(base, digest, package, supplier, crates, &[])
 }
 
-pub fn render_spdx_full(
+pub(in crate) fn render_spdx_full(
     base: &str,
     digest: &str,
     package: &str,
@@ -499,7 +921,7 @@ pub fn render_spdx_full(
     }];
     document.relationships = vec![spdx::describes("SPDXRef-Package")];
     let mut sorted: Vec<&NoticeEntry> = crates.iter().collect();
-    sorted.sort_by(|a, b| (&a.package, &a.version).cmp(&(&b.package, &b.version)));
+    sorted.sort_by(|left, right| (&left.package, &left.version).cmp(&(&right.package, &right.version)));
     for entry in sorted {
         let id = crate_spdx_id(&entry.package, &entry.version);
         let ecosystem = match entry.set.as_str() {
@@ -532,7 +954,7 @@ pub fn render_spdx_full(
 
 fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeRecord]) {
     let mut sorted: Vec<&runtimes::RuntimeRecord> = runtimes.iter().collect();
-    sorted.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    sorted.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for record in sorted {
         let id = spdx_id("Runtime", &record.name, &record.version);
         document
@@ -572,7 +994,7 @@ fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeReco
     }
 }
 
-pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<String, SbomError> {
+pub(in crate) fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<String, SbomError> {
     pretty_json(&serde_json::json!({
         "_type": "https://in-toto.io/Statement/v1",
         "predicate": {
@@ -591,7 +1013,7 @@ pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<Stri
     .map_err(SbomError::Render)
 }
 
-pub fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError> {
+pub(in crate) fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError> {
     pretty_json(&serde_json::json!({
         "docs_url": bcr_docs_url(module, version),
         "integrity": "<integrity-filled-at-release>",
@@ -608,9 +1030,9 @@ fn crate_spdx_id(name: &str, version: &str) -> String {
 fn spdx_id(kind: &str, name: &str, version: &str) -> String {
     let clean: String = format!("{name}-{version}")
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' {
+                ch
             } else {
                 '-'
             }
@@ -619,11 +1041,11 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
     format!("SPDXRef-{kind}-{clean}")
 }
 
-pub fn write_spdx(src: &Path, dst: &Path, package: &str, supplier: &str) -> Result<(), SbomError> {
+pub(in crate) fn write_spdx(src: &Path, dst: &Path, package: &str, supplier: &str) -> Result<(), SbomError> {
     write_spdx_with_inventory(src, dst, package, supplier, None)
 }
 
-pub fn write_spdx_with_inventory(
+pub(in crate) fn write_spdx_with_inventory(
     src: &Path,
     dst: &Path,
     package: &str,
@@ -633,7 +1055,7 @@ pub fn write_spdx_with_inventory(
     write_spdx_full(src, dst, package, supplier, inventory, None)
 }
 
-pub fn write_spdx_full(
+pub(in crate) fn write_spdx_full(
     src: &Path,
     dst: &Path,
     package: &str,
@@ -644,23 +1066,23 @@ pub fn write_spdx_full(
     write_spdx_locked(src, dst, package, supplier, inventory, runtimes, &[])
 }
 
-pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
+pub(in crate) fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
     let (set, packages) = match kind {
         "npm" => (
             "npm",
-            dx_audit::locks::parse_package_lock(text).map_err(SbomError::Lock)?,
+            locks::parse_package_lock(text).map_err(SbomError::Lock)?,
         ),
         "go" => (
             "go",
-            dx_audit::locks::go_locked_packages(text).map_err(SbomError::Lock)?,
+            locks::go_locked_packages(text).map_err(SbomError::Lock)?,
         ),
         "maven" => (
             "maven",
-            dx_audit::locks::parse_maven_install(text).map_err(SbomError::Lock)?,
+            locks::parse_maven_install(text).map_err(SbomError::Lock)?,
         ),
         "pip" => (
             "pip",
-            dx_audit::locks::parse_uv_lock(text).map_err(SbomError::Lock)?,
+            locks::parse_uv_lock(text).map_err(SbomError::Lock)?,
         ),
         other => {
             return Err(SbomError::LockKind {
@@ -682,7 +1104,7 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomErro
         .collect())
 }
 
-pub fn write_spdx_locked(
+pub(in crate) fn write_spdx_locked(
     src: &Path,
     dst: &Path,
     package: &str,
@@ -712,7 +1134,7 @@ pub fn write_spdx_locked(
     Ok(())
 }
 
-pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), SbomError> {
+pub(in crate) fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), SbomError> {
     provenance_builder_error(builder)?;
     let digest = sha256_of(src)?;
     let base = basename(src)?;
@@ -721,11 +1143,17 @@ pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), Sbo
     Ok(())
 }
 
-pub fn write_bcr_source(dst: &Path, module: &str, version: &str) -> Result<(), BcrError> {
+pub(in crate) fn write_bcr_source(dst: &Path, module: &str, version: &str) -> Result<(), BcrError> {
     let text = render_bcr_source(module, version)?;
     path_io::write_scratch(dst, text.as_bytes()).map_err(BcrError::Io)
 }
 
+/// Bcr integrity of digest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn bcr_integrity_of_digest(digest: &str) -> Result<String, BcrError> {
     let raw = dx_digest::parse_hex(digest).map_err(|source| BcrError::InvalidDigest {
         digest: digest.to_owned(),
@@ -742,7 +1170,7 @@ fn bcr_candidate_version_error(version: &str) -> Result<(), BcrError> {
     if parts.len() != 3
         || parts
             .iter()
-            .any(|part| part.chars().next().is_none_or(|c| !c.is_ascii_digit()))
+            .any(|part| part.chars().next().is_none_or(|ch| !ch.is_ascii_digit()))
     {
         return Err(BcrError::InvalidVersion {
             version: version.to_owned(),
@@ -752,20 +1180,26 @@ fn bcr_candidate_version_error(version: &str) -> Result<(), BcrError> {
 }
 
 #[must_use]
-pub fn bcr_source_url(module: &str, version: &str) -> String {
+pub(in crate) fn bcr_source_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.tar.gz")
 }
 
 #[must_use]
-pub fn bcr_docs_url(module: &str, version: &str) -> String {
+pub(in crate) fn bcr_docs_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.docs.tar.gz")
 }
 
 #[must_use]
-pub fn bcr_strip_prefix(module: &str, version: &str) -> String {
+pub(in crate) fn bcr_strip_prefix(module: &str, version: &str) -> String {
     format!("{module}-{version}")
 }
 
+/// Render bcr source for digest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render_bcr_source_for_digest(
     module: &str,
     version: &str,
@@ -787,6 +1221,12 @@ pub fn render_bcr_source_for_digest(
     .map_err(BcrError::Render)
 }
 
+/// Write bcr source for archive.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_bcr_source_for_archive(
     dst: &Path,
     version: &str,
@@ -801,6 +1241,12 @@ pub fn write_bcr_source_for_archive(
     bcr_integrity_of_digest(&digest)
 }
 
+/// Bcr candidate error.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn bcr_candidate_error(
     source_text: &str,
     module: &str,
@@ -859,6 +1305,12 @@ fn bcr_source_error(
     Ok(())
 }
 
+/// Release remote error.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn release_remote_error(
     candidate: &candidate::Candidate,
     ls_remote: Result<String, GitError>,
@@ -883,7 +1335,9 @@ pub fn release_remote_error(
     Ok(sha)
 }
 
+/// Release remote record.
 #[must_use]
+#[inline]
 pub fn release_remote_record(
     candidate: &candidate::Candidate,
     ls_remote: Result<String, GitError>,
@@ -900,14 +1354,7 @@ pub fn release_remote_record(
     }
 }
 
-pub const BCR_WANT_MODULE: &str = "rules_dx";
-pub const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
-pub const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
-pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
-pub const PROVENANCE_BUILDER_RELEASE: &str =
-    concat!(release_repository!(), "/.github/workflows/release.yml");
-
-pub fn provenance_builder_error(builder: &str) -> Result<(), SbomError> {
+pub(in crate) fn provenance_builder_error(builder: &str) -> Result<(), SbomError> {
     if builder == PROVENANCE_BUILDER_RELEASE {
         return Ok(());
     }
@@ -925,7 +1372,7 @@ fn basename_of(path: &str) -> String {
 }
 
 #[must_use]
-pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> String {
+pub(in crate) fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> String {
     let mut out = String::new();
     out.push_str("bcr: dry run (BCR_DRY_RUN=1); would submit, submitting nothing:\n");
     out.push_str("  module: ");
@@ -947,7 +1394,7 @@ pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> Str
     out
 }
 
-pub fn bcr_run(
+pub(in crate) fn bcr_run(
     module: &str,
     version: &str,
     inputs: &[String],
@@ -964,9 +1411,9 @@ pub fn bcr_run(
     Ok(render_bcr_dry_run(module, version, inputs))
 }
 
-const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
-
+/// Bcr submit record.
 #[must_use]
+#[inline]
 pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord {
     let (state, detail) = match (result, pr_url) {
         ("success", url) if url.starts_with(BCR_PR_PREFIX) => (OpState::Executed, url.to_owned()),
@@ -987,7 +1434,7 @@ pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord 
 }
 
 #[must_use]
-pub fn render_signing_dry_run(
+pub(in crate) fn render_signing_dry_run(
     identity: &str,
     issuer: &str,
     assets: &[String],
@@ -996,67 +1443,33 @@ pub fn render_signing_dry_run(
 ) -> String {
     let mut out = String::new();
     out.push_str("signing: dry run (RELEASE_SIGN_DRY_RUN=1); would sign, publishing nothing:\n");
-    out.push_str(&format!("  trust root: {SIGNING_TRUST_ROOT}\n"));
-    out.push_str(&format!("  identity: {identity}\n"));
-    out.push_str(&format!("  issuer: {issuer}\n"));
-    out.push_str(&format!(
-        "  cosign: {cosign_version} (pinned and sha256-checked per deploy/private/release/pins.json)\n"
-    ));
-    out.push_str(&format!(
-        "  bundle media type: {SIGNING_BUNDLE_MEDIA_TYPE} (Sigstore bundle v0.3)\n"
-    ));
+    writeln!(out, "  trust root: {SIGNING_TRUST_ROOT}").unwrap_or_default();
+    writeln!(out, "  identity: {identity}").unwrap_or_default();
+    writeln!(out, "  issuer: {issuer}").unwrap_or_default();
+    writeln!(out, 
+        "  cosign: {cosign_version} (pinned and sha256-checked per deploy/private/release/pins.json)"
+    ).unwrap_or_default();
+    writeln!(out, 
+        "  bundle media type: {SIGNING_BUNDLE_MEDIA_TYPE} (Sigstore bundle v0.3)"
+    ).unwrap_or_default();
     for asset in assets {
         let base = basename_of(asset);
         let bundle = signing_bundle_for(asset, outdir);
-        out.push_str(&format!("  asset: {base} ({asset})\n"));
-        out.push_str(&format!(
-            "  command: cosign sign-blob --yes --bundle {bundle} {asset}\n"
-        ));
-        out.push_str(&format!(
-            "  command: gh attestation create {asset} --bundle {bundle}\n"
-        ));
+        writeln!(out, "  asset: {base} ({asset})").unwrap_or_default();
+        writeln!(out, 
+            "  command: cosign sign-blob --yes --bundle {bundle} {asset}"
+        ).unwrap_or_default();
+        writeln!(out, 
+            "  command: gh attestation create {asset} --bundle {bundle}"
+        ).unwrap_or_default();
     }
-    out.push_str(&format!(
-        "  verify: cosign verify-blob --bundle <bundle> --certificate-identity {identity} --certificate-oidc-issuer {issuer} <binary>\n"
-    ));
+    writeln!(out, 
+        "  verify: cosign verify-blob --bundle <bundle> --certificate-identity {identity} --certificate-oidc-issuer {issuer} <binary>"
+    ).unwrap_or_default();
     out
 }
 
-#[derive(Debug)]
-pub enum SigningError {
-    NoAssets,
-    NoIdentity,
-    Pin(CosignError),
-    Outdir(PathIoError),
-    Cosign(CosignError),
-    Sign(String),
-}
-
-impl core::fmt::Display for SigningError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoAssets => f.write_str("signing: need at least one artifact"),
-            Self::NoIdentity => f.write_str(
-                "signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)",
-            ),
-            Self::Pin(source) | Self::Cosign(source) => write!(f, "{source}"),
-            Self::Sign(message) => f.write_str(message),
-            Self::Outdir(source) => write!(f, "signing: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for SigningError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Outdir(source) => Some(source),
-            Self::Pin(source) | Self::Cosign(source) => Some(source),
-            Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
-        }
-    }
-}
-
-pub fn signing_run(
+pub(in crate) fn signing_run(
     identity: &str,
     issuer: &str,
     assets: &[String],
@@ -1106,17 +1519,19 @@ fn signing_live(
         return Err(SigningError::Sign(bad.detail.clone()));
     }
     let mut out = String::new();
-    out.push_str(&format!(
-        "signing: live sign with cosign {} on {SIGNING_TRUST_ROOT}:\n",
+    writeln!(out, 
+        "signing: live sign with cosign {} on {SIGNING_TRUST_ROOT}:",
         pin.version
-    ));
+    ).unwrap_or_default();
     for record in &records {
-        out.push_str(&format!("  signed: {} (verified)\n", record.detail));
+        writeln!(out, "  signed: {} (verified)", record.detail).unwrap_or_default();
     }
     Ok(out)
 }
 
+/// Signing dry run records.
 #[must_use]
+#[inline]
 pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
     assets
         .iter()
@@ -1132,7 +1547,7 @@ pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
 }
 
 #[must_use]
-pub fn signing_sign_assets(
+pub(in crate) fn signing_sign_assets(
     identity: &str,
     issuer: &str,
     assets: &[String],
@@ -1181,13 +1596,13 @@ fn signing_sign_one(
 }
 
 #[must_use]
-pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
+pub(in crate) fn render_release_dry_run(tag: &str, approve: &str) -> String {
     let mut out = String::new();
     out.push_str("release: dry run (RELEASE_DRY_RUN=1); would release, publishing nothing:\n");
-    out.push_str(&format!("  tag: {tag}\n"));
-    out.push_str(&format!(
-        "  approve: {approve} (real release needs RELEASE_APPROVE=1 + owner approval)\n"
-    ));
+    writeln!(out, "  tag: {tag}").unwrap_or_default();
+    writeln!(out, 
+        "  approve: {approve} (real release needs RELEASE_APPROVE=1 + owner approval)"
+    ).unwrap_or_default();
     out.push_str("  steps:\n");
     out.push_str(
         "    1. bazel build //deploy/private/release:dx_host_cell //cli/cli:man_pages (this host's release cell)\n",
@@ -1210,21 +1625,20 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     out.push_str(
         "    7. bazel run //deploy/private/install:dx_verify --binary <dx> --bundle <bundle> --identity <id> --issuer <issuer> --notice <NOTICE> --notice-manifest <manifest> --notice-bundle <NOTICE.bundle> (fail-before-install)\n",
     );
-    out.push_str(&format!(
-        "  tag creation: git tag {tag} must already exist in the remote (pushed beforehand with owner approval); this program never creates or pushes tags\n"
-    ));
+    writeln!(out, 
+        "  tag creation: git tag {tag} must already exist in the remote (pushed beforehand with owner approval); this program never creates or pushes tags"
+    ).unwrap_or_default();
     out.push_str("  publishing: nothing (dry run never tags, releases, submits, or pushes)\n");
     out.push_str("  ceiling: this program never creates or pushes tags\n");
     out
 }
 
-#[derive(Debug)]
-pub struct GitState {
-    pub tree_dirty: bool,
-    pub head: String,
-    pub tag_commit: Option<String>,
-}
-
+/// Release candidate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn release_candidate(
     tag: &str,
     candidate_commit: Option<&str>,
@@ -1240,12 +1654,21 @@ pub fn release_candidate(
     candidate::Candidate::new(version, commit).map_err(TagError::Candidate)
 }
 
-pub fn release_live_records(
+/// Release live records.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn release_live_records<F>(
     tag: &str,
     candidate_commit: Option<&str>,
     approve: &str,
-    git_state: impl FnOnce() -> Result<GitState, CandidateError>,
-) -> Result<Vec<OpRecord>, TagError> {
+    git_state: F,
+) -> Result<Vec<OpRecord>, TagError>
+where
+    F: FnOnce() -> Result<GitState, CandidateError>,
+{
     if approve != "1" {
         return Err(TagError::NotApproved);
     }
@@ -1293,13 +1716,22 @@ pub fn release_live_records(
     )])
 }
 
-pub fn release_run(
+/// Release run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn release_run<F>(
     tag: &str,
     candidate_commit: Option<&str>,
     approve: &str,
     dry_run: bool,
-    git_state: impl FnOnce() -> Result<GitState, CandidateError>,
-) -> Result<String, TagError> {
+    git_state: F,
+) -> Result<String, TagError>
+where
+    F: FnOnce() -> Result<GitState, CandidateError>,
+{
     if dry_run {
         return Ok(render_release_dry_run(tag, approve));
     }
@@ -1307,6 +1739,12 @@ pub fn release_run(
     Ok(render_ledger(&records))
 }
 
+/// Sbom verify files.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn sbom_verify_files(
     artifact: &Path,
     spdx_path: &Path,
@@ -1326,13 +1764,8 @@ pub fn sbom_verify_files(
     Ok(format!("sbom OK: SPDX-2.3 + SLSA v1 bind {digest}\n"))
 }
 
-pub use dx_audit::notice_manifest::{
-    NoticeEntry, notice_text_path_error, notice_text_sha256, parse_notice_manifest,
-    render_notice_manifest,
-};
-
 #[must_use]
-pub fn notice_entry_header(entry: &NoticeEntry) -> String {
+pub(in crate) fn notice_entry_header(entry: &NoticeEntry) -> String {
     format!(
         "=== {} {} ({}) [{}] ===",
         entry.package, entry.version, entry.license, entry.set
@@ -1340,108 +1773,54 @@ pub fn notice_entry_header(entry: &NoticeEntry) -> String {
 }
 
 #[must_use]
-pub fn notice_header_count(text: &str, header: &str) -> usize {
+pub(in crate) fn notice_header_count(text: &str, header: &str) -> usize {
     text.lines()
         .filter(|line| line.trim_end_matches('\r') == header)
         .count()
 }
 
 #[must_use]
-pub fn notice_entry_body<'a>(
-    notice_text: &'a str,
+pub(in crate) fn notice_entry_body<'text>(
+    notice_text: &'text str,
     header: &str,
     headers: &[String],
-) -> Option<&'a str> {
-    let mut offset = 0;
+) -> Option<&'text str> {
+    let mut offset = 0_usize;
     let mut start = None;
     for line in notice_text.split_inclusive('\n') {
         let bare = line.trim_end_matches('\n').trim_end_matches('\r');
         match start {
-            None if bare == header => start = Some(offset + line.len()),
+            None if bare == header => start = Some(offset.saturating_add(line.len())),
             Some(begin) if headers.iter().any(|known| known == bare) => {
                 return notice_text.get(begin..offset);
             }
             _ => {}
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     let begin = start?;
     notice_text.get(begin..)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NoticeTextError {
-    NoEntries,
-    NoRoot,
-    NoText {
-        entry: Box<NoticeEntry>,
-    },
-    RepeatedHeader {
-        header: String,
-    },
-    MissingHeader {
-        header: String,
-    },
-    EmptyBody {
-        entry: Box<NoticeEntry>,
-    },
-    BodyDigest {
-        entry: Box<NoticeEntry>,
-        got: String,
-    },
-    Outside,
-}
-
-impl fmt::Display for NoticeTextError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoEntries => {
-                f.write_str("notice manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoRoot => f.write_str("NOTICE missing 'NOTICE for <root>' header"),
-            Self::NoText { entry } => write!(
-                f,
-                "missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling",
-                entry.package, entry.version, entry.license
-            ),
-            Self::RepeatedHeader { header } => write!(
-                f,
-                "NOTICE repeats entry header '{header}' (fail closed before install)"
-            ),
-            Self::MissingHeader { header } => write!(
-                f,
-                "NOTICE missing entry header '{header}' (fail closed before install)"
-            ),
-            Self::EmptyBody { entry } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): entry body is empty",
-                entry.package, entry.version, entry.license
-            ),
-            Self::BodyDigest { entry, got } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_sha256
-            ),
-            Self::Outside => f.write_str("NOTICE has content outside the audited entries"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeTextError {}
-
+/// Verify notice text.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn verify_notice_text(
     notice_text: &str,
     entries: &[NoticeEntry],
 ) -> Result<usize, NoticeTextError> {
-    let notice_text = runtimes::strip_section(notice_text);
+    let stripped = runtimes::strip_section(notice_text);
     if entries.is_empty() {
         return Err(NoticeTextError::NoEntries);
     }
-    let first = notice_text.lines().next().unwrap_or("");
+    let first = stripped.lines().next().unwrap_or("");
     let Some(root) = first.strip_prefix("NOTICE for ") else {
         return Err(NoticeTextError::NoRoot);
     };
-    let root = root.trim_end_matches('\r');
+    let trimmed_root = root.trim_end_matches('\r');
     if let Some(entry) = entries.iter().find(|entry| entry.text_path.is_empty()) {
         return Err(NoticeTextError::NoText {
             entry: Box::new(entry.clone()),
@@ -1449,12 +1828,12 @@ pub fn verify_notice_text(
     }
     let headers: Vec<String> = entries.iter().map(notice_entry_header).collect();
     for header in &headers {
-        if notice_header_count(notice_text, header) > 1 {
+        if notice_header_count(stripped, header) > 1 {
             return Err(NoticeTextError::RepeatedHeader {
                 header: header.clone(),
             });
         }
-        if notice_entry_body(notice_text, header, &headers).is_none() {
+        if notice_entry_body(stripped, header, &headers).is_none() {
             return Err(NoticeTextError::MissingHeader {
                 header: header.clone(),
             });
@@ -1462,7 +1841,7 @@ pub fn verify_notice_text(
     }
     let mut bodies = Vec::with_capacity(entries.len());
     for (entry, header) in entries.iter().zip(&headers) {
-        let body = notice_entry_body(notice_text, header, &headers).ok_or_else(|| {
+        let body = notice_entry_body(stripped, header, &headers).ok_or_else(|| {
             NoticeTextError::MissingHeader {
                 header: header.clone(),
             }
@@ -1481,13 +1860,15 @@ pub fn verify_notice_text(
         }
         bodies.push((entry.clone(), body.to_owned()));
     }
-    if render_notice(root, &bodies) != notice_text {
+    if render_notice(trimmed_root, &bodies) != stripped {
         return Err(NoticeTextError::Outside);
     }
     Ok(entries.len())
 }
 
+/// Render notice.
 #[must_use]
+#[inline]
 pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
     let mut sorted = entries.to_vec();
     sorted.sort_by(|a, b| {
@@ -1499,123 +1880,18 @@ pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
         ))
     });
     let mut out = String::new();
-    out.push_str(&format!("NOTICE for {root}\n"));
+    writeln!(out, "NOTICE for {root}").unwrap_or_default();
     out.push_str(
         "Generated by rules_dx notice_bundle from the audited license inventory; do not edit.\n",
     );
     out.push('\n');
     for (entry, words) in &sorted {
-        out.push_str(&format!("{}\n", notice_entry_header(entry)));
+        writeln!(out, "{}", notice_entry_header(entry)).unwrap_or_default();
         let trimmed = words.trim_end_matches('\n');
         out.push_str(trimmed);
         out.push('\n');
     }
     out
-}
-
-#[derive(Debug)]
-pub enum NoticeError {
-    TextName {
-        path: PathBuf,
-    },
-    Read(PathIoError),
-    EmptyText {
-        path: PathBuf,
-    },
-    Manifest(DxError),
-    NoEntries,
-    NoMatch {
-        entry: Box<NoticeEntry>,
-    },
-    Ambiguous {
-        entry: Box<NoticeEntry>,
-        paths: Vec<PathBuf>,
-    },
-    Digest {
-        entry: Box<NoticeEntry>,
-        got: String,
-    },
-    NoRoot,
-    Text(NoticeTextError),
-    Runtimes(runtimes::RuntimesError),
-    Io(PathIoError),
-}
-
-impl fmt::Display for NoticeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TextName { path } => write!(
-                f,
-                "notice: text input {} has no UTF-8 basename",
-                path.display()
-            ),
-            Self::Read(source) => write!(f, "notice: {source}"),
-            Self::EmptyText { path } => write!(
-                f,
-                "notice: missing-notice-text: {} is empty",
-                path.display()
-            ),
-            Self::Manifest(source) => write!(f, "{source}"),
-            Self::NoEntries => {
-                f.write_str("notice: manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoMatch { entry } => write!(
-                f,
-                "notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)",
-                entry.package, entry.version, entry.license, entry.text_path
-            ),
-            Self::Ambiguous { entry, paths } => {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect();
-                write!(
-                    f,
-                    "notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input",
-                    entry.package,
-                    entry.version,
-                    entry.license,
-                    entry.set,
-                    entry.text_path,
-                    paths.len(),
-                    paths.join(", ")
-                )
-            }
-            Self::Digest { entry, got } => write!(
-                f,
-                "notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_path, entry.text_sha256
-            ),
-            Self::NoRoot => f.write_str("notice: missing 'NOTICE for <root>' header"),
-            Self::Text(source) => write!(f, "notice: {source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(source) | Self::Io(source) => Some(source),
-            Self::Manifest(source) => Some(source),
-            Self::Text(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::TextName { path: _ }
-            | Self::EmptyText { path: _ }
-            | Self::NoEntries
-            | Self::NoMatch { entry: _ }
-            | Self::Ambiguous { entry: _, paths: _ }
-            | Self::Digest { entry: _, got: _ }
-            | Self::NoRoot => None,
-        }
-    }
-}
-
-impl From<PathIoError> for NoticeError {
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
 }
 
 fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeError> {
@@ -1638,24 +1914,24 @@ fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeEr
         }
         texts.push((path.clone(), words));
     }
-    texts.sort_by(|a, b| a.0.cmp(&b.0));
+    texts.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(texts)
 }
 
-pub fn notice_text_matches<'a, T>(
+pub(in crate) fn notice_text_matches<'inputs, T>(
     text_path: &str,
-    inputs: &'a [(PathBuf, T)],
-) -> Vec<&'a (PathBuf, T)> {
+    inputs: &'inputs [(PathBuf, T)],
+) -> Vec<&'inputs (PathBuf, T)> {
     let wanted = Path::new(text_path);
     let mut found: Vec<_> = inputs
         .iter()
         .filter(|(path, _)| path.ends_with(wanted))
         .collect();
-    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.sort_by(|left, right| left.0.cmp(&right.0));
     found
 }
 
-pub(crate) fn join_notice_entries(
+pub(in crate) fn join_notice_entries(
     manifest_text: &str,
     text_files: &[PathBuf],
 ) -> Result<Vec<(NoticeEntry, String)>, NoticeError> {
@@ -1699,7 +1975,7 @@ pub(crate) fn join_notice_entries(
     Ok(joined)
 }
 
-pub fn write_notice(
+pub(in crate) fn write_notice(
     manifest: &Path,
     dst: &Path,
     root: &str,
@@ -1717,6 +1993,12 @@ pub fn write_notice(
     Ok(())
 }
 
+/// Notice verify files.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn notice_verify_files(
     notice: &Path,
     manifest: &Path,
@@ -1731,11 +2013,7 @@ pub fn notice_verify_files(
     if !notice_text.starts_with("NOTICE for ") {
         return Err(NoticeError::NoRoot);
     }
-    join_notice_entries(&manifest_text, text_files)?;
-    verify_notice_text(&notice_text, &entries).map_err(NoticeError::Text)?;
+    let _joined = join_notice_entries(&manifest_text, text_files)?;
+    let _verified = verify_notice_text(&notice_text, &entries).map_err(NoticeError::Text)?;
     Ok(format!("notice OK: {} entries bundled\n", entries.len()))
 }
-
-#[cfg(test)]
-#[path = "release_lib_tests.rs"]
-mod tests;

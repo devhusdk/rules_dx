@@ -1,36 +1,18 @@
-use std::io::{Read as _, Write as _};
+use alloc::sync::{Arc, Mutex};
+use std::io::Result as IoResult;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::thread;
 
+/// Request log.
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
 
+/// Reply.
 pub struct Reply {
-    pub content_type: &'static str,
+    /// Body.
     pub body: Vec<u8>,
-}
-
-pub fn serve<F>(respond: F) -> std::io::Result<(String, RequestLog)>
-where
-    F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
-{
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let port = listener.local_addr()?.port();
-    let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&log);
-    let respond = Arc::new(respond);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { continue };
-            let seen = Arc::clone(&seen);
-            let respond = Arc::clone(&respond);
-            std::thread::spawn(move || answer(stream, &seen, &*respond));
-        }
-    });
-    Ok((format!("http://127.0.0.1:{port}"), log))
-}
-
-pub fn requests(log: &RequestLog) -> Vec<String> {
-    log.lock().map(|log| log.clone()).unwrap_or_default()
+    /// Str.
+    pub content_type: &'static str,
 }
 
 fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Option<Reply>) {
@@ -61,4 +43,36 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
     if method != "HEAD" {
         drop(stream.write_all(&body));
     }
+}
+
+/// Requests.
+#[inline]
+pub fn requests(log: &RequestLog) -> Vec<String> {
+    log.lock().map(|log| log.clone()).unwrap_or_default()
+}
+
+/// Serve.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn serve<F>(respond: F) -> IoResult<(String, RequestLog)>
+where
+    F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
+{
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&log);
+    let respond = Arc::new(respond);
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            let seen = Arc::clone(&seen);
+            let respond = Arc::clone(&respond);
+            thread::spawn(move || answer(stream, &seen, &*respond));
+        }
+    });
+    Ok((format!("http://127.0.0.1:{port}"), log))
 }

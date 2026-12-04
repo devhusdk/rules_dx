@@ -1,3 +1,5 @@
+use core::error::Error;
+use std::fs;
 use std::path::Path;
 
 use documentation_ir::encode_shard;
@@ -15,9 +17,9 @@ fn args(list: &[&str]) -> Vec<String> {
 fn write(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("parent");
+        fs::create_dir_all(parent).expect("parent");
     }
-    std::fs::write(path, body).expect("write");
+    fs::write(path, body).expect("write");
 }
 
 fn write_shard(dir: &Path, ids: &[&str]) {
@@ -33,7 +35,7 @@ fn write_shard(dir: &Path, ids: &[&str]) {
             .collect(),
     };
     let bytes = encode_shard(&shard).expect("encode");
-    std::fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
+    fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
 }
 
 fn inputs(dir: &Path) -> Inputs {
@@ -56,11 +58,8 @@ fn an_anchor_matches_mdbook_ids() {
     assert_eq!(anchor_name("#  Trim  Me  "), "trim--me");
     assert_eq!(anchor_name("## rust_library"), "rust_library");
     assert_eq!(anchor_name("## `--affected`"), "--affected");
-    assert_eq!(
-        anchor_name("## \u{4e2d}\u{6587} Stra\u{df}e"),
-        "\u{4e2d}\u{6587}-stra\u{df}e"
-    );
-    assert_eq!(anchor_name("## \u{dc}n\u{ef}code"), "\u{dc}n\u{ef}code");
+    assert_eq!(anchor_name("## 中文 Straße"), "中文-straße");
+    assert_eq!(anchor_name("## Ünïcode"), "Ünïcode");
 }
 
 #[test]
@@ -123,20 +122,11 @@ fn the_required_arguments_are_checked_in_order() {
     let error = |argv: &[&str]| parse_args(&args(argv)).unwrap_err();
     let unknown = error(&["--nope", "x"]);
     assert_eq!(unknown.to_string(), "unknown argument '--nope'");
-    assert!(
-        matches!(unknown, ArgsError::Unknown { flag: _ }),
-        "{unknown:?}"
-    );
+    assert!(matches!(unknown, ArgsError::Unknown { .. }), "{unknown:?}");
     let missing = error(&["--book"]);
     assert_eq!(missing.to_string(), "--book needs a FILE");
     assert!(
-        matches!(
-            missing,
-            ArgsError::MissingValue {
-                flag: _,
-                operand: _
-            }
-        ),
+        matches!(missing, ArgsError::MissingValue { .. }),
         "{missing:?}"
     );
     for (argv, flag) in [
@@ -150,7 +140,7 @@ fn the_required_arguments_are_checked_in_order() {
         let required = error(argv);
         assert_eq!(required.to_string(), format!("{flag} FILE is required"));
         assert!(
-            matches!(required, ArgsError::Required { flag: named, operand: _ } if named == flag),
+            matches!(required, ArgsError::Required { flag: named, .. } if named == flag),
             "{required:?}"
         );
     }
@@ -179,7 +169,7 @@ fn a_shard_that_does_not_decode_is_refused() {
     write(dir, "guide.md", "# Guide\n");
     let error = check(&inputs(dir)).unwrap_err();
     assert!(
-        matches!(&error, CheckError::InvalidShard { path, error: _ } if path.ends_with("shard.ir.pb")),
+        matches!(&error, CheckError::InvalidShard { path, .. } if path.ends_with("shard.ir.pb")),
         "{error:?}"
     );
     assert!(
@@ -216,7 +206,7 @@ fn an_anchor_with_underscores_or_dashes_resolves() {
 fn a_fragment_without_underscores_is_dangling() {
     let error = anchor_site("frag-bad", "[a](api.md#dxrustcrate)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingFragment { target: _ }),
+        matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "dangling fragment 'api.md#dxrustcrate'");
@@ -226,7 +216,7 @@ fn a_fragment_without_underscores_is_dangling() {
 fn a_collapsed_dash_anchor_is_dangling() {
     let error = anchor_site("anchor-bad", "[a](#-affected)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingAnchor { target: _ }),
+        matches!(error, CheckError::DanglingAnchor { .. }),
         "{error:?}"
     );
     assert_eq!(error.to_string(), "dangling anchor '#-affected'");
@@ -236,7 +226,7 @@ fn a_collapsed_dash_anchor_is_dangling() {
 fn a_fragment_of_the_wrong_case_is_dangling() {
     let error = anchor_site("frag-case", "[a](api.md#DX_RUST_CRATE)").unwrap_err();
     assert!(
-        matches!(error, CheckError::DanglingFragment { target: _ }),
+        matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
     );
     assert_eq!(
@@ -287,7 +277,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         write_shard(dir, &["rust:demo:T"]);
         write(dir, "guide.md", "# Guide\n");
         write(dir, "records.json", "[]");
-        std::fs::remove_file(dir.join(missing)).expect("remove");
+        fs::remove_file(dir.join(missing)).expect("remove");
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
         let error = check(&inputs).unwrap_err();
@@ -295,10 +285,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
             panic!("{missing}: {error:?}");
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
-        assert!(
-            core::error::Error::source(&error).is_some(),
-            "{missing}: {error:?}"
-        );
+        assert!(Error::source(&error).is_some(), "{missing}: {error:?}");
     }
 }
 

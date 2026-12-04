@@ -1,4 +1,4 @@
-use core::time::Duration;
+use crate::parsers::common::MAX_OUTPUT_BYTES;
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
@@ -60,12 +61,12 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 }
 
 impl Scratch {
-    pub fn create(parent: &Path) -> io::Result<Self> {
+    pub fn create(parent: &Path) -> io::Result<Scratch> {
         let dir = tempfile::Builder::new()
             .prefix("dx-scratch-")
             .tempdir_in(parent)?;
         let root = canonical_root(dir.path())?;
-        Ok(Self { dir, root })
+        Ok(Scratch { dir, root })
     }
 
     #[must_use]
@@ -290,7 +291,7 @@ fn build_env(
     for (key, value) in [
         (OsString::from("TMPDIR"), scratch.clone()),
         (OsString::from("TEMP"), scratch.clone()),
-        (OsString::from("TMP"), scratch),
+        (OsString::from("TMP"), scratch.clone()),
         (OsString::from("LANG"), OsString::from("C.UTF-8")),
         (OsString::from("TZ"), OsString::from("UTC")),
     ] {
@@ -344,7 +345,7 @@ fn spawn_within(
         cwd: cwd.to_path_buf(),
         env: EnvPolicy::Controlled { vars: env.to_vec() },
         capture: CapturePolicy {
-            max_bytes: crate::parsers::MAX_OUTPUT_BYTES,
+            max_bytes: MAX_OUTPUT_BYTES,
         },
         timeout,
         descendants: Descendants::Owned,
@@ -1232,7 +1233,7 @@ mod tests {
         let cwd = std::env::temp_dir();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
-        let limit = crate::parsers::MAX_OUTPUT_BYTES;
+        let limit = MAX_OUTPUT_BYTES;
         let flag = format!("--stdout-bytes={}", limit + 1);
         let err = spawn_with_timeout(
             &[probe.as_os_str(), OsStr::new(&flag)],

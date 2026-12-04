@@ -1,5 +1,34 @@
 use super::*;
 
+const EXTENSION_GRAPH: &str = r#"{
+  "metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "test"},
+  "module": {"name": "Shapes", "platform": {}},
+  "symbols": [
+    {
+      "kind": {"identifier": "swift.method", "displayName": "Instance Method"},
+      "identifier": {"precise": "s:SS6ShapesE5shoutSSyF", "interfaceLanguage": "swift"},
+      "pathComponents": ["String", "shout()"],
+      "docComment": {"lines": [{"text": "Upper-cases the string."}]},
+      "accessLevel": "public",
+      "declarationFragments": [{"kind": "text", "spelling": "func shout() -> String"}],
+      "functionSignature": {"returns": [{"kind": "typeIdentifier", "spelling": "String"}]}
+    },
+    {
+      "kind": {"identifier": "swift.method", "displayName": "Instance Method"},
+      "identifier": {"precise": "s:SS6ShapesE6quietyyF", "interfaceLanguage": "swift"},
+      "pathComponents": ["String", "quiet()"],
+      "accessLevel": "internal",
+      "declarationFragments": [{"kind": "text", "spelling": "func quiet()"}]
+    }
+  ],
+  "relationships": [
+    {"kind": "memberOf", "source": "s:SS6ShapesE5shoutSSyF", "target": "s:SS"},
+    {"kind": "memberOf", "source": "s:SS6ShapesE6quietyyF", "target": "s:SS"}
+  ]
+}"#;
+
+const FIRST: &str = "/// A circle.\npublic struct Circle {\n    public var radius: Double\n    public func scale(by factor: Double) -> Circle { self }\n}\n\npublic typealias Radius = Double\n";
+
 const GRAPH: &str = r#"{
   "metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "test"},
   "module": {"name": "Shapes", "platform": {}},
@@ -117,45 +146,7 @@ const GRAPH: &str = r#"{
   "relationships": []
 }"#;
 
-const FIRST: &str = "/// A circle.\npublic struct Circle {\n    public var radius: Double\n    public func scale(by factor: Double) -> Circle { self }\n}\n\npublic typealias Radius = Double\n";
 const SECOND: &str = "public func area(_ c: Circle) -> Double { 0 }\npublic func area(_ r: Double) -> Double { r }\n// enum Unit is not here\npublic enum Unit {\n    case mm, cm\n}\npublic protocol Measured {}\n";
-
-fn sources() -> (Vec<Source>, BTreeMap<String, String>) {
-    let list = vec![
-        Source {
-            exec_path: "shapes/First.swift".to_owned(),
-            rel: "shapes/First.swift".to_owned(),
-            generated: false,
-        },
-        Source {
-            exec_path: "bazel-out/Second.swift".to_owned(),
-            rel: "shapes/Second.swift".to_owned(),
-            generated: true,
-        },
-    ];
-    let mut texts = BTreeMap::new();
-    texts.insert("shapes/First.swift".to_owned(), FIRST.to_owned());
-    texts.insert("bazel-out/Second.swift".to_owned(), SECOND.to_owned());
-    (list, texts)
-}
-
-fn shard(config: &str) -> DocIr {
-    let (list, texts) = sources();
-    convert(GRAPH, &[], "Shapes", &list, &texts, "shapes", config).expect("converts")
-}
-
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
-    shard
-        .symbols
-        .iter()
-        .find(|s| s.id == format!("swift:shapes:{id}"))
-        .unwrap_or_else(|| {
-            panic!(
-                "no {id} in {:?}",
-                shard.symbols.iter().map(|s| &s.id).collect::<Vec<_>>()
-            )
-        })
-}
 
 fn at(shard: &DocIr, id: &str) -> (String, u64) {
     let source = find(shard, id).source.clone().expect("source");
@@ -163,59 +154,17 @@ fn at(shard: &DocIr, id: &str) -> (String, u64) {
 }
 
 #[test]
-fn ids_kinds_and_skipped_symbols() {
-    let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids.len(), 10, "{ids:?}");
-    assert_eq!(find(&shard, "Shapes").kind, SymbolKind::Module as i32);
-    assert_eq!(find(&shard, "Shapes.Circle").kind, SymbolKind::Class as i32);
-    assert_eq!(
-        find(&shard, "Shapes.Circle.radius").kind,
-        SymbolKind::Property as i32
-    );
-    assert_eq!(
-        find(&shard, "Shapes.Circle.scale~28by~3A~29").kind,
-        SymbolKind::Method as i32
-    );
-    assert_eq!(find(&shard, "Shapes.Unit").kind, SymbolKind::Enum as i32);
-    assert_eq!(
-        find(&shard, "Shapes.Unit.cm").kind,
-        SymbolKind::EnumVariant as i32
-    );
-    assert_eq!(
-        find(&shard, "Shapes.Measured").kind,
-        SymbolKind::Interface as i32
-    );
-    assert_eq!(
-        find(&shard, "Shapes.Radius").kind,
-        SymbolKind::TypeAlias as i32
-    );
-    assert!(!ids.iter().any(|id| id.contains("hidden")));
-    let relations = find(&shard, "Shapes.Circle.radius")
-        .relations
-        .clone()
-        .expect("relations");
-    assert_eq!(
-        relations.member_of,
-        vec!["swift:shapes:Shapes.Circle".to_owned()]
-    );
-}
-
-#[test]
-fn overloads_get_numbered_ids() {
-    let shard = shard("");
-    let first = find(&shard, "Shapes.area~28_~3A~29");
-    let second = find(&shard, "Shapes.area~28_~3A~29@2");
-    assert_eq!(first.display_name, "area(_:)");
-    assert_eq!(first.signature_text, "func area(_ c: Circle) -> Double");
-    assert_eq!(second.signature_text, "func area(_ r: Double) -> Double");
-    assert_eq!(
-        at(&shard, "Shapes.area~28_~3A~29"),
-        ("shapes/Second.swift".to_owned(), 1)
-    );
-    assert_eq!(
-        at(&shard, "Shapes.area~28_~3A~29@2"),
-        ("shapes/Second.swift".to_owned(), 2)
+fn doc_comment_links_are_rewritten_in_a_shard() {
+    let graph = GRAPH.replacen("A circle.\"}", "See ``Circle/radius`` and ``Nope``.\"}", 1);
+    let (list, texts) = sources();
+    let shard = convert(&graph, &[], "Shapes", &list, &texts, "shapes", "").expect("converts");
+    let circle = find(&shard, "Shapes.Circle");
+    assert!(
+        circle
+            .doc_markdown
+            .contains("[radius](dx:swift:shapes:Shapes.Circle.radius) and ``Nope``."),
+        "{}",
+        circle.doc_markdown
     );
 }
 
@@ -275,44 +224,159 @@ fn docs_params_returns_and_positions() {
     );
 }
 
-#[test]
-fn undocumented_symbol_has_empty_doc() {
-    let shard = shard("");
-    let symbol = find(&shard, "Shapes.Measured");
-    assert_eq!(symbol.doc_markdown, "");
-    assert_eq!(symbol.params, [] as [Param; 0]);
-    assert!(symbol.returns.is_none());
+fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+    shard
+        .symbols
+        .iter()
+        .find(|text| text.id == format!("swift:shapes:{id}"))
+        .unwrap_or_else(|| {
+            panic!(
+                "no {id} in {:?}",
+                shard
+                    .symbols
+                    .iter()
+                    .map(|text| &text.id)
+                    .collect::<Vec<_>>()
+            )
+        })
 }
 
 #[test]
-fn wrong_module_and_bad_json_are_rejected() {
-    let (list, texts) = sources();
-    let error = convert(GRAPH, &[], "Other", &list, &texts, "shapes", "").expect_err("rejected");
-    assert!(
-        matches!(
-            error,
-            SwiftExtractError::WrongModule {
-                found: _,
-                module: _
-            }
-        ),
-        "{error}"
+fn ids_kinds_and_skipped_symbols() {
+    let shard = shard("");
+    let ids: Vec<&str> = shard.symbols.iter().map(|text| text.id.as_str()).collect();
+    assert_eq!(ids.len(), 10, "{ids:?}");
+    assert_eq!(find(&shard, "Shapes").kind, i32::from(SymbolKind::Module));
+    assert_eq!(
+        find(&shard, "Shapes.Circle").kind,
+        i32::from(SymbolKind::Class)
     );
     assert_eq!(
-        error.to_string(),
-        "symbol graph is for module 'Shapes', not 'Other'"
+        find(&shard, "Shapes.Circle.radius").kind,
+        i32::from(SymbolKind::Property)
     );
-    let error = convert("{", &[], "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
-    assert!(matches!(error, SwiftExtractError::BadGraph(_)), "{error}");
-    let extension = vec![("Swift".to_owned(), "{".to_owned())];
-    let error =
-        convert(GRAPH, &extension, "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
-    assert!(
-        error
-            .to_string()
-            .starts_with("bad symbol graph for Shapes@Swift: "),
-        "{error}"
+    assert_eq!(
+        find(&shard, "Shapes.Circle.scale~28by~3A~29").kind,
+        i32::from(SymbolKind::Method)
     );
+    assert_eq!(
+        find(&shard, "Shapes.Unit").kind,
+        i32::from(SymbolKind::Enum)
+    );
+    assert_eq!(
+        find(&shard, "Shapes.Unit.cm").kind,
+        i32::from(SymbolKind::EnumVariant)
+    );
+    assert_eq!(
+        find(&shard, "Shapes.Measured").kind,
+        i32::from(SymbolKind::Interface)
+    );
+    assert_eq!(
+        find(&shard, "Shapes.Radius").kind,
+        i32::from(SymbolKind::TypeAlias)
+    );
+    assert!(!ids.iter().any(|id| id.contains("hidden")));
+    let relations = find(&shard, "Shapes.Circle.radius")
+        .relations
+        .clone()
+        .expect("relations");
+    assert_eq!(
+        relations.member_of,
+        vec!["swift:shapes:Shapes.Circle".to_owned()]
+    );
+}
+
+#[test]
+fn members_added_to_other_modules_types_are_documented() {
+    let (list, mut texts) = sources();
+    let _unused = texts.insert(
+        "shapes/First.swift".to_owned(),
+        format!("{FIRST}public extension String {{\n    func shout() -> String {{ self }}\n}}\n"),
+    );
+    let extensions = vec![("Swift".to_owned(), EXTENSION_GRAPH.to_owned())];
+    let shard =
+        convert(GRAPH, &extensions, "Shapes", &list, &texts, "shapes", "").expect("converts");
+    let shout = find(&shard, "Swift.String.shout~28~29");
+    assert_eq!(shout.kind, i32::from(SymbolKind::Method));
+    assert_eq!(shout.doc_markdown, "Upper-cases the string.");
+    assert_eq!(shout.returns.clone().expect("returns").r#type, "String");
+    assert_eq!(
+        shout.relations.clone().expect("relations").member_of,
+        vec!["swift:shapes:Shapes".to_owned()]
+    );
+    let extends = shout
+        .extensions
+        .iter()
+        .find(|extension| extension.key == "swift.extends")
+        .expect("extends");
+    assert_eq!(extends.value, b"s:SS");
+    assert_eq!(at(&shard, "Swift.String.shout~28~29").1, 9);
+    assert!(!shard.symbols.iter().any(|text| text.id.contains("quiet")));
+}
+
+#[test]
+fn overloads_get_numbered_ids() {
+    let shard = shard("");
+    let first = find(&shard, "Shapes.area~28_~3A~29");
+    let second = find(&shard, "Shapes.area~28_~3A~29@2");
+    assert_eq!(first.display_name, "area(_:)");
+    assert_eq!(first.signature_text, "func area(_ c: Circle) -> Double");
+    assert_eq!(second.signature_text, "func area(_ r: Double) -> Double");
+    assert_eq!(
+        at(&shard, "Shapes.area~28_~3A~29"),
+        ("shapes/Second.swift".to_owned(), 1)
+    );
+    assert_eq!(
+        at(&shard, "Shapes.area~28_~3A~29@2"),
+        ("shapes/Second.swift".to_owned(), 2)
+    );
+}
+
+#[test]
+fn parameters_block_is_split() {
+    let lines: Vec<String> = [
+        "Does it.",
+        "- Parameters:",
+        "  - a: First.",
+        "  - b: Second.",
+        "",
+        "More.",
+    ]
+    .iter()
+    .map(|text| (*text).to_owned())
+    .collect();
+    let (doc, params, returns) = split_doc(&lines);
+    assert_eq!(doc, "Does it.\n\nMore.");
+    assert_eq!(
+        params,
+        vec![
+            ("a".to_owned(), "First.".to_owned()),
+            ("b".to_owned(), "Second.".to_owned())
+        ]
+    );
+    assert!(returns.is_none());
+}
+
+#[test]
+fn parse_reads_every_flag() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let all = args(&[
+        "--graphs",
+        "a",
+        "--sources",
+        "s",
+        "--module",
+        "m",
+        "--out",
+        "o",
+        "--package",
+        "p",
+    ]);
+    assert_eq!(parse(&all).expect("parses").package, "p");
 }
 
 #[test]
@@ -335,102 +399,28 @@ fn run_reports_the_missing_graph_path() {
     );
 }
 
-#[test]
-fn parameters_block_is_split() {
-    let lines: Vec<String> = [
-        "Does it.",
-        "- Parameters:",
-        "  - a: First.",
-        "  - b: Second.",
-        "",
-        "More.",
-    ]
-    .iter()
-    .map(|s| (*s).to_owned())
-    .collect();
-    let (doc, params, returns) = split_doc(&lines);
-    assert_eq!(doc, "Does it.\n\nMore.");
-    assert_eq!(
-        params,
-        vec![
-            ("a".to_owned(), "First.".to_owned()),
-            ("b".to_owned(), "Second.".to_owned())
-        ]
-    );
-    assert!(returns.is_none());
+fn shard(config: &str) -> DocIr {
+    let (list, texts) = sources();
+    convert(GRAPH, &[], "Shapes", &list, &texts, "shapes", config).expect("converts")
 }
 
-#[test]
-fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    let all = args(&[
-        "--graphs",
-        "a",
-        "--sources",
-        "s",
-        "--module",
-        "m",
-        "--out",
-        "o",
-        "--package",
-        "p",
-    ]);
-    assert_eq!(parse(&all).expect("parses").package, "p");
-}
-
-const EXTENSION_GRAPH: &str = r#"{
-  "metadata": {"formatVersion": {"major": 0, "minor": 6, "patch": 0}, "generator": "test"},
-  "module": {"name": "Shapes", "platform": {}},
-  "symbols": [
-    {
-      "kind": {"identifier": "swift.method", "displayName": "Instance Method"},
-      "identifier": {"precise": "s:SS6ShapesE5shoutSSyF", "interfaceLanguage": "swift"},
-      "pathComponents": ["String", "shout()"],
-      "docComment": {"lines": [{"text": "Upper-cases the string."}]},
-      "accessLevel": "public",
-      "declarationFragments": [{"kind": "text", "spelling": "func shout() -> String"}],
-      "functionSignature": {"returns": [{"kind": "typeIdentifier", "spelling": "String"}]}
-    },
-    {
-      "kind": {"identifier": "swift.method", "displayName": "Instance Method"},
-      "identifier": {"precise": "s:SS6ShapesE6quietyyF", "interfaceLanguage": "swift"},
-      "pathComponents": ["String", "quiet()"],
-      "accessLevel": "internal",
-      "declarationFragments": [{"kind": "text", "spelling": "func quiet()"}]
-    }
-  ],
-  "relationships": [
-    {"kind": "memberOf", "source": "s:SS6ShapesE5shoutSSyF", "target": "s:SS"},
-    {"kind": "memberOf", "source": "s:SS6ShapesE6quietyyF", "target": "s:SS"}
-  ]
-}"#;
-
-#[test]
-fn members_added_to_other_modules_types_are_documented() {
-    let (list, mut texts) = sources();
-    texts.insert(
-        "shapes/First.swift".to_owned(),
-        format!("{FIRST}public extension String {{\n    func shout() -> String {{ self }}\n}}\n"),
-    );
-    let extensions = vec![("Swift".to_owned(), EXTENSION_GRAPH.to_owned())];
-    let shard =
-        convert(GRAPH, &extensions, "Shapes", &list, &texts, "shapes", "").expect("converts");
-    let shout = find(&shard, "Swift.String.shout~28~29");
-    assert_eq!(shout.kind, SymbolKind::Method as i32);
-    assert_eq!(shout.doc_markdown, "Upper-cases the string.");
-    assert_eq!(shout.returns.clone().expect("returns").r#type, "String");
-    assert_eq!(
-        shout.relations.clone().expect("relations").member_of,
-        vec!["swift:shapes:Shapes".to_owned()]
-    );
-    let extends = shout
-        .extensions
-        .iter()
-        .find(|extension| extension.key == "swift.extends")
-        .expect("extends");
-    assert_eq!(extends.value, b"s:SS");
-    assert_eq!(at(&shard, "Swift.String.shout~28~29").1, 9);
-    assert!(!shard.symbols.iter().any(|s| s.id.contains("quiet")));
+fn sources() -> (Vec<Source>, BTreeMap<String, String>) {
+    let list = vec![
+        Source {
+            exec_path: "shapes/First.swift".to_owned(),
+            rel: "shapes/First.swift".to_owned(),
+            generated: false,
+        },
+        Source {
+            exec_path: "bazel-out/Second.swift".to_owned(),
+            rel: "shapes/Second.swift".to_owned(),
+            generated: true,
+        },
+    ];
+    let mut texts = BTreeMap::new();
+    let _unused = texts.insert("shapes/First.swift".to_owned(), FIRST.to_owned());
+    let _unused = texts.insert("bazel-out/Second.swift".to_owned(), SECOND.to_owned());
+    (list, texts)
 }
 
 #[test]
@@ -464,16 +454,35 @@ fn symbol_links_resolve_to_dx_links() {
 }
 
 #[test]
-fn doc_comment_links_are_rewritten_in_a_shard() {
-    let graph = GRAPH.replacen("A circle.\"}", "See ``Circle/radius`` and ``Nope``.\"}", 1);
+fn undocumented_symbol_has_empty_doc() {
+    let shard = shard("");
+    let symbol = find(&shard, "Shapes.Measured");
+    assert_eq!(symbol.doc_markdown, "");
+    assert_eq!(symbol.params, Vec::<Param>::new());
+    assert!(symbol.returns.is_none());
+}
+
+#[test]
+fn wrong_module_and_bad_json_are_rejected() {
     let (list, texts) = sources();
-    let shard = convert(&graph, &[], "Shapes", &list, &texts, "shapes", "").expect("converts");
-    let circle = find(&shard, "Shapes.Circle");
+    let error = convert(GRAPH, &[], "Other", &list, &texts, "shapes", "").expect_err("rejected");
     assert!(
-        circle
-            .doc_markdown
-            .contains("[radius](dx:swift:shapes:Shapes.Circle.radius) and ``Nope``."),
-        "{}",
-        circle.doc_markdown
+        matches!(error, SwiftExtractError::WrongModule { .. }),
+        "{error}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "symbol graph is for module 'Shapes', not 'Other'"
+    );
+    let error = convert("{", &[], "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
+    assert!(matches!(error, SwiftExtractError::BadGraph(_)), "{error}");
+    let extension = vec![("Swift".to_owned(), "{".to_owned())];
+    let error =
+        convert(GRAPH, &extension, "Shapes", &list, &texts, "shapes", "").expect_err("rejected");
+    assert!(
+        error
+            .to_string()
+            .starts_with("bad symbol graph for Shapes@Swift: "),
+        "{error}"
     );
 }

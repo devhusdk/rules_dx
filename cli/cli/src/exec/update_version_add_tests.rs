@@ -45,9 +45,9 @@ fn unsupported_selectors_do_not_write() {
     let (code, _, err) =
         harness.run(&["update", "github-actions:actions/checkout", "v4", "--apply"]);
     assert_eq!(code, 1_i32, "{err}");
-    let (code, _, err) = harness.run(&["update", "bazel", "1.2.3", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
-    assert!(err.contains("selects the set"), "{err}");
+    let (code_5, _, err_5) = harness.run(&["update", "bazel", "1.2.3", "--apply"]);
+    assert_eq!(code_5, 2_i32, "{err_5}");
+    assert!(err_5.contains("selects the set"), "{err_5}");
     assert_eq!(read(&harness, ".bazelversion"), "9.2.0\n");
     assert!(harness.seen_env.borrow().is_empty());
 }
@@ -160,15 +160,15 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
         &[("rs/a/Cargo.toml", CARGO_A), ("rs/b/Cargo.toml", CARGO_B)],
     );
     assert!(harness.build_argv.borrow().is_empty());
-    let (code, out, err) = harness.run(&["update", "crates:anyhow", "1.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let (code_4, out_3, err_4) = harness.run(&["update", "crates:anyhow", "1.0.0", "--apply"]);
+    assert_eq!(code_4, 0_i32, "{out_3}{err_4}");
     assert!(
-        out.contains("added crates:anyhow at 1.0.0 to rs/a/Cargo.toml"),
-        "{out}"
+        out_3.contains("added crates:anyhow at 1.0.0 to rs/a/Cargo.toml"),
+        "{out_3}"
     );
     assert!(
-        out.contains("refreshed crates via `dx update crates`"),
-        "{out}"
+        out_3.contains("refreshed crates via `dx update crates`"),
+        "{out_3}"
     );
     assert!(read(&harness, "rs/a/Cargo.toml").contains("anyhow = \"1.0.0\""));
     assert_unchanged(
@@ -180,8 +180,8 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
         ],
     );
     assert_eq!(harness.build_argv.borrow().len(), 1);
-    let (code, _, err) = harness.run(&["update", "crates:serde", "1.0.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{err}");
+    let (code_3, _, err_3) = harness.run(&["update", "crates:serde", "1.0.0", "--apply"]);
+    assert_eq!(code_3, 0_i32, "{err_3}");
 }
 
 #[test]
@@ -265,8 +265,8 @@ fn configured_npm_set_adds_to_its_own_package_json() {
     assert!(err.contains("update pending"), "{err}");
     assert!(err.contains("web/package.json"), "{err}");
     assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
-    let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let (code_2, out_2, err_2) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
+    assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
     assert!(read(&harness, "web/package.json").contains("\"left-pad\": \"1.3.0\""));
     assert_unchanged(
         &harness,

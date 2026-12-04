@@ -88,17 +88,17 @@ impl AffectedPlan {
             }
         }
         widened.sort_by_key(|item| item.0);
-        let widened: Vec<String> = widened.into_iter().map(|item| item.1).collect();
-        let suffix = if widened.is_empty() {
+        let widened_2: Vec<String> = widened.into_iter().map(|item| item.1).collect();
+        let suffix = if widened_2.is_empty() {
             String::new()
         } else {
-            let shown = widened
+            let shown = widened_2
                 .iter()
                 .take(SUMMARY_WIDENED_LIMIT)
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(", ");
-            match widened.len().saturating_sub(SUMMARY_WIDENED_LIMIT) {
+            match widened_2.len().saturating_sub(SUMMARY_WIDENED_LIMIT) {
                 0 => format!("; widened to {shown}"),
                 more => format!("; widened to {shown} and {more} more"),
             }
@@ -244,11 +244,11 @@ pub(in crate) fn plan(
         collect_working_tree(&git, workspace, runner)
             .map_err(|error| PlanError::Git(error.to_string()))?,
     );
-    let changes = dx_adopt::dedupe_changes(changes);
+    let changes_2 = dx_adopt::dedupe_changes(changes);
     let overrides = local_override_changes(&git, workspace, runner, &base)
         .map_err(|error| PlanError::Git(error.to_string()))?;
     let mut changed_files: Vec<String> = overrides.clone();
-    for change in &changes {
+    for change in &changes_2 {
         changed_files.push(change.path.clone());
         if let Some(from) = &change.from {
             changed_files.push(from.clone());
@@ -272,14 +272,14 @@ pub(in crate) fn plan(
         unscoped: false,
         graph: None,
     };
-    if changes.is_empty() && overrides.is_empty() {
+    if changes_2.is_empty() && overrides.is_empty() {
         return Ok(plan);
     }
     if command == Command::Generate {
         plan.targets = generate_scope(workspace, &plan.changed_files);
         return Ok(plan);
     }
-    let mut selection = if changes.is_empty() {
+    let mut selection = if changes_2.is_empty() {
         AffectedSelection {
             targets: Vec::new(),
             widened: Vec::new(),
@@ -288,7 +288,7 @@ pub(in crate) fn plan(
         }
     } else {
         resolve_affected(
-            &changes,
+            &changes_2,
             workspace,
             runner,
             startup_options,
@@ -420,8 +420,8 @@ fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
                 }
                 dir = path.parent();
             }
-            let dir = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
-            format!("//{}:all", dir.unwrap_or_default())
+            let dir_4 = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
+            format!("//{}:all", dir_4.unwrap_or_default())
         })
         .collect();
     dx_plan::plan::generate_package_scope(&labels)
@@ -764,7 +764,7 @@ pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 
         let mut code = 0_i32;
         for label in &plan.targets {
             next.targets = vec![label.clone()];
-            let env = Env {
+            let env_2 = Env {
                 workspace,
                 runner,
                 query_runner,
@@ -779,7 +779,7 @@ pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 
                 proc_root,
                 edit_commit_json,
             };
-            let step = execute(&next, env);
+            let step = execute(&next, env_2);
             if code == 0_i32 {
                 code = step;
             }
@@ -847,7 +847,7 @@ mod tests {
     use super::*;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::path::PathBuf;
     use std::process::Command as Process;
     use dx_adopt::dependency_sets::Ecosystem;
@@ -949,7 +949,7 @@ mod tests {
 
     impl GitRunner {
         fn new(answers: &[&str]) -> Self {
-            GitRunner {
+            Self {
                 bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
                 expressions: RefCell::new(Vec::new()),
             }
@@ -1087,8 +1087,8 @@ mod tests {
             write(root, file, "x = 1\n").unwrap();
         }
         let scope = |names: &[&str]| -> Vec<String> {
-            let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-            generate_scope(root, &names)
+            let names_2: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            generate_scope(root, &names_2)
         };
         assert!(scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty());
         assert_eq!(
@@ -1434,11 +1434,11 @@ mod tests {
         let runner = GitRunner::new(&[]);
         let base = since_base(root, &runner, "HEAD~1").expect("base");
         let graph = graph();
-        let runner = GitRunner::new(&[&graph]);
+        let runner_3 = GitRunner::new(&[&graph]);
         let plan = plan(
             Command::Build,
             root,
-            &runner,
+            &runner_3,
             &[],
             &[],
             base.clone(),
@@ -1633,8 +1633,8 @@ mod tests {
             "{summary}"
         );
         assert!(!summary.contains("//..."), "{summary}");
-        let (plan, _) = run(root, Command::Test, &[&graph]);
-        assert_eq!(plan.targets, ["//a:t"]);
+        let (plan_17, _) = run(root, Command::Test, &[&graph]);
+        assert_eq!(plan_17.targets, ["//a:t"]);
     }
 
     fn fixture_repo() -> tempfile::TempDir {
@@ -1779,10 +1779,10 @@ mod tests {
         assert_eq!(plan.targets, ["//a:t"]);
         assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
 
-        let (plan, runner) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
-        assert_eq!(plan.tests, ["//a:t"]);
-        assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
+        let (plan_16, runner_2) = run(dir.path(), Command::Check, &[&graph]);
+        assert_eq!(plan_16.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan_16.tests, ["//a:t"]);
+        assert_eq!(runner_2.expressions.borrow().len(), 1, "only the graph query");
     }
 
     #[test]
@@ -1802,10 +1802,10 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(dir.path(), Command::Format, &[&graph()]);
         assert_eq!(plan.targets, ["//a:lib"]);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph()]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
-        let (plan, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+        let (plan_15, _) = run(dir.path(), Command::Lint, &[&graph()]);
+        assert_eq!(plan_15.targets, ["//a:lib", "//a:t"]);
+        let (plan_14, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
+        assert_eq!(plan_14.targets, ["//a:lib", "//a:t"]);
     }
 
     fn rules_graph(rules: &[Value]) -> String {
@@ -1832,8 +1832,8 @@ mod tests {
         assert_eq!(plan.tests, ["//a:t", "//a:unit"]);
         assert_eq!(plan.format, ["//a:lib", "//a:unit"]);
         assert_eq!(plan.lint, ["//a:bin", "//a:lib", "//a:unit"]);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
-        assert_eq!(plan.targets, ["//a:bin", "//a:lib", "//a:unit"]);
+        let (plan_13, _) = run(dir.path(), Command::Lint, &[&graph]);
+        assert_eq!(plan_13.targets, ["//a:bin", "//a:lib", "//a:unit"]);
     }
 
     #[test]
@@ -1847,14 +1847,14 @@ mod tests {
         ]);
         let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
         assert_eq!(plan.targets, ["//a:a", "//b:b"]);
-        let (plan, _) = run_linting(dir.path(), Command::Lint, LintScope::Dependents, &[&graph]);
-        assert_eq!(plan.targets, ["//a:a", "//b:b", "//c:c"]);
-        let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.lint, ["//a:a", "//b:b"]);
-        let (plan, _) = run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
-        assert_eq!(plan.format, ["//a:a"]);
-        assert_eq!(plan.lint, ["//a:a", "//b:b", "//c:c"]);
-        assert_eq!(plan.targets, ["//a:a", "//b:b", "//c:c"]);
+        let (plan_12, _) = run_linting(dir.path(), Command::Lint, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan_12.targets, ["//a:a", "//b:b", "//c:c"]);
+        let (plan_11, _) = run(dir.path(), Command::Check, &[&graph]);
+        assert_eq!(plan_11.lint, ["//a:a", "//b:b"]);
+        let (plan_10, _) = run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan_10.format, ["//a:a"]);
+        assert_eq!(plan_10.lint, ["//a:a", "//b:b", "//c:c"]);
+        assert_eq!(plan_10.targets, ["//a:a", "//b:b", "//c:c"]);
     }
 
     #[test]
@@ -1981,8 +1981,8 @@ mod tests {
         assert_eq!(plan.targets, ["//a:bin"]);
         assert!(plan.format.is_empty(), "{:?}", plan.format);
         assert!(plan.lint.is_empty(), "{:?}", plan.lint);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
-        assert!(plan.empty(), "{:?}", plan.targets);
+        let (plan_9, _) = run(dir.path(), Command::Lint, &[&graph]);
+        assert!(plan_9.empty(), "{:?}", plan_9.targets);
     }
 
     #[test]
@@ -2011,10 +2011,10 @@ mod tests {
             assert_eq!(plan.targets, ["//..."]);
             assert_eq!(plan.lint, ["//..."]);
             assert_eq!(plan.tests, ["//..."]);
-            let (plan, _) = run(root, Command::Lint, &[&graph]);
-            assert_eq!(plan.targets, ["//..."]);
-            let (plan, _) = run(root, Command::Test, &[&graph]);
-            assert_eq!(plan.targets, ["//..."]);
+            let (plan_8, _) = run(root, Command::Lint, &[&graph]);
+            assert_eq!(plan_8.targets, ["//..."]);
+            let (plan_7, _) = run(root, Command::Test, &[&graph]);
+            assert_eq!(plan_7.targets, ["//..."]);
         }
     }
 
@@ -2046,24 +2046,24 @@ mod tests {
         let plan = run(Command::Test);
         assert_eq!(plan.targets, ["//a:tool_test"]);
         assert!(plan.widened.is_empty(), "{:?}", plan.widened);
-        let plan = run(Command::Build);
-        assert_eq!(plan.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
-        let plan = run(Command::Check);
-        assert_eq!(plan.tests, ["//a:tool_test"]);
-        assert!(!plan.whole_repo);
-        assert_eq!(plan.lint, ["//..."]);
-        assert_eq!(plan.format, ["//..."]);
-        assert_eq!(plan.targets, ["//..."]);
+        let plan_6 = run(Command::Build);
+        assert_eq!(plan_6.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
+        let plan_5 = run(Command::Check);
+        assert_eq!(plan_5.tests, ["//a:tool_test"]);
+        assert!(!plan_5.whole_repo);
+        assert_eq!(plan_5.lint, ["//..."]);
+        assert_eq!(plan_5.format, ["//..."]);
+        assert_eq!(plan_5.targets, ["//..."]);
         assert_eq!(
-            plan.widened,
+            plan_5.widened,
             [WidenedScope {
                 scope: "//...".to_owned(),
                 reason: "changed files reach //a:tool, which aspects use".to_owned(),
                 repos: Vec::new(),
             }]
         );
-        let plan = run(Command::Lint);
-        assert_eq!(plan.targets, ["//..."]);
+        let plan_4 = run(Command::Lint);
+        assert_eq!(plan_4.targets, ["//..."]);
     }
 
     #[test]
@@ -2088,10 +2088,10 @@ mod tests {
         let (mut plan, _) = run(dir.path(), Command::Check, &[]);
         narrow_to_scope(&mut plan, &["//a/...".to_owned()]);
         assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
-        let dir = repo();
-        write(dir.path(), "a/a.txt", "changed\n").unwrap();
-        let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
-        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+        let dir_3 = repo();
+        write(dir_3.path(), "a/a.txt", "changed\n").unwrap();
+        let (plan_3, _) = run(dir_3.path(), Command::Check, &[&graph()]);
+        assert_eq!(plan_3.json(Command::Check)["whole_repo"], json!(false));
     }
 
     fn resolved(root: &Path, words: &[&str], answers: &[&str]) -> AffectedPlan {
@@ -2164,11 +2164,11 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let (narrow, _) = run(dir.path(), Command::Check, &[&graph()]);
         assert!(!discards(&narrow, dir.path()));
-        let dir = repo();
-        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
-        let (whole, _) = run(dir.path(), Command::Check, &[]);
+        let dir_2 = repo();
+        write(dir_2.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        let (whole, _) = run(dir_2.path(), Command::Check, &[]);
         assert!(whole.whole_repo);
-        assert!(discards(&whole, dir.path()));
+        assert!(discards(&whole, dir_2.path()));
     }
 
     #[test]
@@ -2178,9 +2178,9 @@ mod tests {
         let plan = resolved(dir.path(), &["check", "--affected"], &[&graph()]);
         assert_eq!(plan.tests, ["//a:t"]);
         assert_eq!(plan.fallback, None);
-        let plan = resolved(dir.path(), &["test", "--affected"], &[&graph()]);
-        assert_eq!(plan.targets, ["//a:t"]);
-        assert_eq!(plan.fallback, None);
+        let plan_2 = resolved(dir.path(), &["test", "--affected"], &[&graph()]);
+        assert_eq!(plan_2.targets, ["//a:t"]);
+        assert_eq!(plan_2.fallback, None);
     }
 
     #[test]

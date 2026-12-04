@@ -517,10 +517,10 @@ fn secrets_scan_skips_git_ignored_paths() {
     );
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
-    let config = PathBuf::from(config);
-    assert!(config.is_absolute(), "{config:?}");
-    assert!(config.starts_with(&harness.temp), "{config:?}");
-    let written = fs::read_to_string(&config).expect("config");
+    let config_2 = PathBuf::from(config);
+    assert!(config_2.is_absolute(), "{config_2:?}");
+    assert!(config_2.starts_with(&harness.temp), "{config_2:?}");
+    let written = fs::read_to_string(&config_2).expect("config");
     let base = std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
         .expect("absolute base");
     let expected = secrets::scoped_config(
@@ -871,7 +871,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         "{out}"
     );
 
-    let (code, out, err) = run_with(
+    let (code_6, out_4, err_4) = run_with(
         &[
             "license",
             "--output=json",
@@ -880,9 +880,9 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &denied_license,
     );
-    assert_eq!(code, 1_i32, "{out}{err}");
-    let events = json_events(&out);
-    let license = finding(&events, "license");
+    assert_eq!(code_6, 1_i32, "{out_4}{err_4}");
+    let events_2 = json_events(&out_4);
+    let license = finding(&events_2, "license");
     assert_eq!(license["rule"], serde_json::json!("license/AGPL-3.0-only"));
     assert_eq!(
         license["path"],
@@ -891,17 +891,17 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
             dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
         ))
     );
-    let message = license["message"].as_str().expect("message");
+    let message_2 = license["message"].as_str().expect("message");
     assert!(
-        message.starts_with("demo@1.0.0 license AGPL-3.0-only"),
-        "{message}"
+        message_2.starts_with("demo@1.0.0 license AGPL-3.0-only"),
+        "{message_2}"
     );
     assert_eq!(
         license["package"],
         serde_json::json!({"name": "demo", "version": "1.0.0", "license": "AGPL-3.0-only"})
     );
     assert_eq!(
-        event(&events, "error")["code"],
+        event(&events_2, "error")["code"],
         serde_json::json!("audit_failed")
     );
 }
@@ -929,7 +929,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
     assert!(line.contains("fixed in v0.7.0"), "{line}");
     assert!(line.ends_with("[vuln/GHSA-go-test-0001]"), "{line}");
 
-    let (code, out, err) = run_with(
+    let (code_5, out_3, err_3) = run_with(
         &[
             "license",
             "//cc/private/tools/context:demo",
@@ -938,18 +938,18 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &denied_license,
     );
-    assert_eq!(code, 1_i32, "{out}{err}");
-    drop(serde_json::from_str::<serde_json::Value>(&out).expect("stdout stays SARIF"));
-    let line = err
+    assert_eq!(code_5, 1_i32, "{out_3}{err_3}");
+    drop(serde_json::from_str::<serde_json::Value>(&out_3).expect("stdout stays SARIF"));
+    let line_2 = err_3
         .lines()
         .find(|line| line.contains("AGPL-3.0-only"))
-        .unwrap_or_else(|| panic!("no license line: {err}"));
+        .unwrap_or_else(|| panic!("no license line: {err_3}"));
     assert!(
-        line.starts_with(&format!(
+        line_2.starts_with(&format!(
             "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only",
             dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
         )),
-        "{line}"
+        "{line_2}"
     );
 }
 
@@ -1109,19 +1109,19 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
         .map(|run| run["tool"]["driver"]["name"].as_str().expect("driver"))
         .collect();
     assert_eq!(names, vec!["license"]);
-    let runner = AuditRunner::clean();
-    let harness = Harness::new("audit-sarif-security-shape");
-    write_hubs(&harness);
-    write_all_lock_families_with_advisories(&harness);
-    let invocation =
+    let runner_3 = AuditRunner::clean();
+    let harness_3 = Harness::new("audit-sarif-security-shape");
+    write_hubs(&harness_3);
+    write_all_lock_families_with_advisories(&harness_3);
+    let invocation_2 =
         parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
-    let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-    assert_eq!(code, 0_i32, "{out_text}{err_text}");
-    let sarif = fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
-    let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
-    assert_eq!(value["version"], serde_json::json!("2.1.0"));
-    let runs = value["runs"].as_array().expect("runs");
-    assert_eq!(runs.len(), 3, "{value}");
+    let (code_4, out_text_2, err_text_2) = harness_3.execute_with(&invocation_2, &runner_3);
+    assert_eq!(code_4, 0_i32, "{out_text_2}{err_text_2}");
+    let sarif_2 = fs::read_to_string(harness_3.workspace.join("out.sarif")).expect("sarif");
+    let value_2: serde_json::Value = serde_json::from_str(&sarif_2).expect("sarif JSON");
+    assert_eq!(value_2["version"], serde_json::json!("2.1.0"));
+    let runs = value_2["runs"].as_array().expect("runs");
+    assert_eq!(runs.len(), 3, "{value_2}");
     assert_eq!(
         runs[0]["tool"]["driver"]["name"],
         serde_json::json!("gitleaks")
@@ -1132,15 +1132,15 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     );
     assert_eq!(runs[2]["tool"]["driver"]["name"], serde_json::json!("vuln"));
     for run in runs {
-        assert_eq!(run["results"], serde_json::json!([]), "{value}");
-        assert!(run.get("invocations").is_none(), "complete: {value}");
+        assert_eq!(run["results"], serde_json::json!([]), "{value_2}");
+        assert!(run.get("invocations").is_none(), "complete: {value_2}");
     }
     let sarif_text = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}}]}]}"#;
-    let runner = AuditRunner::with_sarif(Some(1_i32), sarif_text);
-    let (code, _out, _err) = run_with(&["security"], &runner, &|harness| {
-        write_all_lock_families_with_advisories(harness);
+    let runner_2 = AuditRunner::with_sarif(Some(1_i32), sarif_text);
+    let (code_3, _out, _err) = run_with(&["security"], &runner_2, &|harness_2| {
+        write_all_lock_families_with_advisories(harness_3);
     });
-    assert_eq!(code, 1_i32);
+    assert_eq!(code_3, 1_i32);
 }
 
 #[test]
@@ -1220,7 +1220,7 @@ fn audit_partial_reports_are_not_authoritative() {
 #[test]
 fn audit_errors_stay_typed_with_stable_display() {
     use dx_exec_audit::AuditError;
-    use std::error::Error as _;
+    use core::error::Error as _;
     assert_eq!(
         AuditError::NoOwningSet {
             scope: "cc/tests/fixtures/adopt_cpp/solo:solo".to_owned(),
@@ -1386,13 +1386,13 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
     assert!(err.contains("offline_required"), "{err}");
     assert!(err.contains("no advisory data on disk"), "{err}");
     assert!(err.contains("dx: offline_required:"), "{err}");
-    let (code, out, err) = run_with(
+    let (code_2, out_2, err_2) = run_with(
         &["security", "--offline", "--output=json"],
         &AuditRunner::clean(),
         &|harness| {
             write_cargo_lock(harness);
         },
     );
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(out.contains("\"code\":\"offline_required\""), "{out}");
+    assert_eq!(code_2, 1_i32, "{out_2}{err_2}");
+    assert!(out_2.contains("\"code\":\"offline_required\""), "{out_2}");
 }

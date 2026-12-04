@@ -75,10 +75,10 @@ fn json_changes_emit_in_sorted_path_order_despite_reversed_arrival() {
         b"a = 1\n"
     );
     let events = json_events(&out);
-    let changes = events_of_kind(&events, "change");
-    assert_eq!(changes.len(), 2);
-    assert_eq!(changes[0]["path"], serde_json::json!("src/a.py"));
-    assert_eq!(changes[1]["path"], serde_json::json!("src/b.py"));
+    let changes_2 = events_of_kind(&events, "change");
+    assert_eq!(changes_2.len(), 2);
+    assert_eq!(changes_2[0]["path"], serde_json::json!("src/a.py"));
+    assert_eq!(changes_2[1]["path"], serde_json::json!("src/b.py"));
 }
 
 #[test]
@@ -615,10 +615,10 @@ fn write_failure_fails_text_and_json_apply() {
     assert!(err.contains("next: "), "{err}");
     assert!(!out.contains("Applied"), "{out}");
 
-    let (harness, fs) = write_failure("json-write-failed");
-    let (code, out, err) = harness.run_with_fs(&["format", "--apply", "--output=json"], &fs);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    let events = json_events(&out);
+    let (harness_2, fs_2) = write_failure("json-write-failed");
+    let (code_4, out_4, err_2) = harness_2.run_with_fs(&["format", "--apply", "--output=json"], &fs_2);
+    assert_eq!(code_4, 1_i32, "{out_4}{err_2}");
+    let events = json_events(&out_4);
     let change = event(&events, "change");
     assert_eq!(change["effect"], serde_json::json!("refused"));
     assert_eq!(change["reason"], serde_json::json!("write_failed"));
@@ -629,7 +629,7 @@ fn write_failure_fails_text_and_json_apply() {
         serde_json::json!({"create": 0_i32, "modify": 1_i32, "applied": 0_i32, "refused": 1_i32})
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        std::fs::read(harness_2.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
 }
@@ -723,8 +723,8 @@ fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
         "{out}"
     );
 
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    let (code_3, out_3, _) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_3, 0_i32, "{out_3}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
@@ -783,8 +783,8 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
         .collect();
     assert_eq!(lines, vec![3], "{out}");
 
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    let (code_2, out_2, _) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_2, 0_i32, "{out_2}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert_eq!(

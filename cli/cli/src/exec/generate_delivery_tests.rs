@@ -74,9 +74,9 @@ fn a_failure_on_the_last_event_never_returns_success() {
         Some("command_finished")
     );
     for (kind, want) in KINDS {
-        let h = generate_witness("xyz\n", "g-last-fails");
+        let h_3 = generate_witness("xyz\n", "g-last-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), total);
-        let code = run(&h, &["generate", "--apply", "--output=json"], &mut sink);
+        let code = run(&h_3, &["generate", "--apply", "--output=json"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
         assert_eq!(sink.names().len(), total - 1);
         assert!(!sink.text().contains("command_finished"));
@@ -135,9 +135,9 @@ fn partial_writes_deliver_the_whole_diff() {
     let h = generate_witness("abc\n", "g-partial-diff");
     let mut whole = Sink::new(Fault::None, 0);
     let want = run(&h, &["generate", "--apply", "--diff"], &mut whole);
-    let h = generate_witness("abc\n", "g-partial-diff-bytes");
+    let h_2 = generate_witness("abc\n", "g-partial-diff-bytes");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
-    let code = run(&h, &["generate", "--apply", "--diff"], &mut sink);
+    let code = run(&h_2, &["generate", "--apply", "--diff"], &mut sink);
     assert_eq!(code, want);
     assert_eq!(sink.bytes, whole.bytes);
     assert!(!sink.bytes.is_empty(), "expected non-empty");

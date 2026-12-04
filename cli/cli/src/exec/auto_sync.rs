@@ -73,8 +73,8 @@ pub(in crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
         );
         return;
     }
-    let captured = String::from_utf8_lossy(&captured);
-    let message = captured
+    let captured_2 = String::from_utf8_lossy(&captured);
+    let message = captured_2
         .lines()
         .rev()
         .map(str::trim)
@@ -157,8 +157,8 @@ mod tests {
         );
 
         harness.build_argv.borrow_mut().clear();
-        let (code, _, err) = harness.run(&["build"]);
-        assert_eq!(code, 0_i32, "{err}");
+        let (code_5, _, err_5) = harness.run(&["build"]);
+        assert_eq!(code_5, 0_i32, "{err_5}");
         assert_eq!(harness.build_argv.borrow().len(), 1);
     }
 
@@ -188,10 +188,10 @@ mod tests {
 
         harness.build_argv.borrow_mut().clear();
         harness.launch_codes = vec![0_i32];
-        let (code, out, err) = harness.run(&["build"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        let (code_4, out_2, err_4) = harness.run(&["build"]);
+        assert_eq!(code_4, 0_i32, "{out_2}{err_4}");
         assert_eq!(harness.build_argv.borrow().len(), 1);
-        assert_eq!(err.matches("sync_failed").count(), 1, "{err}");
+        assert_eq!(err_4.matches("sync_failed").count(), 1, "{err_4}");
     }
 
     #[test]
@@ -200,14 +200,14 @@ mod tests {
         drop(commit_clean_pair(&harness, 'a', 'b'));
         let (code, _, err) = harness.run_with_ci(&["build"], true);
         assert_eq!(code, 0_i32, "{err}");
-        let (code, _, err) = harness.run(&["build", "--quiet"]);
-        assert_eq!(code, 0_i32, "{err}");
+        let (code_3, _, err_3) = harness.run(&["build", "--quiet"]);
+        assert_eq!(code_3, 0_i32, "{err_3}");
         drop(harness.run(&["lint"]));
         assert_eq!(syncs(&harness), 0);
 
         let fresh = Harness::new("auto-sync-no-current");
-        let (code, _, err) = fresh.run(&["build"]);
-        assert_eq!(code, 0_i32, "{err}");
+        let (code_2, _, err_2) = fresh.run(&["build"]);
+        assert_eq!(code_2, 0_i32, "{err_2}");
         assert_eq!(fresh.build_argv.borrow().len(), 1);
     }
 }

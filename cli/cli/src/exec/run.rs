@@ -452,12 +452,12 @@ mod tests {
         assert_eq!(code, 0_i32);
         assert_eq!(out, "");
         assert!(err.contains("Running run for //app:bin"), "{err}");
-        let harness = Harness {
+        let harness_9 = Harness {
             bazel_code: 7,
             ..Harness::new("run-fails")
         };
-        let (code, _, _) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code, 7_i32);
+        let (code_9, _, _) = harness_9.run(&["run", "//app:bin"]);
+        assert_eq!(code_9, 7_i32);
     }
 
     #[test]
@@ -876,10 +876,10 @@ mod tests {
             &mut out,
             &mut err,
         );
-        let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 36_i32, "{err}");
-        assert!(!err.contains("disk_full"), "{err}");
-        assert_eq!(err.matches("disk_low").count(), 1, "{err}");
+        let err_7 = String::from_utf8(err).expect("stderr");
+        assert_eq!(run.code, 36_i32, "{err_7}");
+        assert!(!err_7.contains("disk_full"), "{err_7}");
+        assert_eq!(err_7.matches("disk_low").count(), 1, "{err_7}");
     }
 
     #[test]
@@ -909,9 +909,9 @@ mod tests {
         assert!(err.contains("launch_failed"), "{err}");
         let mut harness = Harness::new("run-signal");
         harness.signalled = true;
-        let (code, _, err) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code, 1_i32, "{err}");
-        assert!(err.contains("bazel_signalled"), "{err}");
+        let (code_8, _, err_6) = harness.run(&["run", "//app:bin"]);
+        assert_eq!(code_8, 1_i32, "{err_6}");
+        assert!(err_6.contains("bazel_signalled"), "{err_6}");
     }
 
     #[test]
@@ -922,10 +922,10 @@ mod tests {
         assert_eq!(code, 3_i32, "{err}");
         assert!(err.contains("dx: //a:bin exited 3\n"), "{err}");
         assert!(!err.contains("terminated by signal"), "{err}");
-        let harness = Harness::new("run-app-ok");
-        let (code, _, err) = harness.run(&["run", "//a:bin"]);
-        assert_eq!(code, 0_i32, "{err}");
-        assert!(!err.contains("dx: //a:bin exited"), "{err}");
+        let harness_8 = Harness::new("run-app-ok");
+        let (code_7, _, err_5) = harness_8.run(&["run", "//a:bin"]);
+        assert_eq!(code_7, 0_i32, "{err_5}");
+        assert!(!err_5.contains("dx: //a:bin exited"), "{err_5}");
     }
 
     #[test]
@@ -950,14 +950,14 @@ mod tests {
         assert_eq!(code, 0_i32, "{err}");
         assert!(err.contains("Running run for //a:bin"), "{err}");
         assert!(err.contains("Running run for //b:bin"), "{err}");
-        let harness = Harness::new("run-multi-args");
-        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
-        assert_eq!(code, 0_i32, "{err}");
-        assert!(err.contains("Running run for //a:bin"), "{err}");
-        assert!(err.contains("Running run for //b:bin"), "{err}");
-        let harness = Harness::new("run-multi-argv");
+        let harness_7 = Harness::new("run-multi-args");
+        let (code_6, _, err_4) = harness_7.run(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
+        assert_eq!(code_6, 0_i32, "{err_4}");
+        assert!(err_4.contains("Running run for //a:bin"), "{err_4}");
+        assert!(err_4.contains("Running run for //b:bin"), "{err_4}");
+        let harness_6 = Harness::new("run-multi-argv");
         let inv = invocation(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
-        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        let run = harness_6.probe_with(&inv, &[Some(0_i32)]);
         assert_eq!(run.code, 0_i32);
         assert_eq!(run.argv.len(), 3, "{run:?}");
         assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
@@ -1044,10 +1044,10 @@ mod tests {
         let (code, _, err) = harness.execute_with(&inv, &harness.runner());
         assert_eq!(code, 2_i32, "{err}");
 
-        let harness = Harness::new("run-manual-json");
-        let inv = run_invocation(Command::Run, OutputMode::Json, Vec::new());
-        let (code, out, _) = harness.execute_with(&inv, &harness.runner());
-        assert_eq!(code, 0_i32, "{out}");
+        let harness_5 = Harness::new("run-manual-json");
+        let inv_2 = run_invocation(Command::Run, OutputMode::Json, Vec::new());
+        let (code_5, out, _) = harness_5.execute_with(&inv_2, &harness_5.runner());
+        assert_eq!(code_5, 0_i32, "{out}");
         assert!(out.contains("command_started"), "{out}");
         assert!(out.contains("command_finished"), "{out}");
     }
@@ -1098,15 +1098,15 @@ mod tests {
         let (code, _, err) = harness.run_with_ci(&["run", "//app:bin", "--", "--port=8080"], true);
         assert_eq!(code, 0_i32, "{err}");
         assert!(err.contains("Running run for //app:bin"), "{err}");
-        let harness = Harness {
+        let harness_4 = Harness {
             bazel_code: 7,
             ..Harness::new("run-ci-apply-fail")
         };
-        let (code, _, _) = harness.run_with_ci(&["run", "//app:bin"], true);
-        assert_eq!(code, 7_i32);
-        let harness = Harness::new("run-ci-apply-json");
-        let (code, out, err) = harness.run_with_ci(&["run", "//app:bin", "--output=json"], true);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        let (code_4, _, _) = harness_4.run_with_ci(&["run", "//app:bin"], true);
+        assert_eq!(code_4, 7_i32);
+        let harness_3 = Harness::new("run-ci-apply-json");
+        let (code_3, out, err_3) = harness_3.run_with_ci(&["run", "//app:bin", "--output=json"], true);
+        assert_eq!(code_3, 0_i32, "{out}{err_3}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert_eq!(kinds[0], "command_started");
@@ -1115,7 +1115,7 @@ mod tests {
         let op = event(&events, "operation");
         assert_eq!(op["phase"], serde_json::json!("execute"));
         assert_eq!(op["scope"], serde_json::json!(["//app:bin"]));
-        assert_eq!(err, "", "{err}");
+        assert_eq!(err_3, "", "{err_3}");
     }
 
     #[test]
@@ -1128,16 +1128,16 @@ mod tests {
         let (code, _, err) = harness.run_with_ci(&["run"], true);
         assert_eq!(code, 2_i32, "{err}");
         assert!(err.contains("pass one of"), "{err}");
-        let harness = Harness::new("run-ci-norunnable");
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/a.py", "x = 1\n");
-        harness
+        let harness_2 = Harness::new("run-ci-norunnable");
+        harness_2.write_source("pkg/BUILD.bazel", "");
+        harness_2.write_source("pkg/a.py", "x = 1\n");
+        harness_2
             .query
             .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
-        harness.query.script_stdout("@@//pkg:lib|False\n");
-        let (code, _, err) = harness.run_with_ci(&["run", "pkg/a.py"], true);
-        assert_eq!(code, 1_i32, "{err}");
-        assert!(err.contains("no_runnable"), "{err}");
+        harness_2.query.script_stdout("@@//pkg:lib|False\n");
+        let (code_2, _, err_2) = harness_2.run_with_ci(&["run", "pkg/a.py"], true);
+        assert_eq!(code_2, 1_i32, "{err_2}");
+        assert!(err_2.contains("no_runnable"), "{err_2}");
     }
     #[test]
     fn json_multirun_covers_success_and_process_failures() {

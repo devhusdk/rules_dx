@@ -1,7 +1,7 @@
 use super::*;
 use crate::exec::test_support::Harness;
 use dx_process::{ChildStatus, PinnedVar, Runner};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io;
 use base64::engine::general_purpose::STANDARD;
 use dx_plan::args;
@@ -146,8 +146,8 @@ fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, St
     fs::write(&file, b"archive").expect("asset");
     let bundle = harness.temp.join("tool.tar.gz.sigstore.json");
     fs::write(&bundle, bundle_json(BundleKind::Message, SIGNER)).expect("bundle");
-    let file = file.to_string_lossy().into_owned();
-    let mut words = vec!["security", "--verify", file.as_str(), "--repo", "acme/tool"];
+    let file_2 = file.to_string_lossy().into_owned();
+    let mut words = vec!["security", "--verify", file_2.as_str(), "--repo", "acme/tool"];
     words.extend_from_slice(extra);
     let invocation = args::parse(&cli::strings(&words)).expect("parse");
     harness.execute_with(&invocation, runner)

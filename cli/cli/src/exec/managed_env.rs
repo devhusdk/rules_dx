@@ -1,7 +1,7 @@
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 use std::fs;
 
@@ -269,31 +269,31 @@ mod tests {
                 .expect("gen dir");
         fs::create_dir_all(dir.join("artifacts")).expect("artifacts dir");
         fs::create_dir_all(dir.join("artifacts/k")).expect("blocking dir");
-        let message = stage_env_generation(&workspace, &dir_id, &[env_entry("k", "v", &first)])
+        let message_5 = stage_env_generation(&workspace, &dir_id, &[env_entry("k", "v", &first)])
             .expect_err("generation collision")
             .to_string();
         assert!(
-            message.contains("collides within its generation"),
-            "{message}"
+            message_5.contains("collides within its generation"),
+            "{message_5}"
         );
         let blocked_id = dx_setup::GenerationId::new(&"5".repeat(64)).expect("fixture id");
         let (blocked_dir, _held) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, blocked_id.as_str())
                 .expect("gen dir");
         fs::write(blocked_dir.join("artifacts"), "file").expect("blocking file");
-        let message = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
+        let message_4 = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
             .expect_err("artifacts creation")
             .to_string();
-        assert!(message.contains("cannot create"), "{message}");
+        assert!(message_4.contains("cannot create"), "{message_4}");
         let publish_id = dx_setup::GenerationId::new(&"7".repeat(64)).expect("fixture id");
         let (publish_dir, _published) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, publish_id.as_str())
                 .expect("gen dir");
         fs::create_dir_all(publish_dir.join("values.json")).expect("blocking dir");
-        let message = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
+        let message_3 = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
             .expect_err("values publish")
             .to_string();
-        assert!(message.contains("cannot publish"), "{message}");
+        assert!(message_3.contains("cannot publish"), "{message_3}");
     }
 
     #[test]
@@ -319,7 +319,7 @@ mod tests {
         }
         let message = replaced.expect_err("cannot replace").to_string();
         assert!(message.contains("cannot replace"), "{message}");
-        let message = linked.expect_err("cannot link").to_string();
-        assert!(message.contains("cannot link"), "{message}");
+        let message_2 = linked.expect_err("cannot link").to_string();
+        assert!(message_2.contains("cannot link"), "{message_2}");
     }
 }

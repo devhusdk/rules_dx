@@ -51,7 +51,7 @@ source = { registry = "https://pypi.org/simple" }
 "#;
 
     fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
-        use std::sync::atomic::{AtomicU64, Ordering};
+        use core::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let id = COUNTER.fetch_add(1, Ordering::SeqCst);
         let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
@@ -352,15 +352,15 @@ source = { registry = "https://pypi.org/simple" }
             .expect("security.toml");
         assert!(written.starts_with(before), "{written}");
         assert!(written.contains("versions = \"=3.2.0\""), "{written}");
-        let (code, out, err) = run_with(
+        let (code_19, out_18, err_18) = run_with(
             &["security", "--output=json", "pypi-frontend"],
             &runner,
             &harness,
         );
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/PYSEC"), "{out}");
-        let (code, out, err) = run_with(&accept, &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        assert_eq!(code_19, 0_i32, "{out_18}{err_18}");
+        assert!(!out_18.contains("vuln/PYSEC"), "{out_18}");
+        let (code_18, out_17, err_17) = run_with(&accept, &runner, &harness);
+        assert_eq!(code_18, 0_i32, "{out_17}{err_17}");
         let again = fs::read_to_string(harness.workspace.join("security.toml"))
             .expect("security.toml");
         assert_eq!(again, written);
@@ -407,8 +407,8 @@ source = { registry = "https://pypi.org/simple" }
         );
         assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!out.contains("PYSEC"), "{out}");
-        let runner = clean_runner();
-        let (code, out, err) = run_with(
+        let runner_5 = clean_runner();
+        let (code_17, out_16, err_16) = run_with(
             &[
                 "security",
                 "--output=json",
@@ -416,10 +416,10 @@ source = { registry = "https://pypi.org/simple" }
                 "--report",
                 "sarif=select.sarif",
             ],
-            &runner,
+            &runner_5,
             &harness,
         );
-        assert_eq!(code, 1_i32, "{out}{err}");
+        assert_eq!(code_17, 1_i32, "{out_16}{err_16}");
         let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
         assert!(
             sarif.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
@@ -435,10 +435,10 @@ source = { registry = "https://pypi.org/simple" }
         let (code, _, err) = run_with(&["security", "cargo"], &runner, &harness);
         assert_eq!(code, 2_i32, "{err}");
         assert!(err.contains("no owning dependency set"), "{err}");
-        let runner = clean_runner();
-        let (code, _, err) = run_with(&["security", "docs/cli/README.md"], &runner, &harness);
-        assert_eq!(code, 2_i32, "{err}");
-        assert!(err.contains("no owning dependency set"), "{err}");
+        let runner_4 = clean_runner();
+        let (code_16, _, err_15) = run_with(&["security", "docs/cli/README.md"], &runner_4, &harness);
+        assert_eq!(code_16, 2_i32, "{err_15}");
+        assert!(err_15.contains("no owning dependency set"), "{err_15}");
     }
 
     #[test]
@@ -452,13 +452,13 @@ source = { registry = "https://pypi.org/simple" }
             err.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
             "{err}"
         );
-        let runner = clean_runner();
-        let (code, _, err) = run_with(&["license", "pypi-worker"], &runner, &harness);
-        assert_ne!(code, 0_i32, "{err}");
-        assert!(err.contains("failed to assess pypi-worker"), "{err}");
+        let runner_3 = clean_runner();
+        let (code_15, _, err_14) = run_with(&["license", "pypi-worker"], &runner_3, &harness);
+        assert_ne!(code_15, 0_i32, "{err_14}");
+        assert!(err_14.contains("failed to assess pypi-worker"), "{err_14}");
         assert!(
-            err.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-            "{err}"
+            err_14.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
+            "{err_14}"
         );
     }
 
@@ -483,15 +483,15 @@ source = { registry = "https://pypi.org/simple" }
             "{err}"
         );
         assert!(err.contains("leaves the workspace"), "{err}");
-        let runner = clean_runner();
-        let (code, out, err) = run_with(&["license", "pypi-worker"], &runner, &harness);
-        assert_eq!(code, 1_i32, "{out}{err}");
-        assert!(err.contains("failed to assess pypi-worker"), "{err}");
+        let runner_2 = clean_runner();
+        let (code_14, out_15, err_13) = run_with(&["license", "pypi-worker"], &runner_2, &harness);
+        assert_eq!(code_14, 1_i32, "{out_15}{err_13}");
+        assert!(err_13.contains("failed to assess pypi-worker"), "{err_13}");
         assert!(
-            err.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-            "{err}"
+            err_13.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
+            "{err_13}"
         );
-        assert!(err.contains("leaves the workspace"), "{err}");
+        assert!(err_13.contains("leaves the workspace"), "{err_13}");
     }
 
     #[cfg(unix)]
@@ -655,13 +655,13 @@ source = { registry = "https://pypi.org/simple" }
              package = \"react\"\nset = \"frontend\"\nversions = \">=18.0.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(
+        let (code_13, out_14, err_12) = run_with(
             &["security", "--output=json", "frontend"],
             &runner,
             &harness,
         );
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        assert_eq!(code_13, 0_i32, "{out_14}{err_12}");
+        assert!(!out_14.contains("vuln/GHSA"), "{out_14}");
     }
 
     #[test]
@@ -696,10 +696,10 @@ source = { registry = "https://pypi.org/simple" }
              [[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\n\
              versions = \"18.2.0\"\ntext_present = true\n",
         );
-        let (code, out, err) =
+        let (code_12, out_13, err_11) =
             run_with(&["license", "--output=json", "frontend"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("UNKNOWN"), "{out}");
+        assert_eq!(code_12, 0_i32, "{out_13}{err_11}");
+        assert!(!out_13.contains("UNKNOWN"), "{out_13}");
     }
 
     fn pinned_module() -> String {
@@ -765,9 +765,9 @@ source = { registry = "https://pypi.org/simple" }
              package = \"rack\"\nset = \"gems\"\nversions = \">= 2.0.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_11, out_12, err_10) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
+        assert_eq!(code_11, 0_i32, "{out_12}{err_10}");
+        assert!(!out_12.contains("vuln/GHSA"), "{out_12}");
     }
 
     const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
@@ -884,9 +884,9 @@ source = { registry = "https://pypi.org/simple" }
              [[inventory]]\npackage = \"rack\"\nset = \"ruby\"\nlicense = \"MIT\"\n\
              versions = \"2.2.0\"\ntext_present = true\n",
         );
-        let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("UNKNOWN"), "{out}");
+        let (code, out_11, err_9) = run_with(&["license", "--output=json"], &runner, &harness);
+        assert_eq!(code, 0_i32, "{out_11}{err_9}");
+        assert!(!out_11.contains("UNKNOWN"), "{out_11}");
     }
 
     fn cargo_module() -> String {
@@ -947,10 +947,10 @@ source = { registry = "https://pypi.org/simple" }
              package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) =
+        let (code_10, out_10, err_8) =
             run_with(&["security", "--output=json", "crates"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/RUSTSEC"), "{out}");
+        assert_eq!(code_10, 0_i32, "{out_10}{err_8}");
+        assert!(!out_10.contains("vuln/RUSTSEC"), "{out_10}");
     }
 
     #[test]
@@ -1033,10 +1033,10 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = pub_harness("pub-fixed", "0.13.3");
         write_advisory(&fixed, "pub", PUB_ADVISORY);
-        let (code, out, err) =
+        let (code_9, out_9, err_7) =
             run_with(&["security", "--output=json", "dart_deps"], &runner, &fixed);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        assert_eq!(code_9, 0_i32, "{out_9}{err_7}");
+        assert!(!out_9.contains("vuln/GHSA"), "{out_9}");
     }
 
     const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
@@ -1112,9 +1112,9 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = swift_harness("swift-fixed", "1.8.3");
         write_advisory(&fixed, "swifturl", SWIFT_ADVISORY);
-        let (code, out, err) = run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_8, out_8, err_6) = run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
+        assert_eq!(code_8, 0_i32, "{out_8}{err_6}");
+        assert!(!out_8.contains("vuln/GHSA"), "{out_8}");
     }
 
     #[test]
@@ -1131,9 +1131,9 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = hex_harness("hex-fixed", "1.15.1");
         write_advisory(&fixed, "hex", HEX_ADVISORY);
-        let (code, out, err) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("GHSA-hex"), "{out}");
+        let (code_7, out_7, err_5) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
+        assert_eq!(code_7, 0_i32, "{out_7}{err_5}");
+        assert!(!out_7.contains("GHSA-hex"), "{out_7}");
     }
 
     fn maven_module() -> String {
@@ -1179,9 +1179,9 @@ source = { registry = "https://pypi.org/simple" }
              package = \"com.example:lib\"\nset = \"maven\"\nversions = \"1.1\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_6, out_6, err_4) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
+        assert_eq!(code_6, 0_i32, "{out_6}{err_4}");
+        assert!(!out_6.contains("vuln/GHSA"), "{out_6}");
     }
 
     #[test]
@@ -1313,9 +1313,9 @@ source = { registry = "https://pypi.org/simple" }
              package = \"github.com/example/lib\"\nset = \"go\"\nversions = \"1.1.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+        assert_eq!(code_5, 0_i32, "{out_5}{err_3}");
+        assert!(!out_5.contains("vuln/GHSA"), "{out_5}");
     }
 
     #[test]
@@ -1376,7 +1376,7 @@ source = { registry = "https://pypi.org/simple" }
             &harness,
             "cpan",
             super::super::test_support::TEST_AUDIT_TODAY,
-            std::str::from_utf8(&records).expect("utf8"),
+            core::str::from_utf8(&records).expect("utf8"),
         );
         harness
     }
@@ -1575,12 +1575,12 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_image_findings_below_fail_on_pass() {
         let (code, out, _, _) = audit_image("image-medium", MEDIUM_REPORT, None, &[]);
         assert_eq!(code, 1_i32, "{out}");
-        let (code, out, _, _) =
+        let (code_4, out_4, _, _) =
             audit_image("image-fail-on", MEDIUM_REPORT, None, &["--fail-on=error"]);
-        assert_eq!(code, 0_i32, "{out}");
+        assert_eq!(code_4, 0_i32, "{out_4}");
         assert!(
-            out.contains("image //app:image: 0 critical, 0 high, 1 medium, 0 low"),
-            "{out}"
+            out_4.contains("image //app:image: 0 critical, 0 high, 1 medium, 0 low"),
+            "{out_4}"
         );
     }
 
@@ -1637,22 +1637,22 @@ source = { registry = "https://pypi.org/simple" }
                 .script_images("bazel-out/k8-fastbuild/bin/app/image.tar\n");
         };
         rescript();
-        let (code, out, err) = run_with(&["security"], &runner, &harness);
+        let (code_3, out_3, err) = run_with(&["security"], &runner, &harness);
         assert!(
-            !format!("{out}{err}").contains("CVE-2022-3602"),
-            "{out}{err}"
+            !format!("{out_3}{err}").contains("CVE-2022-3602"),
+            "{out_3}{err}"
         );
         assert!(
-            format!("{out}{err}").contains("CVE-2023-0286"),
-            "{out}{err}"
+            format!("{out_3}{err}").contains("CVE-2023-0286"),
+            "{out_3}{err}"
         );
-        assert_ne!(code, 0_i32);
+        assert_ne!(code_3, 0_i32);
 
         rescript();
         let mut again = vec!["security"];
         again.extend_from_slice(&accept);
-        let (code, out, err) = run_with(&again, &runner, &harness);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        let (code_2, out_2, err_2) = run_with(&again, &runner, &harness);
+        assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
         assert_eq!(
             fs::read_to_string(&path).expect("security.toml"),
             written

@@ -126,8 +126,8 @@ fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
         return engine.decode(raw).ok();
     }
     let pem = engine.decode(value.get("cert")?.as_str()?).ok()?;
-    let pem = String::from_utf8(pem).ok()?;
-    let body: String = pem
+    let pem_2 = String::from_utf8(pem).ok()?;
+    let body: String = pem_2
         .lines()
         .filter(|line| !line.starts_with("-----"))
         .collect();
@@ -136,22 +136,22 @@ fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
 
 fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     let (&tag, rest) = bytes.split_first()?;
-    let (&first, rest) = rest.split_first()?;
-    let (len, rest) = if first < 0x80 {
-        (usize::from(first), rest)
+    let (&first, rest_5) = rest.split_first()?;
+    let (len, rest_4) = if first < 0x80 {
+        (usize::from(first), rest_5)
     } else {
         let count = usize::from(first & 0x7f);
         if count == 0 || count > 4 {
             return None;
         }
-        let (len_bytes, rest) = rest.split_at_checked(count)?;
+        let (len_bytes, rest_3) = rest_5.split_at_checked(count)?;
         let len = len_bytes
             .iter()
             .fold(0usize, |len, &byte| (len << 8_i32) | usize::from(byte));
-        (len, rest)
+        (len, rest_3)
     };
-    let (contents, rest) = rest.split_at_checked(len)?;
-    Some((tag, contents, rest))
+    let (contents, rest_2) = rest_4.split_at_checked(len)?;
+    Some((tag, contents, rest_2))
 }
 
 const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
@@ -167,12 +167,12 @@ pub(in crate) fn san_identity(der: &[u8]) -> Option<String> {
     if tag != 0x04 {
         return None;
     }
-    let (tag, mut names, _) = der_element(contents)?;
+    let (tag_2, mut names, _) = der_element(contents)?;
     if tag != 0x30 {
         return None;
     }
-    while let Some((tag, value, next)) = der_element(names) {
-        if matches!(tag, 0x86 | 0x81) {
+    while let Some((tag_2, value, next)) = der_element(names) {
+        if matches!(tag_2, 0x86 | 0x81) {
             return String::from_utf8(value.to_vec()).ok();
         }
         names = next;
@@ -181,11 +181,11 @@ pub(in crate) fn san_identity(der: &[u8]) -> Option<String> {
 }
 
 fn absolute(path: &str) -> PathBuf {
-    let path = Path::new(path);
-    if path.is_absolute() {
-        return path.to_path_buf();
+    let path_2 = Path::new(path);
+    if path_2.is_absolute() {
+        return path_2.to_path_buf();
     }
-    dx_process::current_directory().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path))
+    dx_process::current_directory().map_or_else(|_| path_2.to_path_buf(), |cwd| cwd.join(path_2))
 }
 
 fn emit_lines(output: OutputMode, out: &mut dyn Write, lines: &[String]) -> i32 {
@@ -222,14 +222,14 @@ pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let output = invocation.output;
-    let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
+    let usage = |out_3: &mut dyn Write, err_3: &mut dyn Write, error: &DxError| {
         report_dx_error(output, out, err, CODE_INVALID_ARGUMENTS, error)
     };
-    let failed = |out: &mut dyn Write, err: &mut dyn Write, message: String| {
+    let failed = |out_2: &mut dyn Write, err_2: &mut dyn Write, message: String| {
         report_dx_error(
             output,
-            out,
-            err,
+            out_3,
+            err_3,
             CODE_AUDIT_FAILED,
             &DxError::failure(message),
         )
@@ -237,22 +237,22 @@ pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     let (Some(file), Some(repo)) = (invocation.verify.as_deref(), invocation.repo.as_deref())
     else {
         return usage(
-            out,
-            err,
+            out_2,
+            err_2,
             &DxError::usage("--verify needs --repo <owner/name>"),
         );
     };
     let (owner, name) = match check_repo(repo) {
         Ok(parts) => parts,
-        Err(error) => return usage(out, err, &error),
+        Err(error) => return usage(out_2, err_2, &error),
     };
-    let file = absolute(file);
+    let file_2 = absolute(file);
     let bundle = invocation.bundle.as_deref().map_or_else(
-        || PathBuf::from(format!("{}{BUNDLE_SUFFIX}", file.display())),
+        || PathBuf::from(format!("{}{BUNDLE_SUFFIX}", file_2.display())),
         absolute,
     );
-    if !file.is_file() {
-        return failed(out, err, format!("{}: no such file", file.display()));
+    if !file_2.is_file() {
+        return failed(out_2, err_2, format!("{}: no such file", file_2.display()));
     }
     let info = match fs::read_to_string(&bundle)
         .map_err(|error| error.to_string())
@@ -261,8 +261,8 @@ pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(info) => info,
         Err(detail) => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!("{}: not a Sigstore bundle ({detail})", bundle.display()),
             );
         }
@@ -280,72 +280,72 @@ pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!("{COSIGN_VAR} must be an absolute path to the pinned {COSIGN_LABEL}"),
             );
         }
         Err(PinnedToolError::Unresolved { detail }) => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!("could not resolve {COSIGN_LABEL} through Bazel ({detail})"),
             );
         }
     };
     let regexp = identity_regexp(owner, name);
-    let cwd = file.parent().unwrap_or(workspace);
-    let cosign_argv = cosign_argv(&cosign, info.kind, &bundle, &regexp, &file);
+    let cwd = file_2.parent().unwrap_or(workspace);
+    let cosign_argv = cosign_argv(&cosign, info.kind, &bundle, &regexp, &file_2);
     match runner.run(&cosign_argv, cwd, &[]) {
         Ok(status) if status.code == Some(0_i32) => {}
         Ok(_) => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!(
                     "{}: cosign rejected the bundle {} for a signer matching {regexp}",
-                    file.display(),
+                    file_2.display(),
                     bundle.display()
                 ),
             );
         }
-        Err(error) => return failed(out, err, format!("could not run cosign: {error}")),
+        Err(error) => return failed(out_2, err_2, format!("could not run cosign: {error}")),
     }
     let signer = info.signer.unwrap_or_else(|| regexp.clone());
     let mut lines = vec![format!(
         "{}: cosign verified, signer {signer} (issuer {ISSUER})",
-        file.display()
+        file_2.display()
     )];
-    match runner.run(&gh_argv(info.kind, &bundle, repo, &file), cwd, &[]) {
+    match runner.run(&gh_argv(info.kind, &bundle, repo, &file_2), cwd, &[]) {
         Ok(status) if status.code == Some(0_i32) => {
             lines.push(format!(
                 "{}: gh attestation verified for {repo}",
-                file.display()
+                file_2.display()
             ));
         }
         Ok(_) => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!(
                     "{}: gh attestation verify failed for {repo}",
-                    file.display()
+                    file_2.display()
                 ),
             );
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return failed(
-                out,
-                err,
+                out_2,
+                err_2,
                 format!(
                     "{}: gh not found on PATH; install the GitHub CLI so `gh attestation verify` can check the asset against {repo}",
-                    file.display()
+                    file_2.display()
                 ),
             );
         }
-        Err(error) => return failed(out, err, format!("could not run gh: {error}")),
+        Err(error) => return failed(out_2, err_2, format!("could not run gh: {error}")),
     }
-    emit_lines(output, out, &lines)
+    emit_lines(output, out_2, &lines)
 }
 
 #[cfg(test)]

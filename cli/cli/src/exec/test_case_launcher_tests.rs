@@ -153,8 +153,8 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     ] {
         assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
     }
-    let results = results.expect("results report");
-    let cases: Vec<(String, String, String)> = results["results"]
+    let results_2 = results.expect("results report");
+    let cases: Vec<(String, String, String)> = results_2["results"]
         .as_array()
         .expect("results")
         .iter()
@@ -184,10 +184,10 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let mut cases = cases;
     want.sort();
     cases.sort();
-    assert_eq!(cases, want, "{results}");
-    let report = report.expect("junit report");
+    assert_eq!(cases, want, "{results_2}");
+    let report_2 = report.expect("junit report");
     for name in ["parses", "later", "adds", "divides"] {
-        assert!(report.contains(&format!("name=\"{name}\"")), "{report}");
+        assert!(report_2.contains(&format!("name=\"{name}\"")), "{report_2}");
     }
 }
 

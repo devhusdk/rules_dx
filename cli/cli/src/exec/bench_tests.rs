@@ -127,10 +127,10 @@ fn bench_prints_the_table_and_writes_last_json() {
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
     let last = fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
         .expect("last.json");
-    let last: serde_json::Value = serde_json::from_str(&last).expect("json");
-    assert_eq!(last["schema"], "dx-bench/v1");
-    assert_eq!(last["targets"][0]["label"], "//app:parse_bench");
-    assert_eq!(last["targets"][0]["results"][0]["mean"], 1.5_f64);
+    let last_2: serde_json::Value = serde_json::from_str(&last).expect("json");
+    assert_eq!(last_2["schema"], "dx-bench/v1");
+    assert_eq!(last_2["targets"][0]["label"], "//app:parse_bench");
+    assert_eq!(last_2["targets"][0]["results"][0]["mean"], 1.5_f64);
 }
 
 #[test]
@@ -162,14 +162,14 @@ fn bench_reads_bytestream_test_outputs_through_info_roots() {
         },
     })
     .to_string();
-    let harness = Harness {
+    let harness_2 = Harness {
         raw_bep: Some(vec![line]),
         ..harness
     };
-    let (code, out, err) = harness.run(&["bench"]);
+    let (code, out, err) = harness_2.run(&["bench"]);
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("parse  1.5"), "{out}");
-    assert!(harness.workspace.join(".dx/local/bench/last.json").exists());
+    assert!(harness_2.workspace.join(".dx/local/bench/last.json").exists());
 }
 
 #[test]
@@ -219,8 +219,8 @@ fn a_thirty_percent_slowdown_fails_at_twenty_and_passes_at_fifty() {
     let result = &document["targets"][0]["results"][0];
     assert_eq!(result["baseline"], 10.0_f64);
     assert!((result["delta_pct"].as_f64().expect("delta") - 30.0).abs() < 1e-9_f64);
-    let (code, _, err) = compare_run("bench-cmp-50", 13.0, 10.0, "--max-regression=50");
-    assert_eq!(code, 0_i32, "{err}");
+    let (code_2, _, err_2) = compare_run("bench-cmp-50", 13.0, 10.0, "--max-regression=50");
+    assert_eq!(code_2, 0_i32, "{err_2}");
 }
 
 #[test]

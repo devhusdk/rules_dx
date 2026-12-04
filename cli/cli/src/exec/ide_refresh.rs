@@ -76,11 +76,11 @@ impl BazelBuild<'_> {
 
 impl dx_ide::Runner for BazelBuild<'_> {
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        let labels: Vec<String> = labels
+        let labels_2: Vec<String> = labels
             .iter()
             .map(|label| plan::rules_dx_label(label))
             .collect();
-        self.build_files(&labels, &[])
+        self.build_files(&labels_2, &[])
     }
 
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError> {

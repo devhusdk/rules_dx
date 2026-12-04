@@ -17,7 +17,7 @@ pub(in crate) struct Sink {
 
 impl Sink {
     pub(crate) fn new(fault: Fault, fail_from_write: usize) -> Self {
-        Sink {
+        Self {
             fault,
             fail_from_write,
             writes: 0,

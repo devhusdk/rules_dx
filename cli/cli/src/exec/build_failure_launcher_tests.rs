@@ -118,21 +118,21 @@ fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
             out.contains("Wrote failures report to failures.json."),
             "{out}"
         );
-        let report: serde_json::Value =
+        let report_2: serde_json::Value =
             serde_json::from_str(&report.expect("report file")).expect("JSON");
-        assert_eq!(report["exit_code"], 1_i32, "{verb}");
-        assert_eq!(report["complete"], true);
-        assert_eq!(report["failures"][0]["target"], "//ünï:bin");
-        assert_eq!(report["failures"][0]["stage"], "compilation");
+        assert_eq!(report_2["exit_code"], 1_i32, "{verb}");
+        assert_eq!(report_2["complete"], true);
+        assert_eq!(report_2["failures"][0]["target"], "//ünï:bin");
+        assert_eq!(report_2["failures"][0]["stage"], "compilation");
         assert_eq!(
-            report["failures"][0]["diagnostics"]["items"][0]["code"],
+            report_2["failures"][0]["diagnostics"]["items"][0]["code"],
             "E0425"
         );
-        let related = &report["failures"][0]["diagnostics"]["items"][0]["related"];
+        let related = &report_2["failures"][0]["diagnostics"]["items"][0]["related"];
         assert_eq!(related[0]["role"], "label");
         assert_eq!(related[0]["message"], "not found in this scope");
         assert_eq!(related[1]["role"], "help");
-        assert_eq!(report["failures"][0]["stderr"]["status"], "structured");
+        assert_eq!(report_2["failures"][0]["stderr"]["status"], "structured");
     }
 }
 

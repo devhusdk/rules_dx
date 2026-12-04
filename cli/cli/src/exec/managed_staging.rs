@@ -81,48 +81,48 @@ mod tests {
     #[test]
     fn managed_generation_dir_guards_foreign_state() {
         let workspace = temp_dir("managed-gendir-ws");
-        let workspace = workspace.path();
+        let workspace_3 = workspace.path();
         let hex = "ab".repeat(32);
         let (first, _lease) =
-            ensure_generation_dir(workspace, GENERATED_DIR_NAME, &hex).expect("create");
+            ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &hex).expect("create");
         assert!(first.is_dir());
         let (second, _held) =
-            ensure_generation_dir(workspace, GENERATED_DIR_NAME, &hex).expect("reuse");
+            ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &hex).expect("reuse");
         assert_eq!(first, second);
         let other = "0".repeat(64);
         fs::write(
-            state::local_dir(workspace)
+            state::local_dir(workspace_3)
                 .join(GENERATED_DIR_NAME)
                 .join(&other),
             "foreign",
         )
         .expect("foreign file");
-        let message = ensure_generation_dir(workspace, GENERATED_DIR_NAME, &other)
+        let message = ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &other)
             .expect_err("refuse")
             .to_string();
         assert!(
             message.contains("not a managed generation directory"),
             "{message}"
         );
-        let file_workspace = workspace.join("ws-file");
+        let file_workspace = workspace_3.join("ws-file");
         fs::write(&file_workspace, "not a dir").expect("workspace file");
-        let message = ensure_generation_dir(&file_workspace, GENERATED_DIR_NAME, &other)
+        let message_2 = ensure_generation_dir(&file_workspace, GENERATED_DIR_NAME, &other)
             .expect_err("workspace file")
             .to_string();
-        assert!(message.contains("is not a directory"), "{message}");
+        assert!(message_2.contains("is not a directory"), "{message_2}");
     }
 
     #[test]
     fn managed_generation_dir_create_failure_surfaces() {
         let workspace = temp_dir("managed-gendir-create-ws");
-        let workspace = workspace.path();
-        fs::create_dir_all(state::local_dir(workspace)).expect("dx dir");
+        let workspace_2 = workspace.path();
+        fs::create_dir_all(state::local_dir(workspace_2)).expect("dx dir");
         fs::write(
-            state::local_dir(workspace).join(GENERATED_DIR_NAME),
+            state::local_dir(workspace_2).join(GENERATED_DIR_NAME),
             "file",
         )
         .expect("blocker");
-        let message = ensure_generation_dir(workspace, GENERATED_DIR_NAME, &"1".repeat(64))
+        let message = ensure_generation_dir(workspace_2, GENERATED_DIR_NAME, &"1".repeat(64))
             .expect_err("create fails")
             .to_string();
         assert!(message.contains("cannot create"), "{message}");

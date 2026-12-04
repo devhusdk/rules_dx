@@ -12,7 +12,7 @@ use dx_plan::args::Invocation;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use core::time::Duration;
 use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 use dx_exec_core::common;
 use dx_worktree::bazel;
@@ -184,25 +184,25 @@ fn remove_dead_leases(root: &Path, display: &str, removed: &mut Vec<Removed>) ->
         return Ok(());
     };
     for kind in kinds {
-        let kind = kind?;
-        if !kind.file_type()?.is_dir() {
+        let kind_2 = kind?;
+        if !kind_2.file_type()?.is_dir() {
             continue;
         }
-        for file in fs::read_dir(kind.path())? {
-            let file = file?;
-            let path = file.path();
+        for file in fs::read_dir(kind_2.path())? {
+            let file_2 = file?;
+            let path = file_2.path();
             let Some(held) = lease::try_lock_file(&path, false)? else {
                 continue;
             };
             drop(held);
             let shown = format!(
                 "{display}/{}/{}",
-                kind.file_name().to_string_lossy(),
-                file.file_name().to_string_lossy()
+                kind_2.file_name().to_string_lossy(),
+                file_2.file_name().to_string_lossy()
             );
             remove_entry(&path, &shown, removed)?;
         }
-        remove_empty_dir(&kind.path());
+        remove_empty_dir(&kind_2.path());
     }
     remove_empty_dir(root);
     Ok(())
@@ -225,7 +225,7 @@ fn tree_bytes(path: &Path) -> u64 {
 mod tests {
     use super::super::test_support::*;
     use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
-    use std::time::Duration;
+    use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_worktree::bazel::SLOT_CLEAN;
     use dx_worktree::pool::Record;
@@ -440,8 +440,8 @@ mod tests {
             local(&harness, "bin").exists(),
             "a refused clean deletes nothing"
         );
-        let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0_i32, "{out}{err}");
+        let (code_2, out_2, err_2) = harness.run(&["clean"]);
+        assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
     }
 
     #[test]

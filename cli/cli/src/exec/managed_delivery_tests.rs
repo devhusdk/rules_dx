@@ -73,12 +73,12 @@ fn a_failure_on_the_last_event_keeps_the_applied_selection() {
         Some("command_finished")
     );
     for (kind, want) in KINDS {
-        let h = Harness::new("m-last-fails");
+        let h_2 = Harness::new("m-last-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), total);
-        let code = run(&h, &["sync", "--output=json"], &mut sink);
+        let code = run(&h_2, &["sync", "--output=json"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
         assert!(!sink.text().contains("command_finished"));
-        assert!(selected(&h), "applied edits are not rolled back");
+        assert!(selected(&h_2), "applied edits are not rolled back");
     }
 }
 

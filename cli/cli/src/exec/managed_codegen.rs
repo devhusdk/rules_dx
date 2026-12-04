@@ -2,7 +2,7 @@ use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
 use dx_path::{PathProblem, WorkspaceRelativePath};
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 use std::fmt::Display;
 use std::fs;
@@ -362,7 +362,7 @@ mod tests {
         .expect_err("conflict")
         .to_string();
         assert!(message.contains("multiple artifacts"), "{message}");
-        let message = stage_codegen_generation(
+        let message_8 = stage_codegen_generation(
             &workspace,
             &workspace,
             &id,
@@ -373,10 +373,10 @@ mod tests {
         )
         .expect_err("case conflict")
         .to_string();
-        assert!(message.contains("differ only by case"), "{message}");
+        assert!(message_8.contains("differ only by case"), "{message_8}");
         fs::create_dir_all(workspace.join("gen")).expect("source dir");
         fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
-        let message = stage_codegen_generation(
+        let message_7 = stage_codegen_generation(
             &workspace,
             &workspace,
             &id,
@@ -385,11 +385,11 @@ mod tests {
         .expect_err("workspace collision")
         .to_string();
         assert!(
-            message.contains("collides with a workspace source"),
-            "{message}"
+            message_7.contains("collides with a workspace source"),
+            "{message_7}"
         );
         let missing = workspace.join("no-such-artifact.txt");
-        let message = stage_codegen_generation(
+        let message_6 = stage_codegen_generation(
             &workspace,
             &workspace,
             &id,
@@ -397,12 +397,12 @@ mod tests {
         )
         .expect_err("missing artifact")
         .to_string();
-        assert!(message.contains("Bazel owns materialization"), "{message}");
+        assert!(message_6.contains("Bazel owns materialization"), "{message_6}");
         let dir_id = dx_setup::GenerationId::new(&"2".repeat(64)).expect("fixture id");
         let (dir, _lease) = ensure_generation_dir(&workspace, GENERATED_DIR_NAME, dir_id.as_str())
             .expect("gen dir");
         fs::create_dir_all(dir.join("gen/blocked")).expect("blocking dir");
-        let message = stage_codegen_generation(
+        let message_5 = stage_codegen_generation(
             &workspace,
             &workspace,
             &dir_id,
@@ -411,15 +411,15 @@ mod tests {
         .expect_err("generation collision")
         .to_string();
         assert!(
-            message.contains("collides within its generation"),
-            "{message}"
+            message_5.contains("collides within its generation"),
+            "{message_5}"
         );
         let parent_id = dx_setup::GenerationId::new(&"3".repeat(64)).expect("fixture id");
         let (parent_dir, _held) =
             ensure_generation_dir(&workspace, GENERATED_DIR_NAME, parent_id.as_str())
                 .expect("gen dir");
         fs::write(parent_dir.join("sub"), "file").expect("blocking file");
-        let message = stage_codegen_generation(
+        let message_4 = stage_codegen_generation(
             &workspace,
             &workspace,
             &parent_id,
@@ -427,7 +427,7 @@ mod tests {
         )
         .expect_err("parent creation")
         .to_string();
-        assert!(message.contains("cannot create"), "{message}");
+        assert!(message_4.contains("cannot create"), "{message_4}");
     }
 
     #[test]
@@ -475,10 +475,10 @@ mod tests {
             namespace: String::new(),
             replaces: "gen/other.txt".to_owned(),
         };
-        let message = stage_codegen_generation(&workspace, &workspace, &id, &[bad])
+        let message_3 = stage_codegen_generation(&workspace, &workspace, &id, &[bad])
             .expect_err("cross-path contract")
             .to_string();
-        assert!(message.contains("replacement contract"), "{message}");
+        assert!(message_3.contains("replacement contract"), "{message_3}");
     }
 
     #[test]
@@ -523,7 +523,7 @@ mod tests {
         }
         let message = replaced.expect_err("cannot replace").to_string();
         assert!(message.contains("cannot replace"), "{message}");
-        let message = linked.expect_err("cannot link").to_string();
-        assert!(message.contains("cannot link"), "{message}");
+        let message_2 = linked.expect_err("cannot link").to_string();
+        assert!(message_2.contains("cannot link"), "{message_2}");
     }
 }

@@ -27,20 +27,20 @@ fn rc_imports(text: &str, workspace: &Path) -> Vec<PathBuf> {
             continue;
         }
         let Some(path) = tokens.next() else { continue };
-        let path = path.trim_matches('"');
-        let path = match path.strip_prefix("%workspace%") {
+        let path_3 = path.trim_matches('"');
+        let path_2 = match path_3.strip_prefix("%workspace%") {
             Some(rest) => workspace.join(rest.trim_start_matches(['/', '\\'])),
-            None => PathBuf::from(path),
+            None => PathBuf::from(path_3),
         };
-        paths.push(path);
+        paths.push(path_2);
     }
     paths
 }
 
 fn startup_moves_root(text: &str) -> bool {
     text.lines().any(|line| {
-        let line = line.split('#').next().unwrap_or("");
-        let mut tokens = line.split_whitespace();
+        let line_2 = line.split('#').next().unwrap_or("");
+        let mut tokens = line_2.split_whitespace();
         let Some(command) = tokens.next() else {
             return false;
         };
@@ -91,12 +91,12 @@ pub fn first_run(
             return None;
         }
     }
-    let roots = match roots {
+    let roots_2 = match roots {
         Some(roots) => roots,
         None if rc_moves_output_root(workspace, env_get) => return None,
         None => dx_worktree::host::default_output_roots(env_get),
     };
-    Some(!dx_worktree::host::has_output_base(&roots, workspace))
+    Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
 
 pub fn first_run_notice(
@@ -134,7 +134,7 @@ pub fn first_run_notice(
 mod tests {
     use super::*;
     use dx_output::OutputMode;
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
     use std::fs;
 
     struct Host {
@@ -145,7 +145,7 @@ mod tests {
     }
 
     impl Host {
-        fn new() -> Host {
+        fn new() -> Self {
             let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
             let home = scratch.path().join("home");
             let workspace = scratch.path().join("ws");
@@ -160,7 +160,7 @@ mod tests {
                     home.join(".cache").display().to_string(),
                 ),
             ]);
-            Host {
+            Self {
                 _scratch: scratch,
                 home,
                 workspace,
@@ -173,8 +173,8 @@ mod tests {
         }
 
         fn first_run(&self, startup: &[&str]) -> Option<bool> {
-            let startup: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
-            first_run(&self.workspace, &startup, &self.get())
+            let startup_2: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
+            first_run(&self.workspace, &startup_2, &self.get())
         }
 
         fn base(root: &Path, name: &str, workspace: &Path) -> PathBuf {
@@ -296,8 +296,8 @@ mod tests {
     }
 
     fn invocation(args: &[&str]) -> Invocation {
-        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
-        dx_plan::args::parse(&args).expect("parse")
+        let args_2: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        dx_plan::args::parse(&args_2).expect("parse")
     }
 
     #[test]

@@ -117,8 +117,8 @@ fn a_stream_without_bazels_last_event_never_reads_clean() {
     );
     let finished = event(&events, "command_finished");
     assert_eq!(finished["results_complete"], serde_json::json!(false));
-    let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1_i32);
+    let (code_6, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    assert_eq!(code_6, 1_i32);
     assert!(
         err.contains("dx: incomplete_results: build events ended before Bazel's last event"),
         "{err}"
@@ -336,9 +336,9 @@ fn here_flag_selects_cwd_tree_without_an_owner_query() {
 
     let root = Harness::new("here-root");
     root.write_source("src/a.py", "x = 1\n");
-    let (code, out, _) = root.run(&["lint", "--here"]);
-    assert_eq!(code, 0_i32);
-    assert!(out.contains("Running lint analysis for //..."), "{out}");
+    let (code_5, out_5, _) = root.run(&["lint", "--here"]);
+    assert_eq!(code_5, 0_i32);
+    assert!(out_5.contains("Running lint analysis for //..."), "{out_5}");
 }
 
 #[test]
@@ -686,16 +686,16 @@ fn stale_source_without_diagnostics_fails_every_quality_command() {
         );
         assert!(err.contains("next: "), "{command}: {err}");
 
-        let harness = replacement_only(&format!("refused-json-{command}"));
-        harness.write_source("src/a.py", "z = 2\n");
-        let (code, out, err) = harness.run(&[command, "--apply", "--output=json"]);
-        assert_eq!(code, 1_i32, "{command}: {out}{err}");
+        let harness_3 = replacement_only(&format!("refused-json-{command}"));
+        harness_3.write_source("src/a.py", "z = 2\n");
+        let (code_4, out_4, err_4) = harness_3.run(&[command, "--apply", "--output=json"]);
+        assert_eq!(code_4, 1_i32, "{command}: {out_4}{err_4}");
         assert_eq!(
-            fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness_3.workspace.join("src/a.py")).expect("source"),
             b"z = 2\n",
             "{command}"
         );
-        let events = json_events(&out);
+        let events = json_events(&out_4);
         let change = event(&events, "change");
         assert_eq!(change["effect"], serde_json::json!("refused"), "{command}");
         assert_eq!(
@@ -769,9 +769,9 @@ fn clean_and_fully_applied_runs_still_succeed() {
     assert_eq!(code, 0_i32, "{out}{err}");
 
     let applied = replacement_only("refused-control-applied");
-    let (code, out, err) = applied.run(&["format", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
-    let events = json_events(&out);
+    let (code_3, out_3, err_3) = applied.run(&["format", "--apply", "--output=json"]);
+    assert_eq!(code_3, 0_i32, "{out_3}{err_3}");
+    let events = json_events(&out_3);
     assert_eq!(
         event(&events, "command_finished")["changes"],
         serde_json::json!({"create": 0_i32, "modify": 1_i32, "applied": 1_i32, "refused": 0_i32})
@@ -801,11 +801,11 @@ fn refusal_fails_even_when_findings_stay_below_the_threshold() {
         harness.valid_result(vec![info], vec![harness.replacement(b"y")]),
     ));
     harness.write_source("src/a.py", "z = 2\n");
-    let (code, out, err) = harness.run(&["lint", "--apply", "--fail-on=error", "--output=text"]);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    let (code_2, out_2, err_2) = harness.run(&["lint", "--apply", "--fail-on=error", "--output=text"]);
+    assert_eq!(code_2, 1_i32, "{out_2}{err_2}");
     assert!(
-        err.contains("Not applied: src/a.py (stale_source)"),
-        "{err}"
+        err_2.contains("Not applied: src/a.py (stale_source)"),
+        "{err_2}"
     );
 }
 
@@ -961,12 +961,12 @@ fn a_compile_only_bazel_exit_ends_the_phase_as_compile() {
     let harness = Harness::new("phase-kind-compile");
     let uri = stderr_file(&harness, "rustc", RENDERED_E0308);
     let action = failed_action("//app:bin", "c1", "Rustc", "out/bin", &uri);
-    let harness = Harness {
+    let harness_2 = Harness {
         bazel_code: 1,
         raw_bep: Some(vec![action]),
         ..harness
     };
-    let run = quality_phase(&harness, &["lint", "--output=text"]);
+    let run = quality_phase(&harness_2, &["lint", "--output=text"]);
     assert_eq!(run.code, 1_i32);
     assert_eq!(run.kind, PhaseKind::Compile);
     assert!(!run.effects.touched());

@@ -126,7 +126,7 @@ pub(in crate) fn build(
     cache: Option<CacheUse>,
     bytes_downloaded: Option<u64>,
 ) -> Result<Report, serde_json::Error> {
-    let trace: Trace = serde_json::from_str(trace)?;
+    let trace_2: Trace = serde_json::from_str(trace)?;
     let mut report = Report {
         wall_micros: 0,
         critical_micros: 0,
@@ -138,7 +138,7 @@ pub(in crate) fn build(
         bytes_downloaded,
         totals: None,
     };
-    for event in trace.events {
+    for event in trace_2.events {
         let (Some(cat), Some(micros)) = (event.cat.as_deref(), event.dur) else {
             continue;
         };

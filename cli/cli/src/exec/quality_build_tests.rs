@@ -155,17 +155,17 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
             .any(|arg| arg == PARAMETER)
     );
 
-    let harness = clean_harness("build-safe");
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    let harness_3 = clean_harness("build-safe");
+    let (code_2, out_3, _) = harness_3.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_2, 0_i32, "{out_3}");
     assert!(
-        !out.lines()
+        !out_3.lines()
             .next()
             .expect("started line")
             .contains("unsafe_fixes")
     );
     assert!(
-        !harness.build_argv.borrow()[0]
+        !harness_3.build_argv.borrow()[0]
             .iter()
             .any(|arg| arg.contains("aspects_parameters"))
     );
@@ -181,7 +181,7 @@ fn unsafe_apply_prints_one_text_notice() {
         1,
         "{out}"
     );
-    let harness = umbrella_findings("safe-no-notice");
-    let (_, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert!(!out.contains("--unsafe"), "{out}");
+    let harness_2 = umbrella_findings("safe-no-notice");
+    let (_, out_2, _) = harness_2.run(&["lint", "--apply", "--output=text"]);
+    assert!(!out_2.contains("--unsafe"), "{out_2}");
 }

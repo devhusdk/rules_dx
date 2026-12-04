@@ -10,12 +10,12 @@ use dx_setup::{
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use core::cell::{Cell, RefCell};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::{self};
 use std::path::Path;
 use std::path::PathBuf;
-use std::rc::Rc;
+use alloc::rc::Rc;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
@@ -279,7 +279,7 @@ impl Harness {
         let base = workspace.join(BASE_CONFIG_PATH);
         std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
         std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
-        Harness {
+        Self {
             workspace,
             temp,
             cwd,
@@ -1279,11 +1279,11 @@ impl<R: Runner> Runner for AspectRunner<R> {
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let aspects = argv.iter().find_map(|arg| arg.strip_prefix("--aspects="));
-        let Some(aspects) = aspects else {
+        let Some(aspects_2) = aspects else {
             return self.inner.run(argv, cwd, env);
         };
         self.builds.borrow_mut().push(argv.to_vec());
-        let passed: BTreeSet<String> = aspects
+        let passed: BTreeSet<String> = aspects_2
             .split(',')
             .map(|label| {
                 plan::bundle_event_key(label)
@@ -1355,15 +1355,15 @@ pub(in crate) fn target_aspect_events(
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     let name = format!("{tool}{slug}");
-    let name = name.as_str();
+    let name_2 = name.as_str();
     let result = if finding.is_empty() {
         harness.valid_result(vec![], vec![])
     } else {
         harness.valid_result(vec![Harness::diagnostic(finding, false)], vec![])
     };
-    let result_uri = write_bep_artifact(harness, &format!("{name}.pb"), &result);
+    let result_uri = write_bep_artifact(harness, &format!("{name_2}.pb"), &result);
     let note = format!("{tool}-tool: skipped, not pinned for this platform\n");
-    let skip_uri = write_bep_artifact(harness, &format!("{name}.skip"), note.as_bytes());
+    let skip_uri = write_bep_artifact(harness, &format!("{name_2}.skip"), note.as_bytes());
     let set = |id: String, uri: &str| {
         serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
             .to_string()
@@ -1371,18 +1371,18 @@ pub(in crate) fn target_aspect_events(
     let completed = serde_json::json!({
         "id": {"targetCompleted": {"label": label, "aspect": aspect}},
         "completed": {"success": success, "outputGroup": [
-            {"name": "dx_results", "fileSets": [{"id": format!("{name}-r")}]},
-            {"name": "dx_skips", "fileSets": [{"id": format!("{name}-s")}]},
+            {"name": "dx_results", "fileSets": [{"id": format!("{name_2}-r")}]},
+            {"name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}]},
         ]},
     })
     .to_string();
     let mut events = vec![
-        set(format!("{name}-r"), &result_uri),
-        set(format!("{name}-s"), &skip_uri),
+        set(format!("{name_2}-r"), &result_uri),
+        set(format!("{name_2}-s"), &skip_uri),
         completed,
     ];
     if !success {
-        let stderr = stderr_file(harness, name, "error: the tool failed\n");
+        let stderr = stderr_file(harness, name_2, "error: the tool failed\n");
         events.push(failed_action(
             label,
             "c1",

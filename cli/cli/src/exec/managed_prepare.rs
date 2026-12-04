@@ -83,9 +83,9 @@ mod tests {
             "{error}"
         );
         assert_eq!(error.exit_code(), dx_error::EXIT_FAILURE);
-        let error = map_commit_error(dx_setup::CommitError::WorkspaceRoot {
+        let error_2 = map_commit_error(dx_setup::CommitError::WorkspaceRoot {
             path: PathBuf::from("missing"),
         });
-        assert_eq!(error.exit_code(), dx_error::EXIT_FAILURE);
+        assert_eq!(error_2.exit_code(), dx_error::EXIT_FAILURE);
     }
 }

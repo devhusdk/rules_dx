@@ -51,7 +51,7 @@ pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
         });
     };
     let asset = protocol::asset_name(platform);
-    let Some(version) = version else {
+    let Some(version_2) = version else {
         return Ok(Cached::NotPinned { asset });
     };
     let windows = platform.os == "windows";
@@ -61,28 +61,28 @@ pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             home: if windows { "USERPROFILE" } else { "HOME" },
         });
     };
-    let path = protocol::bin_path(&root, &version, platform);
+    let path = protocol::bin_path(&root, &version_2, platform);
     if path.is_file() {
-        return Ok(Cached::Present { version, path });
+        return Ok(Cached::Present { version: version_2, path });
     }
     let pins_file = host.workspace.join(protocol::VERSION_FILE);
     let pin = read_optional(&pins_file)
         .map_err(|error| annotate(&pins_file, &error))?
-        .and_then(|text| protocol::pinned_hash(&text, &version, &asset));
-    let Some(pin) = pin else {
+        .and_then(|text| protocol::pinned_hash(&text, &version_2, &asset));
+    let Some(pin_2) = pin else {
         return Ok(Cached::NotPinned { asset });
     };
     let running =
         dx_digest::sha256_file_hex(host.exe).map_err(|error| annotate(host.exe, &error))?;
-    if !running.eq_ignore_ascii_case(&pin) {
-        return Ok(Cached::Mismatch { version, asset });
+    if !running.eq_ignore_ascii_case(&pin_2) {
+        return Ok(Cached::Mismatch { version: version_2, asset });
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
     }
     dx_atomic_fs::copy_atomic(host.exe, &path).map_err(|error| annotate(&path, &error))?;
     let copied = dx_digest::sha256_file_hex(&path).map_err(|error| annotate(&path, &error))?;
-    if !copied.eq_ignore_ascii_case(&pin) {
+    if !copied.eq_ignore_ascii_case(&pin_2) {
         dx_atomic_fs::discard_file(&path);
         return Err(format!(
             "{}: the copy does not match the pin in {}",
@@ -90,7 +90,7 @@ pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             protocol::VERSION_FILE
         ));
     }
-    Ok(Cached::Placed { version, path })
+    Ok(Cached::Placed { version: version_2, path })
 }
 
 pub(in crate) fn notice(cached: &Cached) -> NoticeEvent {

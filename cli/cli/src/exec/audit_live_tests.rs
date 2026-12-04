@@ -1,10 +1,10 @@
 use super::test_support::*;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io;
 use std::path::Path;
-use std::rc::Rc;
+use alloc::rc::Rc;
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
@@ -49,7 +49,7 @@ pub(in super) struct AuditRunner {
 
 impl AuditRunner {
     pub(super) fn clean() -> Self {
-        AuditRunner {
+        Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             envs: Rc::new(RefCell::new(Vec::new())),
             code: Some(0),
@@ -59,7 +59,7 @@ impl AuditRunner {
     }
 
     pub(super) fn with_sarif(code: Option<i32>, sarif: &str) -> Self {
-        AuditRunner {
+        Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             envs: Rc::new(RefCell::new(Vec::new())),
             code,
@@ -196,7 +196,7 @@ fn run_on(
     setup: &dyn Fn(&Harness),
 ) -> (i32, String, String) {
     use dx_plan::args::parse;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use core::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
@@ -956,13 +956,13 @@ pub(in super) fn audit_live_offline_uses_the_newest_cached_day() {
         format!("{out}{err}").contains("RUSTSEC-2020-0001"),
         "{out}{err}"
     );
-    let (code, out, err) = run_with(
+    let (code_8, out_6, err_8) = run_with(
         &["security", "//cc/private/tools/context:hello"],
         &AuditRunner::clean(),
         &setup,
     );
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("advisory_refresh_failed"), "{out}{err}");
+    assert_eq!(code_8, 1_i32, "{out_6}{err_8}");
+    assert!(err_8.contains("advisory_refresh_failed"), "{out_6}{err_8}");
 }
 
 #[test]
@@ -1019,16 +1019,16 @@ pub(in super) fn audit_live_license_clean_and_denied() {
     );
     assert!(err.contains("audit_failed"), "{err}");
 
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(
+    let runner_7 = AuditRunner::clean();
+    let (code_7, out_5, err_7) = run_with(
         &["license", "//cc/private/tools/context:hello"],
-        &runner,
+        &runner_7,
         &|harness| {
             write_cargo_license_set(harness);
         },
     );
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert!(out.contains("audit license: clean"), "{out}");
+    assert_eq!(code_7, 0_i32, "{out_5}{err_7}");
+    assert!(out_5.contains("audit license: clean"), "{out_5}");
 }
 
 fn write_junit_exception(harness: &Harness) {
@@ -1093,8 +1093,8 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("audit license: clean"), "{out}");
 
-    let runner = AuditRunner::clean();
-    let (code, _out, err) = run_with(&["license", "//:demo"], &runner, &|harness| {
+    let runner_6 = AuditRunner::clean();
+    let (code_6, _out, err_6) = run_with(&["license", "//:demo"], &runner_6, &|harness| {
         harness.write_source(
             Ecosystem::Npm.lockfile(),
             "lockfileVersion: '9.0'\npackages:\n  react@18.2.0: {}\n",
@@ -1102,22 +1102,22 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         write_empty_cargo_lock(harness);
         write_mit_licenses(harness);
     });
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("audit_failed"), "{err}");
+    assert_eq!(code_6, 1_i32, "{err_6}");
+    assert!(err_6.contains("audit_failed"), "{err_6}");
 
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(
+    let runner_5 = AuditRunner::clean();
+    let (code_5, out_4, err_5) = run_with(
         &["license", "//third_party/jvm:maven_install"],
-        &runner,
+        &runner_5,
         &write_junit_exception,
     );
-    assert_eq!(code, 0_i32, "{out}{err} {code}");
-    assert!(out.contains("audit license: clean"), "{out}");
+    assert_eq!(code_5, 0_i32, "{out_4}{err_5} {code_5}");
+    assert!(out_4.contains("audit license: clean"), "{out_4}");
 
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(
+    let runner_4 = AuditRunner::clean();
+    let (code_4, out_3, err_4) = run_with(
         &["license", "//third_party/dotnet:dotnet"],
-        &runner,
+        &runner_4,
         &|harness| {
             harness.write_source(
                 &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
@@ -1133,11 +1133,11 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             );
         },
     );
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert!(out.contains("audit license: clean"), "{out}");
+    assert_eq!(code_4, 0_i32, "{out_3}{err_4}");
+    assert!(out_3.contains("audit license: clean"), "{out_3}");
 
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(&["license", "//third_party/go:go"], &runner, &|harness| {
+    let runner_3 = AuditRunner::clean();
+    let (code_3, out_2, err_3) = run_with(&["license", "//third_party/go:go"], &runner_3, &|harness| {
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
@@ -1147,11 +1147,11 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
                 "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
             );
     });
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert!(out.contains("audit license: clean"), "{out}");
+    assert_eq!(code_3, 0_i32, "{out_2}{err_3}");
+    assert!(out_2.contains("audit license: clean"), "{out_2}");
 
-    let runner = AuditRunner::clean();
-    let (code, _out, err) = run_with(&["license", "//third_party/go:go"], &runner, &|harness| {
+    let runner_2 = AuditRunner::clean();
+    let (code_2, _out_2, err_2) = run_with(&["license", "//third_party/go:go"], &runner_2, &|harness| {
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
@@ -1161,8 +1161,8 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
                 "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
             );
     });
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("audit_failed"), "{err}");
+    assert_eq!(code_2, 1_i32, "{err_2}");
+    assert!(err_2.contains("audit_failed"), "{err_2}");
 }
 
 #[test]
@@ -1229,8 +1229,8 @@ impl QueryRunner for RealGit {
 
 fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
     let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
-    let tool = std::path::absolute(tool).expect("absolute gitleaks path");
-    let runner = RealGitleaks { tool };
+    let tool_2 = std::path::absolute(tool).expect("absolute gitleaks path");
+    let runner = RealGitleaks { tool: tool_2 };
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &RealGit,
         workspace: &harness.workspace,

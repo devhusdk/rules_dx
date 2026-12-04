@@ -53,7 +53,7 @@ source = { registry = "https://pypi.org/simple" }
 "#;
 
 fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use core::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
     let harness = Harness::new(&format!("update-consumer-{name}-{id}"));
@@ -138,10 +138,10 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
     assert!(runner.calls.borrow().is_empty());
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
-    let (code, out, err, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("backend_unavailable"), "{err}");
-    assert!(!out.contains("updated deps-worker"), "{out}");
+    let (code_29, out_11, err_29, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner);
+    assert_eq!(code_29, 1_i32, "{out_11}{err_29}");
+    assert!(err_29.contains("backend_unavailable"), "{err_29}");
+    assert!(!out_11.contains("updated deps-worker"), "{out_11}");
     assert!(runner.calls.borrow().is_empty());
 }
 
@@ -269,10 +269,10 @@ fn consumer_backend_unavailable_reports_its_code() {
     for args in [&["update"][..], &["update", "--apply", "deps-worker"][..]] {
         let mut runner = ScriptRunner::new(&[]);
         runner.pinned = false;
-        let (code, out, err, _) = run_consumer(args, &runner);
-        assert_eq!(code, 1_i32, "{out}{err}");
-        assert!(err.contains("dx: backend_unavailable:"), "{err}");
-        assert!(!err.contains("dx: update_failed:"), "{err}");
+        let (code_28, out_10, err_28, _) = run_consumer(args, &runner);
+        assert_eq!(code_28, 1_i32, "{out_10}{err_28}");
+        assert!(err_28.contains("dx: backend_unavailable:"), "{err_28}");
+        assert!(!err_28.contains("dx: update_failed:"), "{err_28}");
     }
 }
 
@@ -305,18 +305,18 @@ fn consumer_failed_uv_fails_its_set_and_keeps_the_others() {
     );
     assert!(!out.contains("deps-frontend lockfile current"), "{out}");
     assert_eq!(runner.calls.borrow().len(), 2);
-    let runner = ScriptRunner::new(&[("consumer-uv:services/worker", None)]);
-    let (code, out, err, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    let runner_10 = ScriptRunner::new(&[("consumer-uv:services/worker", None)]);
+    let (code_27, out_9, err_27, _) = run_consumer(&["update", "--apply", "deps-worker"], &runner_10);
+    assert_eq!(code_27, 1_i32, "{out_9}{err_27}");
     assert!(
-        err.contains("failed to update deps-worker: updater terminated by signal"),
-        "{err}"
+        err_27.contains("failed to update deps-worker: updater terminated by signal"),
+        "{err_27}"
     );
-    let mut runner = ScriptRunner::new(&[]);
-    runner.io_error = true;
-    let (code, out, err, _) = run_consumer(&["update", "deps-worker"], &runner);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("failed to launch updater"), "{err}");
+    let mut runner_10 = ScriptRunner::new(&[]);
+    runner_10.io_error = true;
+    let (code_26, out_8, err_26, _) = run_consumer(&["update", "deps-worker"], &runner_10);
+    assert_eq!(code_26, 1_i32, "{out_8}{err_26}");
+    assert!(err_26.contains("failed to launch updater"), "{err_26}");
 }
 
 #[test]
@@ -338,17 +338,17 @@ fn consumer_uv_settings_outside_the_closure_are_unsupported() {
         *runner.calls.borrow(),
         vec![uv_call(true, "services/worker")]
     );
-    let harness = consumer_harness("tool-uv", UV_MODULE, true);
-    harness.write_source(
+    let harness_2 = consumer_harness("tool-uv", UV_MODULE, true);
+    harness_2.write_source(
         "services/worker/pyproject.toml",
         &format!("{PYPROJECT}\n[tool.uv]\nindex-url = \"https://example.invalid/simple\"\n"),
     );
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(&["update", "--apply", "deps-worker"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    assert!(err.contains("[tool.uv] index-url"), "{err}");
-    assert!(runner.calls.borrow().is_empty());
+    let runner_9 = ScriptRunner::new(&[]);
+    let (code_25, out_7, err_25) = run_with(&["update", "--apply", "deps-worker"], &runner_9, &harness_2);
+    assert_eq!(code_25, 1_i32, "{out_7}{err_25}");
+    assert!(err_25.contains("update_set_unsupported"), "{err_25}");
+    assert!(err_25.contains("[tool.uv] index-url"), "{err_25}");
+    assert!(runner_9.calls.borrow().is_empty());
 }
 
 #[test]
@@ -473,15 +473,15 @@ fn consumer_scopes_resolve_to_their_owning_sets() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(runner.calls.borrow().len(), 1);
     assert!(runner.calls.borrow()[0].contains(&"apps/frontend".to_owned()));
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "//..."], &runner);
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert_eq!(runner.calls.borrow().len(), 2);
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "//services/worker/..."], &runner);
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert_eq!(runner.calls.borrow().len(), 1);
-    assert!(runner.calls.borrow()[0].contains(&"services/worker".to_owned()));
+    let runner_8 = ScriptRunner::new(&[]);
+    let (code_24, out_6, err_24, _) = run_consumer(&["update", "//..."], &runner_8);
+    assert_eq!(code_24, 0_i32, "{out_6}{err_24}");
+    assert_eq!(runner_8.calls.borrow().len(), 2);
+    let runner_7 = ScriptRunner::new(&[]);
+    let (code_23, out_5, err_23, _) = run_consumer(&["update", "//services/worker/..."], &runner_7);
+    assert_eq!(code_23, 0_i32, "{out_5}{err_23}");
+    assert_eq!(runner_7.calls.borrow().len(), 1);
+    assert!(runner_7.calls.borrow()[0].contains(&"services/worker".to_owned()));
 }
 
 #[test]
@@ -490,11 +490,11 @@ fn consumer_unknown_and_unowned_selectors_fail_closed() {
     let (code, _, err, _) = run_consumer(&["update", "--apply", "cargo"], &runner);
     assert_eq!(code, 2_i32, "{err}");
     assert!(err.contains("unknown dependency set or scope"), "{err}");
-    let runner = ScriptRunner::new(&[]);
-    let (code, _, err, _) = run_consumer(&["update", "--apply", "docs/cli/README.md"], &runner);
-    assert_eq!(code, 2_i32, "{err}");
-    assert!(err.contains("no owning dependency set"), "{err}");
-    assert_eq!(runner.calls.borrow().len(), 0);
+    let runner_6 = ScriptRunner::new(&[]);
+    let (code_22, _, err_22, _) = run_consumer(&["update", "--apply", "docs/cli/README.md"], &runner_6);
+    assert_eq!(code_22, 2_i32, "{err_22}");
+    assert!(err_22.contains("no owning dependency set"), "{err_22}");
+    assert_eq!(runner_6.calls.borrow().len(), 0);
 }
 
 #[test]
@@ -556,12 +556,12 @@ fn consumer_frozen_update_locks_resolution() {
     assert!(err.contains("frozen_locked"), "{err}");
     assert!(!err.contains("offline_required"), "{err}");
     assert_eq!(runner.calls.borrow().len(), 0);
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(&["update", "--frozen", "deps-worker"], &runner);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let runner_5 = ScriptRunner::new(&[]);
+    let (code_21, out, err_21, _) = run_consumer(&["update", "--frozen", "deps-worker"], &runner_5);
+    assert_eq!(code_21, 0_i32, "{out}{err_21}");
     assert!(
         out.contains("deps-worker lockfile current (services/worker/uv.lock)"),
-        "{out}{err}"
+        "{out}{err_21}"
     );
 }
 
@@ -757,19 +757,19 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
     .map(|rel| read_bytes(&harness, rel))
     .collect();
     assert_eq!(before, after);
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = run_with(
+    let runner_4 = ScriptRunner::new(&[]);
+    let (code_20, out_4, err_20) = run_with(
         &["update", "--apply", "web:@types/node", "web:react"],
-        &runner,
+        &runner_4,
         &harness,
     );
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code_20, 0_i32, "{out_4}{err_20}");
     assert!(
-        out.contains("updated web:@types/node, web:react (consumer-npm/web/pnpm-lock.yaml)"),
-        "{out}"
+        out_4.contains("updated web:@types/node, web:react (consumer-npm/web/pnpm-lock.yaml)"),
+        "{out_4}"
     );
     assert_eq!(
-        *runner.calls.borrow(),
+        *runner_4.calls.borrow(),
         vec![npm_call(
             &harness,
             &[],
@@ -859,29 +859,29 @@ fn consumer_npm_refusals_never_launch_pnpm() {
     let (code, _, err) = run_with(&["update", "--apply", "--frozen", "web"], &runner, &harness);
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = run_with(
+    let (code_19, _, err_19) = run_with(
         &["update", "--apply", "--offline", "web"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(&["update", "web:react"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    let (code, _, err) = run_with(&["update", "--apply", "web:React"], &runner, &harness);
-    assert_eq!(code, 2_i32, "{err}");
+    assert_eq!(code_19, 1_i32, "{err_19}");
+    assert!(err_19.contains("offline_required"), "{err_19}");
+    let (code_18, _, err_18) = run_with(&["update", "web:react"], &runner, &harness);
+    assert_eq!(code_18, 1_i32, "{err_18}");
+    assert!(err_18.contains("update_set_unsupported"), "{err_18}");
+    let (code_17, _, err_17) = run_with(&["update", "--apply", "web:React"], &runner, &harness);
+    assert_eq!(code_17, 2_i32, "{err_17}");
     assert!(
-        err.contains("invalid package \"React\" for set web"),
-        "{err}"
+        err_17.contains("invalid package \"React\" for set web"),
+        "{err_17}"
     );
     assert!(runner.calls.borrow().is_empty());
     fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml"))
         .expect("drop lock");
-    let (code, out, err) = run_with(&["update"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("consumer-npm/web/pnpm-lock.yaml"), "{err}");
-    assert!(err.contains("is missing"), "{err}");
+    let (code_16, out, err_16) = run_with(&["update"], &runner, &harness);
+    assert_eq!(code_16, 1_i32, "{out}{err_16}");
+    assert!(err_16.contains("consumer-npm/web/pnpm-lock.yaml"), "{err_16}");
+    assert!(err_16.contains("is missing"), "{err_16}");
     assert_eq!(
         *runner.calls.borrow(),
         vec![
@@ -993,12 +993,12 @@ fn consumer_ruby_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "gems"], &runner, &harness);
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(
+    let (code_15, _, err_15) = run_with(
         &["update", "--apply", "--frozen", "gems"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code_15, 1_i32, "{err_15}");
     assert!(runner.launches.borrow().is_empty());
     assert_ruby_files_unchanged(&harness);
 }
@@ -1216,48 +1216,48 @@ fn consumer_cargo_refusals_never_launch_bazel() {
     );
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = run_with(
+    let (code_14, _, err_14) = run_with(
         &["update", "--apply", "--offline", "crates"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    let (code, out, err) = run_with(&["update", "crates:serde"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{out}{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    assert!(err.contains("select the set without a package"), "{err}");
-    let (code, _, err) = run_with(
+    assert_eq!(code_14, 1_i32, "{err_14}");
+    assert!(err_14.contains("offline_required"), "{err_14}");
+    let (code_13, out, err_13) = run_with(&["update", "crates:serde"], &runner, &harness);
+    assert_eq!(code_13, 1_i32, "{out}{err_13}");
+    assert!(err_13.contains("update_set_unsupported"), "{err_13}");
+    assert!(err_13.contains("select the set without a package"), "{err_13}");
+    let (code_12, _, err_12) = run_with(
         &["update", "--apply", "--frozen", "crates:serde"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = run_with(
+    assert_eq!(code_12, 1_i32, "{err_12}");
+    assert!(err_12.contains("frozen_locked"), "{err_12}");
+    let (code_11, _, err_11) = run_with(
         &["update", "--apply", "--offline", "crates:serde"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(
+    assert_eq!(code_11, 1_i32, "{err_11}");
+    assert!(err_11.contains("offline_required"), "{err_11}");
+    let (code_10, _, err_10) = run_with(
         &["update", "--apply", "crates:serde", "crates:tokio"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
-    assert!(err.contains("one crate per run"), "{err}");
+    assert_eq!(code_10, 1_i32, "{err_10}");
+    assert!(err_10.contains("update_set_unsupported"), "{err_10}");
+    assert!(err_10.contains("one crate per run"), "{err_10}");
     for name in ["off", "all"] {
-        let (code, _, err) = run_with(
+        let (code_9, _, err_9) = run_with(
             &["update", "--apply", &format!("crates:{name}")],
             &runner,
             &harness,
         );
-        assert_eq!(code, 1_i32, "{name}: {err}");
-        assert!(err.contains("update_set_unsupported"), "{err}");
-        assert!(err.contains("repin mode"), "{err}");
+        assert_eq!(code_9, 1_i32, "{name}: {err_9}");
+        assert!(err_9.contains("update_set_unsupported"), "{err_9}");
+        assert!(err_9.contains("repin mode"), "{err_9}");
     }
     assert!(runner.calls.borrow().is_empty());
     assert_eq!(cargo_bytes(&harness), before);
@@ -1305,20 +1305,20 @@ fn consumer_bazel_check_that_writes_fails_and_is_restored() {
     );
     assert!(!out.contains("crates lockfile current"), "{out}");
     assert_eq!(cargo_bytes(&harness), before);
-    let runner = ScriptRunner::new(&[]);
-    runner.writes.borrow_mut().push((
+    let runner_3 = ScriptRunner::new(&[]);
+    runner_3.writes.borrow_mut().push((
         harness.workspace.join("consumer-npm/web/pnpm-lock.yaml"),
         b"rewritten\n".to_vec(),
     ));
-    let (code, out, err) = run_with(&["update", "web"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{out}{err}");
+    let (code_8, out_3, err_8) = run_with(&["update", "web"], &runner_3, &harness);
+    assert_eq!(code_8, 1_i32, "{out_3}{err_8}");
     assert!(
-        err.contains(
+        err_8.contains(
             "failed to check web: check_wrote: consumer-npm/web/pnpm-lock.yaml (restored)"
         ),
-        "{err}"
+        "{err_8}"
     );
-    assert!(!err.contains("crate.from_cargo"), "{err}");
+    assert!(!err_8.contains("crate.from_cargo"), "{err_8}");
     assert_eq!(
         read_bytes(&harness, "consumer-npm/web/pnpm-lock.yaml"),
         PNPM_LOCK.as_bytes()
@@ -1536,10 +1536,10 @@ fn consumer_hex_check_reports_drift_and_apply_writes_only_mix_lock() {
         b"%{}\n"
     );
 
-    let runner = ScriptRunner::new(&[]);
-    stage(&runner, &[("hex.lock.json", "%{\"jason\" => 1}\n")]);
-    let (code, out, err) = run_with(&["update", "--apply", "deps"], &runner, &harness);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let runner_2 = ScriptRunner::new(&[]);
+    stage(&runner_2, &[("hex.lock.json", "%{\"jason\" => 1}\n")]);
+    let (code_7, out_2, err_7) = run_with(&["update", "--apply", "deps"], &runner_2, &harness);
+    assert_eq!(code_7, 0_i32, "{out_2}{err_7}");
     assert_eq!(
         read_bytes(&harness, "third_party/elixir/hex.lock.json"),
         b"%{\"jason\" => 1}\n"
@@ -1548,7 +1548,7 @@ fn consumer_hex_check_reports_drift_and_apply_writes_only_mix_lock() {
         read_bytes(&harness, "third_party/elixir/mix.exs"),
         b"defmodule App do\nend\n"
     );
-    let launches = runner.launches.borrow();
+    let launches = runner_2.launches.borrow();
     assert!(launches[0].argv.iter().any(|arg| arg == "deps.update"));
 }
 
@@ -2096,23 +2096,23 @@ fn consumer_cpan_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "cpan_deps"], &runner, &harness);
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(
+    let (code_6, _, err_6) = run_with(
         &["update", "--apply", "--frozen", "cpan_deps:Text::CSV"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = run_with(
+    assert_eq!(code_6, 1_i32, "{err_6}");
+    assert!(err_6.contains("frozen_locked"), "{err_6}");
+    let (code_5, _, err_5) = run_with(
         &["update", "--apply", "--offline", "cpan_deps:Text::CSV"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(&["update", "cpan_deps:Text::CSV"], &runner, &harness);
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("update_set_unsupported"), "{err}");
+    assert_eq!(code_5, 1_i32, "{err_5}");
+    assert!(err_5.contains("offline_required"), "{err_5}");
+    let (code_4, _, err_4) = run_with(&["update", "cpan_deps:Text::CSV"], &runner, &harness);
+    assert_eq!(code_4, 1_i32, "{err_4}");
+    assert!(err_4.contains("update_set_unsupported"), "{err_4}");
     assert!(runner.launches.borrow().is_empty());
     assert_eq!(cpan_bytes(&harness), before);
 }
@@ -2205,19 +2205,19 @@ fn consumer_cabal_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "hackage"], &runner, &harness);
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = run_with(
+    let (code_3, _, err_3) = run_with(
         &["update", "--apply", "--frozen", "hackage"],
         &runner,
         &harness,
     );
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = run_with(
+    assert_eq!(code_3, 1_i32, "{err_3}");
+    assert!(err_3.contains("frozen_locked"), "{err_3}");
+    let (code_2, _, err_2) = run_with(
         &["update", "--apply", "hackage:missing", "1.0"],
         &runner,
         &harness,
     );
-    assert_ne!(code, 0_i32, "{err}");
+    assert_ne!(code_2, 0_i32, "{err_2}");
     assert!(runner.launches.borrow().is_empty());
     assert_eq!(cabal_bytes(&harness), before);
 }

@@ -5,7 +5,7 @@ use dx_exec_quality::execute_quality_phase;
 use dx_plan::args::{Command, Invocation};
 use dx_testing::cli::json_events;
 use serde_json::Value;
-use std::cell::RefCell;
+use core::cell::RefCell;
 use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::plan;

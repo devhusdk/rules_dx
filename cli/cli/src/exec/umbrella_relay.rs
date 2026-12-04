@@ -61,7 +61,7 @@ impl<'a> Relay<'a> {
             return Ok(());
         }
         let nested = self.nest(
-            std::str::from_utf8(line)
+            core::str::from_utf8(line)
                 .map_err(|error| {
                     tracing::info!(%error, "phase stdout line is not UTF-8");
                     dx_output::OutputError::NotAnEvent

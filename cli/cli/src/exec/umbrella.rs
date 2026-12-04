@@ -419,7 +419,7 @@ fn forward_phase(
             continue;
         }
         let nested = nest(
-            std::str::from_utf8(line)
+            core::str::from_utf8(line)
                 .map_err(|error| {
                     tracing::info!(%error, "phase stdout line is not UTF-8");
                     dx_output::OutputError::NotAnEvent
@@ -655,8 +655,8 @@ fn verify_fix(
         ended: None,
     };
     let command = request.command.name();
-    let through = through.min(UMBRELLA_PHASES.len() - 1);
-    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through + 1) {
+    let through_2 = through.min(UMBRELLA_PHASES.len() - 1);
+    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through_2 + 1) {
         if request.selects_nothing(*phase)
             || failed_during_apply
                 .iter()
@@ -1615,16 +1615,16 @@ pub(in super) fn lint_commits(
         return Ok(false);
     };
     let bad = conventional::lint(&log);
-    let command = command.name();
+    let command_2 = command.name();
     for (hash, subject) in &bad {
         let sha = hash.get(..12).unwrap_or(hash);
         let message = format!("{sha} {subject}: not a conventional commit");
         if output == OutputMode::Json {
             let notice = NoticeEvent {
-                related_command: Some(command.to_owned()),
+                related_command: Some(command_2.to_owned()),
                 ..NoticeEvent::warning(CODE_COMMIT_NOT_CONVENTIONAL, message)
             };
-            emit_built(out, correlated(notice_event(&notice), command, "commits"))?;
+            emit_built(out, correlated(notice_event(&notice), command_2, "commits"))?;
         } else {
             dx_output::write_stderr(err, format_args!("dx: warning: commits: {message}\n"));
         }

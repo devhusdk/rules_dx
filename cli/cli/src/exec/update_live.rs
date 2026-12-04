@@ -1,9 +1,9 @@
 use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
-use std::rc::Rc;
+use alloc::rc::Rc;
 use dx_update::backend;
 use dx_update::backend::UV_VERSION_LINE;
 use std::fs;
@@ -44,7 +44,7 @@ pub(in super) fn fake_pinned(name: &str) -> String {
 
 impl ScriptRunner {
     pub(super) fn new(codes: &[(&str, Option<i32>)]) -> Self {
-        ScriptRunner {
+        Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             codes: RefCell::new(
                 codes

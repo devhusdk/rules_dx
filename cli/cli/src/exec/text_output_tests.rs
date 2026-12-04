@@ -46,9 +46,9 @@ fn unicode_locations_count_scalar_values_in_text_and_json() {
     assert_eq!(code, 1_i32, "{err}");
     let text = format!("{out}{err}");
     assert!(text.contains("src/a.py:1:4: warning: unused"), "{text}");
-    let (code, out, _) = located(source, 7, 8).run(&["lint", "//...", "--output=json"]);
-    assert_eq!(code, 1_i32);
-    let events = json_events(&out);
+    let (code_3, out_2, _) = located(source, 7, 8).run(&["lint", "//...", "--output=json"]);
+    assert_eq!(code_3, 1_i32);
+    let events = json_events(&out_2);
     let range = &events_of_kind(&events, "diagnostic")[0]["range"];
     assert_eq!(range["start_line"], serde_json::json!(1_i32));
     assert_eq!(range["start_column"], serde_json::json!(4_i32));
@@ -451,8 +451,8 @@ fn check_prints_one_text_line_per_diagnostic_and_keeps_json_events() {
     assert_eq!(first, second, "{text}");
     assert!(!text.contains("\"event\""), "{text}");
 
-    let (code, json, _) = two().run(&["check", "//...", "--output=json"]);
-    assert_eq!(code, 1_i32, "{json}");
+    let (code_2, json, _) = two().run(&["check", "//...", "--output=json"]);
+    assert_eq!(code_2, 1_i32, "{json}");
     assert!(json.lines().all(|line| line.starts_with('{')), "{json}");
     let events = json_events(&json);
     let diagnostics = events_of_kind(&events, "diagnostic");

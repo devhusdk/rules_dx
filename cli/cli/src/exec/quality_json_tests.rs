@@ -144,10 +144,10 @@ fn quality_json_reports_action_counts() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(finished_actions(&out), None, "{out}");
     harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
-    let (code, out, err) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let (code_2, out_2, err_2) = harness.run(&["lint", "--output=json"]);
+    assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
     assert_eq!(
-        finished_actions(&out),
+        finished_actions(&out_2),
         Some(
             serde_json::json!({"created": 10_i32, "executed": 4_i32, "cache_hits": {"disk": 2_i32, "remote": 3_i32, "local": 5_i32}})
         )

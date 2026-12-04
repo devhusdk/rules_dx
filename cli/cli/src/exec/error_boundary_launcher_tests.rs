@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
-use std::time::Duration;
+use core::time::Duration;
 use dx_os_sys::process;
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
@@ -123,7 +123,7 @@ impl Consumer {
         dx_testing::empty_git_repo(&workspace);
         let bazel = base.join("bin/bazel");
         dx_testing::executable_script(&bazel, FAKE_BAZEL);
-        Consumer {
+        Self {
             base,
             _scratch: scratch,
         }
@@ -615,14 +615,14 @@ fn cancellation_ends_without_a_failure_event() {
         assert!(outcome.out.is_empty(), "{context}");
         assert!(!outcome.err.contains("dx: "), "{context}");
         assert!(!outcome.built(), "{context}");
-        let outcome = consumer.run_cancelled(
+        let outcome_3 = consumer.run_cancelled(
             &["build", "//...", "--output=json"],
             &[("FAKE_BUILD", "sleep")],
             signo,
         );
-        let context = outcome.context();
-        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
-        assert_eq!(outcome.kinds(), ["command_started"], "{context}");
+        let context_3 = outcome_3.context();
+        assert_eq!(outcome_3.status.signal(), Some(signo), "{context_3}");
+        assert_eq!(outcome_3.kinds(), ["command_started"], "{context_3}");
     }
 }
 
@@ -647,10 +647,10 @@ fn a_stopped_test_run_claims_no_results() {
             "{context}"
         );
         assert!(!results.exists(), "{context}");
-        let outcome = consumer.run_cancelled(&["test", "//..."], &[("FAKE_BUILD", "sleep")], signo);
-        let context = outcome.context();
-        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
-        assert!(!outcome.err.contains("passed"), "{context}");
+        let outcome_2 = consumer.run_cancelled(&["test", "//..."], &[("FAKE_BUILD", "sleep")], signo);
+        let context_2 = outcome_2.context();
+        assert_eq!(outcome_2.status.signal(), Some(signo), "{context_2}");
+        assert!(!outcome_2.err.contains("passed"), "{context_2}");
     }
 }
 

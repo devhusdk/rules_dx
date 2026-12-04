@@ -216,11 +216,11 @@ mod tests {
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
         let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut Vec::new(), &mut err);
-        let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 1_i32, "{err}");
+        let err_3 = String::from_utf8(err).expect("stderr");
+        assert_eq!(run.code, 1_i32, "{err_3}");
         assert!(
-            err.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
-            "{err}"
+            err_3.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
+            "{err_3}"
         );
         let argv = &run.argv[0];
         assert!(argv.contains(&"//fixture:x_run".to_owned()), "{argv:?}");
@@ -243,8 +243,8 @@ mod tests {
         let mut err = Vec::new();
         let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut out, &mut err);
         assert_eq!(run.code, 1_i32);
-        let out = String::from_utf8(out).expect("stdout");
-        let events: Vec<serde_json::Value> = out
+        let out_2 = String::from_utf8(out).expect("stdout");
+        let events: Vec<serde_json::Value> = out_2
             .lines()
             .map(|line| serde_json::from_str(line).expect("json"))
             .collect();
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(
             kinds,
             ["command_started", "notice", "command_finished"],
-            "{out}"
+            "{out_2}"
         );
         let crash = &events[1];
         assert_eq!(crash["code"], "fuzz_crash");
@@ -273,7 +273,7 @@ mod tests {
                 ".dx/local/fuzz/fixture/x/crash-abc"
             ])
         );
-        assert!(!out.contains("bazel"), "{out}");
+        assert!(!out_2.contains("bazel"), "{out_2}");
         assert_eq!(events[2]["exit_code"], 1_i32);
     }
 
@@ -289,9 +289,9 @@ mod tests {
             let inv = invocation(&["fuzz", "//fixture:x"]);
             let mut err = Vec::new();
             let run = harness.probe_streams(&inv, &[Some(exit)], &mut Vec::new(), &mut err);
-            let err = String::from_utf8(err).expect("stderr");
-            assert_eq!(run.code, want, "{err}");
-            assert!(!err.contains("crashed"), "{err}");
+            let err_2 = String::from_utf8(err).expect("stderr");
+            assert_eq!(run.code, want, "{err_2}");
+            assert!(!err_2.contains("crashed"), "{err_2}");
             let argv = &run.argv[0];
             assert!(argv.contains(&"60".to_owned()), "{argv:?}");
         }

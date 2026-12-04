@@ -56,11 +56,11 @@ fn read_report(harness: &Harness, name: &str) -> Value {
 fn a_rust_failure_is_written_with_diagnostics_and_no_raw_text() {
     let harness = Harness::new("fr-rust");
     let uri = stderr_uri(&harness, "e1", &format!("{ERROR_LINE}\n"));
-    let harness = with_bep("fr-rust", 1, vec![action("//app:bin", "Rustc", Some(&uri))]);
-    let (code, out, _) = harness.run(&["build", "--report=failures=f.json"]);
+    let harness_6 = with_bep("fr-rust", 1, vec![action("//app:bin", "Rustc", Some(&uri))]);
+    let (code, out, _) = harness_6.run(&["build", "--report=failures=f.json"]);
     assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("Wrote failures report to f.json."), "{out}");
-    let report = read_report(&harness, "f.json");
+    let report = read_report(&harness_6, "f.json");
     assert_eq!(report["record_version"], 1_i32);
     assert_eq!(report["exit_code"], 1_i32);
     assert_eq!(report["complete"], true);
@@ -76,10 +76,10 @@ fn a_rust_failure_is_written_with_diagnostics_and_no_raw_text() {
 fn other_tools_keep_bounded_raw_text_without_positions() {
     let harness = Harness::new("fr-raw");
     let uri = stderr_uri(&harness, "e1", "ld: undefined symbol: main\n");
-    let harness = with_bep("fr-raw", 1, vec![action("//c:bin", "CppLink", Some(&uri))]);
-    let (code, _, _) = harness.run(&["test", "--report=failures=f.json"]);
+    let harness_5 = with_bep("fr-raw", 1, vec![action("//c:bin", "CppLink", Some(&uri))]);
+    let (code, _, _) = harness_5.run(&["test", "--report=failures=f.json"]);
     assert_eq!(code, 1_i32);
-    let failure = &read_report(&harness, "f.json")["failures"][0];
+    let failure = &read_report(&harness_5, "f.json")["failures"][0];
     assert_eq!(failure["stderr"]["status"], "captured");
     assert_eq!(failure["stderr"]["text"], "ld: undefined symbol: main");
     assert_eq!(failure["diagnostics"]["status"], "unknown");
@@ -90,13 +90,13 @@ fn large_stderr_is_cut_and_marked() {
     let harness = Harness::new("fr-trunc");
     let big = "x".repeat(200 * 1024);
     let uri = stderr_uri(&harness, "e1", &big);
-    let harness = with_bep(
+    let harness_4 = with_bep(
         "fr-trunc",
         1,
         vec![action("//c:bin", "CppLink", Some(&uri))],
     );
-    let (_, _, _) = harness.run(&["coverage", "--report=failures=f.json"]);
-    let report = read_report(&harness, "f.json");
+    let (_, _, _) = harness_4.run(&["coverage", "--report=failures=f.json"]);
+    let report = read_report(&harness_4, "f.json");
     let stderr = &report["failures"][0]["stderr"];
     assert_eq!(stderr["status"], "truncated");
     assert_eq!(stderr["truncated"], true);
@@ -114,9 +114,9 @@ fn the_total_budget_marks_later_failures_omitted() {
         let uri = stderr_uri(&harness, &format!("e{index}"), &big);
         lines.push(action(&format!("//c:t{index}"), "CppLink", Some(&uri)));
     }
-    let harness = with_bep("fr-budget", 1, lines);
-    drop(harness.run(&["build", "--report=failures=f.json"]));
-    let report = read_report(&harness, "f.json");
+    let harness_3 = with_bep("fr-budget", 1, lines);
+    drop(harness_3.run(&["build", "--report=failures=f.json"]));
+    let report = read_report(&harness_3, "f.json");
     let failures = report["failures"].as_array().expect("failures");
     assert_eq!(failures.len(), 20);
     assert_eq!(failures[19]["stderr"]["status"], "omitted_limit");
@@ -158,13 +158,13 @@ fn secrets_and_command_lines_never_reach_the_report() {
         "e1",
         "(cd /x && exec env - SECRET_TOKEN=hunter2 /bin/tool)\nreal error\n",
     );
-    let harness = with_bep(
+    let harness_2 = with_bep(
         "fr-redact",
         1,
         vec![action("//c:bin", "CppLink", Some(&uri))],
     );
-    drop(harness.run(&["build", "--report=failures=f.json"]));
-    let text = fs::read_to_string(harness.workspace.join("f.json")).expect("file");
+    drop(harness_2.run(&["build", "--report=failures=f.json"]));
+    let text = fs::read_to_string(harness_2.workspace.join("f.json")).expect("file");
     assert!(!text.contains("hunter2"), "{text}");
     assert!(!text.contains("SECRET_TOKEN"), "{text}");
     let failure = &serde_json::from_str::<Value>(&text).expect("json")["failures"][0];
@@ -222,8 +222,8 @@ fn a_failed_write_keeps_bazels_code_and_the_old_bytes() {
     let (code, out, err) = harness.run(&["build", "--report=failures=missing/f.json"]);
     assert_eq!(code, 3_i32, "{out}");
     assert!(err.contains("report_failed"), "{err}");
-    let (code, _, err) = harness.run(&["build", "--report=failures=."]);
-    assert_eq!(code, 3_i32, "{err}");
+    let (code_6, _, err_3) = harness.run(&["build", "--report=failures=."]);
+    assert_eq!(code_6, 3_i32, "{err_3}");
     assert_eq!(
         fs::read_to_string(harness.workspace.join("f.json")).expect("old"),
         "old"
@@ -235,9 +235,9 @@ fn a_failed_write_fails_a_run_bazel_passed() {
     let harness = Harness::new("fr-write-ok");
     let (code, _, err) = harness.run(&["build", "--report=failures=missing/f.json"]);
     assert_eq!(code, 1_i32, "{err}");
-    let (code, out, _) =
+    let (code_5, out, _) =
         harness.run(&["test", "--output=json", "--report=failures=missing/f.json"]);
-    assert_eq!(code, 1_i32, "{out}");
+    assert_eq!(code_5, 1_i32, "{out}");
 }
 
 #[test]
@@ -250,14 +250,14 @@ fn the_report_shares_a_run_with_junit_and_may_go_to_stdout() {
         read_report(&harness, "f.json")["failures"][0]["target"],
         "//c:bin"
     );
-    let (code, out, _) = harness.run(&["build", "--report=failures=-"]);
-    assert_eq!(code, 1_i32);
-    let report: Value = serde_json::from_str(out.trim()).expect("stdout is the report");
+    let (code_4, out_2, _) = harness.run(&["build", "--report=failures=-"]);
+    assert_eq!(code_4, 1_i32);
+    let report: Value = serde_json::from_str(out_2.trim()).expect("stdout is the report");
     assert_eq!(report["failures"][0]["target"], "//c:bin");
-    let (code, _, err) = harness.run(&["build", "--output=json", "--report=failures=-"]);
-    assert_eq!(code, 2_i32, "{err}");
-    let (code, _, err) = harness.run(&["build", "--report=sarif=s.sarif"]);
-    assert_eq!(code, 2_i32, "{err}");
+    let (code_3, _, err) = harness.run(&["build", "--output=json", "--report=failures=-"]);
+    assert_eq!(code_3, 2_i32, "{err}");
+    let (code_2, _, err_2) = harness.run(&["build", "--report=sarif=s.sarif"]);
+    assert_eq!(code_2, 2_i32, "{err_2}");
 }
 
 #[test]

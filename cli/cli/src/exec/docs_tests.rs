@@ -41,7 +41,7 @@ fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
 fn group_bep(harness: &Harness, groups: &[(&str, &[&str])]) -> Vec<String> {
     let mut lines = Vec::new();
     for (index, (group, files)) in groups.iter().enumerate() {
-        let files: Vec<_> = files
+        let files_2: Vec<_> = files
             .iter()
             .map(|file| {
                 serde_json::json!({
@@ -52,7 +52,7 @@ fn group_bep(harness: &Harness, groups: &[(&str, &[&str])]) -> Vec<String> {
         lines.push(
             serde_json::json!({
                 "id": {"namedSet": {"id": index.to_string()}},
-                "namedSetOfFiles": {"files": files},
+                "namedSetOfFiles": {"files": files_2},
             })
             .to_string(),
         );
@@ -99,10 +99,10 @@ fn docs_without_a_site_aggregates_every_shard_in_scope() {
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 1_i32, "{out}{err}");
     assert!(err.contains("docs_index_failed"), "{err}");
-    let err = err.replace('\\', "/");
+    let err_3 = err.replace('\\', "/");
     assert!(
-        err.contains("site_aggregate: shard '") && err.contains("/a/a.shard"),
-        "{err}"
+        err_3.contains("site_aggregate: shard '") && err_3.contains("/a/a.shard"),
+        "{err_3}"
     );
 }
 
@@ -169,9 +169,9 @@ fn docs_explicit_scopes_and_process_failures_keep_exit_contract() {
             let mut harness = Harness::new("docs-process-failure");
             harness.signalled = signalled;
             harness.io_error = !signalled;
-            let (code, out, err) = harness.run(&["docs", output]);
-            assert_eq!(code, 1_i32, "{out}{err}");
-            assert!(err.contains(if signalled { "signal" } else { "launch" }));
+            let (code_4, out_4, err_2) = harness.run(&["docs", output]);
+            assert_eq!(code_4, 1_i32, "{out_4}{err_2}");
+            assert!(err_2.contains(if signalled { "signal" } else { "launch" }));
         }
     }
     let harness = Harness::new("docs-missing-scope");
@@ -340,36 +340,36 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     );
     assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
 
-    let harness = Harness::new("docs-resolve-launch");
-    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
-    let (code, out, _) = harness.run(&["docs", "docs/page.md", "--output=json"]);
-    assert_eq!(code, 1_i32, "{out}");
-    let events = json_events(&out);
+    let harness_3 = Harness::new("docs-resolve-launch");
+    fs::create_dir_all(harness_3.workspace.join("docs")).expect("docs dir");
+    fs::write(harness_3.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness_3.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    let (code_3, out_3, _) = harness_3.run(&["docs", "docs/page.md", "--output=json"]);
+    assert_eq!(code_3, 1_i32, "{out_3}");
+    let events_3 = json_events(&out_3);
     assert_eq!(
-        events[0]["code"],
+        events_3[0]["code"],
         serde_json::json!("query_launch_failed"),
-        "{out}"
+        "{out_3}"
     );
-    assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
+    assert!(!event_kinds(&events_3).contains(&"command_started"), "{out_3}");
 
-    let harness = Harness::new("docs-resolve-query");
-    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
-    harness.query.outputs.borrow_mut().push(QueryResult {
+    let harness_2 = Harness::new("docs-resolve-query");
+    fs::create_dir_all(harness_2.workspace.join("docs")).expect("docs dir");
+    fs::write(harness_2.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness_2.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    harness_2.query.outputs.borrow_mut().push(QueryResult {
         code: Some(1_i32),
         stdout: Vec::new(),
         stderr: b"no such package\n".to_vec(),
     });
-    let (code, out, _) = harness.run(&["docs", "docs/page.md", "--output=json"]);
-    assert_eq!(code, 2_i32, "{out}");
-    let events = json_events(&out);
+    let (code_2, out_2, _) = harness_2.run(&["docs", "docs/page.md", "--output=json"]);
+    assert_eq!(code_2, 2_i32, "{out_2}");
+    let events_2 = json_events(&out_2);
     assert_eq!(
-        events[0]["code"],
+        events_2[0]["code"],
         serde_json::json!("query_failed"),
-        "{out}"
+        "{out_2}"
     );
 }
 

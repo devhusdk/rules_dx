@@ -184,11 +184,11 @@ fn json_check_mode_proposes_apply_in_a_notice_but_apply_does_not() {
             .is_some_and(|m| m.contains("--apply")),
         "{notice}"
     );
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0_i32, "{out}");
+    let (code_2, out_2, _) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_2, 0_i32, "{out_2}");
     assert!(
-        events_of_kind(&json_events(&out), "notice").is_empty(),
-        "{out}"
+        events_of_kind(&json_events(&out_2), "notice").is_empty(),
+        "{out_2}"
     );
 }
 

@@ -5,7 +5,7 @@ use dx_os_sys::process::{SIGCONT, SIGSTOP, await_stop, queue_unattributed};
 use dx_os_sys::spawn;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
-use std::ffi::CString;
+use alloc::ffi::CString;
 use std::fs;
 use std::io;
 #[cfg(target_os = "linux")]
@@ -13,7 +13,7 @@ use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::Duration;
+use core::time::Duration;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
 use dx_plan::disk::WARN_BELOW_ENV;
@@ -150,7 +150,7 @@ impl Run {
             .stderr(fs::File::create(&stderr).expect("stderr file"))
             .spawn()
             .expect("dx starts");
-        Run {
+        Self {
             log: base.join("bazel.log"),
             scratch,
             stdout,
@@ -367,7 +367,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
             assert_eq!(run_dirs(&run).len(), 1, "{}", run.context());
             run.signal(signo);
             let status = run.exit();
-            let alive = group_alive(build);
+            let alive_4 = group_alive(build);
             kill_group(build);
             assert_eq!(
                 status.signal(),
@@ -375,7 +375,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
                 "{signo} {words:?}: {status:?}\n{}",
                 run.context()
             );
-            assert!(!alive, "{signo} {words:?}: owned processes survived");
+            assert!(!alive_4, "{signo} {words:?}: owned processes survived");
             assert!(!run.dir().join("descendant").exists());
             assert!(!run.dir().join("build").exists());
             assert_eq!(
@@ -413,7 +413,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
         );
         run.signal(signo);
         let status = run.exit();
-        let alive = group_alive(query);
+        let alive_3 = group_alive(query);
         kill_group(query);
         assert_eq!(
             status.signal(),
@@ -421,7 +421,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
             "{signo}: {status:?}\n{}",
             run.context()
         );
-        assert!(!alive, "{signo}: the query group survived");
+        assert!(!alive_3, "{signo}: the query group survived");
         assert!(!run.dir().join("descendant").exists());
         assert!(!run.dir().join("query").exists());
         assert_eq!(
@@ -482,9 +482,9 @@ fn wait_for_lease(run: &mut Run, pgid: i32) {
 }
 
 fn wait_until_exited(pid: i32) {
-    let pid = u32::try_from(pid).expect("pid fits u32");
-    let gone = dx_test_wait::pid_gone(pid, Duration::from_secs(30));
-    assert!(gone.is_ok(), "{pid} never exited: {gone:?}");
+    let pid_2 = u32::try_from(pid).expect("pid fits u32");
+    let gone = dx_test_wait::pid_gone(pid_2, Duration::from_secs(30));
+    assert!(gone.is_ok(), "{pid_2} never exited: {gone:?}");
 }
 
 #[cfg(target_os = "linux")]
@@ -885,10 +885,10 @@ fn a_stop_after_bazel_exits_reaps_the_descendant_holding_stdout() {
     wait_until_exited(build);
     run.signal(SIGTERM);
     let status = run.exit();
-    let alive = group_alive(build);
+    let alive_2 = group_alive(build);
     kill_group(build);
     assert_eq!(status.signal(), Some(SIGTERM), "{}", run.context());
-    assert!(!alive, "the descendant holding stdout survived");
+    assert!(!alive_2, "the descendant holding stdout survived");
     assert!(!run.dir().join("descendant").exists());
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), None);

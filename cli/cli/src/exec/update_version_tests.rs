@@ -30,8 +30,8 @@ fn seed_cargo(harness: &Harness, manifests: &[(&str, &str)]) {
             format!("//{package}:{file}")
         })
         .collect();
-    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    harness.write_source("MODULE.bazel", &cargo_module(&labels));
+    let labels_2: Vec<&str> = labels.iter().map(String::as_str).collect();
+    harness.write_source("MODULE.bazel", &cargo_module(&labels_2));
     for (path, text) in manifests {
         harness.write_source(path, text);
     }
@@ -71,15 +71,15 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
         CONSUMER_PYPROJECT.as_bytes()
     );
     assert!(harness.seen_env.borrow().is_empty());
-    let (code, _, err) = harness.run(&[
+    let (code_18, _, err_17) = harness.run(&[
         "update",
         "pypi-frontend:anyio",
         "4.1.0",
         "--apply",
         "--offline",
     ]);
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("without network"), "{err}");
+    assert_eq!(code_18, 1_i32, "{err_17}");
+    assert!(err_17.contains("without network"), "{err_17}");
     assert_eq!(
         fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
         CONSUMER_PYPROJECT.as_bytes()
@@ -218,14 +218,14 @@ fn consumer_cpan_set_refusals_write_nothing_and_launch_nothing() {
     seed_cpan_set(&harness);
     let (code, _, err) = harness.run(&["update", "cpan_deps:Other::Mod", "1.0", "--apply"]);
     assert_eq!(code, 1_i32, "{err}");
-    let (code, _, err) = harness.run(&[
+    let (code_17, _, err_16) = harness.run(&[
         "update",
         "cpan_deps:Text::CSV",
         "2.07",
         "--apply",
         "--frozen",
     ]);
-    assert_eq!(code, 1_i32, "{err}");
+    assert_eq!(code_17, 1_i32, "{err_16}");
     assert_unchanged(&harness, &[(&cpan_manifest(), CPANFILE)]);
     assert!(harness.build_argv.borrow().is_empty());
 }
@@ -363,12 +363,12 @@ fn consumer_cargo_set_refusals_write_nothing_and_launch_nothing() {
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--offline", "--apply"]);
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--frozen", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    let (code, _, err) = harness.run(&["update", "crates", "2.0.0", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
-    let (code, _, err) = harness.run(&[
+    let (code_16, _, err_15) = harness.run(&["update", "crates:serde", "2.0.0", "--frozen", "--apply"]);
+    assert_eq!(code_16, 1_i32, "{err_15}");
+    assert!(err_15.contains("frozen_locked"), "{err_15}");
+    let (code_15, _, err_14) = harness.run(&["update", "crates", "2.0.0", "--apply"]);
+    assert_eq!(code_15, 2_i32, "{err_14}");
+    let (code_14, _, err_13) = harness.run(&[
         "update",
         "crates:serde",
         "2.0.0",
@@ -377,15 +377,15 @@ fn consumer_cargo_set_refusals_write_nothing_and_launch_nothing() {
         "x",
         "--apply",
     ]);
-    assert_ne!(code, 0_i32, "{err}");
+    assert_ne!(code_14, 0_i32, "{err_13}");
     assert_unchanged(&harness, &files);
     harness.write_source(
         "MODULE.bazel",
         &CARGO_SET_MODULE.replace("//rs/a:Cargo.lock", "//rs/a:other.lock"),
     );
-    let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
-    assert!(err.contains("no widen performed"), "{err}");
+    let (code_13, _, err_12) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
+    assert_eq!(code_13, 1_i32, "{err_12}");
+    assert!(err_12.contains("no widen performed"), "{err_12}");
     assert_unchanged(&harness, &files);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
@@ -466,8 +466,8 @@ fn consumer_cargo_set_refresh_failure_keeps_the_widen_and_check_reports_drift() 
     assert!(err.contains("update drift"), "{err}");
     assert_unchanged(&harness, &[("rs/a/Cargo.toml", CARGO_A)]);
     assert!(harness.build_argv.borrow().is_empty());
-    let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 1_i32, "{err}");
+    let (code_12, _, err_11) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
+    assert_eq!(code_12, 1_i32, "{err_11}");
     assert!(read(&harness, "rs/a/Cargo.toml").contains("2.0.0"));
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
 }
@@ -729,14 +729,14 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("frozen_locked"), "{err}");
     assert_unchanged(&harness, &[("dotnet/paket.dependencies", PAKET_DEPS)]);
-    let (code, out, err) = harness.run(&[
+    let (code_11, out, err_10) = harness.run(&[
         "update",
         "nuget:Newtonsoft.Json",
         "13.0.3",
         "--offline",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    assert_eq!(code_11, 0_i32, "{out}{err_10}");
     assert!(
         out.contains("run `paket update` in dotnet, then `dx update nuget`"),
         "{out}"
@@ -776,7 +776,7 @@ struct GoRunner {
 
 impl GoRunner {
     fn new(code: Option<i32>, writes: &[(&'static str, &str)]) -> Self {
-        GoRunner {
+        Self {
             code,
             writes: writes
                 .iter()
@@ -824,8 +824,8 @@ fn go_harness(name: &str) -> Harness {
 }
 
 fn run_go(harness: &Harness, runner: &GoRunner, words: &[&str]) -> (i32, String, String) {
-    let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-    let invocation = args::parse(&words).expect("parse");
+    let words_2: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    let invocation = args::parse(&words_2).expect("parse");
     harness.execute_with(&invocation, runner)
 }
 
@@ -871,16 +871,16 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     assert!(out_dir.ends_with("out"));
     assert!(!out_dir.starts_with(&harness.workspace));
     assert_eq!(cwd, &harness.workspace);
-    let env: BTreeMap<&str, &str> = env
+    let env_2: BTreeMap<&str, &str> = env
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    assert_eq!(env["GOENV"], "off");
-    assert_eq!(env["GOWORK"], "off");
-    assert_eq!(env["GOTOOLCHAIN"], "local");
+    assert_eq!(env_2["GOENV"], "off");
+    assert_eq!(env_2["GOWORK"], "off");
+    assert_eq!(env_2["GOTOOLCHAIN"], "local");
     let scratch = out_dir.parent().expect("scratch");
     for key in ["GOMODCACHE", "GOPATH", "GOCACHE"] {
-        assert!(Path::new(env[key]).starts_with(scratch), "{key}");
+        assert!(Path::new(env_2[key]).starts_with(scratch), "{key}");
     }
     assert!(!scratch.exists(), "scratch must be removed");
 }
@@ -1135,9 +1135,9 @@ fn dry_run_rejects_bad_selector_and_version() {
     let harness = Harness::new("update-dryrun-bad-selector");
     let (code, _, err) = harness.run(&["update", "crates", "1.2.3"]);
     assert_eq!(code, 2_i32, "{err}");
-    let harness = Harness::new("update-dryrun-bad-version");
-    let (code, _, err) = harness.run(&["update", "dx_crates:anyhow", "nope!!!"]);
-    assert_eq!(code, 2_i32, "{err}");
+    let harness_2 = Harness::new("update-dryrun-bad-version");
+    let (code_10, _, err_9) = harness_2.run(&["update", "dx_crates:anyhow", "nope!!!"]);
+    assert_eq!(code_10, 2_i32, "{err_9}");
 }
 
 #[test]
@@ -1189,30 +1189,30 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("update drift"), "{err}");
     assert_eq!(read(), before, "check must not write");
-    let (code, out, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let (code_9, out, err_8) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
+    assert_eq!(code_9, 0_i32, "{out}{err_8}");
     assert!(out.contains("widened bazel:rules_cc to 0.2.22"), "{out}");
     assert_eq!(read(), after);
-    let (code, out, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
+    let (code_8, out_5, err_7) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
+    assert_eq!(code_8, 0_i32, "{out_5}{err_7}");
     assert_eq!(read(), after, "second run is a no-op");
     {
         let (selector, reason) = (
             "bazel:rules_rust",
             "bazel_dep \"rules_rust\" at line 10 has a computed version",
         );
-        let (code, _, err) = harness.run(&["update", selector, "1.0.0", "--apply"]);
-        assert_eq!(code, 1_i32, "{err}");
-        assert!(err.contains(reason), "{err}");
+        let (code_7, _, err_6) = harness.run(&["update", selector, "1.0.0", "--apply"]);
+        assert_eq!(code_7, 1_i32, "{err_6}");
+        assert!(err_6.contains(reason), "{err_6}");
         assert_eq!(read(), after, "{selector} must not write");
     }
     harness.write_source(
         "MODULE.bazel",
         "bazel_dep(name = 'rules_cc', version = '0.2.21'\n",
     );
-    let (code, _, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
-    assert_eq!(code, 2_i32, "{err}");
-    assert!(err.contains("MODULE.bazel does not parse at line"), "{err}");
+    let (code_6, _, err_5) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
+    assert_eq!(code_6, 2_i32, "{err_5}");
+    assert!(err_5.contains("MODULE.bazel does not parse at line"), "{err_5}");
     assert_eq!(read(), "bazel_dep(name = 'rules_cc', version = '0.2.21'\n");
 }
 
@@ -1333,11 +1333,11 @@ fn gha_tag_already_current_is_no_change() {
     );
     assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
 
-    let (code, out, err) =
+    let (code_5, out_4, err_4) =
         harness.run(&["update", "github-actions:actions/checkout", "v5", "--apply"]);
-    assert_eq!(code, 0_i32, "{out}{err}");
-    assert!(out.contains("no-change"), "{out}");
-    assert!(err.is_empty(), "{err}");
+    assert_eq!(code_5, 0_i32, "{out_4}{err_4}");
+    assert!(out_4.contains("no-change"), "{out_4}");
+    assert!(err_4.is_empty(), "{err_4}");
 }
 
 fn gha_tag_failed_lookup_does_not_widen() {
@@ -1573,14 +1573,14 @@ fn unchanged_version_reports_no_change_for_every_set() {
         assert_eq!(code, 0_i32, "{selector}: {out}{err}");
         assert!(out.contains("no-change"), "{selector}: {out}");
         assert!(err.is_empty(), "{selector}: {err}");
-        let (code, out, err) =
+        let (code_4, out_3, err_3) =
             harness.run(&["update", selector, version, "--output=json", "--apply"]);
-        assert_eq!(code, 0_i32, "{selector}: {out}{err}");
-        let events = json_events(&out);
+        assert_eq!(code_4, 0_i32, "{selector}: {out_3}{err_3}");
+        let events = json_events(&out_3);
         assert_eq!(
             event(&events, "notice")["code"],
             "update_no_change",
-            "{out}"
+            "{out_3}"
         );
         assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
         assert_eq!(
@@ -1604,13 +1604,13 @@ fn unchanged_version_check_reports_no_change_like_apply() {
         assert_eq!(code, 0_i32, "{selector}: {out}{err}");
         assert!(out.contains("no-change"), "{selector}: {out}");
         assert!(err.is_empty(), "{selector}: {err}");
-        let (code, out, err) = harness.run(&["update", selector, version, "--output=json"]);
-        assert_eq!(code, 0_i32, "{selector}: {out}{err}");
-        let events = json_events(&out);
+        let (code_3, out_2, err_2) = harness.run(&["update", selector, version, "--output=json"]);
+        assert_eq!(code_3, 0_i32, "{selector}: {out_2}{err_2}");
+        let events = json_events(&out_2);
         assert_eq!(
             event(&events, "notice")["code"],
             "update_no_change",
-            "{out}"
+            "{out_2}"
         );
         assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
         assert!(
@@ -1776,14 +1776,14 @@ fn default_check_json_reports_drift_without_writing() {
         events.last().expect("finished")["exit_code"],
         serde_json::json!(1_i32)
     );
-    let (code, _, _) = harness.run(&[
+    let (code_2, _, _) = harness.run(&[
         "update",
         "bazel:.bazelversion",
         "9.3.0",
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 0_i32);
+    assert_eq!(code_2, 0_i32);
     assert_eq!(
         fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
         "9.3.0\n"

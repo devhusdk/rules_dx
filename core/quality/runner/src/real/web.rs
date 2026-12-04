@@ -209,24 +209,38 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let capability = call.capability;
             let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
-            let invocation = if capability == "format" {
+            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
+            let mut invocation = if capability == "format" {
                 commands::biome_format_check(&tool.binary, &refs, &config_dir)
             } else {
                 commands::biome_lint_check(&tool.binary, &refs, &config_dir)
             };
+            invocation.cwd_rel.clone_from(&cwd_rel);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let workspaces: Vec<&str> = pairs
+            let cwd = scratch.root().join(&cwd_rel);
+            let spelled: Vec<(String, &Path)> = pairs
                 .iter()
-                .map(|(workspace, _)| workspace.as_str())
+                .map(|(_, absolute)| {
+                    let shown = absolute.strip_prefix(&cwd).unwrap_or(absolute);
+                    (shown.to_string_lossy().into_owned(), absolute.as_path())
+                })
                 .collect();
+            let names: Vec<&str> = spelled.iter().map(|(shown, _)| shown.as_str()).collect();
             let report = if capability == "format" {
-                parsers::parse_biome_format(&out.stdout, out.code, &workspaces)
+                parsers::parse_biome_format(&out.stdout, out.code, &names)
             } else {
-                parsers::parse_biome_lint(&out.stdout, out.code, &workspaces)
+                parsers::parse_biome_lint(&out.stdout, out.code, &names)
             };
             let mut findings = parsed(tool_id, report)?;
             for found in &mut findings {
-                let absolute = reanchor(tool_id, pairs, &found.file)?;
+                let absolute = spelled
+                    .iter()
+                    .find(|(shown, _)| *shown == found.file)
+                    .map(|(_, absolute)| *absolute)
+                    .ok_or_else(|| super::RunnerError::UnplaceableFinding {
+                        tool_id: tool_id.to_owned(),
+                        detail: format!("finding names unstaged file: {}", found.file),
+                    })?;
                 found.file = absolute.to_string_lossy().into_owned();
             }
             Ok(findings)

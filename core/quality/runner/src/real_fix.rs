@@ -1259,11 +1259,13 @@ impl RealBackend {
             }
             FixConfig::BiomeDir => {
                 let config_dir = Self::biome_config_dir(tool, scratch)?;
-                Ok(if format {
+                let mut invocation = if format {
                     commands::biome_format_fix(&tool.binary, refs, &config_dir)
                 } else {
                     commands::biome_lint_fix(&tool.binary, refs, &config_dir, self.unsafe_fixes)
-                })
+                };
+                invocation.cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
+                Ok(invocation)
             }
             FixConfig::Required => {
                 let config = self.config_abs(tool_id, tool, scratch)?;

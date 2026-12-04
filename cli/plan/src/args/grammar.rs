@@ -179,7 +179,7 @@ mod tests {
                         value_options().contains(format!("-{letter}").as_str()),
                         expected,
                         "-{letter} in {} must match value_options",
-                        command.get_name()
+                        visiting.get_name()
                     );
                 }
                 if let Some(long) = arg.get_long() {
@@ -187,11 +187,11 @@ mod tests {
                         value_options().contains(format!("--{long}").as_str()),
                         expected,
                         "--{long} in {} must match value_options",
-                        command.get_name()
+                        visiting.get_name()
                     );
                 }
             }
-            stack.extend(command.get_subcommands());
+            stack.extend(visiting.get_subcommands());
         }
         assert!(seen > 0i32);
         for option in ["--output", "-o", "--workspace", "--bazel-option"] {

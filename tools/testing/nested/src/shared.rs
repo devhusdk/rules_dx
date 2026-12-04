@@ -1,10 +1,11 @@
+use core::time::Duration;
 use std::fs;
 use std::fs::Metadata;
 use std::fs::{File, TryLockError};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// Default limit.
 pub const DEFAULT_LIMIT: u64 = 6 << 30;
@@ -16,6 +17,7 @@ const SLACK: Duration = Duration::from_secs(2);
 
 /// Holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Holds {
     /// Downloads.
     pub downloads: PathBuf,
@@ -41,7 +43,10 @@ impl Held {
     fn holds(&self, path: &Path, used: SystemTime) -> bool {
         path == self.holds.install
             || path.starts_with(&self.holds.downloads)
-            || (path.starts_with(&self.holds.fetched) && used + SLACK >= self.since)
+            || (path.starts_with(&self.holds.fetched)
+                && used
+                    .checked_add(SLACK)
+                    .is_some_and(|bound| bound >= self.since))
     }
 }
 
@@ -122,13 +127,19 @@ fn running(leases: &Path) -> Vec<Held> {
                     if let Err(error) = fs::remove_file(stale)
                         && error.kind() != ErrorKind::NotFound
                     {
-                        eprintln!("nested bazel: cannot remove {}: {error}", stale.display());
+                        warn(&format!(
+                            "nested bazel: cannot remove {}: {error}",
+                            stale.display()
+                        ));
                     }
                 }
             }
             Err(TryLockError::WouldBlock) => held.extend(read_record(&record)),
             Err(TryLockError::Error(error)) => {
-                eprintln!("nested bazel: cannot probe {}: {error}", path.display());
+                warn(&format!(
+                    "nested bazel: cannot probe {}: {error}",
+                    path.display()
+                ));
             }
         }
     }
@@ -138,7 +149,8 @@ fn running(leases: &Path) -> Vec<Held> {
 fn read_record(path: &Path) -> Option<Held> {
     let text = fs::read_to_string(path).ok()?;
     let mut lines = text.lines();
-    let since = SystemTime::UNIX_EPOCH + Duration::from_nanos(lines.next()?.parse().ok()?);
+    let since =
+        SystemTime::UNIX_EPOCH.checked_add(Duration::from_nanos(lines.next()?.parse().ok()?))?;
     let mut next = || lines.next().map(PathBuf::from);
     Some(Held {
         since,
@@ -154,13 +166,13 @@ fn read_record(path: &Path) -> Option<Held> {
 #[must_use]
 #[inline]
 pub fn usage(root: &Path) -> u64 {
-    let mut total = 0;
+    let mut total = 0u64;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             match entry.metadata() {
                 Ok(meta) if meta.is_dir() => stack.push(entry.path()),
-                Ok(meta) => total += meta.len(),
+                Ok(meta) => total = total.saturating_add(meta.len()),
                 Err(_) => {}
             }
         }
@@ -178,11 +190,14 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
     let mut entries: Vec<(SystemTime, PathBuf)> = entries(root)
         .into_iter()
         .map(|path| (last_used(&path, path.parent() == Some(&install)), path))
-        .filter(|(used, path)| !held.iter().any(|lease| lease.holds(path, *used)))
+        .filter(|&(used, ref path)| !held.iter().any(|lease| lease.holds(path, used)))
         .collect();
     entries.sort();
     if let Err(error) = fs::create_dir_all(&trash) {
-        eprintln!("nested bazel: cannot create {}: {error}", trash.display());
+        warn(&format!(
+            "nested bazel: cannot create {}: {error}",
+            trash.display()
+        ));
         return;
     }
     for (index, (_, path)) in entries.into_iter().enumerate() {
@@ -192,7 +207,10 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
         let size = usage(&path);
         match fs::rename(&path, trash.join(format!("{tag}-{index}"))) {
             Ok(()) => total = total.saturating_sub(size),
-            Err(error) => eprintln!("nested bazel: cannot evict {}: {error}", path.display()),
+            Err(error) => warn(&format!(
+                "nested bazel: cannot evict {}: {error}",
+                path.display()
+            )),
         }
     }
 }
@@ -203,7 +221,10 @@ fn empty_trash(root: &Path) {
         if let Err(error) = fs::remove_dir_all(&path)
             && error.kind() != ErrorKind::NotFound
         {
-            eprintln!("nested bazel: cannot delete {}: {error}", path.display());
+            warn(&format!(
+                "nested bazel: cannot delete {}: {error}",
+                path.display()
+            ));
         }
     }
 }
@@ -247,21 +268,31 @@ fn last_used(path: &Path, own: bool) -> SystemTime {
     newest.or_else(itself).unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
+/// Writes one line to stderr.
+#[inline]
+pub fn warn(message: &str) {
+    drop(writeln!(io::stderr().lock(), "{message}"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
 
-    const DAY: Duration = Duration::from_secs(86_400);
+    const DAY: Duration = Duration::from_hours(24);
 
     fn entry(root: &Path, rel: &str, bytes: u64, age: Duration) -> PathBuf {
         let dir = root.join(rel);
         fs::create_dir_all(&dir).expect("mkdir");
         let file = File::create(dir.join("f")).expect("create");
         file.set_len(bytes).expect("size");
-        file.set_modified(SystemTime::now() - age).expect("mtime");
+        file.set_modified(back(age)).expect("mtime");
         backdate(&dir, age);
         dir
+    }
+
+    fn back(age: Duration) -> SystemTime {
+        SystemTime::now().checked_sub(age).expect("past")
     }
 
     fn backdate(dir: &Path, age: Duration) {
@@ -279,16 +310,16 @@ mod tests {
         let handle = File::open(dir);
         handle
             .expect("open dir")
-            .set_modified(SystemTime::now() - age)
+            .set_modified(back(age))
             .expect("dir mtime");
     }
 
     fn holds(root: &Path, install: &str, bucket: &str) -> Holds {
-        let bucket = root.join(bucket);
+        let bucket_dir = root.join(bucket);
         Holds {
             install: root.join("install").join(install),
-            downloads: bucket.join("repository-cache"),
-            fetched: bucket.join("repo-contents"),
+            downloads: bucket_dir.join("repository-cache"),
+            fetched: bucket_dir.join("repo-contents"),
         }
     }
 
@@ -373,7 +404,7 @@ mod tests {
         let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
         assert!(install.exists() && download.exists() && used.exists());
         assert!(!unused.exists() && !other.exists());
-        assert_eq!(dirs(&root.join(TRASH)), [] as [PathBuf; 0]);
+        assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
         assert_eq!(leases(root), 4);
         drop((first, second));
     }
@@ -393,7 +424,7 @@ mod tests {
         let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
         let leases_dir = root.join(LEASES);
         fs::create_dir_all(&leases_dir).expect("mkdir");
-        File::create(leases_dir.join("1-1.lock")).expect("lock file");
+        drop(File::create(leases_dir.join("1-1.lock")).expect("lock file"));
         let record = [
             "1".to_owned(),
             dead.install.display().to_string(),

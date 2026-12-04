@@ -6,6 +6,8 @@
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
 // Only the Windows code paths call dx_os_sys.
 pub mod compose;
 /// Record.
@@ -29,11 +31,11 @@ mod signal {
     const CONT: i32 = 19;
 
     pub fn send(pid: u32, sig: i32) -> bool {
-        let Ok(pid) = i32::try_from(pid) else {
+        let Ok(target) = i32::try_from(pid) else {
             return false;
         };
         // SAFETY: kill only reads its integer arguments.
-        unsafe { kill(pid, sig) == 0 }
+        unsafe { kill(target, sig) == 0 }
     }
 
     pub fn alive(pid: u32) -> bool {
@@ -136,7 +138,7 @@ mod tests {
             ];
             all.extend(
                 vars.iter()
-                    .map(|(key, value)| (*key, OsString::from(value))),
+                    .map(|&(key, value)| (key, OsString::from(value))),
             );
             Config::from_parts(&lookup(all), &resolve).expect("config")
         }
@@ -219,7 +221,7 @@ mod tests {
         let first_root = {
             let first = case("first");
             first.write("MODULE.bazel", "");
-            first.root.clone()
+            first.root
         };
         {
             let second = case("second");
@@ -231,7 +233,7 @@ mod tests {
 
     fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
         let bazel = dir.join("real-bazel");
-        fs::copy(probe(), &bazel).expect("copy probe");
+        let _copied = fs::copy(probe(), &bazel).expect("copy probe");
         make_executable(&bazel).expect("chmod");
         (bazel.clone(), bazel.with_extension("log"))
     }
@@ -239,8 +241,8 @@ mod tests {
     fn lookup(vars: Vec<(&'static str, OsString)>) -> impl Fn(&str) -> Option<OsString> {
         move |name| {
             vars.iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| value.clone())
+                .find(|entry| entry.0 == name)
+                .map(|entry| entry.1.clone())
         }
     }
 
@@ -307,7 +309,7 @@ mod tests {
         write_rules_dx_config(&dir);
         let build = fs::read_to_string(dir.join("config/BUILD.bazel")).unwrap_or_default();
         dx_atomic_fs::discard_dir(&dir);
-        for (name, _) in RULES_DX_FLAGS {
+        for &(name, _) in RULES_DX_FLAGS {
             assert!(build.contains(&format!("name = \"{name}\"")), "{build}");
         }
     }
@@ -391,7 +393,7 @@ mod tests {
         let other = owned_by(pid, Path::new("/nested/other/root"));
         let unrelated = owned_by(process::id(), root);
         child.kill().expect("kill");
-        child.wait().expect("wait");
+        let _status = child.wait().expect("wait");
         assert!(owned);
         assert!(!other);
         assert!(!unrelated);
@@ -401,7 +403,7 @@ mod tests {
     fn env_of(command: &Command, key: &str) -> Option<OsString> {
         let (_, value) = command
             .get_envs()
-            .find(|(name, _)| *name == OsStr::new(key))?;
+            .find(|&(name, _)| name == OsStr::new(key))?;
         value.map(OsStr::to_owned)
     }
 
@@ -522,7 +524,8 @@ mod tests {
         let root = dir.path().join("ws");
         fs::create_dir_all(root.join("pkg/locked")).expect("mkdir");
         fs::write(root.join("MODULE.bazel"), "").expect("write");
-        std::os::unix::fs::symlink(&outside, root.join("bazel-out")).expect("link");
+        use std::os::unix::fs::symlink as unix_symlink;
+        unix_symlink(&outside, root.join("bazel-out")).expect("link");
         {
             use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(root.join("pkg/locked"), Permissions::from_mode(0o500))
@@ -619,8 +622,8 @@ mod tests {
         let dir = scratch("nested-env-");
         let (bazel, _) = recorder(dir.path());
         let server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("slot");
-        let env = probe();
-        let env = env.as_path();
+        let env_probe = probe();
+        let env = env_probe.as_path();
         let command = server
             .command(env, &[("PATH", "/custom"), ("KEEP", "1")])
             .expect("command");
@@ -688,7 +691,7 @@ mod tests {
     }
 
     fn stop(mut child: Child, workspaces: &Path) {
-        assert_eq!(kill_servers_in_workspaces(workspaces), [] as [u32; 0]);
+        assert_eq!(kill_servers_in_workspaces(workspaces), Vec::<u32>::new());
         drop(child.wait());
     }
 
@@ -702,7 +705,7 @@ mod tests {
         let (stray_pid, other_pid) = (stray.id(), other.id());
         assert_eq!(servers_in_workspaces(&workspaces), vec![stray_pid]);
         assert_eq!(servers_in_workspaces(&outside_root), vec![other_pid]);
-        assert_eq!(kill_servers_in_workspaces(&workspaces), [] as [u32; 0]);
+        assert_eq!(kill_servers_in_workspaces(&workspaces), Vec::<u32>::new());
         drop(stray.wait());
         assert!(!alive(stray_pid));
         assert!(alive(other_pid));
@@ -716,7 +719,7 @@ mod tests {
         let mut stray = stand_in(&server.home().join("w/consumer"));
         let pid = stray.id();
         assert_eq!(server.servers(), vec![pid]);
-        assert_eq!(server.shutdown(), [] as [u32; 0]);
+        assert_eq!(server.shutdown(), Vec::<u32>::new());
         drop(stray.wait());
         assert!(!alive(pid));
     }
@@ -759,7 +762,7 @@ mod tests {
         let pid = stray.id();
         assert_eq!(servers_in_workspaces(&workspaces), vec![pid]);
         let mut reaper = spawn_piped_reaper(owner.id(), &home);
-        reaper_waiting(&mut reaper);
+        let _log = reaper_waiting(&mut reaper);
         assert!(alive(pid));
         owner.kill().expect("kill owner");
         drop(owner.wait());
@@ -789,7 +792,7 @@ mod tests {
         let pid = child.id();
         exited_unreaped(pid);
         assert!(procs::zombie(pid));
-        assert!(!Processes::snapshot().alive(pid));
+        assert!(!alive(pid));
         drop(child.wait());
     }
 }
@@ -808,8 +811,8 @@ mod portable_tests {
         let bazel_sh = |envs: &[(&str, &str)]| {
             let mut command = Command::new("/x");
             apply_env_at(Path::new("/h"), &mut command, envs, &[]);
-            let (_, value) = command.get_envs().find(|(key, _)| *key == "BAZEL_SH")?;
-            value.map(|value| value.to_string_lossy().into_owned())
+            let (_, value) = command.get_envs().find(|&(key, _)| key == "BAZEL_SH")?;
+            value.map(|text| text.to_string_lossy().into_owned())
         };
         let toolchain = sh_toolchain_applies().then(|| SH_TOOLCHAIN_PATH.to_owned());
         assert_eq!(bazel_sh(&[]), toolchain);
@@ -840,7 +843,10 @@ mod portable_tests {
         dx_testing::write_text(&root.join("bazel-out/x"), "out");
         dx_testing::write_text(&root.join("bazel-bin"), "bin");
         dx_testing::write_text(&root.join("sub/MODULE.bazel.lock"), "kept");
-        let names: Vec<PathBuf> = files_under(root).into_iter().map(|(p, _)| p).collect();
+        let names: Vec<PathBuf> = files_under(root)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
         assert_eq!(
             names,
             vec![
@@ -1006,7 +1012,7 @@ mod portable_tests {
         let pid = child.id();
         exited_unreaped(pid);
         assert!(!alive(pid), "exited but unreaped child counted as alive");
-        child.wait().expect("reap");
+        let _status = child.wait().expect("reap");
     }
 
     /// The `DX_NESTED_BAZEL*` names `from_parts` asks the environment for.
@@ -1024,7 +1030,7 @@ mod portable_tests {
             })
         };
         let resolve = |_: &str, key: &str| Ok(PathBuf::from(key));
-        Config::from_parts(&lookup, &resolve).expect("config");
+        let _config = Config::from_parts(&lookup, &resolve).expect("config");
         let mut names: Vec<String> = asked
             .into_inner()
             .into_iter()
@@ -1042,8 +1048,8 @@ mod portable_tests {
         let rc = dx_testing::read_text(&path);
         let forwarded: Vec<&str> = rc
             .lines()
-            .filter_map(|line| {
-                let line = line.trim();
+            .filter_map(|raw| {
+                let line = raw.trim();
                 line.strip_prefix("test --test_env=")
                     .or_else(|| line.strip_prefix("common --test_env="))
                     .or_else(|| line.strip_prefix("build --test_env="))
@@ -1136,7 +1142,7 @@ mod suspend_tests {
     struct Echo {
         child: Child,
         input: ChildStdin,
-        replies: std::sync::mpsc::Receiver<String>,
+        replies: mpsc::Receiver<String>,
     }
 
     impl Echo {
@@ -1162,7 +1168,7 @@ mod suspend_tests {
             let input = child.stdin.take().expect("echo stdin");
             let output = child.stdout.take().expect("echo stdout");
             let (sender, replies) = mpsc::channel();
-            thread::spawn(move || {
+            let _reader = thread::spawn(move || {
                 let lines = BufRead::lines(BufReader::new(output));
                 for line in lines.map_while(Result::ok) {
                     if sender.send(line).is_err() {
@@ -1242,13 +1248,14 @@ mod suspend_tests {
 #[cfg(not(windows))]
 use dx_os_sys as _;
 
+use alloc::rc::{Rc, Weak};
 use core::cell::{Ref, RefCell};
+use core::time::Duration;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::rc::{Rc, Weak};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use core::ops::Deref;
 use dx_os_sys::exit;
@@ -1356,6 +1363,7 @@ const SEED_LOCK_KEPT: &[&str] = &["lockFileVersion", "facts", "factsVersions"];
 
 /// Settings for the nested Bazel server of one test binary.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Config {
     /// Bazel.
     pub bazel: PathBuf,
@@ -1393,8 +1401,8 @@ impl Config {
         resolve: &dyn Fn(&str, &str) -> Result<PathBuf, String>,
     ) -> Result<Self, String> {
         let text = |name: &str| {
-            let v = lookup(name)?;
-            v.to_str().map(str::to_owned)
+            let value = lookup(name)?;
+            value.to_str().map(str::to_owned)
         };
         let tmpdir = env_path(lookup, TMPDIR_ENV).ok_or_else(|| {
             format!("{TMPDIR_ENV} is not set; a nested Bazel runs only inside a test")
@@ -1431,17 +1439,18 @@ impl Config {
             None => shared::DEFAULT_LIMIT,
         };
         Ok(Self {
-            root,
             bazel,
             heap,
-            shim,
-            shared,
             limit,
+            root,
+            shared,
+            shim,
         })
     }
 }
 
 /// A process frozen by `suspend`; it is resumed on drop.
+#[derive(Debug)]
 pub struct Suspended {
     held: bool,
     pid: u32,
@@ -1460,7 +1469,7 @@ impl Suspended {
 impl Drop for Suspended {
     #[inline]
     fn drop(&mut self) {
-        self.resume();
+        let _resumed = self.resume();
     }
 }
 
@@ -1470,20 +1479,15 @@ struct Processes {
 }
 
 impl Processes {
-    /// Reports whether `pid` is a live, non-zombie process.
-    fn alive(&self, pid: u32) -> bool {
-        alive(pid)
-    }
-
     fn command_line(&self, pid: u32) -> Option<String> {
         self.table
             .iter()
-            .find(|(each, _)| *each == pid)
-            .map(|(_, line)| line.clone())
+            .find(|entry| entry.0 == pid)
+            .map(|entry| entry.1.clone())
     }
 
     fn pids(&self) -> Vec<u32> {
-        self.table.iter().map(|(pid, _)| *pid).collect()
+        self.table.iter().map(|&(pid, _)| pid).collect()
     }
     #[cfg(unix)]
     fn snapshot() -> Self {
@@ -1509,6 +1513,7 @@ impl Processes {
 }
 
 /// One nested Bazel server: its root under `TEST_TMPDIR`, its output user root and its workspace.
+#[derive(Debug)]
 pub struct Server {
     config: Config,
     home: PathBuf,
@@ -1538,7 +1543,7 @@ impl Server {
             fs::create_dir_all(&dir)
                 .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
         }
-        kill_slot_servers(&server.user_root(), &server.home.join(WORKSPACES));
+        let _stopped = kill_slot_servers(&server.user_root(), &server.home.join(WORKSPACES));
         let rc = server.home.join("bazelrc");
         if let Some(root) = server.config.shared.clone() {
             let holds = shared::Holds {
@@ -1549,7 +1554,7 @@ impl Server {
             match shared::lease(&root, server.config.limit, &holds) {
                 Ok(lease) => server.lease = Some(lease),
                 Err(error) => {
-                    eprintln!("nested bazel: {error}; using private caches");
+                    shared::warn(&format!("nested bazel: {error}; using private caches"));
                     server.config.shared = None;
                 }
             }
@@ -1684,7 +1689,10 @@ impl Drop for Server {
             drop(reaper.wait());
         }
         if !left.is_empty() {
-            eprintln!("nested Bazel servers survived shutdown: {left:?}");
+            shared::warn(&format!(
+                "nested Bazel servers survived shutdown: {}",
+                pid_list(&left)
+            ));
         }
     }
 }
@@ -1692,6 +1700,7 @@ impl Drop for Server {
 type Lease = RefCell<MutexGuard<'static, Option<Server>>>;
 
 /// One test case holding the shared server and its emptied workspace.
+#[derive(Debug)]
 pub struct Case {
     lease: Rc<Lease>,
     root: PathBuf,
@@ -1848,7 +1857,7 @@ impl Case {
             &source,
             &format!("{}{extra_module}", compose::module_body(module)),
         );
-        compose::write_user_patches(case.root(), &[])?;
+        drop(compose::write_user_patches(case.root(), &[])?);
         for (rel, text) in &files {
             if rel != "consumer.MODULE.bazel" {
                 case.write(rel, text);
@@ -1879,14 +1888,17 @@ impl Case {
     pub fn refetched_after_restart(&self, args: &[&str], log: &str) -> Vec<String> {
         self.shutdown_server();
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
-        let log = tmpdir.join(log);
-        dx_atomic_fs::discard_file(&log);
-        let flag = format!("--experimental_workspace_rules_log_file={}", log.display());
+        let log_path = tmpdir.join(log);
+        dx_atomic_fs::discard_file(&log_path);
+        let flag = format!(
+            "--experimental_workspace_rules_log_file={}",
+            log_path.display()
+        );
         let mut full = args.to_vec();
         full.push(&flag);
         let run = self.bazel(&full);
         assert!(run.status.success(), "{}", run.combined());
-        let bytes = fs::read(&log).unwrap_or_default();
+        let bytes = fs::read(&log_path).unwrap_or_default();
         let local = compose::local_override_repos(&dx_testing::read_text(
             &self.root().join("MODULE.bazel"),
         ));
@@ -1915,7 +1927,7 @@ impl Case {
     #[inline]
     pub fn run(&self, bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Run {
         let mut command = self.command(bin, envs);
-        command.args(args);
+        let _args = command.args(args);
         capture(command, &bin.display().to_string())
     }
 
@@ -1931,7 +1943,7 @@ impl Case {
         shim_dir: &Path,
     ) -> Run {
         let mut command = self.command_with_shim(bin, envs, shim_dir);
-        command.args(args);
+        let _args = command.args(args);
         capture(command, &bin.display().to_string())
     }
     /// Seeds this workspace's `MODULE.bazel.lock` with the extension facts of the `rules_dx` checkout.
@@ -1949,10 +1961,9 @@ impl Case {
     #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     fn server(&self) -> Ref<'_, Server> {
         Ref::map(self.lease.borrow(), |guard| {
-            guard.as_ref().map_or_else(
-                || panic!("nested bazel: the server was released"),
-                |server| server,
-            )
+            guard
+                .as_ref()
+                .unwrap_or_else(|| panic!("nested bazel: the server was released"))
         })
     }
 
@@ -2245,12 +2256,12 @@ pub fn shim_argv(text: &str, forwarded: &[OsString]) -> Option<(OsString, Vec<Os
 pub fn shim_main() -> i32 {
     if let Some(owner) = env::var_os(REAP_ENV) {
         let workspaces = env::args_os().nth(1).map(PathBuf::from);
-        return workspaces.map_or(2, |workspaces| reap(&owner.to_string_lossy(), &workspaces));
+        return workspaces.map_or(2, |dir| reap(&owner.to_string_lossy(), &dir));
     }
     let me = match env::current_exe() {
         Ok(me) => me,
         Err(error) => {
-            eprintln!("nested bazel shim: cannot find itself: {error}");
+            shared::warn(&format!("nested bazel shim: cannot find itself: {error}"));
             return 2;
         }
     };
@@ -2258,20 +2269,23 @@ pub fn shim_main() -> i32 {
     let text = match fs::read_to_string(&sidecar) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!(
+            shared::warn(&format!(
                 "nested bazel shim: cannot read {}: {error}",
                 sidecar.display()
-            );
+            ));
             return 2;
         }
     };
     let forwarded: Vec<OsString> = env::args_os().skip(1).collect();
     let Some((program, args)) = shim_argv(&text, &forwarded) else {
-        eprintln!("nested bazel shim: {} names no Bazel", sidecar.display());
+        shared::warn(&format!(
+            "nested bazel shim: {} names no Bazel",
+            sidecar.display()
+        ));
         return 2;
     };
     let mut command = Command::new(&program);
-    command.args(&args);
+    let _args = command.args(&args);
     run_launcher(command, &program)
 }
 
@@ -2279,10 +2293,10 @@ pub fn shim_main() -> i32 {
 fn run_launcher(mut command: Command, program: &OsStr) -> i32 {
     use std::os::unix::process::CommandExt as _;
     let error = command.exec();
-    eprintln!(
+    shared::warn(&format!(
         "nested bazel shim: cannot run {}: {error}",
         program.to_string_lossy()
-    );
+    ));
     127
 }
 
@@ -2292,10 +2306,10 @@ fn run_launcher(mut command: Command, program: &std::ffi::OsStr) -> i32 {
     match command.status() {
         Ok(status) => status.code().unwrap_or(1),
         Err(error) => {
-            eprintln!(
+            shared::warn(&format!(
                 "nested bazel shim: cannot run {}: {error}",
                 program.to_string_lossy()
-            );
+            ));
             127
         }
     }
@@ -2367,7 +2381,7 @@ fn make_file_writable(path: &Path) {
             )]
             permissions.set_readonly(false);
             if let Err(error) = fs::set_permissions(path, permissions) {
-                eprintln!("cannot make {} writable: {error}", path.display());
+                shared::warn(&format!("cannot make {} writable: {error}", path.display()));
             }
         }
     }
@@ -2380,26 +2394,26 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     let mut text = format!("common --local_resources=cpu={CPUS}\n");
     match &config.shared {
         Some(shared) => {
-            text.push_str(&format!(
+            text.extend([format!(
                 "common --disk_cache={}\n",
                 slashed(&shared.join(DISK_CACHE))
-            ));
-            text.push_str(&format!(
+            )]);
+            text.extend([format!(
                 "common --experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"
-            ));
+            )]);
             text.push_str("common --experimental_disk_cache_gc_idle_delay=1s\n");
-            text.push_str(&format!(
+            text.extend([format!(
                 "common --repo_contents_cache={}\n",
                 slashed(&shared.join(REPO_CONTENTS))
-            ));
+            )]);
         }
         None => text.push_str("common --disk_cache=\n"),
     }
     text.push_str("common --remote_cache=\n");
-    text.push_str(&format!(
+    text.extend([format!(
         "common --repository_cache={}\n",
         slashed(repository_cache)
-    ));
+    )]);
     text.push_str("common --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\n");
     text.push_str("build --spawn_strategy=local\n");
     text
@@ -2441,26 +2455,26 @@ fn alive_unix(pid: u32) -> bool {
 
 /// Normalizes a path or command line for matching: `/` separators, no `\\?\` prefix, and no case on Windows.
 fn normalized(text: &str) -> String {
-    let text = dx_path::without_verbatim_in(&text.replace('\\', "/"));
+    let slashed_text = dx_path::without_verbatim_in(&text.replace('\\', "/"));
     if cfg!(windows) {
-        text.to_lowercase()
+        slashed_text.to_lowercase()
     } else {
-        text
+        slashed_text
     }
 }
 
 /// Reports whether `cmdline` names `dir` (after `flag`, when given) as a whole path, quoted or not.
 fn names_dir(cmdline: &str, flag: &str, dir: &str) -> bool {
     let line = normalized(cmdline);
-    let dir = normalized(dir);
-    let dir = dir.trim_end_matches('/');
+    let normal_dir = normalized(dir);
+    let dir = normal_dir.trim_end_matches('/');
     if dir.is_empty() {
         return false;
     }
     let needle = format!("{flag}{dir}");
     let mut from = 0;
     while let Some(found) = line.get(from..).and_then(|rest| rest.find(&needle)) {
-        let at = from + found;
+        let at = from.saturating_add(found);
         let step = needle.chars().next().map_or(1, char::len_utf8);
         let Some((head, tail)) = line.split_at_checked(at) else {
             return false;
@@ -2470,12 +2484,13 @@ fn names_dir(cmdline: &str, flag: &str, dir: &str) -> bool {
         };
         let before = head.chars().next_back();
         let after = rest.chars().next();
-        let starts = flag.is_empty() || before.is_none_or(|c| matches!(c, ' ' | '"' | '\0' | '\t'));
-        let ends = after.is_none_or(|c| matches!(c, '/' | '"' | ' ' | '\0' | '\t'));
+        let starts =
+            flag.is_empty() || before.is_none_or(|ch| matches!(ch, ' ' | '"' | '\0' | '\t'));
+        let ends = after.is_none_or(|ch| matches!(ch, '/' | '"' | ' ' | '\0' | '\t'));
         if starts && ends {
             return true;
         }
-        from = at + step;
+        from = at.saturating_add(step);
     }
     false
 }
@@ -2507,14 +2522,16 @@ fn servers_from(processes: &Processes, user_root: &Path) -> Vec<u32> {
         .filter_map(Result::ok)
         .filter_map(|entry| fs::read_to_string(entry.path().join("server/server.pid.txt")).ok())
         .filter_map(|text| text.trim().parse::<u32>().ok())
-        .filter(|pid| processes.alive(*pid) && owned_in(processes, *pid, user_root))
+        .filter(|pid| alive(*pid) && owned_in(processes, *pid, user_root))
         .collect();
     pids.sort_unstable();
     pids
 }
 
 fn wait_gone(pids: &[u32], limit: Duration) -> Vec<u32> {
-    let deadline = Instant::now() + limit;
+    let deadline = Instant::now()
+        .checked_add(limit)
+        .unwrap_or_else(Instant::now);
     pids.iter()
         .copied()
         .filter(|pid| {
@@ -2551,7 +2568,7 @@ fn servers_in_workspaces_from(processes: &Processes, workspaces: &Path) -> Vec<u
     let mut pids: Vec<u32> = processes
         .pids()
         .into_iter()
-        .filter(|pid| *pid != own && processes.alive(*pid))
+        .filter(|pid| *pid != own && alive(*pid))
         .filter(|pid| {
             processes
                 .command_line(*pid)
@@ -2619,11 +2636,11 @@ fn kill_pids(mut pids: Vec<u32>, still_ours: &dyn Fn(&str) -> bool) -> Vec<u32> 
         });
     }
     for pid in &pids {
-        signal::send(*pid, signal::SIGTERM);
+        let _sent = signal::send(*pid, signal::SIGTERM);
     }
     let left = wait_gone(&pids, Duration::from_secs(5));
     for pid in &left {
-        signal::send(*pid, signal::SIGKILL);
+        let _sent = signal::send(*pid, signal::SIGKILL);
     }
     wait_gone(&left, Duration::from_secs(5))
 }
@@ -2642,32 +2659,32 @@ const fn sh_toolchain_applies() -> bool {
 fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front: &[&Path]) {
     let explicit: Vec<OsString> = command
         .get_envs()
-        .filter(|(_, value)| value.is_some())
+        .filter(|&(_, value)| value.is_some())
         .map(|(key, _)| key.to_owned())
         .collect();
     for (key, _) in env::vars_os() {
         if stripped(&key.to_string_lossy()) && !explicit.contains(&key) {
-            command.env_remove(&key);
+            let _removed = command.env_remove(&key);
         }
     }
     let user_home = home.join(HOME_DIR);
-    command.env("HOME", &user_home);
-    command.env("USERPROFILE", &user_home);
+    let _home = command.env("HOME", &user_home);
+    let _profile = command.env("USERPROFILE", &user_home);
     if sh_toolchain_applies() {
-        command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
+        let _sh = command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
     }
     let mut path = None;
-    for (key, value) in envs {
-        if *key == "PATH" {
+    for &(key, value) in envs {
+        if key == "PATH" {
             path = Some(OsString::from(value));
         } else {
-            command.env(key, value);
+            let _set = command.env(key, value);
         }
     }
-    let path = path.unwrap_or_else(|| OsString::from(NO_PATH));
+    let search = path.unwrap_or_else(|| OsString::from(NO_PATH));
     let mut dirs: Vec<PathBuf> = front.iter().map(|dir| dir.to_path_buf()).collect();
     dirs.push(home.join("bin"));
-    dirs.extend(env::split_paths(&path));
+    dirs.extend(env::split_paths(&search));
     #[cfg(windows)]
     if let Ok(system) = dx_os_sys::win32::system_dirs() {
         dirs.extend(system);
@@ -2675,7 +2692,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     #[cfg(target_os = "macos")]
     dirs.extend(MACOS_SYSTEM_DIRS.iter().map(PathBuf::from));
     if let Ok(joined) = env::join_paths(dirs) {
-        command.env("PATH", joined);
+        let _path = command.env("PATH", joined);
     }
 }
 
@@ -2686,11 +2703,11 @@ fn wrapper_at(home: &Path) -> PathBuf {
 
 fn bazel_command_at(home: &Path, root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Command {
     let mut command = Command::new(wrapper_at(home));
-    command.current_dir(root).args(STARTUP);
+    let _startup = command.current_dir(root).args(STARTUP);
     if cfg!(windows) {
-        command.arg(windows_output_base(home, root));
+        let _base = command.arg(windows_output_base(home, root));
     }
-    command.args(args);
+    let _args = command.args(args);
     apply_env_at(home, &mut command, envs, &[]);
     command
 }
@@ -2748,36 +2765,46 @@ fn spawn_reaper(
     None
 }
 
+/// Formats pids as `[a, b]`.
+fn pid_list(pids: &[u32]) -> String {
+    let names: Vec<String> = pids.iter().map(u32::to_string).collect();
+    format!("[{}]", names.join(", "))
+}
+
 /// The reaper: waits for `owner` to exit, then stops every server under `workspaces`.
 fn reap(owner: &str, workspaces: &Path) -> i32 {
-    let Ok(owner) = owner.parse::<u32>() else {
-        eprintln!("nested bazel shim: {REAP_ENV} is not a pid");
+    let Ok(owner_pid) = owner.parse::<u32>() else {
+        shared::warn(&format!("nested bazel shim: {REAP_ENV} is not a pid"));
         return 2;
     };
-    eprintln!("{REAPER_WAITING} {owner}");
+    shared::warn(&format!("{REAPER_WAITING} {owner_pid}"));
     loop {
-        match exit::wait_gone(owner, Duration::from_secs(3600)) {
+        match exit::wait_gone(owner_pid, Duration::from_secs(3600)) {
             Ok(true) => break,
             Ok(false) => {}
             Err(error) => {
-                eprintln!("nested bazel reaper: cannot wait for owner {owner}: {error}");
+                shared::warn(&format!(
+                    "nested bazel reaper: cannot wait for owner {owner_pid}: {error}"
+                ));
                 return 2;
             }
         }
     }
     let real = fs::canonicalize(workspaces).unwrap_or_else(|_| workspaces.to_path_buf());
-    eprintln!(
-        "nested bazel reaper: owner {owner} is gone; sweeping {} and {}",
+    shared::warn(&format!(
+        "nested bazel reaper: owner {owner_pid} is gone; sweeping {} and {}",
         workspaces.display(),
         real.display()
-    );
+    ));
     for root in [workspaces, real.as_path()] {
         let seen = servers_in_workspaces(root);
         let left = kill_servers_in_workspaces(root);
-        eprintln!(
-            "nested bazel reaper: {}: saw {seen:?}, survivors {left:?}",
-            root.display()
-        );
+        shared::warn(&format!(
+            "nested bazel reaper: {}: saw {}, survivors {}",
+            root.display(),
+            pid_list(&seen),
+            pid_list(&left)
+        ));
     }
     0
 }
@@ -2817,7 +2844,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ } => Err(format!(
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } => Err(format!(
             "{command:?} did not finish within {}s and was stopped",
             limit.as_secs()
         )),
@@ -2857,7 +2884,7 @@ fn release_at_exit() {
     }
     // SAFETY: release_hook is a plain extern "C" fn with static lifetime.
     unsafe {
-        atexit(release_hook);
+        let _status = atexit(release_hook);
     }
 }
 
@@ -2897,11 +2924,11 @@ pub fn rules_dx_module(attrs: &str, body: &str) -> String {
 /// Turns the `rules_dx` `MODULE.bazel.lock` text into a consumer lock that carries only its extension facts.
 ///
 /// Facts hold what extensions downloaded without a checksum (for example the `python_interpreters`
+/// SHA256SUMS), so a seeded consumer resolves offline. Bazel keeps facts across extension changes.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
-/// SHA256SUMS), so a seeded consumer resolves offline. Bazel keeps facts across extension changes.
 #[inline]
 pub fn seed_lock_json(lock: &str) -> Result<String, String> {
     let parsed: serde_json::Value =
@@ -2913,19 +2940,19 @@ pub fn seed_lock_json(lock: &str) -> Result<String, String> {
         return Err("MODULE.bazel.lock: no lockFileVersion".to_owned());
     }
     match map.get("facts") {
-        Some(serde_json::Value::Object(facts)) if !facts.is_empty() => {}
+        Some(&serde_json::Value::Object(ref facts)) if !facts.is_empty() => {}
         _ => return Err("MODULE.bazel.lock: no extension facts to seed".to_owned()),
     }
     let mut seeded = serde_json::Map::new();
     for (key, value) in map {
-        let value = if SEED_LOCK_KEPT.contains(&key.as_str()) {
+        let kept = if SEED_LOCK_KEPT.contains(&key.as_str()) {
             value
         } else if value.is_array() {
             serde_json::Value::Array(Vec::new())
         } else {
             serde_json::Value::Object(serde_json::Map::new())
         };
-        seeded.insert(key, value);
+        seeded.extend([(key, kept)]);
     }
     let mut text = serde_json::to_string_pretty(&serde_json::Value::Object(seeded))
         .map_err(|error| format!("MODULE.bazel.lock: {error}"))?;
@@ -2971,11 +2998,11 @@ pub fn write_rules_dx_config(root: &Path) {
     fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("mkdir {}: {error}", dir.display()));
     let flags = "def _impl(_ctx):\n    return []\n\nbool_flag = rule(implementation = _impl, build_setting = config.bool(flag = True))\n";
     let mut build = String::from("load(\":flags.bzl\", \"bool_flag\")\n");
-    for (name, default) in RULES_DX_FLAGS {
-        let default = if *default { "True" } else { "False" };
-        build.push_str(&format!(
-            "\nbool_flag(name = \"{name}\", build_setting_default = {default})\n"
-        ));
+    for &(name, default) in RULES_DX_FLAGS {
+        let literal = if default { "True" } else { "False" };
+        build.extend([format!(
+            "\nbool_flag(name = \"{name}\", build_setting_default = {literal})\n"
+        )]);
     }
     for (file, text) in [("flags.bzl", flags), ("BUILD.bazel", build.as_str())] {
         fs::write(dir.join(file), text).unwrap_or_else(|error| panic!("write {file}: {error}"));
@@ -2997,10 +3024,9 @@ pub fn case(name: &str) -> Case {
         let mut guard = SERVER.lock().unwrap_or_else(PoisonError::into_inner);
         if guard.is_none() {
             let configured = CONFIG.lock().unwrap_or_else(PoisonError::into_inner).take();
-            let config = configured.map_or_else(
-                || Config::from_env().unwrap_or_else(|error| panic!("nested bazel: {error}")),
-                |config| config,
-            );
+            let config = configured.unwrap_or_else(|| {
+                Config::from_env().unwrap_or_else(|error| panic!("nested bazel: {error}"))
+            });
             let server =
                 Server::acquire(config).unwrap_or_else(|error| panic!("nested bazel: {error}"));
             *HOME.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.home().to_owned());
@@ -3100,7 +3126,7 @@ fn probe() -> PathBuf {
 #[cfg(test)]
 fn probe_command(args: &[&str]) -> Command {
     let mut command = Command::new(probe());
-    command.args(args);
+    let _args = command.args(args);
     command
 }
 
@@ -3119,7 +3145,9 @@ fn reaper_waiting(reaper: &mut Child) -> thread::JoinHandle<String> {
         let mut log = String::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             if line.contains(REAPER_WAITING) {
-                let _: Result<(), mpsc::TrySendError<()>> = waiting.try_send(());
+                if waiting.try_send(()).is_err() {
+                    continue;
+                }
             }
             log.push_str(&line);
             log.push('\n');
@@ -3140,9 +3168,10 @@ fn reaper_waiting(reaper: &mut Child) -> thread::JoinHandle<String> {
 #[cfg(unix)]
 #[track_caller]
 fn exited_unreaped(pid: u32) {
+    use dx_os_sys::process::await_exit_unreaped;
     let raw = i32::try_from(pid).expect("pid");
     let waited = dx_test_wait::within("the child exiting", Duration::from_secs(10), move || {
-        dx_os_sys::process::await_exit_unreaped(raw)
+        await_exit_unreaped(raw)
     });
     match waited {
         Ok(Ok(())) => {}
@@ -3164,7 +3193,7 @@ fn held(args: &[&str]) -> Child {
         .stdout
         .as_mut()
         .expect("the held probe's stdout is piped");
-    BufReader::new(stdout)
+    let _read = BufReader::new(stdout)
         .read_line(&mut ready)
         .expect("read the held probe's ready line");
     assert_eq!(ready, "held\n", "the held probe exited before it was ready");

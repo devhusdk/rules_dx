@@ -1,8 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":include_tests.bzl", "grpc_include_tests")
 
 exports_files([
-    "drop_checked_in_protobuf_upb.patch",
+    "no_checked_in_upb_includes.patch",
     "register_toolchains_dev.patch",
     "upb_reflection_cc.patch",
 ])
@@ -26,4 +27,9 @@ filegroup(
         allow_empty = True,
     ),
     visibility = ["//:__subpackages__"],
+)
+
+grpc_include_tests(
+    name = "include_test",
+    target = "@grpc//:grpc++_base",
 )

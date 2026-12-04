@@ -391,7 +391,7 @@ pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem>
         message: "the licenses base is missing".to_owned(),
     })?;
     let base = parse_file(base_text)?;
-    match text.filter(|text| !text.trim().is_empty()) {
+    match text.filter(|body| !body.trim().is_empty()) {
         Some(text) => build_policy(text, parse_file(text)?, base),
         None => build_policy("", LicensesFile::default(), base),
     }

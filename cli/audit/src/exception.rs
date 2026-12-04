@@ -285,10 +285,10 @@ pub(in crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
     let Ok(requirements) = semver::VersionReq::parse(scope) else {
         return VersionScope::Incomplete;
     };
-    let Ok(version) = semver::Version::parse(version) else {
+    let Ok(version_parsed) = semver::Version::parse(version) else {
         return VersionScope::Incomplete;
     };
-    if requirements.matches(&version) {
+    if requirements.matches(&version_parsed) {
         VersionScope::Affected
     } else {
         VersionScope::Unaffected
@@ -332,7 +332,7 @@ pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProbl
         message: "the security base is missing".to_owned(),
     })?;
     let base = parse_file(base_text)?;
-    match text.filter(|text| !text.trim().is_empty()) {
+    match text.filter(|body| !body.trim().is_empty()) {
         Some(text) => Ok(build_policy(text, parse_file(text)?, base)),
         None => Ok(build_policy("", SecurityFile::default(), base)),
     }

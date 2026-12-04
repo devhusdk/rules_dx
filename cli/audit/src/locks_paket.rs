@@ -6,8 +6,8 @@ use crate::vuln;
 
 /// Parse paket lock.
 #[inline]
-pub fn parse_paket_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let mut out = Vec::new();
     let mut in_nuget = false;
     let mut in_git = false;
@@ -38,7 +38,7 @@ pub fn parse_paket_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         {
             continue;
         }
-        let indent = line.len() - line.trim_start().len();
+        let indent = line.len().saturating_sub(line.trim_start().len());
         if indent > 4 {
             continue;
         }
@@ -56,11 +56,11 @@ pub fn parse_paket_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             package.version.clone(),
         )
     });
-    out.dedup_by(|b, a| {
-        a.is_git == b.is_git
-            && a.version == b.version
-            && vuln::package_identity("nuget", &a.name)
-                == vuln::package_identity("nuget", &b.name)
+    out.dedup_by(|later, earlier| {
+        earlier.is_git == later.is_git
+            && earlier.version == later.version
+            && vuln::package_identity("nuget", &earlier.name)
+                == vuln::package_identity("nuget", &later.name)
     });
     Ok(out)
 }

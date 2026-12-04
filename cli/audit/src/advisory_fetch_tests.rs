@@ -222,8 +222,8 @@ fn the_cpan_release_becomes_cpan_advisories() {
         .map(|found| found.version.as_str())
         .collect();
     assert_eq!(hit, ["7.57", "v7.9.1"]);
-    assert!(cpan_records(r#"{"dists":{}}"#).is_err());
-    assert!(cpan_records("{}").is_err());
+    drop(cpan_records(r#"{"dists":{}}"#).unwrap_err());
+    drop(cpan_records("{}").unwrap_err());
 }
 
 #[test]

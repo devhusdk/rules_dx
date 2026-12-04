@@ -15,29 +15,29 @@ struct MavenInterval {
 fn maven_dot_qualifiers_are_dashes(version: &str) -> String {
     let lower = version.to_ascii_lowercase();
     let bytes = lower.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len() + 4);
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len().saturating_add(4));
     let mut index: usize = 0;
     while let Some(&byte) = bytes.get(index) {
         if byte == b'.'
             && bytes
-                .get(index + 1)
+                .get(index.saturating_add(1))
                 .is_some_and(|next| !next.is_ascii_digit())
         {
-            let mut after = index + 1;
+            let mut after = index.saturating_add(1);
             while bytes
                 .get(after)
-                .is_some_and(|b| !b.is_ascii_digit() && *b != b'-')
+                .is_some_and(|ahead| !ahead.is_ascii_digit() && *ahead != b'-')
             {
-                after += 1;
+                after = after.saturating_add(1);
             }
             if bytes.get(after).is_none_or(u8::is_ascii_digit) {
                 out.push(b'-');
-                index += 1;
+                index = index.saturating_add(1);
                 continue;
             }
         }
         out.push(byte);
-        index += 1;
+        index = index.saturating_add(1);
     }
     String::from_utf8(out).unwrap_or_default()
 }
@@ -115,19 +115,19 @@ fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
     let mut index: usize = 0;
     while let Some(&current) = chars.get(index) {
         if current == '[' || current == '(' {
-            let mut close_index = index + 1;
+            let mut close_index = index.saturating_add(1);
             while chars
                 .get(close_index)
-                .is_some_and(|c| *c != ']' && *c != ')')
+                .is_some_and(|ch| *ch != ']' && *ch != ')')
             {
-                close_index += 1;
+                close_index = close_index.saturating_add(1);
             }
             let closer = chars.get(close_index)?;
-            let content: String = chars.get(index + 1..close_index)?.iter().collect();
+            let content: String = chars.get(index.saturating_add(1)..close_index)?.iter().collect();
             intervals.push(maven_interval(&content, current == '[', *closer == ']'));
-            index = close_index + 1;
+            index = close_index.saturating_add(1);
         } else if current == ',' || current.is_whitespace() {
-            index += 1;
+            index = index.saturating_add(1);
         } else {
             return None;
         }
@@ -189,10 +189,10 @@ pub(in crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let Some(intervals) = maven_intervals(scope_trimmed) else {
         return VersionScope::Incomplete;
     };
-    let version = comparable_maven(version_trimmed);
+    let comparable = comparable_maven(version_trimmed);
     any_scope(intervals.iter().map(|interval| match interval {
         None => VersionScope::Incomplete,
-        Some(interval) if interval_matches(interval, &version) => VersionScope::Affected,
+        Some(interval) if interval_matches(interval, &comparable) => VersionScope::Affected,
         Some(_) => VersionScope::Unaffected,
     }))
 }

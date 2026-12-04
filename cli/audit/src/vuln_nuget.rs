@@ -33,13 +33,13 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
         Some((before, _)) => (before, true),
         None => (trimmed, false),
     };
-    let without_metadata = without_metadata.trim();
-    if without_metadata.is_empty() {
+    let without_metadata_trimmed = without_metadata.trim();
+    if without_metadata_trimmed.is_empty() {
         return None;
     }
-    let (core_str, pre_str) = match without_metadata.split_once('-') {
+    let (core_str, pre_str) = match without_metadata_trimmed.split_once('-') {
         Some((core, pre)) => (core.trim(), Some(pre.trim())),
-        None => (without_metadata, None),
+        None => (without_metadata_trimmed, None),
     };
     if core_str.is_empty() {
         return None;
@@ -50,11 +50,11 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
     }
     let mut normalized: Vec<String> = Vec::new();
     for part in raw_parts {
-        let part = part.trim();
-        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+        let part_trimmed = part.trim();
+        if part_trimmed.is_empty() || !part_trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        let stripped = part.trim_start_matches('0');
+        let stripped = part_trimmed.trim_start_matches('0');
         normalized.push(if stripped.is_empty() {
             "0".to_owned()
         } else {
@@ -85,25 +85,25 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
             }
             let mut labels = Vec::new();
             for label in pre.split('.') {
-                let label = label.trim();
-                if label.is_empty() {
+                let label_trimmed = label.trim();
+                if label_trimmed.is_empty() {
                     return None;
                 }
-                if !label
+                if !label_trimmed
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
                 {
                     return None;
                 }
-                if label.bytes().all(|byte| byte.is_ascii_digit()) {
-                    let stripped = label.trim_start_matches('0');
+                if label_trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+                    let stripped = label_trimmed.trim_start_matches('0');
                     labels.push(NugetPrereleaseLabel::Numeric(if stripped.is_empty() {
                         "0".to_owned()
                     } else {
                         stripped.to_owned()
                     }));
                 } else {
-                    labels.push(NugetPrereleaseLabel::Alpha(label.to_ascii_lowercase()));
+                    labels.push(NugetPrereleaseLabel::Alpha(label_trimmed.to_ascii_lowercase()));
                 }
             }
             if labels.is_empty() {
@@ -237,7 +237,7 @@ pub(in crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     if (open != '[' && open != '(') || (close != ']' && close != ')') {
         return VersionScope::Incomplete;
     }
-    let Some(inner_chars) = chars.get(1..chars.len() - 1) else {
+    let Some(inner_chars) = chars.get(1..chars.len().saturating_sub(1)) else {
         return VersionScope::Incomplete;
     };
     let inner: String = inner_chars.iter().collect();
@@ -261,23 +261,23 @@ pub(in crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     let [lower, upper] = parts.as_slice() else {
         return VersionScope::Incomplete;
     };
-    let lower = lower.trim().to_owned();
-    let upper = upper.trim().to_owned();
-    if lower.is_empty() && upper.is_empty() {
+    let lower_trimmed = lower.trim().to_owned();
+    let upper_trimmed = upper.trim().to_owned();
+    if lower_trimmed.is_empty() && upper_trimmed.is_empty() {
         return VersionScope::Incomplete;
     }
-    if lower.len() > 256 || upper.len() > 256 {
+    if lower_trimmed.len() > 256 || upper_trimmed.len() > 256 {
         return VersionScope::Incomplete;
     }
-    if !lower.is_empty() && parse_nuget_version(&lower).is_none() {
+    if !lower_trimmed.is_empty() && parse_nuget_version(&lower_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
-    if !upper.is_empty() && parse_nuget_version(&upper).is_none() {
+    if !upper_trimmed.is_empty() && parse_nuget_version(&upper_trimmed).is_none() {
         return VersionScope::Incomplete;
     }
     scope_from(nuget_interval_matches(
-        &lower,
-        &upper,
+        &lower_trimmed,
+        &upper_trimmed,
         open == '[',
         close == ']',
         version_trimmed,

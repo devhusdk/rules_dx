@@ -6,8 +6,8 @@ pub(in crate) const DUB_SET: &str = "dub";
 
 /// Parse dub selections.
 #[inline]
-pub fn parse_dub_selections(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_dub_selections(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let root: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let versions = root
@@ -22,6 +22,6 @@ pub fn parse_dub_selections(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .ok_or_else(|| DxError::failure(format!("invalid lock: no version for {name}")))?;
         out.push(LockedPackage::new(DUB_SET, name, version));
     }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(out)
 }

@@ -150,15 +150,15 @@ fn check_package_lock_version(
         Some(PACKAGE_LOCK_VERSION) => Ok(()),
         found => Err(DxError::failure(format!(
             "invalid package-lock.json: unsupported lockfileVersion {}; dx reads lockfileVersion {PACKAGE_LOCK_VERSION}",
-            found.map_or_else(|| "(missing)".to_owned(), |v| v.to_string())
+            found.map_or_else(|| "(missing)".to_owned(), |value| value.to_string())
         ))),
     }
 }
 
 /// Parse package lock.
 #[inline]
-pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid package-lock.json: {error}")))?;
     let object = value
@@ -167,10 +167,10 @@ pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     check_package_lock_version(object)?;
     let mut out = Vec::new();
     if let Some(packages) = object.get("packages") {
-        let packages = packages.as_object().ok_or_else(|| {
+        let packages_object = packages.as_object().ok_or_else(|| {
             DxError::failure("invalid package-lock.json: packages is not an object")
         })?;
-        let linked: collections::HashSet<&str> = packages
+        let linked: collections::HashSet<&str> = packages_object
             .values()
             .filter_map(|detail| detail.as_object())
             .filter(|detail| {
@@ -179,30 +179,30 @@ pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false)
             })
-            .filter_map(|detail| detail.get("resolved").and_then(|value| value.as_str()))
+            .filter_map(|detail| detail.get("resolved").and_then(|json| json.as_str()))
             .collect();
-        for (path, detail) in packages {
+        for (path, detail) in packages_object {
             if path.trim().is_empty() || linked.contains(path.as_str()) {
                 continue;
             }
-            let detail = detail.as_object().ok_or_else(|| {
+            let detail_object = detail.as_object().ok_or_else(|| {
                 DxError::failure(format!(
                     "invalid package-lock.json: entry {path} is not an object"
                 ))
             })?;
-            let Some(name) = package_lock_identity(path, detail)? else {
+            let Some(name) = package_lock_identity(path, detail_object)? else {
                 continue;
             };
-            if detail
+            if detail_object
                 .get("link")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false)
             {
                 continue;
             }
-            let version = entry_text(detail, "version", path)?;
-            let resolved = entry_text(detail, "resolved", path)?;
-            let from = entry_text(detail, "from", path)?;
+            let version = entry_text(detail_object, "version", path)?;
+            let resolved = entry_text(detail_object, "resolved", path)?;
+            let from = entry_text(detail_object, "from", path)?;
             if version.is_empty() {
                 continue;
             }
@@ -222,7 +222,7 @@ pub fn parse_package_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             });
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version, a.is_git).cmp(&(&b.name, &b.version, b.is_git)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version && a.is_git == b.is_git);
+    out.sort_by(|left, right| (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.is_git == later.is_git);
     Ok(out)
 }

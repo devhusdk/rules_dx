@@ -7,8 +7,8 @@ pub(in crate) const LUAROCKS_SET: &str = "luarocks";
 
 /// Parse luarocks lock.
 #[inline]
-pub fn parse_luarocks_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_luarocks_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let invalid = |detail: &str| DxError::failure(format!("invalid lock: {detail}"));
     let lock: serde_json::Value =
         serde_json::from_str(text).map_err(|error| invalid(&error.to_string()))?;

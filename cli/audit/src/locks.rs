@@ -85,26 +85,26 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             )),
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
 /// Parse maven install.
 #[inline]
-pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(text);
+pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = strip_bom(input);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let artifacts = value
         .get("artifacts")
-        .and_then(|value| value.as_object())
+        .and_then(|json| json.as_object())
         .ok_or_else(|| DxError::failure("invalid lock: missing artifacts"))?;
     let mut out = Vec::new();
     for (key, detail) in artifacts {
         let version = detail
             .get("version")
-            .and_then(|value| value.as_str())
+            .and_then(|json| json.as_str())
             .unwrap_or("")
             .trim();
         if key.trim().is_empty() || version.is_empty() {
@@ -112,26 +112,26 @@ pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         }
         out.push(LockedPackage::new("maven", key.as_str(), version));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
 }
 
 /// Parse psgallery lock.
 #[inline]
-pub fn parse_psgallery_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(text);
+pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = strip_bom(input);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let packages = value
         .get("packages")
-        .and_then(|value| value.as_array())
+        .and_then(|json| json.as_array())
         .ok_or_else(|| DxError::failure("invalid lock: missing packages"))?;
     let mut out = Vec::new();
     for package in packages {
         let field = |key: &str| {
             package
                 .get(key)
-                .and_then(|value| value.as_str())
+                .and_then(|json| json.as_str())
                 .unwrap_or("")
                 .trim()
         };
@@ -150,12 +150,12 @@ pub(in crate) fn strip_bom(text: &str) -> &str {
 }
 
 pub(in crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
 }
 
 pub(in crate) fn indent_of(line: &str) -> usize {
-    line.len() - line.trim_start().len()
+    line.len().saturating_sub(line.trim_start().len())
 }
 
 pub(in crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {

@@ -71,10 +71,10 @@ fn assess_with<K: Ord>(
 }
 
 fn split_clause(part: &str) -> Option<(&str, &str)> {
-    let part = part.trim();
+    let part_trimmed = part.trim();
     [">=", "<=", "!=", "==", ">", "<", "="]
         .into_iter()
-        .find_map(|op| part.strip_prefix(op).map(|rest| (op, rest.trim())))
+        .find_map(|op| part_trimmed.strip_prefix(op).map(|rest| (op, rest.trim())))
         .filter(|(_, rest)| !rest.is_empty())
 }
 
@@ -88,7 +88,7 @@ fn semver_key(text: &str) -> Option<semver::Version> {
 
 fn trim_zeros(mut parts: Vec<u64>) -> Vec<u64> {
     while parts.last() == Some(&0) {
-        parts.pop();
+        let _last = parts.pop();
     }
     parts
 }
@@ -102,17 +102,17 @@ fn dotted_key(text: &str) -> Option<Vec<u64>> {
 }
 
 fn cpan_key(text: &str) -> Option<Vec<u64>> {
-    let text = text.replace('_', "");
-    let dotted = text.starts_with(['v', 'V']) || text.matches('.').count() > 1;
-    let text = strip_v(&text);
+    let text_stripped = text.replace('_', "");
+    let dotted = text_stripped.starts_with(['v', 'V']) || text_stripped.matches('.').count() > 1;
+    let text_unprefixed = strip_v(&text_stripped);
     if dotted {
-        return text
+        return text_unprefixed
             .split('.')
             .map(|part| part.parse::<u64>().ok())
             .collect::<Option<Vec<_>>>()
             .map(trim_zeros);
     }
-    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let (whole, fraction) = text_unprefixed.split_once('.').unwrap_or((text_unprefixed, ""));
     let mut parts = vec![whole.parse::<u64>().ok()?];
     if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -129,24 +129,24 @@ fn cpan_key(text: &str) -> Option<Vec<u64>> {
 
 fn composer_key(text: &str) -> Option<(Vec<u64>, u8, u64)> {
     let lowered = text.to_ascii_lowercase();
-    let text = strip_v(lowered.split('+').next().unwrap_or(""));
-    let split = text
+    let text_stripped = strip_v(lowered.split('+').next().unwrap_or(""));
+    let split = text_stripped
         .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
-        .unwrap_or(text.len());
-    let (main, rest) = text.split_at(split);
+        .unwrap_or(text_stripped.len());
+    let (main, rest) = text_stripped.split_at(split);
     let parts = main
         .trim_end_matches('.')
         .split('.')
         .map(|part| part.parse::<u64>().ok())
         .collect::<Option<Vec<_>>>()?;
-    let rest = rest.trim_start_matches(['-', '_', '.']);
-    if rest.is_empty() {
+    let rest_trimmed = rest.trim_start_matches(['-', '_', '.']);
+    if rest_trimmed.is_empty() {
         return Some((trim_zeros(parts), 4, 0));
     }
-    let word_end = rest
+    let word_end = rest_trimmed
         .find(|ch: char| !ch.is_ascii_alphabetic())
-        .unwrap_or(rest.len());
-    let (word, number) = rest.split_at(word_end);
+        .unwrap_or(rest_trimmed.len());
+    let (word, number) = rest_trimmed.split_at(word_end);
     let rank = match word {
         "dev" => 0,
         "alpha" | "a" => 1,
@@ -156,13 +156,13 @@ fn composer_key(text: &str) -> Option<(Vec<u64>, u8, u64)> {
         "patch" | "pl" | "p" => 5,
         _ => return None,
     };
-    let number = number.trim_start_matches(['-', '_', '.']);
-    let number = if number.is_empty() {
+    let number_trimmed = number.trim_start_matches(['-', '_', '.']);
+    let number_value = if number_trimmed.is_empty() {
         0
     } else {
-        number.parse().ok()?
+        number_trimmed.parse().ok()?
     };
-    Some((trim_zeros(parts), rank, number))
+    Some((trim_zeros(parts), rank, number_value))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -185,7 +185,7 @@ fn debian_weight(byte: Option<&u8>) -> i32 {
         None => 0,
         Some(b'~') => -1,
         Some(byte) if byte.is_ascii_alphabetic() => i32::from(*byte),
-        Some(byte) => i32::from(*byte) + 256,
+        Some(byte) => i32::from(*byte).saturating_add(256),
     }
 }
 

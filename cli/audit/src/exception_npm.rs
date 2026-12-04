@@ -114,16 +114,16 @@ fn npm_normalize_branch(branch: &str) -> String {
         return "*".to_owned();
     }
     let mut merged: Vec<String> = Vec::new();
-    let mut index = 0;
+    let mut index: usize = 0;
     while let Some(token) = tokens.get(index).copied() {
-        match tokens.get(index + 1) {
+        match tokens.get(index.saturating_add(1)) {
             Some(next) if npm_is_operator(token) => {
                 merged.push(format!("{token}{next}"));
-                index += 2;
+                index = index.saturating_add(2);
             }
             _ => {
                 merged.push(token.to_owned());
-                index += 1;
+                index = index.saturating_add(1);
             }
         }
     }
@@ -155,19 +155,19 @@ fn npm_wildcard_is_trailing(token: &str) -> bool {
 
 fn npm_has_leading_zero(token: &str) -> bool {
     npm_core(token).split('.').any(|part| {
-        let part = part.trim();
-        part.len() > 1 && part.starts_with('0') && part.bytes().all(|byte| byte.is_ascii_digit())
+        let part_trimmed = part.trim();
+        part_trimmed.len() > 1 && part_trimmed.starts_with('0') && part_trimmed.bytes().all(|byte| byte.is_ascii_digit())
     })
 }
 
 fn npm_core(token: &str) -> &str {
-    let token = token.trim();
-    let token = token
+    let token_trimmed = token.trim();
+    let token_unprefixed = token_trimmed
         .strip_prefix('v')
-        .or_else(|| token.strip_prefix('V'))
-        .unwrap_or(token);
-    let token = token.split_once('+').map_or(token, |(before, _)| before);
-    token.split_once('-').map_or(token, |(before, _)| before)
+        .or_else(|| token_trimmed.strip_prefix('V'))
+        .unwrap_or(token_trimmed);
+    let token_release = token_unprefixed.split_once('+').map_or(token_unprefixed, |(before, _)| before);
+    token_release.split_once('-').map_or(token_release, |(before, _)| before)
 }
 
 fn npm_is_bare_wildcard(token: &str) -> bool {

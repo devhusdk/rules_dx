@@ -17,8 +17,8 @@ mod tests {
         let base = base_text("security").expect("security base");
         let security = exception::load_security(Some(base)).expect("parses");
         assert!(security.exceptions.is_empty() && security.uncovered.is_empty());
-        let base = base_text("licenses").expect("licenses base");
-        let licenses = license_policy::load_licenses(Some(base)).expect("parses");
+        let base_2 = base_text("licenses").expect("licenses base");
+        let licenses = license_policy::load_licenses(Some(base_2)).expect("parses");
         assert!(licenses.exceptions.is_empty() && licenses.inventory.is_empty());
     }
 }

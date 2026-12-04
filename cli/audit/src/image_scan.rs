@@ -159,7 +159,7 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
 #[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
     let set_matches = exception.set == IMAGE_SET
-        || label.is_some_and(|label| conventions::pattern_covers(&exception.set, label));
+        || label.is_some_and(|name| conventions::pattern_covers(&exception.set, name));
     set_matches
         && exception.advisory == found.id
         && exception.package == found.package
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn severities_run_from_the_floor_up() {
         assert_eq!(severity_list("HIGH").as_deref(), Ok("HIGH,CRITICAL"));
-        assert!(severity_list("high").is_err());
+        drop(severity_list("high").unwrap_err());
     }
 
     #[test]

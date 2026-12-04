@@ -157,11 +157,11 @@ pub(in crate) fn fetch_many_with(
     }
     let client = client(limits)?;
     let next = AtomicUsize::new(0);
-    let workers = remote.len().min(parallel_max.max(1) as usize);
+    let workers = remote.len().min(usize::try_from(parallel_max.max(1)).unwrap_or(usize::MAX));
     let failures = Mutex::new(Vec::new());
     thread::scope(|scope| {
         for _ in 0..workers {
-            scope.spawn(|| {
+            let _worker = scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some((url, destination)) = remote.get(index) else {
@@ -181,9 +181,9 @@ pub(in crate) fn fetch_many_with(
             });
         }
     });
-    let mut failures = failures.into_inner().unwrap_or_default();
-    failures.sort_by_key(|(index, _)| *index);
-    match failures.into_iter().next() {
+    let mut failures_checked = failures.into_inner().unwrap_or_default();
+    failures_checked.sort_by_key(|(index, _)| *index);
+    match failures_checked.into_iter().next() {
         Some((_, failure)) => Err(failure),
         None => Ok(()),
     }
@@ -324,7 +324,7 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
                     fixed: item
                         .fixed_versions
                         .iter()
-                        .map(|v| v.trim_start_matches(['>', '=', ' ']).to_owned())
+                        .map(|value| value.trim_start_matches(['>', '=', ' ']).to_owned())
                         .collect(),
                     set: "cpan".to_owned(),
                     kind: AdvisoryKind::default(),

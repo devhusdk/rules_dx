@@ -47,7 +47,7 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
     );
     assert_eq!(
         live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        [] as [&exception::RiskException; 0]
+        Vec::<&exception::RiskException>::new()
     );
 }
 
@@ -84,7 +84,7 @@ fn malformed_dates_fail_validation() {
             "{bad} must fail"
         );
     }
-    assert!(validate_exception(&sample(), "today").is_err());
+    drop(validate_exception(&sample(), "today").unwrap_err());
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn expiry_boundary_fails_on_the_date_itself() {
             today: "2027-03-01".to_owned(),
         })
     );
-    assert!(validate_exception(&exception, "2027-03-02").is_err());
+    drop(validate_exception(&exception, "2027-03-02").unwrap_err());
     validate_exception(&exception, "2027-02-28").expect("day before passes");
 }
 
@@ -107,7 +107,7 @@ fn leap_year_february_validates() {
     exception.expires = "2028-02-29".to_owned();
     validate_exception(&exception, "2026-09-14").expect("leap day valid");
     exception.expires = "2027-02-29".to_owned();
-    assert!(validate_exception(&exception, "2026-09-14").is_err());
+    drop(validate_exception(&exception, "2026-09-14").unwrap_err());
 }
 
 #[test]
@@ -395,9 +395,9 @@ fn security_toml_rejects_missing_and_unknown_keys() {
         load(text),
         Err(SecurityProblem::InvalidToml { .. })
     ));
-    let text = format!("{}\nextra = 1\n", security_toml(&[sample()]));
+    let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
-        load(&text),
+        load(&text_2),
         Err(SecurityProblem::InvalidToml { .. })
     ));
 }
@@ -426,11 +426,11 @@ fn security_toml_loads_uncovered_acceptances() {
     );
     assert_eq!(
         policy.exceptions,
-        [] as [exception::RiskException; 0]
+        Vec::<exception::RiskException>::new()
     );
-    let text = format!("{text}extra = 1\n");
+    let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
-        load(&text),
+        load(&text_3),
         Err(SecurityProblem::InvalidToml { .. })
     ));
 }
@@ -556,8 +556,8 @@ fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
     assert!(merged.fails_on(AdvisoryKind::Unmaintained));
     assert_eq!(merged.exceptions.len(), 1);
     let own = "schema_version = 1\nfail_on = [\"unsound\"]\n";
-    let own = load_security(Some(own)).expect("own list");
-    assert_eq!(own.fail_on, vec![AdvisoryKind::Unsound]);
+    let own_2 = load_security(Some(own)).expect("own list");
+    assert_eq!(own_2.fail_on, vec![AdvisoryKind::Unsound]);
 }
 
 #[test]

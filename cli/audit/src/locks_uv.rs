@@ -10,8 +10,8 @@ pub(in crate) const UV_SET: &str = "uv";
 
 /// Parse uv lock.
 #[inline]
-pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_uv_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let root: toml::Table = text
         .parse()
         .map_err(|error: de::Error| DxError::failure(format!("invalid lock: {error}")))?;
@@ -63,8 +63,8 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             ..LockedPackage::new(UV_SET, name, version)
         });
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 

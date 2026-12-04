@@ -12,8 +12,8 @@ enum Token {
 
 /// Parse opam locked.
 #[inline]
-pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let tokens = tokenize(text)?;
     let mut index = depends_start(&tokens)
         .ok_or_else(|| DxError::failure("invalid opam.locked: missing depends"))?;
@@ -23,26 +23,26 @@ pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             Token::Close(']') => break,
             Token::Text(name) => name,
             Token::Word(_) | Token::Open(_) | Token::Close(_) => {
-                index += 1;
+                index = index.saturating_add(1);
                 continue;
             }
         };
-        index += 1;
+        index = index.saturating_add(1);
         let mut version = None;
         if tokens.get(index) == Some(&Token::Open('{')) {
-            let mut depth = 0;
+            let mut depth: i32 = 0;
             let mut after_equals = false;
             while let Some(token) = tokens.get(index) {
                 match token {
-                    Token::Open('{') => depth += 1,
-                    Token::Close('}') => depth -= 1,
+                    Token::Open('{') => depth = depth.saturating_add(1),
+                    Token::Close('}') => depth = depth.saturating_sub(1),
                     Token::Text(found) if after_equals && version.is_none() => {
                         version = Some(found.clone());
                     }
                     Token::Text(_) | Token::Word(_) | Token::Open(_) | Token::Close(_) => {}
                 }
                 after_equals = *token == Token::Word("=".to_owned());
-                index += 1;
+                index = index.saturating_add(1);
                 if depth == 0 {
                     break;
                 }
@@ -51,13 +51,13 @@ pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         if is_toolchain(name) {
             continue;
         }
-        let version = version.ok_or_else(|| {
+        let version_checked = version.ok_or_else(|| {
             DxError::failure(format!("invalid opam.locked: {name} has no = version"))
         })?;
-        out.push(LockedPackage::new("opam", name, &version));
+        out.push(LockedPackage::new("opam", name, &version_checked));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
@@ -76,13 +76,13 @@ fn is_toolchain(name: &str) -> bool {
 }
 
 fn depends_start(tokens: &[Token]) -> Option<usize> {
-    let mut depth = 0;
+    let mut depth: i32 = 0;
     for (index, token) in tokens.iter().enumerate() {
         match token {
-            Token::Open(_) => depth += 1,
-            Token::Close(_) => depth -= 1,
+            Token::Open(_) => depth = depth.saturating_add(1),
+            Token::Close(_) => depth = depth.saturating_sub(1),
             Token::Word(word) if depth == 0 && word == "depends:" => {
-                return (tokens.get(index + 1) == Some(&Token::Open('['))).then_some(index + 2);
+                return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('['))).then_some(index.saturating_add(2));
             }
             Token::Text(_) | Token::Word(_) => {}
         }
@@ -97,7 +97,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
         match char {
             '#' => while chars.next_if(|next| *next != '\n').is_some() {},
             '(' if chars.peek() == Some(&'*') => {
-                chars.next();
+                let _star = chars.next();
                 let mut previous = ' ';
                 loop {
                     let next = chars.next().ok_or_else(|| {

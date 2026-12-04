@@ -202,7 +202,7 @@ pub fn parse_bazel_inputs(
         out.extend(download_inputs(module)?);
     }
     out.extend(extension_inputs(&lock)?);
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for pair in out.windows(2) {
         if let [first, second] = pair
             && first.name == second.name
@@ -224,7 +224,7 @@ pub fn parse_bazel_inputs(
 fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Vec<String> {
     let keys: Vec<&str> = lock
         .get("moduleExtensions")
-        .and_then(|value| value.as_object())
+        .and_then(|json| json.as_object())
         .map(|map| map.keys().map(String::as_str).collect())
         .unwrap_or_default();
     let mut out: Vec<String> = Vec::new();
@@ -246,16 +246,16 @@ fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Ve
             let Some((repo, path)) = label.split_once("//") else {
                 continue;
             };
-            let repo = repo.trim_start_matches('@');
-            let want = if repo.is_empty() {
+            let repo_trimmed = repo.trim_start_matches('@');
+            let want = if repo_trimmed.is_empty() {
                 None
             } else {
-                Some(module_of(repo))
+                Some(module_of(repo_trimmed))
             };
             let tail = format!("//{path}%{name}");
             let recorded = keys.iter().any(|key| {
-                let key = key.strip_prefix("@@").unwrap_or(key);
-                let Some((key_repo, key_path)) = key.split_once("//") else {
+                let key_stripped = key.strip_prefix("@@").unwrap_or(key);
+                let Some((key_repo, key_path)) = key_stripped.split_once("//") else {
                     return false;
                 };
                 let key_tail = format!("//{key_path}");
@@ -292,7 +292,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             "invalid MODULE.bazel.lock: missing lockFileVersion",
         ));
     }
-    let Some(hashes) = root.get("registryFileHashes").and_then(|v| v.as_object()) else {
+    let Some(hashes) = root.get("registryFileHashes").and_then(|json| json.as_object()) else {
         return Err(DxError::failure(
             "invalid MODULE.bazel.lock: missing registryFileHashes",
         ));
@@ -333,7 +333,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             digest: digest.to_owned(),
         });
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
 }
 
@@ -554,14 +554,14 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
         let Some(binding) = call.binding.as_deref() else {
             continue;
         };
-        let (file, rule) = (file.value.as_str(), rule.value.as_str());
-        if file.starts_with("@bazel_tools//")
-            && file.ends_with(HTTP_BZL_SUFFIX)
-            && HTTP_RULES.contains(&rule)
+        let (file_checked, rule_checked) = (file.value.as_str(), rule.value.as_str());
+        if file_checked.starts_with("@bazel_tools//")
+            && file_checked.ends_with(HTTP_BZL_SUFFIX)
+            && HTTP_RULES.contains(&rule_checked)
         {
-            http.insert(binding);
+            http.extend([binding]);
         } else {
-            custom.insert(binding, (file, rule));
+            custom.extend([(binding, (file_checked, rule_checked))]);
         }
     }
     let mut out = Vec::new();
@@ -617,9 +617,9 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
     let Some(extensions) = root.get("moduleExtensions") else {
         return Ok(Vec::new());
     };
-    let extensions = lock_object(extensions, "moduleExtensions")?;
+    let extensions_checked = lock_object(extensions, "moduleExtensions")?;
     let mut found: BTreeMap<(String, String), (String, BazelInput)> = BTreeMap::new();
-    for (extension, platforms) in extensions {
+    for (extension, platforms) in extensions_checked {
         for (platform, entry) in lock_object(platforms, extension)? {
             let place = format!("{extension} {platform}");
             let Some(specs) = lock_object(entry, &place)?.get("generatedRepoSpecs") else {
@@ -639,7 +639,7 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
                         )));
                     }
                     None => {
-                        found.insert(key, (extension.clone(), input));
+                        found.extend([(key, (extension.clone(), input))]);
                     }
                 }
             }
@@ -685,15 +685,15 @@ fn extension_input(
         }
         _ => lock_str(attributes, "urls", &label)?,
     };
-    let origin = match origin {
+    let origin_or_url = match origin {
         Some(text) => Some(text),
         None => lock_str(attributes, "url", &label)?,
     };
-    let origin = match origin {
+    let origin_or_remote = match origin_or_url {
         Some(text) => Some(text),
         None => lock_str(attributes, "remote", &label)?,
     };
-    let Some(origin) = origin else {
+    let Some(origin_checked) = origin_or_remote else {
         return Ok(None);
     };
     let digest = match checked_digest(
@@ -718,7 +718,7 @@ fn extension_input(
         name: repo.to_owned(),
         version: digest.clone().unwrap_or_else(|| "unpinned".to_owned()),
         source: BazelSource::Extension,
-        origin: origin.to_owned(),
+        origin_checked: origin_checked.to_owned(),
         digest,
         patched,
     }))
@@ -742,7 +742,7 @@ fn lock_str<'a>(
 ) -> Result<Option<&'a str>, DxError> {
     match object.get(key) {
         None | Some(serde_json::Value::Null) => Ok(None),
-        Some(serde_json::Value::String(text)) => Ok(Some(text.as_str()).filter(|t| !t.is_empty())),
+        Some(serde_json::Value::String(text)) => Ok(Some(text.as_str()).filter(|text| !text.is_empty())),
         Some(_) => Err(DxError::failure(format!(
             "invalid MODULE.bazel.lock: {label} has a {key} that is not a string"
         ))),
@@ -784,19 +784,19 @@ pub(in crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
 }
 
 fn compare_identifiers(left: &str, right: &str) -> Ordering {
-    let mut l = left.split('.');
-    let mut r = right.split('.');
+    let mut left_parts = left.split('.');
+    let mut right_parts = right.split('.');
     loop {
-        match (l.next(), r.next()) {
+        match (left_parts.next(), right_parts.next()) {
             (None, None) => return Ordering::Equal,
             (None, Some(_)) => return Ordering::Less,
             (Some(_), None) => return Ordering::Greater,
-            (Some(a), Some(b)) => {
-                let ordering = match (a.parse::<u128>(), b.parse::<u128>()) {
-                    (Ok(x), Ok(y)) => x.cmp(&y),
+            (Some(left_part), Some(right_part)) => {
+                let ordering = match (left_part.parse::<u128>(), right_part.parse::<u128>()) {
+                    (Ok(left_num), Ok(right_num)) => left_num.cmp(&right_num),
                     (Ok(_), Err(_)) => Ordering::Less,
                     (Err(_), Ok(_)) => Ordering::Greater,
-                    (Err(_), Err(_)) => a.cmp(b),
+                    (Err(_), Err(_)) => left_part.cmp(right_part),
                 };
                 if ordering != Ordering::Equal {
                     return ordering;

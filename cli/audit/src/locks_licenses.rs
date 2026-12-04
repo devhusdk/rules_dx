@@ -38,19 +38,19 @@ pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec
     };
     let mut by_name_version = BTreeMap::new();
     for key in ["crates", "packages"] {
-        if let Some(packages_map) = value.get(key).and_then(|value| value.as_object()) {
-            for (key, detail) in packages_map {
+        if let Some(packages_map) = value.get(key).and_then(|json| json.as_object()) {
+            for (lock_key, detail) in packages_map {
                 let license = detail
                     .get("license")
-                    .and_then(|value| value.as_str())
+                    .and_then(|json| json.as_str())
                     .unwrap_or("UNKNOWN")
                     .trim();
-                let license = if license.is_empty() {
+                let license_checked = if license.is_empty() {
                     "UNKNOWN"
                 } else {
                     license
                 };
-                by_name_version.insert(key.clone(), license.to_owned());
+                by_name_version.extend([(lock_key.clone(), license_checked.to_owned())]);
             }
         }
     }
@@ -105,34 +105,34 @@ pub fn npm_licenses(package_lock_text: &str, packages: &[LockedPackage]) -> Vec<
     let mut by_name_version = BTreeMap::new();
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(package_lock_text)
         && let Some(object) = value.as_object()
-        && let Some(detail_map) = object.get("packages").and_then(|v| v.as_object())
+        && let Some(detail_map) = object.get("packages").and_then(|json| json.as_object())
     {
         for (path, detail) in detail_map {
-            let Some(detail) = detail.as_object() else {
+            let Some(detail_object) = detail.as_object() else {
                 continue;
             };
-            let Ok(Some(name)) = package_lock_identity(path, detail) else {
+            let Ok(Some(name)) = package_lock_identity(path, detail_object) else {
                 continue;
             };
-            let version = detail
+            let version = detail_object
                 .get("version")
-                .and_then(|v| v.as_str())
+                .and_then(|json| json.as_str())
                 .unwrap_or("")
                 .trim();
             if version.is_empty() || version.starts_with("file:") || version.starts_with("link:") {
                 continue;
             }
-            let license = detail
+            let license = detail_object
                 .get("license")
-                .and_then(|v| v.as_str())
+                .and_then(|json| json.as_str())
                 .unwrap_or("UNKNOWN")
                 .trim();
-            let license = if license.is_empty() {
+            let license_checked = if license.is_empty() {
                 "UNKNOWN"
             } else {
                 license
             };
-            by_name_version.insert((name, version.to_owned()), license.to_owned());
+            by_name_version.extend([((name, version.to_owned()), license_checked.to_owned())]);
         }
     }
     packages

@@ -99,9 +99,9 @@ mod tests {
             outcome(AuditFamily::License, FamilyStatus::Clean),
         ]);
         assert!(report.is_clean());
-        assert_eq!(report.incomplete(), [] as [AuditFamily; 0]);
+        assert_eq!(report.incomplete(), Vec::<AuditFamily>::new());
         assert_eq!(exit_code(&report), EXIT_SUCCESS);
-        assert_eq!(exit_code(&report), 0);
+        assert_eq!(exit_code(&report), 0_i32);
     }
 
     #[test]
@@ -112,7 +112,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(exit_code(&report), EXIT_FAILURE);
-        assert_eq!(exit_code(&report), 1);
+        assert_eq!(exit_code(&report), 1_i32);
     }
 
     #[test]
@@ -123,7 +123,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(report.incomplete(), vec![AuditFamily::License]);
-        assert_eq!(exit_code(&report), 1);
+        assert_eq!(exit_code(&report), 1_i32);
     }
 
     #[test]
@@ -144,6 +144,6 @@ mod tests {
     fn empty_report_exits_zero_without_claiming_clean() {
         let report = AuditReport::aggregate(vec![]);
         assert!(!report.is_clean());
-        assert_eq!(exit_code(&report), 0);
+        assert_eq!(exit_code(&report), 0_i32);
     }
 }

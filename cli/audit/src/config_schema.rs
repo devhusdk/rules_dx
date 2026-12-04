@@ -7,7 +7,7 @@ use crate::license_policy::LicensesFile;
 fn render<T: JsonSchema>(title: &str) -> String {
     let generator = SchemaSettings::draft07().into_generator();
     let mut schema = generator.into_root_schema_for::<T>();
-    schema.insert("title".to_owned(), title.into());
+    schema.extend([("title".to_owned(), title.into())]);
     format!("{:#}\n", schema.as_value())
 }
 

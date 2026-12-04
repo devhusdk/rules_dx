@@ -30,10 +30,10 @@ fn typo_key_is_rejected() {
 #[test]
 fn schema_version_is_required_and_extends_is_unknown() {
     for schema in [security_schema(), licenses_schema()] {
-        let schema = validator(&schema);
-        assert!(schema.is_valid(&toml_value("schema_version = 1")));
-        assert!(!schema.is_valid(&toml_value("")));
-        assert!(!schema.is_valid(&toml_value("schema_version = 1\nextends = \"base.toml\"")));
+        let schema_2 = validator(&schema);
+        assert!(schema_2.is_valid(&toml_value("schema_version = 1")));
+        assert!(!schema_2.is_valid(&toml_value("")));
+        assert!(!schema_2.is_valid(&toml_value("schema_version = 1\nextends = \"base.toml\"")));
     }
 }
 

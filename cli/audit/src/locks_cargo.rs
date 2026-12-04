@@ -4,8 +4,8 @@ use crate::locks;
 
 /// Parse cargo lock.
 #[inline]
-pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let lockfile: cargo_lock::Lockfile = text
         .parse()
         .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
@@ -36,8 +36,8 @@ pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         }
         out.push(LockedPackage::new("cargo", name, version));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
@@ -58,8 +58,8 @@ pub struct CargoLockEntry {
 
 /// Cargo lock graph.
 #[inline]
-pub fn cargo_lock_graph(text: &str) -> Result<Vec<CargoLockEntry>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
+    let text = locks::strip_bom(input);
     let lockfile: cargo_lock::Lockfile = text
         .parse()
         .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
@@ -90,6 +90,6 @@ pub fn cargo_lock_graph(text: &str) -> Result<Vec<CargoLockEntry>, DxError> {
             }
         })
         .collect();
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
 }

@@ -12,8 +12,8 @@ enum Source {
 
 /// Parse gemfile lock.
 #[inline]
-pub fn parse_gemfile_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(text);
+pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let mut source: Option<Source> = None;
     let mut in_specs = false;
     let mut saw_section = false;
@@ -57,19 +57,19 @@ pub fn parse_gemfile_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             continue;
         };
         let (version, platform) = split_gem_lock_version(&locked);
-        let (version, platform) = (version.to_owned(), platform.map(str::to_owned));
+        let (version_owned, platform_owned) = (version.to_owned(), platform.map(str::to_owned));
         out.push(LockedPackage {
             is_git: source == Some(Source::Git),
             is_private: source == Some(Source::Path),
-            platform,
-            ..LockedPackage::new("ruby", name, version)
+            platform_owned,
+            ..LockedPackage::new("ruby", name, version_owned)
         });
     }
     if !saw_section {
         return Err(DxError::failure("invalid lock: missing GEM section"));
     }
-    out.sort_by(|a, b| (&a.name, &a.version, &a.platform).cmp(&(&b.name, &b.version, &b.platform)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version && a.platform == b.platform);
+    out.sort_by(|left, right| (&left.name, &left.version, &left.platform).cmp(&(&right.name, &right.version, &right.platform)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.platform == later.platform);
     Ok(out)
 }
 

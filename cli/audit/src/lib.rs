@@ -142,6 +142,6 @@ mod tests {
             families: vec![AuditFamily::Security],
             scope: AuditScope::Only(Vec::new()),
         };
-        assert_eq!(nothing.effective_scopes(), [] as [String; 0]);
+        assert_eq!(nothing.effective_scopes(), Vec::<String>::new());
     }
 }

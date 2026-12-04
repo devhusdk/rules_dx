@@ -3,9 +3,9 @@ use pep440_rs::Version;
 use core::str::FromStr;
 
 fn clause(part: &str) -> Option<(&str, Version)> {
-    let part = part.trim();
+    let part_trimmed = part.trim();
     for op in [">=", "<=", "!=", "==", ">", "<", "="] {
-        if let Some(rest) = part.strip_prefix(op) {
+        if let Some(rest) = part_trimmed.strip_prefix(op) {
             let version = Version::from_str(rest.trim()).ok()?;
             return Some((op, version));
         }
@@ -19,20 +19,20 @@ fn single_exact_clause(scope: &str) -> bool {
 
 #[must_use]
 pub(in crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
-    let scope = scope.trim();
-    if scope.is_empty() {
+    let scope_trimmed = scope.trim();
+    if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
     }
     let Ok(locked) = Version::from_str(version.trim()) else {
         return VersionScope::Incomplete;
     };
-    if scope == "*" {
+    if scope_trimmed == "*" {
         return VersionScope::Affected;
     }
     let mut affected = true;
-    for part in scope.split(',') {
+    for part in scope_trimmed.split(',') {
         let Some((op, bound)) = clause(part) else {
-            if single_exact_clause(scope) {
+            if single_exact_clause(scope_trimmed) {
                 return VersionScope::Unaffected;
             }
             return VersionScope::Incomplete;

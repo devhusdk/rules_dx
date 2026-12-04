@@ -56,17 +56,17 @@ fn single_listed_tables_validate() {
 #[test]
 fn identity_in_two_lists_fails() {
     let mut bad = tables();
-    bad.deny.insert("MIT".to_owned());
+    bad.deny.extend(["MIT".to_owned()]);
     assert_eq!(
         bad.validate(),
         Err(PolicyProblem::MultiListed {
             identity: "MIT".to_owned()
         })
     );
-    let mut bad = tables();
-    bad.review.insert("AGPL-3.0-only".to_owned());
+    let mut bad_2 = tables();
+    bad_2.review.extend(["AGPL-3.0-only".to_owned()]);
     assert!(matches!(
-        bad.validate(),
+        bad_2.validate(),
         Err(PolicyProblem::MultiListed { .. })
     ));
 }
@@ -199,16 +199,16 @@ fn license_exception_rejects_empty_fields_bad_dates_and_expiry() {
         validate_license_exception(&bad, "2026-09-14"),
         Err(PolicyProblem::ExceptionMissingField { field: "reason" })
     );
-    let mut bad = exception();
-    bad.expires = "2027-02-29".to_owned();
-    assert!(validate_license_exception(&bad, "2026-09-14").is_err());
-    assert!(validate_license_exception(&exception(), "2027-03-01").is_err());
+    let mut bad_3 = exception();
+    bad_3.expires = "2027-02-29".to_owned();
+    drop(validate_license_exception(&bad_3, "2026-09-14").unwrap_err());
+    drop(validate_license_exception(&exception(), "2027-03-01").unwrap_err());
 }
 
 #[test]
 fn license_exception_without_finding_is_obsolete() {
     assert!(is_obsolete(&exception(), &[]));
-    assert!(check_applies(&exception(), &[]).is_err());
+    drop(check_applies(&exception(), &[]).unwrap_err());
     assert!(!is_obsolete(&exception(), &[finding()]));
     let other_set = LicenseFinding {
         set: "npm".to_owned(),
@@ -541,7 +541,7 @@ fn loader_validates_tables_and_set_adjustments() {
 fn loaded_exceptions_validate_against_audit_date() {
     let policy = load(doc_example()).expect("doc example loads");
     validate_license_exception(&policy.exceptions[0], "2026-09-14").expect("valid");
-    assert!(validate_license_exception(&policy.exceptions[0], "2027-03-01").is_err());
+    drop(validate_license_exception(&policy.exceptions[0], "2027-03-01").unwrap_err());
 }
 
 #[test]

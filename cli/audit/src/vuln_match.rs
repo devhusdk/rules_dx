@@ -38,13 +38,13 @@ pub(in crate) fn version_assess(set: &str, scope: &str, version: &str) -> Versio
 /// Exact scope.
 #[inline]
 pub fn exact_scope(set: &str, version: &str) -> String {
-    let version = version.trim();
+    let version_trimmed = version.trim();
     match set {
-        "nuget" | "maven" => version.to_owned(),
-        "cargo" | "go" => format!("={}", version.split('+').next().unwrap_or(version)),
-        "npm" | "ruby" | "uv" | "cpan" => format!("={version}"),
-        family if is_version_family(family) => format!("={version}"),
-        _ => version.to_owned(),
+        "nuget" | "maven" => version_trimmed.to_owned(),
+        "cargo" | "go" => format!("={}", version_trimmed.split('+').next().unwrap_or(version_trimmed)),
+        "npm" | "ruby" | "uv" | "cpan" => format!("={version_trimmed}"),
+        family if is_version_family(family) => format!("={version_trimmed}"),
+        _ => version_trimmed.to_owned(),
     }
 }
 
@@ -163,8 +163,8 @@ pub fn match_packages(
         }
     }
     findings
-        .sort_by(|a, b| (&a.set, &a.package, &a.advisory).cmp(&(&b.set, &b.package, &b.advisory)));
-    unassessed.sort_by(|a, b| (&a.set, &a.package).cmp(&(&b.set, &b.package)));
+        .sort_by(|left, right| (&left.set, &left.package, &left.advisory).cmp(&(&right.set, &right.package, &right.advisory)));
+    unassessed.sort_by(|left, right| (&left.set, &left.package).cmp(&(&right.set, &right.package)));
     unassessed.dedup();
     (findings, unassessed)
 }

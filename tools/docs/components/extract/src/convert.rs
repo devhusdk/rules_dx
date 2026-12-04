@@ -13,9 +13,13 @@ pub const SCHEMA: &str = "dx-component-meta/1";
 /// The caller-provided identity of one shard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
+    /// The `language` field.
     pub language: String,
+    /// The `package` field.
     pub package: String,
+    /// The `source_prefix` field.
     pub source_prefix: String,
+    /// The `config` field.
     pub config: String,
 }
 
@@ -24,6 +28,7 @@ pub struct Settings {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtractError> {
     let root: Value = serde_json::from_str(json).map_err(ComponentExtractError::Malformed)?;
     let schema = text(&root, "schema");

@@ -1,0 +1,8 @@
+# dx: override of base 1272e90f798d21e4240db28dc9d672292f61b046
+# Fail sooner on slow or redirecting links.
+timeout = 10
+max_retries = 1
+max_redirects = 5
+
+# An MDX attribute such as src={logo} is a JSX expression, not a link.
+exclude = ["%7B.*%7D"]

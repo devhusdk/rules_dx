@@ -10,6 +10,10 @@ exports_files([
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:languages/go.md",
+        "//docs:support-matrix.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

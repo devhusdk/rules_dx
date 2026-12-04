@@ -64,6 +64,13 @@ def consumer_fixture_paths(paths):
             langs.setdefault(path.partition("/")[0], []).append(path)
     return langs
 
+def with_default_modules(lang, texts, template, version):
+    """Returns the fixture texts of a language, with the default consumer.MODULE.bazel added when it has none."""
+    path = lang + "/tests/consumer/consumer.MODULE.bazel"
+    if path in texts:
+        return texts
+    return dict(texts, **{path: template.replace("{version}", version)})
+
 def _entry(parent, entry):
     is_dir = entry.is_dir
     return struct(
@@ -126,10 +133,13 @@ def _consumer_fixtures_impl(rctx):
         rctx.watch(consumer)
         if lang_json.exists and consumer.is_dir:
             roots.append(entry.name + "/tests/consumer")
+    template = rctx.read(Label("//tools/testing/consumer:consumer_module.tmpl"), watch = "yes")
+    version = rctx.read(root.get_child(".dx", "pins"), watch = "yes").split(" ")[0].strip()
     everything = {}
     exported = ["consumer.json"]
     for lang, paths in consumer_fixture_paths(walk({}, readdir, roots).files).items():
         texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "yes") for path in paths}
+        texts = with_default_modules(lang, texts, template, version)
         rctx.file(lang + ".json", json.encode(texts))
         everything.update(texts)
         exported.append(lang + ".json")
@@ -139,7 +149,7 @@ def _consumer_fixtures_impl(rctx):
 
 consumer_fixtures = repository_rule(
     implementation = _consumer_fixtures_impl,
-    doc = "Snapshots the text files under the tests/consumer directory of each language with a lang.json, one JSON file per language and one of all, walking only those directories and watching each directory and file it reads.",
+    doc = "Snapshots the text files under the tests/consumer directory of each language with a lang.json, adding the default consumer.MODULE.bazel where it has none, one JSON file per language and one of all, walking only those directories and watching each directory and file it reads.",
 )
 
 _API_INTERNAL_MACROS = ["real_source_target"]

@@ -27,7 +27,7 @@ It sets the version in:
 - `cli/adopt/src/version.rs`: `DX_VERSION` and `MODULE_VERSION`
 - `cli/shim/src/protocol.rs`: `SHIM_VERSION`
 - `.dx/pins`: the repository's own dx pin, which `dx check` compares with `DX_VERSION`
-- `<dir>/tests/consumer/consumer.MODULE.bazel`: the `rules_dx` `bazel_dep` that `dx init` writes
+- `<dir>/tests/consumer/consumer.MODULE.bazel`: the `rules_dx` `bazel_dep` that `dx init` writes, where the fixture keeps its own module
 
 It also points these pins at a commit of `main`, and refreshes `tools/ci/starter_pin.sha256`:
 

@@ -1,6 +1,8 @@
 """Tests for rebasing language README links."""
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,6 +11,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import languages
 
 BLOB = languages.REPO_BLOB
+
+
+class ConsumerModuleTest(unittest.TestCase):
+    """Check which consumer MODULE.bazel text a page shows."""
+
+    def setUp(self) -> None:
+        """Write a template and one fixture with its own module under a scratch root."""
+        self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        template = self.root / languages.CONSUMER_TEMPLATE
+        template.parent.mkdir(parents=True)
+        template.write_text('dep "{version}"\n', encoding="utf-8")
+        own = self.root / "cc/tests/consumer/consumer.MODULE.bazel"
+        own.parent.mkdir(parents=True)
+        own.write_text("own\n", encoding="utf-8")
+        for lang in ("go", "cc"):
+            build = self.root / lang / "tests/consumer/BUILD.bazel"
+            build.parent.mkdir(parents=True, exist_ok=True)
+            build.write_text("", encoding="utf-8")
+
+    def test_missing_fixture_module_is_the_template(self) -> None:
+        """Show the template when the fixture has no module."""
+        assert (
+            languages.consumer_module(self.root, "go/tests/consumer")
+            == 'dep "<release>"\n'
+        )
+
+    def test_language_without_fixture_has_no_module(self) -> None:
+        """Show nothing when the language has no consumer fixture."""
+        assert languages.consumer_module(self.root, "dotnet/tests/consumer") is None
+
+    def test_fixture_module_wins(self) -> None:
+        """Show the fixture module when it exists."""
+        assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
 
 
 class RebaseLinksTest(unittest.TestCase):

@@ -1,3 +1,6 @@
+//! The crate.
+use std::fs;
+use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 
 use dx_release_tools::candidate::{
@@ -31,8 +34,8 @@ ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
 fn write(path: &Path, bytes: &[u8]) {
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    std::fs::write(path, bytes).expect("write");
+    fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+    fs::write(path, bytes).expect("write");
 }
 
 struct Fixture {
@@ -58,8 +61,8 @@ impl Fixture {
             .tempdir()
             .expect("scratch");
         let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).expect("repo");
-        dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
+        fs::create_dir_all(&repo).expect("repo");
+        let _unused1 = dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
         write(&repo.join("MODULE.bazel"), MODULE.as_bytes());
         write(
             &repo.join("patches/BUILD.bazel"),
@@ -76,7 +79,7 @@ impl Fixture {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(repo.join("tool.sh"), std::fs::Permissions::from_mode(0o755))
+            fs::set_permissions(repo.join("tool.sh"), Permissions::from_mode(0o755))
                 .expect("chmod");
         }
         write(
@@ -92,14 +95,16 @@ impl Fixture {
         }
         write(&repo.join(PINS_PATH), b"SHA256 = {\"dx\": \"\"}\n");
         write(&repo.join(RUNTIMES_PATH), b"{}\n");
-        dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["update-index", "--chmod=+x", "tool.sh"]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "candidate"]).unwrap();
+        let _unused2 = dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
+        let _unused3 =
+            dx_test_scratch::git(&repo, &repo, &["update-index", "--chmod=+x", "tool.sh"]).unwrap();
+        let _unused4 =
+            dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "candidate"]).unwrap();
         let head = dx_test_scratch::git(&repo, &repo, &["rev-parse", "HEAD"]).unwrap();
         let canonical = dir.path().join("canonical.git");
         let foreign = dir.path().join("foreign.git");
         for remote in [&canonical, &foreign] {
-            dx_test_scratch::git(
+            let _unused5 = dx_test_scratch::git(
                 dir.path(),
                 dir.path(),
                 &["init", "-q", "--bare", remote.to_str().expect("utf8")],
@@ -149,7 +154,7 @@ impl Fixture {
     }
 
     fn push_tag(&self, remote: &Path) {
-        dx_test_scratch::git(
+        let _unused6 = dx_test_scratch::git(
             &self.repo,
             &self.repo,
             &[
@@ -164,14 +169,16 @@ impl Fixture {
 
     fn advance(&self) -> String {
         write(&self.repo.join("later.txt"), b"later\n");
-        dx_test_scratch::git(&self.repo, &self.repo, &["add", "later.txt"]).unwrap();
-        dx_test_scratch::git(&self.repo, &self.repo, &["commit", "-q", "-m", "later"]).unwrap();
+        let _unused7 = dx_test_scratch::git(&self.repo, &self.repo, &["add", "later.txt"]).unwrap();
+        let _unused8 =
+            dx_test_scratch::git(&self.repo, &self.repo, &["commit", "-q", "-m", "later"]).unwrap();
         dx_test_scratch::git(&self.repo, &self.repo, &["rev-parse", "HEAD"]).unwrap()
     }
 
     fn archive(&self, name: &str) -> PathBuf {
         let path = self.path(name);
-        build_source_archive(&self.repo, &self.candidate(), &path, &[]).expect("archive");
+        let _unused9 =
+            build_source_archive(&self.repo, &self.candidate(), &path, &[]).expect("archive");
         path
     }
 }
@@ -226,8 +233,8 @@ fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
     for (path, data) in extra {
         write(&consumer.join(path), data);
     }
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
-    dx_test_scratch::git(
+    let _unused10 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
+    let _unused11 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["commit", "-q", "-m", "consumer"],
@@ -310,8 +317,8 @@ fn archive_builds_identical_bytes_and_digest() {
     let two = build_source_archive(&fixture.repo, &candidate, &second, &[]).expect("second");
     assert_eq!(one, two);
     assert_eq!(
-        std::fs::read(&first).expect("first"),
-        std::fs::read(&second).expect("second")
+        fs::read(&first).expect("first"),
+        fs::read(&second).expect("second")
     );
     assert_eq!(
         one.digest,
@@ -327,7 +334,7 @@ fn archive_builds_identical_bytes_and_digest() {
 #[test]
 fn archive_members_equal_the_commit_tree() {
     let fixture = Fixture::new();
-    std::fs::remove_file(fixture.repo.join(".gitattributes")).expect("attributes");
+    fs::remove_file(fixture.repo.join(".gitattributes")).expect("attributes");
     let archive = fixture.archive("tree.tar.gz");
     let tree = dx_test_scratch::git(
         &fixture.repo,
@@ -395,8 +402,8 @@ fn archive_applies_checkout_attributes_only_where_they_change_bytes() {
         b"* text=auto eol=lf\n*.cmd text eol=crlf\n*.id ident\n",
     );
     write(&fixture.repo.join("v.id"), b"$Id$\n");
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
-    dx_test_scratch::git(
+    let _unused12 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
+    let _unused13 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["commit", "-q", "-m", "attrs"],
@@ -405,7 +412,8 @@ fn archive_applies_checkout_attributes_only_where_they_change_bytes() {
     let head = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]).unwrap();
     let candidate = Candidate::new(VERSION, &head).expect("candidate");
     let archive = fixture.path("attrs.tar.gz");
-    build_source_archive(&fixture.repo, &candidate, &archive, &[]).expect("archive");
+    let _unused14 =
+        build_source_archive(&fixture.repo, &candidate, &archive, &[]).expect("archive");
     source_archive_error(&archive, &fixture.repo, &candidate, &[]).expect("verifies");
     let member = |name: &str| {
         dx_deploy_tools::archive_read_member(&archive, &format!("rules_dx-{VERSION}/{name}"))
@@ -428,7 +436,8 @@ fn archive_reads_attributes_from_the_commit_not_the_checkout() {
         &fixture.repo.join(".gitattributes"),
         b"*.sh text eol=crlf\n",
     );
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", ".gitattributes"]).unwrap();
+    let _unused15 =
+        dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", ".gitattributes"]).unwrap();
     let archive = fixture.archive("committed.tar.gz");
     let member = |name: &str| {
         dx_deploy_tools::archive_read_member(&archive, &format!("rules_dx-{VERSION}/{name}"))
@@ -447,7 +456,7 @@ fn archive_swaps_in_only_the_pins_file() {
     let candidate = fixture.candidate();
     let plain = fixture.archive("plain.tar.gz");
     let filled = fixture.path("filled.tar.gz");
-    build_source_archive(
+    let _unused16 = build_source_archive(
         &fixture.repo,
         &candidate,
         &filled,
@@ -473,7 +482,7 @@ fn archive_check_needs_the_same_pins() {
     let fixture = Fixture::new();
     let candidate = fixture.candidate();
     let filled = fixture.path("filled.tar.gz");
-    build_source_archive(
+    let _unused17 = build_source_archive(
         &fixture.repo,
         &candidate,
         &filled,
@@ -525,7 +534,7 @@ fn archive_check_with_pins_still_rejects_other_changes() {
     let fixture = Fixture::new();
     let candidate = fixture.candidate();
     let filled = fixture.path("filled.tar.gz");
-    build_source_archive(
+    let _unused18 = build_source_archive(
         &fixture.repo,
         &candidate,
         &filled,
@@ -554,8 +563,9 @@ fn archive_check_with_pins_still_rejects_other_changes() {
 #[test]
 fn pins_need_a_pins_file_in_the_commit() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["rm", "-q", PINS_PATH]).unwrap();
-    dx_test_scratch::git(
+    let _unused19 =
+        dx_test_scratch::git(&fixture.repo, &fixture.repo, &["rm", "-q", PINS_PATH]).unwrap();
+    let _unused20 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["commit", "-q", "-m", "no pins"],
@@ -572,7 +582,7 @@ fn pins_need_a_pins_file_in_the_commit() {
         want
     );
     let plain = fixture.path("plain.tar.gz");
-    build_source_archive(&fixture.repo, &candidate, &plain, &[]).expect("plain");
+    let _unused21 = build_source_archive(&fixture.repo, &candidate, &plain, &[]).expect("plain");
     assert_eq!(
         source_archive_error(
             &plain,
@@ -593,7 +603,8 @@ fn release_source_with_overrides_verifies_and_carries_them() {
     let candidate = fixture.candidate();
     let out = fixture.path("out");
     let overrides: &[(&str, &[u8])] = &[(PINS_PATH, FILLED_PINS), (RUNTIMES_PATH, FILLED_RUNTIMES)];
-    write_release_source(&fixture.repo, &candidate, &out, overrides).expect("release");
+    let _unused22 =
+        write_release_source(&fixture.repo, &candidate, &out, overrides).expect("release");
     let archive = out.join(format!("rules_dx-{VERSION}.tar.gz"));
     source_archive_error(&archive, &fixture.repo, &candidate, overrides).expect("verifies");
     for (path, data) in overrides {
@@ -718,11 +729,12 @@ fn archive_rejects_a_wrong_strip_prefix() {
 fn archive_rejects_a_foreign_sha() {
     let fixture = Fixture::new();
     let other = fixture.path("other");
-    std::fs::create_dir_all(&other).expect("other");
-    dx_test_scratch::git(&other, &other, &["init", "-q"]).unwrap();
+    fs::create_dir_all(&other).expect("other");
+    let _unused23 = dx_test_scratch::git(&other, &other, &["init", "-q"]).unwrap();
     write(&other.join("x.txt"), b"x\n");
-    dx_test_scratch::git(&other, &other, &["add", "-A"]).unwrap();
-    dx_test_scratch::git(&other, &other, &["commit", "-q", "-m", "foreign"]).unwrap();
+    let _unused24 = dx_test_scratch::git(&other, &other, &["add", "-A"]).unwrap();
+    let _unused25 =
+        dx_test_scratch::git(&other, &other, &["commit", "-q", "-m", "foreign"]).unwrap();
     let foreign = dx_test_scratch::git(&other, &other, &["rev-parse", "HEAD"]).unwrap();
     let candidate = Candidate::new(VERSION, &foreign).expect("candidate");
     let dst = fixture.path("foreign.tar.gz");
@@ -745,8 +757,8 @@ fn archive_rejects_a_foreign_sha() {
 fn archive_rejects_symlinks() {
     let fixture = Fixture::new();
     std::os::unix::fs::symlink("MODULE.bazel", fixture.repo.join("link")).expect("symlink");
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "link"]).unwrap();
-    dx_test_scratch::git(
+    let _unused26 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "link"]).unwrap();
+    let _unused27 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["commit", "-q", "-m", "link"],
@@ -776,9 +788,9 @@ fn registry_stage_passes_bcr_check_and_keeps_deps() {
         registry
     );
     let version_dir = registry.join("modules/rules_dx").join(VERSION);
-    let source = std::fs::read_to_string(version_dir.join("source.json")).expect("source");
+    let source = fs::read_to_string(version_dir.join("source.json")).expect("source");
     bcr_candidate_error(&source, "rules_dx", VERSION, &digest).expect("bcr check");
-    let module = std::fs::read_to_string(version_dir.join("MODULE.bazel")).expect("module");
+    let module = fs::read_to_string(version_dir.join("MODULE.bazel")).expect("module");
     assert_eq!(
         module,
         candidate_module_file(MODULE, VERSION).expect("module file")
@@ -791,10 +803,10 @@ fn registry_stage_passes_bcr_check_and_keeps_deps() {
         "mirror/github.com/devhusdk/rules_dx/releases/download/{TAG}/rules_dx-{VERSION}.tar.gz"
     ));
     assert_eq!(
-        std::fs::read(&mirrored).expect("mirror"),
-        std::fs::read(&archive).expect("archive")
+        fs::read(&mirrored).expect("mirror"),
+        fs::read(&archive).expect("archive")
     );
-    let config = std::fs::read_to_string(registry.join("bazel_registry.json")).expect("config");
+    let config = fs::read_to_string(registry.join("bazel_registry.json")).expect("config");
     let spelled = registry.to_string_lossy().replace('\\', "/");
     let base = if spelled.starts_with('/') {
         format!("file://{spelled}")
@@ -803,7 +815,7 @@ fn registry_stage_passes_bcr_check_and_keeps_deps() {
     };
     assert!(config.contains(&format!("{base}/mirror/")), "{config}");
     let metadata =
-        std::fs::read_to_string(registry.join("modules/rules_dx/metadata.json")).expect("meta");
+        fs::read_to_string(registry.join("modules/rules_dx/metadata.json")).expect("meta");
     assert!(metadata.contains("\"1.2.3-rc1\""), "{metadata}");
     assert_eq!(fixture.refs(), before);
 }
@@ -815,8 +827,8 @@ fn registry_source_rejects_wrong_version_prefix_and_integrity() {
     let archive = fixture.archive("good.tar.gz");
     let digest = dx_digest::sha256_file_hex(&archive).expect("digest");
     let registry = fixture.path("registry");
-    stage_local_registry(&registry, &candidate, &archive).expect("registry");
-    let source = std::fs::read_to_string(registry.join("modules/rules_dx/1.2.3-rc1/source.json"))
+    let _unused28 = stage_local_registry(&registry, &candidate, &archive).expect("registry");
+    let source = fs::read_to_string(registry.join("modules/rules_dx/1.2.3-rc1/source.json"))
         .expect("source");
     let error = bcr_candidate_error(&source, "rules_dx", "1.2.4", &digest).expect_err("version");
     assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
@@ -847,7 +859,7 @@ fn registry_source_rejects_wrong_version_prefix_and_integrity() {
 #[test]
 fn tag_lightweight_is_peeled_through_ls_remote() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
+    let _unused29 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
     fixture.push_tag(&fixture.canonical);
     let before = fixture.refs();
     let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
@@ -868,7 +880,7 @@ fn tag_lightweight_is_peeled_through_ls_remote() {
 #[test]
 fn tag_annotated_is_peeled_through_ls_remote() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(
+    let _unused30 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["tag", "-a", "-m", "candidate", TAG],
@@ -893,14 +905,14 @@ fn tag_annotated_is_peeled_through_ls_remote() {
     );
     let state = read_git_state(Some(&fixture.repo), TAG).expect("state");
     assert_eq!(state.tag_commit.as_deref(), Some(fixture.head.as_str()));
-    live_run(&fixture, &fixture.head).expect("live");
+    let _unused31 = live_run(&fixture, &fixture.head).expect("live");
     assert_eq!(fixture.refs(), before);
 }
 
 #[test]
 fn tag_moved_to_another_commit_points_elsewhere() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(
+    let _unused32 = dx_test_scratch::git(
         &fixture.repo,
         &fixture.repo,
         &["tag", "-a", "-m", "old", TAG],
@@ -933,7 +945,7 @@ fn tag_moved_to_another_commit_points_elsewhere() {
 #[test]
 fn tag_stale_sha_fails_when_head_moved_on() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
+    let _unused33 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
     let newer = fixture.advance();
     let before = fixture.refs();
     assert_eq!(
@@ -962,7 +974,7 @@ fn tag_missing_locally_fails() {
 #[test]
 fn remote_tag_only_in_the_foreign_remote_fails() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
+    let _unused34 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
     fixture.push_tag(&fixture.foreign);
     let before = fixture.refs();
     assert!(before.1.contains(TAG));
@@ -1017,7 +1029,7 @@ fn remote_nonexistent_path_surfaces_the_git_error() {
 #[test]
 fn tag_dirty_tree_and_non_repo_fail_closed() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
+    let _unused35 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
     let before = fixture.refs();
     write(
         &fixture.repo.join("MODULE.bazel"),
@@ -1028,7 +1040,7 @@ fn tag_dirty_tree_and_non_repo_fail_closed() {
         Err("release: tree is dirty; release requires a clean tree".to_owned())
     );
     let plain = fixture.path("plain");
-    std::fs::create_dir_all(&plain).expect("plain");
+    fs::create_dir_all(&plain).expect("plain");
     let error = failed_detail(release_run(TAG, Some(&fixture.head), "1", false, || {
         read_git_state(Some(&plain), TAG)
     }))
@@ -1054,12 +1066,12 @@ fn release_source_writes_archive_sidecar_and_source_json() {
         dx_digest::sha256_file_hex(&archive).expect("digest")
     );
     assert_eq!(
-        std::fs::read_to_string(out.join(format!("{name}.sha256"))).expect("sidecar"),
+        fs::read_to_string(out.join(format!("{name}.sha256"))).expect("sidecar"),
         format!("{}  {name}\n", built.digest)
     );
-    let text = std::fs::read_to_string(out.join("source.json")).expect("source.json");
+    let text = fs::read_to_string(out.join("source.json")).expect("source.json");
     bcr_candidate_error(&text, "rules_dx", VERSION, &built.digest).expect("source.json");
-    let names: Vec<String> = std::fs::read_dir(&out)
+    let names: Vec<String> = fs::read_dir(&out)
         .expect("dir")
         .map(|entry| {
             entry
@@ -1084,17 +1096,17 @@ fn release_source_is_idempotent_and_byte_identical() {
     let candidate = fixture.candidate();
     let one = fixture.path("one");
     let two = fixture.path("two");
-    write_release_source(&fixture.repo, &candidate, &one, &[]).expect("one");
-    write_release_source(&fixture.repo, &candidate, &two, &[]).expect("two");
-    write_release_source(&fixture.repo, &candidate, &one, &[]).expect("rerun");
+    let _unused36 = write_release_source(&fixture.repo, &candidate, &one, &[]).expect("one");
+    let _unused37 = write_release_source(&fixture.repo, &candidate, &two, &[]).expect("two");
+    let _unused38 = write_release_source(&fixture.repo, &candidate, &one, &[]).expect("rerun");
     for file in [
         format!("rules_dx-{VERSION}.tar.gz"),
         format!("rules_dx-{VERSION}.tar.gz.sha256"),
         "source.json".to_owned(),
     ] {
         assert_eq!(
-            std::fs::read(one.join(&file)).expect("one"),
-            std::fs::read(two.join(&file)).expect("two"),
+            fs::read(one.join(&file)).expect("one"),
+            fs::read(two.join(&file)).expect("two"),
             "{file}"
         );
     }

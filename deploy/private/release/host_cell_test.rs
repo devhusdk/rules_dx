@@ -1,11 +1,16 @@
+//! The crate.
+use dx_release_tools::cell;
 use dx_testing::{env_file, env_text};
 use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 
 use dx_release_tools::cell::{Cell, parse_matrix};
 
 fn host_cell() -> (Cell, PathBuf) {
-    let matrix = std::fs::read_to_string(env_file("DX_RELEASE_MATRIX")).expect("release matrix");
+    let matrix = fs::read_to_string(env_file("DX_RELEASE_MATRIX")).expect("release matrix");
     let cells = parse_matrix(&matrix).expect("release-matrix/v1");
     let hosts: BTreeSet<String> = env_text("DX_HOST_CELLS")
         .split_whitespace()
@@ -39,7 +44,7 @@ fn host_cell_ships_exactly_its_members() {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    want.insert(cell.exe.clone());
+    let _unused1 = want.insert(cell.exe.clone());
     want.extend(cell.runtime.iter().cloned());
     want.extend(cell.notices.iter().map(|n| format!("notices/{n}")));
     assert_eq!(have, want);
@@ -51,7 +56,7 @@ fn host_cell_ships_exactly_its_members() {
 
 #[test]
 fn windows_host_cell_ships_its_symbols_zip() {
-    let Ok(rel) = std::env::var("DX_HOST_SYMBOLS") else {
+    let Ok(rel) = env::var("DX_HOST_SYMBOLS") else {
         return;
     };
     let (cell, _) = host_cell();
@@ -81,7 +86,7 @@ fn host_cell_notice_lists_shipped_crates_only() {
 fn consumer_template_ships_every_staged_file() {
     let template = env_file("DX_CONSUMER_TEMPLATE");
     let template = template.parent().expect("template dir");
-    for (source, _) in dx_release_tools::cell::CONSUMER_FILES {
+    for (source, _) in cell::CONSUMER_FILES {
         assert!(template.join(source).is_file(), "{source}");
     }
     for forbidden in ["BUILD", "BUILD.bazel", "MODULE.bazel"] {
@@ -93,8 +98,8 @@ fn consumer_template_ships_every_staged_file() {
 fn consumer_template_matches_the_gazelle_fixture() {
     let template = env_file("DX_CONSUMER_TEMPLATE");
     let template = template.parent().expect("template dir");
-    let read = |path: &std::path::Path| std::fs::read(path).expect("read");
-    for (source, dest) in dx_release_tools::cell::CONSUMER_FILES {
+    let read = |path: &Path| fs::read(path).expect("read");
+    for (source, dest) in cell::CONSUMER_FILES {
         let staged = read(&template.join(source));
         let fixtures: &[(&str, &str)] = match dest {
             "BUILD.bazel" => &[

@@ -1,3 +1,4 @@
+//! The crate.
 use dx_release_tools::presubmit::{host_build_flags, host_run_flags, host_targets};
 use dx_release_tools::render_bcr_source_for_digest;
 

@@ -1,4 +1,6 @@
+//! The crate.
 use dx_testing::env_file;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use dx_release_tools::{
@@ -14,19 +16,18 @@ fn scratch() -> tempfile::TempDir {
 }
 
 fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(&path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     path
 }
 
 fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, bytes)
-        .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(&path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     path
 }
 
@@ -69,9 +70,8 @@ fn a_swapped_artifact_breaks_the_sbom_binding() {
         .unwrap_or("artifact.tar.gz")
         .to_owned();
     let staged = dir.path().join("swapped");
-    std::fs::create_dir_all(&staged).unwrap_or_else(|error| panic!("stage dir: {error}"));
-    let mut bytes =
-        std::fs::read(&artifact).unwrap_or_else(|error| panic!("read artifact: {error}"));
+    fs::create_dir_all(&staged).unwrap_or_else(|error| panic!("stage dir: {error}"));
+    let mut bytes = fs::read(&artifact).unwrap_or_else(|error| panic!("read artifact: {error}"));
     bytes.push(b'\n');
     let swapped = write_bytes(&staged, &name, &bytes);
     let error = sbom_verify_files(&swapped, &spdx, &provenance, PROVENANCE_BUILDER_RELEASE)
@@ -231,7 +231,7 @@ fn candidate_source(dir: &Path) -> (PathBuf, String) {
     let digest = dx_digest::sha256_file_hex(&artifact)
         .unwrap_or_else(|error| panic!("hash the archived artifact: {error}"));
     let dst = dir.join("candidate.source.json");
-    write_bcr_source_for_archive(&dst, CANDIDATE_VERSION, &artifact)
+    let _unused1 = write_bcr_source_for_archive(&dst, CANDIDATE_VERSION, &artifact)
         .unwrap_or_else(|error| panic!("write candidate source.json: {error}"));
     (dst, digest)
 }

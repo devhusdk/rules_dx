@@ -150,6 +150,8 @@ class _FixedSourceLoader(importlib.machinery.SourceFileLoader):
         self,
         data: Buffer | str | ast.Module | ast.Expression | ast.Interactive,
         path: bytes | str | os.PathLike[str],
+        # Python 3.15 passes fullname.
+        fullname: str | None = None,
         *,
         _optimize: int = -1,
     ) -> types.CodeType:

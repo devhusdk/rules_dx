@@ -342,7 +342,10 @@ py_unittest_test(
 
 real_source_target(
     name = "corpus_python",
-    python_srcs = glob(["*.py"]),
+    python_srcs = glob(
+        ["*.py"],
+        exclude = ["*_test.py"],
+    ),
     tags = ["corpus"],
 )
 

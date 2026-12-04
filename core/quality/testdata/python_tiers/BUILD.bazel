@@ -21,6 +21,7 @@ exports_files(
         name = "%s_%s" % (tier, name),
         aspect_hints = [":ruff_" + tier],
         python_srcs = [name + ".py"],
+        tags = ["manual"] if name == "strict_only" else [],
     )
     for tier in ["standard", "strict"]
     for name in ["clean", "strict_only"]

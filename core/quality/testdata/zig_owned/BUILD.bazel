@@ -16,4 +16,5 @@ zig_binary(
 zig_binary(
     name = "dirty_bin",
     main = "dirty_main.zig",
+    tags = ["manual"],
 )

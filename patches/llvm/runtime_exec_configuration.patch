@@ -4,8 +4,8 @@ diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD
 new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumers/BUILD.bazel
-@@ -0,0 +1,17 @@
-+load(":runtime_consumers_test.bzl", "consumer_roots", "runtime_bin_dir_probe", "runtime_consumers_test")
+@@ -0,0 +1,27 @@
++load(":runtime_consumers_test.bzl", "consumer_roots", "runtime_bin_dir_probe", "runtime_consumers_test", "runtime_crt_probe", "runtime_msvc_crt_test")
 +
 +runtime_bin_dir_probe(name = "runtime_probe")
 +
@@ -22,12 +22,22 @@ new file mode 100644
 +    name = "runtime_consumers_test",
 +    target_under_test = ":roots",
 +)
++
++runtime_crt_probe(
++    name = "crt_probe",
++    tags = ["manual"],
++)
++
++runtime_msvc_crt_test(
++    name = "runtime_msvc_crt_test",
++    target_under_test = ":crt_probe",
++)
 diff --git a/tests/runtime_consumers/runtime_consumers_test.bzl b/tests/runtime_consumers/runtime_consumers_test.bzl
 new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumers/runtime_consumers_test.bzl
-@@ -0,0 +1,66 @@
-+"""Tests that the target and the exec consumers of a platform share each runtime."""
+@@ -0,0 +1,96 @@
++"""Tests that the target and the exec consumers of a platform share each runtime, built with the consumer MSVC CRT."""
 +
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 +load("@with_cfg.bzl", "with_cfg")
@@ -93,6 +103,36 @@ new file mode 100644
 +    return analysistest.end(env)
 +
 +runtime_consumers_test = analysistest.make(_runtime_consumers_test_impl)
++
++def _crt_probe_impl(ctx):
++    crt = "static_crt" if "static_link_msvcrt" in ctx.features else "dynamic_crt"
++    out = ctx.actions.declare_file("{}.{}.txt".format(ctx.label.name, crt))
++    ctx.actions.write(out, "")
++    return [DefaultInfo(files = depset([out]))]
++
++_crt_probe = rule(
++    implementation = _crt_probe_impl,
++)
++
++_runtime_crt_probe, _runtime_crt_probe_internal = configure_builder_for_runtimes(
++    with_cfg(_crt_probe),
++    "stage1",
++).build()
++
++runtime_crt_probe = runtime_target(_runtime_crt_probe)
++
++def _runtime_msvc_crt_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
++    asserts.equals(env, ["static_crt"], [file.basename.split(".")[-2] for file in files])
++    return analysistest.end(env)
++
++runtime_msvc_crt_test = analysistest.make(
++    _runtime_msvc_crt_test_impl,
++    config_settings = {
++        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++    },
++)
 diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
 --- a/toolchain/runtimes/BUILD.bazel
 +++ b/toolchain/runtimes/BUILD.bazel
@@ -283,8 +323,8 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
 new file mode 100644
 --- /dev/null
 +++ b/toolchain/runtimes/runtime_configuration.bzl
-@@ -0,0 +1,135 @@
-+"""Builds each runtime once for the target and the exec consumers of a platform."""
+@@ -0,0 +1,149 @@
++"""Builds each runtime once for the target and the exec consumers of a platform and MSVC CRT."""
 +
 +load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 +load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
@@ -293,12 +333,21 @@ new file mode 100644
 +_CONSUMER = "//toolchain/runtimes:consumer"
 +_CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
 +
++_FEATURES = "//command_line_option:features"
++
 +_HOST_PLATFORM = "//command_line_option:host_platform"
 +_IS_EXEC = "//command_line_option:is exec configuration"
 +_MACOS_MINIMUM_OS = "//command_line_option:macos_minimum_os"
 +_PLATFORMS = "//command_line_option:platforms"
 +
 +_HOST_PLATFORM_ALIAS = "@@bazel_tools//tools:host_platform"
++
++_MSVC_CRT_FEATURES = [
++    "dynamic_link_msvcrt",
++    "-dynamic_link_msvcrt",
++    "static_link_msvcrt",
++    "-static_link_msvcrt",
++]
 +
 +_SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in SANITIZERS]
 +_HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in SANITIZERS]
@@ -314,6 +363,7 @@ new file mode 100644
 +    host_platform = settings[_HOST_PLATFORM]
 +    result = {_CONSUMER: json.encode({
 +        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
++        "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES],
 +        "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
 +    })}
 +
@@ -326,6 +376,7 @@ new file mode 100644
 +_record_consumer = transition(
 +    implementation = _record_consumer_impl,
 +    inputs = [
++        _FEATURES,
 +        _HOST_PLATFORM,
 +        _IS_EXEC,
 +        _MACOS_MINIMUM_OS,
@@ -335,10 +386,12 @@ new file mode 100644
 +)
 +
 +def _restore_consumer_impl(settings, _attr):
++    features = settings[_FEATURES]
 +    if settings[_CONSUMER]:
 +        consumer = json.decode(settings[_CONSUMER])
 +        macos_minimum_os = consumer["macos_minimum_os"]
 +        platforms = consumer["platforms"]
++        features = [feature for feature in features if feature not in _MSVC_CRT_FEATURES] + consumer["msvc_crt"]
 +    else:
 +        macos_minimum_os = settings[_MACOS_MINIMUM_OS]
 +        platforms = settings[_PLATFORMS]
@@ -346,14 +399,15 @@ new file mode 100644
 +    return {
 +        _CONSUMER: "",
 +        _CONSUMER_PLATFORMS: ",".join([str(platform) for platform in platforms]),
++        _FEATURES: features,
 +        _MACOS_MINIMUM_OS: macos_minimum_os,
 +        _PLATFORMS: platforms,
 +    }
 +
 +_restore_consumer = transition(
 +    implementation = _restore_consumer_impl,
-+    inputs = [_CONSUMER, _MACOS_MINIMUM_OS, _PLATFORMS],
-+    outputs = [_CONSUMER, _CONSUMER_PLATFORMS, _MACOS_MINIMUM_OS, _PLATFORMS],
++    inputs = [_CONSUMER, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
++    outputs = [_CONSUMER, _CONSUMER_PLATFORMS, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
 +)
 +
 +_FORWARDED_PROVIDERS = [CcInfo, CcSharedLibraryInfo, OutputGroupInfo]

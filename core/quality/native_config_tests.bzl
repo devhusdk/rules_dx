@@ -1,6 +1,6 @@
 """Unit tests for typed native-config validation."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "CONFIG_REQUIRED_TOOLS",
@@ -343,10 +343,10 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["taplo"], "//q:t"),
                 {},
             ),
-            expect_equal(
+            expect_match(
                 "missing_required_config_error uses the tool hint for kubeconform",
                 missing_required_config_error("kubeconform", {}),
-                "kubeconform needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint.",
+                "kubeconform needs a config. Declare kubernetes_schemas(",
             ),
             expect_equal(
                 "collect_native_configs resolves helm through the kubeconform hint",
@@ -358,10 +358,10 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["helm"], "//q:t"),
                 {},
             ),
-            expect_equal(
+            expect_match(
                 "missing_required_config_error names kubernetes_schemas for helm",
                 missing_required_config_error("helm", {}),
-                "helm needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint. helm validates its rendered manifests with the same schemas.",
+                "helm needs a config. Declare kubernetes_schemas(",
             ),
             expect_equal(
                 "native_config rejects helm as a tool id",

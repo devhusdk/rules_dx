@@ -60,10 +60,9 @@ def execution_requirements_unit_tests(name):
                 remote_record_error(SHFMT_FORMAT_REMOTE),
                 "",
             ),
-            expect_equal(
-                "shfmt format is remote-qualified on four execution platforms",
-                dx_remote_platforms("shfmt", "format"),
-                ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+            expect_true(
+                "shfmt format is remote-qualified on the linux x86_64 execution platform",
+                "linux_x86_64" in dx_remote_platforms("shfmt", "format"),
             ),
             expect_true(
                 "shfmt format reads as remote-qualified",

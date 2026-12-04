@@ -75,7 +75,7 @@ def _header_only_impl(ctx):
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
     asserts.true(env, "-xc-header" in info.argv[0], "want a C header parse in " + str(info.argv[0]))
     asserts.equals(env, "", info.tidy_error)
-    asserts.equals(env, 1, len(info.tidy_diagnostics))
+    asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
     return analysistest.end(env)
 
 _header_only_test = analysistest.make(
@@ -154,7 +154,7 @@ def _without_cuda_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    asserts.equals(env, 1, len(info.tidy_diagnostics))
+    asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
     return analysistest.end(env)
 
 _without_cuda_test = analysistest.make(

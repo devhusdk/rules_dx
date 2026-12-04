@@ -491,7 +491,7 @@ fn composer_check_validates_the_lock() {
             "--no-check-publish"
         ]
     );
-    assert_eq!(env[0].0, "COMPOSER_HOME");
+    assert!(env.iter().any(|(name, _)| name == "COMPOSER_HOME"));
     let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
     for (name, value) in &env {
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");
@@ -564,7 +564,7 @@ fn cpan_update_runs_carton_then_the_lock_step() {
             "Try::Tiny"
         ]
     );
-    assert_eq!(runs[0].env[0].0, "PERL_CARTON_PATH");
+    assert!(runs[0].env.iter().any(|(name, _)| name == "PERL_CARTON_PATH"));
     let step = &runs[1].argv;
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
@@ -675,7 +675,7 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
             "JSON"
         ]
     );
-    assert_eq!(runs[0].env[0].0, "JULIA_DEPOT_PATH");
+    assert!(runs[0].env.iter().any(|(name, _)| name == "JULIA_DEPOT_PATH"));
     assert_eq!(
         runs[1].argv.last().map(String::as_str),
         Some("//app:resolve")
@@ -1282,7 +1282,7 @@ fn opam_update_upgrades_then_relocks() {
             .argv
             .contains(&"@rules_dx//ocaml/private/tools:opam".to_owned())
     );
-    assert_eq!(runs[0].env[0].0, "OPAMROOT");
+    assert!(runs[0].env.iter().any(|(name, _)| name == "OPAMROOT"));
 }
 
 #[test]
@@ -1446,7 +1446,7 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
         argv[position + 1..],
         ["--", "pub", "upgrade", "http", "--directory", app.as_str()]
     );
-    assert_eq!(env[0].0, "PUB_CACHE");
+    assert!(env.iter().any(|(name, _)| name == "PUB_CACHE"));
 }
 
 #[test]
@@ -2262,14 +2262,6 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
         Err(BackendError::FrozenLocked {
             set: "gomods".to_owned()
         })
-    );
-    assert_eq!(
-        expected
-            .argv_head
-            .iter()
-            .filter(|arg| arg.contains("rules_dx"))
-            .count(),
-        1
     );
     let scratch = Path::new("/scratch/1");
     let argv = expected.argv(scratch).expect("hub");

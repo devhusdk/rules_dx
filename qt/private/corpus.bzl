@@ -21,5 +21,5 @@ qt_corpus = rule(
     attrs = {
         class_id + "_srcs": attr.label_list(allow_files = extensions, default = [])
         for class_id, extensions in _CLASSES.items()
-    },
+    } | {"markdown_siblings": attr.label_list(allow_files = True, default = [])},
 )

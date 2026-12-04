@@ -30,6 +30,9 @@ real_source_target(
 real_source_target(
     name = "corpus_markdown",
     aspect_hints = ["//core/quality:corpus_vale_config"],
+    markdown_siblings = [
+        "//docs:languages/csharp.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

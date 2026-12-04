@@ -51,7 +51,7 @@ def escript_stub_tests(name, size):
     """Analyzes the aspect's escript label on macos_x86_64, which has no OTP cell."""
     _tool_subject(name = name + "_subject", tool = "//erlang/private/tools:escript_or_stub")
     native.filegroup(name = name + "_plain")
-    _aspect_subject(name = name + "_aspect", target = ":" + name + "_plain")
+    _aspect_subject(name = name + "_aspect", target = ":" + name + "_plain", tags = ["manual"])
     label = "//erlang/tests:" + name + "_subject"
     aspect_label = "//erlang/tests:" + name + "_aspect"
     starlark_test(

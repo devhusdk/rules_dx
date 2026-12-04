@@ -6,6 +6,7 @@ load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cuda//cuda/private:providers.bzl", "CudaToolkitInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
 load("//core:resources.bzl", "dx_syntax_resources")
@@ -209,7 +210,7 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
         flags.append("-resource-dir=" + resource_dir)
     return struct(argv = [tidy] + _config_flag(config) + [src, "--"] + flags, error = "")
 
-def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = []):
+def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = ""):
     """Projects an nvcc compile command line into a clang-tidy command line (`-x cuda`)."""
     if len(argv) == 0 or argv[0].replace("\\", "/").rpartition("/")[2] not in ["nvcc", "nvcc.exe"]:
         return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy")
@@ -224,6 +225,9 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = []):
         flags += ["-isystem", include]
     if root != "":
         flags.append("--cuda-path=" + root)
+    if sdk_version != "":
+        # clang guesses CUDA 7.0 without a version file.
+        flags += ["-Xclang", "-target-sdk-version=" + sdk_version]
     i = 1
 
     host_value = False
@@ -382,6 +386,7 @@ _NvccInfo = provider(
     fields = {
         "all_files": "depset of File: the toolchain files nvcc needs.",
         "compiler_executable": "string: the nvcc path.",
+        "sdk_version": "string: the major version of the CUDA toolkit as major.0, a release every clang knows.",
     },
 )
 
@@ -423,7 +428,8 @@ def _clang_syntax_impl(target, ctx):
         toolchain = target[platform_common.ToolchainInfo]
         if not hasattr(toolchain, "cuda_toolkit"):
             return []
-        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable)]
+        toolkit = toolchain.cuda_toolkit[CudaToolkitInfo]
+        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable, sdk_version = "{}.0".format(toolkit.version_major))]
     attrs = ctx.rule.attr
     actions = _compile_actions(target)
     identity = cc_toolchain_identity(ctx)
@@ -469,6 +475,9 @@ def _clang_syntax_impl(target, ctx):
     cuda_keep = [cuda_indices[j] for j in nvcc_syntax_select([actions[i].argv or [] for i in cuda_indices])]
     cuda_headers = depset()
     cuda_includes = []
+    cuda_sdk_version = ""
+    if cuda_keep and ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE] != None:
+        cuda_sdk_version = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo].sdk_version
     if cuda_keep and CcInfo in ctx.attr._cuda_tidy_headers:
         cuda_context = ctx.attr._cuda_tidy_headers[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
@@ -485,7 +494,7 @@ def _clang_syntax_impl(target, ctx):
             if i not in cuda_keep or tidy_error:
                 continue
             src = nvcc_syntax_source(list(argv))
-            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes)
+            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s_%d.log" % (target.label.name, i))
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)

@@ -226,7 +226,7 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
     if root != "":
         flags.append("--cuda-path=" + root)
     if sdk_version != "":
-        # The split toolkit has no version.txt or cuda version.json, so clang assumes CUDA 7.0 and lowers launches to cudaConfigureCall; it rejects minors newer than itself, hence major.0.
+        # clang guesses CUDA 7.0 without a version file.
         flags += ["-Xclang", "-target-sdk-version=" + sdk_version]
     i = 1
 

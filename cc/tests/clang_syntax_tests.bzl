@@ -18,6 +18,10 @@ def _runs(argv, run):
 def _rewrite(argv, src = "a.c", identity = _LLVM):
     return clang_syntax_argv(argv, src, identity)
 
+def _sdk_flag_follows_xclang(argv):
+    flag = "-target-sdk-version=13.0"
+    return flag in argv and argv[argv.index(flag) - 1] == "-Xclang"
+
 def clang_syntax_unit_tests(name, **kwargs):
     starlark_test(
         name = name,
@@ -43,9 +47,14 @@ def clang_syntax_unit_tests(name, **kwargs):
                 True,
             ),
             expect_equal(
-                "CUDA: the toolkit version reaches clang so kernel launches use the new launch API",
-                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cu"], "a.cu", sdk_version = "13.0").argv[10:13],
-                ["--cuda-path=external/cuda", "-Xclang", "-target-sdk-version=13.0"],
+                "CUDA: the toolkit version follows -Xclang so kernel launches use the new launch API",
+                _sdk_flag_follows_xclang(cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cu"], "a.cu", sdk_version = "13.0").argv),
+                True,
+            ),
+            expect_equal(
+                "CUDA: no toolkit version passes no -target-sdk-version",
+                [a for a in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cu"], "a.cu").argv if "-target-sdk-version" in a],
+                [],
             ),
             expect_equal(
                 "CUDA: a header parsed as the main file does not warn about #pragma once",

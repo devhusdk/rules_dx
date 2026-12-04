@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::ecosystem::{
-    ansible, beam, cc, dart, dlang, dotnet, fortran, go, haskell, js, julia, jvm, lua, ocaml,
-    parse_paren_lock, perl, php, powershell, python, ruby, rust, swift, zig,
+    ansible, beam, cc, common::parse_paren_lock, dart, dlang, dotnet, fortran, go, haskell, js,
+    julia, jvm, lua, ocaml, perl, php, powershell, python, ruby, rust, swift, zig,
 };
 use dx_error::DxError;
 

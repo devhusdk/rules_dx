@@ -384,7 +384,7 @@ pub fn run_process(_args: Vec<String>) -> i32 {
 // LCOV_EXCL_STOP
 
 /// Write one line to stderr; a closed stderr is not worth failing over.
-pub(in crate) fn warn(message: &str) {
+pub(crate) fn warn(message: &str) {
     writeln!(io::stderr(), "{message}").unwrap_or_default();
 }
 

@@ -7,14 +7,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
-pub(in crate) struct FileCoverage {
+pub(crate) struct FileCoverage {
     functions: BTreeMap<String, (u64, u64)>,
     lines: BTreeMap<u64, u64>,
 }
 
-pub(in crate) type Report = BTreeMap<String, FileCoverage>;
+pub(crate) type Report = BTreeMap<String, FileCoverage>;
 
-pub(in crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
+pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
     for parsed in serde_json::Deserializer::from_str(json).into_iter::<Value>() {
         let doc = parsed.map_err(|err| format!("bad gcov json: {err}"))?;
         let files = doc
@@ -47,7 +47,7 @@ pub(in crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), St
     Ok(())
 }
 
-pub(in crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
+pub(crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -63,7 +63,7 @@ pub(in crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
     found.sort();
 }
 
-pub(in crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
+pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
     manifest
         .lines()
         .map(str::trim)
@@ -80,7 +80,7 @@ pub(in crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-pub(in crate) fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
+pub(crate) fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
     vec![
         "--json-format".to_owned(),
         "--stdout".to_owned(),
@@ -90,7 +90,7 @@ pub(in crate) fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
     ]
 }
 
-pub(in crate) fn gcov_problem(stderr: &str) -> Option<String> {
+pub(crate) fn gcov_problem(stderr: &str) -> Option<String> {
     const MARKERS: [&str; 7] = [
         "version mismatch",
         "prefer '",
@@ -109,7 +109,7 @@ pub(in crate) fn gcov_problem(stderr: &str) -> Option<String> {
         .map(|line| line.trim().to_owned())
 }
 
-pub(in crate) fn object_key(path: &str) -> Option<String> {
+pub(crate) fn object_key(path: &str) -> Option<String> {
     let start = if path.starts_with("bazel-out/")
         && path
             .get(1..)
@@ -127,7 +127,7 @@ pub(in crate) fn object_key(path: &str) -> Option<String> {
     )
 }
 
-pub(in crate) fn render(report: &Report) -> String {
+pub(crate) fn render(report: &Report) -> String {
     let mut out = String::new();
     for (source, cov) in report {
         writeln!(out, "SF:{source}").unwrap_or_default();
@@ -148,7 +148,7 @@ pub(in crate) fn render(report: &Report) -> String {
     out
 }
 
-pub(in crate) fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
+pub(crate) fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
     let stripped = key.strip_prefix("bazel-out/")?;
     let (_, configured) = stripped.split_once('/')?;
     let rest = configured.strip_prefix("bin/")?;

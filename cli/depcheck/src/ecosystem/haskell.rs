@@ -1,21 +1,32 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the haskell ecosystem.
+
+use alloc::collections::BTreeMap;
+use core::mem;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+/// Parses the haskell manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut package = String::new();
     let mut category = "prod";
     let mut in_depends = false;
-    let mut field_indent = 0;
+    let mut field_indent = 0usize;
     let mut body = String::new();
     let mut entries: Vec<(String, &'static str)> = Vec::new();
-    let mut flush = |body: &mut String, category: &'static str| {
-        if !body.is_empty() {
-            entries.push((std::mem::take(body), category));
+    let mut flush = |pending: &mut String, section: &'static str| {
+        if !pending.is_empty() {
+            entries.push((mem::take(pending), section));
         }
     };
     for rawline in text.lines() {
@@ -24,7 +35,7 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
         if item.is_empty() {
             continue;
         }
-        let indent = line.len() - line.trim_start().len();
+        let indent = line.len().saturating_sub(line.trim_start().len());
         if in_depends && indent > field_indent {
             body.push(' ');
             body.push_str(item);
@@ -47,18 +58,18 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
         if let Some(rest) = lower.strip_prefix("build-depends:") {
             in_depends = true;
             field_indent = indent;
-            item.get(item.len() - rest.len()..)
+            item.get(item.len().saturating_sub(rest.len())..)
                 .unwrap_or(rest)
                 .clone_into(&mut body);
         }
     }
     flush(&mut body, category);
     let mut deps = BTreeMap::new();
-    for (body, category) in entries {
-        for entry in body.split(',') {
-            let entry = entry.trim();
+    for (block, section) in entries {
+        for piece in block.split(',') {
+            let entry = piece.trim();
             let name_end = entry
-                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-'))
                 .unwrap_or(entry.len());
             let (name, spec) = entry.split_at_checked(name_end).unwrap_or((entry, ""));
             if name.is_empty() || name == "base" || name.eq_ignore_ascii_case(&package) {
@@ -69,7 +80,7 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
                 name.to_owned(),
                 DepInfo {
                     spec: haskell_spec(spec),
-                    category: category.to_owned(),
+                    category: section.to_owned(),
                     optional: false,
                     platform: false,
                     raw: name.to_owned(),
@@ -83,55 +94,61 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
     Ok(deps)
 }
 
-fn haskell_spec(range: &str) -> String {
-    let range = range.trim();
+fn haskell_spec(raw: &str) -> String {
+    let range = raw.trim();
     if range.is_empty() || range.contains("||") {
         return "*".to_owned();
     }
     let parts: Vec<String> = range
         .split("&&")
-        .map(|part| {
-            let part = part.trim().replace(' ', "");
-            if let Some(rest) = part.strip_prefix("^>=") {
-                format!("~{rest}")
-            } else if let Some(rest) = part.strip_prefix("==") {
-                match rest.strip_suffix(".*") {
-                    Some(prefix) => format!("~{prefix}"),
-                    None => format!("=={rest}"),
-                }
-            } else {
-                part
-            }
+        .map(|clause| {
+            let part = clause.trim().replace(' ', "");
+            let converted = part
+                .strip_prefix("^>=")
+                .map(|rest| format!("~{rest}"))
+                .or_else(|| {
+                    part.strip_prefix("==").map(|rest| {
+                        rest.strip_suffix(".*")
+                            .map_or_else(|| format!("=={rest}"), |prefix| format!("~{prefix}"))
+                    })
+                });
+            converted.unwrap_or(part)
         })
         .collect();
     parts.join(", ")
 }
 
+/// Parses the haskell lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let freeze = regex::Regex::new(
-        r"(?:^|[\s,])(?:any\.|\w+:)?([A-Za-z0-9][A-Za-z0-9-]*)\s*==\s*([0-9][0-9.]*)",
-    )
-    .map_err(DepcheckError::LockRegex)?;
-    let stack =
-        regex::Regex::new(r"hackage:\s*([A-Za-z0-9][A-Za-z0-9-]*)-([0-9][0-9.]*)(?:@|\s|$)")
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let freeze =
+        Regex::new(r"(?:^|[\s,])(?:any\.|\w+:)?([A-Za-z0-9][A-Za-z0-9-]*)\s*==\s*([0-9][0-9.]*)")
             .map_err(DepcheckError::LockRegex)?;
+    let stack = Regex::new(r"hackage:\s*([A-Za-z0-9][A-Za-z0-9-]*)-([0-9][0-9.]*)(?:@|\s|$)")
+        .map_err(DepcheckError::LockRegex)?;
     let mut pkgs = BTreeMap::new();
     for line in text.lines() {
         if line.trim_start().starts_with("--") {
             continue;
         }
         if let Some(caps) = stack.captures(line) {
-            pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
+            let _previous = pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
         } else {
             for caps in freeze.captures_iter(line) {
-                pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
+                let _previous = pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
             }
         }
     }
     Ok(pkgs)
 }
 
+/// Lists the module prefixes a Haskell package exposes.
+#[inline]
 pub(crate) fn module_prefixes(package: &str) -> Vec<String> {
     let known: &[&str] = match package {
         "containers" => &[

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 const RUNTIME_OBJECTS_SUFFIX: &str = "runtime_objects_list.txt";
 
-pub(in crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
+pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
     let mut args = vec![
         "export".to_owned(),
         "-format=lcov".to_owned(),
@@ -22,7 +22,7 @@ pub(in crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) 
     args
 }
 
-pub(in crate) fn object_lines(list: &str) -> Vec<String> {
+pub(crate) fn object_lines(list: &str) -> Vec<String> {
     list.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -30,14 +30,14 @@ pub(in crate) fn object_lines(list: &str) -> Vec<String> {
         .collect()
 }
 
-pub(in crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
     if output.starts_with(coverage_dir) {
         return None;
     }
     Some(coverage_dir.join("test_report.dat"))
 }
 
-pub(in crate) fn resolve(root: &Path, path: &str) -> PathBuf {
+pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
     let candidate = Path::new(path);
     if candidate.is_absolute() {
         candidate.to_path_buf()
@@ -47,7 +47,7 @@ pub(in crate) fn resolve(root: &Path, path: &str) -> PathBuf {
 }
 
 #[must_use]
-pub(in crate) fn rewrite_paths(report: &str, root: &Path) -> String {
+pub(crate) fn rewrite_paths(report: &str, root: &Path) -> String {
     let prefix = root.display().to_string().replace('\\', "/");
     report
         .split_inclusive('\n')
@@ -63,7 +63,7 @@ pub(in crate) fn rewrite_paths(report: &str, root: &Path) -> String {
         .collect()
 }
 
-pub(in crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
+pub(crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
     manifest
         .lines()
         .map(str::trim)

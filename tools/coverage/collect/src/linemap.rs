@@ -7,20 +7,20 @@ use std::path::PathBuf;
 
 const GENERATED_SUFFIXES: [&str; 2] = [".cudafe1.cpp", ".cudafe1.stub.c"];
 
-pub(in crate) struct LineMap {
+pub(crate) struct LineMap {
     lines: Vec<Option<(String, u64)>>,
 }
 
 impl LineMap {
     #[must_use]
-    pub(in crate) fn lookup(&self, line: u64) -> Option<(&str, u64)> {
+    pub(crate) fn lookup(&self, line: u64) -> Option<(&str, u64)> {
         let index = usize::try_from(line.checked_sub(1)?).ok()?;
         let entry = self.lines.get(index)?.as_ref()?;
         Some((entry.0.as_str(), entry.1))
     }
 
     #[must_use]
-    pub(in crate) fn parse(text: &str) -> Self {
+    pub(crate) fn parse(text: &str) -> Self {
         let mut lines = Vec::new();
         let mut current: Option<(String, u64)> = None;
         for line in text.lines() {
@@ -290,7 +290,7 @@ fn marker(line: &str) -> Option<(u64, Option<String>)> {
 }
 
 #[must_use]
-pub(in crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
+pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
     let mut out = String::new();
     let mut records: BTreeMap<String, Record> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();

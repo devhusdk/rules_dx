@@ -1,22 +1,29 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the dotnet ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::normalize_lower;
 
+/// Parses the dotnet manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     let mut group = "Main".to_owned();
-    let group_re =
-        regex::Regex::new(r"(?i)^group\s+(\S+)").map_err(DepcheckError::ManifestRegex)?;
-    let nuget_re = regex::Regex::new(r"(?i)^nuget\s+(\S+)\s+(\S+)(.*)$")
-        .map_err(DepcheckError::ManifestRegex)?;
-    let optional_re =
-        regex::Regex::new(r"(?i)//\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
-    let platform_re =
-        regex::Regex::new(r"(?i)//\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
+    let group_re = Regex::new(r"(?i)^group\s+(\S+)").map_err(DepcheckError::ManifestRegex)?;
+    let nuget_re =
+        Regex::new(r"(?i)^nuget\s+(\S+)\s+(\S+)(.*)$").map_err(DepcheckError::ManifestRegex)?;
+    let optional_re = Regex::new(r"(?i)//\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
+    let platform_re = Regex::new(r"(?i)//\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
     for rawline in text.lines() {
         let line = rawline.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
@@ -35,13 +42,13 @@ pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
         };
         let name = caps[1].to_owned();
         let ver = caps[2].to_owned();
-        let rest = caps.get(3).map_or("", |m| m.as_str());
+        let rest = caps.get(3).map_or("", |found| found.as_str());
         let category = if ["main", "prod", "compile"].contains(&group.to_lowercase().as_str()) {
             "prod"
         } else {
             "dev"
         };
-        deps.insert(
+        let _previous = deps.insert(
             normalize_lower(&name),
             DepInfo {
                 spec: ver,

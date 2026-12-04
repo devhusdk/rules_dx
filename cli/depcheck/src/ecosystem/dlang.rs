@@ -1,25 +1,38 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the dlang ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use serde_json::Value;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
 
+/// Parses the d manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     if path.extension().is_some_and(|ext| ext == "sdl") {
-        let line_re = regex::Regex::new(r#"^dependency\s+"([^"]+)"(.*)$"#)
-            .map_err(DepcheckError::ManifestRegex)?;
-        let version_re = regex::Regex::new(r#"\bversion\s*=\s*"([^"]*)""#)
-            .map_err(DepcheckError::ManifestRegex)?;
+        let line_re =
+            Regex::new(r#"^dependency\s+"([^"]+)"(.*)$"#).map_err(DepcheckError::ManifestRegex)?;
+        let version_re =
+            Regex::new(r#"\bversion\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
         let optional_re =
-            regex::Regex::new(r"\boptional\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
+            Regex::new(r"\boptional\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
         for line in text.lines() {
             let Some(caps) = line_re.captures(line.trim()) else {
                 continue;
             };
-            let version = version_re.captures(&caps[2]).map(|v| v[1].to_owned());
+            let version = version_re
+                .captures(&caps[2])
+                .map(|found| found[1].to_owned());
             add_dep(
                 &mut deps,
                 &caps[1],
@@ -29,18 +42,15 @@ pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depche
         }
         return Ok(deps);
     }
-    let data: serde_json::Value =
-        serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
+    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
     for (name, value) in data
         .get("dependencies")
-        .and_then(|v| v.as_object())
+        .and_then(|found| found.as_object())
         .into_iter()
         .flatten()
     {
-        let version = value
-            .as_str()
-            .or_else(|| value.get("version").and_then(|v| v.as_str()));
-        let optional = value.get("optional").and_then(serde_json::Value::as_bool) == Some(true);
+        let version = value.as_str().or_else(|| value.get("version")?.as_str());
+        let optional = value.get("optional").and_then(Value::as_bool) == Some(true);
         add_dep(&mut deps, name, version, optional);
     }
     Ok(deps)
@@ -69,8 +79,8 @@ fn add_dep(
     );
 }
 
-fn d_spec(version: &str) -> String {
-    let version = version.trim();
+fn d_spec(raw: &str) -> String {
+    let version = raw.trim();
     if version.is_empty() || version.starts_with('~') && !version.starts_with("~>") {
         return "*".to_owned();
     }
@@ -84,18 +94,24 @@ fn d_spec(version: &str) -> String {
     spec
 }
 
+/// Parses the d lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_d_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let mut pkgs = BTreeMap::new();
     for (name, value) in data
         .get("versions")
-        .and_then(|v| v.as_object())
+        .and_then(|found| found.as_object())
         .into_iter()
         .flatten()
     {
         let version = value.as_str().unwrap_or("*");
-        pkgs.insert(normalize_lower(name), version.to_owned());
+        let _previous = pkgs.insert(normalize_lower(name), version.to_owned());
     }
     Ok(pkgs)
 }

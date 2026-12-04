@@ -662,7 +662,7 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
 ///
 /// Returns an error when the key or signature cannot be read or the signature does not match.
 #[inline]
-pub fn maven_verify_detached(
+pub(crate) fn maven_verify_detached(
     public_armored: &str,
     data: &[u8],
     asc: &str,

@@ -55,7 +55,7 @@ pub(crate) use hex::*;
 pub(crate) use homebrew::*;
 pub use imports::*;
 pub(crate) use luarocks::*;
-pub use maven::*;
+pub(crate) use maven::*;
 pub use npm::*;
 pub(crate) use nuget::*;
 pub(crate) use oci::*;

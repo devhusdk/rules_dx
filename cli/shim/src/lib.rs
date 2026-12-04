@@ -1,3 +1,4 @@
+//! The `dx` launcher: finds, downloads and runs the pinned `dx` release.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::indexing_slicing,

@@ -1,10 +1,60 @@
+#[cfg(unix)]
+mod non_utf8 {
+    use super::*;
+    use std::os::unix::ffi::OsStringExt as _;
+
+    fn bad() -> OsString {
+        OsString::from_vec(vec![b'/', 0xff, 0xfe])
+    }
+
+    fn env_of(name: &'static str) -> impl Fn(&str) -> Option<OsString> {
+        move |key: &str| (key == name).then(bad)
+    }
+
+    #[test]
+    fn cache_dir_is_used_as_is() {
+        let root = cache_root(&env_of("DX_CACHE_DIR"), false)
+            .expect("root")
+            .expect("set");
+        assert_eq!(root, PathBuf::from(bad()));
+    }
+
+    #[test]
+    fn home_is_not_reported_unset() {
+        let root = cache_root(&env_of("HOME"), false)
+            .expect("root")
+            .expect("set");
+        assert_eq!(root, PathBuf::from(bad()).join(".cache").join("dx"));
+    }
+
+    #[test]
+    fn release_base_and_version_name_the_variable() {
+        let dir = workspace(&module("1.2.3"), None);
+        let base_err = release_base(&env_of("DX_RELEASE_BASE_URL")).expect_err("base");
+        assert_eq!(base_err.code, EXIT_USAGE);
+        assert!(
+            base_err.message.contains("DX_RELEASE_BASE_URL"),
+            "{}",
+            base_err.message
+        );
+        let version_err = resolve_version(&env_of("DX_VERSION"), dir.path()).expect_err("version");
+        assert_eq!(version_err.code, EXIT_USAGE);
+        assert!(
+            version_err.message.contains("DX_VERSION"),
+            "{}",
+            version_err.message
+        );
+    }
+}
+
 use super::*;
+use crate::run::resolve_on;
 use std::collections::HashMap;
 
 fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
     let map: HashMap<String, OsString> = pairs
         .iter()
-        .map(|(k, v)| ((*k).to_owned(), OsString::from(*v)))
+        .map(|&(key, value)| (key.to_owned(), OsString::from(value)))
         .collect();
     move |name: &str| map.get(name).cloned()
 }
@@ -15,10 +65,10 @@ fn module(version: &str) -> String {
 
 fn workspace(module_text: &str, pins: Option<&str>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(dir.path().join("MODULE.bazel"), module_text).expect("module");
-    if let Some(pins) = pins {
-        std::fs::create_dir_all(dir.path().join(".dx")).expect("mkdir");
-        std::fs::write(dir.path().join(VERSION_FILE), pins).expect("pins");
+    fs::write(dir.path().join("MODULE.bazel"), module_text).expect("module");
+    if let Some(text) = pins {
+        fs::create_dir_all(dir.path().join(".dx")).expect("mkdir");
+        fs::write(dir.path().join(VERSION_FILE), text).expect("pins");
     }
     dir
 }
@@ -34,7 +84,7 @@ fn pinned(version: &str, pins: &str) -> Route {
 fn resolves_the_version_from_module_bazel_in_an_ancestor() {
     let dir = workspace(&module("1.2.3"), Some("1.2.3\r\n"));
     let nested = dir.path().join("a/b/c");
-    std::fs::create_dir_all(&nested).expect("nested");
+    fs::create_dir_all(&nested).expect("nested");
     let route = resolve_version(&env(&[]), &nested).expect("resolves");
     assert_eq!(route, pinned("1.2.3", "1.2.3\r\n"));
 }
@@ -43,8 +93,8 @@ fn resolves_the_version_from_module_bazel_in_an_ancestor() {
 fn nearest_module_wins() {
     let dir = workspace(&module("1.0.0"), None);
     let inner = dir.path().join("sub");
-    std::fs::create_dir_all(&inner).expect("mkdir");
-    std::fs::write(inner.join("MODULE.bazel"), module("2.0.0")).expect("module");
+    fs::create_dir_all(&inner).expect("mkdir");
+    fs::write(inner.join("MODULE.bazel"), module("2.0.0")).expect("module");
     let route = resolve_version(&env(&[]), &inner).expect("resolves");
     assert_eq!(
         route,
@@ -86,24 +136,24 @@ fn no_module_routes_through_bazel() {
 
 #[test]
 fn pinned_hash_reads_the_line_for_version_and_asset() {
-    let (a, b) = ("a".repeat(64), "b".repeat(64));
-    let text = format!("1.2.3 {a} dx-linux-x86_64\r\n1.2.3 {b} dx-macos-arm64\n");
+    let (first, second) = ("a".repeat(64), "b".repeat(64));
+    let text = format!("1.2.3 {first} dx-linux-x86_64\r\n1.2.3 {second} dx-macos-arm64\n");
     let hash = |version, asset| pinned_hash(&text, version, asset);
-    assert_eq!(hash("1.2.3", "dx-linux-x86_64"), Some(a));
-    assert_eq!(hash("1.2.3", "dx-macos-arm64"), Some(b));
+    assert_eq!(hash("1.2.3", "dx-linux-x86_64"), Some(first));
+    assert_eq!(hash("1.2.3", "dx-macos-arm64"), Some(second));
     assert_eq!(hash("1.2.3", "dx-windows-arm64"), None);
     assert_eq!(hash("1.2.4", "dx-linux-x86_64"), None);
 }
 
 #[test]
 fn pinned_hash_rejects_bad_lines() {
-    let a = "a".repeat(64);
+    let hex = "a".repeat(64);
     assert_eq!(pinned_hash("1.2.3\n", "1.2.3", "dx-linux-x86_64"), None);
     assert_eq!(
         pinned_hash("1.2.3 abc dx-linux-x86_64\n", "1.2.3", "dx-linux-x86_64"),
         None
     );
-    let extra = format!("1.2.3 {a} dx-linux-x86_64 extra\n");
+    let extra = format!("1.2.3 {hex} dx-linux-x86_64 extra\n");
     assert_eq!(pinned_hash(&extra, "1.2.3", "dx-linux-x86_64"), None);
 }
 
@@ -169,7 +219,11 @@ fn windows_cache_file_has_exe_but_asset_does_not() {
 
 #[test]
 fn cache_root_precedence() {
-    type Case<'a> = (&'a [(&'a str, &'a str)], bool, Option<&'a str>);
+    type Case<'case> = (
+        &'case [(&'case str, &'case str)],
+        bool,
+        Option<&'case str>,
+    );
     let all = [
         ("DX_CACHE_DIR", "/dx"),
         ("XDG_CACHE_HOME", "/xdg"),
@@ -269,9 +323,9 @@ fn release_base_allows_https_and_loopback_http_only() {
 
 #[test]
 fn a_leading_byte_order_mark_does_not_hide_the_first_pin() {
-    let a = "a".repeat(64);
-    let text = format!("\u{feff}1.2.3 {a} dx-linux-x86_64\n");
-    assert_eq!(pinned_hash(&text, "1.2.3", "dx-linux-x86_64"), Some(a));
+    let hex = "a".repeat(64);
+    let text = format!("\u{feff}1.2.3 {hex} dx-linux-x86_64\n");
+    assert_eq!(pinned_hash(&text, "1.2.3", "dx-linux-x86_64"), Some(hex));
 }
 
 #[test]
@@ -283,7 +337,7 @@ fn a_leading_byte_order_mark_does_not_hide_the_bazel_dep() {
 #[test]
 fn unreadable_pins_are_an_error() {
     let dir = workspace(&module("1.2.3"), None);
-    std::fs::create_dir_all(dir.path().join(VERSION_FILE)).expect("pins dir");
+    fs::create_dir_all(dir.path().join(VERSION_FILE)).expect("pins dir");
     let err = resolve_version(&env(&[]), dir.path()).expect_err("unreadable pins");
     assert_eq!(err.code, EXIT_FAILURE);
     assert!(err.message.contains(VERSION_FILE), "{}", err.message);
@@ -292,12 +346,12 @@ fn unreadable_pins_are_an_error() {
 #[test]
 fn non_utf8_pins_and_module_are_errors() {
     let dir = workspace(&module("1.2.3"), Some("1.2.3\n"));
-    std::fs::write(dir.path().join(VERSION_FILE), [0xff, 0xfe]).expect("pins");
-    let err = resolve_version(&env(&[]), dir.path()).expect_err("bad pins");
-    assert!(err.message.contains(VERSION_FILE), "{}", err.message);
-    std::fs::write(dir.path().join("MODULE.bazel"), [0xff, 0xfe]).expect("module");
-    let err = resolve_version(&env(&[]), dir.path()).expect_err("bad module");
-    assert!(err.message.contains("MODULE.bazel"), "{}", err.message);
+    fs::write(dir.path().join(VERSION_FILE), [0xff, 0xfe]).expect("pins");
+    let pins_err = resolve_version(&env(&[]), dir.path()).expect_err("bad pins");
+    assert!(pins_err.message.contains(VERSION_FILE), "{}", pins_err.message);
+    fs::write(dir.path().join("MODULE.bazel"), [0xff, 0xfe]).expect("module");
+    let module_err = resolve_version(&env(&[]), dir.path()).expect_err("bad module");
+    assert!(module_err.message.contains("MODULE.bazel"), "{}", module_err.message);
 }
 
 #[test]
@@ -351,56 +405,13 @@ fn shim_version_tracks_dx_version() {
     assert_eq!(SHIM_VERSION, dx_adopt::DX_VERSION);
 }
 
-#[cfg(unix)]
-mod non_utf8 {
-    use super::*;
-    use std::os::unix::ffi::OsStringExt as _;
-
-    fn bad() -> OsString {
-        OsString::from_vec(vec![b'/', 0xff, 0xfe])
-    }
-
-    fn env_of(name: &'static str) -> impl Fn(&str) -> Option<OsString> {
-        move |key: &str| (key == name).then(bad)
-    }
-
-    #[test]
-    fn cache_dir_is_used_as_is() {
-        let root = cache_root(&env_of("DX_CACHE_DIR"), false)
-            .expect("root")
-            .expect("set");
-        assert_eq!(root, PathBuf::from(bad()));
-    }
-
-    #[test]
-    fn home_is_not_reported_unset() {
-        let root = cache_root(&env_of("HOME"), false)
-            .expect("root")
-            .expect("set");
-        assert_eq!(root, PathBuf::from(bad()).join(".cache").join("dx"));
-    }
-
-    #[test]
-    fn release_base_and_version_name_the_variable() {
-        let dir = workspace(&module("1.2.3"), None);
-        let err = release_base(&env_of("DX_RELEASE_BASE_URL")).expect_err("base");
-        assert_eq!(err.code, EXIT_USAGE);
-        assert!(
-            err.message.contains("DX_RELEASE_BASE_URL"),
-            "{}",
-            err.message
-        );
-        let err = resolve_version(&env_of("DX_VERSION"), dir.path()).expect_err("version");
-        assert_eq!(err.code, EXIT_USAGE);
-        assert!(err.message.contains("DX_VERSION"), "{}", err.message);
-    }
-}
-
-fn sysctl_with<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+fn sysctl_with<'set>(
+    set: &'set [(&'set str, &'set str)],
+) -> impl Fn(&str) -> Option<String> + 'set {
     move |key| {
         set.iter()
-            .find(|(k, _)| *k == key)
-            .map(|(_, v)| (*v).to_owned())
+            .find(|&&(name, _)| name == key)
+            .map(|&(_, value)| value.to_owned())
     }
 }
 
@@ -414,7 +425,7 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
         &[("hw.optional.arm64", "0"), ("sysctl.proc_translated", "1")][..],
     ] {
         let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
-        let resolved = crate::run::resolve_on(
+        let resolved = resolve_on(
             &env(&[("DX_CACHE_DIR", cache_dir), ("DX_VERSION", "1.2.3")]),
             dir.path(),
             ("macos", arch),

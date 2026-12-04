@@ -1,4 +1,4 @@
-Upstream: none (pending upstream: pass the cc toolchain files as inputs of the GHC link, static archive and run actions)
+Upstream: tweag/rules_haskell#2534
 diff --git a/haskell/cc.bzl b/haskell/cc.bzl
 --- a/haskell/cc.bzl
 +++ b/haskell/cc.bzl

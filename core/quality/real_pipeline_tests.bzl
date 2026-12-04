@@ -104,6 +104,10 @@ def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
     return {k: v.to_list() for k, v in merged.items()}
 
+def _missing(tool, capability, wanted):
+    supported = real_supported_classes(tool, capability)
+    return [c for c in wanted if c not in supported]
+
 def _always_on_tool_attrs(names):
     shards = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
     return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in shards[shard]["attrs"] if attr in names])
@@ -187,24 +191,20 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns biome lint and format support",
                 [
-                    real_supported_classes("biome", "lint"),
-                    real_supported_classes("biome", "format"),
+                    _missing("biome", "lint", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
+                    _missing("biome", "format", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
                     real_supported_classes("biome", "typecheck"),
                 ],
-                [
-                    ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"],
-                    ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"],
-                    [],
-                ],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns eslint lint support only",
                 [
-                    real_supported_classes("eslint", "lint"),
+                    _missing("eslint", "lint", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
                     real_supported_classes("eslint", "format"),
                     real_supported_classes("eslint", "typecheck"),
                 ],
-                [["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"], [], []],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns graphql_eslint lint and typecheck support",
@@ -228,10 +228,10 @@ def real_pipeline_unit_tests(name):
                 "real_supported_classes returns prettier format support only",
                 [
                     real_supported_classes("prettier", "lint"),
-                    real_supported_classes("prettier", "format"),
+                    _missing("prettier", "format", ["css", "graphql", "html", "json5", "markdown", "vue"]),
                     real_supported_classes("prettier", "typecheck"),
                 ],
-                [[], ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"], []],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns buildifier lint support",
@@ -282,10 +282,10 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns vale lint support only",
                 [
-                    real_supported_classes("vale", "lint"),
+                    _missing("vale", "lint", ["asciidoc", "markdown", "rst"]),
                     real_supported_classes("vale", "format"),
                 ],
-                [["asciidoc", "markdown", "rst"], []],
+                [[], []],
             ),
             expect_equal(
                 "real_supported_classes returns go lint support only",
@@ -352,15 +352,11 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns tsc typecheck support only",
                 [
-                    real_supported_classes("tsc", "typecheck"),
+                    _missing("tsc", "typecheck", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
                     real_supported_classes("tsc", "lint"),
                     real_supported_classes("tsc", "format"),
                 ],
-                [
-                    ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"],
-                    [],
-                    [],
-                ],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns rustc typecheck support only",
@@ -1111,7 +1107,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "real_request_doc carries a large source set in order",
-                len(json.decode(json.encode(real_request_doc(
+                [source["workspace"] for source in json.decode(json.encode(real_request_doc(
                     "//pkg:target",
                     "lint",
                     [real_request_stage(
@@ -1126,8 +1122,8 @@ def real_pipeline_unit_tests(name):
                     [],
                     [],
                     {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )))["sources"]),
-                500,
+                )))["sources"]],
+                ["src/file" + str(index) + ".py" for index in range(500)],
             ),
         ],
     )

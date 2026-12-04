@@ -426,7 +426,7 @@ mod sh {
         let stub = base.join("stub/bazel");
         dx_testing::executable_script(
             &stub,
-            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    info)\n      echo \"$STUB_OUTPUT_BASE\"\n      exit 0\n      ;;\n    shutdown)\n      echo shutdown >> \"$STUB_LOG\"\n      exit 0\n      ;;\n    cquery)\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
+            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    info)\n      echo \"$STUB_OUTPUT_BASE\"\n      exit 0\n      ;;\n    shutdown)\n      echo shutdown >> \"$STUB_LOG\"\n      exit 0\n      ;;\n    cquery)\n      [ -z \"${STUB_NOTRACK:-}\" ] || case \"$*\" in *--track_incremental_state*) ;; *) echo 'ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept' >&2; exit 2;; esac\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
         );
         SourceRepo {
             base,
@@ -1259,7 +1259,7 @@ mod sh {
         let logged = std::fs::read_to_string(&args).expect("bazel argv");
         assert_launcher_flags(
             &logged,
-            &["//cli/cli:dx", "--output=starlark", "--query_file="],
+            &["//cli/cli:dx", "--track_incremental_state", "--query_file="],
         );
 
         let repo = source_repo("dx-launcher-flags-repin-");
@@ -1282,7 +1282,7 @@ mod sh {
             &[
                 "//cli/cli:dx",
                 "//cli/cli:dx",
-                "--output=starlark",
+                "--track_incremental_state",
                 "--query_file=",
             ],
         );
@@ -1664,6 +1664,29 @@ mod sh {
         );
         repo.run_ok();
         assert_eq!(repo.builds(), 5, "the stamp did not move, so it is stale");
+    }
+
+    #[test]
+    fn the_inputs_cquery_keeps_analysis_state_when_the_build_discards_it() {
+        let repo = source_repo("dx-launcher-notrack-");
+        let run = |repo: &SourceRepo| {
+            let mut cmd = repo.command();
+            cmd.env("STUB_NOTRACK", "1").env(
+                "DX_LAUNCHER_BAZEL_FLAGS",
+                "--notrack_incremental_state --nokeep_state_after_build",
+            );
+            let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
+            assert_eq!(out.status.code(), Some(0));
+            String::from_utf8_lossy(&out.stderr).into_owned()
+        };
+        let err = run(&repo);
+        assert!(
+            !err.contains("failed; running the fresh dx anyway"),
+            "{err}"
+        );
+        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        run(&repo);
+        assert_eq!(repo.builds(), 1, "the recorded inputs skip the rebuild");
     }
 
     #[test]
@@ -3025,11 +3048,11 @@ mod cmd {
             .map(|line| line.split_whitespace().collect())
             .collect();
         assert_eq!(calls.len(), 3, "{logged}");
-        for (call, before) in
-            calls
-                .iter()
-                .zip(["//cli/cli:dx", "--output=starlark", "\"--query_file="])
-        {
+        for (call, before) in calls.iter().zip([
+            "//cli/cli:dx",
+            "--track_incremental_state",
+            "\"--query_file=",
+        ]) {
             let at = call
                 .iter()
                 .position(|arg| arg.starts_with(before))

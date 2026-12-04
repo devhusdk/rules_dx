@@ -145,7 +145,7 @@ set "DX_REPO=@($env:DX_LAUNCHER_BAZEL_FLAGS -split '\s+' | Where-Object { $_ -ma
 if defined DX_LAUNCHER_BAZEL_FLAGS for /f "delims=" %%F in ('powershell -NoProfile -NonInteractive -Command "%DX_REPO%"') do set "DX_REPO_FLAGS=%%F"
 REM A plain query follows every select() branch and fetches repos only other platforms use. Keep in sync with tools/dx.
 > "%DX_STATE%\deps.%DX_TAG%" echo let s = set(//cli/cli:dx
-call bazel %DX_RC% cquery --noshow_progress --ui_event_filters=-info %DX_LAUNCHER_BAZEL_FLAGS% --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" "deps(//cli/cli:dx)" >> "%DX_STATE%\deps.%DX_TAG%"
+call bazel %DX_RC% cquery --noshow_progress --ui_event_filters=-info %DX_LAUNCHER_BAZEL_FLAGS% --track_incremental_state --keep_state_after_build --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" "deps(//cli/cli:dx)" >> "%DX_STATE%\deps.%DX_TAG%"
 set "DX_EC=%errorlevel%"
 if not "%DX_EC%"=="0" goto dxqchk
 >> "%DX_STATE%\deps.%DX_TAG%" echo ^) in kind^('source file', $s^) + buildfiles^($s^)

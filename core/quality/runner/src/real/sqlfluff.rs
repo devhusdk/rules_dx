@@ -1,25 +1,13 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
+
 use super::check::ToolDef;
 use super::{
     RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base, parsed,
-};
-use alloc::collections::BTreeMap;
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
-use std::fs;
-use std::path::{Path, PathBuf};
-
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "sqlfluff",
-    run: |backend, call| match call.config {
-        Some(bound) => backend.check_sqlfluff(
-            call.tool_id,
-            call.tool,
-            call.staged,
-            bound,
-            call.capability == "format",
-        ),
-        None => Err(missing_base(call.tool_id)),
-    },
 };
 
 struct ConfigRun {
@@ -31,56 +19,6 @@ pub(super) struct SqlfluffRun {
     pub config: PathBuf,
     pub dialect: &'static str,
     pub files: Vec<PathBuf>,
-}
-
-impl RealBackend {
-    pub(super) fn check_sqlfluff(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
-        config: &Path,
-        format: bool,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        if !tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                "sqlfluff has no delegated mode".to_owned(),
-            ));
-        }
-        let files: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
-        let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
-        for file in &files {
-            if let Ok(text) = fs::read_to_string(file) {
-                sqlfluff_preflight::check_inline_config(&text)
-                    .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
-            }
-        }
-        let mut findings = Vec::new();
-        for run in &runs {
-            let run_files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
-            let invocation = if format {
-                commands::sqlfluff_format_check(&tool.binary, &run_files, &run.config, run.dialect)
-            } else {
-                commands::sqlfluff_check(&tool.binary, &run_files, &run.config, run.dialect)
-            };
-            let out = self.run(tool_id, tool, &invocation, &staged.scratch)?;
-            let names: Vec<String> = run_files
-                .iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            findings.extend(parsed(
-                tool_id,
-                parsers::parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
-            )?);
-        }
-        Ok(findings)
-    }
 }
 
 fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static str, RunnerError> {
@@ -102,6 +40,34 @@ fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static 
     }
 }
 
+pub(super) fn plan_sqlfluff(
+    tool_id: &str,
+    tool: &RealTool,
+    scratch: &Scratch,
+    bound: &Path,
+    files: &[&Path],
+) -> Result<Vec<SqlfluffRun>, RunnerError> {
+    let runs = plan_configs(tool_id, tool, scratch, bound, files)?;
+    let mut split = Vec::new();
+    for run in runs {
+        let mut by_dialect: BTreeMap<&'static str, Vec<PathBuf>> = BTreeMap::new();
+        for file in run.files {
+            by_dialect
+                .entry(file_dialect(tool_id, tool, &file)?)
+                .or_default()
+                .push(file);
+        }
+        for (dialect, files) in by_dialect {
+            split.push(SqlfluffRun {
+                config: run.config.clone(),
+                dialect,
+                files,
+            });
+        }
+    }
+    Ok(split)
+}
+
 fn plan_configs(
     tool_id: &str,
     tool: &RealTool,
@@ -109,7 +75,7 @@ fn plan_configs(
     bound: &Path,
     files: &[&Path],
 ) -> Result<Vec<ConfigRun>, RunnerError> {
-    let text = fs::read_to_string(bound)
+    let text = std::fs::read_to_string(bound)
         .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
@@ -141,13 +107,13 @@ fn plan_configs(
                 format!("{} is outside the scratch: {error}", file.display()),
             )
         })?;
-        let _unused = by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
+        by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
     }
     let rels: Vec<String> = by_rel.keys().cloned().collect();
     let groups = sqlfluff_config::group(&text, &nested, &rels)
         .map_err(|err| execution(tool_id, format!("merge nested sqlfluff configs: {err}")))?;
     let dir = scratch.root().join(".dx-sqlfluff");
-    fs::create_dir_all(&dir)
+    std::fs::create_dir_all(&dir)
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
@@ -165,7 +131,7 @@ fn plan_configs(
                     )
                 })?;
                 let path = dir.join(format!("{index}.sqlfluff"));
-                fs::write(&path, merged).map_err(|err| {
+                std::fs::write(&path, merged).map_err(|err| {
                     execution(tool_id, format!("write {}: {err}", path.display()))
                 })?;
                 path
@@ -183,30 +149,66 @@ fn plan_configs(
     Ok(runs)
 }
 
-pub(super) fn plan_sqlfluff(
-    tool_id: &str,
-    tool: &RealTool,
-    scratch: &Scratch,
-    bound: &Path,
-    files: &[&Path],
-) -> Result<Vec<SqlfluffRun>, RunnerError> {
-    let runs = plan_configs(tool_id, tool, scratch, bound, files)?;
-    let mut split = Vec::new();
-    for run in runs {
-        let mut by_dialect: BTreeMap<&'static str, Vec<PathBuf>> = BTreeMap::new();
-        for file in run.files {
-            by_dialect
-                .entry(file_dialect(tool_id, tool, &file)?)
-                .or_default()
-                .push(file);
+pub(super) const TOOL: ToolDef = ToolDef {
+    id: "sqlfluff",
+    run: |backend, call| match call.config {
+        Some(bound) => backend.check_sqlfluff(
+            call.tool_id,
+            call.tool,
+            call.staged,
+            bound,
+            call.capability == "format",
+        ),
+        None => Err(missing_base(call.tool_id)),
+    },
+};
+
+impl RealBackend {
+    pub(super) fn check_sqlfluff(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        staged: &StagedScratch,
+        config: &Path,
+        format: bool,
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        if !tool.upstream_diagnostics.is_empty() {
+            return Err(execution(
+                tool_id,
+                "sqlfluff has no delegated mode".to_owned(),
+            ));
         }
-        for (dialect, files) in by_dialect {
-            split.push(SqlfluffRun {
-                config: run.config.clone(),
-                dialect,
-                files,
-            });
+        let files: Vec<&Path> = staged
+            .pairs
+            .iter()
+            .map(|(_, absolute)| absolute.as_path())
+            .collect();
+        let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
+        for file in &files {
+            if let Ok(text) = std::fs::read_to_string(file) {
+                sqlfluff_preflight::check_inline_config(&text)
+                    .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
+            }
         }
+        let mut findings = Vec::new();
+        for run in &runs {
+            let run_files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
+            let invocation = if format {
+                commands::sqlfluff_format_check(&tool.binary, &run_files, &run.config, run.dialect)
+            } else {
+                commands::sqlfluff_check(&tool.binary, &run_files, &run.config, run.dialect)
+            };
+            let out = self.run(tool_id, tool, &invocation, &staged.scratch)?;
+            let names: Vec<String> = run_files
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            findings.extend(parsed(
+                tool_id,
+                parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
+            )?);
+        }
+        Ok(findings)
     }
-    Ok(split)
 }

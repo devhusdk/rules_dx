@@ -695,6 +695,7 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
     out["tags"] = dx_upstream_tags(out.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.setdefault("size", "small")
+    out.pop("shard_count", None)
     if not upstream_env:
         _drop_run_env(out)
     if srcs != None:

@@ -15,25 +15,25 @@ use dx_exec_core::common::{
 use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::byte_to_line;
 
-pub(crate) struct EmitInputs<'a> {
-    pub(crate) request: &'a QualityRequest,
-    pub(crate) status: &'a [DiagnosticEvent],
-    pub(crate) changes: &'a [FileChange],
-    pub(crate) applied: &'a BTreeMap<String, bool>,
-    pub(crate) not_applied: &'a [(String, &'static str)],
-    pub(crate) conflicts: &'a [Conflict],
-    pub(crate) patch: &'a str,
-    pub(crate) stdout_report: bool,
-    pub(crate) snapshots: &'a Snapshots,
-    pub(crate) original_digests: &'a BTreeMap<String, [u8; 32]>,
-    pub(crate) terminal_digests: &'a BTreeMap<String, [u8; 32]>,
+pub(crate) struct EmitInputs<'input> {
+    pub applied: &'input BTreeMap<String, bool>,
+    pub changes: &'input [FileChange],
+    pub conflicts: &'input [Conflict],
+    pub not_applied: &'input [(String, &'static str)],
+    pub original_digests: &'input BTreeMap<String, [u8; 32]>,
+    pub patch: &'input str,
+    pub request: &'input QualityRequest,
+    pub snapshots: &'input Snapshots,
+    pub status: &'input [DiagnosticEvent],
+    pub stdout_report: bool,
+    pub terminal_digests: &'input BTreeMap<String, [u8; 32]>,
 }
 
 #[derive(Default)]
 pub(crate) struct EmitCounts {
-    pub(crate) applied_count: u64,
-    pub(crate) not_applied_count: u64,
-    pub(crate) findings_omitted: u64,
+    pub applied_count: u64,
+    pub findings_omitted: u64,
+    pub not_applied_count: u64,
 }
 
 const DEFAULT_MAX_FINDINGS: u32 = 50;
@@ -80,20 +80,20 @@ fn span_of(
     ))
 }
 
-fn same_place(a: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
-    a.snapshot == b.snapshot && a.path == b.path && a.range == b.range
+fn same_place(first: &DiagnosticEvent, second: &DiagnosticEvent) -> bool {
+    first.snapshot == second.snapshot && first.path == second.path && first.range == second.range
 }
 
-fn equivalent(a: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
-    same_place(a, b)
-        && a.severity == b.severity
-        && a.tool == b.tool
-        && a.rule == b.rule
-        && a.message == b.message
-        && a.fixable == b.fixable
-        && a.resolution == b.resolution
-        && a.related == b.related
-        && a.package == b.package
+fn equivalent(first: &DiagnosticEvent, second: &DiagnosticEvent) -> bool {
+    same_place(first, second)
+        && first.severity == second.severity
+        && first.tool == second.tool
+        && first.rule == second.rule
+        && first.message == second.message
+        && first.fixable == second.fixable
+        && first.resolution == second.resolution
+        && first.related == second.related
+        && first.package == second.package
 }
 
 pub(crate) fn finding_records(

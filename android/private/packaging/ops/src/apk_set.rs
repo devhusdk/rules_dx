@@ -1,22 +1,27 @@
+//! The apk-set subcommand.
+
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::util::{Captured, Failure, Outcome, apks_in, capture, reject, scratch_beside, usage};
 
-pub const PREFIX: &str = "dx-android-apk-set";
+pub(crate) const PREFIX: &str = "dx-android-apk-set";
 
+/// Returns the bundletool error text from a log.
+#[inline]
 #[must_use]
 pub fn reason(log: &str) -> &str {
     log.lines()
         .find_map(|line| {
-            let rest = line.strip_prefix("[BT:")?;
-            let (_, rest) = rest.split_once(']')?;
-            rest.strip_prefix(" Error: ")
+            let tagged = line.strip_prefix("[BT:")?;
+            let (_, message) = tagged.split_once(']')?;
+            message.strip_prefix(" Error: ")
         })
         .unwrap_or_default()
 }
 
-fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: String) -> Failure {
+fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: &str) -> Failure {
     let why = reason(&ran.text);
     if ran.text.contains("IncompatibleDeviceException") {
         return reject(format!(
@@ -28,16 +33,30 @@ fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: String) -> Failure {
     reject(format!("{what}: {why}"))
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
-pub fn run(args: &[String]) -> Outcome {
-    let [bundletool, aab, spec, keystore, apks, out_dir] = args else {
+pub(crate) fn run(args: &[String]) -> Outcome {
+    let &[
+        ref bundletool_arg,
+        ref aab_arg,
+        ref spec_arg,
+        ref keystore_arg,
+        ref apks_arg,
+        ref out_dir_arg,
+    ] = args
+    else {
         return Err(usage(
             "usage: apk-set <bundletool> <aab> <device_spec.json> <keystore> <out.apks> <out_dir>",
         ));
     };
     let [bundletool, aab, spec, keystore, apks, out_dir] =
-        [bundletool, aab, spec, keystore, apks, out_dir].map(PathBuf::from);
+        [
+        bundletool_arg,
+        aab_arg,
+        spec_arg,
+        keystore_arg,
+        apks_arg,
+        out_dir_arg,
+    ]
+    .map(PathBuf::from);
     for (path, what) in [
         (&bundletool, "bundletool"),
         (&aab, "app bundle"),
@@ -68,9 +87,9 @@ pub fn run(args: &[String]) -> Outcome {
     );
     if !built.success() {
         let what = format!("bundletool build-apks rejects {}", aab.display());
-        return Err(rejected(&built, &spec, &aab, what));
+        return Err(rejected(&built, &spec, &aab, &what));
     }
-    std::fs::create_dir_all(&out_dir)
+    fs::create_dir_all(&out_dir)
         .map_err(|error| reject(format!("cannot create {}: {error}", out_dir.display())))?;
     let extracted = capture(
         Command::new(&bundletool)
@@ -82,7 +101,7 @@ pub fn run(args: &[String]) -> Outcome {
     );
     if !extracted.success() {
         let what = format!("bundletool extract-apks rejects {}", apks.display());
-        return Err(rejected(&extracted, &spec, &aab, what));
+        return Err(rejected(&extracted, &spec, &aab, &what));
     }
     if apks_in(&out_dir).is_empty() {
         return Err(reject(format!(

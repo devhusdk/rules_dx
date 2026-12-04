@@ -84,7 +84,7 @@ impl WorkflowVerb {
     }
 
     #[must_use]
-    pub fn collects_reports(self) -> bool {
+    pub(in crate) fn collects_reports(self) -> bool {
         matches!(
             self,
             WorkflowVerb::Test | WorkflowVerb::Coverage | WorkflowVerb::Bench
@@ -109,7 +109,7 @@ pub struct CommandMeta {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OutputCaps {
+pub(in crate) struct OutputCaps {
     pub text: bool,
     pub json: bool,
     pub streamed: bool,
@@ -621,12 +621,12 @@ impl Command {
     }
 
     #[must_use]
-    pub fn is_adoption(self) -> bool {
+    pub(in crate) fn is_adoption(self) -> bool {
         self.meta().is_adoption
     }
 
     #[must_use]
-    pub fn output_caps(self) -> OutputCaps {
+    pub(in crate) fn output_caps(self) -> OutputCaps {
         use Command::{
             Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
             Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
@@ -658,7 +658,7 @@ impl Command {
     }
 
     #[must_use]
-    pub fn supports_here(self) -> bool {
+    pub(in crate) fn supports_here(self) -> bool {
         super::grammar::accepts_long(self, "here") && self != Command::Watch
     }
 
@@ -668,7 +668,7 @@ impl Command {
     }
 
     #[must_use]
-    pub fn supports_fail_on(self) -> bool {
+    pub(in crate) fn supports_fail_on(self) -> bool {
         super::grammar::accepts_long(self, "fail-on")
             && !matches!(self, Command::Watch | Command::Bench)
     }
@@ -684,7 +684,7 @@ impl Command {
     }
 
     #[must_use]
-    pub fn required_slot(self) -> Option<&'static str> {
+    pub(in crate) fn required_slot(self) -> Option<&'static str> {
         let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
         let mut slot: Option<(usize, usize)> = None;
         let mut offset = 0;
@@ -711,11 +711,11 @@ impl Command {
     }
 
     #[must_use]
-    pub fn scopes_text(self) -> &'static str {
+    pub(in crate) fn scopes_text(self) -> &'static str {
         self.meta().scopes
     }
 
-    pub(crate) fn allows_labels(self, prior_len: usize) -> bool {
+    pub(in crate) fn allows_labels(self, prior_len: usize) -> bool {
         match self.meta().labels {
             LabelsPolicy::Always => true,
             LabelsPolicy::Never => false,
@@ -726,14 +726,14 @@ impl Command {
 }
 
 #[cfg(test)]
-pub(crate) mod owners {
+pub(in crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 11] = [
+    pub(in crate) const APPLY_COMMANDS: [Command; 11] = [
         Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
     ];
-    pub(crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
-    pub(crate) const AFFECTED_OWNERS: [Command; 12] = [
+    pub(in crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
+    pub(in crate) const AFFECTED_OWNERS: [Command; 12] = [
         Security, License, Lint, Typecheck, Format, Generate, Build, Test, Coverage, Deploy, Check,
         Fetch,
     ];

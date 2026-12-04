@@ -1,6 +1,9 @@
+//! Test probe that stands in for Bazel in nested-run tests.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::io::{Read as _, Write};
+use std::env;
+use std::fs::OpenOptions;
+use std::io::{self, Read as _, Write as _};
 use std::process::ExitCode;
 
 fn code(arg: Option<&String>) -> ExitCode {
@@ -8,17 +11,17 @@ fn code(arg: Option<&String>) -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
-    let me = std::env::current_exe().map_err(|error| format!("current_exe: {error}"))?;
+    let me = env::current_exe().map_err(|error| format!("current_exe: {error}"))?;
     if me.file_stem().is_some_and(|stem| stem == "real-bazel") {
         let log = me.with_extension("log");
-        let cwd = std::env::current_dir().map_err(|error| format!("cwd: {error}"))?;
+        let cwd = env::current_dir().map_err(|error| format!("cwd: {error}"))?;
         let line = format!(
             "{}|{}|{}\n",
             cwd.display(),
-            std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "unset".to_owned()),
+            env::var("TEST_TMPDIR").unwrap_or_else(|_| "unset".to_owned()),
             args.join(" ")
         );
-        std::fs::OpenOptions::new()
+        OpenOptions::new()
             .create(true)
             .append(true)
             .open(log)
@@ -28,31 +31,37 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     match args.first().map(String::as_str) {
         None => {
-            for (key, value) in std::env::vars() {
-                println!("{key}={value}");
+            let mut out = io::stdout().lock();
+            for (key, value) in env::vars() {
+                writeln!(out, "{key}={value}").map_err(|error| format!("env: {error}"))?;
             }
             Ok(ExitCode::SUCCESS)
         }
         Some("hold") => {
-            let mut out = std::io::stdout().lock();
+            let mut out = io::stdout().lock();
             writeln!(out, "held")
                 .and_then(|()| out.flush())
                 .map_err(|error| format!("hold: {error}"))?;
             drop(out);
-            std::io::stdin()
+            let _bytes = io::stdin()
                 .read_to_end(&mut Vec::new())
                 .map_err(|error| format!("hold: {error}"))?;
             Ok(ExitCode::SUCCESS)
         }
         Some("emit") => {
-            eprintln!("{}", args.get(1).map_or("", String::as_str));
+            writeln!(
+                io::stderr(),
+                "{}",
+                args.get(1).map_or("", String::as_str)
+            )
+            .map_err(|error| format!("emit: {error}"))?;
             Ok(code(args.get(2)))
         }
         Some("echo") => {
-            let mut out = std::io::stdout().lock();
-            for line in std::io::stdin().lines() {
-                let line = line.map_err(|error| format!("echo: {error}"))?;
-                writeln!(out, "{line}")
+            let mut out = io::stdout().lock();
+            for input in io::stdin().lines() {
+                let text = input.map_err(|error| format!("echo: {error}"))?;
+                writeln!(out, "{text}")
                     .and_then(|()| out.flush())
                     .map_err(|error| format!("echo: {error}"))?;
             }
@@ -60,16 +69,17 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("exit") => Ok(code(args.get(1))),
         Some(other) => {
-            eprintln!("nested probe: unknown mode {other}");
+            writeln!(io::stderr(), "nested probe: unknown mode {other}")
+                .map_err(|error| format!("unknown mode: {error}"))?;
             Ok(ExitCode::from(2))
         }
     }
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     run(&args).unwrap_or_else(|error| {
-        eprintln!("nested probe: {error}");
+        drop(writeln!(io::stderr(), "nested probe: {error}"));
         ExitCode::FAILURE
     })
 }

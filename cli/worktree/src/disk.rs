@@ -8,7 +8,9 @@ pub(crate) fn is_low(free: u64, total: u64) -> bool {
             && u128::from(free) * 100 < u128::from(total) * u128::from(LOW_DISK_PERCENT))
 }
 
+/// The `is_full` function.
 #[must_use]
+#[inline]
 pub fn is_full(free: u64) -> bool {
     free < DISK_FULL_BYTES
 }

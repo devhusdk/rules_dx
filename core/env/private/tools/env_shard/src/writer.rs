@@ -1,17 +1,22 @@
+//! The env shard writer process.
 use crate::proto::{DxEnvEntry, DxEnvShard};
 use dx_shard_writer::ShardKind;
 
 struct EnvKind;
 
 impl ShardKind for EnvKind {
-    const PROGRAM: &'static str = "env_shard_writer";
-    const GROUP_FLAG: &'static str = "integration";
-    const USAGE: &'static str = "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC] [--entry ...] --output OUT";
     const ENTRY_SHAPE: &'static str = crate::ENTRY_SHAPE;
+    const GROUP_FLAG: &'static str = "integration";
+    const PROGRAM: &'static str = "env_shard_writer";
+    const USAGE: &'static str = "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC] [--entry ...] --output OUT";
 
     type Entry = DxEnvEntry;
-    type Shard = DxEnvShard;
     type Error = crate::Error;
+    type Shard = DxEnvShard;
+
+    fn encode(shard: &DxEnvShard) -> Result<Vec<u8>, crate::Error> {
+        crate::encode_validated(shard)
+    }
 
     fn parse_entry(raw: &str) -> Option<DxEnvEntry> {
         crate::parse_entry(raw)
@@ -20,14 +25,12 @@ impl ShardKind for EnvKind {
     fn shard(producer: String, group: String, entries: Vec<DxEnvEntry>) -> DxEnvShard {
         crate::shard(producer, group, entries)
     }
-
-    fn encode(shard: &DxEnvShard) -> Result<Vec<u8>, crate::Error> {
-        crate::encode_validated(shard)
-    }
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
+/// Runs the writer on `args` and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<EnvKind>(args)
 }
@@ -38,6 +41,7 @@ mod tests {
     use super::*;
     use crate::decode_validated;
     use dx_shard_writer::{WriterError, run};
+    use std::fs;
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
@@ -58,7 +62,7 @@ mod tests {
     }
 
     fn written(dir: &tempfile::TempDir) -> DxEnvShard {
-        let bytes = std::fs::read(dir.path().join("shard.dxenv.pb")).expect("shard written");
+        let bytes = fs::read(dir.path().join("shard.dxenv.pb")).expect("shard written");
         decode_validated(&bytes).expect("written shard decodes")
     }
 

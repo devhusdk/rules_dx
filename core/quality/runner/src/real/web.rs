@@ -1,5 +1,16 @@
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
+use quality_adapter::parsers::eslint::{parse_eslint, parse_graphql_eslint};
+use quality_adapter::parsers::gplint::parse_gplint;
+use quality_adapter::parsers::markdown::parse_markdown_findings;
+use quality_adapter::parsers::prettier::parse_prettier_check_with_sources;
+use quality_adapter::parsers::remark::parse_remark;
+use quality_adapter::parsers::stylelint::parse_stylelint;
+use quality_adapter::parsers::taplo::{parse_taplo_format_check, parse_taplo_lint};
+use quality_adapter::parsers::tombi::parse_tombi;
+use quality_adapter::parsers::vale::parse_vale;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
@@ -47,7 +58,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let reported = parsed(
                 tool_id,
-                parsers::parse_markdown_findings(&out.stdout, out.code, &workspaces),
+                parse_markdown_findings(&out.stdout, out.code, &workspaces),
             )?;
             let mut rerooted = Vec::with_capacity(reported.len());
             for found in reported {
@@ -90,7 +101,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if capability == "format" {
                 let batch = parsed(
                     tool_id,
-                    parsers::parse_taplo_format_check(&out.stderr, out.code, &strs),
+                    parse_taplo_format_check(&out.stderr, out.code, &strs),
                 );
                 if batch.is_ok() || refs.len() < 2 {
                     return batch;
@@ -106,15 +117,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let out = backend.run(tool_id, tool, &single, scratch)?;
                     merged.extend(parsed(
                         tool_id,
-                        parsers::parse_taplo_format_check(&out.stderr, out.code, &[*name]),
+                        parse_taplo_format_check(&out.stderr, out.code, &[*name]),
                     )?);
                 }
                 Ok(merged)
             } else {
-                parsed(
-                    tool_id,
-                    parsers::parse_taplo_lint(&out.stderr, out.code, &strs),
-                )
+                parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))
             }
         },
     },
@@ -158,10 +166,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     ),
                 )
             })?;
-            parsed(
-                tool_id,
-                parsers::parse_tombi(&body, &out.stderr, out.code, &strs),
-            )
+            parsed(tool_id, parse_tombi(&body, &out.stderr, out.code, &strs))
         },
     },
     ToolDef {
@@ -195,7 +200,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             } else {
                 &out.stdout
             };
-            parsed(tool_id, parsers::parse_vale(report, out.code, &strs))
+            parsed(tool_id, parse_vale(report, out.code, &strs))
         },
     },
     ToolDef {
@@ -229,9 +234,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let names: Vec<&str> = spelled.iter().map(|(shown, _)| shown.as_str()).collect();
             let report = if capability == "format" {
-                parsers::parse_biome_format(&out.stdout, out.code, &names)
+                parse_biome_format(&out.stdout, out.code, &names)
             } else {
-                parsers::parse_biome_lint(&out.stdout, out.code, &names)
+                parse_biome_lint(&out.stdout, out.code, &names)
             };
             let mut findings = parsed(tool_id, report)?;
             for found in &mut findings {
@@ -274,7 +279,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parsers::parse_eslint(&out.stdout, out.code, &strs))
+            parsed(tool_id, parse_eslint(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -314,10 +319,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|(real, _)| real.to_string_lossy().into_owned())
                 .collect();
             let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-            let mut findings = parsed(
-                tool_id,
-                parsers::parse_gplint(&out.stdout, out.code, &real_strs),
-            )?;
+            let mut findings = parsed(tool_id, parse_gplint(&out.stdout, out.code, &real_strs))?;
             for found in &mut findings {
                 for ((real, _), (workspace, _)) in owned.iter().zip(pairs.iter()) {
                     found.finding.message = found
@@ -364,7 +366,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             } else {
                 &out.stdout
             };
-            parsed(tool_id, parsers::parse_stylelint(report, out.code, &strs))
+            parsed(tool_id, parse_stylelint(report, out.code, &strs))
         },
     },
     ToolDef {
@@ -405,10 +407,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     format!("exit {code}: {}", stderr.trim()),
                 ));
             }
-            parsed(
-                tool_id,
-                parsers::parse_graphql_eslint(&out.stdout, out.code, &strs),
-            )
+            parsed(tool_id, parse_graphql_eslint(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -431,7 +430,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|(workspace, _)| workspace.as_str())
                 .collect();
-            let report = parsers::parse_prettier_check_with_sources(
+            let report = parse_prettier_check_with_sources(
                 &out.stderr,
                 out.code,
                 &workspaces,
@@ -471,7 +470,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_remark(&out.stdout, &out.stderr, out.code, &strs),
+                parse_remark(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -499,14 +498,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 if capability == "format" {
                     let invocation = commands::djlint_format_check(&tool.binary, &file, config);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let report = parsers::djlint_ran(&out.stderr)
-                        .and_then(|()| parsers::parse_djlint_format(&out.stdout, out.code, &one));
+                    let report = djlint_ran(&out.stderr)
+                        .and_then(|()| parse_djlint_format(&out.stdout, out.code, &one));
                     findings.extend(parsed(tool_id, report)?);
                 } else {
                     let invocation = commands::djlint_check(&tool.binary, &file, config);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let report = parsers::djlint_ran(&out.stderr)
-                        .and_then(|()| parsers::parse_djlint(&out.stdout, out.code, &one));
+                    let report = djlint_ran(&out.stderr)
+                        .and_then(|()| parse_djlint(&out.stdout, out.code, &one));
                     findings.extend(parsed(tool_id, report)?);
                 }
             }

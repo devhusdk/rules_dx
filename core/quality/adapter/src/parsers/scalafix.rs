@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col};
+//! Parser for scalafix output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col,
+};
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 const TOOL: &str = "scalafix";
@@ -10,18 +14,18 @@ const SEVERITIES: [(&str, ToolSeverity); 3] = [
     (": info: [", ToolSeverity::Info),
 ];
 const EXIT_BITS: [(i32, &str); 6] = [
-    (1, "unexpected error"),
-    (2, "parse error"),
-    (4, "command line error"),
-    (8, "SemanticDB not found"),
-    (16, "stale SemanticDB"),
-    (128, "no files to check"),
+    (1_i32, "unexpected error"),
+    (2_i32, "parse error"),
+    (4_i32, "command line error"),
+    (8_i32, "SemanticDB not found"),
+    (16_i32, "stale SemanticDB"),
+    (128_i32, "no files to check"),
 ];
 
 fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     let named: Vec<&str> = EXIT_BITS
         .iter()
-        .filter(|(bit, _)| code & bit != 0)
+        .filter(|(bit, _)| code & bit != 0_i32)
         .map(|(_, name)| *name)
         .collect();
     let stderr = String::from_utf8_lossy(stderr);
@@ -40,13 +44,13 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     ParseError::shape(TOOL, detail)
 }
 
-struct Lint<'a> {
-    path: &'a str,
+struct Lint<'input> {
+    path: &'input str,
     line: u64,
     column: u64,
     severity: ToolSeverity,
-    rule: &'a str,
-    message: &'a str,
+    rule: &'input str,
+    message: &'input str,
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
@@ -204,7 +208,7 @@ fn diff_findings(
     files: &[&str],
     findings: &mut Vec<FileFinding>,
 ) -> Result<usize, ParseError> {
-    let mut patches = 0;
+    let mut patches = 0_usize;
     let file = known(TOOL, files, path.trim())?;
     *index += 1;
     while let Some(&header) = lines.get(*index)
@@ -245,6 +249,12 @@ fn diff_findings(
     Ok(patches)
 }
 
+/// Parses scalafix.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_scalafix(
     stdout: &[u8],
     stderr: &[u8],
@@ -258,7 +268,7 @@ pub fn parse_scalafix(
             format!("exit {} (killed)", code_name(None)),
         ));
     };
-    if code & !(TEST_ERROR | LINT_ERROR) != 0 {
+    if code & !(TEST_ERROR | LINT_ERROR) != 0_i32 {
         return Err(failure(code, text, stderr));
     }
     if text.contains("No rules requested to run") {
@@ -269,8 +279,8 @@ pub fn parse_scalafix(
     }
     let lines: Vec<&str> = text.lines().collect();
     let mut findings = Vec::new();
-    let mut patches = 0;
-    let mut errors = 0;
+    let mut patches = 0_usize;
+    let mut errors = 0_usize;
     let mut index = 0;
     while let Some(&line) = lines.get(index) {
         index += 1;
@@ -280,7 +290,7 @@ pub fn parse_scalafix(
         if let Some(lint) = lint_header(line) {
             let item = lint_finding(&lines, &mut index, &lint, line, files)?;
             if lint.severity == ToolSeverity::Error {
-                errors += 1;
+                errors += 1_usize;
             }
             findings.push(item);
             continue;
@@ -296,13 +306,13 @@ pub fn parse_scalafix(
             format!("unrecognized line: {}", line.trim()),
         ));
     }
-    if (code & TEST_ERROR != 0) != (patches > 0) {
+    if (code & TEST_ERROR != 0_i32) != (patches > 0_usize) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {code} disagrees with {patches} reported rewrites"),
         ));
     }
-    if (code & LINT_ERROR != 0) != (errors > 0) {
+    if (code & LINT_ERROR != 0_i32) != (errors > 0_usize) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {code} disagrees with {errors} reported lint errors"),
@@ -391,12 +401,12 @@ mod tests {
     #[test]
     fn runtime_failures_are_never_clean() {
         for (code, name) in [
-            (1, "unexpected error"),
-            (2, "parse error"),
-            (4, "command line error"),
-            (8, "SemanticDB not found"),
-            (16, "stale SemanticDB"),
-            (128, "no files to check"),
+            (1_i32, "unexpected error"),
+            (2_i32, "parse error"),
+            (4_i32, "command line error"),
+            (8_i32, "SemanticDB not found"),
+            (16_i32, "stale SemanticDB"),
+            (128_i32, "no files to check"),
         ] {
             let err =
                 parse("error: SemanticDB not found: app/V.scala\n", code).expect_err("failure");
@@ -406,13 +416,13 @@ mod tests {
                     .contains("SemanticDB not found: app/V.scala")
             );
         }
-        assert!(parse("", 8 | 32).is_err());
-        assert!(parse_scalafix(b"", b"", None, &[FILE]).is_err());
+        assert!(parse("", 8 | 32).err().is_some());
+        assert!(parse_scalafix(b"", b"", None, &[FILE]).err().is_some());
     }
 
     #[test]
     fn stderr_text_names_the_failure() {
-        let err = parse_scalafix(b"", b"Exception in thread main\n", Some(1), &[FILE])
+        let err = parse_scalafix(b"", b"Exception in thread main\n", Some(1_i32), &[FILE])
             .expect_err("failure");
         assert!(err.to_string().contains("Exception in thread main"));
     }
@@ -425,26 +435,31 @@ mod tests {
 
     #[test]
     fn inconsistent_output_is_rejected() {
-        assert!(parse(DIFF, 0).is_err());
-        assert!(parse("", 32).is_err());
-        assert!(parse(LINT, 0).is_err());
-        assert!(parse("", 64).is_err());
-        assert!(parse(DIFF, 64).is_err());
+        assert!(parse(DIFF, 0).err().is_some());
+        assert!(parse("", 32).err().is_some());
+        assert!(parse(LINT, 0).err().is_some());
+        assert!(parse("", 64).err().is_some());
+        assert!(parse(DIFF, 64).err().is_some());
     }
 
     #[test]
     fn unknown_files_and_noise_are_rejected() {
         let other = LINT.replace("/s/app/V.scala", "/s/app/Other.scala");
-        assert!(parse(&other, 64).is_err());
-        assert!(parse("surprise\n", 0).is_err());
+        assert!(parse(&other, 64).err().is_some());
+        assert!(parse("surprise\n", 0).err().is_some());
         assert!(
             parse(
                 "--- /s/app/V.scala\n+++ <expected fix>\n@@ -1 +1 @@\n-a\n",
                 32
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_scalafix(&[0xff], b"", Some(0), &[FILE]).is_err());
+        assert!(
+            parse_scalafix(&[0xff], b"", Some(0_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

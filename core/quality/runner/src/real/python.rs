@@ -1,9 +1,11 @@
+use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
+use quality_adapter::parsers::pydoclint::parse_pydoclint;
+use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
+use quality_adapter::parsers::ty::parse_ty;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
-use alloc::collections::BTreeSet;
-use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -39,17 +41,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         if format {
                             parsed(
                                 tool_id,
-                                parsers::parse_ruff_format(
-                                    &out.stdout,
-                                    out.code,
-                                    names,
-                                    &notebook_refs,
-                                ),
+                                parse_ruff_format(&out.stdout, out.code, names, &notebook_refs),
                             )
                         } else {
                             parsed(
                                 tool_id,
-                                parsers::parse_ruff(&out.stdout, out.code, names, &notebook_refs),
+                                parse_ruff(&out.stdout, out.code, names, &notebook_refs),
                             )
                         }
                     },
@@ -65,7 +62,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             {
-                let _unused = RealBackend::read_notebooks_any(tool_id, pairs)?;
+                RealBackend::read_notebooks_any(tool_id, pairs)?;
                 backend.check_files(
                     tool_id,
                     tool,
@@ -75,7 +72,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     |out, names| {
                         parsed(
                             tool_id,
-                            parsers::parse_notebook_outputs(&out.stdout, out.code, names),
+                            parse_notebook_outputs(&out.stdout, out.code, names),
                         )
                     },
                 )
@@ -114,7 +111,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let mut script_path = absolute.clone().into_os_string();
                     script_path.push(".py");
                     let script_path = PathBuf::from(script_path);
-                    fs::write(&script_path, &script.source).map_err(|err| {
+                    std::fs::write(&script_path, &script.source).map_err(|err| {
                         execution(tool_id, format!("{workspace}: write cell script: {err}"))
                     })?;
                     checked_pairs.push((format!("{workspace}.py"), script_path));
@@ -145,11 +142,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     .chain(resolve_pairs.iter())
                     .map(|(workspace, _)| workspace.as_str())
                     .collect();
-                let mut findings = parsed(
-                    tool_id,
-                    parsers::parse_ty(&out.stdout, out.code, &workspaces),
-                )?;
-                let checked: BTreeSet<&str> = checked_pairs
+                let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
+                let checked: std::collections::BTreeSet<&str> = checked_pairs
                     .iter()
                     .map(|(workspace, _)| workspace.as_str())
                     .collect();
@@ -215,12 +209,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::pydoclint_check(&tool.binary, files, call.config)),
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parsers::parse_pydoclint(&out.stderr, out.code, names),
-                    )
-                },
+                |out, names| parsed(tool_id, parse_pydoclint(&out.stderr, out.code, names)),
             )
         },
     },
@@ -251,7 +240,7 @@ impl RealBackend {
             if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
                 continue;
             }
-            let bytes = fs::read(absolute)
+            let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
             let text = String::from_utf8(bytes).map_err(|err| {
                 execution(
@@ -259,8 +248,7 @@ impl RealBackend {
                     format!("{workspace}: notebook is not UTF-8: {err}"),
                 )
             })?;
-            let _unused =
-                validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+            validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
             notebooks.push((absolute.to_string_lossy().into_owned(), text));
         }
         Ok(notebooks)

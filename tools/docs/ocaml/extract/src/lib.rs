@@ -1,5 +1,8 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::error;
+use documentation_ir::tool;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -20,31 +23,48 @@ const KEY_INCOMPLETE: &str = "ocaml.incomplete";
 const KEY_CONFIG: &str = "ocaml.config";
 const KEY_ITEM: &str = "ocaml.item";
 
+/// The `OcamlExtractError` enum.
 #[derive(Debug)]
 pub enum OcamlExtractError {
+    /// The `Io` variant.
     Io(PathIoError),
+    /// The `Stat` variant.
     Stat {
+        /// The `path` field.
         path: PathBuf,
+        /// The `source` field.
         source: io::Error,
     },
+    /// The `InvalidPackage` variant.
     InvalidPackage {
+        /// The `package` field.
         package: String,
     },
+    /// The `Malformed` variant.
     Malformed {
+        /// The `key` field.
         key: String,
+        /// The `source` field.
         source: serde_json::Error,
     },
+    /// The `NotBelowPackage` variant.
     NotBelowPackage {
+        /// The `key` field.
         key: String,
     },
+    /// The `NoPublicApi` variant.
     NoPublicApi {
+        /// The `package` field.
         package: String,
     },
+    /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
+    /// The `Write` variant.
     Write(WriteShardError),
 }
 
 impl fmt::Display for OcamlExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => error.fmt(f),
@@ -66,8 +86,9 @@ impl fmt::Display for OcamlExtractError {
     }
 }
 
-impl std::error::Error for OcamlExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl error::Error for OcamlExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::Stat { source, .. } => Some(source),
@@ -81,27 +102,40 @@ impl std::error::Error for OcamlExtractError {
     }
 }
 
+/// The `Options` struct.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    pub html: Vec<String>,
-    pub package: String,
+    /// The `config` field.
     pub config: String,
+    /// The `html` field.
+    pub html: Vec<String>,
+    /// The `out` field.
     pub out: String,
+    /// The `package` field.
+    pub package: String,
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("ocaml_extract", usage(), parse_args, run, args)
+    tool::run_process("ocaml_extract", usage(), parse_args, run, args)
 }
 
+/// The `usage` function.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: ocaml_extract --html DIR... --package NAME [--config TEXT] --out FILE"
 }
 
+/// The `parse_args` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags =
-        documentation_ir::tool::flags(args, &["--html", "--package", "--config", "--out"])?;
+    let mut flags = tool::flags(args, &["--html", "--package", "--config", "--out"])?;
     let package = flags.one("--package")?;
     let config = flags.optional("--config")?.unwrap_or_default();
     let out = flags.one("--out")?;
@@ -119,14 +153,19 @@ pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// The `run` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     let mut pages = Vec::new();
     for html in &options.html {
         collect(Path::new(html), Path::new(""), &mut pages)?;
     }
-    pages.sort_by(|a, b| a.0.cmp(&b.0));
+    pages.sort_by(|left_value, second| left_value.0.cmp(&second.0));
     let shard = convert(&pages, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(OcamlExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(OcamlExtractError::Write)
 }
 
 fn collect(
@@ -153,7 +192,7 @@ fn collect(
             let json = path_io::read_to_string(&entry).map_err(OcamlExtractError::Io)?;
             let key = relative
                 .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .map(|ch| ch.as_os_str().to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("/");
             pages.push((key, json));
@@ -164,13 +203,13 @@ fn collect(
 
 #[derive(Clone, Debug)]
 struct Item {
-    path: String,
-    name: String,
-    parent: Option<String>,
+    doc: String,
     kind: SymbolKind,
     label: &'static str,
+    name: String,
+    parent: Option<String>,
+    path: String,
     signature: String,
-    doc: String,
 }
 
 fn split_anchor(id: &str) -> Option<(&'static str, &str)> {
@@ -186,7 +225,9 @@ fn split_anchor(id: &str) -> Option<(&'static str, &str)> {
         "val",
     ];
     for label in LABELS {
-        if let Some(name) = id.strip_prefix(label).and_then(|r| r.strip_prefix('-'))
+        if let Some(name) = id
+            .strip_prefix(label)
+            .and_then(|reader| reader.strip_prefix('-'))
             && !name.is_empty()
         {
             return Some((label, name));
@@ -218,13 +259,16 @@ fn keyword(label: &str) -> &'static str {
 }
 
 fn page_names(key: &str) -> Result<(Vec<String>, &'static str), OcamlExtractError> {
-    let mut segments: Vec<&str> = key.split('/').filter(|s| !s.is_empty()).collect();
+    let mut segments: Vec<&str> = key
+        .split('/')
+        .filter(|text_value| !text_value.is_empty())
+        .collect();
     if segments.len() < 2 {
         return Err(OcamlExtractError::NotBelowPackage {
             key: key.to_owned(),
         });
     }
-    segments.remove(0);
+    let _unused1 = segments.remove(0);
     let mut names = Vec::new();
     let mut label = "module";
     for segment in segments {
@@ -239,7 +283,7 @@ fn page_names(key: &str) -> Result<(Vec<String>, &'static str), OcamlExtractErro
     Ok((names, label))
 }
 
-fn walk<'a>(node: &'a Node, found: &mut Vec<&'a Node>) {
+fn walk<'input>(node: &'input Node, found: &mut Vec<&'input Node>) {
     if node.has_class("odoc-spec") {
         found.push(node);
     }
@@ -256,7 +300,7 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
         let Some(head) = spec
             .children
             .iter()
-            .find(|c| c.has_class("spec") && c.has_class("anchored"))
+            .find(|ch| ch.has_class("spec") && ch.has_class("anchored"))
         else {
             continue;
         };
@@ -266,7 +310,7 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
         let doc = spec
             .children
             .iter()
-            .find(|c| c.has_class("spec-doc"))
+            .find(|ch| ch.has_class("spec-doc"))
             .map(markdown)
             .unwrap_or_default();
         items.push(Item {
@@ -297,6 +341,11 @@ fn qualified(path: &str) -> String {
         .join(".")
 }
 
+/// The `convert` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn convert(
     pages: &[(String, String)],
     package: &str,
@@ -344,7 +393,9 @@ pub fn convert(
     for item in &items {
         *seen.entry(item.path.clone()).or_default() += 1;
     }
-    items.sort_by(|a, b| (&a.path, a.label).cmp(&(&b.path, b.label)));
+    items.sort_by(|left_value, second| {
+        (&left_value.path, left_value.label).cmp(&(&second.path, second.label))
+    });
     let mut used: BTreeMap<String, usize> = BTreeMap::new();
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
@@ -370,7 +421,7 @@ pub fn convert(
         if !config.is_empty() {
             extensions.push(extension(KEY_CONFIG, config));
         }
-        extensions.sort_by(|a, b| a.key.cmp(&b.key));
+        extensions.sort_by(|left_value, second| left_value.key.cmp(&second.key));
         let signature = if item.signature.trim().is_empty() {
             item.name.clone()
         } else {
@@ -393,7 +444,7 @@ pub fn convert(
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),

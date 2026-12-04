@@ -26,6 +26,7 @@ impl<'a> RepositoryOptionsQuery<'a> {
     }
 }
 
+/// The with repository options.
 #[must_use]
 pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
     let verb = argv

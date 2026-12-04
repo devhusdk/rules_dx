@@ -1,43 +1,46 @@
+//! PowerShell API JSON to documentation IR shard converter.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+extern crate alloc;
 
 mod convert;
 mod exports;
 mod types;
 
-pub use convert::{Settings, clean, convert, signature};
-pub use exports::wildcard_match;
-pub use types::SCHEMA;
+use convert::{Settings, convert};
+use types::SCHEMA;
 
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use std::fmt;
+use core::error::Error;
+use core::fmt;
+use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
 use std::path::Path;
 
 #[derive(Debug)]
-pub struct Duplicate {
-    pub rel: String,
-    pub line: u64,
-    pub name: String,
-    pub reason: &'static str,
-    pub first: String,
-    pub first_rel: String,
-    pub first_line: u64,
+struct Duplicate {
+    first: String,
+    first_line: u64,
+    first_rel: String,
+    line: u64,
+    name: String,
+    reason: &'static str,
+    rel: String,
 }
 
 #[derive(Debug)]
-pub enum PowershellExtractError {
+enum PowershellExtractError {
+    ApiShape(serde_json::Error),
+    BadFunctionsToExport { rel: String, value: String },
+    BinaryRootModule { rel: String, root: String },
+    DuplicateFunction(Box<Duplicate>),
+    DynamicExport { rel: String },
     Flag(FlagError),
+    InvalidIr(documentation_ir::Error),
     Io(PathIoError),
     MalformedApi(serde_json::Error),
-    UnsupportedSchema { schema: String },
-    NoSchema,
-    ApiShape(serde_json::Error),
-    BinaryRootModule { rel: String, root: String },
-    BadFunctionsToExport { rel: String, value: String },
-    DynamicExport { rel: String },
-    UndefinedExport { rel: String, pattern: String },
     NoExports,
-    DuplicateFunction(Box<Duplicate>),
-    InvalidIr(documentation_ir::Error),
+    NoSchema,
+    UndefinedExport { rel: String, pattern: String },
+    UnsupportedSchema { schema: String },
     Write(WriteShardError),
 }
 
@@ -91,19 +94,19 @@ impl fmt::Display for PowershellExtractError {
     }
 }
 
-impl std::error::Error for PowershellExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for PowershellExtractError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
             Self::Io(error) => Some(error),
             Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { .. }
+            Self::UnsupportedSchema { schema: _ }
             | Self::NoSchema
-            | Self::BinaryRootModule { .. }
-            | Self::BadFunctionsToExport { .. }
-            | Self::DynamicExport { .. }
-            | Self::UndefinedExport { .. }
+            | Self::BinaryRootModule { rel: _, root: _ }
+            | Self::BadFunctionsToExport { rel: _, value: _ }
+            | Self::DynamicExport { rel: _ }
+            | Self::UndefinedExport { rel: _, pattern: _ }
             | Self::NoExports
             | Self::DuplicateFunction(_)
             | Self::InvalidIr(_) => None,
@@ -112,26 +115,26 @@ impl std::error::Error for PowershellExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub api: String,
-    pub out: String,
-    pub package: String,
-    pub config: String,
+struct Options {
+    api: String,
+    config: String,
+    out: String,
+    package: String,
 }
 
+/// Run the powershell_extract tool with command line arguments and return its exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("powershell_extract", usage(), parse, run, args)
+    tool::run_process("powershell_extract", usage(), parse, run, args)
 }
 
-#[must_use]
-pub fn usage() -> &'static str {
+const fn usage() -> &'static str {
     "usage: powershell_extract --api FILE --out FILE --package NAME [--config TEXT]"
 }
 
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags =
-        documentation_ir::tool::flags(args, &["--api", "--out", "--package", "--config"])?;
+fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(args, &["--api", "--out", "--package", "--config"])?;
     Ok(Options {
         api: flags.one("--api")?,
         out: flags.one("--out")?,
@@ -140,7 +143,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-pub fn run(options: &Options) -> Result<(), PowershellExtractError> {
+fn run(options: &Options) -> Result<(), PowershellExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.api)).map_err(PowershellExtractError::Io)?;
     let shard = convert(
@@ -150,7 +153,7 @@ pub fn run(options: &Options) -> Result<(), PowershellExtractError> {
             config: options.config.clone(),
         },
     )?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(PowershellExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(PowershellExtractError::Write)
 }
 
 #[cfg(test)]

@@ -13,11 +13,12 @@ use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
 use dx_plan::resolve::expand_codegen_roots;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use dx_plan::plan::BuildPlan;
 
 struct CollectionPlan {
-    plan: dx_plan::plan::BuildPlan,
     bep: PathBuf,
     op_scope: Option<Vec<String>>,
+    plan: BuildPlan,
 }
 
 pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
@@ -67,7 +68,7 @@ pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 
         }
     };
     let action_counts = read_actions(&bep, env.actions);
-    if bazel_code != 0 {
+    if bazel_code != 0_i32 {
         dx_atomic_fs::discard_file(&bep);
         if json {
             return report_collection_failure(
@@ -243,14 +244,14 @@ fn commit_collection(
             } else {
                 CODE_MANAGED_COMMIT_FAILED
             };
-            let error = map_commit_error(error);
+            let error_2 = map_commit_error(error);
             dx_atomic_fs::discard_file(bep);
             return Err(report_dx_error(
                 invocation.output,
                 env.out,
                 env.err,
                 code,
-                &error,
+                &error_2,
             ));
         }
     };
@@ -328,12 +329,17 @@ mod tests {
     use super::super::managed_env::{empty_env_id, stage_env_side};
     use super::super::test_support::*;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
+    use dx_atomic_fs::lease;
+    use dx_atomic_fs::lease::GenerationUse;
+    use dx_path::state;
+    use std::fs;
+    use std::time::Duration;
 
     #[test]
     fn sync_shell_flag_is_a_usage_error() {
         let harness = Harness::new("sync-shell-flag");
         let (code, out, err) = harness.run(&["sync", "--shell=direnv"]);
-        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(code, 2_i32, "{out}{err}");
     }
 
     #[test]
@@ -343,7 +349,7 @@ mod tests {
             let name = format!("managed-commit-{command}");
             let harness = Harness::new(&name);
             let (code, out, err) = harness.run(&[command]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             assert!(
                 out.contains(&format!("Running {command} for //...")),
                 "{out}"
@@ -366,17 +372,17 @@ mod tests {
                     _ => pair.environment.as_str(),
                 };
                 assert!(
-                    dx_path::state::local_dir(&harness.workspace)
+                    state::local_dir(&harness.workspace)
                         .join(side)
                         .join(id)
                         .is_dir(),
                     "{command} stages its {side} generation"
                 );
             }
-            let (code, out, err) = harness.run(&[command]);
-            assert_eq!(code, 0, "{out}{err}");
-            assert!(out.contains("already selected setup "), "{out}");
-            assert_eq!(err, "", "{err}");
+            let (code_5, out_4, err_4) = harness.run(&[command]);
+            assert_eq!(code_5, 0_i32, "{out_4}{err_4}");
+            assert!(out_4.contains("already selected setup "), "{out_4}");
+            assert_eq!(err_4, "", "{err_4}");
         }
     }
 
@@ -386,9 +392,9 @@ mod tests {
         harness.proc_root = quiet_proc(&harness);
         let old = commit_clean_pair(&harness, '1', '2');
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert_eq!(err, "", "{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(!dx_dir.join("setups").join(&old).exists(), "{out}");
         assert!(
             !dx_dir
@@ -408,7 +414,7 @@ mod tests {
         let current = dx_setup::setup_hex(&pair);
         assert!(dx_dir.join("setups").join(current).exists());
         for side in [ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME] {
-            let entries = std::fs::read_dir(dx_dir.join(side))
+            let entries = fs::read_dir(dx_dir.join(side))
                 .expect("list generations")
                 .count();
             assert_eq!(entries, 1, "{side} keeps only the current generation");
@@ -419,18 +425,18 @@ mod tests {
     fn sync_keeps_a_leased_generation() {
         let mut harness = Harness::new("sync-keeps-leased");
         harness.proc_root = quiet_proc(&harness);
-        commit_clean_pair(&harness, '1', '2');
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        drop(commit_clean_pair(&harness, '1', '2'));
+        let dx_dir = state::local_dir(&harness.workspace);
         let leased_hex = "2".repeat(64);
-        let _lease = dx_atomic_fs::lease::acquire_shared(
+        let _lease = lease::acquire_shared(
             &dx_dir,
-            dx_atomic_fs::lease::GenerationUse::Generated,
+            GenerationUse::Generated,
             &leased_hex,
-            std::time::Duration::from_secs(10),
+            Duration::from_secs(10),
         )
         .expect("hold a reader lease");
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(dx_dir.join(GENERATED_DIR_NAME).join(&leased_hex).exists());
         assert!(
             !dx_dir
@@ -447,8 +453,8 @@ mod tests {
         let older = commit_clean_pair(&harness, '1', '2');
         let previous = commit_clean_pair(&harness, '3', '4');
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        assert_eq!(code, 0_i32, "{out}{err}");
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(!dx_dir.join("setups").join(older).exists());
         assert!(dx_dir.join("setups").join(previous).exists());
         for (side, gone, kept) in [
@@ -458,7 +464,7 @@ mod tests {
             let dir = dx_dir.join(side);
             assert!(!dir.join(gone.to_string().repeat(64)).exists(), "{side}");
             assert!(dir.join(kept.to_string().repeat(64)).exists(), "{side}");
-            let entries = std::fs::read_dir(&dir).expect("list generations").count();
+            let entries = fs::read_dir(&dir).expect("list generations").count();
             assert_eq!(
                 entries, 2,
                 "{side} keeps the current and previous generation"
@@ -472,10 +478,10 @@ mod tests {
         harness.proc_root = harness.workspace.join("no-such-proc");
         let older = commit_clean_pair(&harness, '1', '2');
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        assert_eq!(code, 0_i32, "{out}{err}");
+        let (code_4, out_3, err_3) = harness.run(&["sync"]);
+        assert_eq!(code_4, 0_i32, "{out_3}{err_3}");
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(dx_dir.join("setups").join(older).exists());
     }
 
@@ -487,7 +493,7 @@ mod tests {
             let harness = Harness::new(&name);
             harness.query.script_stdout("\n");
             let (code, out, err) = harness.run(&[command, "//a:one"]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             assert!(out.contains("selected setup "), "{out}");
             let pair = read_current_pair(&harness.workspace)
                 .expect("read current")
@@ -520,7 +526,7 @@ mod tests {
         let harness = Harness::new("managed-expand-live");
         harness.query.script_graph(&prost_fixture_graph());
         let (code, out, err) = harness.run(&["sync", "//core/codegen:result_proto"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(
             out.contains(
                 "Running sync for //core/codegen:result_proto //core/codegen:result_proto_rs"
@@ -536,12 +542,12 @@ mod tests {
 
         let harness = Harness::new("managed-expand-fail");
         harness.query.outputs.borrow_mut().push(QueryResult {
-            code: Some(2),
+            code: Some(2_i32),
             stdout: Vec::new(),
             stderr: b"query failed: blah".to_vec(),
         });
         let (code, _, err) = harness.run(&["sync", "//core/codegen:result_proto"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2_i32, "{err}");
         assert!(err.contains("query failed: blah"), "{err}");
         assert!(
             harness.seen_env.borrow().is_empty(),
@@ -553,7 +559,7 @@ mod tests {
     fn managed_live_quiet_commit_prints_nothing() {
         let harness = Harness::new("managed-quiet-commit");
         let (code, out, err) = harness.run(&["sync", "--quiet"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert_eq!(out, "", "{out}");
         assert_eq!(err, "", "{err}");
         assert!(
@@ -568,21 +574,21 @@ mod tests {
     fn managed_live_malformed_current_fails_commit_without_mutation() {
         let harness = Harness::new("managed-bad-current");
         let (code, _, _) = harness.run(&["sync"]);
-        assert_eq!(code, 0);
-        let generations = dx_path::state::local_dir(&harness.workspace).join(GENERATED_DIR_NAME);
+        assert_eq!(code, 0_i32);
+        let generations = state::local_dir(&harness.workspace).join(GENERATED_DIR_NAME);
         assert!(generations.is_dir(), "first commit stages generations");
         let pointer = harness.workspace.join(".dx/local/setups/current");
         dx_test_scratch::remove_directory_link(&pointer).expect("remove pointer");
-        std::fs::write(&pointer, "not a symlink").expect("file pointer");
-        let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1, "{err}");
+        fs::write(&pointer, "not a symlink").expect("file pointer");
+        let (code_3, _, err) = harness.run(&["sync"]);
+        assert_eq!(code_3, 1_i32, "{err}");
         assert!(err.contains("dx: managed_commit_failed:"), "{err}");
         assert!(
             generations.is_dir(),
             "commit failure preserves staged cache"
         );
         assert_eq!(
-            std::fs::read(&pointer).expect("pointer bytes"),
+            fs::read(&pointer).expect("pointer bytes"),
             b"not a symlink",
             "commit failure leaves the malformed pointer untouched"
         );
@@ -591,16 +597,16 @@ mod tests {
     #[test]
     fn managed_empty_sides_derive_the_managed_empty_identities() {
         let workspace = temp_dir("managed-empty-sides-ws");
-        let workspace = workspace.path();
+        let workspace_2 = workspace.path();
         let codegen_plan = dx_codegen::collect_plan(&[]).expect("empty codegen plan");
         let (staged, _lease) =
-            stage_codegen_side(workspace, workspace, &codegen_plan).expect("stage");
+            stage_codegen_side(workspace_2, workspace_2, &codegen_plan).expect("stage");
         assert_eq!(staged, empty_generated_id());
         let env_plan = dx_env_plan::collect_plan(&[]).expect("empty env plan");
-        let (staged, _held) = stage_env_side(workspace, &env_plan).expect("stage");
-        assert_eq!(staged, empty_env_id());
-        let values = std::fs::read_to_string(
-            dx_path::state::local_dir(workspace)
+        let (staged_2, _held) = stage_env_side(workspace_2, &env_plan).expect("stage");
+        assert_eq!(staged_2, empty_env_id());
+        let values = fs::read_to_string(
+            state::local_dir(workspace_2)
                 .join(ENVIRONMENTS_DIR_NAME)
                 .join(empty_env_id().as_str())
                 .join("values.json"),
@@ -616,7 +622,7 @@ mod tests {
             ..Harness::new("managed-launch-failed")
         };
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(err.contains("dx: launch_failed: failed to launch Bazel"));
     }
 
@@ -627,7 +633,7 @@ mod tests {
             ..Harness::new("managed-signalled")
         };
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(err.contains("dx: bazel_signalled: Bazel terminated by signal"));
     }
 
@@ -638,7 +644,7 @@ mod tests {
             ..Harness::new("managed-bazel-failed")
         };
         let (code, out, err) = harness.run(&["sync"]);
-        assert_eq!(code, 3, "{out}{err}");
+        assert_eq!(code, 3_i32, "{out}{err}");
         assert!(out.contains("Running sync for //..."), "{out}");
     }
 
@@ -649,7 +655,7 @@ mod tests {
             ..Harness::new("managed-missing-bep")
         };
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(err.contains("dx: unreadable_bep: failed to read build events"));
     }
 
@@ -660,7 +666,7 @@ mod tests {
             ..Harness::new("managed-bad-bep")
         };
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(err.contains("dx: invalid_bep: invalid build events"));
     }
 
@@ -668,7 +674,7 @@ mod tests {
     fn managed_policy_conflict_fails_before_execution() {
         let harness = Harness::new("managed-conflict");
         let (code, _, _) = harness.run(&["sync", "--", "--aspects=//other.bzl%aspect"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 2_i32);
         assert!(
             harness.seen_env.borrow().is_empty(),
             "policy conflict launches nothing"
@@ -682,7 +688,7 @@ mod tests {
             let name = format!("managed-live-json-{command}");
             let harness = Harness::new(&name);
             let (code, out, err) = harness.run(&[command, "--output=json"]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             let events = json_events(&out);
             let kinds = event_kinds(&events);
             assert_eq!(
@@ -701,12 +707,12 @@ mod tests {
                 assert!(
                     value
                         .chars()
-                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                        .all(|ch| ch.is_ascii_hexdigit() && !ch.is_ascii_uppercase())
                 );
             }
             assert_eq!(
                 events.last().expect("finished")["exit_code"],
-                serde_json::json!(0)
+                serde_json::json!(0_i32)
             );
             assert_eq!(err, "", "{err}");
         }
@@ -719,12 +725,12 @@ mod tests {
             ..Harness::new("managed-json-bazel-fail")
         };
         let (code, out, _) = harness.run(&["sync", "--output=json"]);
-        assert_eq!(code, 3, "{out}");
+        assert_eq!(code, 3_i32, "{out}");
         let events = json_events(&out);
         let error = event(&events, "error");
         assert_eq!(error["code"], serde_json::json!("bazel_failed"), "{out}");
         assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
-        assert_eq!(error["status"], serde_json::json!(3), "{out}");
+        assert_eq!(error["status"], serde_json::json!(3_i32), "{out}");
         assert_eq!(error["phase"], serde_json::json!("collect"), "{out}");
         assert!(out.contains("command_finished"), "{out}");
         assert!(out.contains("\"exit_code\":3"), "{out}");
@@ -737,14 +743,14 @@ mod tests {
             let name = format!("managed-check-current-{command}");
             let harness = Harness::new(&name);
             let (code, _, err) = harness.run(&[command]);
-            assert_eq!(code, 0, "{err}");
+            assert_eq!(code, 0_i32, "{err}");
             let before = read_current_pair(&harness.workspace)
                 .expect("read current")
                 .expect("selection committed");
-            let (code, out, err) = harness.run(&[command]);
-            assert_eq!(code, 0, "{out}{err}");
+            let (code_2, out, err_2) = harness.run(&[command]);
+            assert_eq!(code_2, 0_i32, "{out}{err_2}");
             assert!(out.contains("already selected setup "), "{out}");
-            assert_eq!(err, "", "{err}");
+            assert_eq!(err_2, "", "{err_2}");
             assert_eq!(
                 read_current_pair(&harness.workspace)
                     .expect("reread current")
@@ -761,12 +767,12 @@ mod tests {
         let (_, out, _) = harness.run(&["sync", "--output=json"]);
         assert_eq!(finished_actions(&out), None, "{out}");
         harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
-        let (code, out, err) = harness.run(&["sync", "--output=json"]);
-        assert_eq!(code, 0, "{out}{err}");
+        let (code, out_2, err) = harness.run(&["sync", "--output=json"]);
+        assert_eq!(code, 0_i32, "{out_2}{err}");
         assert_eq!(
-            finished_actions(&out),
+            finished_actions(&out_2),
             Some(
-                serde_json::json!({"created": 10, "executed": 4, "cache_hits": {"disk": 2, "remote": 3, "local": 5}})
+                serde_json::json!({"created": 10_i32, "executed": 4_i32, "cache_hits": {"disk": 2_i32, "remote": 3_i32, "local": 5_i32}})
             )
         );
     }

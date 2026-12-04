@@ -1,14 +1,25 @@
+use std::fs::read_to_string;
 use std::path::Path;
 
+use serde_json::{Value, from_str};
+
+/// Why a lockfile failed the host-independence check.
 #[derive(Debug, Eq, PartialEq)]
 pub enum LockCheckError {
-    Unreadable(String),
+    /// The lockfile content is not valid or locks per host.
     Invalid(String),
+    /// The lockfile could not be read.
+    Unreadable(String),
 }
 
+/// Fails when a module extension keeps host-specific entries in the lockfile.
+///
+/// # Errors
+/// Returns [`LockCheckError`] when the file is unreadable, not JSON, or has per-host entries.
+#[inline]
 pub fn check_general_only(path: &Path) -> Result<(), LockCheckError> {
     let shown = path.display();
-    let text = std::fs::read_to_string(path)
+    let text = read_to_string(path)
         .map_err(|error| LockCheckError::Unreadable(format!("cannot read {shown}: {error}")))?;
     let entries = host_dependent_entries(&text)
         .map_err(|error| LockCheckError::Invalid(format!("{shown} is not JSON: {error}")))?;
@@ -21,11 +32,11 @@ pub fn check_general_only(path: &Path) -> Result<(), LockCheckError> {
     )))
 }
 
-fn host_dependent_entries(lock: &str) -> Result<Vec<String>, serde_json::Error> {
-    let lock: serde_json::Value = serde_json::from_str(lock)?;
+fn host_dependent_entries(text: &str) -> Result<Vec<String>, serde_json::Error> {
+    let lock: Value = from_str(text)?;
     Ok(lock
         .get("moduleExtensions")
-        .and_then(serde_json::Value::as_object)
+        .and_then(Value::as_object)
         .into_iter()
         .flatten()
         .flat_map(|(extension, entries)| {
@@ -42,6 +53,8 @@ fn host_dependent_entries(lock: &str) -> Result<Vec<String>, serde_json::Error> 
 
 #[cfg(test)]
 mod tests {
+    use std::fs::write;
+
     use super::*;
 
     #[test]
@@ -74,7 +87,7 @@ mod tests {
             check_general_only(&path),
             Err(LockCheckError::Unreadable(_))
         ));
-        std::fs::write(
+        write(
             &path,
             r#"{"moduleExtensions": {"@@g+//:g.bzl%go_sdk": {"os:windows,arch:amd64": {}}}}"#,
         )
@@ -84,7 +97,7 @@ mod tests {
             matches!(&result, Err(LockCheckError::Invalid(message)) if message.contains("@@g+//:g.bzl%go_sdk (os:windows,arch:amd64)")),
             "{result:?}"
         );
-        std::fs::write(
+        write(
             &path,
             r#"{"moduleExtensions": {"@@g+//:g.bzl%go_sdk": {"general": {}}}}"#,
         )

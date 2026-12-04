@@ -1,15 +1,21 @@
 use super::*;
+use crate::errno;
+use crate::fd;
+use core::mem;
+use core::ptr;
+use std::fs::File;
 use std::io::Read;
 use std::sync::Mutex;
+use std::thread;
 
 static STATICS: Mutex<()> = Mutex::new(());
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
     info.si_code = code;
-    let align = std::mem::size_of::<usize>();
+    let align = mem::size_of::<usize>();
     let offset = (12 + align - 1) & !(align - 1);
     let base = std::ptr::addr_of_mut!(info).cast::<u8>();
     // SAFETY: si_pid follows the three ints of siginfo_t, padded to pointer alignment,
@@ -51,14 +57,14 @@ fn only_user_sent_signals_from_dx_are_filtered() {
 #[test]
 fn the_signal_handler_reports_foreign_signals_and_keeps_errno() {
     let _lock = STATICS.lock().expect("lock");
-    let (read, write) = crate::fd::pipe_nonblocking().expect("pipe");
+    let (read, write) = fd::pipe_nonblocking().expect("pipe");
     WATCHER_PARENT.store(-5, Ordering::SeqCst);
     WATCHER_REPORT.store(write.as_raw_fd(), Ordering::SeqCst);
-    crate::errno::set(9);
-    report_signal(libc::SIGTERM, std::ptr::null_mut(), std::ptr::null_mut());
-    assert_eq!(crate::errno::get(), 9);
+    errno::set(9);
+    report_signal(libc::SIGTERM, ptr::null_mut(), ptr::null_mut());
+    assert_eq!(errno::get(), 9);
     let mut byte = [0u8; 1];
-    let got = std::fs::File::from(read).read(&mut byte).expect("read");
+    let got = File::from(read).read(&mut byte).expect("read");
     assert_eq!((got, i32::from(byte[0])), (1, libc::SIGTERM));
     WATCHER_REPORT.store(-1, Ordering::SeqCst);
 }
@@ -66,21 +72,21 @@ fn the_signal_handler_reports_foreign_signals_and_keeps_errno() {
 #[test]
 fn settling_reports_pending_stop_signals_before_the_settled_byte() {
     let _lock = STATICS.lock().expect("lock");
-    let (read, write) = crate::fd::pipe_nonblocking().expect("pipe");
+    let (read, write) = fd::pipe_nonblocking().expect("pipe");
     WATCHER_REPORT.store(write.as_raw_fd(), Ordering::SeqCst);
-    std::thread::spawn(move || {
+    thread::spawn(move || {
         let blocked = Blocked::new(&[libc::SIGHUP]);
         // SAFETY: pthread_self has no preconditions.
         let me = unsafe { libc::pthread_self() };
         // SAFETY: pthread_kill targets this live thread, which has SIGHUP blocked.
-        unsafe { libc::pthread_kill(me, libc::SIGHUP) };
-        crate::errno::set(9);
-        report_settled(libc::SIGUSR1, std::ptr::null_mut(), std::ptr::null_mut());
-        assert_eq!(crate::errno::get(), 9);
+        let _unused1 = unsafe { libc::pthread_kill(me, libc::SIGHUP) };
+        errno::set(9);
+        report_settled(libc::SIGUSR1, ptr::null_mut(), ptr::null_mut());
+        assert_eq!(errno::get(), 9);
         let hup = set_of(&[libc::SIGHUP]);
         let mut taken = 0;
         // SAFETY: hup and taken are valid; SIGHUP is pending and blocked, so sigwait returns.
-        unsafe { libc::sigwait(&raw const hup, &raw mut taken) };
+        let _unused2 = unsafe { libc::sigwait(&raw const hup, &raw mut taken) };
         assert_eq!(taken, libc::SIGHUP);
         drop(blocked);
     })
@@ -89,7 +95,7 @@ fn settling_reports_pending_stop_signals_before_the_settled_byte() {
     WATCHER_REPORT.store(-1, Ordering::SeqCst);
     drop(write);
     let mut bytes = [0u8; 3];
-    let got = std::fs::File::from(read).read(&mut bytes).expect("read");
+    let got = File::from(read).read(&mut bytes).expect("read");
     assert_eq!(got, 2);
     assert_eq!(
         bytes[..2],

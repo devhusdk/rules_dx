@@ -3,30 +3,36 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
+use std::ffi::OsStr;
+
 use super::*;
 use crate::{FileInput, StageSpec};
-use core::cell::RefCell;
-use core::fmt::Write as _;
-use std::env;
-use std::ffi::OsStr;
-use std::fs;
+use std::cell::RefCell;
+use std::fmt::Write as _;
 
-pub(super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
+pub(super) type Spawn = SpawnFn;
 
-pub(super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
-
-pub(super) const BIOME_LINT_CLEAN: &str =
-    r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
-
-pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
-
-pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
-
-pub(super) const BUILDIFIER_INVALID: &str =
-    r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
+pub(super) fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for char in raw.chars() {
+        match char {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(char),
+        }
+    }
+    out
+}
 
 pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
-
+pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
+pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
+pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
+pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
+pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
 pub(super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
 {"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"use is_empty","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":"!v.is_empty()","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}
 {"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":null}"#;
@@ -35,34 +41,106 @@ pub(super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","ar
 {"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/main.rs","byte_start":24,"byte_end":29,"line_start":2,"line_end":2,"column_start":13,"column_end":17,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
 {"$message_type":"diagnostic","message":"aborting due to previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
 
-pub(super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
+pub(super) fn plain_tool() -> RealTool {
+    RealTool {
+        binary: PathBuf::from("/fake/bin/tool"),
+        extra_env: Vec::new(),
+        config_rel: None,
+        edition: None,
+        dialect: None,
+        args: Vec::new(),
+        tool_files: Vec::new(),
+        upstream_diagnostics: Vec::new(),
+        search_paths: Vec::new(),
+        path_tools: Vec::new(),
+    }
+}
 
-pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
+pub(super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
+    RealTool {
+        config_rel: Some(rel.to_owned()),
+        tool_files: vec![(rel.to_owned(), bytes.to_vec())],
+        ..plain_tool()
+    }
+}
 
-pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
+pub(super) fn rustfmt_tool() -> RealTool {
+    RealTool {
+        edition: Some("2021".to_owned()),
+        ..bound_tool("rustfmt.toml", b"")
+    }
+}
 
-pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
+pub(super) fn gofumpt_tool() -> RealTool {
+    RealTool {
+        edition: Some("go1.26".to_owned()),
+        ..plain_tool()
+    }
+}
 
-pub(super) const MISSPELLED: &str = concat!("te", "h");
+pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
+    let mut file = tempfile::Builder::new()
+        .prefix(format!("dx-delegated-{name}-").as_str())
+        .tempfile_in(std::env::temp_dir())
+        .expect("claim upstream fixture");
+    io::Write::write_all(&mut file, body.as_bytes()).expect("write upstream diagnostics fixture");
+    file
+}
 
-pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
+pub(super) fn roslyn_exit_key(sarif: &Path) -> String {
+    let stem = sarif
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    format!("dx-roslyn/{stem}/exit")
+}
 
-pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
+pub(super) fn delegated_tool(path: PathBuf) -> RealTool {
+    RealTool {
+        binary: PathBuf::new(),
+        tool_files: vec![(roslyn_exit_key(&path), b"0\n".to_vec())],
+        upstream_diagnostics: vec![path],
+        ..plain_tool()
+    }
+}
 
-pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
+pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBackend {
+    let mut tools = BTreeMap::new();
+    tools.insert(tool_id.to_owned(), tool);
+    RealBackend {
+        tools,
+        scratch_parent: std::env::temp_dir(),
+        spawn,
+        argv_limit: commands::windows_argv_limit,
+        shard: String::new(),
+        unsafe_fixes: false,
+        last_stderr: RefCell::default(),
+    }
+}
 
-pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
+pub(super) fn single(path: &str, text: &str) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    files.insert(path.to_owned(), text.to_owned());
+    files
+}
 
-pub(super) type Spawn = SpawnFn;
+pub(super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
+    StageSpec {
+        tool_id: tool.to_owned(),
+        class_ids: classes.iter().map(ToString::to_string).collect(),
+        source_paths: sources.iter().map(ToString::to_string).collect(),
+    }
+}
+
+pub(super) fn file(path: &str, body: &str) -> FileInput {
+    FileInput {
+        path: path.to_owned(),
+        bytes: body.as_bytes().to_vec(),
+    }
+}
 
 pub(super) fn assert_hermetic(env: &[(OsString, OsString)]) {
     assert_hermetic_with(env, false);
-}
-
-#[test]
-#[should_panic(expected = "never leaks")]
-fn assert_hermetic_rejects_home_inside_tmpdir() {
-    assert_hermetic(&hermetic_env(Some("/scratch/t/home")));
 }
 
 pub(super) fn assert_hermetic_scratch_home(env: &[(OsString, OsString)]) {
@@ -119,121 +197,223 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
     assert_eq!(pinned("TZ"), OsString::from("UTC"));
 }
 
-pub(super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString)]) {
-    assert_hermetic(env);
-    assert!(
-        argv.iter().any(|arg| arg == "--no-cache"),
-        "ruff never caches"
-    );
-    assert!(
-        argv.iter().any(|arg| arg == "--no-respect-gitignore"),
-        "ruff never observes VCS state"
-    );
+pub(super) fn last_file(argv: &[OsString]) -> String {
+    argv.last()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
-pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBackend {
-    let mut tools = BTreeMap::new();
-    let _unused = tools.insert(tool_id.to_owned(), tool);
-    RealBackend {
-        tools,
-        scratch_parent: env::temp_dir(),
-        spawn,
-        argv_limit: commands::windows_argv_limit,
-        shard: String::new(),
-        unsafe_fixes: false,
-        last_stderr: RefCell::default(),
+pub(super) fn trim_end(line: &[u8]) -> &[u8] {
+    let mut end = line.len();
+    while end > 0 && (line[end - 1] == b' ' || line[end - 1] == b'\t') {
+        end -= 1;
     }
+    &line[..end]
 }
 
-pub(super) fn biome_config_dir_arg(argv: &[OsString]) -> String {
-    argv.windows(2)
-        .find(|pair| pair[0] == "--config-path")
-        .map(|pair| pair[1].to_string_lossy().into_owned())
-        .expect("--config-path is always passed")
-}
-
-pub(super) fn biome_defaults(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let config_dir = biome_config_dir_arg(argv);
-    assert!(
-        Path::new(config_dir.as_str()).ends_with("cfg"),
-        "biome runs in the bound config dir"
-    );
-    let staged = fs::read(Path::new(config_dir.as_str()).join("biome.json"))
-        .expect("bound biome.json is staged");
-    assert_eq!(staged, b"{}");
-    roundtrip_biome(argv, cwd, env)
-}
-
-pub(super) fn biome_hinted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let config_dir = biome_config_dir_arg(argv);
-    assert!(
-        Path::new(config_dir.as_str()).ends_with("cfg"),
-        "hinted biome resolves the hinted config parent"
-    );
-    let staged = fs::read(Path::new(config_dir.as_str()).join("biome.json"))
-        .expect("hinted biome.json is staged");
-    assert_eq!(
-        staged, b"{\"linter\":{\"enabled\":false}}",
-        "hinted biome stages the hinted bytes"
-    );
-    roundtrip_biome(argv, cwd, env)
-}
-
-pub(super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
-    RealTool {
-        config_rel: Some(rel.to_owned()),
-        tool_files: vec![(rel.to_owned(), bytes.to_vec())],
-        ..plain_tool()
-    }
-}
-
-pub(super) fn buildifier_far(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let stdout = BUILDIFIER_FAR.replace("FILE", &json_escape(&last_file(argv)));
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn buildifier_hinted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    assert!(
-        cwd.ends_with("cfg"),
-        "hinted buildifier runs from the config dir"
-    );
-    buildifier_plain(argv, cwd, env)
-}
-
-pub(super) fn buildifier_invalid(
+pub(super) fn roundtrip_rustfmt(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = last_file(argv);
-    let stdout = BUILDIFIER_INVALID.replace("FILE", &json_escape(&file));
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    if argv.iter().any(|arg| arg == "--check") {
+        let dirty = bytes
+            .split(|byte| *byte == b'\n')
+            .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"));
+        if dirty {
+            let stdout = format!("Diff in {file}:1:\n-x  \n+x\n");
+            return Ok(ChildOutput {
+                code: Some(1),
+                stdout: stdout.into_bytes(),
+                stderr: Vec::new(),
+            });
+        }
+        return Ok(ChildOutput {
+            code: Some(0),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+    }
+    let mut fixed = Vec::with_capacity(bytes.len());
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+        let trailing = line.ends_with(b"\n");
+        let body = if trailing {
+            &line[..line.len() - 1]
+        } else {
+            line
+        };
+        fixed.extend_from_slice(trim_end(body));
+        if trailing {
+            fixed.push(b'\n');
+        }
+    }
+    std::fs::write(&file, fixed).expect("fix writes back");
     Ok(ChildOutput {
-        code: Some(4),
+        code: Some(0),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
+}
+
+fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
+    if tree.iter().any(|known| known == file) {
+        return Ok(());
+    }
+    tree.push(file.to_path_buf());
+    let text = std::fs::read_to_string(file).expect("module is materialized");
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    let dir = file.parent().unwrap_or(Path::new(""));
+    let base = if matches!(stem.as_ref(), "lib" | "main" | "mod") {
+        dir.to_path_buf()
+    } else {
+        dir.join(stem.as_ref())
+    };
+    let mut path_attr: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim_end();
+        if let Some(value) = line
+            .strip_prefix("#[path = \"")
+            .and_then(|rest| rest.strip_suffix("\"]"))
+        {
+            path_attr = Some(value.to_owned());
+            continue;
+        }
+        let attr = path_attr.take();
+        let Some(name) = line
+            .strip_prefix("mod ")
+            .or_else(|| line.strip_prefix("pub mod "))
+            .and_then(|rest| rest.strip_suffix(';'))
+        else {
+            continue;
+        };
+        let flat = match attr {
+            Some(value) => dir.join(value),
+            None => base.join(format!("{name}.rs")),
+        };
+        if !flat.is_file() {
+            return Err(format!(
+                "failed to resolve mod `{name}`: {} does not exist",
+                flat.display()
+            ));
+        }
+        module_tree(&flat, tree)?;
+    }
+    Ok(())
+}
+
+pub(super) fn module_files(argv: &[OsString]) -> Result<Vec<PathBuf>, String> {
+    let mut tree = Vec::new();
+    for arg in argv.iter().skip(1) {
+        let path = Path::new(arg);
+        if path.extension() == Some(OsStr::new("rs")) {
+            module_tree(path, &mut tree)?;
+        }
+    }
+    Ok(tree)
+}
+
+fn has_trailing_space(bytes: &[u8]) -> bool {
+    bytes
+        .split(|byte| *byte == b'\n')
+        .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"))
+}
+
+pub(super) fn module_rustfmt(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let tree = match module_files(argv) {
+        Ok(tree) => tree,
+        Err(message) => {
+            return Ok(ChildOutput {
+                code: Some(1),
+                stdout: Vec::new(),
+                stderr: format!("Error writing files: {message}\n").into_bytes(),
+            });
+        }
+    };
+    let check = argv.iter().any(|arg| arg == "--check");
+    let mut stdout = String::new();
+    for file in &tree {
+        let bytes = std::fs::read(file).expect("module is materialized");
+        if !has_trailing_space(&bytes) {
+            continue;
+        }
+        if check {
+            write!(stdout, "Diff in {}:1:\n-x  \n+x\n", file.display()).unwrap();
+            continue;
+        }
+        let mut fixed = Vec::with_capacity(bytes.len());
+        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+            let body = line.strip_suffix(b"\n").unwrap_or(line);
+            fixed.extend_from_slice(trim_end(body));
+            if line.ends_with(b"\n") {
+                fixed.push(b'\n');
+            }
+        }
+        std::fs::write(file, fixed).expect("fix writes back");
+    }
+    Ok(ChildOutput {
+        code: Some(i32::from(!stdout.is_empty())),
         stdout: stdout.into_bytes(),
-        stderr: format!("{file}:3:1: syntax error near unexpected token\n").into_bytes(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn placeholder_children_rustfmt(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    if !argv.iter().any(|arg| arg == "--check") {
+        let tree = module_files(argv).unwrap_or_default();
+        for child in tree.iter().skip(1) {
+            if std::fs::metadata(child)
+                .expect("module is materialized")
+                .len()
+                > 0
+            {
+                return Ok(ChildOutput {
+                    code: Some(2),
+                    stdout: Vec::new(),
+                    stderr: format!("child with bytes {}\n", child.display()).into_bytes(),
+                });
+            }
+        }
+    }
+    module_rustfmt(argv, cwd, env)
+}
+
+pub(super) fn unclosed_rustfmt(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let tree = module_files(argv).unwrap_or_default();
+    let mut stderr = String::new();
+    for file in &tree {
+        let text = std::fs::read_to_string(file).expect("module is materialized");
+        if text.contains("( {") {
+            write!(
+                stderr,
+                "error: this file contains an unclosed delimiter\n --> {}:1:4\n",
+                file.display()
+            )
+            .unwrap();
+        }
+    }
+    if stderr.is_empty() {
+        return module_rustfmt(argv, cwd, env);
+    }
+    Ok(ChildOutput {
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: stderr.into_bytes(),
     })
 }
 
@@ -251,34 +431,49 @@ pub(super) fn buildifier_plain(
     })
 }
 
-pub(super) fn delegated_tool(path: PathBuf) -> RealTool {
-    RealTool {
-        binary: PathBuf::new(),
-        tool_files: vec![(roslyn_exit_key(&path), b"0\n".to_vec())],
-        upstream_diagnostics: vec![path],
-        ..plain_tool()
-    }
-}
+pub(super) const BUILDIFIER_INVALID: &str =
+    r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
 
-pub(super) fn fatal_fix(
+pub(super) fn buildifier_invalid(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _: String = last_file(argv);
+    let file = last_file(argv);
+    let stdout = BUILDIFIER_INVALID.replace("FILE", &json_escape(&file));
     Ok(ChildOutput {
-        code: Some(2),
-        stdout: Vec::new(),
-        stderr: b"fatal error".to_vec(),
+        code: Some(4),
+        stdout: stdout.into_bytes(),
+        stderr: format!("{file}:3:1: syntax error near unexpected token\n").into_bytes(),
     })
 }
 
-pub(super) fn file(path: &str, body: &str) -> FileInput {
-    FileInput {
-        path: path.to_owned(),
-        bytes: body.as_bytes().to_vec(),
-    }
+pub(super) fn buildifier_hinted(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    assert!(
+        cwd.ends_with("cfg"),
+        "hinted buildifier runs from the config dir"
+    );
+    buildifier_plain(argv, cwd, env)
+}
+
+pub(super) fn buildifier_far(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let stdout = BUILDIFIER_FAR.replace("FILE", &json_escape(&last_file(argv)));
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: stdout.into_bytes(),
+        stderr: Vec::new(),
+    })
 }
 
 pub(super) fn garbage_stdout(
@@ -294,56 +489,26 @@ pub(super) fn garbage_stdout(
     })
 }
 
-pub(super) fn gofumpt_tool() -> RealTool {
-    RealTool {
-        edition: Some("go1.26".to_owned()),
-        ..plain_tool()
+pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
+pub(super) const BIOME_LINT_CLEAN: &str =
+    r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
+pub(super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
+pub(super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
+pub(super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
+pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
+pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
+pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
+
+fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| *line == "# keep-sorted start")?;
+    let end = lines.iter().position(|line| *line == "# keep-sorted end")?;
+    if end <= start + 1 {
+        return None;
     }
-}
-
-fn has_trailing_space(bytes: &[u8]) -> bool {
-    bytes
-        .split(|byte| *byte == b'\n')
-        .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"))
-}
-
-fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {
-    let mut env: Vec<(OsString, OsString)> = [
-        ("TMPDIR", "/scratch/t"),
-        ("TEMP", "/scratch/t"),
-        ("TMP", "/scratch/t"),
-        ("LANG", "C.UTF-8"),
-        ("TZ", "UTC"),
-    ]
-    .iter()
-    .map(|(key, value)| (OsString::from(key), OsString::from(value)))
-    .collect();
-    if let Some(home) = home {
-        env.push((OsString::from("HOME"), OsString::from(home)));
-        env.push((OsString::from("USERPROFILE"), OsString::from(home)));
-    }
-    env
-}
-
-#[test]
-fn hermetic_without_home_passes_both_checkers() {
-    assert_hermetic(&hermetic_env(None));
-    assert_hermetic_scratch_home(&hermetic_env(None));
-}
-
-pub(super) fn json_escape(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for char in raw.chars() {
-        match char {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            _ => out.push(char),
-        }
-    }
-    out
+    Some((start, end, lines[start + 1..end].to_vec()))
 }
 
 pub(super) fn keep_sorted_behavior(
@@ -358,18 +523,18 @@ pub(super) fn keep_sorted_behavior(
         .map(|pair| pair[1].to_string_lossy().into_owned())
         .expect("keep-sorted always takes --mode");
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if mode == "fix" {
         if let Some((start, end, mut block)) = keep_sorted_block(&text) {
             block.sort_unstable();
             let mut lines: Vec<&str> = text.lines().collect();
-            let _unused = lines.splice(start + 1..end, block);
+            lines.splice(start + 1..end, block);
             let mut fixed = lines.join("\n");
             if text.ends_with('\n') {
                 fixed.push('\n');
             }
-            fs::write(&file, fixed).expect("fix writes back");
+            std::fs::write(&file, fixed).expect("fix writes back");
         }
         return Ok(ChildOutput {
             code: Some(0),
@@ -412,18 +577,6 @@ pub(super) fn keep_sorted_behavior(
     })
 }
 
-fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines
-        .iter()
-        .position(|line| *line == "# keep-sorted start")?;
-    let end = lines.iter().position(|line| *line == "# keep-sorted end")?;
-    if end <= start + 1 {
-        return None;
-    }
-    Some((start, end, lines[start + 1..end].to_vec()))
-}
-
 pub(super) fn keep_sorted_multi_behavior(
     argv: &[OsString],
     _cwd: &Path,
@@ -443,8 +596,8 @@ pub(super) fn keep_sorted_multi_behavior(
     let mut entries = Vec::new();
     for file in &argv[files_at..] {
         let name = file.to_string_lossy().into_owned();
-        let bytes = fs::read(&name).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        let bytes = std::fs::read(&name).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let Some((start, end, block)) = keep_sorted_block(&text) else {
             continue;
         };
@@ -479,261 +632,11 @@ pub(super) fn keep_sorted_multi_behavior(
     })
 }
 
-pub(super) fn last_file(argv: &[OsString]) -> String {
-    argv.last()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-pub(super) fn missing_spawn(
-    _argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    Err(io::Error::new(io::ErrorKind::NotFound, "no such binary"))
-}
-
-pub(super) fn module_files(argv: &[OsString]) -> Result<Vec<PathBuf>, String> {
-    let mut tree = Vec::new();
-    for arg in argv.iter().skip(1) {
-        let path = Path::new(arg);
-        if path.extension() == Some(OsStr::new("rs")) {
-            module_tree(path, &mut tree)?;
-        }
-    }
-    Ok(tree)
-}
-
-pub(super) fn module_rustfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let tree = match module_files(argv) {
-        Ok(tree) => tree,
-        Err(message) => {
-            return Ok(ChildOutput {
-                code: Some(1),
-                stdout: Vec::new(),
-                stderr: format!("Error writing files: {message}\n").into_bytes(),
-            });
-        }
-    };
-    let check = argv.iter().any(|arg| arg == "--check");
-    let mut stdout = String::new();
-    for file in &tree {
-        let bytes = fs::read(file).expect("module is materialized");
-        if !has_trailing_space(&bytes) {
-            continue;
-        }
-        if check {
-            write!(stdout, "Diff in {}:1:\n-x  \n+x\n", file.display())
-                .map_err(io::Error::other)?;
-            continue;
-        }
-        let mut fixed = Vec::with_capacity(bytes.len());
-        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-            let body = line.strip_suffix(b"\n").unwrap_or(line);
-            fixed.extend_from_slice(trim_end(body));
-            if line.ends_with(b"\n") {
-                fixed.push(b'\n');
-            }
-        }
-        fs::write(file, fixed).expect("fix writes back");
-    }
-    Ok(ChildOutput {
-        code: Some(i32::from(!stdout.is_empty())),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
-fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
-    if tree.iter().any(|known| known == file) {
-        return Ok(());
-    }
-    tree.push(file.to_path_buf());
-    let text = fs::read_to_string(file).expect("module is materialized");
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let dir = file.parent().unwrap_or(Path::new(""));
-    let base = if matches!(stem.as_ref(), "lib" | "main" | "mod") {
-        dir.to_path_buf()
-    } else {
-        dir.join(stem.as_ref())
-    };
-    let mut path_attr: Option<String> = None;
-    for line in text.lines() {
-        let line = line.trim_end();
-        if let Some(value) = line
-            .strip_prefix("#[path = \"")
-            .and_then(|rest| rest.strip_suffix("\"]"))
-        {
-            path_attr = Some(value.to_owned());
-            continue;
-        }
-        let attr = path_attr.take();
-        let Some(name) = line
-            .strip_prefix("mod ")
-            .or_else(|| line.strip_prefix("pub mod "))
-            .and_then(|rest| rest.strip_suffix(';'))
-        else {
-            continue;
-        };
-        let flat = match attr {
-            Some(value) => dir.join(value),
-            None => base.join(format!("{name}.rs")),
-        };
-        if !flat.is_file() {
-            return Err(format!(
-                "failed to resolve mod `{name}`: {} does not exist",
-                flat.display()
-            ));
-        }
-        module_tree(&flat, tree)?;
-    }
-    Ok(())
-}
-
-fn notebook_cell_text(cell: &serde_json::Value) -> String {
-    match &cell["source"] {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(lines) => lines.iter().filter_map(|item| item.as_str()).collect(),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::Object(_) => String::new(),
-    }
-}
-
-pub(super) fn notebook_outputs_behavior(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(notebook_outputs_cli(argv))
-}
-
-fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
-    let words: Vec<String> = argv
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .skip_while(|arg| arg != "outputs")
-        .collect();
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    let code = quality_notebook::run_cli(
-        &words,
-        &|path| fs::read(path),
-        &mut |path, bytes| fs::write(path, bytes),
-        &mut |line| {
-            stdout.push_str(line);
-            stdout.push('\n');
-        },
-        &mut |line| {
-            stderr.push_str(line);
-            stderr.push('\n');
-        },
-    );
-    ChildOutput {
-        code: Some(code),
-        stdout: stdout.into_bytes(),
-        stderr: stderr.into_bytes(),
-    }
-}
-
-pub(super) fn notebook_outputs_crash_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(ChildOutput {
-        code: Some(101),
-        stdout: Vec::new(),
-        stderr: b"panicked".to_vec(),
-    })
-}
-
-pub(super) fn notebook_outputs_malformed_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: b"not json\n".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn notebook_outputs_missing_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Err(io::Error::new(io::ErrorKind::NotFound, "no such file"))
-}
-
-pub(super) fn notebook_outputs_tampering_behavior(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let out = notebook_outputs_cli(argv);
-    if argv.iter().any(|arg| arg == "--fix") {
-        for arg in argv
-            .iter()
-            .filter(|arg| arg.to_string_lossy().ends_with(".ipynb"))
-        {
-            let text = fs::read_to_string(arg)?;
-            fs::write(arg, text.replace("# Title", "# Tampered"))?;
-        }
-    }
-    Ok(out)
-}
-
-pub(super) fn placeholder_children_rustfmt(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    if !argv.iter().any(|arg| arg == "--check") {
-        let tree = module_files(argv).unwrap_or_default();
-        for child in tree.iter().skip(1) {
-            if fs::metadata(child).expect("module is materialized").len() > 0 {
-                return Ok(ChildOutput {
-                    code: Some(2),
-                    stdout: Vec::new(),
-                    stderr: format!("child with bytes {}\n", child.display()).into_bytes(),
-                });
-            }
-        }
-    }
-    module_rustfmt(argv, cwd, env)
-}
-
-pub(super) fn plain_tool() -> RealTool {
-    RealTool {
-        binary: PathBuf::from("/fake/bin/tool"),
-        extra_env: Vec::new(),
-        config_rel: None,
-        edition: None,
-        dialect: None,
-        args: Vec::new(),
-        tool_files: Vec::new(),
-        upstream_diagnostics: Vec::new(),
-        search_paths: Vec::new(),
-        path_tools: Vec::new(),
-    }
-}
-
-pub(super) fn roslyn_exit_key(sarif: &Path) -> String {
-    let stem = sarif
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default();
-    format!("dx-roslyn/{stem}/exit")
+pub(super) fn biome_config_dir_arg(argv: &[OsString]) -> String {
+    argv.windows(2)
+        .find(|pair| pair[0] == "--config-path")
+        .map(|pair| pair[1].to_string_lossy().into_owned())
+        .expect("--config-path is always passed")
 }
 
 pub(super) fn roundtrip_biome(
@@ -778,8 +681,8 @@ pub(super) fn roundtrip_biome(
             !argv.iter().any(|arg| arg == "--write"),
             "biome lint is check-only"
         );
-        let bytes = fs::read(&file).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         if text.contains("unusedVar") {
             let stdout = BIOME_LINT_DIRTY.replace("FILE", &json_escape(&reported));
             return Ok(ChildOutput {
@@ -800,18 +703,18 @@ pub(super) fn roundtrip_biome(
         "biome only runs lint or format"
     );
     if argv.iter().any(|arg| arg == "--write") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let fixed = text.replace("BADFMT", "1");
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
             stderr: Vec::new(),
         });
     }
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADFMT") {
         let stdout = BIOME_FMT_DIRTY.replace("FILE", &json_escape(&reported));
         return Ok(ChildOutput {
@@ -827,56 +730,39 @@ pub(super) fn roundtrip_biome(
     })
 }
 
-pub(super) fn roundtrip_eslint(
+pub(super) fn biome_defaults(
     argv: &[OsString],
-    _cwd: &Path,
+    cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
+    let config_dir = biome_config_dir_arg(argv);
     assert!(
-        argv.iter().any(|arg| arg == "-f") && argv.iter().any(|arg| arg == "json"),
-        "eslint reports JSON"
+        Path::new(config_dir.as_str()).ends_with("cfg"),
+        "biome runs in the bound config dir"
     );
-    let config = argv
-        .windows(2)
-        .find(|pair| pair[0] == "-c")
-        .map(|pair| pair[1].to_string_lossy().into_owned())
-        .expect("eslint always takes an explicit config");
+    let staged = std::fs::read(Path::new(config_dir.as_str()).join("biome.json"))
+        .expect("bound biome.json is staged");
+    assert_eq!(staged, b"{}");
+    roundtrip_biome(argv, cwd, env)
+}
+
+pub(super) fn biome_hinted(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let config_dir = biome_config_dir_arg(argv);
     assert!(
-        Path::new(config.as_str()).is_file(),
-        "eslint config is materialized"
+        Path::new(config_dir.as_str()).ends_with("cfg"),
+        "hinted biome resolves the hinted config parent"
     );
-    let file = last_file(argv);
-    if argv.iter().any(|arg| arg == "--fix") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-        let fixed = text.replace("unusedVar", "usedVar");
-        fs::write(&file, fixed).expect("fix writes back");
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    }
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-    if text.contains("unusedVar") {
-        let stdout = ESLINT_DIRTY.replace("FILE", &json_escape(&file));
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: stdout.into_bytes(),
-            stderr: Vec::new(),
-        });
-    }
-    let stdout = format!(
-        r#"[{{"filePath":"{}","messages":[],"errorCount":0,"warningCount":0}}]"#,
-        json_escape(&file)
+    let staged = std::fs::read(Path::new(config_dir.as_str()).join("biome.json"))
+        .expect("hinted biome.json is staged");
+    assert_eq!(
+        staged, b"{\"linter\":{\"enabled\":false}}",
+        "hinted biome stages the hinted bytes"
     );
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
+    roundtrip_biome(argv, cwd, env)
 }
 
 pub(super) fn roundtrip_gplint(
@@ -894,11 +780,12 @@ pub(super) fn roundtrip_gplint(
     };
     assert_eq!(value("-f"), PathBuf::from("json"));
     assert!(value("-c").is_file(), "config is materialized");
-    let config = fs::read_to_string(value("-c")).expect("config is readable");
+    let config = std::fs::read_to_string(value("-c")).expect("config is readable");
     let file = last_file(argv);
-    let real =
-        dx_path::without_verbatim(&fs::canonicalize(&file).expect("checked file is materialized"));
-    let text = fs::read_to_string(&file).expect("checked file is readable");
+    let real = dx_path::without_verbatim(
+        &std::fs::canonicalize(&file).expect("checked file is materialized"),
+    );
+    let text = std::fs::read_to_string(&file).expect("checked file is readable");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {
             code: Some(0),
@@ -943,7 +830,7 @@ pub(super) fn roundtrip_graphql_eslint(
         .expect("files follow --");
     let file = last_file(argv);
     assert_eq!(separator + 2, argv.len(), "one file after --");
-    let text = fs::read_to_string(&file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(&file).expect("checked file is materialized");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {
             code: Some(2),
@@ -964,6 +851,58 @@ pub(super) fn roundtrip_graphql_eslint(
             json_escape(&file)
         )
         .into_bytes(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn roundtrip_eslint(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    assert!(
+        argv.iter().any(|arg| arg == "-f") && argv.iter().any(|arg| arg == "json"),
+        "eslint reports JSON"
+    );
+    let config = argv
+        .windows(2)
+        .find(|pair| pair[0] == "-c")
+        .map(|pair| pair[1].to_string_lossy().into_owned())
+        .expect("eslint always takes an explicit config");
+    assert!(
+        Path::new(config.as_str()).is_file(),
+        "eslint config is materialized"
+    );
+    let file = last_file(argv);
+    if argv.iter().any(|arg| arg == "--fix") {
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
+        let fixed = text.replace("unusedVar", "usedVar");
+        std::fs::write(&file, fixed).expect("fix writes back");
+        return Ok(ChildOutput {
+            code: Some(1),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+    }
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
+    if text.contains("unusedVar") {
+        let stdout = ESLINT_DIRTY.replace("FILE", &json_escape(&file));
+        return Ok(ChildOutput {
+            code: Some(1),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        });
+    }
+    let stdout = format!(
+        r#"[{{"filePath":"{}","messages":[],"errorCount":0,"warningCount":0}}]"#,
+        json_escape(&file)
+    );
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: stdout.into_bytes(),
         stderr: Vec::new(),
     })
 }
@@ -997,10 +936,10 @@ pub(super) fn roundtrip_prettier(
         .map(|relative| relative.to_string_lossy().into_owned())
         .unwrap_or(file.clone());
     if argv.iter().any(|arg| arg == "--write") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let fixed = text.replace("BADFMT", "1");
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -1011,8 +950,8 @@ pub(super) fn roundtrip_prettier(
         argv.iter().any(|arg| arg == "--check"),
         "prettier check stays a check"
     );
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADFMT") {
         let stderr = format!(
             "[warn] {reported}\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n"
@@ -1030,22 +969,39 @@ pub(super) fn roundtrip_prettier(
     })
 }
 
-pub(super) fn roundtrip_pydoclint(
+pub(super) fn missing_spawn(
+    _argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    Err(io::Error::new(io::ErrorKind::NotFound, "no such binary"))
+}
+
+pub(super) fn fatal_fix(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    assert!(
-        argv.iter().any(|arg| arg == "--quiet"),
-        "pydoclint stays quiet"
-    );
+    let _: String = last_file(argv);
+    Ok(ChildOutput {
+        code: Some(2),
+        stdout: Vec::new(),
+        stderr: b"fatal error".to_vec(),
+    })
+}
+
+pub(super) fn taplo_either(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-    if text.contains("NODOC") {
+    if argv.iter().any(|arg| arg == "--check") {
         let stderr = format!(
-            "{file}\n    2: DOC201: Function `foo` does not have a return section in docstring\n"
+            "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
         );
         return Ok(ChildOutput {
             code: Some(1),
@@ -1053,6 +1009,39 @@ pub(super) fn roundtrip_pydoclint(
             stderr: stderr.into_bytes(),
         });
     }
+    let stderr = TAPLO_BLOCK.replace("FILE", &file);
+    Ok(ChildOutput {
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: stderr.into_bytes(),
+    })
+}
+
+pub(super) fn taplo_reads_disk(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let file = last_file(argv);
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    if argv.iter().any(|arg| arg == "--check") {
+        let dirty = String::from_utf8_lossy(&bytes).contains("a=1");
+        let stderr = if dirty {
+            format!(
+                "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
+            )
+            .into_bytes()
+        } else {
+            Vec::new()
+        };
+        return Ok(ChildOutput {
+            code: Some(i32::from(dirty)),
+            stdout: Vec::new(),
+            stderr,
+        });
+    }
+    std::fs::write(&file, b"a = 1\n").expect("formatted file is writable");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -1060,76 +1049,30 @@ pub(super) fn roundtrip_pydoclint(
     })
 }
 
-pub(super) fn roundtrip_redocly(
+pub(super) fn taplo_garbage(
     argv: &[OsString],
-    cwd: &Path,
+    _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let has = |key: &str, value: &str| {
-        env.iter()
-            .any(|(key_value, value_value)| key_value == key && value_value == value)
-    };
-    assert!(has("REDOCLY_TELEMETRY", "off"), "telemetry is off");
-    assert!(
-        has("REDOCLY_SUPPRESS_UPDATE_NOTICE", "true"),
-        "update notices are off"
-    );
-    let words: Vec<String> = argv
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(
-        words[1..5],
-        [
-            "lint",
-            "--format=json",
-            "--max-problems=1000000",
-            "--lint-config=error"
-        ]
-    );
-    let config = words
-        .windows(2)
-        .find(|pair| pair[0] == "--config")
-        .map(|pair| PathBuf::from(&pair[1]))
-        .expect("redocly takes --config");
-    assert!(config.is_file(), "config is materialized");
-    let root = last_file(argv);
-    assert!(
-        Path::new(&root).is_relative(),
-        "the root is named from the cwd"
-    );
-    let text = fs::read_to_string(cwd.join(&root)).expect("root is materialized");
-    if text.contains("BROKEN") {
-        return Ok(ChildOutput {
-            code: Some(2),
-            stdout: Vec::new(),
-            stderr: b"Unknown rule: not-a-rule\n".to_vec(),
-        });
-    }
-    let mut problems = Vec::new();
-    if text.contains("dupe") {
-        problems.push(format!(
-            r##"{{"ruleId":"operation-operationId-unique","severity":"error","message":"Every operation must have a unique `operationId`.","location":[{{"source":{{"ref":"{root}"}},"pointer":"#/paths","reportOnKey":true,"start":{{"line":5,"col":7}},"end":{{"line":5,"col":18}}}}],"suggest":[]}}"##,
-            root = json_escape(&root)
-        ));
-    }
-    if text.contains("fragbad") {
-        problems.push(
-            r##"{"ruleId":"struct","severity":"error","message":"Expected type `Schema` (object) but got `string`","location":[{"source":{"ref":"api/schemas/pet.yaml"},"pointer":"#/Pet","reportOnKey":false,"start":{"line":2,"col":3},"end":{"line":2,"col":9}}],"suggest":[]}"##
-                .to_owned(),
-        );
-    }
-    let count = problems.len();
+    let _: String = last_file(argv);
     Ok(ChildOutput {
-        code: Some(i32::from(count > 0)),
-        stdout: format!(
-            r#"{{"totals":{{"errors":{count},"warnings":0,"ignored":0}},"version":"2.71.1","problems":[{}]}}"#,
-            problems.join(",")
-        )
-        .into_bytes(),
-        stderr: Vec::new(),
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: b"unexpected taplo output".to_vec(),
     })
+}
+
+pub(super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString)]) {
+    assert_hermetic(env);
+    assert!(
+        argv.iter().any(|arg| arg == "--no-cache"),
+        "ruff never caches"
+    );
+    assert!(
+        argv.iter().any(|arg| arg == "--no-respect-gitignore"),
+        "ruff never observes VCS state"
+    );
 }
 
 pub(super) fn roundtrip_ruff(
@@ -1162,91 +1105,10 @@ pub(super) fn roundtrip_ruff_hinted(
     ruff_behavior(argv)
 }
 
-pub(super) fn roundtrip_rustfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    if argv.iter().any(|arg| arg == "--check") {
-        let dirty = bytes
-            .split(|byte| *byte == b'\n')
-            .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"));
-        if dirty {
-            let stdout = format!("Diff in {file}:1:\n-x  \n+x\n");
-            return Ok(ChildOutput {
-                code: Some(1),
-                stdout: stdout.into_bytes(),
-                stderr: Vec::new(),
-            });
-        }
-        return Ok(ChildOutput {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    }
-    let mut fixed = Vec::with_capacity(bytes.len());
-    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-        let trailing = line.ends_with(b"\n");
-        let body = if trailing {
-            &line[..line.len() - 1]
-        } else {
-            line
-        };
-        fixed.extend_from_slice(trim_end(body));
-        if trailing {
-            fixed.push(b'\n');
-        }
-    }
-    fs::write(&file, fixed).expect("fix writes back");
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn roundtrip_ty(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    assert!(
-        argv.iter().any(|arg| arg == "--no-respect-ignore-files"),
-        "ty never observes VCS state"
-    );
-    let file = last_file(argv);
-    let reported = Path::new(&file)
-        .strip_prefix(cwd)
-        .map(|relative| relative.to_string_lossy().into_owned())
-        .unwrap_or(file.clone());
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-    if text.contains("BADTYPE") {
-        let stdout = format!(
-            "{reported}:1:10: error[invalid-assignment] Object of type `Literal[\"hello\"]` is not assignable to `int`\nFound 1 diagnostic\n"
-        );
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: stdout.into_bytes(),
-            stderr: Vec::new(),
-        });
-    }
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: b"All checks passed!\n".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
 pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("fix bytes stay UTF-8");
     if argv.iter().any(|arg| arg == "format") {
         if argv.iter().any(|arg| arg == "--check") {
             let dirty = text
@@ -1279,7 +1141,7 @@ pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
                 fixed.push(b'\n');
             }
         }
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -1295,7 +1157,7 @@ pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
         if text.ends_with('\n') {
             fixed.push('\n');
         }
-        fs::write(&file, fixed.clone()).expect("fix writes back");
+        std::fs::write(&file, fixed.clone()).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(i32::from(fixed.contains("UNFIXABLE"))),
             stdout: Vec::new(),
@@ -1330,8 +1192,8 @@ pub(super) fn ruff_multi_behavior(
         .filter(|arg| arg.to_string_lossy().ends_with(".py"))
     {
         let name = file.to_string_lossy().into_owned();
-        let bytes = fs::read(&name).expect("checked file is materialized");
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        let bytes = std::fs::read(&name).expect("checked file is materialized");
+        let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let template = if format {
             let dirty = text
                 .lines()
@@ -1343,8 +1205,8 @@ pub(super) fn ruff_multi_behavior(
         if let Some(template) = template {
             let entry = template.replace("FILE", &json_escape(&name));
             let mut chars = entry.chars();
-            let _unused = chars.next();
-            let _unused = chars.next_back();
+            chars.next();
+            chars.next_back();
             entries.push(chars.as_str().to_owned());
         }
     }
@@ -1353,6 +1215,183 @@ pub(super) fn ruff_multi_behavior(
         stdout: format!("[{}]", entries.join(",")).into_bytes(),
         stderr: Vec::new(),
     })
+}
+
+pub(super) fn roundtrip_ty(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    assert!(
+        argv.iter().any(|arg| arg == "--no-respect-ignore-files"),
+        "ty never observes VCS state"
+    );
+    let file = last_file(argv);
+    let reported = Path::new(&file)
+        .strip_prefix(cwd)
+        .map(|relative| relative.to_string_lossy().into_owned())
+        .unwrap_or(file.clone());
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
+    if text.contains("BADTYPE") {
+        let stdout = format!(
+            "{reported}:1:10: error[invalid-assignment] Object of type `Literal[\"hello\"]` is not assignable to `int`\nFound 1 diagnostic\n"
+        );
+        return Ok(ChildOutput {
+            code: Some(1),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        });
+    }
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: b"All checks passed!\n".to_vec(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn roundtrip_pydoclint(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    assert!(
+        argv.iter().any(|arg| arg == "--quiet"),
+        "pydoclint stays quiet"
+    );
+    let file = last_file(argv);
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
+    let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
+    if text.contains("NODOC") {
+        let stderr = format!(
+            "{file}\n    2: DOC201: Function `foo` does not have a return section in docstring\n"
+        );
+        return Ok(ChildOutput {
+            code: Some(1),
+            stdout: Vec::new(),
+            stderr: stderr.into_bytes(),
+        });
+    }
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn vale_hinted(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    assert!(
+        cwd.ends_with("vdir"),
+        "hinted vale runs from the config dir"
+    );
+    let stdout = VALE_ALERT.replace("FILE", &json_escape(&last_file(argv)));
+    Ok(ChildOutput {
+        code: Some(1),
+        stdout: stdout.into_bytes(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn roundtrip_redocly(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let has = |key: &str, value: &str| env.iter().any(|(k, v)| k == key && v == value);
+    assert!(has("REDOCLY_TELEMETRY", "off"), "telemetry is off");
+    assert!(
+        has("REDOCLY_SUPPRESS_UPDATE_NOTICE", "true"),
+        "update notices are off"
+    );
+    let words: Vec<String> = argv
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        words[1..5],
+        [
+            "lint",
+            "--format=json",
+            "--max-problems=1000000",
+            "--lint-config=error"
+        ]
+    );
+    let config = words
+        .windows(2)
+        .find(|pair| pair[0] == "--config")
+        .map(|pair| PathBuf::from(&pair[1]))
+        .expect("redocly takes --config");
+    assert!(config.is_file(), "config is materialized");
+    let root = last_file(argv);
+    assert!(
+        Path::new(&root).is_relative(),
+        "the root is named from the cwd"
+    );
+    let text = std::fs::read_to_string(cwd.join(&root)).expect("root is materialized");
+    if text.contains("BROKEN") {
+        return Ok(ChildOutput {
+            code: Some(2),
+            stdout: Vec::new(),
+            stderr: b"Unknown rule: not-a-rule\n".to_vec(),
+        });
+    }
+    let mut problems = Vec::new();
+    if text.contains("dupe") {
+        problems.push(format!(
+            r##"{{"ruleId":"operation-operationId-unique","severity":"error","message":"Every operation must have a unique `operationId`.","location":[{{"source":{{"ref":"{root}"}},"pointer":"#/paths","reportOnKey":true,"start":{{"line":5,"col":7}},"end":{{"line":5,"col":18}}}}],"suggest":[]}}"##,
+            root = json_escape(&root)
+        ));
+    }
+    if text.contains("fragbad") {
+        problems.push(
+            r##"{"ruleId":"struct","severity":"error","message":"Expected type `Schema` (object) but got `string`","location":[{"source":{"ref":"api/schemas/pet.yaml"},"pointer":"#/Pet","reportOnKey":false,"start":{"line":2,"col":3},"end":{"line":2,"col":9}}],"suggest":[]}"##
+                .to_owned(),
+        );
+    }
+    let count = problems.len();
+    Ok(ChildOutput {
+        code: Some(i32::from(count > 0)),
+        stdout: format!(
+            r#"{{"totals":{{"errors":{count},"warnings":0,"ignored":0}},"version":"2.71.1","problems":[{}]}}"#,
+            problems.join(",")
+        )
+        .into_bytes(),
+        stderr: Vec::new(),
+    })
+}
+
+fn notebook_cell_text(cell: &serde_json::Value) -> String {
+    match &cell["source"] {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Array(lines) => lines.iter().filter_map(|l| l.as_str()).collect(),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::Object(_) => String::new(),
+    }
+}
+
+fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
+    use serde::Serialize;
+    if let Some(cells) = notebook["cells"].as_array_mut() {
+        for (at, cell) in cells.iter_mut().enumerate() {
+            cell["id"] = serde_json::Value::String(format!("seed{at}"));
+        }
+    }
+    let mut out = Vec::new();
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");
+    let mut serializer = serde_json::Serializer::with_formatter(&mut out, formatter);
+    notebook.serialize(&mut serializer).expect("serializes");
+    out.push(b'\n');
+    out
 }
 
 pub(super) fn ruff_notebook_behavior(
@@ -1369,10 +1408,9 @@ pub(super) fn ruff_notebook_behavior(
         .collect();
     let mut entries = Vec::new();
     for file in &files {
-        let text = fs::read_to_string(file).expect("staged file is readable");
+        let text = std::fs::read_to_string(file).expect("staged file is readable");
         if has_extension(file, "ipynb") {
-            let mut notebook: serde_json::Value =
-                serde_json::from_str(&text).map_err(io::Error::other)?;
+            let mut notebook: serde_json::Value = serde_json::from_str(&text).expect("notebook");
             let count = notebook["cells"].as_array().map_or(0, Vec::len);
             for at in 0..count {
                 let cell = &mut notebook["cells"][at];
@@ -1406,14 +1444,14 @@ pub(super) fn ruff_notebook_behavior(
                 }
             }
             if fix {
-                fs::write(file, ruff_style_notebook(notebook)).expect("rewrite");
+                std::fs::write(file, ruff_style_notebook(notebook)).expect("rewrite");
             }
         } else if fix {
             let kept: String = text
                 .split_inclusive('\n')
                 .filter(|line| !line.contains("import os"))
                 .collect();
-            fs::write(file, kept).expect("rewrite");
+            std::fs::write(file, kept).expect("rewrite");
         } else if text.contains("import os") {
             entries.push(
                 RUFF_F401
@@ -1431,31 +1469,120 @@ pub(super) fn ruff_notebook_behavior(
     })
 }
 
-fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
-    use serde::Serialize;
-    if let Some(cells) = notebook["cells"].as_array_mut() {
-        for (at, cell) in cells.iter_mut().enumerate() {
-            cell["id"] = serde_json::Value::String(format!("seed{at}"));
-        }
+fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
+    let words: Vec<String> = argv
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .skip_while(|arg| arg != "outputs")
+        .collect();
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    let code = quality_notebook::run_cli(
+        &words,
+        &|path| std::fs::read(path),
+        &mut |path, bytes| std::fs::write(path, bytes),
+        &mut |line| {
+            stdout.push_str(line);
+            stdout.push('\n');
+        },
+        &mut |line| {
+            stderr.push_str(line);
+            stderr.push('\n');
+        },
+    );
+    ChildOutput {
+        code: Some(code),
+        stdout: stdout.into_bytes(),
+        stderr: stderr.into_bytes(),
     }
-    let mut out = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");
-    let mut serializer = serde_json::Serializer::with_formatter(&mut out, formatter);
-    notebook.serialize(&mut serializer).expect("serializes");
-    out.push(b'\n');
-    out
 }
 
-pub(super) fn rustfmt_tool() -> RealTool {
-    RealTool {
-        edition: Some("2021".to_owned()),
-        ..bound_tool("rustfmt.toml", b"")
+pub(super) fn notebook_outputs_behavior(
+    argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Ok(notebook_outputs_cli(argv))
+}
+
+pub(super) fn notebook_outputs_tampering_behavior(
+    argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let out = notebook_outputs_cli(argv);
+    if argv.iter().any(|arg| arg == "--fix") {
+        for arg in argv
+            .iter()
+            .filter(|arg| arg.to_string_lossy().ends_with(".ipynb"))
+        {
+            let text = std::fs::read_to_string(arg)?;
+            std::fs::write(arg, text.replace("# Title", "# Tampered"))?;
+        }
     }
+    Ok(out)
+}
+
+pub(super) fn notebook_outputs_malformed_behavior(
+    _argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Ok(ChildOutput {
+        code: Some(1),
+        stdout: b"not json\n".to_vec(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn notebook_outputs_crash_behavior(
+    _argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Ok(ChildOutput {
+        code: Some(101),
+        stdout: Vec::new(),
+        stderr: b"panicked".to_vec(),
+    })
+}
+
+pub(super) fn notebook_outputs_missing_behavior(
+    _argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Err(io::Error::new(io::ErrorKind::NotFound, "no such file"))
+}
+
+fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {
+    let mut env: Vec<(OsString, OsString)> = [
+        ("TMPDIR", "/scratch/t"),
+        ("TEMP", "/scratch/t"),
+        ("TMP", "/scratch/t"),
+        ("LANG", "C.UTF-8"),
+        ("TZ", "UTC"),
+    ]
+    .iter()
+    .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+    .collect();
+    if let Some(home) = home {
+        env.push((OsString::from("HOME"), OsString::from(home)));
+        env.push((OsString::from("USERPROFILE"), OsString::from(home)));
+    }
+    env
 }
 
 #[test]
-fn scratch_home_checker_accepts_home_under_tmpdir() {
-    assert_hermetic_scratch_home(&hermetic_env(Some("/scratch/t/home")));
+fn hermetic_without_home_passes_both_checkers() {
+    assert_hermetic(&hermetic_env(None));
+    assert_hermetic_scratch_home(&hermetic_env(None));
+}
+
+#[test]
+#[should_panic(expected = "never leaks")]
+fn assert_hermetic_rejects_home_inside_tmpdir() {
+    assert_hermetic(&hermetic_env(Some("/scratch/t/home")));
 }
 
 #[test]
@@ -1464,98 +1591,12 @@ fn scratch_home_checker_rejects_home_outside_tmpdir() {
     assert_hermetic_scratch_home(&hermetic_env(Some("/home/real")));
 }
 
-pub(super) fn single(path: &str, text: &str) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
-    let _unused = files.insert(path.to_owned(), text.to_owned());
-    files
+#[test]
+fn scratch_home_checker_accepts_home_under_tmpdir() {
+    assert_hermetic_scratch_home(&hermetic_env(Some("/scratch/t/home")));
 }
 
-pub(super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
-    StageSpec {
-        tool_id: tool.to_owned(),
-        class_ids: classes.iter().map(ToString::to_string).collect(),
-        source_paths: sources.iter().map(ToString::to_string).collect(),
-    }
-}
-
-pub(super) fn taplo_either(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    if argv.iter().any(|arg| arg == "--check") {
-        let stderr = format!(
-            "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
-        );
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: Vec::new(),
-            stderr: stderr.into_bytes(),
-        });
-    }
-    let stderr = TAPLO_BLOCK.replace("FILE", &file);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: stderr.into_bytes(),
-    })
-}
-
-pub(super) fn taplo_garbage(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let _: String = last_file(argv);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: b"unexpected taplo output".to_vec(),
-    })
-}
-
-pub(super) fn taplo_reads_disk(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
-    if argv.iter().any(|arg| arg == "--check") {
-        let dirty = String::from_utf8_lossy(&bytes).contains("a=1");
-        let stderr = if dirty {
-            format!(
-                "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
-            )
-            .into_bytes()
-        } else {
-            Vec::new()
-        };
-        return Ok(ChildOutput {
-            code: Some(i32::from(dirty)),
-            stdout: Vec::new(),
-            stderr,
-        });
-    }
-    fs::write(&file, b"a = 1\n").expect("formatted file is writable");
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn trim_end(line: &[u8]) -> &[u8] {
-    let mut end = line.len();
-    while end > 0 && (line[end - 1] == b' ' || line[end - 1] == b'\t') {
-        end -= 1;
-    }
-    &line[..end]
-}
+pub(super) const MISSPELLED: &str = concat!("te", "h");
 
 pub(super) fn typos_behavior(
     argv: &[OsString],
@@ -1564,9 +1605,9 @@ pub(super) fn typos_behavior(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = last_file(argv);
-    let text = fs::read_to_string(&file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(&file).expect("checked file is materialized");
     if argv.iter().any(|arg| arg == "--write-changes") {
-        fs::write(&file, text.replace(MISSPELLED, "the")).expect("fix writes back");
+        std::fs::write(&file, text.replace(MISSPELLED, "the")).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -1586,61 +1627,6 @@ pub(super) fn typos_behavior(
     );
     Ok(ChildOutput {
         code: Some(2),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn unclosed_rustfmt(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let tree = module_files(argv).unwrap_or_default();
-    let mut stderr = String::new();
-    for file in &tree {
-        let text = fs::read_to_string(file).expect("module is materialized");
-        if text.contains("( {") {
-            write!(
-                stderr,
-                "error: this file contains an unclosed delimiter\n --> {}:1:4\n",
-                file.display()
-            )
-            .map_err(io::Error::other)?;
-        }
-    }
-    if stderr.is_empty() {
-        return module_rustfmt(argv, cwd, env);
-    }
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: stderr.into_bytes(),
-    })
-}
-
-pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
-    let mut file = tempfile::Builder::new()
-        .prefix(format!("dx-delegated-{name}-").as_str())
-        .tempfile_in(env::temp_dir())
-        .expect("claim upstream fixture");
-    io::Write::write_all(&mut file, body.as_bytes()).expect("write upstream diagnostics fixture");
-    file
-}
-
-pub(super) fn vale_hinted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    assert!(
-        cwd.ends_with("vdir"),
-        "hinted vale runs from the config dir"
-    );
-    let stdout = VALE_ALERT.replace("FILE", &json_escape(&last_file(argv)));
-    Ok(ChildOutput {
-        code: Some(1),
         stdout: stdout.into_bytes(),
         stderr: Vec::new(),
     })

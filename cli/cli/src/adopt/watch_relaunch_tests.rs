@@ -1,18 +1,22 @@
-use core::time::Duration;
+use fs::File;
 use std::env;
-use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 struct Watch {
     _scratch: dx_test_scratch::TempDir,
-    child: Child,
-    state: PathBuf,
     workspace: PathBuf,
+    state: PathBuf,
+    child: Child,
+}
+
+fn dx_binary() -> PathBuf {
+    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 impl Watch {
@@ -38,13 +42,13 @@ impl Watch {
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);
-        let _unused = fs::copy(
+        fs::copy(
             dx_testing::process_probe(),
-            bin.join(format!("bazel{}", EXE_SUFFIX)),
+            bin.join(format!("bazel{}", std::env::consts::EXE_SUFFIX)),
         )
         .expect("fake bazel");
         let mut command = Command::new(dx_binary());
-        let _unused = command
+        command
             .args(["watch", "run", "//app:bin"])
             .current_dir(&workspace)
             .env_clear()
@@ -59,14 +63,14 @@ impl Watch {
             .env("PROCESS_PROBE_BAZEL_DIR", &state)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(fs::File::create(base.join("stderr")).expect("stderr file"));
+            .stderr(File::create(base.join("stderr")).expect("stderr file"));
         if let Some(app_args) = tree {
-            let _unused = command
+            command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
         if let Some(root) = env::var_os("SystemRoot") {
-            let _unused = command.env("SystemRoot", root);
+            command.env("SystemRoot", root);
         }
         #[cfg(windows)]
         {
@@ -75,7 +79,7 @@ impl Watch {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");
-        Self {
+        Watch {
             _scratch: scratch,
             workspace,
             state,
@@ -110,29 +114,63 @@ impl Watch {
         fs::read_to_string(self.state.with_file_name("stderr")).unwrap_or_default()
     }
 
-    fn launch(&self, n: usize) -> String {
-        fs::read_to_string(self.state.join(format!("start-{n}"))).unwrap_or_default()
+    fn launch(&self, count: usize) -> String {
+        fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
     }
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        if let Err(err) = fs::write(self.state.join("stop"), "") {
-            eprintln!("write stop: {err}");
+        if let Err(error) = fs::write(self.state.join("stop"), "") {
+            eprintln!("write stop: {error}");
         }
-        if let Err(err) = self.child.kill() {
-            eprintln!("kill watch: {err}");
+        if let Err(error) = self.child.kill() {
+            eprintln!("kill watch: {error}");
         }
-        if let Err(err) = self.child.wait() {
-            eprintln!("wait watch: {err}");
+        if let Err(error) = self.child.wait() {
+            eprintln!("wait watch: {error}");
         }
     }
 }
 
-#[cfg(windows)]
+fn path_with(bin: &Path) -> OsString {
+    let mut dirs = vec![bin.to_path_buf()];
+    if cfg!(unix) {
+        dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
+    }
+    env::join_paths(dirs).expect("path")
+}
+
 #[test]
-fn ctrl_c_stops_an_app_that_ignores_it() {
-    ctrl_c_stops_the_watch("--ignore-console-ctrl");
+fn watch_run_builds_then_runs_the_app_again_after_each_change() {
+    let mut watch = Watch::start();
+    watch.until("the first app", |state| state.join("alive-2").exists());
+    for round in 1..=2 {
+        let next = 2 * round + 2;
+        fs::write(watch.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
+        watch.until("the relaunched app", |state| {
+            state.join(format!("alive-{next}")).exists()
+        });
+    }
+    for (count, verb) in [
+        (1, "build"),
+        (2, "run"),
+        (3, "build"),
+        (4, "run"),
+        (5, "build"),
+        (6, "run"),
+    ] {
+        let launch = watch.launch(count);
+        let words: Vec<&str> = launch.split_whitespace().collect();
+        assert!(
+            words.contains(&verb) && words.last() == Some(&"//app:bin"),
+            "launch {count} should be {verb}: {launch}"
+        );
+    }
+    for old in [2, 4] {
+        dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
+    }
+    assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));
 }
 
 #[cfg(windows)]
@@ -164,46 +202,8 @@ fn ctrl_c_stops_the_watch_and_the_app_tree() {
     ctrl_c_stops_the_watch("");
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
-fn path_with(bin: &Path) -> OsString {
-    let mut dirs = vec![bin.to_path_buf()];
-    if cfg!(unix) {
-        dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
-    }
-    env::join_paths(dirs).expect("path")
-}
-
+#[cfg(windows)]
 #[test]
-fn watch_run_builds_then_runs_the_app_again_after_each_change() {
-    let mut watch = Watch::start();
-    watch.until("the first app", |state| state.join("alive-2").exists());
-    for round in 1..=2 {
-        let next = 2 * round + 2;
-        fs::write(watch.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
-        watch.until("the relaunched app", |state| {
-            state.join(format!("alive-{next}")).exists()
-        });
-    }
-    for (n, verb) in [
-        (1, "build"),
-        (2, "run"),
-        (3, "build"),
-        (4, "run"),
-        (5, "build"),
-        (6, "run"),
-    ] {
-        let launch = watch.launch(n);
-        let words: Vec<&str> = launch.split_whitespace().collect();
-        assert!(
-            words.contains(&verb) && words.last() == Some(&"//app:bin"),
-            "launch {n} should be {verb}: {launch}"
-        );
-    }
-    for old in [2, 4] {
-        dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
-    }
-    assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));
+fn ctrl_c_stops_an_app_that_ignores_it() {
+    ctrl_c_stops_the_watch("--ignore-console-ctrl");
 }

@@ -1,9 +1,11 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod rockspec;
 
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
@@ -11,8 +13,10 @@ use dx_lock::{
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
+/// The base.
 pub const BASE: &str = "https://luarocks.org";
 
+/// The manifest.
 pub const MANIFEST: &str = "manifest-5.5.json";
 
 const WIDTH: usize = 16;
@@ -322,12 +326,12 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
                 "{rock}: module {module} has the path {path:?}; it must be a relative path inside the source"
             ));
         }
-        modules.insert(module, path.to_owned());
+        let _unused1 = modules.insert(module, path.to_owned());
     }
     if modules.is_empty() {
         return Err(format!("{rock}: build.modules is empty"));
     }
-    root_of(rock, &modules)?;
+    let _unused2 = root_of(rock, &modules)?;
     Ok(Described {
         urls,
         strip_prefix,
@@ -355,6 +359,7 @@ fn root_of(rock: &str, modules: &BTreeMap<String, String>) -> Result<String, Str
     Ok(root.unwrap_or_default())
 }
 
+/// The lua.
 pub struct Lua<'a> {
     manifest: String,
     base: String,
@@ -363,6 +368,8 @@ pub struct Lua<'a> {
 
 impl<'a> Lua<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -372,6 +379,8 @@ impl<'a> Lua<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -415,12 +424,13 @@ fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
 }
 
 impl Resolver for Lua<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let (head, tail) = self
             .manifest
             .split_once('*')
             .unwrap_or((&self.manifest, ""));
-        let mut names: Vec<String> = std::fs::read_dir(scratch.set())
+        let mut names: Vec<String> = fs::read_dir(scratch.set())
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
             .filter(|name| {
@@ -435,7 +445,7 @@ impl Resolver for Lua<'_> {
         }
         let mut queue: Vec<Need> = Vec::new();
         for name in &names {
-            let text = std::fs::read_to_string(scratch.set().join(name))
+            let text = fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))?;
             let globals =
                 rockspec::parse(&text).map_err(|error| Error::new(format!("{name}: {error}")))?;
@@ -470,7 +480,7 @@ impl Resolver for Lua<'_> {
                     name: name.clone(),
                     bounds: Vec::new(),
                 }));
-                chosen.insert(need.name, package);
+                let _unused3 = chosen.insert(need.name, package);
                 continue;
             }
             if index.is_none() {
@@ -496,8 +506,8 @@ impl Resolver for Lua<'_> {
             queue.extend(described.deps);
             let provides: Vec<String> = described.modules.keys().cloned().collect();
             let mut extra = BTreeMap::new();
-            extra.insert("lua_modules".to_owned(), json!(described.modules));
-            chosen.insert(
+            let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
+            let _unused5 = chosen.insert(
                 need.name.clone(),
                 Package {
                     name: need.name,
@@ -532,6 +542,9 @@ impl Resolver for Lua<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("luarocks") else {
         eprintln!("luarocks has no registry entry");

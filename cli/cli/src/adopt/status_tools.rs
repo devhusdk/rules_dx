@@ -1,14 +1,37 @@
-use crate::exec::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
-use alloc::collections::BTreeMap;
-use dx_adopt::StatusCheck;
-use dx_path::state;
-use dx_path::state::LOCAL_DIR;
-use dx_setup::{CURRENT_LINK_NAME, CommitError, ENVIRONMENTS_DIR_NAME, SETUPS_DIR_NAME};
-use std::fs;
-use std::path::MAIN_SEPARATOR;
+use std::collections::BTreeMap;
 use std::path::Path;
 
+use dx_adopt::StatusCheck;
+use dx_path::state::LOCAL_DIR;
+use dx_setup::{CURRENT_LINK_NAME, CommitError, ENVIRONMENTS_DIR_NAME, SETUPS_DIR_NAME};
+
+use crate::exec::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
+use dx_path::state;
+use std::fs;
+
 const REFRESH: &str = "dx sync";
+
+fn tools(status: &str, detail: String, hint: &str) -> StatusCheck {
+    StatusCheck {
+        name: "tools".to_owned(),
+        status: status.to_owned(),
+        detail,
+        hint: hint.to_owned(),
+    }
+}
+
+fn relative(text: &str, workspace: &Path) -> String {
+    let prefix = format!("{}{}", workspace.display(), std::path::MAIN_SEPARATOR);
+    text.replace(&prefix, "")
+}
+
+fn selection_error(error: &CommitError, workspace: &Path) -> StatusCheck {
+    tools(
+        "error",
+        format!("unavailable: {}", relative(&error.to_string(), workspace)),
+        &format!("remove {LOCAL_DIR}/{SETUPS_DIR_NAME}/{CURRENT_LINK_NAME}, then run {REFRESH}"),
+    )
+}
 
 fn leaf_problem(leaf: &Path, key: &str) -> Option<String> {
     match fs::symlink_metadata(leaf) {
@@ -98,58 +121,52 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
     )
 }
 
-fn relative(text: &str, workspace: &Path) -> String {
-    let prefix = format!("{}{}", workspace.display(), MAIN_SEPARATOR);
-    text.replace(&prefix, "")
-}
-
-fn selection_error(error: &CommitError, workspace: &Path) -> StatusCheck {
-    tools(
-        "error",
-        format!("unavailable: {}", relative(&error.to_string(), workspace)),
-        &format!("remove {LOCAL_DIR}/{SETUPS_DIR_NAME}/{CURRENT_LINK_NAME}, then run {REFRESH}"),
-    )
-}
-
-fn tools(status: &str, detail: String, hint: &str) -> StatusCheck {
-    StatusCheck {
-        name: "tools".to_owned(),
-        status: status.to_owned(),
-        detail,
-        hint: hint.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
-    use std::os::unix::fs::symlink as unix_symlink;
     use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-
     const GEN: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-
     const SETUP: &str = "3b047baa3764c0439825877a47aabce13030571807c14b34ba597ca402021770";
 
-    #[test]
-    fn foreign_selection_fails_without_absolute_paths() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-foreign-").unwrap();
-        let root = scratch.path();
-        fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
-        let check = managed_tools_check(root);
-        assert_eq!(check.status, "error");
-        assert!(check.detail.starts_with("unavailable:"), "{}", check.detail);
-        assert!(
-            !check.detail.contains(&root.display().to_string()),
-            "{}",
-            check.detail
+    #[cfg(unix)]
+    fn link_dir(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).expect("symlink");
+    }
+
+    #[cfg(unix)]
+    fn link_file(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).expect("symlink");
+    }
+
+    #[cfg(windows)]
+    fn link_dir(target: &Path, link: &Path) {
+        std::os::windows::fs::symlink_dir(target, link).expect("symlink");
+    }
+
+    #[cfg(windows)]
+    fn link_file(target: &Path, link: &Path) {
+        std::os::windows::fs::symlink_file(target, link).expect("symlink");
+    }
+
+    fn select(root: &Path) -> PathBuf {
+        let env = root.join(".dx/local/environments").join(ENV);
+        fs::create_dir_all(env.join("artifacts")).expect("env");
+        fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
+        let record = root.join(".dx/local/setups").join(SETUP);
+        fs::create_dir_all(&record).expect("record");
+        link_dir(
+            Path::new(&format!("../../environments/{ENV}/")),
+            &record.join("environment"),
         );
-        assert_eq!(
-            check.hint,
-            "remove .dx/local/setups/current, then run dx sync"
+        link_dir(
+            Path::new(&format!("../../generated/{GEN}/")),
+            &record.join("generated"),
         );
+        link_dir(Path::new(SETUP), &root.join(".dx/local/setups/current"));
+        env
     }
 
     fn install(env: &Path, root: &Path, key: &str) -> PathBuf {
@@ -159,24 +176,36 @@ mod tests {
         artifact
     }
 
-    #[cfg(unix)]
-    fn link_dir(target: &Path, link: &Path) {
-        unix_symlink(target, link).expect("symlink");
+    #[test]
+    fn unselected_environment_is_unknown() {
+        let scratch = dx_test_scratch::scratch("dx-status-tools-none-").unwrap();
+        let check = managed_tools_check(scratch.path());
+        assert_eq!(check.status, "warn");
+        assert!(check.detail.starts_with("unknown:"), "{}", check.detail);
+        assert_eq!(check.hint, "dx sync");
     }
 
-    #[cfg(windows)]
-    fn link_dir(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_dir(target, link).expect("symlink");
-    }
-
-    #[cfg(unix)]
-    fn link_file(target: &Path, link: &Path) {
-        unix_symlink(target, link).expect("symlink");
-    }
-
-    #[cfg(windows)]
-    fn link_file(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_file(target, link).expect("symlink");
+    #[test]
+    fn selected_tools_are_available() {
+        let scratch = dx_test_scratch::scratch("dx-status-tools-ok-").unwrap();
+        let root = scratch.path();
+        let env = select(root);
+        install(&env, root, "tool");
+        fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
+        let check = managed_tools_check(root);
+        assert_eq!(check.status, "ok", "{}", check.detail);
+        assert_eq!(
+            check.detail,
+            "available: 1 managed tool in environment aaaaaaaaaaaa"
+        );
+        fs::write(env.join("values.json"), "{}").expect("values");
+        let empty = managed_tools_check(root);
+        assert_eq!(empty.status, "ok");
+        assert!(
+            empty.detail.starts_with("not applicable:"),
+            "{}",
+            empty.detail
+        );
     }
 
     #[test]
@@ -225,53 +254,22 @@ mod tests {
         );
     }
 
-    fn select(root: &Path) -> PathBuf {
-        let env = root.join(".dx/local/environments").join(ENV);
-        fs::create_dir_all(env.join("artifacts")).expect("env");
-        fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
-        let record = root.join(".dx/local/setups").join(SETUP);
-        fs::create_dir_all(&record).expect("record");
-        link_dir(
-            Path::new(&format!("../../environments/{ENV}/")),
-            &record.join("environment"),
-        );
-        link_dir(
-            Path::new(&format!("../../generated/{GEN}/")),
-            &record.join("generated"),
-        );
-        link_dir(Path::new(SETUP), &root.join(".dx/local/setups/current"));
-        env
-    }
-
     #[test]
-    fn selected_tools_are_available() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-ok-").unwrap();
+    fn foreign_selection_fails_without_absolute_paths() {
+        let scratch = dx_test_scratch::scratch("dx-status-tools-foreign-").unwrap();
         let root = scratch.path();
-        let env = select(root);
-        let _unused = install(&env, root, "tool");
-        fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
+        fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
         let check = managed_tools_check(root);
-        assert_eq!(check.status, "ok", "{}", check.detail);
-        assert_eq!(
-            check.detail,
-            "available: 1 managed tool in environment aaaaaaaaaaaa"
-        );
-        fs::write(env.join("values.json"), "{}").expect("values");
-        let empty = managed_tools_check(root);
-        assert_eq!(empty.status, "ok");
+        assert_eq!(check.status, "error");
+        assert!(check.detail.starts_with("unavailable:"), "{}", check.detail);
         assert!(
-            empty.detail.starts_with("not applicable:"),
+            !check.detail.contains(&root.display().to_string()),
             "{}",
-            empty.detail
+            check.detail
         );
-    }
-
-    #[test]
-    fn unselected_environment_is_unknown() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-none-").unwrap();
-        let check = managed_tools_check(scratch.path());
-        assert_eq!(check.status, "warn");
-        assert!(check.detail.starts_with("unknown:"), "{}", check.detail);
-        assert_eq!(check.hint, "dx sync");
+        assert_eq!(
+            check.hint,
+            "remove .dx/local/setups/current, then run dx sync"
+        );
     }
 }

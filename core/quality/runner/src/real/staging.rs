@@ -1,14 +1,13 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use quality_adapter::exec::{MirrorContents, MirrorFile};
+
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, SELENE_STD_BYTES,
     SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch, missing_base,
     parent_rel, write_all,
 };
-use alloc::collections::BTreeMap;
-use alloc::collections::BTreeSet;
-use quality_adapter::exec::{MirrorContents, MirrorFile};
-use std::fs;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
 
 pub(super) const BASE_TOOLS: &[&str] = &[
     "bicep",
@@ -35,19 +34,108 @@ pub(super) const BASE_TOOLS: &[&str] = &[
     "tflint",
 ];
 
-const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
+const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
+fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
+    let mut out = b"root = true\n".to_vec();
+    out.extend_from_slice(bound.unwrap_or_default());
+    out
+}
+
+const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
 
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
-const SHFMT_CONFIG_REL: &str = ".editorconfig";
-
 pub(super) struct FsharplintInputs {
     pub compile: Vec<PathBuf>,
+    pub refs: Vec<PathBuf>,
     pub defines: Vec<String>,
     pub langversion: String,
-    pub refs: Vec<PathBuf>,
+}
+
+fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let Some(&b) = bytes.get(i) else {
+            break;
+        };
+        if in_string {
+            out.push(b);
+            if let (b'\\', Some(&next)) = (b, bytes.get(i + 1)) {
+                out.push(next);
+                i += 1;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+            out.push(b);
+        } else if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            while bytes.get(i).is_some_and(|c| *c != b'\n') {
+                i += 1;
+            }
+            continue;
+        } else if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < bytes.len() && bytes.get(i..i + 2) != Some(b"*/".as_slice()) {
+                i += 1;
+            }
+            i += 2;
+            out.push(b' ');
+            continue;
+        } else {
+            out.push(b);
+        }
+        i += 1;
+    }
+    out
+}
+
+fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
+    let mut config = match bound {
+        None => serde_json::Value::Object(serde_json::Map::new()),
+        Some(bytes) => {
+            match serde_json::from_slice::<serde_json::Value>(&strip_json_comments(&bytes)) {
+                Ok(value) if value.is_object() => value,
+                _ => return bytes,
+            }
+        }
+    };
+    if let Some(object) = config.as_object_mut() {
+        object.insert(
+            "cacheRootDirectory".to_owned(),
+            serde_json::Value::String(
+                root.join(BICEP_HOME_REL)
+                    .join(".bicep")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        );
+    }
+    let mut out = serde_json::to_vec_pretty(&config).unwrap_or_else(|_| b"{}\n".to_vec());
+    out.push(b'\n');
+    out
+}
+
+fn user_ships_selene_std<'a>(
+    tool: &RealTool,
+    staged: impl Iterator<Item = &'a MirrorFile>,
+) -> bool {
+    let config_dir = tool
+        .config_rel
+        .as_deref()
+        .and_then(|rel| Path::new(rel).parent())
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let rels: Vec<&Path> = staged.map(|mirror| mirror.mirror_rel.as_path()).collect();
+    ["lua54.yml", "lua54.yaml", "lua54.toml"]
+        .iter()
+        .any(|name| {
+            rels.contains(&Path::new(name)) || rels.contains(&config_dir.join(name).as_path())
+        })
 }
 
 impl RealBackend {
@@ -318,7 +406,8 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<PathBuf, RunnerError> {
         let dir = scratch.root().join(".dx-latexindent");
-        fs::create_dir_all(&dir).map_err(|err| execution(tool_id, format!("cruft dir: {err}")))?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| execution(tool_id, format!("cruft dir: {err}")))?;
         Ok(dir)
     }
 
@@ -362,7 +451,7 @@ pub(super) fn ansible_collections_roots<'a>(
     rels: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>, String> {
     let mut owners: BTreeMap<(String, String), String> = BTreeMap::new();
-    let mut roots = BTreeSet::new();
+    let mut roots = std::collections::BTreeSet::new();
     for rel in rels {
         let parts: Vec<&str> = rel.split('/').collect();
         let Some(at) = parts.iter().position(|part| *part == "ansible_collections") else {
@@ -387,55 +476,50 @@ pub(super) fn ansible_collections_roots<'a>(
             }
             Some(_) => {}
             None => {
-                let _unused = owners.insert(key, root.clone());
+                owners.insert(key, root.clone());
             }
         }
-        let _unused = roots.insert(root);
+        roots.insert(root);
     }
     Ok(roots.into_iter().collect())
 }
 
-fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(into) {
-        Ok(()) => {}
-        Err(err) if err.kind() == ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
-    }
-    dx_archive::extract_matching(
-        jar,
-        dx_archive::Format::Zip,
-        into,
-        dx_archive::Limits::default(),
-        |name| name.starts_with("META-INF/semanticdb/"),
-    )
-    .map(drop)
-    .map_err(|err| err.to_string())
-}
-
-fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
-    let mut config = match bound {
-        None => serde_json::Value::Object(serde_json::Map::new()),
-        Some(bytes) => {
-            match serde_json::from_slice::<serde_json::Value>(&strip_json_comments(&bytes)) {
-                Ok(value) if value.is_object() => value,
-                _ => return bytes,
-            }
+pub(super) fn qml_import_roots(
+    tool_id: &str,
+    context: &[StagedPair],
+) -> Result<Vec<PathBuf>, RunnerError> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for (workspace, absolute) in context {
+        if absolute.file_name().and_then(|name| name.to_str()) != Some("qmldir") {
+            continue;
         }
-    };
-    if let Some(object) = config.as_object_mut() {
-        let _unused = object.insert(
-            "cacheRootDirectory".to_owned(),
-            serde_json::Value::String(
-                root.join(BICEP_HOME_REL)
-                    .join(".bicep")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-        );
+        let text = std::fs::read_to_string(absolute)
+            .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
+        let Some(uri) = text
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("module "))
+            .map(str::trim)
+            .next()
+        else {
+            continue;
+        };
+        let mut root = absolute.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut mirrors = true;
+        for segment in uri.rsplit('.') {
+            if root.file_name().and_then(|name| name.to_str()) != Some(segment) {
+                mirrors = false;
+                break;
+            }
+            root.pop();
+        }
+        if !mirrors {
+            continue;
+        }
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
     }
-    let mut out = serde_json::to_vec_pretty(&config).unwrap_or_else(|_| b"{}\n".to_vec());
-    out.push(b'\n');
-    out
+    Ok(roots)
 }
 
 pub(super) fn place_qmllint_settings(
@@ -459,106 +543,96 @@ pub(super) fn place_qmllint_settings(
     Ok(())
 }
 
-pub(super) fn qml_import_roots(
-    tool_id: &str,
-    context: &[StagedPair],
-) -> Result<Vec<PathBuf>, RunnerError> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    for (workspace, absolute) in context {
-        if absolute.file_name().and_then(|name| name.to_str()) != Some("qmldir") {
-            continue;
-        }
-        let text = fs::read_to_string(absolute)
-            .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-        let Some(uri) = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("module "))
-            .map(str::trim)
-            .next()
-        else {
-            continue;
-        };
-        let mut root = absolute.parent().map(Path::to_path_buf).unwrap_or_default();
-        let mut mirrors = true;
-        for segment in uri.rsplit('.') {
-            if root.file_name().and_then(|name| name.to_str()) != Some(segment) {
-                mirrors = false;
-                break;
-            }
-            let _unused = root.pop();
-        }
-        if !mirrors {
-            continue;
-        }
-        if !roots.contains(&root) {
-            roots.push(root);
-        }
+fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(into) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
     }
-    Ok(roots)
+    dx_archive::extract_matching(
+        jar,
+        dx_archive::Format::Zip,
+        into,
+        dx_archive::Limits::default(),
+        |name| name.starts_with("META-INF/semanticdb/"),
+    )
+    .map(drop)
+    .map_err(|err| err.to_string())
 }
 
-fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
-    let mut out = b"root = true\n".to_vec();
-    out.extend_from_slice(bound.unwrap_or_default());
-    out
-}
+#[cfg(test)]
+mod semanticdb_tests {
+    use super::{RealBackend, RealTool, extract_semanticdb};
 
-fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    let mut in_string = false;
-    while i < bytes.len() {
-        let Some(&right) = bytes.get(i) else {
-            break;
-        };
-        if in_string {
-            out.push(right);
-            if let (b'\\', Some(&next)) = (right, bytes.get(i + 1)) {
-                out.push(next);
-                i += 1;
-            } else if right == b'"' {
-                in_string = false;
-            }
-        } else if right == b'"' {
-            in_string = true;
-            out.push(right);
-        } else if right == b'/' && bytes.get(i + 1) == Some(&b'/') {
-            while bytes.get(i).is_some_and(|ch| *ch != b'\n') {
-                i += 1;
-            }
-            continue;
-        } else if right == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            i += 2;
-            while i + 1 < bytes.len() && bytes.get(i..i + 2) != Some(b"*/".as_slice()) {
-                i += 1;
-            }
-            i += 2;
-            out.push(b' ');
-            continue;
-        } else {
-            out.push(right);
+    fn jar(dir: &std::path::Path, members: &[&str]) -> std::path::PathBuf {
+        let path = dir.join("owned.jar");
+        let mut writer = dx_archive_testing::RawZip::new();
+        for name in members {
+            writer.add_file(name, name.as_bytes()).expect("add");
         }
-        i += 1;
+        std::fs::write(&path, writer.finish().expect("finish")).expect("jar");
+        path
     }
-    out
-}
 
-fn user_ships_selene_std<'a>(
-    tool: &RealTool,
-    staged: impl Iterator<Item = &'a MirrorFile>,
-) -> bool {
-    let config_dir = tool
-        .config_rel
-        .as_deref()
-        .and_then(|rel| Path::new(rel).parent())
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let rels: Vec<&Path> = staged.map(|mirror| mirror.mirror_rel.as_path()).collect();
-    ["lua54.yml", "lua54.yaml", "lua54.toml"]
-        .iter()
-        .any(|name| {
-            rels.contains(&Path::new(name)) || rels.contains(&config_dir.join(name).as_path())
-        })
+    #[test]
+    fn only_semanticdb_members_are_extracted_from_a_fat_jar() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let jar = jar(
+            dir.path(),
+            &[
+                "META-INF/LICENSE",
+                "META-INF/license/NOTICE",
+                "META-INF/semanticdb/src/A.scala.semanticdb",
+            ],
+        );
+        let into = dir.path().join("out");
+        extract_semanticdb(&jar, &into).expect("extract");
+        assert!(
+            into.join("META-INF/semanticdb/src/A.scala.semanticdb")
+                .is_file()
+        );
+        assert!(!into.join("META-INF/LICENSE").exists());
+    }
+
+    #[test]
+    fn scalafix_classpath_is_repeatable_on_one_scratch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let scratch = quality_adapter::exec::Scratch::create(dir.path()).expect("scratch");
+        let rel = "dx-scalafix/owned/a.jar";
+        let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
+        let target = scratch.root().join(rel);
+        std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+        std::fs::copy(&source, &target).expect("copy");
+        let tool = RealTool {
+            binary: std::path::PathBuf::new(),
+            extra_env: Vec::new(),
+            config_rel: None,
+            edition: None,
+            dialect: None,
+            args: Vec::new(),
+            tool_files: vec![(rel.to_owned(), Vec::new())],
+            upstream_diagnostics: Vec::new(),
+            search_paths: Vec::new(),
+            path_tools: Vec::new(),
+        };
+        let first = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("first");
+        let second = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("second");
+        assert_eq!(first, second);
+        assert!(
+            first[0]
+                .join("META-INF/semanticdb/src/A.scala.semanticdb")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn a_dot_dot_member_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let jar = jar(dir.path(), &["META-INF/semanticdb/../../../escape"]);
+        let err = extract_semanticdb(&jar, &dir.path().join("out")).expect_err("refused");
+        assert!(err.contains("'..'"), "{err}");
+        assert!(!dir.path().join("escape").exists());
+    }
 }
 
 #[cfg(test)]
@@ -600,83 +674,5 @@ mod bicep_config_tests {
         assert!(!out.contains("/host"), "{out}");
         assert!(out.contains("/scratch"), "{out}");
         assert!(out.contains("analyzers"), "{out}");
-    }
-}
-
-#[cfg(test)]
-mod semanticdb_tests {
-    use super::{RealBackend, RealTool, extract_semanticdb};
-    use quality_adapter::exec::Scratch;
-    use std::fs;
-    use std::path::PathBuf;
-
-    #[test]
-    fn a_dot_dot_member_is_refused() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let jar = jar(dir.path(), &["META-INF/semanticdb/../../../escape"]);
-        let err = extract_semanticdb(&jar, &dir.path().join("out")).expect_err("refused");
-        assert!(err.contains("'..'"), "{err}");
-        assert!(!dir.path().join("escape").exists());
-    }
-
-    fn jar(dir: &Path, members: &[&str]) -> PathBuf {
-        let path = dir.join("owned.jar");
-        let mut writer = dx_archive_testing::RawZip::new();
-        for name in members {
-            writer.add_file(name, name.as_bytes()).expect("add");
-        }
-        fs::write(&path, writer.finish().expect("finish")).expect("jar");
-        path
-    }
-
-    #[test]
-    fn only_semanticdb_members_are_extracted_from_a_fat_jar() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let jar = jar(
-            dir.path(),
-            &[
-                "META-INF/LICENSE",
-                "META-INF/license/NOTICE",
-                "META-INF/semanticdb/src/A.scala.semanticdb",
-            ],
-        );
-        let into = dir.path().join("out");
-        extract_semanticdb(&jar, &into).expect("extract");
-        assert!(
-            into.join("META-INF/semanticdb/src/A.scala.semanticdb")
-                .is_file()
-        );
-        assert!(!into.join("META-INF/LICENSE").exists());
-    }
-
-    #[test]
-    fn scalafix_classpath_is_repeatable_on_one_scratch() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let scratch = Scratch::create(dir.path()).expect("scratch");
-        let rel = "dx-scalafix/owned/a.jar";
-        let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
-        let target = scratch.root().join(rel);
-        fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        fs::copy(&source, &target).expect("copy");
-        let tool = RealTool {
-            binary: PathBuf::new(),
-            extra_env: Vec::new(),
-            config_rel: None,
-            edition: None,
-            dialect: None,
-            args: Vec::new(),
-            tool_files: vec![(rel.to_owned(), Vec::new())],
-            upstream_diagnostics: Vec::new(),
-            search_paths: Vec::new(),
-            path_tools: Vec::new(),
-        };
-        let first = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("first");
-        let second = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("second");
-        assert_eq!(first, second);
-        assert!(
-            first[0]
-                .join("META-INF/semanticdb/src/A.scala.semanticdb")
-                .is_file()
-        );
     }
 }

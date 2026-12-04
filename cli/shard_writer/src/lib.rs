@@ -1,30 +1,50 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::iter;
 use std::{fmt::Display, path::PathBuf};
 
 use clap::{Arg, ArgAction, Command, error::ErrorKind};
 
+/// The `ShardKind` trait.
 pub trait ShardKind: 'static {
+    /// The `PROGRAM` constant.
     const PROGRAM: &'static str;
+    /// The `GROUP_FLAG` constant.
     const GROUP_FLAG: &'static str;
+    /// The `USAGE` constant.
     const USAGE: &'static str;
+    /// The `ENTRY_SHAPE` constant.
     const ENTRY_SHAPE: &'static str;
 
+    /// The `Entry` type.
     type Entry: Clone + Send + Sync + 'static;
+    /// The `Shard` type.
     type Shard;
+    /// The `Error` type.
     type Error: Display;
 
+    /// The `parse_entry` function.
     fn parse_entry(raw: &str) -> Option<Self::Entry>;
+    /// The `shard` function.
     fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
+    /// The `encode` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error>;
 }
 
+/// The `WriterError` enum.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WriterError {
+    /// The `Usage` variant.
     #[error("{0}")]
     Usage(String),
+    /// The `Codec` variant.
     #[error("{0}")]
     Codec(String),
+    /// The `Io` variant.
     #[error("{0}")]
     Io(String),
 }
@@ -86,9 +106,14 @@ fn parse_error<K: ShardKind>(error: &clap::Error, args: &[String]) -> String {
     }
 }
 
+/// The `run` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
     let mut matches = command::<K>()
-        .try_get_matches_from(std::iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
+        .try_get_matches_from(iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
         .map_err(|error| WriterError::Usage(parse_error::<K>(&error, args)))?;
     let output = matches.remove_one::<String>("output").map(PathBuf::from);
     let producer = matches
@@ -109,6 +134,8 @@ pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
+/// The `run_process` function.
+#[inline]
 pub fn run_process<K: ShardKind>(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
     match run::<K>(args) {
@@ -124,6 +151,7 @@ pub fn run_process<K: ShardKind>(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     struct FakeKind;
 
@@ -173,7 +201,7 @@ mod tests {
     }
 
     fn written(dir: &tempfile::TempDir) -> String {
-        std::fs::read_to_string(out_path(dir)).expect("shard written")
+        fs::read_to_string(out_path(dir)).expect("shard written")
     }
 
     fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
@@ -316,7 +344,7 @@ mod tests {
     fn an_unwritable_output_surfaces_the_io_error() {
         let dir = scratch();
         let blocked = dir.path().join("blocked");
-        std::fs::create_dir_all(&blocked).expect("a directory blocks the write");
+        fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[
             "--producer=//x:alpha",
             "--group=rust",

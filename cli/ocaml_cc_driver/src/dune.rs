@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
+use std::env;
 use std::fs;
+use std::io::Error;
 use std::path::Path;
 use std::process::Command;
 
@@ -120,7 +122,7 @@ pub fn without_vendored_dirs(text: &str) -> Option<String> {
     )
 }
 
-fn io(context: &str, error: &std::io::Error) -> String {
+fn io(context: &str, error: &Error) -> String {
     format!("{context}: {error}")
 }
 
@@ -167,7 +169,7 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
             make_writable(to);
             fs::remove_file(to).map_err(|e| io(&to.display().to_string(), &e))?;
         }
-        fs::copy(from, to).map_err(|e| io(&to.display().to_string(), &e))?;
+        let _unused1 = fs::copy(from, to).map_err(|e| io(&to.display().to_string(), &e))?;
         add_write(to);
     }
     Ok(())
@@ -229,16 +231,16 @@ fn step_env(
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
-    let mut env = expand_root(std::env::vars(), root);
+    let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
     let tmp = scratch.join("tmp");
     for dir in [&home, &tmp] {
         fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), &e))?;
     }
     let set = |env: &mut BTreeMap<String, String>, key: &str, value: &Path| {
-        env.insert(key.to_owned(), value.to_string_lossy().into_owned());
+        let _unused2 = env.insert(key.to_owned(), value.to_string_lossy().into_owned());
     };
-    env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
+    let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
@@ -261,12 +263,12 @@ fn step_env(
             ));
         }
         mkexe.push_str(&format!(" -Wl,-rpath,{}", lib.display()));
-        env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
+        let _unused4 = env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
     } else {
         let lib_dir = ocaml_bin.join("../lib");
         let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
         let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
-        env.insert(
+        let _unused5 = env.insert(
             "CONDA_OCAML_MKEXE".to_owned(),
             format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), lib.display()),
         );
@@ -283,7 +285,7 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
 }
 
 pub fn execute(request: &Request) -> Result<(), String> {
-    let root = std::env::current_dir().map_err(|e| io("current directory", &e))?;
+    let root = env::current_dir().map_err(|e| io("current directory", &e))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;

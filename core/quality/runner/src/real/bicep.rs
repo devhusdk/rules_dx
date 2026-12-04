@@ -1,5 +1,6 @@
 use quality_adapter::commands;
-use quality_adapter::parsers::{self, FileFinding};
+use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
+use quality_adapter::parsers::common::FileFinding;
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
@@ -43,15 +44,12 @@ impl RealBackend {
                 let file = absolute.to_string_lossy();
                 findings.extend(parsed(
                     tool_id,
-                    parsers::parse_bicep_format(&out.stdout, &out.stderr, out.code, &input, &file),
+                    parse_bicep_format(&out.stdout, &out.stderr, out.code, &input, &file),
                 )?);
                 let invocation = commands::bicep_lint_check(&tool.binary, absolute);
                 let out = self.run(tool_id, tool, &invocation, scratch)?;
-                let linted = parsed(
-                    tool_id,
-                    parsers::parse_bicep_lint(&out.stdout, out.code, &known),
-                )?;
-                if let Some(error) = parsers::bicep_syntax_error(&linted, &file) {
+                let linted = parsed(tool_id, parse_bicep_lint(&out.stdout, out.code, &known))?;
+                if let Some(error) = bicep_syntax_error(&linted, &file) {
                     let start = error.finding.start;
                     return Err(execution(
                         tool_id,
@@ -67,10 +65,7 @@ impl RealBackend {
         for (workspace, absolute) in &staged.pairs {
             let invocation = commands::bicep_lint_check(&tool.binary, absolute);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
-            let reported = parsed(
-                tool_id,
-                parsers::parse_bicep_lint(&out.stdout, out.code, &known),
-            )?;
+            let reported = parsed(tool_id, parse_bicep_lint(&out.stdout, out.code, &known))?;
             let own = absolute.to_string_lossy();
             let had_results = !reported.is_empty();
             let mut mine: Vec<FileFinding> = reported

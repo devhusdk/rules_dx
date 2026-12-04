@@ -1,18 +1,62 @@
+//! Runs a bencher-format benchmark and writes its dx-bench.json report.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
 use serde::Serialize;
+use serde::ser::{SerializeStruct as _, Serializer};
+
+struct Document<'results> {
+    results: Vec<Entry<'results>>,
+    schema: &'static str,
+}
+
+struct Entry<'name> {
+    iterations: u64,
+    mean: f64,
+    name: &'name str,
+    stddev: f64,
+    unit: &'static str,
+}
 
 struct Measurement {
-    name: String,
     mean: f64,
+    name: String,
     stddev: f64,
+}
+
+impl Serialize for Document<'_> {
+    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        let mut state = serializer.serialize_struct("Document", 2)?;
+        state.serialize_field("schema", self.schema)?;
+        state.serialize_field("results", &self.results)?;
+        state.end()
+    }
+}
+
+impl Serialize for Entry<'_> {
+    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        let mut state = serializer.serialize_struct("Entry", 5)?;
+        state.serialize_field("name", self.name)?;
+        state.serialize_field("unit", self.unit)?;
+        state.serialize_field("mean", &self.mean)?;
+        state.serialize_field("stddev", &self.stddev)?;
+        state.serialize_field("iterations", &self.iterations)?;
+        state.end()
+    }
+}
+
+fn number(text: &str) -> Option<f64> {
+    text.trim().replace(',', "").parse().ok()
 }
 
 fn parse_bencher(output: &str) -> Vec<Measurement> {
@@ -20,50 +64,30 @@ fn parse_bencher(output: &str) -> Vec<Measurement> {
 }
 
 fn parse_line(line: &str) -> Option<Measurement> {
-    let rest = line.trim().strip_prefix("test ")?;
-    let (name, rest) = rest.split_once(" ... bench:")?;
-    let rest = rest.trim();
-    let (mean, rest) = rest.split_once(" ns/iter")?;
-    let stddev = rest.trim().strip_prefix("(+/-")?.strip_suffix(')')?;
+    let trimmed = line.trim().strip_prefix("test ")?;
+    let (name, timing) = trimmed.split_once(" ... bench:")?;
+    let (mean, tail) = timing.trim().split_once(" ns/iter")?;
+    let stddev = tail.trim().strip_prefix("(+/-")?.strip_suffix(')')?;
     Some(Measurement {
-        name: name.trim().to_string(),
         mean: number(mean)?,
+        name: name.trim().to_owned(),
         stddev: number(stddev)?,
     })
 }
 
-fn number(text: &str) -> Option<f64> {
-    text.trim().replace(',', "").parse().ok()
-}
-
-#[derive(Serialize)]
-struct Document<'a> {
-    schema: &'static str,
-    results: Vec<Entry<'a>>,
-}
-
-#[derive(Serialize)]
-struct Entry<'a> {
-    name: &'a str,
-    unit: &'static str,
-    mean: f64,
-    stddev: f64,
-    iterations: u64,
-}
-
 fn render(results: &[Measurement]) -> Result<String, String> {
     let document = Document {
-        schema: "dx-bench/v1",
         results: results
             .iter()
-            .map(|m| Entry {
-                name: &m.name,
-                unit: "ns/iter",
-                mean: m.mean,
-                stddev: m.stddev,
+            .map(|measurement| Entry {
                 iterations: 0,
+                mean: measurement.mean,
+                name: &measurement.name,
+                stddev: measurement.stddev,
+                unit: "ns/iter",
             })
             .collect(),
+        schema: "dx-bench/v1",
     };
     let mut json = serde_json::to_string(&document)
         .map_err(|error| format!("could not encode dx-bench.json: {error}"))?;
@@ -75,7 +99,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let (binary, rest) = args
         .split_first()
         .ok_or("usage: bench_report BINARY [ARGS...]")?;
-    let outputs = std::env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
+    let outputs = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
         .map(PathBuf::from)
         .ok_or("TEST_UNDECLARED_OUTPUTS_DIR is not set")?;
     let output = Command::new(binary)
@@ -85,25 +109,28 @@ fn run(args: &[String]) -> Result<(), String> {
         .output()
         .map_err(|error| format!("could not run {binary}: {error}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    print!("{stdout}");
+    let _ignored: io::Result<()> = write!(io::stdout(), "{stdout}");
     if !output.status.success() {
         return Err(format!("{binary} failed: {}", output.status));
     }
     let results = parse_bencher(&stdout);
     if results.is_empty() {
-        return Err("the benchmark printed no bencher lines".to_string());
+        return Err("the benchmark printed no bencher lines".to_owned());
     }
-    std::fs::create_dir_all(&outputs).map_err(|error| error.to_string())?;
-    std::fs::write(outputs.join("dx-bench.json"), render(&results)?)
+    fs::create_dir_all(&outputs).map_err(|error| error.to_string())?;
+    fs::write(outputs.join("dx-bench.json"), render(&results)?)
         .map_err(|error| format!("could not write dx-bench.json: {error}"))
 }
 
+/// Runs the benchmark binary named in the arguments and reports the result.
+#[inline]
+#[must_use]
 pub fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("bench_report: {message}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "bench_report: {message}");
             ExitCode::FAILURE
         }
     }
@@ -119,10 +146,10 @@ mod tests {
         let got = parse_bencher(text);
         assert_eq!(got.len(), 2);
         assert_eq!(got[0].name, "parse_small");
-        assert_eq!(got[0].mean, 123.0);
-        assert_eq!(got[0].stddev, 4.0);
-        assert_eq!(got[1].mean, 1234567.0);
-        assert_eq!(got[1].stddev, 8901.0);
+        assert_eq!(got[0].mean, 123.0_f64);
+        assert_eq!(got[0].stddev, 4.0_f64);
+        assert_eq!(got[1].mean, 1_234_567.0_f64);
+        assert_eq!(got[1].stddev, 8901.0_f64);
     }
 
     #[test]

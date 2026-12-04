@@ -7,16 +7,16 @@ use dx_path::label::{Label, Repo};
 use super::extension_scope::Scope;
 use super::rule_graph::apparent_repo_matches;
 
-pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
+pub(in crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct LockChange {
-    pub(crate) crates: ChangedCrates,
-    pub(crate) aliases: BTreeSet<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
-    pub(crate) go: bool,
-    pub(crate) npm: bool,
+pub(in crate) struct LockChange {
+    pub(in crate) crates: ChangedCrates,
+    pub(in crate) aliases: BTreeSet<String>,
+    pub(in crate) pip: bool,
+    pub(in crate) maven: bool,
+    pub(in crate) go: bool,
+    pub(in crate) npm: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,19 +24,19 @@ pub(crate) struct LockChange {
     clippy::struct_excessive_bools,
     reason = "independent on/off options, one per command line flag"
 )]
-pub(crate) struct Hub {
-    pub(crate) name: String,
-    pub(crate) cargo_lockfile: String,
-    pub(crate) lockfile: Option<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
-    pub(crate) go: bool,
-    pub(crate) pnpm_lockfile: Option<String>,
-    pub(crate) gems: bool,
+pub(in crate) struct Hub {
+    pub(in crate) name: String,
+    pub(in crate) cargo_lockfile: String,
+    pub(in crate) lockfile: Option<String>,
+    pub(in crate) pip: bool,
+    pub(in crate) maven: bool,
+    pub(in crate) go: bool,
+    pub(in crate) pnpm_lockfile: Option<String>,
+    pub(in crate) gems: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum LockKind {
+pub(in crate) enum LockKind {
     Cargo(Vec<String>),
     CrateBazelLock(Vec<String>),
     Pip(Vec<String>),
@@ -48,7 +48,7 @@ pub(crate) enum LockKind {
 }
 
 impl LockKind {
-    pub(crate) fn hubs(&self) -> &[String] {
+    pub(in crate) fn hubs(&self) -> &[String] {
         match self {
             LockKind::Cargo(hubs)
             | LockKind::CrateBazelLock(hubs)
@@ -61,7 +61,8 @@ impl LockKind {
         }
     }
 
-    pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
+    /// The changed.
+    pub fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
         match self {
             LockKind::Cargo(_) => Ok(LockChange {
                 crates: changed_crates(base, head)?,
@@ -101,7 +102,7 @@ const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
 const CARGO_HUB_BZL: &str = "//rust:extensions.bzl";
 const NPM_HUB_BZL: &str = "//javascript:extensions.bzl";
 
-pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
+pub(in crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
     (bzl.ends_with(CRATE_EXTENSION_BZL) && name == "crate")
         || (bzl.ends_with(CARGO_HUB_BZL) && name == "cargo")
 }
@@ -162,7 +163,7 @@ fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
-pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
+pub(in crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
     let module = ModuleFile::parse(module_text)
         .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
@@ -336,7 +337,7 @@ fn go_mod_directives(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-pub(crate) fn changed_go(
+pub(in crate) fn changed_go(
     path: &str,
     base: &str,
     head: &str,
@@ -355,7 +356,7 @@ pub(crate) fn changed_go(
     })
 }
 
-pub(crate) fn go_seeds<'a>(labels: impl Iterator<Item = &'a str>, extension: &str) -> Vec<String> {
+pub(in crate) fn go_seeds<'a>(labels: impl Iterator<Item = &'a str>, extension: &str) -> Vec<String> {
     let in_extension = |repo: &str| {
         let base = repo
             .split_once("++")
@@ -421,7 +422,7 @@ fn cargo_nodes(text: &str) -> Result<Nodes, dx_error::DxError> {
     Ok(nodes)
 }
 
-pub(crate) fn changed_crates(base: &str, head: &str) -> Result<ChangedCrates, dx_error::DxError> {
+pub(in crate) fn changed_crates(base: &str, head: &str) -> Result<ChangedCrates, dx_error::DxError> {
     Ok(closure(&cargo_nodes(base)?, &cargo_nodes(head)?))
 }
 
@@ -587,7 +588,7 @@ fn hub_aliases(
     Ok(out)
 }
 
-pub(crate) fn changed_crates_from_bazel_lock(
+pub(in crate) fn changed_crates_from_bazel_lock(
     base: &str,
     head: &str,
 ) -> Result<LockChange, dx_error::DxError> {
@@ -639,7 +640,7 @@ pub(crate) fn changed_crates_from_bazel_lock(
     })
 }
 
-pub(crate) fn seeds<'a>(
+pub(in crate) fn seeds<'a>(
     labels: impl Iterator<Item = &'a str>,
     hub: &str,
     crates: &ChangedCrates,
@@ -690,7 +691,7 @@ const PIP_REQUIREMENT_ARGS: &[&str] = &[
     "requirements_windows",
 ];
 
-pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
+pub(in crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
         return Vec::new();
     };
@@ -830,7 +831,7 @@ fn requirement_lines(text: &str) -> Requirements {
     out
 }
 
-pub(crate) fn changed_requirements(
+pub(in crate) fn changed_requirements(
     base: &str,
     head: &str,
 ) -> Result<ChangedCrates, dx_error::DxError> {
@@ -849,7 +850,7 @@ pub(crate) fn changed_requirements(
     Ok(out)
 }
 
-pub(crate) fn pip_seeds<'a>(
+pub(in crate) fn pip_seeds<'a>(
     labels: impl Iterator<Item = &'a str>,
     hub: &str,
     packages: &ChangedCrates,
@@ -888,7 +889,7 @@ pub(crate) fn pip_seeds<'a>(
 
 const MAVEN_EXTENSION: &str = "extensions.bzl";
 
-pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
+pub(in crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
         return Vec::new();
     };
@@ -960,7 +961,7 @@ fn maven_artifacts(text: &str) -> Result<BTreeMap<String, String>, dx_error::DxE
         .collect())
 }
 
-pub(crate) fn changed_maven_artifacts(
+pub(in crate) fn changed_maven_artifacts(
     base: &str,
     head: &str,
 ) -> Result<ChangedCrates, dx_error::DxError> {
@@ -974,7 +975,7 @@ pub(crate) fn changed_maven_artifacts(
     Ok(out)
 }
 
-pub(crate) fn maven_seeds<'a>(
+pub(in crate) fn maven_seeds<'a>(
     labels: impl Iterator<Item = &'a str>,
     hub: &str,
     artifacts: &ChangedCrates,
@@ -1003,7 +1004,8 @@ pub(crate) fn maven_seeds<'a>(
     out
 }
 
-pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
+/// The classify.
+pub fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     let gems: Vec<String> = hubs
         .iter()
         .filter(|hub| hub.gems && hub.cargo_lockfile == path)
@@ -1066,7 +1068,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     LockKind::Unknown
 }
 
-pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
+pub(in crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
     let module = ModuleFile::parse(module_text)
         .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
@@ -1168,7 +1170,7 @@ fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError>
     })
 }
 
-pub(crate) fn gem_seeds<'a>(labels: impl Iterator<Item = &'a str>, hub: &str) -> Vec<String> {
+pub(in crate) fn gem_seeds<'a>(labels: impl Iterator<Item = &'a str>, hub: &str) -> Vec<String> {
     let mut out: Vec<String> = labels
         .filter(|label| {
             label
@@ -1205,7 +1207,7 @@ fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
     out
 }
 
-pub(crate) fn changed_npm_packages(
+pub(in crate) fn changed_npm_packages(
     base: &str,
     head: &str,
 ) -> Result<LockChange, dx_error::DxError> {
@@ -1245,7 +1247,7 @@ fn npm_repo_name(name: &str) -> String {
     }
 }
 
-pub(crate) fn npm_seeds<'a>(
+pub(in crate) fn npm_seeds<'a>(
     labels: impl Iterator<Item = &'a str>,
     hub: &str,
     packages: &ChangedCrates,

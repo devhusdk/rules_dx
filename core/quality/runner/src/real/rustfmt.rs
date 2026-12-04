@@ -1,21 +1,100 @@
+use quality_adapter::ToolSeverity;
+use quality_adapter::commands;
+use quality_adapter::exec::ChildOutput;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::rustfmt::parse_rustfmt;
+
 use super::check::ToolDef;
 use super::real_fix::Outcome;
 use super::{
     Invocation, ParseError, Path, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
     StagedScratch, execution, missing_base, parsed,
 };
-use quality_adapter::ToolSeverity;
-use quality_adapter::commands;
-use quality_adapter::exec::ChildOutput;
-use quality_adapter::parsers::{self, FileFinding};
-use std::fs;
+
+const TOOL_ID: &str = "rustfmt";
+
+fn absolute_names(pairs: &[StagedPair]) -> Vec<String> {
+    pairs
+        .iter()
+        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn resolved_name(name: &str) -> Option<String> {
+    let canonical = std::fs::canonicalize(name).ok()?;
+    let plain = dx_path::without_verbatim(&canonical)
+        .to_string_lossy()
+        .into_owned();
+    (plain != name).then_some(plain)
+}
+
+fn failure(root: &Path, out: &ChildOutput, detail: Option<String>) -> RunnerError {
+    let root = root.to_string_lossy().into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    let message = detail
+        .into_iter()
+        .chain(Some(stderr).filter(|stderr| !stderr.is_empty()))
+        .collect::<Vec<_>>()
+        .join("; ")
+        .replace(&format!("{root}/"), "")
+        .replace(&format!("{root}\\"), "");
+    let status = out
+        .code
+        .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}"));
+    execution(TOOL_ID, format!("rustfmt failed with {status}: {message}"))
+}
+
+fn staged_names(staged: &StagedScratch) -> Vec<String> {
+    absolute_names(&staged.pairs)
+        .into_iter()
+        .chain(absolute_names(&staged.sibling_pairs))
+        .chain(absolute_names(&staged.resolve_pairs))
+        .collect()
+}
+
+fn parse_staged(
+    root: &Path,
+    names: &[String],
+    out: &ChildOutput,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let resolved: Vec<(String, &String)> = names
+        .iter()
+        .filter_map(|name| Some((resolved_name(name)?, name)))
+        .collect();
+    let known: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .chain(resolved.iter().map(|(resolved, _)| resolved.as_str()))
+        .collect();
+    match parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
+        found
+            .into_iter()
+            .map(|mut finding| {
+                if let Some((_, original)) = resolved
+                    .iter()
+                    .find(|(resolved, _)| *resolved == finding.file)
+                {
+                    finding.file.clone_from(original);
+                }
+                finding
+            })
+            .collect::<Vec<_>>()
+    }) {
+        Ok(found) => Ok(found),
+        Err(err) if out.code != Some(0) => {
+            let detail = (matches!(err, ParseError::UnknownFile { .. })
+                || !out.stdout.trim_ascii().is_empty())
+            .then(|| err.to_string());
+            Err(failure(root, out, detail))
+        }
+        Err(err) => parsed(TOOL_ID, Err(err)),
+    }
+}
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "rustfmt",
     run: |backend, call| backend.check_rustfmt(call.tool, call.staged),
 };
-
-const TOOL_ID: &str = "rustfmt";
 
 impl RealBackend {
     pub(super) fn check_rustfmt(
@@ -84,29 +163,6 @@ impl RealBackend {
     }
 }
 
-fn absolute_names(pairs: &[StagedPair]) -> Vec<String> {
-    pairs
-        .iter()
-        .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
-        .collect()
-}
-
-fn failure(root: &Path, out: &ChildOutput, detail: Option<String>) -> RunnerError {
-    let root = root.to_string_lossy().into_owned();
-    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-    let message = detail
-        .into_iter()
-        .chain(Some(stderr).filter(|stderr| !stderr.is_empty()))
-        .collect::<Vec<_>>()
-        .join("; ")
-        .replace(&format!("{root}/"), "")
-        .replace(&format!("{root}\\"), "");
-    let status = out
-        .code
-        .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}"));
-    execution(TOOL_ID, format!("rustfmt failed with {status}: {message}"))
-}
-
 pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
     if out.code == Some(0) {
         return Outcome::Fixed;
@@ -123,59 +179,4 @@ pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> O
         Ok(_) => Outcome::Failed(failure(root, out, None)),
         Err(err) => Outcome::Failed(err),
     }
-}
-
-fn parse_staged(
-    root: &Path,
-    names: &[String],
-    out: &ChildOutput,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let resolved: Vec<(String, &String)> = names
-        .iter()
-        .filter_map(|name| Some((resolved_name(name)?, name)))
-        .collect();
-    let known: Vec<&str> = names
-        .iter()
-        .map(String::as_str)
-        .chain(resolved.iter().map(|(resolved, _)| resolved.as_str()))
-        .collect();
-    match parsers::parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
-        found
-            .into_iter()
-            .map(|mut finding| {
-                if let Some((_, original)) = resolved
-                    .iter()
-                    .find(|(resolved, _)| *resolved == finding.file)
-                {
-                    finding.file.clone_from(original);
-                }
-                finding
-            })
-            .collect::<Vec<_>>()
-    }) {
-        Ok(found) => Ok(found),
-        Err(err) if out.code != Some(0) => {
-            let detail = (matches!(err, ParseError::UnknownFile { .. })
-                || !out.stdout.trim_ascii().is_empty())
-            .then(|| err.to_string());
-            Err(failure(root, out, detail))
-        }
-        Err(err) => parsed(TOOL_ID, Err(err)),
-    }
-}
-
-fn resolved_name(name: &str) -> Option<String> {
-    let canonical = fs::canonicalize(name).ok()?;
-    let plain = dx_path::without_verbatim(&canonical)
-        .to_string_lossy()
-        .into_owned();
-    (plain != name).then_some(plain)
-}
-
-fn staged_names(staged: &StagedScratch) -> Vec<String> {
-    absolute_names(&staged.pairs)
-        .into_iter()
-        .chain(absolute_names(&staged.sibling_pairs))
-        .chain(absolute_names(&staged.resolve_pairs))
-        .collect()
 }

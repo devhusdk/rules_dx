@@ -1,17 +1,72 @@
+use quality_adapter::commands;
+use quality_adapter::exec::MirrorContents;
+use quality_adapter::parsers::common::rubocop_crash;
+
+use crate::StageSpec;
+use quality_adapter::launch::ResolvedTool;
+
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
     Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_base, write_all,
 };
-use crate::StageSpec;
-use core::mem;
-use core::slice;
-use quality_adapter::commands;
-use quality_adapter::exec::MirrorContents;
-use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers;
-use quality_adapter::sqlfluff_preflight;
-use std::fs;
-use std::io::ErrorKind;
+
+#[cfg(test)]
+pub(super) fn placeholders(
+    path: &str,
+    known: &BTreeSet<String>,
+    extensions: &[&str],
+) -> BTreeMap<String, String> {
+    placeholders_except(&[path.to_owned()], known, extensions)
+}
+
+fn placeholders_except(
+    staged: &[String],
+    known: &BTreeSet<String>,
+    extensions: &[&str],
+) -> BTreeMap<String, String> {
+    known
+        .iter()
+        .filter(|candidate| !staged.contains(candidate))
+        .filter(|candidate| {
+            Path::new(candidate.as_str())
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| extensions.contains(&ext))
+        })
+        .map(|candidate| (candidate.clone(), String::new()))
+        .collect()
+}
+
+enum FixConfig {
+    None,
+    Optional,
+    Required,
+    BiomeDir,
+    Buildifier,
+}
+
+type CrashFinder = fn(&[u8]) -> Option<String>;
+
+struct FixSpec {
+    tool: &'static str,
+    config: FixConfig,
+    keep_exit_one: bool,
+    crash_stderr: Option<CrashFinder>,
+}
+
+const RUFF_LINT_SPEC: FixSpec = FixSpec {
+    tool: "ruff",
+    config: FixConfig::Optional,
+    keep_exit_one: true,
+    crash_stderr: None,
+};
+
+const RUFF_FORMAT_SPEC: FixSpec = FixSpec {
+    tool: "ruff",
+    config: FixConfig::Optional,
+    keep_exit_one: false,
+    crash_stderr: None,
+};
 
 const FIX_SPECS: &[FixSpec] = &[
     FixSpec {
@@ -240,7 +295,7 @@ const FIX_SPECS: &[FixSpec] = &[
         tool: "rubocop",
         config: FixConfig::Optional,
         keep_exit_one: true,
-        crash_stderr: Some(parsers::rubocop_crash),
+        crash_stderr: Some(rubocop_crash),
     },
     FixSpec {
         tool: "djlint",
@@ -274,96 +329,207 @@ const FIX_SPECS: &[FixSpec] = &[
     },
 ];
 
-const RUFF_FORMAT_SPEC: FixSpec = FixSpec {
-    tool: "ruff",
-    config: FixConfig::Optional,
-    keep_exit_one: false,
-    crash_stderr: None,
-};
-
-const RUFF_LINT_SPEC: FixSpec = FixSpec {
-    tool: "ruff",
-    config: FixConfig::Optional,
-    keep_exit_one: true,
-    crash_stderr: None,
-};
-
-type CrashFinder = fn(&[u8]) -> Option<String>;
-
-enum FixConfig {
-    BiomeDir,
-    Buildifier,
-    None,
-    Optional,
-    Required,
-}
-
-pub(super) enum Outcome {
-    Failed(RunnerError),
-    Fixed,
-    Kept,
+fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
+    if tool_id == "ruff" {
+        return Some(if format {
+            &RUFF_FORMAT_SPEC
+        } else {
+            &RUFF_LINT_SPEC
+        });
+    }
+    FIX_SPECS.iter().find(|spec| spec.tool == tool_id)
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum Route {
-    AnsibleLint,
     Keep,
-    MixFormat,
-    Perltidy,
-    Rewrite(fn(&Path, &[&Path]) -> Invocation),
-    Rustfmt,
-    Scalafix,
     Spec {
         format: bool,
         placeholders: &'static [&'static str],
     },
+    Rustfmt,
+    Scalafix,
+    AnsibleLint,
     Sqlfluff,
     SwiftFormat,
+    Perltidy,
+    MixFormat,
+    Rewrite(fn(&Path, &[&Path]) -> Invocation),
 }
 
-struct FixCall<'a> {
-    backend: &'a RealBackend,
-    route: Route,
-    tool: &'a RealTool,
-    tool_id: &'a str,
+pub(super) enum Outcome {
+    Fixed,
+    Kept,
+    Failed(RunnerError),
 }
 
-pub(super) struct FixSession<'a> {
-    backend: &'a RealBackend,
-    capability: &'a str,
-    known: &'a BTreeSet<String>,
-    scratches: BTreeMap<usize, SessionScratch>,
+fn keeps_unchanged(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        "vale"
+            | "markdown_check"
+            | "rustc"
+            | "ty"
+            | "pydoclint"
+            | "clippy"
+            | "roslyn"
+            | "csc"
+            | "fsc"
+            | "fsharplint"
+            | "fortitude"
+            | "dscanner"
+            | "pkl_lsp"
+            | "perlcritic"
+            | "jsonnet_lint"
+            | "pmd"
+            | "spotbugs"
+            | "qmllint"
+            | "clang_tidy"
+            | "staticcheck"
+            | "govet"
+            | "gplint"
+            | "errcheck"
+            | "stylelint"
+            | "yamllint"
+            | "shellcheck"
+            | "hadolint"
+            | "hlint"
+            | "redocly"
+            | "kubeconform"
+            | "helm"
+            | "capnp"
+            | "checkmake"
+            | "flatc"
+            | "tflint"
+            | "cfn_lint"
+            | "chktex"
+            | "cmakelint"
+            | "credo"
+            | "dialyzer"
+            | "elvis"
+            | "elixirc"
+            | "erlc"
+            | "gotype"
+            | "jet"
+            | "julialint"
+            | "luals"
+            | "phpcs"
+            | "phpstan"
+            | "regal"
+            | "sorbet"
+            | "tsc"
+            | "javac"
+            | "kotlinc"
+            | "scalac"
+            | "flang"
+            | "ghc"
+            | "ldc"
+            | "ocaml"
+            | "swiftc"
+            | "zig"
+            | "zig_ast_check"
+            | "swift_lint"
+            | "xml_check"
+            | "selene"
+            | "zanuda"
+            | "thrift"
+            | "avro_tools"
+            | "tinymist"
+            | "detekt"
+            | "lychee"
+            | "actionlint"
+            | "zizmor"
+            | "trivy_config"
+            | "trivy_image_config"
+            | "container_structure_test"
+            | "weeder"
+    )
 }
 
-struct FixSpec {
-    config: FixConfig,
-    crash_stderr: Option<CrashFinder>,
-    keep_exit_one: bool,
-    tool: &'static str,
-}
-
-struct SessionScratch {
-    live: Vec<String>,
-    placeholders: BTreeSet<String>,
-    scratch: Scratch,
-    tool_id: String,
+fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
+    if capability == "audit" || capability == "typecheck" {
+        return Ok(Route::Keep);
+    }
+    let spec = |format: bool| -> Result<Route, RunnerError> {
+        match fix_spec(tool_id, format) {
+            Some(_) => Ok(Route::Spec {
+                format,
+                placeholders: &[],
+            }),
+            None => Err(execution(
+                tool_id,
+                format!("unsupported real tool: {tool_id}"),
+            )),
+        }
+    };
+    match tool_id {
+        _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
+        "graphql_eslint" => match tool.config_rel {
+            Some(_) => Ok(Route::Keep),
+            None => Err(missing_base(tool_id)),
+        },
+        "rubocop" | "biome" => spec(capability == "format"),
+        "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
+            if capability == "format" {
+                spec(true)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        "dart" => {
+            if capability == "format" {
+                spec(false)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        "rustfmt" => Ok(Route::Rustfmt),
+        "notebook_outputs" => Ok(Route::Rewrite(commands::notebook_outputs_fix)),
+        "ruff" => Ok(Route::Spec {
+            format: capability == "format",
+            placeholders: &["py", "pyi"],
+        }),
+        "sqlfluff" if capability != "format" => Ok(Route::Keep),
+        "sqlfluff" => Ok(Route::Sqlfluff),
+        "scalafix" => Ok(Route::Scalafix),
+        "ansible_lint" => Ok(Route::AnsibleLint),
+        "erlfmt" => Ok(Route::Rewrite(commands::erlfmt_fix)),
+        "perltidy" => Ok(Route::Perltidy),
+        "swift_format" => Ok(Route::SwiftFormat),
+        "mix_format" => Ok(Route::MixFormat),
+        "keep_sorted" => {
+            if tool.upstream_diagnostics.is_empty() {
+                spec(false)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        _ => spec(false),
+    }
 }
 
 impl Route {
     fn placeholder_extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Spec { placeholders, .. } => placeholders,
-            Self::Rustfmt => &["rs"],
-            Self::Keep
-            | Self::Scalafix
-            | Self::AnsibleLint
-            | Self::Sqlfluff
-            | Self::SwiftFormat
-            | Self::Perltidy
-            | Self::MixFormat
-            | Self::Rewrite(_) => &[],
+            Route::Spec { placeholders, .. } => placeholders,
+            Route::Rustfmt => &["rs"],
+            Route::Keep
+            | Route::Scalafix
+            | Route::AnsibleLint
+            | Route::Sqlfluff
+            | Route::SwiftFormat
+            | Route::Perltidy
+            | Route::MixFormat
+            | Route::Rewrite(_) => &[],
         }
     }
+}
+
+struct SessionScratch {
+    tool_id: String,
+    scratch: Scratch,
+    placeholders: BTreeSet<String>,
+    live: Vec<String>,
 }
 
 impl SessionScratch {
@@ -373,7 +539,7 @@ impl SessionScratch {
         targets: &[String],
     ) -> Result<(), RunnerError> {
         let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in mem::take(&mut self.live) {
+        for path in std::mem::take(&mut self.live) {
             if targets.contains(&path) {
                 continue;
             }
@@ -385,9 +551,9 @@ impl SessionScratch {
                 continue;
             }
             let absolute = self.scratch.root().join(&path);
-            match fs::remove_file(&absolute) {
+            match std::fs::remove_file(&absolute) {
                 Ok(()) => {}
-                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
                 Err(err) => return Err(execution(&self.tool_id, format!("unstage {path}: {err}"))),
             }
         }
@@ -403,6 +569,94 @@ impl SessionScratch {
         self.live = targets.to_vec();
         write_all(&self.scratch, &self.tool_id, &mirrors)
     }
+}
+
+struct FixCall<'a> {
+    backend: &'a RealBackend,
+    route: Route,
+    tool_id: &'a str,
+    tool: &'a RealTool,
+}
+
+fn run_batches(
+    call: &FixCall<'_>,
+    session: &mut SessionScratch,
+    current: &BTreeMap<String, String>,
+    targets: &[String],
+    batches: Vec<Vec<&Path>>,
+    names: &[String],
+) -> Result<BTreeMap<String, String>, RunnerError> {
+    let FixCall {
+        backend,
+        route,
+        tool_id,
+        tool,
+    } = *call;
+    let mut fixed = BTreeMap::new();
+    let mut offset = 0;
+    for batch in batches {
+        let Some(batch_targets) = targets.get(offset..offset + batch.len()) else {
+            return Err(execution(tool_id, "fix batch out of range".to_owned()));
+        };
+        offset += batch.len();
+        session.stage(current, batch_targets)?;
+        let outcome = backend.spawn_fix(route, tool_id, tool, &batch, &session.scratch, names)?;
+        match outcome {
+            Outcome::Fixed => {
+                for (path, file) in batch_targets.iter().zip(&batch) {
+                    let reread = RealBackend::reread_fixed(tool_id, file)?;
+                    let before = text_of(current, path)?;
+                    fixed.insert(
+                        path.clone(),
+                        RealBackend::settle(tool_id, path, &before, reread)?,
+                    );
+                }
+            }
+            Outcome::Kept if batch.len() == 1 => {
+                for path in batch_targets {
+                    fixed.insert(path.clone(), text_of(current, path)?);
+                }
+            }
+            Outcome::Failed(err) if batch.len() == 1 => return Err(err),
+            Outcome::Kept | Outcome::Failed(_) => {
+                for (path, file) in batch_targets.iter().zip(&batch) {
+                    session.stage(current, std::slice::from_ref(path))?;
+                    let alone = [*file];
+                    let text = match backend.spawn_fix(
+                        route,
+                        tool_id,
+                        tool,
+                        &alone,
+                        &session.scratch,
+                        names,
+                    )? {
+                        Outcome::Fixed => {
+                            let reread = RealBackend::reread_fixed(tool_id, file)?;
+                            RealBackend::settle(tool_id, path, &text_of(current, path)?, reread)?
+                        }
+                        Outcome::Kept => text_of(current, path)?,
+                        Outcome::Failed(err) => return Err(err),
+                    };
+                    fixed.insert(path.clone(), text);
+                }
+            }
+        }
+    }
+    Ok(fixed)
+}
+
+fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
+    current
+        .get(path)
+        .cloned()
+        .ok_or(RunnerError::MissingFile { path: path.clone() })
+}
+
+pub(super) struct FixSession<'a> {
+    backend: &'a RealBackend,
+    capability: &'a str,
+    known: &'a BTreeSet<String>,
+    scratches: BTreeMap<usize, SessionScratch>,
 }
 
 impl<'a> FixSession<'a> {
@@ -438,7 +692,7 @@ impl<'a> FixSession<'a> {
         }
         if !self.scratches.contains_key(&index) {
             let created = self.open(tool_id, tool, route, stage)?;
-            let _unused = self.scratches.insert(index, created);
+            self.scratches.insert(index, created);
         }
         let Some(session) = self.scratches.get_mut(&index) else {
             return Err(execution(tool_id, "fix scratch missing".to_owned()));
@@ -540,13 +794,7 @@ impl<'a> FixSession<'a> {
 }
 
 impl RealBackend {
-    /// Apply fix.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
-    #[inline]
     pub fn apply_fix(
         &self,
         tool_id: &str,
@@ -557,13 +805,7 @@ impl RealBackend {
         self.apply_fix_in_context(tool_id, path, text, capability, &BTreeSet::new())
     }
 
-    /// Apply fix in context.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
-    #[inline]
     pub fn apply_fix_in_context(
         &self,
         tool_id: &str,
@@ -620,7 +862,7 @@ impl RealBackend {
     }
 
     pub(super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
-        let fixed = fs::read(absolute)
+        let fixed = std::fs::read(absolute)
             .map_err(|err| execution(tool_id, format!("re-read fixed file: {err}")))?;
         String::from_utf8(fixed).map_err(|err| RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
@@ -750,8 +992,8 @@ impl RealBackend {
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
         for file in refs {
-            if let Ok(text) = fs::read_to_string(file) {
-                sqlfluff_preflight::check_inline_config(&text)
+            if let Ok(text) = std::fs::read_to_string(file) {
+                quality_adapter::sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }
         }
@@ -1057,261 +1299,4 @@ impl RealBackend {
             FixConfig::None => Self::plain_fix_invocation(tool_id, tool, refs, scratch),
         }
     }
-}
-
-fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
-    if capability == "audit" || capability == "typecheck" {
-        return Ok(Route::Keep);
-    }
-    let spec = |format: bool| -> Result<Route, RunnerError> {
-        match fix_spec(tool_id, format) {
-            Some(_) => Ok(Route::Spec {
-                format,
-                placeholders: &[],
-            }),
-            None => Err(execution(
-                tool_id,
-                format!("unsupported real tool: {tool_id}"),
-            )),
-        }
-    };
-    match tool_id {
-        _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
-        "graphql_eslint" => match tool.config_rel {
-            Some(_) => Ok(Route::Keep),
-            None => Err(missing_base(tool_id)),
-        },
-        "rubocop" | "biome" => spec(capability == "format"),
-        "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
-            if capability == "format" {
-                spec(true)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "dart" => {
-            if capability == "format" {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "rustfmt" => Ok(Route::Rustfmt),
-        "notebook_outputs" => Ok(Route::Rewrite(commands::notebook_outputs_fix)),
-        "ruff" => Ok(Route::Spec {
-            format: capability == "format",
-            placeholders: &["py", "pyi"],
-        }),
-        "sqlfluff" if capability != "format" => Ok(Route::Keep),
-        "sqlfluff" => Ok(Route::Sqlfluff),
-        "scalafix" => Ok(Route::Scalafix),
-        "ansible_lint" => Ok(Route::AnsibleLint),
-        "erlfmt" => Ok(Route::Rewrite(commands::erlfmt_fix)),
-        "perltidy" => Ok(Route::Perltidy),
-        "swift_format" => Ok(Route::SwiftFormat),
-        "mix_format" => Ok(Route::MixFormat),
-        "keep_sorted" => {
-            if tool.upstream_diagnostics.is_empty() {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        _ => spec(false),
-    }
-}
-
-fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
-    if tool_id == "ruff" {
-        return Some(if format {
-            &RUFF_FORMAT_SPEC
-        } else {
-            &RUFF_LINT_SPEC
-        });
-    }
-    FIX_SPECS.iter().find(|spec| spec.tool == tool_id)
-}
-
-fn keeps_unchanged(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "vale"
-            | "markdown_check"
-            | "rustc"
-            | "ty"
-            | "pydoclint"
-            | "clippy"
-            | "roslyn"
-            | "csc"
-            | "fsc"
-            | "fsharplint"
-            | "fortitude"
-            | "dscanner"
-            | "pkl_lsp"
-            | "perlcritic"
-            | "jsonnet_lint"
-            | "pmd"
-            | "spotbugs"
-            | "qmllint"
-            | "clang_tidy"
-            | "staticcheck"
-            | "govet"
-            | "gplint"
-            | "errcheck"
-            | "stylelint"
-            | "yamllint"
-            | "shellcheck"
-            | "hadolint"
-            | "hlint"
-            | "redocly"
-            | "kubeconform"
-            | "helm"
-            | "capnp"
-            | "checkmake"
-            | "flatc"
-            | "tflint"
-            | "cfn_lint"
-            | "chktex"
-            | "cmakelint"
-            | "credo"
-            | "dialyzer"
-            | "elvis"
-            | "elixirc"
-            | "erlc"
-            | "gotype"
-            | "jet"
-            | "julialint"
-            | "luals"
-            | "phpcs"
-            | "phpstan"
-            | "regal"
-            | "sorbet"
-            | "tsc"
-            | "javac"
-            | "kotlinc"
-            | "scalac"
-            | "flang"
-            | "ghc"
-            | "ldc"
-            | "ocaml"
-            | "swiftc"
-            | "zig"
-            | "zig_ast_check"
-            | "swift_lint"
-            | "xml_check"
-            | "selene"
-            | "zanuda"
-            | "thrift"
-            | "avro_tools"
-            | "tinymist"
-            | "detekt"
-            | "lychee"
-            | "actionlint"
-            | "zizmor"
-            | "trivy_config"
-            | "trivy_image_config"
-            | "container_structure_test"
-            | "weeder"
-    )
-}
-
-#[cfg(test)]
-pub(super) fn placeholders(
-    path: &str,
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    placeholders_except(&[path.to_owned()], known, extensions)
-}
-
-fn placeholders_except(
-    staged: &[String],
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    known
-        .iter()
-        .filter(|candidate| !staged.contains(candidate))
-        .filter(|candidate| {
-            Path::new(candidate.as_str())
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| extensions.contains(&ext))
-        })
-        .map(|candidate| (candidate.clone(), String::new()))
-        .collect()
-}
-
-fn run_batches(
-    call: &FixCall<'_>,
-    session: &mut SessionScratch,
-    current: &BTreeMap<String, String>,
-    targets: &[String],
-    batches: Vec<Vec<&Path>>,
-    names: &[String],
-) -> Result<BTreeMap<String, String>, RunnerError> {
-    let FixCall {
-        backend,
-        route,
-        tool_id,
-        tool,
-    } = *call;
-    let mut fixed = BTreeMap::new();
-    let mut offset = 0;
-    for batch in batches {
-        let Some(batch_targets) = targets.get(offset..offset + batch.len()) else {
-            return Err(execution(tool_id, "fix batch out of range".to_owned()));
-        };
-        offset += batch.len();
-        session.stage(current, batch_targets)?;
-        let outcome = backend.spawn_fix(route, tool_id, tool, &batch, &session.scratch, names)?;
-        match outcome {
-            Outcome::Fixed => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    let reread = RealBackend::reread_fixed(tool_id, file)?;
-                    let before = text_of(current, path)?;
-                    let _unused = fixed.insert(
-                        path.clone(),
-                        RealBackend::settle(tool_id, path, &before, reread)?,
-                    );
-                }
-            }
-            Outcome::Kept if batch.len() == 1 => {
-                for path in batch_targets {
-                    let _unused = fixed.insert(path.clone(), text_of(current, path)?);
-                }
-            }
-            Outcome::Failed(err) if batch.len() == 1 => return Err(err),
-            Outcome::Kept | Outcome::Failed(_) => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, slice::from_ref(path))?;
-                    let alone = [*file];
-                    let text = match backend.spawn_fix(
-                        route,
-                        tool_id,
-                        tool,
-                        &alone,
-                        &session.scratch,
-                        names,
-                    )? {
-                        Outcome::Fixed => {
-                            let reread = RealBackend::reread_fixed(tool_id, file)?;
-                            RealBackend::settle(tool_id, path, &text_of(current, path)?, reread)?
-                        }
-                        Outcome::Kept => text_of(current, path)?,
-                        Outcome::Failed(err) => return Err(err),
-                    };
-                    let _unused = fixed.insert(path.clone(), text);
-                }
-            }
-        }
-    }
-    Ok(fixed)
-}
-
-fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
-    current
-        .get(path)
-        .cloned()
-        .ok_or(RunnerError::MissingFile { path: path.clone() })
 }

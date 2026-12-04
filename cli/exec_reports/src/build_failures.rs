@@ -1,13 +1,16 @@
 use crate::compiler_stderr;
 use crate::rustc_stderr::{self, ActionDiagnostic};
 use crate::skipped_targets::language_in_message;
+use dx_bep::Foreign;
 use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
 use dx_output::{
     BuildFailureEvent, FailureDiagnostic, FailureRelated, NoticeEvent, OutputMode,
     build_failure_event, notice_event,
 };
+use std::collections::HashMap;
 use std::fmt;
+use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
@@ -17,13 +20,13 @@ const LINK_PREFIX: &str = "linking with";
 const NOT_BUILT: &str = "target_not_built";
 
 struct Diagnostics {
+    items: Vec<ActionDiagnostic>,
     status: &'static str,
     total: u64,
-    items: Vec<ActionDiagnostic>,
 }
 
 fn read_stderr(path: &Path) -> Option<Vec<u8>> {
-    let file = std::fs::File::open(path).ok()?;
+    let file = File::open(path).ok()?;
     let mut bytes = Vec::new();
     file.take(STDERR_LIMIT + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > STDERR_LIMIT {
@@ -167,10 +170,10 @@ fn identity(event: &BuildFailureEvent) -> String {
     let items: Vec<String> = event
         .diagnostics
         .iter()
-        .map(|d| {
+        .map(|digit| {
             format!(
                 "{}|{:?}|{}|{:?}|{:?}|{:?}",
-                d.severity, d.code, d.message, d.path, d.line, d.column
+                digit.severity, digit.code, digit.message, digit.path, digit.line, digit.column
             )
         })
         .collect();
@@ -196,7 +199,7 @@ fn identity(event: &BuildFailureEvent) -> String {
 
 fn dedupe(events: Vec<BuildFailureEvent>) -> Vec<BuildFailureEvent> {
     let mut merged: Vec<BuildFailureEvent> = Vec::new();
-    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
     for event in events {
         let key = identity(&event);
         let Some(first) = seen.get(&key).and_then(|&at| merged.get_mut(at)) else {
@@ -228,63 +231,63 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
     }
 }
 
-struct Described<'a>(&'a BuildFailureEvent);
+struct Described<'input>(&'input BuildFailureEvent);
 
 impl fmt::Display for Described<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let event = self.0;
         let unknown = "unknown";
         let mut listed = vec![event.target.as_deref().unwrap_or(unknown)];
         listed.extend(event.targets.iter().map(String::as_str));
         write!(
-            f,
+            formatter,
             "dx: build failure: {} ({}/{}",
             listed.join(", "),
             event.stage,
             event.category
         )?;
         if let Some(mnemonic) = &event.mnemonic {
-            write!(f, ", {mnemonic}")?;
+            write!(formatter, ", {mnemonic}")?;
         }
-        f.write_str(")")?;
+        formatter.write_str(")")?;
         if event.count > 1 {
-            write!(f, " x{}", event.count)?;
+            write!(formatter, " x{}", event.count)?;
         }
         if let Some(message) = &event.message {
-            write!(f, ": {message}")?;
+            write!(formatter, ": {message}")?;
         }
         for diagnostic in &event.diagnostics {
-            write!(f, "\n  {}", diagnostic.severity)?;
+            write!(formatter, "\n  {}", diagnostic.severity)?;
             if let Some(code) = &diagnostic.code {
-                write!(f, "[{code}]")?;
+                write!(formatter, "[{code}]")?;
             }
-            write!(f, ": {}", diagnostic.message)?;
+            write!(formatter, ": {}", diagnostic.message)?;
             if let Some(path) = &diagnostic.path {
-                write!(f, " ({path}")?;
+                write!(formatter, " ({path}")?;
                 if let Some(line) = diagnostic.line {
-                    write!(f, ":{line}")?;
+                    write!(formatter, ":{line}")?;
                     if let Some(column) = diagnostic.column {
-                        write!(f, ":{column}")?;
+                        write!(formatter, ":{column}")?;
                     }
                 }
-                f.write_str(")")?;
+                formatter.write_str(")")?;
             }
             for related in &diagnostic.related {
-                write!(f, "\n    {}: {}", related.role, related.message)?;
+                write!(formatter, "\n    {}: {}", related.role, related.message)?;
                 if let Some(path) = &related.path {
-                    write!(f, " ({path}")?;
+                    write!(formatter, " ({path}")?;
                     if let Some(line) = related.line {
-                        write!(f, ":{line}")?;
+                        write!(formatter, ":{line}")?;
                         if let Some(column) = related.column {
-                            write!(f, ":{column}")?;
+                            write!(formatter, ":{column}")?;
                         }
                     }
-                    f.write_str(")")?;
+                    formatter.write_str(")")?;
                 }
                 if let Some(replacement) = &related.replacement {
-                    write!(f, " suggests `{replacement}`")?;
+                    write!(formatter, " suggests `{replacement}`")?;
                     if let Some(applicability) = &related.applicability {
-                        write!(f, " [{applicability}]")?;
+                        write!(formatter, " [{applicability}]")?;
                     }
                 }
             }
@@ -304,7 +307,7 @@ fn unavailable(
             let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: build_events_incomplete: {detail}\n"));
             Ok(())
         }
@@ -313,21 +316,37 @@ fn unavailable(
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The reported failures type.
 pub struct ReportedFailures {
-    pub count: usize,
-    pub compile_only: bool,
+    /// The build stage field.
     pub build_stage: bool,
+    /// The compile only field.
+    pub compile_only: bool,
+    /// The count field.
+    pub count: usize,
 }
 
+/// Report build failures.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn report_build_failures(
     bep: &Path,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ReportedFailures, i32> {
-    report_own_build_failures(bep, &dx_bep::Foreign::default(), output, out, err)
+    report_own_build_failures(bep, &Foreign::default(), output, out, err)
 }
 
+/// Report own build failures.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn report_own_build_failures(
     bep: &Path,
     foreign: &dx_bep::Foreign,
@@ -335,7 +354,7 @@ pub fn report_own_build_failures(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ReportedFailures, i32> {
-    let file = match std::fs::File::open(bep) {
+    let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) => {
             unavailable(
@@ -363,7 +382,7 @@ pub fn report_own_build_failures(
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("{}\n", Described(event)));
             }
             OutputMode::Diff => {}
@@ -397,13 +416,14 @@ pub fn report_own_build_failures(
 mod tests {
     use super::{BuildFailureEvent, FailureDiagnostic, FailureRelated, dedupe};
     use serde_json::Value;
+    use std::io::ErrorKind;
 
     #[test]
     fn events_that_differ_only_in_related_still_dedupe() {
-        let mut a = to_failure_event_for_test();
-        let mut b = a.clone();
-        a.diagnostics[0].related = Vec::new();
-        b.diagnostics[0].related = vec![FailureRelated {
+        let mut first = to_failure_event_for_test();
+        let mut second = first.clone();
+        first.diagnostics[0].related = Vec::new();
+        second.diagnostics[0].related = vec![FailureRelated {
             role: "note".to_owned(),
             message: "n".to_owned(),
             path: None,
@@ -412,7 +432,7 @@ mod tests {
             replacement: None,
             applicability: None,
         }];
-        let merged = dedupe(vec![a, b]);
+        let merged = dedupe(vec![first, second]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert!(
@@ -443,14 +463,14 @@ mod tests {
 
     #[test]
     fn analysis_failures_with_the_same_message_merge_across_targets() {
-        let mut a = to_failure_event_for_test();
-        a.stage = "analysis".to_owned();
-        a.category = "analysis_failed".to_owned();
-        a.diagnostics = Vec::new();
-        a.message = Some("Ruff needs a config.".to_owned());
-        let mut b = a.clone();
-        b.target = Some("//b:lib".to_owned());
-        let merged = dedupe(vec![a, b]);
+        let mut first = to_failure_event_for_test();
+        first.stage = "analysis".to_owned();
+        first.category = "analysis_failed".to_owned();
+        first.diagnostics = Vec::new();
+        first.message = Some("Ruff needs a config.".to_owned());
+        let mut second = first.clone();
+        second.target = Some("//b:lib".to_owned());
+        let merged = dedupe(vec![first, second]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert_eq!(merged[0].targets, vec!["//b:lib".to_owned()]);
@@ -490,7 +510,7 @@ mod tests {
         assert_eq!(
             super::unavailable(
                 dx_output::OutputMode::Json,
-                &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+                &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
                 &mut err,
                 "gone",
             ),

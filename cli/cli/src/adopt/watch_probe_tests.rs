@@ -1,12 +1,15 @@
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
+use fs::File;
 use std::env;
 use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
+
+const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
@@ -40,18 +43,22 @@ echo "end $$ ${code:-0}" >> "$log"
 exit "${code:-0}"
 "#;
 
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 struct Probe {
     _scratch: dx_test_scratch::TempDir,
-    child: Child,
-    exited: Option<Duration>,
-    gate: PathBuf,
-    log: PathBuf,
-    signalled: Option<Instant>,
-    stderr: PathBuf,
-    stdout: PathBuf,
     workspace: PathBuf,
+    log: PathBuf,
+    gate: PathBuf,
+    stdout: PathBuf,
+    stderr: PathBuf,
+    child: Child,
+    signalled: Option<Instant>,
+    exited: Option<Duration>,
+}
+
+fn dx_binary() -> PathBuf {
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    Path::new(&root).join(workspace).join("cli/cli/dx")
 }
 
 impl Probe {
@@ -86,7 +93,7 @@ impl Probe {
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
-        let _unused = command
+        command
             .args(words)
             .current_dir(&workspace)
             .env_clear()
@@ -97,8 +104,8 @@ impl Probe {
             .env("FAKE_BAZEL_LOG", &log)
             .env("FAKE_BAZEL_GATE", &gate)
             .stdin(Stdio::null())
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .stdout(File::create(&stdout).expect("stdout file"))
+            .stderr(File::create(&stderr).expect("stderr file"))
             .process_group(0);
         for (key, value) in fake {
             if *key == "FAKE_BAZEL_TOUCH" {
@@ -111,10 +118,10 @@ impl Probe {
                     fs::create_dir_all(parent).expect("touch dir");
                 }
             }
-            let _unused = command.env(key, value);
+            command.env(key, value);
         }
         let child = command.spawn().expect("dx starts");
-        Self {
+        Probe {
             _scratch: scratch,
             workspace,
             log,
@@ -146,7 +153,7 @@ impl Probe {
         fs::read_to_string(&self.stderr).unwrap_or_default()
     }
 
-    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+    fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
         let log = self.log.clone();
         let mut exited = None;
         let waited = {
@@ -200,11 +207,11 @@ impl Probe {
                 status
             }
             Err(error) => {
-                if let Err(err) = self.child.kill() {
-                    eprintln!("kill dx: {err}");
+                if let Err(error_value) = self.child.kill() {
+                    eprintln!("kill dx: {error_value}");
                 }
-                if let Err(err) = self.child.wait() {
-                    eprintln!("wait dx: {err}");
+                if let Err(error_value) = self.child.wait() {
+                    eprintln!("wait dx: {error_value}");
                 }
                 panic!(
                     "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
@@ -226,6 +233,13 @@ impl Probe {
     }
 }
 
+fn assert_interrupted(status: ExitStatus) {
+    assert!(
+        status.code() == Some(130) || status.signal() == Some(SIGINT),
+        "not interrupted: {status:?}"
+    );
+}
+
 impl Drop for Probe {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
@@ -233,66 +247,46 @@ impl Drop for Probe {
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
             ));
-            if let Err(err) = self.child.wait() {
-                eprintln!("wait dx: {err}");
+            if let Err(error) = self.child.wait() {
+                eprintln!("wait dx: {error}");
             }
         }
     }
-}
-
-#[test]
-fn a_failed_iteration_keeps_watching_and_recovers() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-recover-",
-        &["watch", "build", "//..."],
-        &[("FAKE_BAZEL_CODES", "3 0")],
-    );
-    probe.idle(1);
-    assert!(probe.log().contains("end ") && probe.log().contains(" 3\n"));
-    fs::write(probe.workspace.join("src/main.rs"), "fixed").expect("fix");
-    probe.idle(2);
-    assert_eq!(probe.count("start "), 2, "{}", probe.log());
-    assert!(probe.log().lines().last().unwrap_or("").ends_with(" 0"));
-    assert_interrupted(probe.stop());
 }
 
 fn alive(pid: i32) -> bool {
     probe(pid) == Presence::Reachable && !zombie(pid)
 }
 
-#[test]
-fn an_idle_config_change_reruns() {
-    reruns_once_after("dx-watch-probe-config-", |workspace| {
-        fs::write(workspace.join(".bazelrc"), "\n").expect("config");
-    });
+#[cfg(target_os = "linux")]
+fn zombie(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.trim_start().chars().next())
+        })
+        .is_some_and(|state| state == 'Z' || state == 'X')
 }
 
-#[test]
-fn an_idle_delete_reruns() {
-    reruns_once_after("dx-watch-probe-delete-", |workspace| {
-        fs::remove_file(workspace.join("src/main.rs")).expect("delete");
-    });
+#[cfg(not(target_os = "linux"))]
+fn zombie(_pid: i32) -> bool {
+    false
 }
 
-#[test]
-fn an_idle_edit_reruns() {
-    reruns_once_after("dx-watch-probe-edit-", |workspace| {
-        fs::write(workspace.join("src/main.rs"), "fn main() { }\n").expect("edit");
-    });
-}
-
-#[test]
-fn an_idle_rename_reruns() {
-    reruns_once_after("dx-watch-probe-rename-", |workspace| {
-        fs::rename(workspace.join("src/main.rs"), workspace.join("src/app.rs")).expect("rename");
-    });
-}
-
-fn assert_interrupted(status: ExitStatus) {
-    assert!(
-        status.code() == Some(130) || status.signal() == Some(SIGINT),
-        "not interrupted: {status:?}"
-    );
+fn starts_before_previous_end(log: &str) -> bool {
+    let mut running = false;
+    for line in log.lines() {
+        if line.starts_with("start ") {
+            if running {
+                return true;
+            }
+            running = true;
+        } else if line.starts_with("end ") || line.starts_with("interrupted ") {
+            running = false;
+        }
+    }
+    false
 }
 
 fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
@@ -302,59 +296,8 @@ fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
         .collect()
 }
 
-#[test]
-fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
-    for group in [true, false] {
-        let mut probe = Probe::start(
-            "dx-watch-probe-ctrl-c-",
-            &["watch", "build", "//..."],
-            &[("FAKE_BAZEL_SLEEP_MS", "30000")],
-        );
-        probe.until("the command's descendant", |probe| {
-            probe.count("child ") == 1
-        });
-        let descendant: i32 = probe
-            .log()
-            .lines()
-            .find_map(|line| line.strip_prefix("child "))
-            .and_then(|pid| pid.trim().parse().ok())
-            .expect("descendant pid");
-        assert!(alive(descendant));
-        probe.signal(SIGINT, group);
-        let status = probe.exit();
-        assert!(
-            status.code() == Some(130) || status.signal() == Some(SIGINT),
-            "group={group}: {status:?} {}\n{}",
-            probe.exit_time(),
-            probe.stderr()
-        );
-        assert!(
-            probe.count("interrupted ") >= 1,
-            "group={group}: dx exited before the trap ran\nlog:\n{}",
-            probe.log()
-        );
-        assert!(
-            !alive(descendant),
-            "group={group}: descendant {descendant} survived dx exit\nlog:\n{}",
-            probe.log()
-        );
-        assert_eq!(probe.count("start "), 1, "no launch after the signal");
-    }
-}
-
-fn descendants(probe: &Probe) -> Vec<i32> {
-    probe
-        .log()
-        .lines()
-        .filter_map(|line| line.strip_prefix("child "))
-        .filter_map(|pid| pid.trim().parse().ok())
-        .collect()
-}
-
-fn dx_binary() -> PathBuf {
-    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    Path::new(&root).join(workspace).join("cli/cli/dx")
+fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
+    args.contains(&cache) && BAZEL_SETTINGS.iter().all(|setting| args.contains(setting))
 }
 
 #[test]
@@ -408,6 +351,44 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
     assert!(stdout.ends_with("stopped\n"), "{stdout}");
 }
 
+fn reruns_once_after(prefix: &str, step: impl Fn(&Path)) {
+    let mut probe = Probe::start(prefix, &["watch", "build", "//..."], &[]);
+    probe.idle(1);
+    step(&probe.workspace);
+    probe.until("the rerun", |probe| probe.count("end ") >= 2);
+    probe.idle(2);
+    assert_interrupted(probe.stop());
+    assert_eq!(probe.count("start "), 2, "{}", probe.log());
+}
+
+#[test]
+fn an_idle_edit_reruns() {
+    reruns_once_after("dx-watch-probe-edit-", |workspace| {
+        fs::write(workspace.join("src/main.rs"), "fn main() { }\n").expect("edit");
+    });
+}
+
+#[test]
+fn an_idle_rename_reruns() {
+    reruns_once_after("dx-watch-probe-rename-", |workspace| {
+        fs::rename(workspace.join("src/main.rs"), workspace.join("src/app.rs")).expect("rename");
+    });
+}
+
+#[test]
+fn an_idle_delete_reruns() {
+    reruns_once_after("dx-watch-probe-delete-", |workspace| {
+        fs::remove_file(workspace.join("src/main.rs")).expect("delete");
+    });
+}
+
+#[test]
+fn an_idle_config_change_reruns() {
+    reruns_once_after("dx-watch-probe-config-", |workspace| {
+        fs::write(workspace.join(".bazelrc"), "\n").expect("config");
+    });
+}
+
 #[test]
 fn generated_outputs_written_by_the_command_never_loop() {
     let mut probe = Probe::start(
@@ -421,8 +402,41 @@ fn generated_outputs_written_by_the_command_never_loop() {
     assert_eq!(probe.count("start "), 1, "{}", probe.log());
 }
 
-fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
-    args.contains(&cache) && BAZEL_SETTINGS.iter().all(|setting| args.contains(setting))
+#[test]
+fn a_failed_iteration_keeps_watching_and_recovers() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-recover-",
+        &["watch", "build", "//..."],
+        &[("FAKE_BAZEL_CODES", "3 0")],
+    );
+    probe.idle(1);
+    assert!(probe.log().contains("end ") && probe.log().contains(" 3\n"));
+    fs::write(probe.workspace.join("src/main.rs"), "fixed").expect("fix");
+    probe.idle(2);
+    assert_eq!(probe.count("start "), 2, "{}", probe.log());
+    assert!(probe.log().lines().last().unwrap_or("").ends_with(" 0"));
+    assert_interrupted(probe.stop());
+}
+
+#[test]
+fn removing_the_workspace_is_an_observer_failure() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-observer-",
+        &["watch", "build", "//..."],
+        &[],
+    );
+    probe.idle(1);
+    fs::remove_dir_all(&probe.workspace).expect("remove workspace");
+    let status = probe.exit();
+    assert_eq!(status.code(), Some(3), "{}", probe.stderr());
+    assert!(
+        probe
+            .stderr()
+            .contains("watch_failed: watch failed: watch root removed"),
+        "{}",
+        probe.stderr()
+    );
+    assert_eq!(probe.count("start "), 1);
 }
 
 #[test]
@@ -434,6 +448,46 @@ fn idle_terminate_stops_the_watch() {
     probe.signal(SIGTERM, false);
     assert_eq!(probe.exit().code(), Some(143));
     assert_eq!(probe.count("start "), 1);
+}
+
+#[test]
+fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
+    for group in [true, false] {
+        let mut probe = Probe::start(
+            "dx-watch-probe-ctrl-c-",
+            &["watch", "build", "//..."],
+            &[("FAKE_BAZEL_SLEEP_MS", "30000")],
+        );
+        probe.until("the command's descendant", |probe| {
+            probe.count("child ") == 1
+        });
+        let descendant: i32 = probe
+            .log()
+            .lines()
+            .find_map(|line| line.strip_prefix("child "))
+            .and_then(|pid| pid.trim().parse().ok())
+            .expect("descendant pid");
+        assert!(alive(descendant));
+        probe.signal(SIGINT, group);
+        let status = probe.exit();
+        assert!(
+            status.code() == Some(130) || status.signal() == Some(SIGINT),
+            "group={group}: {status:?} {}\n{}",
+            probe.exit_time(),
+            probe.stderr()
+        );
+        assert!(
+            probe.count("interrupted ") >= 1,
+            "group={group}: dx exited before the trap ran\nlog:\n{}",
+            probe.log()
+        );
+        assert!(
+            !alive(descendant),
+            "group={group}: descendant {descendant} survived dx exit\nlog:\n{}",
+            probe.log()
+        );
+        assert_eq!(probe.count("start "), 1, "no launch after the signal");
+    }
 }
 
 #[test]
@@ -475,73 +529,13 @@ fn json_watch_keeps_every_stdout_line_an_event() {
     );
 }
 
-#[test]
-fn removing_the_workspace_is_an_observer_failure() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-observer-",
-        &["watch", "build", "//..."],
-        &[],
-    );
-    probe.idle(1);
-    fs::remove_dir_all(&probe.workspace).expect("remove workspace");
-    let status = probe.exit();
-    assert_eq!(status.code(), Some(3), "{}", probe.stderr());
-    assert!(
-        probe
-            .stderr()
-            .contains("watch_failed: watch failed: watch root removed"),
-        "{}",
-        probe.stderr()
-    );
-    assert_eq!(probe.count("start "), 1);
-}
-
-fn reruns_once_after(prefix: &str, step: impl Fn(&Path)) {
-    let mut probe = Probe::start(prefix, &["watch", "build", "//..."], &[]);
-    probe.idle(1);
-    step(&probe.workspace);
-    probe.until("the rerun", |probe| probe.count("end ") >= 2);
-    probe.idle(2);
-    assert_interrupted(probe.stop());
-    assert_eq!(probe.count("start "), 2, "{}", probe.log());
-}
-
-fn starts_before_previous_end(log: &str) -> bool {
-    let mut running = false;
-    for line in log.lines() {
-        if line.starts_with("start ") {
-            if running {
-                return true;
-            }
-            running = true;
-        } else if line.starts_with("end ") || line.starts_with("interrupted ") {
-            running = false;
-        }
-    }
-    false
-}
-
-#[test]
-fn watch_run_relaunches_a_finished_app_only_after_a_change() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-run-exit-",
-        &["watch", "run", "//app:bin"],
-        &[("FAKE_BAZEL_CODES", "0 4")],
-    );
-    probe.idle(2);
-    assert_eq!(probe.count("start "), 2, "{}", probe.log());
-    fs::write(probe.workspace.join("src/main.rs"), "edit").expect("edit");
-    probe.idle(4);
-    let log = probe.log();
-    let starts: Vec<&str> = log
+fn descendants(probe: &Probe) -> Vec<i32> {
+    probe
+        .log()
         .lines()
-        .filter(|line| line.starts_with("start "))
-        .collect();
-    assert_eq!(starts.len(), 4, "{log}");
-    assert!(starts[2].contains(" build "), "{log}");
-    assert!(starts[3].contains(" run "), "{log}");
-    assert_eq!(probe.count("overlap "), 0, "{log}");
-    assert_interrupted(probe.stop());
+        .filter_map(|line| line.strip_prefix("child "))
+        .filter_map(|pid| pid.trim().parse().ok())
+        .collect()
 }
 
 #[test]
@@ -625,18 +619,25 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     assert_eq!(probe.count("start "), 6, "no launch after the signal");
 }
 
-#[cfg(target_os = "linux")]
-fn zombie(pid: i32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            stat.rsplit_once(')')
-                .and_then(|(_, rest)| rest.trim_start().chars().next())
-        })
-        .is_some_and(|state| state == 'Z' || state == 'X')
-}
-
-#[cfg(not(target_os = "linux"))]
-fn zombie(_pid: i32) -> bool {
-    false
+#[test]
+fn watch_run_relaunches_a_finished_app_only_after_a_change() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-run-exit-",
+        &["watch", "run", "//app:bin"],
+        &[("FAKE_BAZEL_CODES", "0 4")],
+    );
+    probe.idle(2);
+    assert_eq!(probe.count("start "), 2, "{}", probe.log());
+    fs::write(probe.workspace.join("src/main.rs"), "edit").expect("edit");
+    probe.idle(4);
+    let log = probe.log();
+    let starts: Vec<&str> = log
+        .lines()
+        .filter(|line| line.starts_with("start "))
+        .collect();
+    assert_eq!(starts.len(), 4, "{log}");
+    assert!(starts[2].contains(" build "), "{log}");
+    assert!(starts[3].contains(" run "), "{log}");
+    assert_eq!(probe.count("overlap "), 0, "{log}");
+    assert_interrupted(probe.stop());
 }

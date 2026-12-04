@@ -1,8 +1,13 @@
+//! Fills or checks the prebuilt pins from a release.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::time::Duration;
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::Duration;
 
 use dx_process::capture::run_checked;
 
@@ -13,22 +18,22 @@ const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR]
 fn main() -> ExitCode {
     match run() {
         Ok(message) => {
-            println!("dx-ci: {message}");
+            let _ignored: io::Result<()> = writeln!(io::stdout(), "dx-ci: {message}");
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("dx-ci: {message}");
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "dx-ci: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
 fn run() -> Result<String, String> {
-    if let Some(dir) = std::env::var_os("BUILD_WORKING_DIRECTORY") {
-        std::env::set_current_dir(&dir)
-            .map_err(|e| format!("cannot enter {}: {e}", dir.display()))?;
+    if let Some(dir) = env::var_os("BUILD_WORKING_DIRECTORY") {
+        env::set_current_dir(&dir)
+            .map_err(|error| format!("cannot enter {}: {error}", dir.display()))?;
     }
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     let tag = args.next().ok_or(USAGE)?;
     let mut repo = "devhusdk/rules_dx".to_owned();
     let mut manifests = Vec::new();
@@ -48,7 +53,7 @@ fn run() -> Result<String, String> {
             filled = true;
             continue;
         }
-        let value = args.next().ok_or(format!("{flag} needs a value"))?;
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--dir" => dir = Some(PathBuf::from(value)),
             "--pins" => pins = PathBuf::from(value),
@@ -70,7 +75,7 @@ fn run() -> Result<String, String> {
         return Err("--manifest cannot be combined with --check or --dir".to_owned());
     }
     let text = fill_pins::read(&pins)?;
-    let inputs = fill_pins::read(&inputs)?;
+    let inputs_text = fill_pins::read(&inputs)?;
     let write = |pinned: fill_pins::Pinned| {
         write_file(&pins, &pinned.pins_bzl)?;
         write_file(&runtimes, &pinned.runtimes)?;
@@ -81,22 +86,23 @@ fn run() -> Result<String, String> {
         ))
     };
     if !manifests.is_empty() {
-        let texts = manifests
-            .iter()
-            .map(|path| Ok((path.display().to_string(), fill_pins::read(path)?)))
-            .collect::<Result<Vec<_>, String>>()?;
+        let texts = read_manifests(&manifests)?;
         return write(fill_pins::fill_from_manifests(
-            &tag, &texts, &text, &inputs, &repo,
+            &tag,
+            &texts,
+            &text,
+            &inputs_text,
+            &repo,
         )?);
     }
     let scratch = tempfile::Builder::new()
         .prefix("dx-fill-pins-")
         .tempdir()
-        .map_err(|e| format!("create scratch dir: {e}"))?;
-    let dir = dir.unwrap_or_else(|| scratch.path().to_path_buf());
-    let fetch = |dir: &Path| {
-        if dir == scratch.path() {
-            download(&tag, &repo, dir)
+        .map_err(|error| format!("create scratch dir: {error}"))?;
+    let work_dir = dir.unwrap_or_else(|| scratch.path().to_path_buf());
+    let fetch = |target: &Path| {
+        if target == scratch.path() {
+            download(&tag, &repo, target)
         } else {
             Ok(())
         }
@@ -109,42 +115,56 @@ fn run() -> Result<String, String> {
         };
         fill_pins::check(
             &tag,
-            &dir,
+            &work_dir,
             &current,
-            &inputs,
+            &inputs_text,
             &repo,
             filled,
-            || fetch(&dir),
+            || fetch(&work_dir),
             verify,
         )
         .map(|()| format!("{} and {} match {tag}", pins.display(), runtimes.display()))
     } else {
-        if let Some(expected) = &expect_inputs {
-            fill_pins::same_inputs(&tag, &inputs, &fill_pins::read(expected)?)?;
+        if let Some(expected) = expect_inputs.as_deref() {
+            fill_pins::same_inputs(&tag, &inputs_text, &fill_pins::read(expected)?)?;
         }
-        fetch(&dir)?;
-        write(fill_pins::fill(&tag, &dir, &text, &inputs, &repo, verify)?)
+        fetch(&work_dir)?;
+        write(fill_pins::fill(
+            &tag,
+            &work_dir,
+            &text,
+            &inputs_text,
+            &repo,
+            verify,
+        )?)
     }
 }
 
+fn read_manifests(manifests: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
+    manifests
+        .iter()
+        .map(|path| Ok((path.display().to_string(), fill_pins::read(path)?)))
+        .collect()
+}
+
 fn write_file(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
+    fs::write(path, text).map_err(|error| format!("write {}: {error}", path.display()))
 }
 
 fn download(tag: &str, repo: &str, dir: &Path) -> Result<(), String> {
     let mut command = Command::new("gh");
-    command
+    let _configured: &mut Command = command
         .args(["release", "download", tag, "--repo", repo, "--dir"])
         .arg(dir);
     for name in fill_pins::MANIFESTS.iter().chain([&fill_pins::BUNDLE]) {
-        command.args(["--pattern", name]);
+        let _configured: &mut Command = command.args(["--pattern", name]);
     }
     run_command(&mut command)
 }
 
 fn verify(tag: &str, repo: &str, manifest: &Path, bundle: &Path) -> Result<(), String> {
     let mut command = Command::new("gh");
-    command
+    let _configured: &mut Command = command
         .args(["attestation", "verify"])
         .arg(manifest)
         .arg("--bundle")

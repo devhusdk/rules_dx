@@ -1,9 +1,11 @@
-use super::pre_exec;
+use std::io::Write;
+
 use dx_exec_core::common::check_stdout_write;
+use dx_plan::args::Invocation;
+
+use super::pre_exec;
 use dx_plan::args;
 use dx_plan::args::COMPLETION_SHELLS;
-use dx_plan::args::Invocation;
-use std::io::Write;
 
 pub(crate) fn execute_completion(
     invocation: &Invocation,
@@ -41,32 +43,6 @@ mod tests {
     use dx_plan::args::COMPLETION_SHELLS;
 
     #[test]
-    fn completion_embeds_dynamic_callback_without_drift() {
-        for &shell in COMPLETION_SHELLS {
-            let text = args::render_completion(shell).expect("render");
-            assert!(
-                args::registers_callback(&text, shell),
-                "shell {shell} misses the dx callback: {text}"
-            );
-            assert!(
-                text.contains("--"),
-                "shell {shell} must pass the typed words to dx: {text}"
-            );
-        }
-    }
-
-    #[test]
-    fn completion_rejects_unknown_shell() {
-        let inv = invocation(&["completion", "tcsh"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-completion-unknown-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 2);
-        assert!(out.is_empty(), "{out}");
-        assert!(err.contains("unknown shell"));
-    }
-
-    #[test]
     fn completion_renders_from_single_source() {
         for &shell in COMPLETION_SHELLS {
             let inv = invocation(&["completion", shell]);
@@ -93,7 +69,33 @@ mod tests {
             );
         }
         let unknown = args::render_completion("tcsh");
-        assert!(unknown.is_err());
+        drop(unknown.expect_err("expected an error"));
         assert!(unknown.unwrap_err().to_string().contains("unknown shell"));
+    }
+
+    #[test]
+    fn completion_embeds_dynamic_callback_without_drift() {
+        for &shell in COMPLETION_SHELLS {
+            let text = args::render_completion(shell).expect("render");
+            assert!(
+                args::registers_callback(&text, shell),
+                "shell {shell} misses the dx callback: {text}"
+            );
+            assert!(
+                text.contains("--"),
+                "shell {shell} must pass the typed words to dx: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn completion_rejects_unknown_shell() {
+        let inv = invocation(&["completion", "tcsh"]);
+        let scratch = dx_test_scratch::scratch("dx-adopt-completion-unknown-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let (code, out, err) = run(&inv, &root);
+        assert_eq!(code, 2);
+        assert!(out.is_empty(), "{out}");
+        assert!(err.contains("unknown shell"));
     }
 }

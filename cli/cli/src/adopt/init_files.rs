@@ -1,14 +1,48 @@
-use super::{agents, claude_md, copilot_md, from_adopt};
-use alloc::collections::BTreeMap;
-use dx_adopt::scaffold;
+use std::collections::BTreeMap;
+use std::path::Path;
+
 use dx_adopt::scaffold::ScaffoldFile;
 use dx_adopt::{AdoptError, Applied, FileKind, Ownership};
-use dx_error::DxError;
 use dx_plan::args::{Agent, Ci};
 use dx_worktree::setup;
+
+use dx_error::DxError;
+
+use super::{agents, claude_md, copilot_md, from_adopt};
+use claude_md::State;
+use dx_adopt::CiProvider;
+use dx_adopt::scaffold;
 use std::fs;
-use std::io::Error;
-use std::path::Path;
+use std::io;
+
+fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
+    let error = from_adopt("", error);
+    DxError::new(
+        error.kind(),
+        format!("{what} not refreshed: {}", error.message()),
+    )
+}
+
+fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|path| {
+            format!("{prefix}{path} is not a JSON object; fix or delete it so dx can add its hooks")
+        })
+        .collect()
+}
+
+fn io_refresh(what: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("{what} not refreshed: {error}"), error)
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as a map_err function pointer"
+)]
+fn io_error(error: io::Error) -> DxError {
+    DxError::from_io(error.to_string(), &error)
+}
 
 const ESSENTIAL: [&str; 6] = [
     ".dx/pins",
@@ -21,14 +55,14 @@ const ESSENTIAL: [&str; 6] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
+    Scaffold(FileKind),
+    Launcher,
+    Preset,
+    Generated,
+    Hooks,
     AgentsBlock,
     ClaudeImport,
     CopilotInstructions,
-    Generated,
-    Hooks,
-    Launcher,
-    Preset,
-    Scaffold(FileKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,19 +71,11 @@ pub(super) enum Mode {
     Refresh,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Drift {
-    pub(super) absent: Vec<String>,
-    pub(super) missing: Vec<String>,
-    pub(super) other: Vec<String>,
-    pub(super) stale: Vec<String>,
-}
-
 pub(super) struct InitFile {
-    pub(super) content: String,
-    pub(super) essential: bool,
-    pub(super) kind: Kind,
     pub(super) path: String,
+    pub(super) content: String,
+    pub(super) kind: Kind,
+    pub(super) essential: bool,
 }
 
 impl InitFile {
@@ -74,12 +100,12 @@ impl InitFile {
     }
 }
 
-fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
-    let error = from_adopt("", error);
-    DxError::new(
-        error.kind(),
-        format!("{what} not refreshed: {}", error.message()),
-    )
+fn provider(ci: Ci) -> dx_adopt::CiProvider {
+    match ci {
+        Ci::Github => CiProvider::Github,
+        Ci::Gitlab => CiProvider::Gitlab,
+        Ci::None => CiProvider::None,
+    }
 }
 
 fn agent_paths(agent: Agent) -> &'static [&'static str] {
@@ -89,251 +115,6 @@ fn agent_paths(agent: Agent) -> &'static [&'static str] {
         Agent::Gemini => &[setup::GEMINI.path],
         Agent::Copilot => &[copilot_md::FILE, setup::COPILOT.path],
     }
-}
-
-pub(super) fn apply(
-    root: &Path,
-    prefix: &str,
-    files: &[InitFile],
-    mode: Mode,
-    applied: &mut Applied,
-    notes: &mut Vec<String>,
-) -> Result<(), DxError> {
-    check_module_version(root)?;
-    let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
-    if mode == Mode::Refresh {
-        return refresh(root, prefix, files, applied, notes);
-    }
-    let prefixed = |paths: Vec<String>| paths.into_iter().map(|path| format!("{prefix}{path}"));
-    let scaffold: Vec<ScaffoldFile> = files
-        .iter()
-        .filter_map(|file| match file.kind {
-            Kind::Scaffold(kind) => Some(ScaffoldFile {
-                path: file.path.clone(),
-                content: file.content.clone(),
-                kind,
-            }),
-            Kind::Launcher
-            | Kind::Preset
-            | Kind::Generated
-            | Kind::Hooks
-            | Kind::AgentsBlock
-            | Kind::ClaudeImport
-            | Kind::CopilotInstructions => None,
-        })
-        .collect();
-    let mut own = Applied::default();
-    let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
-    if fs::read_to_string(root.join(".bazelignore"))
-        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-    {
-        notes.push(format!(
-            "{prefix}.bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
-        ));
-    }
-    if dx_adopt::dx_config_git_ignored(root) {
-        notes.push(format!(
-            "{prefix}.gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
-        ));
-    }
-    applied.wrote.extend(prefixed(own.wrote));
-    applied.refused.extend(prefixed(own.refused));
-    written.map_err(|error| from_adopt(prefix, &error))?;
-    check_pin(root, prefix)?;
-    if has(|kind| *kind == Kind::Launcher) {
-        let mut launchers = Applied::default();
-        let written = dx_adopt::write_launcher_files(root, &mut launchers);
-        applied.wrote.extend(prefixed(launchers.wrote));
-        applied.refused.extend(prefixed(launchers.refused));
-        written.map_err(|error| from_adopt(prefix, &error))?;
-    }
-    wire_module(root, prefix, applied, notes)?;
-    if has(|kind| *kind == Kind::Preset) {
-        let mut preset = Applied::default();
-        let mut preset_notes = Vec::new();
-        let written = dx_adopt::write_preset(root, &mut preset, &mut preset_notes);
-        applied.wrote.extend(prefixed(preset.wrote));
-        notes.extend(
-            preset_notes
-                .into_iter()
-                .map(|note| format!("{prefix}{note}")),
-        );
-        written.map_err(|error| from_adopt(prefix, &error))?;
-    }
-    if has(|kind| *kind == Kind::Hooks) {
-        let outcome = setup::apply(root, &hook_paths(files)).map_err(io_error)?;
-        applied
-            .wrote
-            .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
-        notes.extend(unparsable_notes(prefix, &outcome.unparsable));
-        for (path, missing) in &outcome.missing {
-            notes.push(format!(
-                "{prefix}{path} exists; add these hooks: {}",
-                missing.join("; ")
-            ));
-        }
-        if !outcome.missing_allow.is_empty() {
-            notes.push(format!(
-                "{prefix}{} exists; add these permissions.allow entries: {}",
-                setup::SETTINGS,
-                outcome.missing_allow.join("; ")
-            ));
-        }
-        if !outcome.missing_ask.is_empty() {
-            notes.push(format!(
-                "{prefix}{} exists; add these permissions.ask entries: {}",
-                setup::SETTINGS,
-                outcome.missing_ask.join("; ")
-            ));
-        }
-    }
-    if has(|kind| *kind == Kind::AgentsBlock) && agents::write(root, true).map_err(io_error)? {
-        applied.wrote.push(format!("{prefix}{}", agents::FILE));
-    }
-    if has(|kind| *kind == Kind::ClaudeImport) && claude_md::write(root).map_err(io_error)? {
-        applied.wrote.push(format!("{prefix}{}", claude_md::FILE));
-    }
-    if has(|kind| *kind == Kind::CopilotInstructions)
-        && copilot_md::write(root).map_err(io_error)?
-    {
-        applied.wrote.push(format!("{prefix}{}", copilot_md::FILE));
-    }
-    sync_generated(root, prefix, applied, notes)
-}
-
-fn check_module_version(root: &Path) -> Result<(), DxError> {
-    match dx_adopt::module_rules_dx_version(root) {
-        Some(pinned)
-            if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
-        {
-            Err(DxError::failure(format!(
-                "MODULE.bazel pins rules_dx {pinned}, dx is {}; run `{}`",
-                dx_adopt::MODULE_VERSION,
-                dx_adopt::init_apply_command(root)
-            )))
-        }
-        _ => Ok(()),
-    }
-}
-
-fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
-    match dx_adopt::read_version_pin(root) {
-        Ok(pin) if !pin.is_empty() && !dx_adopt::pin_is_valid(&pin) => Err(from_adopt(
-            prefix,
-            &AdoptError::InvalidVersionPin { version: pin },
-        )),
-        _ => Ok(()),
-    }
-}
-
-pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
-    let mut drift = Drift::default();
-    let stale_launchers = dx_adopt::stale_launchers(root);
-    let preset = dx_adopt::preset_drift(root);
-    let hooks = setup::workspace_missing(root);
-    drift.other.extend(preset.other);
-    for file in files {
-        let path = file.path.as_str();
-        if !root.join(path).exists() {
-            if file.essential {
-                drift.missing.push(file.path.clone());
-            } else {
-                drift.absent.push(file.path.clone());
-            }
-            continue;
-        }
-        match file.kind {
-            Kind::Scaffold(kind) => {
-                let owned = ScaffoldFile {
-                    path: file.path.clone(),
-                    content: file.content.clone(),
-                    kind,
-                };
-                match dx_adopt::owned_file_drift(root, &owned) {
-                    Ok(false) => {}
-                    Ok(true) => drift.stale.push(file.path.clone()),
-                    Err(error) => drift.other.push(error.to_string()),
-                }
-                if path == ".bazelignore"
-                    && fs::read_to_string(root.join(path))
-                        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-                {
-                    drift.stale.push(file.path.clone());
-                }
-            }
-            Kind::Launcher => {
-                if stale_launchers.iter().any(|stale| stale == path) {
-                    drift.stale.push(file.path.clone());
-                }
-            }
-            Kind::Preset => {
-                if preset.stale.iter().any(|stale| stale == path) {
-                    drift.stale.push(file.path.clone());
-                }
-            }
-            Kind::Generated => {
-                if fs::read(root.join(path)).is_ok_and(|bytes| bytes != file.content.as_bytes()) {
-                    drift.stale.push(file.path.clone());
-                }
-            }
-            Kind::Hooks => {
-                if let Some((_, lacks)) = hooks.iter().find(|(hook, _)| *hook == path) {
-                    drift
-                        .stale
-                        .push(format!("{path} (lacks hooks: {})", lacks.join("; ")));
-                }
-            }
-            Kind::AgentsBlock => match agents::planned(root, true) {
-                Ok(None) => {}
-                Ok(Some(_)) => drift.stale.push(file.path.clone()),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
-            },
-            Kind::ClaudeImport => match claude_md::state(root) {
-                Ok(claude_md::State::Imported | claude_md::State::Linked) => {}
-                Ok(claude_md::State::Missing | claude_md::State::Absent) => drift
-                    .stale
-                    .push(format!("{path} (lacks @{})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
-            },
-            Kind::CopilotInstructions => match copilot_md::imported(root) {
-                Ok(true) => {}
-                Ok(false) => drift.stale.push(format!("{path} (lacks {})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
-            },
-        }
-    }
-    drift
-}
-
-fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
-    if !root.is_dir() {
-        return Ok(BTreeMap::new());
-    }
-    dx_generate::plan(root, &mut dx_adopt::detected_families).map_err(|error| {
-        AdoptError::Generate {
-            detail: error.to_string(),
-        }
-    })
-}
-
-fn hook_paths(files: &[InitFile]) -> Vec<&str> {
-    files
-        .iter()
-        .filter(|file| file.kind == Kind::Hooks)
-        .map(|file| file.path.as_str())
-        .collect()
-}
-
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "used as a map_err function pointer"
-)]
-fn io_error(error: Error) -> DxError {
-    DxError::from_io(error.to_string(), &error)
-}
-
-fn io_refresh(what: &str, error: &Error) -> DxError {
-    DxError::from_io(format!("{what} not refreshed: {error}"), error)
 }
 
 pub(super) fn plan(
@@ -446,11 +227,80 @@ pub(super) fn plan_for(
     Ok(files)
 }
 
+fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
+    if !root.is_dir() {
+        return Ok(BTreeMap::new());
+    }
+    dx_generate::plan(root, &mut dx_adopt::detected_families).map_err(|error| {
+        AdoptError::Generate {
+            detail: error.to_string(),
+        }
+    })
+}
+
+fn sync_generated(
+    root: &Path,
+    prefix: &str,
+    applied: &mut Applied,
+    notes: &mut Vec<String>,
+) -> Result<(), DxError> {
+    let report = dx_generate::sync(
+        root,
+        dx_generate::Mode::Full,
+        &mut dx_adopt::detected_families,
+    )
+    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
+    applied
+        .wrote
+        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
+    applied.wrote.extend(
+        report
+            .deleted
+            .iter()
+            .map(|path| format!("removed:{prefix}{path}")),
+    );
+    notes.extend(report.warnings);
+    Ok(())
+}
+
+fn check_module_version(root: &Path) -> Result<(), DxError> {
+    match dx_adopt::module_rules_dx_version(root) {
+        Some(pinned)
+            if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
+        {
+            Err(DxError::failure(format!(
+                "MODULE.bazel pins rules_dx {pinned}, dx is {}; run `{}`",
+                dx_adopt::MODULE_VERSION,
+                dx_adopt::init_apply_command(root)
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
+    match dx_adopt::read_version_pin(root) {
+        Ok(pin) if !pin.is_empty() && !dx_adopt::pin_is_valid(&pin) => Err(from_adopt(
+            prefix,
+            &AdoptError::InvalidVersionPin { version: pin },
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn prefix_entry(prefix: &str, entry: &str) -> String {
     match entry.strip_prefix("removed:") {
         Some(path) => format!("removed:{prefix}{path}"),
         None => format!("{prefix}{entry}"),
     }
+}
+
+fn hook_paths(files: &[InitFile]) -> Vec<&str> {
+    files
+        .iter()
+        .filter(|file| file.kind == Kind::Hooks)
+        .map(|file| file.path.as_str())
+        .collect()
 }
 
 pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result<(), DxError> {
@@ -464,23 +314,139 @@ pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result
     dx_adopt::preflight_destinations(root, &destinations)
         .map_err(|error| from_adopt(prefix, &error))?;
     check_pin(root, prefix)?;
-    let _unused =
-        dx_adopt::plan_launcher_files(root, true).map_err(|error| from_adopt(prefix, &error))?;
+    dx_adopt::plan_launcher_files(root, true).map_err(|error| from_adopt(prefix, &error))?;
     dx_adopt::preflight_preset(root).map_err(|error| from_adopt(prefix, &error))?;
     let io = io_error;
-    let _unused = setup::inspect(root, &hook_paths(files)).map_err(io)?;
-    let _unused = agents::planned(root, true).map_err(io)?;
-    let _unused = claude_md::state(root).map_err(io)?;
-    let _unused = copilot_md::imported(root).map_err(io)?;
+    setup::inspect(root, &hook_paths(files)).map_err(io)?;
+    agents::planned(root, true).map_err(io)?;
+    claude_md::state(root).map_err(io)?;
+    copilot_md::imported(root).map_err(io)?;
     Ok(())
 }
 
-fn provider(ci: Ci) -> dx_adopt::CiProvider {
-    match ci {
-        Ci::Github => dx_adopt::CiProvider::Github,
-        Ci::Gitlab => dx_adopt::CiProvider::Gitlab,
-        Ci::None => dx_adopt::CiProvider::None,
+pub(super) fn apply(
+    root: &Path,
+    prefix: &str,
+    files: &[InitFile],
+    mode: Mode,
+    applied: &mut Applied,
+    notes: &mut Vec<String>,
+) -> Result<(), DxError> {
+    check_module_version(root)?;
+    let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
+    if mode == Mode::Refresh {
+        return refresh(root, prefix, files, applied, notes);
     }
+    let prefixed = |paths: Vec<String>| paths.into_iter().map(|path| format!("{prefix}{path}"));
+    let scaffold: Vec<ScaffoldFile> = files
+        .iter()
+        .filter_map(|file| match file.kind {
+            Kind::Scaffold(kind) => Some(ScaffoldFile {
+                path: file.path.clone(),
+                content: file.content.clone(),
+                kind,
+            }),
+            Kind::Launcher
+            | Kind::Preset
+            | Kind::Generated
+            | Kind::Hooks
+            | Kind::AgentsBlock
+            | Kind::ClaudeImport
+            | Kind::CopilotInstructions => None,
+        })
+        .collect();
+    let mut own = Applied::default();
+    let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
+    if fs::read_to_string(root.join(".bazelignore"))
+        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
+    {
+        notes.push(format!(
+            "{prefix}.bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
+        ));
+    }
+    if dx_adopt::dx_config_git_ignored(root) {
+        notes.push(format!(
+            "{prefix}.gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
+        ));
+    }
+    applied.wrote.extend(prefixed(own.wrote));
+    applied.refused.extend(prefixed(own.refused));
+    written.map_err(|error| from_adopt(prefix, &error))?;
+    check_pin(root, prefix)?;
+    if has(|kind| *kind == Kind::Launcher) {
+        let mut launchers = Applied::default();
+        let written = dx_adopt::write_launcher_files(root, &mut launchers);
+        applied.wrote.extend(prefixed(launchers.wrote));
+        applied.refused.extend(prefixed(launchers.refused));
+        written.map_err(|error| from_adopt(prefix, &error))?;
+    }
+    wire_module(root, prefix, applied, notes)?;
+    if has(|kind| *kind == Kind::Preset) {
+        let mut preset = Applied::default();
+        let mut preset_notes = Vec::new();
+        let written = dx_adopt::write_preset(root, &mut preset, &mut preset_notes);
+        applied.wrote.extend(prefixed(preset.wrote));
+        notes.extend(
+            preset_notes
+                .into_iter()
+                .map(|note| format!("{prefix}{note}")),
+        );
+        written.map_err(|error| from_adopt(prefix, &error))?;
+    }
+    if has(|kind| *kind == Kind::Hooks) {
+        let outcome = setup::apply(root, &hook_paths(files)).map_err(io_error)?;
+        applied
+            .wrote
+            .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
+        notes.extend(unparsable_notes(prefix, &outcome.unparsable));
+        for (path, missing) in &outcome.missing {
+            notes.push(format!(
+                "{prefix}{path} exists; add these hooks: {}",
+                missing.join("; ")
+            ));
+        }
+        if !outcome.missing_allow.is_empty() {
+            notes.push(format!(
+                "{prefix}{} exists; add these permissions.allow entries: {}",
+                setup::SETTINGS,
+                outcome.missing_allow.join("; ")
+            ));
+        }
+        if !outcome.missing_ask.is_empty() {
+            notes.push(format!(
+                "{prefix}{} exists; add these permissions.ask entries: {}",
+                setup::SETTINGS,
+                outcome.missing_ask.join("; ")
+            ));
+        }
+    }
+    if has(|kind| *kind == Kind::AgentsBlock) && agents::write(root, true).map_err(io_error)? {
+        applied.wrote.push(format!("{prefix}{}", agents::FILE));
+    }
+    if has(|kind| *kind == Kind::ClaudeImport) && claude_md::write(root).map_err(io_error)? {
+        applied.wrote.push(format!("{prefix}{}", claude_md::FILE));
+    }
+    if has(|kind| *kind == Kind::CopilotInstructions)
+        && copilot_md::write(root).map_err(io_error)?
+    {
+        applied.wrote.push(format!("{prefix}{}", copilot_md::FILE));
+    }
+    sync_generated(root, prefix, applied, notes)
+}
+
+fn wire_module(
+    root: &Path,
+    prefix: &str,
+    applied: &mut Applied,
+    notes: &mut Vec<String>,
+) -> Result<(), DxError> {
+    let hubs = dx_adopt::plan_lock_hubs(root).map_err(|error| from_adopt(prefix, &error))?;
+    notes.extend(hubs.notes.iter().map(|note| format!("{prefix}{note}")));
+    if let Some(edit) = hubs.edit {
+        dx_adopt::write_module_edit(root, &edit).map_err(|error| from_adopt(prefix, &error))?;
+        applied.wrote.push(format!("{prefix}{}", edit.path));
+    }
+    Ok(())
 }
 
 fn refresh(
@@ -560,290 +526,116 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
         && file.path != ".dx/pins"
 }
 
-fn sync_generated(
-    root: &Path,
-    prefix: &str,
-    applied: &mut Applied,
-    notes: &mut Vec<String>,
-) -> Result<(), DxError> {
-    let report = dx_generate::sync(
-        root,
-        dx_generate::Mode::Full,
-        &mut dx_adopt::detected_families,
-    )
-    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
-    applied
-        .wrote
-        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
-    applied.wrote.extend(
-        report
-            .deleted
-            .iter()
-            .map(|path| format!("removed:{prefix}{path}")),
-    );
-    notes.extend(report.warnings);
-    Ok(())
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Drift {
+    pub(super) missing: Vec<String>,
+    pub(super) stale: Vec<String>,
+    pub(super) other: Vec<String>,
+    pub(super) absent: Vec<String>,
 }
 
-fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
-    paths
-        .iter()
-        .map(|path| {
-            format!("{prefix}{path} is not a JSON object; fix or delete it so dx can add its hooks")
-        })
-        .collect()
-}
-
-fn wire_module(
-    root: &Path,
-    prefix: &str,
-    applied: &mut Applied,
-    notes: &mut Vec<String>,
-) -> Result<(), DxError> {
-    let hubs = dx_adopt::plan_lock_hubs(root).map_err(|error| from_adopt(prefix, &error))?;
-    notes.extend(hubs.notes.iter().map(|note| format!("{prefix}{note}")));
-    if let Some(edit) = hubs.edit {
-        dx_adopt::write_module_edit(root, &edit).map_err(|error| from_adopt(prefix, &error))?;
-        applied.wrote.push(format!("{prefix}{}", edit.path));
+pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
+    let mut drift = Drift::default();
+    let stale_launchers = dx_adopt::stale_launchers(root);
+    let preset = dx_adopt::preset_drift(root);
+    let hooks = setup::workspace_missing(root);
+    drift.other.extend(preset.other);
+    for file in files {
+        let path = file.path.as_str();
+        if !root.join(path).exists() {
+            if file.essential {
+                drift.missing.push(file.path.clone());
+            } else {
+                drift.absent.push(file.path.clone());
+            }
+            continue;
+        }
+        match file.kind {
+            Kind::Scaffold(kind) => {
+                let owned = ScaffoldFile {
+                    path: file.path.clone(),
+                    content: file.content.clone(),
+                    kind,
+                };
+                match dx_adopt::owned_file_drift(root, &owned) {
+                    Ok(false) => {}
+                    Ok(true) => drift.stale.push(file.path.clone()),
+                    Err(error) => drift.other.push(error.to_string()),
+                }
+                if path == ".bazelignore"
+                    && fs::read_to_string(root.join(path))
+                        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
+                {
+                    drift.stale.push(file.path.clone());
+                }
+            }
+            Kind::Launcher => {
+                if stale_launchers.iter().any(|stale| stale == path) {
+                    drift.stale.push(file.path.clone());
+                }
+            }
+            Kind::Preset => {
+                if preset.stale.iter().any(|stale| stale == path) {
+                    drift.stale.push(file.path.clone());
+                }
+            }
+            Kind::Generated => {
+                if fs::read(root.join(path)).is_ok_and(|bytes| bytes != file.content.as_bytes()) {
+                    drift.stale.push(file.path.clone());
+                }
+            }
+            Kind::Hooks => {
+                if let Some((_, lacks)) = hooks.iter().find(|(hook, _)| *hook == path) {
+                    drift
+                        .stale
+                        .push(format!("{path} (lacks hooks: {})", lacks.join("; ")));
+                }
+            }
+            Kind::AgentsBlock => match agents::planned(root, true) {
+                Ok(None) => {}
+                Ok(Some(_)) => drift.stale.push(file.path.clone()),
+                Err(error) => drift.other.push(format!("{path}: {error}")),
+            },
+            Kind::ClaudeImport => match claude_md::state(root) {
+                Ok(State::Imported | State::Linked) => {}
+                Ok(State::Missing | State::Absent) => drift
+                    .stale
+                    .push(format!("{path} (lacks @{})", agents::FILE)),
+                Err(error) => drift.other.push(format!("{path}: {error}")),
+            },
+            Kind::CopilotInstructions => match copilot_md::imported(root) {
+                Ok(true) => {}
+                Ok(false) => drift.stale.push(format!("{path} (lacks {})", agents::FILE)),
+                Err(error) => drift.other.push(format!("{path}: {error}")),
+            },
+        }
     }
-    Ok(())
+    drift
 }
 
 #[cfg(test)]
 mod tests {
     use super::{plan, plan_for};
     use crate::adopt::test_support::{drift_of, invocation, run};
-    use core::slice;
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_adopt::preset::GITIGNORE;
     use dx_plan::args::{Agent, Ci};
     use std::fs;
-
-    const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
-
-    #[test]
-    fn a_removed_planned_file_is_missing_only_when_essential() {
-        let scratch = dx_test_scratch::scratch("dx-init-planned-removed-").unwrap();
-        let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0, "{err}");
-        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
-        for file in &files {
-            let full = root.join(&file.path);
-            let Ok(kept) = fs::read(&full) else {
-                continue;
-            };
-            let mode = fs::metadata(&full).expect("metadata").permissions();
-            fs::remove_file(&full).expect("remove");
-            let drift = super::drift(root, slice::from_ref(file));
-            assert_eq!(
-                drift.missing.contains(&file.path),
-                file.essential,
-                "{}",
-                file.path
-            );
-            assert_eq!(
-                drift.absent.contains(&file.path),
-                !file.essential,
-                "{}",
-                file.path
-            );
-            if file.path != "MODULE.bazel" {
-                let (code, _out, _err) = run(
-                    &invocation(&["init", "--agents=claude,codex,gemini,copilot"]),
-                    root,
-                );
-                assert_eq!(code == 0, !file.essential, "{}", file.path);
-            }
-            fs::write(&full, kept).expect("restore");
-            fs::set_permissions(&full, mode).expect("mode");
-        }
-        scratch.close().expect("cleanup");
-    }
+    use std::slice;
 
     #[test]
-    fn a_workspace_with_only_the_fresh_files_is_still_fresh() {
-        let scratch = dx_test_scratch::scratch("dx-init-headers-fresh-").unwrap();
+    fn init_refuses_when_module_bazel_is_ahead_of_the_binary() {
+        let scratch = dx_test_scratch::scratch("dx-init-ahead-").unwrap();
         let root = scratch.path();
-        for file in dx_adopt::plan_fresh_files("demo") {
-            fs::write(root.join(&file.path), &file.content).expect("write");
-        }
-        assert!(dx_adopt::is_fresh_dir(root));
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn apply_adds_no_family_module_for_a_shell_workspace() {
-        let scratch = dx_test_scratch::scratch("dx-init-family-deps-").unwrap();
-        let root = scratch.path();
-        let module = format!(
-            "module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
-            dx_adopt::MODULE_VERSION
-        );
-        fs::write(root.join("MODULE.bazel"), module).expect("write");
-        fs::write(root.join("app.sh"), "").expect("write");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
-        let after = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
-        assert!(!after.contains("rules_dx_"), "{after}");
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn apply_wires_the_root_lock_files_once() {
-        let scratch = dx_test_scratch::scratch("dx-init-lock-hubs-").unwrap();
-        let root = scratch.path();
-        fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("write");
-        let npm = Ecosystem::Npm;
-        let lock = npm.lockfiles()[0].as_str();
-        fs::write(root.join(lock), "").expect("write");
         fs::write(
-            root.join(npm.manifest_name()),
-            "{\"dependencies\":{\"left-pad\":\"1.3.0\"}}",
+            root.join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
         )
-        .expect("write");
+        .expect("module");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
-        let module = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
-        assert!(
-            module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
-            "{module}"
-        );
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
-        let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
-        assert_eq!(again, module);
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn apply_writes_the_owned_list_and_check_and_status_accept_it() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-equal-").unwrap();
-        let root = scratch.path();
-        let owned = || {
-            plan(root, "my_project", true, &Agent::ALL)
-                .expect("plan")
-                .into_iter()
-                .map(|file| file.path)
-        };
-        let mut owned_paths: Vec<String> = owned().collect();
-        let (code, out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0, "{err}");
-        owned_paths.extend(owned());
-        owned_paths.sort();
-        owned_paths.dedup();
-        let mut wrote: Vec<String> = out
-            .lines()
-            .filter_map(|line| line.strip_prefix("wrote "))
-            .map(str::to_owned)
-            .collect();
-        wrote.sort();
-        owned_paths.sort();
-        assert_eq!(wrote, owned_paths);
-        assert_eq!(drift_of(root), super::Drift::default());
-        let (code, out, err) = run(&invocation(&["init"]), root);
-        assert_eq!(code, 0, "{err}");
-        assert!(out.contains("init current"), "{out}");
-        scratch.close().expect("cleanup");
-    }
-
-    fn doc_rows() -> Vec<(Vec<String>, String)> {
-        let table = INIT_DOC
-            .split("## Fixed file set")
-            .nth(1)
-            .and_then(|rest| rest.split("\n## ").next())
-            .expect("fixed file set section");
-        table
-            .lines()
-            .filter(|line| line.starts_with("| `"))
-            .map(|line| {
-                let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-                let paths = cells[1]
-                    .split('`')
-                    .skip(1)
-                    .step_by(2)
-                    .map(str::to_owned)
-                    .collect();
-                (paths, cells[2].to_owned())
-            })
-            .collect()
-    }
-
-    #[test]
-    fn drift_in_an_empty_dir_is_owned() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-drift-").unwrap();
-        let root = scratch.path();
-        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
-        for path in drift_of(root).missing {
-            assert!(files.iter().any(|file| file.path == path), "{path}");
-        }
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn drift_names_each_owned_gap() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-gaps-").unwrap();
-        let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0, "{err}");
-        assert_eq!(drift_of(root), super::Drift::default());
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("dx");
-        fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
-        fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
-        fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
-        let path = dx_adopt::preset_paths().remove(0);
-        fs::write(root.join(&path), "changed\n").expect("preset");
-        let stale = drift_of(root).stale.join("\n");
-        for want in [
-            ".bazelignore",
-            "tools/dx",
-            "AGENTS.md",
-            "lacks @AGENTS.md",
-            path.as_str(),
-        ] {
-            assert!(stale.contains(want), "{want}: {stale}");
-        }
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn each_path_is_listed_once() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-once-").unwrap();
-        let files = plan(scratch.path(), "my_project", true, &Agent::ALL).expect("plan");
-        let mut paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
-        paths.sort_unstable();
-        let count = paths.len();
-        paths.dedup();
-        assert_eq!(paths.len(), count);
-        assert!(
-            files
-                .iter()
-                .filter(|file| file.path == ".gitignore")
-                .count()
-                <= 1
-        );
-    }
-
-    #[test]
-    fn every_planned_file_has_content() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-content-").unwrap();
-        for file in plan(scratch.path(), "my_project", true, &Agent::ALL).expect("plan") {
-            assert!(!file.content.is_empty(), "{}", file.path);
-        }
+        assert_eq!(code, 1, "{err}");
+        assert!(err.contains("MODULE.bazel pins rules_dx 9.9.9"), "{err}");
+        assert!(!root.join(".dx/pins").exists());
     }
 
     #[test]
@@ -908,11 +700,88 @@ mod tests {
     }
 
     #[test]
-    fn init_doc_describes_every_ownership_label() {
-        for ownership in dx_adopt::Ownership::ALL {
-            let entry = format!("- `{}`: ", ownership.label());
-            assert!(INIT_DOC.contains(&entry), "{}", ownership.label());
+    fn a_workspace_with_only_the_fresh_files_is_still_fresh() {
+        let scratch = dx_test_scratch::scratch("dx-init-headers-fresh-").unwrap();
+        let root = scratch.path();
+        for file in dx_adopt::plan_fresh_files("demo") {
+            fs::write(root.join(&file.path), &file.content).expect("write");
         }
+        assert!(dx_adopt::is_fresh_dir(root));
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn init_writes_no_audit_files_and_keeps_an_existing_licenses_toml() {
+        let scratch = dx_test_scratch::scratch("dx-init-audit-").unwrap();
+        let root = scratch.path();
+        fs::write(root.join("license.toml"), "[policy]\nblocked = []\n").expect("licenses");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        assert!(!root.join("dx.toml").exists());
+        assert!(!root.join("security.toml").exists());
+        assert!(!root.join(".dx/config/licenses").exists());
+        assert!(!root.join(".dx/config/security").exists());
+        let licenses = fs::read_to_string(root.join("license.toml")).expect("licenses");
+        assert_eq!(licenses, "[policy]\nblocked = []\n");
+        assert!(!err.contains("existing config kept"), "{err}");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn init_keeps_hand_written_files_after_a_fresh_init() {
+        let scratch = dx_test_scratch::scratch("dx-init-headers-keep-").unwrap();
+        let root = scratch.path();
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
+        assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
+
+        let other = dx_test_scratch::scratch("dx-init-headers-hand-").unwrap();
+        let root = other.path();
+        fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
+        fs::write(root.join(".editorconfig"), "root = true\n").expect("editorconfig");
+        fs::write(root.join(".gitignore"), "target/\n").expect("gitignore");
+        fs::create_dir_all(root.join(".github/workflows")).expect("workflows");
+        let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
+        hand.push('\n');
+        fs::write(root.join(".github/workflows/ci.yml"), &hand).expect("ci");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        let read = |path: &str| fs::read_to_string(root.join(path)).expect(path);
+        assert_eq!(read(".editorconfig"), "root = true\n");
+        assert!(read(".gitignore").starts_with("target/\n"));
+        assert!(!read(".gitignore").contains("dx: yours"));
+        assert_eq!(read(".github/workflows/ci.yml"), hand);
+        let drift = drift_of(root);
+        for path in [".editorconfig", ".gitignore", ".github/workflows/ci.yml"] {
+            assert!(!drift.stale.iter().any(|stale| stale == path), "{path}");
+        }
+        other.close().expect("cleanup");
+        scratch.close().expect("cleanup");
+    }
+
+    const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
+
+    fn doc_rows() -> Vec<(Vec<String>, String)> {
+        let table = INIT_DOC
+            .split("## Fixed file set")
+            .nth(1)
+            .and_then(|rest| rest.split("\n## ").next())
+            .expect("fixed file set section");
+        table
+            .lines()
+            .filter(|line| line.starts_with("| `"))
+            .map(|line| {
+                let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                let paths = cells[1]
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+                    .map(str::to_owned)
+                    .collect();
+                (paths, cells[2].to_owned())
+            })
+            .collect()
     }
 
     #[test]
@@ -966,35 +835,194 @@ mod tests {
     }
 
     #[test]
-    fn init_keeps_hand_written_files_after_a_fresh_init() {
-        let scratch = dx_test_scratch::scratch("dx-init-headers-keep-").unwrap();
-        let root = scratch.path();
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
-        let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
-        assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
-
-        let other = dx_test_scratch::scratch("dx-init-headers-hand-").unwrap();
-        let root = other.path();
-        fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
-        fs::write(root.join(".editorconfig"), "root = true\n").expect("editorconfig");
-        fs::write(root.join(".gitignore"), "target/\n").expect("gitignore");
-        fs::create_dir_all(root.join(".github/workflows")).expect("workflows");
-        let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
-        hand.push('\n');
-        fs::write(root.join(".github/workflows/ci.yml"), &hand).expect("ci");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
-        let read = |path: &str| fs::read_to_string(root.join(path)).expect(path);
-        assert_eq!(read(".editorconfig"), "root = true\n");
-        assert!(read(".gitignore").starts_with("target/\n"));
-        assert!(!read(".gitignore").contains("dx: yours"));
-        assert_eq!(read(".github/workflows/ci.yml"), hand);
-        let drift = drift_of(root);
-        for path in [".editorconfig", ".gitignore", ".github/workflows/ci.yml"] {
-            assert!(!drift.stale.iter().any(|stale| stale == path), "{path}");
+    fn init_doc_describes_every_ownership_label() {
+        for ownership in dx_adopt::Ownership::ALL {
+            let entry = format!("- `{}`: ", ownership.label());
+            assert!(INIT_DOC.contains(&entry), "{}", ownership.label());
         }
-        other.close().expect("cleanup");
+    }
+
+    #[test]
+    fn every_planned_file_has_content() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-content-").unwrap();
+        for file in plan(scratch.path(), "my_project", true, &Agent::ALL).expect("plan") {
+            assert!(!file.content.is_empty(), "{}", file.path);
+        }
+    }
+
+    #[test]
+    fn each_path_is_listed_once() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-once-").unwrap();
+        let files = plan(scratch.path(), "my_project", true, &Agent::ALL).expect("plan");
+        let mut paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        paths.sort_unstable();
+        let count = paths.len();
+        paths.dedup();
+        assert_eq!(paths.len(), count);
+        assert!(
+            files
+                .iter()
+                .filter(|file| file.path == ".gitignore")
+                .count()
+                <= 1
+        );
+    }
+
+    #[test]
+    fn apply_writes_the_owned_list_and_check_and_status_accept_it() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-equal-").unwrap();
+        let root = scratch.path();
+        let owned = || {
+            plan(root, "my_project", true, &Agent::ALL)
+                .expect("plan")
+                .into_iter()
+                .map(|file| file.path)
+        };
+        let mut owned_paths: Vec<String> = owned().collect();
+        let (code, out, err) = run(
+            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
+            root,
+        );
+        assert_eq!(code, 0, "{err}");
+        owned_paths.extend(owned());
+        owned_paths.sort();
+        owned_paths.dedup();
+        let mut wrote: Vec<String> = out
+            .lines()
+            .filter_map(|line| line.strip_prefix("wrote "))
+            .map(str::to_owned)
+            .collect();
+        wrote.sort();
+        owned_paths.sort();
+        assert_eq!(wrote, owned_paths);
+        assert_eq!(drift_of(root), super::Drift::default());
+        let (code, out, err) = run(&invocation(&["init"]), root);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("init current"), "{out}");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn apply_wires_the_root_lock_files_once() {
+        let scratch = dx_test_scratch::scratch("dx-init-lock-hubs-").unwrap();
+        let root = scratch.path();
+        fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("write");
+        let npm = Ecosystem::Npm;
+        let lock = npm.lockfiles()[0].as_str();
+        fs::write(root.join(lock), "").expect("write");
+        fs::write(
+            root.join(npm.manifest_name()),
+            "{\"dependencies\":{\"left-pad\":\"1.3.0\"}}",
+        )
+        .expect("write");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        let module = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
+        assert!(
+            module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
+            "{module}"
+        );
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
+        assert_eq!(again, module);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn apply_adds_no_family_module_for_a_shell_workspace() {
+        let scratch = dx_test_scratch::scratch("dx-init-family-deps-").unwrap();
+        let root = scratch.path();
+        let module = format!(
+            "module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+            dx_adopt::MODULE_VERSION
+        );
+        fs::write(root.join("MODULE.bazel"), module).expect("write");
+        fs::write(root.join("app.sh"), "").expect("write");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code, 0, "{err}");
+        let after = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
+        assert!(!after.contains("rules_dx_"), "{after}");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn drift_in_an_empty_dir_is_owned() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-drift-").unwrap();
+        let root = scratch.path();
+        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
+        for path in drift_of(root).missing {
+            assert!(files.iter().any(|file| file.path == path), "{path}");
+        }
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_removed_planned_file_is_missing_only_when_essential() {
+        let scratch = dx_test_scratch::scratch("dx-init-planned-removed-").unwrap();
+        let root = scratch.path();
+        let (code, _out, err) = run(
+            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
+            root,
+        );
+        assert_eq!(code, 0, "{err}");
+        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
+        for file in &files {
+            let full = root.join(&file.path);
+            let Ok(kept) = fs::read(&full) else {
+                continue;
+            };
+            let mode = fs::metadata(&full).expect("metadata").permissions();
+            fs::remove_file(&full).expect("remove");
+            let drift = super::drift(root, slice::from_ref(file));
+            assert_eq!(
+                drift.missing.contains(&file.path),
+                file.essential,
+                "{}",
+                file.path
+            );
+            assert_eq!(
+                drift.absent.contains(&file.path),
+                !file.essential,
+                "{}",
+                file.path
+            );
+            if file.path != "MODULE.bazel" {
+                let (code, _out, _err) = run(
+                    &invocation(&["init", "--agents=claude,codex,gemini,copilot"]),
+                    root,
+                );
+                assert_eq!(code == 0, !file.essential, "{}", file.path);
+            }
+            fs::write(&full, kept).expect("restore");
+            fs::set_permissions(&full, mode).expect("mode");
+        }
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn removing_an_owned_file_after_init_is_reported_missing() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-removed-").unwrap();
+        let root = scratch.path();
+        let (code, _out, err) = run(
+            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
+            root,
+        );
+        assert_eq!(code, 0, "{err}");
+        let mut paths = vec![
+            dx_adopt::LAUNCHER_SH_REL.to_owned(),
+            dx_adopt::LAUNCHER_CMD_REL.to_owned(),
+        ];
+        paths.push(GITIGNORE.to_owned());
+        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
+        for path in paths {
+            assert!(files.iter().any(|file| file.path == path), "{path}");
+            let full = root.join(&path);
+            let kept = fs::read(&full).expect("read");
+            fs::remove_file(&full).expect("remove");
+            assert!(drift_of(root).missing.contains(&path), "{path}");
+            fs::write(&full, kept).expect("restore");
+        }
         scratch.close().expect("cleanup");
     }
 
@@ -1016,34 +1044,36 @@ mod tests {
     }
 
     #[test]
-    fn init_refuses_when_module_bazel_is_ahead_of_the_binary() {
-        let scratch = dx_test_scratch::scratch("dx-init-ahead-").unwrap();
+    fn drift_names_each_owned_gap() {
+        let scratch = dx_test_scratch::scratch("dx-init-owned-gaps-").unwrap();
         let root = scratch.path();
-        fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
-        )
-        .expect("module");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("MODULE.bazel pins rules_dx 9.9.9"), "{err}");
-        assert!(!root.join(".dx/pins").exists());
-    }
-
-    #[test]
-    fn init_writes_no_audit_files_and_keeps_an_existing_licenses_toml() {
-        let scratch = dx_test_scratch::scratch("dx-init-audit-").unwrap();
-        let root = scratch.path();
-        fs::write(root.join("license.toml"), "[policy]\nblocked = []\n").expect("licenses");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
+        let (code, _out, err) = run(
+            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
+            root,
+        );
         assert_eq!(code, 0, "{err}");
-        assert!(!root.join("dx.toml").exists());
-        assert!(!root.join("security.toml").exists());
-        assert!(!root.join(".dx/config/licenses").exists());
-        assert!(!root.join(".dx/config/security").exists());
-        let licenses = fs::read_to_string(root.join("license.toml")).expect("licenses");
-        assert_eq!(licenses, "[policy]\nblocked = []\n");
-        assert!(!err.contains("existing config kept"), "{err}");
+        assert_eq!(drift_of(root), super::Drift::default());
+        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
+        fs::write(
+            root.join("tools/dx"),
+            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
+        )
+        .expect("dx");
+        fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
+        fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
+        fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
+        let path = dx_adopt::preset_paths().remove(0);
+        fs::write(root.join(&path), "changed\n").expect("preset");
+        let stale = drift_of(root).stale.join("\n");
+        for want in [
+            ".bazelignore",
+            "tools/dx",
+            "AGENTS.md",
+            "lacks @AGENTS.md",
+            path.as_str(),
+        ] {
+            assert!(stale.contains(want), "{want}: {stale}");
+        }
         scratch.close().expect("cleanup");
     }
 
@@ -1074,32 +1104,6 @@ mod tests {
         );
         assert_eq!(code, 0, "{err}");
         assert_eq!(drift_of(root), super::Drift::default());
-        scratch.close().expect("cleanup");
-    }
-
-    #[test]
-    fn removing_an_owned_file_after_init_is_reported_missing() {
-        let scratch = dx_test_scratch::scratch("dx-init-owned-removed-").unwrap();
-        let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0, "{err}");
-        let mut paths = vec![
-            dx_adopt::LAUNCHER_SH_REL.to_owned(),
-            dx_adopt::LAUNCHER_CMD_REL.to_owned(),
-        ];
-        paths.push(GITIGNORE.to_owned());
-        let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
-        for path in paths {
-            assert!(files.iter().any(|file| file.path == path), "{path}");
-            let full = root.join(&path);
-            let kept = fs::read(&full).expect("read");
-            fs::remove_file(&full).expect("remove");
-            assert!(drift_of(root).missing.contains(&path), "{path}");
-            fs::write(&full, kept).expect("restore");
-        }
         scratch.close().expect("cleanup");
     }
 }

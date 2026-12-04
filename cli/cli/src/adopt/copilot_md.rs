@@ -1,29 +1,24 @@
-use super::agents::{FILE as AGENTS, eol, target};
-use std::fs;
 use std::io;
 use std::path::Path;
 
-pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
+use super::agents::{FILE as AGENTS, eol, target};
+use io::ErrorKind;
+use std::fs;
 
 pub(crate) const FILE: &str = ".github/copilot-instructions.md";
 
-pub(crate) fn imported(workspace: &Path) -> io::Result<bool> {
-    Ok(read(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
-}
+pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
 
 fn read(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
-pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
-    if fs::symlink_metadata(workspace.join(FILE)).is_err() {
-        return Ok(false);
-    }
-    write(workspace)
+pub(crate) fn imported(workspace: &Path) -> io::Result<bool> {
+    Ok(read(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
 }
 
 pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
@@ -46,6 +41,13 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     }
     dx_atomic_fs::write_atomic(&path, out.as_bytes())?;
     Ok(true)
+}
+
+pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
+    if fs::symlink_metadata(workspace.join(FILE)).is_err() {
+        return Ok(false);
+    }
+    write(workspace)
 }
 
 #[cfg(test)]

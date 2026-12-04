@@ -1,3 +1,4 @@
+//! Module srcs test.
 const DECLARED: &[&str] = &[
     "android/private/packaging/ops/BUILD.bazel",
     "android/private/packaging/ops/src/lib.rs",
@@ -41,6 +42,10 @@ const ENTRY_POINTS: &[&str] = &[
     "//cc:defs.bzl",
 ];
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 #[test]
 fn area_module_srcs_carry_the_sources_nested_consumers_read() {
     for rel in DECLARED {
@@ -71,7 +76,7 @@ fn load_parser_follows_multi_line_and_repository_forms() {
             "@bazel_skylib//lib:paths.bzl"
         ]
     );
-    let resolved: Vec<Option<Bzl>> = labels.iter().map(|l| resolve(l, "core/quality")).collect();
+    let resolved: Vec<Option<Bzl>> = labels.iter().map(|item| resolve(item, "core/quality")).collect();
     assert_eq!(
         resolved,
         [
@@ -105,4 +110,5 @@ fn area_module_srcs_carry_the_load_closure_of_their_entry_points() {
         "nested consumers load files no area module_srcs carries; add their package to //:module_srcs or the area aggregate:\n{}",
         report.join("\n")
     );
+}
 }

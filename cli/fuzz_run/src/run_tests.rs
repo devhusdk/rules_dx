@@ -97,7 +97,7 @@ fn crowbar_takes_no_fuzz_flags_of_its_own() {
         Path::new("/w"),
         Path::new("/c"),
     );
-    assert_eq!(args, Vec::<String>::new());
+    assert!(args.is_empty(), "{args:?}");
 }
 
 #[test]
@@ -116,5 +116,5 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
         "--corpus",
         &seeds.display().to_string(),
     ]));
-    assert_eq!(code, 2);
+    assert_eq!(code, 2_i32);
 }

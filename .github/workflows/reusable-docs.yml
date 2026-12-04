@@ -100,7 +100,7 @@ jobs:
           external-cache: false
       - &remote-cache-helper
         name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@1197f38e48c108d54feb909e38bbd566c0e42122 # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@0f86d61b45037bc4e3317cd48ed4803165007319 # main
       - name: Lint the docs scope
         env:
           DX_DOCS_SCOPE: ${{ inputs.docs_scope }}
@@ -187,7 +187,7 @@ jobs:
           bazel run "$@" @rules_dx//dx/launch:dx -- site_check --rendered "$PAGES_STAGE" "${check[@]}"
       - name: Check the upload holds no secret
         id: scan-site
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@1197f38e48c108d54feb909e38bbd566c0e42122 # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@0f86d61b45037bc4e3317cd48ed4803165007319 # main
         with:
           path: ${{ env.PAGES_STAGE }}
       - name: Upload rendered site as Pages artifact

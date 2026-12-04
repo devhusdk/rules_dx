@@ -1,11 +1,11 @@
-//! Optimized release artifacts run relocated.
+//! Runs the optimized native and WASI releases relocated away from their build tree.
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{self, Permissions};
+    use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, MutexGuard};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
 
     const ASSETS: &str = "examples/shared-rust/assets";
 
@@ -21,23 +21,21 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     static SERIAL: Mutex<()> = Mutex::new(());
 
-    fn serial() -> MutexGuard<'static, ()> {
-        SERIAL
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
     fn stage(prefix: &str, artifact: &Path, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
-        let scratch = dx_test_scratch::scratch(prefix).expect("scratch directory");
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let dir = scratch.path();
         let target = dir.join(name);
-        drop(fs::copy(artifact, &target).expect("relocate the artifact"));
-        fs::set_permissions(&target, Permissions::from_mode(0o755)).expect("chmod");
+        let _copied = fs::copy(artifact, &target).expect("relocate the artifact");
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755_u32)).expect("chmod");
         for asset in ["board.txt", "notes.txt"] {
             let source = dx_testing::resolve_runfiles(&format!("{ASSETS}/{asset}"));
-            drop(fs::copy(source, dir.join(asset)).expect("relocate the asset"));
+            let _asset_copied = fs::copy(source, dir.join(asset)).expect("relocate the asset");
         }
         (scratch, target)
+    }
+
+    fn serial() -> MutexGuard<'static, ()> {
+        SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     #[test]

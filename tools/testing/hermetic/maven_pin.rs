@@ -1,8 +1,6 @@
-//! Re-pins a Maven lock file inside a nested workspace.
+//! Repins a Maven lock file inside a nested consumer workspace.
 
 use core::time::Duration;
-use dx_nested::Case;
-use dx_test_wait::Exit;
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
@@ -17,9 +15,10 @@ fn tail(path: &Path) -> String {
     text.lines().skip(skip).collect::<Vec<_>>().join("\n")
 }
 
-fn consumer(name: &str, committed: &str) -> Result<Case, String> {
+fn consumer(name: &str, committed: &str) -> Result<dx_nested::Case, String> {
     let Ok(rel) = env::var("DX_HERMETIC_MANIFEST") else {
-        let case = Case::consumer("consumer_maven_pin", &dx_nested::consumer_maven(name))?;
+        let case =
+            dx_nested::Case::consumer("consumer_maven_pin", &dx_nested::consumer_maven(name))?;
         case.write("BUILD.bazel", "");
         case.write(name, committed);
         return Ok(case);
@@ -40,18 +39,15 @@ fn pin(case: &Case, name: &str) -> Result<String, String> {
         .ok_or("no setup.hubs entry maven")?
         .hub;
     let target = format!("@{hub}//:pin");
-    let mut command = case.bazel_command(&["run", "--show_progress_rate_limit=5", &target]);
-    drop(
-        command
-            .env("REPIN", "1")
-            .env("RJE_VERBOSE", "1")
-            .stdout(Stdio::from(
-                log.try_clone()
-                    .map_err(|error| format!("no pin log: {error}"))?,
-            ))
-            .stderr(Stdio::from(log)),
-    );
-    let child = command
+    let child = case
+        .bazel_command(&["run", "--show_progress_rate_limit=5", &target])
+        .env("REPIN", "1")
+        .env("RJE_VERBOSE", "1")
+        .stdout(Stdio::from(
+            log.try_clone()
+                .map_err(|error| format!("no pin log: {error}"))?,
+        ))
+        .stderr(Stdio::from(log))
         .spawn()
         .map_err(|error| format!("cannot start the pin: {error}"))?;
     let status = match dx_test_wait::exit_within(child, PIN_DEADLINE)

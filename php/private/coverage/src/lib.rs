@@ -1,4 +1,4 @@
-//! Runs PHPUnit under pcov and converts its clover report to lcov.
+//! Runs PHPUnit under pcov and converts the clover report to lcov.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -7,9 +7,11 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::io::{self, Write as _};
 use std::process::{self, Command, ExitCode};
 
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
@@ -28,25 +30,21 @@ fn rebase(lcov: &str, marker: &str) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in lcov.lines() {
-        match line.strip_prefix("SF:") {
-            Some(raw) => {
-                let normalized = raw.replace('\\', "/");
-                let below = normalized
-                    .split_once(marker)
-                    .map(|(_, tail)| tail)
-                    .filter(|tail| !DROPPED.iter().any(|dir| tail.starts_with(dir)));
-                keep = below.is_some();
-                if let Some(tail) = below {
-                    out.push_str("SF:");
-                    out.push_str(tail);
-                    out.push('\n');
-                }
+        if let Some(source) = line.strip_prefix("SF:") {
+            let normalized = source.replace('\\', "/");
+            let relative = normalized
+                .split_once(marker)
+                .map(|(_, below)| below)
+                .filter(|below| !DROPPED.iter().any(|dir| below.starts_with(dir)));
+            keep = relative.is_some();
+            if let Some(below) = relative {
+                drop(writeln!(out, "SF:{below}"));
             }
-            None if keep => {
-                out.push_str(line);
-                out.push('\n');
-            }
-            None => {}
+            continue;
+        }
+        if keep {
+            out.push_str(line);
+            out.push('\n');
         }
     }
     out
@@ -67,7 +65,7 @@ fn request(args: &[OsString]) -> Option<Request> {
     let php = args.get(2)?;
     let tail = args.get(3..)?;
     let split = tail.iter().position(|arg| arg == "--")?;
-    let (phpunit, rest) = tail.get(split.saturating_add(1)..)?.split_first()?;
+    let (phpunit, rest) = tail.get(split.checked_add(1)?..)?.split_first()?;
     Some(Request {
         tree: PathBuf::from(tree),
         pcov: pcov.clone(),
@@ -141,10 +139,7 @@ fn run(request: &Request) -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-/// Run PHPUnit under pcov, convert its clover report to lcov, and exit with its status.
-#[must_use]
-#[inline]
-pub fn main() -> ExitCode {
+fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(request) = request(&args) else {
         drop(writeln!(
@@ -195,10 +190,8 @@ mod tests {
         assert_eq!(above(r"\\?\C:\o\t.php"), PathBuf::from(r"C:\o\t.php"));
         assert_eq!(above(r"\\?\UNC\h\s\t.php"), PathBuf::from(r"\\h\s\t.php"));
         assert_eq!(above("/o/t.php"), PathBuf::from("/o/t.php"));
-        assert_eq!(
-            tree_above(Path::new("autoload.php")),
-            Err("autoload.php: no tree above it".to_owned())
-        );
+        let error = tree_above(Path::new("autoload.php")).unwrap_err();
+        assert_eq!(error, "autoload.php: no tree above it");
     }
 
     #[test]
@@ -227,6 +220,7 @@ mod tests {
     #[test]
     fn a_tree_of_linked_files_resolves_to_where_the_files_live() {
         use std::os::unix::fs::symlink;
+
         let dir = env::temp_dir().join(format!("coverage_run_tree_{}", process::id()));
         let real = dir.join("out").join("t.php");
         let linked = dir.join("runfiles").join("t.php");
@@ -252,14 +246,13 @@ mod tests {
 
     #[test]
     fn a_missing_report_is_an_error() {
-        assert!(
-            convert(
-                Path::new("no/such/clover.xml"),
-                Path::new("out.lcov"),
-                "/t.php/"
-            )
-            .is_err()
-        );
+        let error = convert(
+            Path::new("no/such/clover.xml"),
+            Path::new("out.lcov"),
+            "/t.php/",
+        )
+        .unwrap_err();
+        assert!(error.contains("no/such/clover.xml"), "{error}");
     }
 
     fn words(text: &str) -> Vec<OsString> {

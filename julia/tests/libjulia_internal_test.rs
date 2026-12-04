@@ -1,4 +1,5 @@
-//! Checks that the built libjulia-internal links and loads like the shipped one.
+//! Checks the built libjulia-internal links and loads like the shipped one.
+
 extern crate alloc;
 
 #[cfg(test)]
@@ -7,10 +8,9 @@ mod tests {
     use object::elf;
     use object::read::elf::{Dyn as _, ElfFile64, FileHeader as _};
     use object::{Object as _, ObjectSymbol as _};
-    use std::env;
-    use std::fs;
     use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
+    use std::{env, fs};
 
     const PREFIX: &str = "libjulia-internal.so.";
 
@@ -66,8 +66,7 @@ mod tests {
     }
 
     fn dynamic(path: &Path) -> Dynamic {
-        let data =
-            fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        let data = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
         let file = ElfFile64::<object::Endianness>::parse(&*data).expect("parse ELF");
         let endian = file.endian();
         let sections = file
@@ -90,7 +89,7 @@ mod tests {
                 if tag == Some(elf::DT_SONAME) {
                     soname = Some(name);
                 } else {
-                    let _inserted = needed.insert(name);
+                    needed.extend([name]);
                 }
             }
         }
@@ -103,7 +102,7 @@ mod tests {
             while let Some((_, mut auxs)) = verdefs.next().expect("verdef entry") {
                 if let Some(aux) = auxs.next().expect("verdaux entry") {
                     let name = aux.name(endian, strings).expect("version name");
-                    let _inserted = versions.insert(String::from_utf8_lossy(name).into_owned());
+                    versions.extend([String::from_utf8_lossy(name).into_owned()]);
                 }
             }
         }
@@ -142,15 +141,17 @@ mod tests {
         let tree = scratch.path().join("julia");
         let copy = |from: &Path, to: &Path| {
             fs::create_dir_all(to.parent().expect("parent")).expect("mkdir");
-            let _bytes = fs::copy(from, to)
-                .unwrap_or_else(|error| panic!("copy {}: {error}", from.display()));
+            fs::copy(from, to).map_or_else(
+                |error| panic!("copy {}: {error}", from.display()),
+                |_bytes| (),
+            );
         };
-        for result in fs::read_dir(root.join("bin")).expect("read bin") {
-            let entry = result.expect("bin entry");
+        for listed in fs::read_dir(root.join("bin")).expect("read bin") {
+            let entry = listed.expect("bin entry");
             copy(&entry.path(), &tree.join("bin").join(entry.file_name()));
         }
-        for result in fs::read_dir(root.join("lib")).expect("read lib") {
-            let entry = result.expect("lib entry");
+        for listed in fs::read_dir(root.join("lib")).expect("read lib") {
+            let entry = listed.expect("lib entry");
             let name = entry.file_name();
             if name.to_string_lossy().starts_with("libjulia.so") {
                 copy(&entry.path(), &tree.join("lib").join(&name));
@@ -163,15 +164,15 @@ mod tests {
         for alias in ["libjulia-internal.so".to_owned(), major_minor_alias()] {
             symlink(&library, private.join(alias)).expect("link library alias");
         }
-        for result in fs::read_dir(root.join("lib/julia")).expect("read lib/julia") {
-            let entry = result.expect("lib/julia entry");
+        for listed in fs::read_dir(root.join("lib/julia")).expect("read lib/julia") {
+            let entry = listed.expect("lib/julia entry");
             let target = private.join(entry.file_name());
             if !target.exists() {
                 symlink(entry.path(), target).expect("link lib/julia entry");
             }
         }
-        for result in fs::read_dir(&root).expect("read root") {
-            let entry = result.expect("root entry");
+        for listed in fs::read_dir(&root).expect("read root") {
+            let entry = listed.expect("root entry");
             let target = tree.join(entry.file_name());
             if !target.exists() {
                 symlink(entry.path(), target).expect("link root entry");
@@ -217,26 +218,22 @@ mod tests {
         .expect("spawn julia");
         assert!(run.status.success(), "julia failed: {}", run.stderr);
         let loaded: Vec<_> = run.stdout.lines().collect();
-        let &[path] = loaded.as_slice() else {
+        let (Some(path), 1) = (loaded.first(), loaded.len()) else {
             panic!("expected one libjulia-internal, loaded {loaded:?}");
         };
-        let loaded_path =
-            fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"));
-        let resolved = fs::canonicalize(&julia).expect("resolve toolchain julia");
-        let toolchain_root = resolved
+        let resolved = fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"));
+        let julia_exe = fs::canonicalize(&julia).expect("resolve toolchain julia");
+        let root = julia_exe
             .parent()
             .and_then(Path::parent)
             .expect("julia lives in <root>/bin");
-        assert_eq!(
-            loaded_path,
-            toolchain_root.join("lib/julia").join(library())
-        );
+        assert_eq!(resolved, root.join("lib/julia").join(library()));
         let shipped = fs::read(shipped()).expect("read shipped library");
-        let ours = fs::read(&loaded_path).expect("read loaded library");
+        let ours = fs::read(&resolved).expect("read loaded library");
         assert!(
             ours != shipped,
             "julia loaded the shipped library from {path}"
         );
-        assert_eq!(dynamic(&loaded_path).exports, dynamic(&built()).exports);
+        assert_eq!(dynamic(&resolved).exports, dynamic(&built()).exports);
     }
 }

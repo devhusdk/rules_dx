@@ -1,4 +1,4 @@
-//! Verifies hermetic evidence against a manifest and commit.
+//! Checks hermetic evidence against the manifest and the commit under test.
 #![deny(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -6,11 +6,10 @@
     clippy::todo
 )]
 
-use std::env;
-use std::fs;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::{env, fs};
 
 fn value(args: &[String], flag: &str) -> Result<String, String> {
     let index = args

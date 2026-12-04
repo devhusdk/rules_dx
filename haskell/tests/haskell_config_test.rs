@@ -12,10 +12,10 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeSet;
-    use std::env;
-    use std::fs;
+    use serde_json::Value;
     use std::path::{Path, PathBuf};
-    use std::process::{self, Command, Output};
+    use std::{env, fs, process};
+    use std::process::{Command, Output};
 
     use dx_testing::{env_file, resolve_runfiles};
 
@@ -335,16 +335,16 @@ mod tests {
         (output.status.success(), text(&output))
     }
 
-    fn ghc_options() -> serde_json::Value {
+    fn ghc_options() -> Value {
         let path = env_file("GHCOPTS");
-        let body =
-            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let body = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         serde_json::from_str(&body).expect("ghcopts json")
     }
 
     fn ghcopts(name: &str) -> Vec<String> {
-        ghc_options()[name]
-            .as_array()
+        ghc_options()
+            .get(name)
+            .and_then(Value::as_array)
             .unwrap_or_else(|| panic!("{name} is not a list"))
             .iter()
             .map(|flag| flag.as_str().expect("flag is a string").to_owned())
@@ -435,8 +435,10 @@ mod tests {
                 continue;
             }
             let field = |prefix: &str| {
-                lines[index.saturating_add(1)..lines.len().min(index.saturating_add(6))]
+                lines
                     .iter()
+                    .skip(index.saturating_add(1))
+                    .take(5)
                     .find_map(|candidate| candidate.trim().strip_prefix(prefix))
                     .map(|value| value.trim().to_owned())
             };
@@ -455,6 +457,132 @@ mod tests {
             warnings.len() > 100,
             "read only {} warnings",
             warnings.len()
+        );
+        let excluded = set(EXCLUDED_WARNINGS.iter().map(|&(name, _)| name));
+        assert_eq!(
+            diff(&excluded, &warnings),
+            Vec::<String>::new(),
+            "unknown exclusions"
+        );
+        assert!(warnings.contains("everything"));
+        assert!(warnings.contains(EXCLUDED_EXECUTABLE_WARNING));
+
+        let library = ghcopts("library");
+        let mut expected = vec!["-Weverything".to_owned()];
+        expected.extend(
+            EXCLUDED_WARNINGS
+                .iter()
+                .map(|&(name, _)| format!("-Wno-{name}")),
+        );
+        assert_eq!(library, expected);
+        expected.push(format!("-Wno-{EXCLUDED_EXECUTABLE_WARNING}"));
+        assert_eq!(ghcopts("binary"), expected);
+    }
+
+    #[test]
+    fn every_exclusion_is_needed_by_the_clean_fixture() {
+        let (ok, report) = ghc(
+            "everything",
+            &[("Clean.hs", CLEAN)],
+            &["-Weverything", "-Werror"],
+        );
+        assert!(!ok, "-Weverything alone accepts the clean fixture");
+        for name in ["implicit-prelude", "missing-safe-haskell-mode", "unsafe"] {
+            assert!(
+                report.contains(&format!("-W{name}")),
+                "{name} did not fire: {report}"
+            );
+        }
+    }
+
+    #[test]
+    fn ghcopts_accept_clean_code_and_reject_each_trigger() {
+        let mut flags = ghcopts("library");
+        flags.push("-Werror".to_owned());
+        let options: Vec<&str> = flags.iter().map(String::as_str).collect();
+        for (name, source) in [("Clean.hs", CLEAN), ("Shape.hs", CLEAN_DATA)] {
+            let (ok, report) = ghc("clean", &[(name, source)], &options);
+            assert!(ok, "the ghcopts reject {name}: {report}");
+        }
+        let style = Trigger {
+            flag: "-Wmissing-signatures",
+            args: &[],
+            files: &[("Style.hs", STYLE_DIRTY)],
+        };
+        for trigger in TRIGGERS.iter().chain([&style]) {
+            let mut quiet = vec!["-w", "-Werror"];
+            quiet.extend_from_slice(trigger.args);
+            let (ok, report) = ghc("trigger_quiet", trigger.files, &quiet);
+            assert!(ok, "{} fixture does not compile: {report}", trigger.flag);
+            let mut loud = options.clone();
+            loud.extend_from_slice(trigger.args);
+            let (loud_ok, loud_report) = ghc("trigger", trigger.files, &loud);
+            assert!(!loud_ok, "the ghcopts accept {}", trigger.flag);
+            let flag = trigger
+                .flag
+                .replace("-Wwarnings-deprecations", "-Wdeprecations");
+            assert!(
+                loud_report.contains(&flag),
+                "{}: {loud_report}",
+                trigger.flag
+            );
+        }
+    }
+
+    #[test]
+    fn hlint_config_enables_every_group_minus_the_documented_exclusions() {
+        let groups = hlint_groups();
+        assert!(groups.len() > 10, "read only {} groups", groups.len());
+        let known = set(groups.iter().map(|group| group.0.clone()));
+        let excluded = set(EXCLUDED_GROUPS.iter().map(|&(name, _)| name));
+        assert_eq!(
+            diff(&excluded, &known),
+            Vec::<String>::new(),
+            "unknown exclusions"
+        );
+        let enabled: Vec<String> = entries_named("group", "name");
+        let enabled_set = unique(&enabled, "the hlint config");
+        let by_default = set(groups
+            .iter()
+            .filter(|group| group.1)
+            .map(|group| group.0.clone()));
+        let wanted: Set = known
+            .iter()
+            .filter(|name| !by_default.contains(*name) && !excluded.contains(*name))
+            .cloned()
+            .collect();
+        assert_eq!(enabled_set, wanted);
+    }
+
+    #[test]
+    fn the_monomorphic_group_flags_code_that_its_rewrite_breaks() {
+        let valid = "module Mono (pick) where\n\npick :: Bool -> String\npick c = if c then show (1 :: Int) else show 'a'\n";
+        let rewritten = "module Mono (pick) where\n\npick :: Bool -> String\npick c = show (if c then 1 :: Int else 'a')\n";
+        let (valid_ok, valid_report) = ghc("mono_valid", &[("Mono.hs", valid)], &["-w"]);
+        assert!(valid_ok, "{valid_report}");
+        let (rewritten_ok, _) = ghc("mono_rewritten", &[("Mono.hs", rewritten)], &["-w"]);
+        assert!(!rewritten_ok, "the rewrite compiles");
+        let dir = scratch("mono_hlint");
+        write_files(&dir, &[("Mono.hs", valid)]);
+        fs::write(
+            dir.join("mono.yaml"),
+            "- group: {name: monomorphic, enabled: true}\n",
+        )
+        .expect("config");
+        let hlint_report = text(&run(
+            &env_file("HLINT"),
+            &dir,
+            &[
+                "-h",
+                "mono.yaml",
+                "--no-summary",
+                "--no-exit-code",
+                "Mono.hs",
+            ],
+        ));
+        assert!(
+            hlint_report.contains("Too strict if"),
+            "{hlint_report}"
         );
         let excluded = set(EXCLUDED_WARNINGS.iter().map(|&(name, _)| name));
         assert_eq!(
@@ -598,6 +726,25 @@ mod tests {
                 "module Broken where\nmain = = 1\n",
                 "Error: Parse error",
             ),
+            ("Bug.hs", BUG_HLINT, "Error: Avoid restricted function"),
+            ("Style.hs", STYLE_HLINT, "Use <>"),
+        ] {
+            let report = hlint("hint", &[(name, source)]);
+            assert!(report.contains(hint), "{hint}: {report}");
+        }
+        let clean = hlint("clean", &[("Clean.hs", CLEAN)]);
+        assert_eq!(severities(&clean), Vec::<String>::new(), "{clean}");
+    }
+
+    #[test]
+    fn hlint_config_ignores_no_hint() {
+        assert_eq!(entries_named("ignore", "name"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn hlint_config_reports_bugs_and_style() {
+        for (name, source, hint) in [
+            ("Broken.hs", "module Broken where\nmain = = 1\n", "Error: Parse error"),
             ("Bug.hs", BUG_HLINT, "Error: Avoid restricted function"),
             ("Style.hs", STYLE_HLINT, "Use <>"),
         ] {

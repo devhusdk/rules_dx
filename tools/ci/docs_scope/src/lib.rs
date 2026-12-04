@@ -2,7 +2,7 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-/// Environment variable that holds the space separated docs scope patterns.
+/// Environment variable holding the space separated target patterns.
 pub const SCOPE_ENV: &str = "DX_DOCS_SCOPE";
 
 fn is_package_char(ch: char) -> bool {
@@ -10,30 +10,44 @@ fn is_package_char(ch: char) -> bool {
 }
 
 fn is_pattern(pattern: &str) -> bool {
-    let after_repo = match pattern.strip_prefix('@') {
-        Some(named) => {
-            let canonical = named.strip_prefix('@').unwrap_or(named);
-            canonical
-                .trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch))
-        }
-        None => pattern,
-    };
-    let Some(rest) = after_repo.strip_prefix("//") else {
+    let mut rest = pattern;
+    if let Some(after_at) = rest.strip_prefix('@') {
+        let repo = after_at.strip_prefix('@').unwrap_or(after_at);
+        rest = repo.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.+-".contains(ch));
+    }
+    let Some(label) = rest.strip_prefix("//") else {
         return false;
     };
-    let (package, name) = match rest.split_once(':') {
+    let (package, name) = match label.split_once(':') {
         Some((package, name)) => (package, Some(name)),
-        None => (rest, None),
+        None => (label, None),
     };
     package.chars().all(is_package_char)
-        && name.is_none_or(|label| !label.is_empty() && label.chars().all(is_package_char))
+        && name.is_none_or(|name| !name.is_empty() && name.chars().all(is_package_char))
 }
 
-/// Split the scope text into target patterns.
+/// Builds the lint command line for `scope`, passing `config` before and after the dx arguments.
 ///
 /// # Errors
 ///
-/// Returns a message when the text is empty or holds a token that is not a target pattern.
+/// Returns a message when `scope` is empty or holds something that is not a target pattern.
+#[inline]
+pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> {
+    let patterns = parse_scope(scope)?;
+    let mut argv: Vec<String> = vec!["run".to_owned()];
+    argv.extend_from_slice(config);
+    argv.extend(["@rules_dx//dx/launch:dx", "--", "lint"].map(str::to_owned));
+    argv.extend(patterns);
+    argv.push("--".to_owned());
+    argv.extend_from_slice(config);
+    Ok(argv)
+}
+
+/// Splits `text` into target patterns.
+///
+/// # Errors
+///
+/// Returns a message when `text` is empty or holds something that is not a target pattern.
 #[inline]
 pub fn parse_scope(text: &str) -> Result<Vec<String>, String> {
     if text.trim_matches(' ').is_empty() {
@@ -52,21 +66,4 @@ pub fn parse_scope(text: &str) -> Result<Vec<String>, String> {
         ));
     }
     Ok(patterns)
-}
-
-/// Build the argument vector that runs dx lint over the scope.
-///
-/// # Errors
-///
-/// Returns the message from [`parse_scope`] when the scope is invalid.
-#[inline]
-pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> {
-    let patterns = parse_scope(scope)?;
-    let mut argv: Vec<String> = vec!["run".to_owned()];
-    argv.extend_from_slice(config);
-    argv.extend(["@rules_dx//dx/launch:dx", "--", "lint"].map(str::to_owned));
-    argv.extend(patterns);
-    argv.push("--".to_owned());
-    argv.extend_from_slice(config);
-    Ok(argv)
 }

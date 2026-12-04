@@ -1,15 +1,15 @@
-//! Zig lock resolution golden and refusal tests.
+//! Resolution tests for the zig lock tool.
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io};
+    use std::path::Path;
+
     use dx_lock::{Args, Download, Error, Outcome, run};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use lzma_rs as _;
     use ruzstd as _;
     use serde_json as _;
-    use std::fs;
-    use std::io;
-    use std::path::Path;
     use zig_lock::Zig;
 
     const MINI: &str = "https://example.com/mini-1.tar.gz";
@@ -127,7 +127,7 @@ mod tests {
                 "a8b9b2fb7140e173cfe77e77025f50bc5a70a4ef8c87c9a7815acdde5e88505b",
                 inputs,
             );
-        assert_eq!(actual, golden, "the lock matches the converted golden");
+        assert_eq!(actual, golden, "the lock matches the golden for the archive format");
     }
 
     #[test]

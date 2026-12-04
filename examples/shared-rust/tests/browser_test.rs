@@ -1,16 +1,14 @@
-//! Relocated release app renders and drives the shared board in Firefox.
+//! Drives the relocated release app in Firefox against the shared board.
 
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
-    use std::env;
-    use std::fs;
     use std::io::{BufRead as _, BufReader};
     use std::net::TcpStream;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
-    use std::sync::mpsc;
-    use std::thread;
+    use std::sync::mpsc::channel;
+    use std::{env, fs, thread};
 
     use dx_site_browser::{Browser, wait_for};
 
@@ -35,7 +33,7 @@ mod tests {
                 .spawn()
                 .expect("spawn the server");
             let stdout = child.stdout.take().expect("piped stdout");
-            let (done, ready) = mpsc::channel();
+            let (done, ready) = channel();
             drop(thread::spawn(move || {
                 let mut line = String::new();
                 let outcome = BufReader::new(stdout).read_line(&mut line);
@@ -44,7 +42,7 @@ mod tests {
             let (outcome, line) = ready
                 .recv_timeout(Duration::from_secs(30))
                 .expect("server ready");
-            drop(outcome.expect("read the ready line"));
+            let _read = outcome.expect("read the ready line");
             let port = ready_port(&line);
             Self { child, port }
         }
@@ -79,7 +77,7 @@ mod tests {
             .expect("read source")
             .map(|entry| entry.expect("dir entry"))
             .collect();
-        entries.sort_by_key(|entry| entry.file_name());
+        entries.sort_by_key(fs::DirEntry::file_name);
         for entry in entries {
             let target = dest.join(entry.file_name());
             if fs::metadata(entry.path()).expect("file metadata").is_dir() {
@@ -116,13 +114,15 @@ mod tests {
     }
 
     fn apply(browser: &mut Browser, command: &str, reply: &str) {
-        browser
-            .script(&format!(
-                "document.getElementById('command').value = {command:?}; \
+        drop(
+            browser
+                .script(&format!(
+                    "document.getElementById('command').value = {command:?}; \
                  document.getElementById('run').click(); \
                  return true;"
-            ))
-            .expect("drive the command control");
+                ))
+                .expect("drive the command control"),
+        );
         let wait = format!("return document.getElementById('reply').textContent === {reply:?}");
         assert!(
             wait_for(browser, &wait, 30).expect("poll the reply"),
@@ -135,12 +135,11 @@ mod tests {
     fn relocated_release_app_renders_and_drives_the_shared_board() {
         let index = dx_testing::resolve_runfiles(&format!("{APP}/index.html"));
         let root = index.parent().expect("app dir").to_path_buf();
-        let scratch = dx_test_scratch::scratch("shared-relocated").expect("scratch directory");
+        let scratch = dx_test_scratch::scratch("shared-relocated").unwrap();
         let relocated = scratch.path();
         copy_tree(&root, relocated);
         let server = Server::start(relocated);
-        let profile_scratch =
-            dx_test_scratch::scratch("firefox-profile").expect("scratch directory");
+        let profile_scratch = dx_test_scratch::scratch("firefox-profile").unwrap();
         let profile = profile_scratch.path();
         let mut browser =
             Browser::start(&firefox_binary(), profile).expect("start Firefox for the shared app");

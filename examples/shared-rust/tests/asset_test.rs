@@ -1,4 +1,4 @@
-//! Staged browser assets are present and load natively.
+//! Checks the staged web files and resources of the shared example.
 
 #[cfg(test)]
 mod tests {
@@ -49,8 +49,8 @@ mod tests {
 
     #[test]
     fn staged_resources_load_natively() {
-        let text = fs::read_to_string(staged("assets/board.txt")).expect("readable board");
-        let board = shared_tasks::Board::load(&text).expect("staged board loads");
+        let board_text = fs::read_to_string(staged("assets/board.txt")).expect("readable board");
+        let board = shared_tasks::Board::load(&board_text).expect("staged board loads");
         assert_eq!(
             board.summary().to_string(),
             "tasks=4 done=1 open=3 assets=1"

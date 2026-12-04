@@ -11,19 +11,23 @@ fn shard(config: &str) -> DocIr {
         generated: false,
     }];
     let mut texts = BTreeMap::new();
-    drop(texts.insert("src/Geometry.hs".to_owned(), SOURCE.to_owned()));
+    texts.extend([("src/Geometry.hs".to_owned(), SOURCE.to_owned())]);
     convert(HOOGLE, &sources, &texts, "geometry", config).expect("converts")
 }
 
-fn find<'ir>(shard: &'ir DocIr, id: &str) -> &'ir Symbol {
+fn find<'shard>(shard: &'shard DocIr, id: &str) -> &'shard Symbol {
     shard
         .symbols
         .iter()
-        .find(|sym| sym.id == format!("haskell:geometry:{id}"))
+        .find(|symbol| symbol.id == format!("haskell:geometry:{id}"))
         .unwrap_or_else(|| {
             panic!(
                 "no {id} in {:?}",
-                shard.symbols.iter().map(|sym| &sym.id).collect::<Vec<_>>()
+                shard
+                    .symbols
+                    .iter()
+                    .map(|symbol| &symbol.id)
+                    .collect::<Vec<_>>()
             )
         })
 }
@@ -31,7 +35,11 @@ fn find<'ir>(shard: &'ir DocIr, id: &str) -> &'ir Symbol {
 #[test]
 fn ids_kinds_and_instances_dropped() {
     let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|sym| sym.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(ids.len(), 9, "{ids:?}");
     assert_eq!(find(&shard, "Geometry").kind, i32::from(SymbolKind::Module));
     assert_eq!(
@@ -123,7 +131,7 @@ fn run_reports_a_missing_hoogle_dir() {
     let error = run(&options).unwrap_err();
     assert!(matches!(
         error,
-        HaskellExtractError::Read(PathIoError::List { path: _, source: _ })
+        HaskellExtractError::Read(PathIoError::List { path: _path, source: _source })
     ));
     assert!(
         error
@@ -135,7 +143,11 @@ fn run_reports_a_missing_hoogle_dir() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
     let all = args(&[
         "--hoogle",
         "a",

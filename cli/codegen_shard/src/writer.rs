@@ -1,9 +1,9 @@
-//! Command line writer that serializes a codegen shard.
+//! The `--producer`/`--language`/`--entry` command line of the codegen shard writer.
 
-use crate::CodegenShardError;
 use crate::proto::{DxCodegenEntry, DxCodegenShard};
 use OsString;
 use dx_shard_writer::{ShardKind, WriterError};
+use std::ffi::OsString;
 use std::io;
 
 struct CodegenKind;
@@ -15,10 +15,10 @@ impl ShardKind for CodegenKind {
     const USAGE: &'static str = "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL|ROOT|NAMESPACE[|EXEC] [--entry ...] --output OUT";
 
     type Entry = DxCodegenEntry;
-    type Error = CodegenShardError;
+    type Error = crate::Error;
     type Shard = DxCodegenShard;
 
-    fn encode(shard: &DxCodegenShard) -> Result<Vec<u8>, CodegenShardError> {
+    fn encode(shard: &DxCodegenShard) -> Result<Vec<u8>, crate::Error> {
         crate::encode_validated(shard)
     }
 
@@ -31,13 +31,19 @@ impl ShardKind for CodegenKind {
     }
 }
 
-fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
+/// Converts process arguments to text.
+///
+/// # Errors
+///
+/// Returns a usage error naming the first argument that is not valid UTF-8.
+#[inline]
+pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
     args.iter()
         .map(|arg| {
             arg.to_str().map(str::to_owned).ok_or_else(|| {
                 WriterError::Usage(format!(
-                    "argument {} is not valid UTF-8\n{}",
-                    arg.display(),
+                    "argument {:?} is not valid UTF-8\n{}",
+                    arg.to_string_lossy(),
                     CodegenKind::USAGE
                 ))
             })
@@ -46,16 +52,17 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
-/// Run the shard writer with already-decoded arguments and return its exit code.
+/// Runs the writer on text arguments and returns the process exit code.
+#[inline]
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
 }
 
-/// Run the shard writer with raw OS arguments and return its exit code.
-#[must_use]
+/// Runs the writer on process arguments and returns the process exit code.
 #[inline]
+#[must_use]
 pub fn run_os_process(args: &[OsString]) -> i32 {
     match utf8_args(args) {
         Ok(text) => run_process(&text),

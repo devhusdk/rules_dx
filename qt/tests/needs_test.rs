@@ -1,4 +1,4 @@
-//! Checks the pinned dynamic dependency tables against the shipped Qt libraries.
+//! Checks the pinned Qt library dependency tables against the shipped ELF files.
 
 extern crate alloc;
 
@@ -8,75 +8,80 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    fn add(left: usize, right: usize) -> usize {
-        left.checked_add(right).expect("offset overflow")
-    }
-
-    fn sub(left: usize, right: usize) -> usize {
-        left.checked_sub(right).expect("offset underflow")
-    }
-
-    fn field(bytes: &[u8], at: usize, width: usize) -> usize {
-        let slice = bytes.get(at..add(at, width)).expect("field in range");
-        let value = slice.iter().rev().fold(0_u64, |acc, byte| {
-            acc.wrapping_mul(256).wrapping_add(u64::from(*byte))
-        });
-        usize::try_from(value).expect("field fits in usize")
-    }
-
     fn file_name(path: &str) -> &str {
         path.rsplit('/').next().unwrap_or(path)
+    }
+
+    fn le_field(bytes: &[u8], at: usize, width: usize) -> usize {
+        let end = at.checked_add(width).expect("field end");
+        bytes
+            .get(at..end)
+            .expect("field inside the file")
+            .iter()
+            .rev()
+            .fold(0_usize, |acc, &byte| {
+                acc.saturating_mul(256).saturating_add(usize::from(byte))
+            })
     }
 
     fn elf_needed(path: &Path) -> BTreeSet<String> {
         let bytes = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         assert_eq!(&bytes[..4], b"\x7fELF", "{}", path.display());
-        let u16_at = |at: usize| field(&bytes, at, 2);
-        let u32_at = |at: usize| field(&bytes, at, 4);
-        let u64_at = |at: usize| field(&bytes, at, 8);
+        let u16_at = |at: usize| le_field(&bytes, at, 2);
+        let u32_at = |at: usize| le_field(&bytes, at, 4);
+        let u64_at = |at: usize| le_field(&bytes, at, 8);
         let (table, size, count) = (u64_at(0x20), u16_at(0x36), u16_at(0x38));
         let headers: Vec<usize> = (0..count)
-            .map(|index| add(table, index.checked_mul(size).expect("offset overflow")))
+            .map(|index| table.saturating_add(index.saturating_mul(size)))
             .collect();
         let loads: Vec<(usize, usize, usize)> = headers
             .iter()
-            .copied()
-            .filter(|at| u32_at(*at) == 1)
-            .map(|at| (u64_at(add(at, 16)), u64_at(add(at, 8)), u64_at(add(at, 32))))
+            .filter(|&&at| u32_at(at) == 1)
+            .map(|&at| {
+                (
+                    u64_at(at.saturating_add(16)),
+                    u64_at(at.saturating_add(8)),
+                    u64_at(at.saturating_add(32)),
+                )
+            })
             .collect();
         let to_offset = |address: usize| {
             loads
                 .iter()
-                .copied()
-                .find(|&(base, _, length)| address >= base && address < add(base, length))
-                .map(|(base, offset, _)| add(sub(address, base), offset))
+                .find(|&&(base, _, length)| {
+                    address >= base && address < base.saturating_add(length)
+                })
+                .map(|&(base, offset, _)| address.saturating_sub(base).saturating_add(offset))
                 .expect("mapped address")
         };
         let dynamic = headers
             .iter()
+            .find(|&&at| u32_at(at) == 2)
             .copied()
-            .find(|at| u32_at(*at) == 2)
             .expect("dynamic segment");
-        let (start, length) = (u64_at(add(dynamic, 8)), u64_at(add(dynamic, 32)));
+        let (start, length) = (
+            u64_at(dynamic.saturating_add(8)),
+            u64_at(dynamic.saturating_add(32)),
+        );
         let mut strings = 0_usize;
         let mut names = Vec::new();
-        for entry in (start..add(start, length)).step_by(16) {
+        for entry in (start..start.saturating_add(length)).step_by(16) {
             match u64_at(entry) {
                 0 => break,
-                1 => names.push(u64_at(add(entry, 8))),
-                5 => strings = to_offset(u64_at(add(entry, 8))),
+                1 => names.push(u64_at(entry.saturating_add(8))),
+                5 => strings = to_offset(u64_at(entry.saturating_add(8))),
                 _ => {}
             }
         }
         names
             .into_iter()
             .map(|name| {
-                let from = add(strings, name);
+                let from = strings.saturating_add(name);
                 let end = bytes[from..]
                     .iter()
-                    .position(|byte| *byte == 0)
+                    .position(|&byte| byte == 0)
                     .expect("NUL");
-                String::from_utf8_lossy(&bytes[from..add(from, end)]).into_owned()
+                String::from_utf8_lossy(&bytes[from..from.saturating_add(end)]).into_owned()
             })
             .collect()
     }
@@ -107,9 +112,9 @@ mod tests {
         for entry in fs::read_dir(cell.join("lib")).expect("lib") {
             let path = entry.expect("entry").path();
             let name = file_name(&path.to_string_lossy()).to_owned();
-            let version = name.rsplit_once(".so.").map(|(_, suffix)| suffix);
-            if version.is_some_and(|digits| digits.chars().all(|ch| ch.is_ascii_digit())) {
-                drop(libraries.insert(name, path));
+            let suffix = name.rsplit_once(".so.").map(|(_, tail)| tail);
+            if suffix.is_some_and(|tail| tail.chars().all(|digit| digit.is_ascii_digit())) {
+                libraries.extend([(name, path)]);
             }
         }
         let known = |path: &Path| {

@@ -1,9 +1,10 @@
-//! Generates cxx and cxx-qt bridge sources for Qt Rust targets.
+//! Generates cxx and cxx-qt bridge sources for the qt_rust_bridge subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use cxx as _;
 use cxx_qt as _;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::Path;
 
 use cxx_qt_gen::{
@@ -12,7 +13,6 @@ use cxx_qt_gen::{
 };
 use proc_macro2::TokenStream;
 use quote::ToTokens as _;
-use std::io::{self, Write as _};
 
 const QML_TYPES: [(&str, &str); 8] = [
     ("::std::int8_t", "qint8"),
@@ -33,7 +33,7 @@ struct Generated {
     source: Vec<u8>,
 }
 
-/// Run the qt_rust_bridge tool with command line arguments and return its exit code.
+/// Runs the subcommand on `args` and returns its exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -81,11 +81,11 @@ fn qml_properties(header: &str) -> String {
     let mut out = String::with_capacity(header.len());
     for line in header.split_inclusive('\n') {
         let trimmed = line.trim_start();
-        let prefixed = trimmed.strip_prefix("Q_PROPERTY(");
-        let mapped = prefixed.and_then(|body| {
+        let rest = trimmed.strip_prefix("Q_PROPERTY(");
+        let mapped = rest.and_then(|stripped| {
             let indent = line.strip_suffix(trimmed)?;
             QML_TYPES.iter().find_map(|&(cxx, qml)| {
-                body.strip_prefix(cxx)
+                stripped.strip_prefix(cxx)
                     .filter(|tail| tail.starts_with(' '))
                     .map(|tail| format!("{indent}Q_PROPERTY({qml}{tail}"))
             })
@@ -101,14 +101,10 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
 
 fn located(path: &str, error: &syn::Error) -> String {
     let start = error.span().start();
-    format!(
-        "{path}:{}:{}: {error}",
-        start.line,
-        start.column.saturating_add(1)
-    )
+    format!("{path}:{}:{}: {error}", start.line, start.column.saturating_add(1))
 }
 
-fn generate(path: &str, include: Option<&str>) -> Result<Generated, String> {
+fn generate(path: &str, include_dir: Option<&str>) -> Result<Generated, String> {
     if !Path::new(path).is_file() {
         return Err(format!("{path}: no such bridge file"));
     }
@@ -127,7 +123,7 @@ fn generate(path: &str, include: Option<&str>) -> Result<Generated, String> {
             }
             CxxQtItem::CxxQt(module) => {
                 bridges = bridges.saturating_add(1);
-                let Some(include_path) = include else {
+                let Some(header_dir) = include_dir else {
                     return Err(format!(
                         "{path}: #[cxx_qt::bridge] needs a qt bridge target"
                     ));
@@ -138,12 +134,12 @@ fn generate(path: &str, include: Option<&str>) -> Result<Generated, String> {
                     .map_err(|error| located(path, &error))?;
                 let rust =
                     GeneratedRustBlocks::from(&parser).map_err(|error| located(path, &error))?;
-                qobject = Some(match write_cpp(&cpp, include_path) {
+                qobject = Some(match write_cpp(&cpp, header_dir) {
                     CppFragment::Pair { header, source } => (header, source),
                     CppFragment::Header(header) => (header, String::new()),
                     CppFragment::Source(source) => (String::new(), source),
                 });
-                tokens.extend(write_rust(&rust, Some(include_path)));
+                tokens.extend(write_rust(&rust, Some(header_dir)));
             }
             CxxQtItem::Item(item) => tokens.extend(item.into_token_stream()),
         }
@@ -190,7 +186,7 @@ mod tests {
         let path = out.to_str().expect("utf-8 path");
         assert_eq!(run_process(&args(&["header", path])), 0_i32);
         let written = fs::read(&out).expect("cxx.h");
-        assert_ne!(written, Vec::<u8>::new());
+        assert_ne!(written.len(), 0_usize, "cxx.h is not empty");
     }
 
     #[test]

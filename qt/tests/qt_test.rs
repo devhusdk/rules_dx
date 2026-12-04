@@ -1,4 +1,4 @@
-//! Checks the pinned Qt toolchain, tools and runtime against the host.
+//! Checks the pinned Qt toolchain, libraries and tools against the host.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -8,16 +8,14 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_os = "macos")]
-    use alloc::collections::BTreeMap;
-    use alloc::collections::BTreeSet;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use core::time::Duration;
     use dx_testing::env_file;
-    use dx_testing::serde_json::{self, Value};
-    use std::env;
-    use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+    use std::{env, fs};
+
+    use dx_testing::serde_json::Value;
 
     const LIBRARY_LICENSE: &str =
         "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only";
@@ -247,7 +245,7 @@ mod tests {
     fn expected_platform_plugins() -> BTreeSet<String> {
         let mut plugins = BTreeSet::from(["minimal".to_owned(), "offscreen".to_owned()]);
         if cfg!(target_os = "macos") {
-            drop(plugins.insert("cocoa".to_owned()));
+            plugins.extend(["cocoa".to_owned()]);
         }
         if cfg!(windows) {
             plugins.extend(["direct2d".to_owned(), "windows".to_owned()]);
@@ -309,10 +307,10 @@ mod tests {
     }
 
     fn lint(file: &Path, envs: &[(&str, &str)]) -> dx_testing::Run {
-        let target = file.to_str().expect("utf-8 path");
+        let path = file.to_str().expect("utf-8 path");
         dx_testing::run(
             &env_file("DX_QMLLINT"),
-            &["-W", "0", "--json", "-", target],
+            &["-W", "0", "--json", "-", path],
             envs,
         )
         .expect("run qmllint")
@@ -424,14 +422,14 @@ mod tests {
             ("QT_QPA_PLATFORM_PLUGIN_PATH", platforms.as_str()),
             ("QT_QUICK_BACKEND", "software"),
         ];
-        if let Some(dir) = fonts.as_deref() {
-            envs.push(("FONTCONFIG_PATH", dir));
+        if let Some(font_conf) = fonts.as_deref() {
+            envs.push(("FONTCONFIG_PATH", font_conf));
         }
         #[cfg(windows)]
         envs.push(("QT_QPA_FONTDIR", font_dir.as_str()));
         envs.extend(&HOST_ROUTES[2..]);
         let (_scratch, gui) = runnable("DX_QT_GUI");
-        let mut command = dx_testing::command_for(&gui, &envs).expect("gui command");
+        let mut command = dx_testing::command_for(&gui, &envs).expect("prepare the gui command");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -569,7 +567,7 @@ mod tests {
         let (_scratch, file) = scratch_file("clean.qml", FORMATTED);
         let run = lint(&file, &[]);
         assert_eq!(run.status.code(), Some(0_i32), "{}", run.combined());
-        let report: Value = serde_json::from_str(&run.stdout).expect("JSON report");
+        let report: Value = dx_testing::serde_json::from_str(&run.stdout).expect("JSON report");
         assert_eq!(report["revision"], 6_i32);
         assert_eq!(report["files"][0]["success"], true);
         assert_eq!(report["files"][0]["warnings"], Value::Array(Vec::new()));
@@ -585,7 +583,7 @@ mod tests {
             "{}",
             run.combined()
         );
-        let report: Value = serde_json::from_str(&run.stdout).expect("JSON report");
+        let report: Value = dx_testing::serde_json::from_str(&run.stdout).expect("JSON report");
         let warning = &report["files"][0]["warnings"][0];
         assert_eq!(report["files"][0]["success"], false);
         assert_eq!(warning["id"], "unqualified");
@@ -683,7 +681,7 @@ mod tests {
         for rel in paths.split_whitespace() {
             let (_, tail) = rel.split_once("/licenses/").expect("license path");
             let owner = tail.split('/').next().expect("license owner");
-            drop(owners.insert(owner.to_owned()));
+            owners.extend([owner.to_owned()]);
             let text = fs::read(dx_testing::resolve_runfiles(rel)).expect("license text");
             assert!(!text.is_empty(), "{rel} is empty");
         }
@@ -696,7 +694,7 @@ mod tests {
         let mut documents = BTreeMap::new();
         for rel in paths.split_whitespace() {
             let document = dx_testing::read_json(&dx_testing::resolve_runfiles(rel)).expect("SBOM");
-            drop(documents.insert(file_name(rel).to_owned(), document));
+            documents.extend([(file_name(rel).to_owned(), document)]);
         }
         let base = &documents[&format!("qtbase-{}.spdx.json", version())];
         let declarative = &documents[&format!("qtdeclarative-{}.spdx.json", version())];
@@ -739,16 +737,16 @@ mod tests {
         let copy = scratch.path().join("qmllint");
         dx_testing::copy_executable(&launcher, &copy);
         let output = run_fresh_copy(&copy);
-        assert_eq!(output.stdout, Vec::<u8>::new());
+        assert_eq!(output.stdout, Vec::<u8>::new(), "launcher stdout");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_launcher_refusal(output.status.code(), &stderr);
     }
 
     #[cfg(target_os = "macos")]
     fn pinned_needs(table: &str) -> BTreeMap<String, BTreeSet<String>> {
-        let text = fs::read_to_string(env_file("DX_QT_NEEDS")).expect("needs tables");
+        let text = fs::read_to_string(dx_testing::env_file("DX_QT_NEEDS")).expect("needs tables");
         let tables: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
-            serde_json::from_str(&text).expect("needs JSON");
+            dx_testing::serde_json::from_str(&text).expect("needs JSON");
         tables.get(table).cloned().expect("table")
     }
 
@@ -788,7 +786,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn the_pinned_dependency_tables_match_the_shipped_frameworks() {
-        let qmldir = fs::canonicalize(env_file("DX_QT_QMLDIR_PATH")).expect("qmldir");
+        let qmldir = fs::canonicalize(dx_testing::env_file("DX_QT_QMLDIR_PATH")).expect("qmldir");
         let cell = qmldir.ancestors().nth(3).expect("cell root").to_path_buf();
         let mut libraries = BTreeMap::new();
         for entry in fs::read_dir(cell.join("lib")).expect("lib") {

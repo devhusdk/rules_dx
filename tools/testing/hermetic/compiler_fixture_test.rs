@@ -1,12 +1,11 @@
-//! The compiler fixtures name the selected compiler and the rejected source fails with its message.
+//! Checks that built artifacts name the selected compiler and rejected sources fail with its message.
 
 #[cfg(test)]
 mod tests {
     use dx_testing::resolve_runfiles;
-    use std::env;
-    use std::fs;
+    use std::{env, fs};
 
-    fn env_value(name: &str) -> String {
+    fn required(name: &str) -> String {
         env::var(name).unwrap_or_else(|_| panic!("{name} is set"))
     }
 
@@ -27,9 +26,9 @@ mod tests {
 
     #[test]
     fn executables_name_the_selected_compiler() {
-        let want = env_value("DX_PRODUCER");
-        let mut executables = 0_u32;
-        for rel in env_value("DX_ARTIFACTS").split_whitespace() {
+        let want = required("DX_PRODUCER");
+        let mut executables = 0_usize;
+        for rel in required("DX_ARTIFACTS").split_whitespace() {
             let path = resolve_runfiles(rel);
             let bytes = fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
             let found = dx_binfmt::producers(&bytes);
@@ -44,15 +43,15 @@ mod tests {
             );
         }
         assert_eq!(
-            executables, 2_u32,
+            executables, 2_usize,
             "the starter binary and the starter test are listed"
         );
     }
 
     #[test]
     fn rejected_source_fails_with_the_compiler_message() {
-        let want = env_value("DX_REJECTED");
-        let log = plain(&dx_testing::read_text(&resolve_runfiles(&env_value(
+        let want = required("DX_REJECTED");
+        let log = plain(&dx_testing::read_text(&resolve_runfiles(&required(
             "DX_REJECTED_LOG",
         ))));
         let (first, output) = log.split_once('\n').expect("the log has an exit line");

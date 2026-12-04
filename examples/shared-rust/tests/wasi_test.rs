@@ -1,4 +1,6 @@
-//! Board runs as a WASI guest under the hermetic runtime.
+//! Runs the shared board under the WASI runtime.
+
+extern crate alloc;
 
 #[cfg(test)]
 mod tests {
@@ -7,23 +9,19 @@ mod tests {
     use std::path::PathBuf;
     use std::process::Output;
 
-    extern crate alloc;
-
-    fn env_path(name: &str) -> PathBuf {
-        let value = env::var(name);
-        assert!(value.is_ok(), "{name} must be set");
-        PathBuf::from(value.unwrap_or_default())
+    fn required(name: &str) -> PathBuf {
+        PathBuf::from(env::var(name).unwrap_or_else(|_| panic!("{name} must be set")))
     }
 
     fn run(args: &[&str], preopens: &[(&str, &str)]) -> Output {
-        let guest_args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let guest_args: Vec<String> = args.iter().map(ToString::to_string).collect();
         let guest_preopens: Vec<(String, PathBuf)> = preopens
             .iter()
-            .map(|&(guest, name)| (guest.to_owned(), env_path(name)))
+            .map(|&(guest, name)| (guest.to_owned(), required(name)))
             .collect();
         wasi_run::run(
-            &env_path("WASMTIME"),
-            &env_path("TASKS_WASM"),
+            &required("WASMTIME"),
+            &required("TASKS_WASM"),
             &guest_args,
             &BTreeMap::new(),
             &guest_preopens,

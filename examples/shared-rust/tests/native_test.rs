@@ -1,11 +1,10 @@
-//! Relocated native binary applies commands over packaged resources.
+//! Runs the native board binary relocated away from its build tree.
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-    use std::fs;
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, MutexGuard};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+    use std::{env, fs};
 
     const ASSETS: &str = "examples/shared-rust/assets";
 
@@ -24,21 +23,19 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
     static SERIAL: Mutex<()> = Mutex::new(());
 
     fn serial() -> MutexGuard<'static, ()> {
-        SERIAL
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn relocated() -> (dx_test_scratch::TempDir, PathBuf) {
         let rel = env::var("DX_TASKS").expect("DX_TASKS names the native binary");
-        let scratch = dx_test_scratch::scratch("tasks-native").expect("scratch directory");
+        let scratch = dx_test_scratch::scratch("tasks-native").unwrap();
         let dir = scratch.path();
         let source = dx_testing::resolve_runfiles(&rel);
         let bin = dir.join(source.file_name().expect("binary file name"));
-        drop(fs::copy(&source, &bin).expect("relocate the binary"));
+        let _copied = fs::copy(&source, &bin).expect("relocate the binary");
         for name in ["board.txt", "notes.txt"] {
             let asset = dx_testing::resolve_runfiles(&format!("{ASSETS}/{name}"));
-            drop(fs::copy(asset, dir.join(name)).expect("relocate the asset"));
+            let _asset_copied = fs::copy(asset, dir.join(name)).expect("relocate the asset");
         }
         (scratch, bin)
     }
@@ -91,22 +88,22 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let dir = scratch.path();
         let broken = dir.join("broken.txt");
         fs::write(&broken, "[x] fine\noops\n").expect("write broken board");
-        let malformed = run(&bin, &[broken.to_str().expect("utf8 path")]);
-        assert_eq!(malformed.status.code(), Some(2_i32));
+        let broken_run = run(&bin, &[broken.to_str().expect("utf8 path")]);
+        assert_eq!(broken_run.status.code(), Some(2_i32));
         assert_eq!(
-            malformed.stderr,
+            broken_run.stderr,
             "err:missing_marker: line 2 does not start with [ ] or [x]\n"
         );
         let missing = dir.join("missing.txt");
-        let absent = run(&bin, &[missing.to_str().expect("utf8 path")]);
-        assert_eq!(absent.status.code(), Some(2_i32));
+        let missing_run = run(&bin, &[missing.to_str().expect("utf8 path")]);
+        assert_eq!(missing_run.status.code(), Some(2_i32));
         assert!(
-            absent.stderr.starts_with("err:unreadable: "),
+            missing_run.stderr.starts_with("err:unreadable: "),
             "stderr: {}",
-            absent.stderr
+            missing_run.stderr
         );
-        let bare = run(&bin, &[]);
-        assert_eq!(bare.status.code(), Some(2_i32));
-        assert!(bare.stderr.starts_with("usage: tasks"));
+        let usage_run = run(&bin, &[]);
+        assert_eq!(usage_run.status.code(), Some(2_i32));
+        assert!(usage_run.stderr.starts_with("usage: tasks"));
     }
 }

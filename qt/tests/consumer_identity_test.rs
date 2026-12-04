@@ -1,4 +1,4 @@
-//! Checks the runtime identity recorded in consumer Qt archives.
+//! Checks the runtime identity recorded in the packaged Qt consumer archives.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -6,14 +6,12 @@
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-    use std::fs;
-    #[cfg(target_os = "macos")]
-    use std::os::unix::fs::PermissionsExt as _;
-    #[cfg(target_os = "macos")]
-    use std::path::Path;
     use std::path::PathBuf;
     use std::process::Command;
+    use std::{env, fs};
+
+    #[cfg(target_os = "macos")]
+    use std::path::Path;
 
     fn archives() -> Vec<PathBuf> {
         let paths = env::var("DX_QT_ARCHIVES").expect("DX_QT_ARCHIVES must be set");
@@ -39,7 +37,7 @@ mod tests {
         let scratch = guard.path();
         for (index, archive) in archives.iter().enumerate() {
             let dir = scratch.join(index.to_string());
-            drop(dx_deploy_tools::archive_extract(archive, &dir).expect("extract"));
+            let _members = dx_deploy_tools::archive_extract(archive, &dir).expect("extract");
             let identity = fs::read_to_string(dir.join("IDENTITY.txt")).expect("IDENTITY");
             let records: Vec<&str> = identity
                 .lines()
@@ -51,7 +49,7 @@ mod tests {
             if let Some(record) = tasks_record {
                 let mut expected: Vec<&str> = [want.as_str(), record.as_str()]
                     .into_iter()
-                    .filter(|text| !text.is_empty())
+                    .filter(|candidate| !candidate.is_empty())
                     .collect();
                 expected.sort_unstable();
                 let mut actual = records.clone();
@@ -88,7 +86,7 @@ mod tests {
         let guard = dx_test_scratch::scratch("qt-consumer-run").unwrap();
         let scratch = guard.path();
         let dir = scratch.join("ledger");
-        drop(dx_deploy_tools::archive_extract(&archive, &dir).expect("extract"));
+        let _members = dx_deploy_tools::archive_extract(&archive, &dir).expect("extract");
         let core = env::var("DX_QT_CORE_MEMBER").expect("DX_QT_CORE_MEMBER must be set");
         assert!(dir.join(&core).exists(), "{core} is not staged");
 
@@ -114,7 +112,7 @@ mod tests {
         collect(dir, &mut files);
         for file in files {
             let mut mode = fs::metadata(&file).expect("metadata").permissions();
-            mode.set_mode(0o755);
+            std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
             fs::set_permissions(&file, mode).expect("chmod");
             let out = Command::new("codesign")
                 .args(["--force", "--sign", "-"])

@@ -1,3 +1,5 @@
+//! Reads and judges the GPU facts line that the CUDA test prints.
+
 use dx_testing::serde_json::Value;
 
 fn parse_facts(log: &str) -> Result<Value, String> {
@@ -55,27 +57,30 @@ mod tests {
             Err("no dx-gpu-facts line in the test log".to_owned())
         );
         assert!(
-            matches!(parse_facts("dx-gpu-facts: {"), Err(message) if message.starts_with("facts are not JSON"))
+            parse_facts("dx-gpu-facts: {")
+                .unwrap_err()
+                .starts_with("facts are not JSON"),
+            "bad JSON is named as such"
         );
     }
 
     #[test]
     fn only_a_passing_run_on_a_device_is_accepted() {
         assert_eq!(verdict(&passing()), Ok(()));
-        let mut facts = passing();
-        facts["status"] = json!("unavailable");
-        assert!(verdict(&facts).is_err());
-        let mut facts = passing();
-        facts["device"] = Value::Null;
-        assert!(verdict(&facts).is_err());
-        let mut facts = passing();
-        facts["checks"] = json!([]);
-        assert!(verdict(&facts).is_err());
-        let mut facts = passing();
-        facts["checks"][0]["ok"] = json!(false);
-        assert!(verdict(&facts).is_err());
-        let mut facts = passing();
-        facts["schema"] = json!("other");
-        assert!(verdict(&facts).is_err());
+        let mut unavailable = passing();
+        unavailable["status"] = json!("unavailable");
+        assert_ne!(verdict(&unavailable), Ok(()));
+        let mut no_device = passing();
+        no_device["device"] = Value::Null;
+        assert_ne!(verdict(&no_device), Ok(()));
+        let mut no_checks = passing();
+        no_checks["checks"] = json!([]);
+        assert_ne!(verdict(&no_checks), Ok(()));
+        let mut failed_check = passing();
+        failed_check["checks"][0]["ok"] = json!(false);
+        assert_ne!(verdict(&failed_check), Ok(()));
+        let mut other_schema = passing();
+        other_schema["schema"] = json!("other");
+        assert_ne!(verdict(&other_schema), Ok(()));
     }
 }

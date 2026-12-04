@@ -1,4 +1,4 @@
-//! Rust extractor end-to-end tests over the rustdoc JSON fixture.
+//! Tests for the rust documentation extractor.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -6,10 +6,11 @@
 
 #[cfg(test)]
 mod tests {
-    use documentation_ir::decode_shard;
     use std::fs;
     use std::path::Path;
     use std::process::Command;
+
+    use documentation_ir::decode_shard;
 
     struct Run {
         code: i32,
@@ -28,7 +29,7 @@ mod tests {
     }
 
     fn scratch(name: &str, json: &str, srcs: &str) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch(name).expect("scratch directory");
+        let dir = dx_test_scratch::scratch(name).unwrap();
         fs::write(dir.path().join("crate.json"), json).expect("write JSON");
         fs::write(dir.path().join("srcs.tsv"), srcs).expect("write srcs");
         dir
@@ -42,7 +43,7 @@ mod tests {
             .output()
             .unwrap_or_else(|error| panic!("run rust_extract: {error}"));
         Run {
-            code: output.status.code().unwrap_or(-1_i32),
+            code: output.status.code().unwrap_or(-1),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         }
     }
@@ -100,7 +101,7 @@ mod tests {
             shard
                 .symbols
                 .iter()
-                .any(|sym| sym.id == "rust:docs_fixture:add")
+                .any(|symbol| symbol.id == "rust:docs_fixture:add")
         );
     }
 
@@ -108,17 +109,12 @@ mod tests {
     fn the_aspect_shard_keeps_the_enabled_features() {
         let bytes = fs::read(dx_testing::env_file("DX_ASPECT_SHARD")).expect("read aspect shard");
         let shard = decode_shard(&bytes).unwrap_or_else(|error| panic!("decode: {error:?}"));
-        assert!(
-            shard
-                .symbols
-                .iter()
-                .any(|sym| sym.id.ends_with("unit_circle"))
-        );
+        assert!(shard.symbols.iter().any(|symbol| symbol.id.ends_with("unit_circle")));
         assert!(
             !shard
                 .symbols
                 .iter()
-                .any(|sym| sym.id.ends_with("without_extra"))
+                .any(|symbol| symbol.id.ends_with("without_extra"))
         );
     }
 
@@ -139,11 +135,7 @@ mod tests {
             .and_then(|rest| rest.split(|ch: char| !ch.is_ascii_digit()).next())
             .unwrap_or_else(|| panic!("fixture JSON has no format_version"))
             .to_owned();
-        let other = found
-            .parse::<u32>()
-            .expect("number")
-            .saturating_sub(1)
-            .to_string();
+        let other = found.parse::<u32>().expect("number").saturating_sub(1).to_string();
         let changed = json.replace(
             &format!("\"format_version\":{found}"),
             &format!("\"format_version\":{other}"),
@@ -179,16 +171,13 @@ mod tests {
     fn a_crate_without_public_items_fails_without_a_shard() {
         let json = fixture_json();
         let marker = "\"is_crate\":true,\"items\":[";
-        let start = json
-            .find(marker)
-            .expect("crate root module")
-            .saturating_add(marker.len());
-        let end = start.saturating_add(
-            json.get(start..)
-                .expect("string slice within bounds")
-                .find(']')
-                .expect("item list end"),
-        );
+        let start = json.find(marker).expect("crate root module") + marker.len();
+        let list_len = json
+            .get(start..)
+            .expect("string slice within bounds")
+            .find(']')
+            .expect("item list end");
+        let end = start.saturating_add(list_len);
         let empty = format!(
             "{}{}",
             json.get(..start).expect("string slice within bounds"),

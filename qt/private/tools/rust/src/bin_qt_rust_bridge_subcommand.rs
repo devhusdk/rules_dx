@@ -1,4 +1,4 @@
-//! Entry point for the qt_rust_bridge subcommand.
+//! Subcommand shim that runs the qt_rust_bridge generator.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
@@ -18,7 +18,7 @@ fn main() {
         ));
         process::exit(EXIT_USAGE);
     }
-    let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    process::exit(qt_rust_bridge::run_process(&rest));
+    let forwarded: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(qt_rust_bridge::run_process(&forwarded));
 }
 // LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

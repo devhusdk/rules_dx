@@ -1,19 +1,17 @@
-//! The kcov launcher runs the upstream test through the runfiles manifest.
+//! Tests that the kcov launcher finds runfiles through the manifest.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-
 #[cfg(test)]
 mod tests {
     use std::env;
     use std::path::{self, Path, PathBuf};
     use std::process::Command;
 
-    const UPSTREAM: &str = "_main/pkg/upstream";
-
-    const SELF: &str = "_main";
     const CONSUMER: &str = "rules_dx+";
+    const SELF: &str = "_main";
+    const UPSTREAM: &str = "_main/pkg/upstream";
 
     struct Launch {
         stderr: String,
@@ -55,20 +53,19 @@ mod tests {
             ),
         );
         let mut command = Command::new(absolute("DX_KCOV_LAUNCHER"));
-        drop(
-            command
-                .args(["--list"])
-                .env("RUNFILES_MANIFEST_FILE", &manifest)
-                .env("DX_KCOV_UPSTREAM", key)
-                .env_remove("RUNFILES_DIR")
-                .env_remove("TEST_SRCDIR")
-                .env_remove("RUNFILES_MANIFEST_ONLY")
-                .env_remove("COVERAGE_DIR"),
-        );
-        if let Some(dir_for_coverage) = coverage {
-            drop(command.env("COVERAGE_DIR", dir_for_coverage));
-        }
-        let output = command.output().expect("kcov_launcher runs");
+        let configured = command
+            .args(["--list"])
+            .env("RUNFILES_MANIFEST_FILE", &manifest)
+            .env("DX_KCOV_UPSTREAM", key)
+            .env_remove("RUNFILES_DIR")
+            .env_remove("TEST_SRCDIR")
+            .env_remove("RUNFILES_MANIFEST_ONLY")
+            .env_remove("COVERAGE_DIR");
+        let with_coverage = match coverage {
+            Some(dir) => configured.env("COVERAGE_DIR", dir),
+            None => configured,
+        };
+        let output = with_coverage.output().expect("kcov_launcher runs");
         Launch {
             success: output.status.success(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

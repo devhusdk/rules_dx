@@ -1,9 +1,9 @@
-//! Consumer fixtures declare every repository their BUILD files reference.
+//! Checks that each hermetic consumer declares the repositories its BUILD files name.
+
+extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    extern crate alloc;
-
     use alloc::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ mod tests {
             let code = line.split('#').next().unwrap_or_default();
             for piece in code.split(['"', '\'']).skip(1).step_by(2) {
                 if let Some(name) = label_repo(piece) {
-                    drop(found.insert(name.to_owned()));
+                    found.extend([name.to_owned()]);
                 }
             }
         }
@@ -36,7 +36,7 @@ mod tests {
         let mut names = BTreeSet::new();
         for call in module.calls_named("bazel_dep") {
             if let Some(name) = call.str("repo_name").or_else(|| call.str("name")) {
-                drop(names.insert(name.to_owned()));
+                names.extend([name.to_owned()]);
             }
         }
         for call in module
@@ -50,18 +50,18 @@ mod tests {
         for call in module.calls_named("use_repo") {
             for value in call.positional.iter().skip(1) {
                 if let &Value::Str(ref repo) = value {
-                    drop(names.insert(repo.value.clone()));
+                    names.extend([repo.value.clone()]);
                 }
             }
             names.extend(call.named.iter().map(|&(ref alias, _)| alias.clone()));
         }
         for rule in module.calls_named("use_repo_rule") {
-            let Some(ref binding) = rule.binding else {
+            let Some(binding) = &rule.binding else {
                 continue;
             };
             for call in module.calls_named(binding) {
                 if let Some(name) = call.str("name") {
-                    drop(names.insert(name.to_owned()));
+                    names.extend([name.to_owned()]);
                 }
             }
         }
@@ -72,25 +72,24 @@ mod tests {
         let entries =
             fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
         for entry in entries.map(|entry| entry.expect("directory entry").path()) {
-            match (
-                entry.is_dir(),
-                entry.to_string_lossy().ends_with("BUILD.bazel"),
-            ) {
-                (true, _) => build_files(&entry, out),
-                (false, true) => out.push(entry),
-                (false, false) => {}
+            if entry.is_dir() {
+                build_files(&entry, out);
+                continue;
+            }
+            if entry.to_string_lossy().ends_with("BUILD.bazel") {
+                out.push(entry);
             }
         }
     }
 
     fn undeclared(consumer: &Path) -> Vec<String> {
-        let names = declared(&read_text(&consumer.join("module_fragment.bazel")));
+        let declared = declared(&read_text(&consumer.join("module_fragment.bazel")));
         let mut files = Vec::new();
         build_files(consumer, &mut files);
         let mut problems = Vec::new();
         for file in files {
             for repo in referenced(&read_text(&file)) {
-                if !names.contains(&repo) && !DEFAULT_REPOS.contains(&repo.as_str()) {
+                if !declared.contains(&repo) && !DEFAULT_REPOS.contains(&repo.as_str()) {
                     let name = file.strip_prefix(consumer).unwrap_or(&file);
                     problems.push(format!("{}: @{repo}", name.display()));
                 }
@@ -103,16 +102,12 @@ mod tests {
     fn consumers_declare_the_repositories_they_reference() {
         let root = runfiles_root().join("tools/testing/hermetic/consumers");
         let mut problems = Vec::new();
-        let mut count = 0_u32;
+        let mut count = 0_usize;
         for entry in fs::read_dir(&root).expect("consumers directory") {
             let consumer = entry.expect("consumer entry").path();
             if consumer.join("module_fragment.bazel").exists() {
                 count = count.saturating_add(1);
-                let name = consumer
-                    .file_name()
-                    .expect("consumer directory name")
-                    .to_string_lossy()
-                    .into_owned();
+                let name = consumer.file_name().unwrap().to_string_lossy().into_owned();
                 problems.extend(
                     undeclared(&consumer)
                         .into_iter()
@@ -120,7 +115,7 @@ mod tests {
                 );
             }
         }
-        assert!(count > 10_u32, "found only {count} consumers");
+        assert!(count > 10_usize, "found only {count} consumers");
         assert!(
             problems.is_empty(),
             "a consumer references a repository its module_fragment.bazel does not declare:\n{}",

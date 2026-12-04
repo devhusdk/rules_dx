@@ -1,4 +1,4 @@
-//! Runs dx lint over the docs scope named by the environment.
+//! Runs dx lint over the docs scope taken from the environment.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,

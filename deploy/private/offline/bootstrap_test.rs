@@ -1,13 +1,12 @@
-//! Runs the offline bootstrap against staged bundles.
+//! Tests for the offline bootstrap installer.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-
 #[cfg(test)]
 mod tests {
-    use core::fmt::Write as _;
     use dx_testing::env_file;
+    use std::fmt::Write as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -32,14 +31,14 @@ mod tests {
     impl Run {
         fn expect_ok(&self) {
             assert_eq!(
-                self.code, 0i32,
+                self.code, 0_i32,
                 "stdout {}\nstderr {}",
                 self.stdout, self.stderr
             );
         }
 
         fn expect_refusal(&self, detail: &str) {
-            assert_ne!(self.code, 0i32, "expected a refusal naming {detail:?}");
+            assert_ne!(self.code, 0_i32, "expected a refusal naming {detail:?}");
             assert!(
                 self.stderr.contains(detail),
                 "stderr must name {detail:?}, got {}",
@@ -98,10 +97,10 @@ mod tests {
         for name in names {
             let digest = dx_digest::sha256_file_hex(&dir.join(name))
                 .unwrap_or_else(|error| panic!("hash {name}: {error}"));
-            writeln!(text, "{digest}  {name}").expect("write to a string");
+            writeln!(text, "{digest}  {name}").expect("write to string");
         }
         if !trailing_newline && text.ends_with('\n') {
-            let _popped = text.pop();
+            text.truncate(text.len().saturating_sub(1));
         }
         fs::write(dir.join("SHA256SUMS"), text.as_bytes()).expect("write manifest");
     }
@@ -195,7 +194,7 @@ mod tests {
                 .expect("launcher metadata")
                 .permissions()
                 .mode();
-            assert_ne!(mode & 0o111, 0, "installed launcher stays executable");
+            assert_ne!(mode & 0o111, 0_u32, "installed launcher stays executable");
         }
         assert!(!home.join("workspace/.dx").exists());
     }

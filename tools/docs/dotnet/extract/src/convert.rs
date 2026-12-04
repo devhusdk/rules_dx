@@ -105,7 +105,7 @@ fn assign_ids(
                 id,
             });
         }
-        drop(ids.insert(item.doc_id.clone(), id));
+        ids.extend([(item.doc_id.clone(), id)]);
     }
     Ok(ids)
 }
@@ -157,9 +157,9 @@ fn symbol_kind(kind: &str) -> Result<SymbolKind, DotnetExtractError> {
     })
 }
 
-fn normalize(raw: &str) -> String {
-    let path = raw.replace('\\', "/");
-    path.strip_prefix("./").unwrap_or(&path).to_owned()
+fn normalize(path: &str) -> String {
+    let slashed = path.replace('\\', "/");
+    slashed.strip_prefix("./").unwrap_or(&slashed).to_owned()
 }
 
 fn source_ref(item: &Item, settings: &Settings) -> Result<Option<SourceRef>, DotnetExtractError> {
@@ -211,7 +211,7 @@ fn symbol(
     }
     let mut missing: BTreeSet<String> = item.incomplete.iter().cloned().collect();
     if item.summary.trim().is_empty() {
-        drop(missing.insert("summary".to_owned()));
+        missing.extend(["summary".to_owned()]);
     }
     let mut extensions = vec![Extension {
         key: format!("{lang}.config"),

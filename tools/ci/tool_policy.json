@@ -318,6 +318,7 @@
       "tools/webmozart_assert"
     ],
     "powershell/pins.json": [
+      "archives/psscriptanalyzer",
       "archives/rules_powershell",
       "cells"
     ],

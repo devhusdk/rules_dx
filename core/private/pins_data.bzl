@@ -358,6 +358,15 @@ PINS = {
     },
     "dx_powershell_toolchains": {
         "archives": {
+            "psscriptanalyzer": {
+                "output": "PSScriptAnalyzer",
+                "sha256": "14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60",
+                "type": "zip",
+                "urls": [
+                    "https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0",
+                ],
+                "version": "1.25.0",
+            },
             "rules_powershell": {
                 "sha256": "8ef875aa1dad8dc0f8f568547d2283f3d4b686b8e50374d6cdda4c5688fe6b7f",
                 "urls": [
@@ -20437,6 +20446,15 @@ ARCHIVES = {
             "https://github.com/lunarmodules/Penlight/archive/refs/tags/1.15.0.tar.gz",
         ],
         "version": "1.15.0",
+    },
+    "dx_psscriptanalyzer": {
+        "output": "PSScriptAnalyzer",
+        "sha256": "14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60",
+        "type": "zip",
+        "urls": [
+            "https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0",
+        ],
+        "version": "1.25.0",
     },
     "dx_rebar3": {
         "executable": True,

@@ -9,7 +9,7 @@ alias(
 
 alias(
     name = "psscriptanalyzer",
-    actual = "@psgallery//PSScriptAnalyzer",
+    actual = "@dx_psscriptanalyzer//:PSScriptAnalyzer",
 )
 
 real_source_target(

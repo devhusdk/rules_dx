@@ -2199,6 +2199,26 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
     }
 
     #[test]
+    fn root_build_added_target_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nfilegroup(name = \"new_test\")\n");
+        let selection = root_build_edit("dx-changed-build-added-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+        assert_eq!(
+            selection.targets,
+            strings(&["//:all", "//:corpus_starlark"])
+        );
+    }
+
+    #[test]
+    fn root_build_macro_binding_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nX = my_macro(name = \"foo\")\n");
+        let selection = root_build_edit("dx-changed-build-macro-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+    }
+
+    #[test]
     fn root_build_comment_edit_selects_only_build_file_owners() {
         let head = format!("# note\n{ROOT_BUILD}");
         let selection = root_build_edit("dx-changed-build-comment-", &head);

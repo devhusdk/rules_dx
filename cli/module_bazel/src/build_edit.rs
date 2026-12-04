@@ -28,6 +28,10 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         entries.iter().map(|entry| entry.key.clone()).collect()
     };
     let (old_keys, new_keys) = (keys(&old), keys(&new));
+    // Macros reading native.existing_rules() see every earlier target, so any change to the target list widens.
+    if declared(&old) != declared(&new) {
+        return None;
+    }
     let mut targets = BTreeSet::new();
     let changed = old
         .iter()
@@ -65,6 +69,31 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         }
         dirty = next;
     }
+}
+
+fn declared(entries: &[Entry]) -> Vec<&str> {
+    entries
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            Kind::Target(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
+    if let ExprP::Call(callee, _) = &expr.node {
+        let known = matches!(
+            &callee.node,
+            ExprP::Identifier(ident) if matches!(ident.node.ident.as_str(), "glob" | "select")
+        );
+        if !known {
+            return false;
+        }
+    }
+    let mut clean = true;
+    expr.visit_expr(|child| clean &= only_glob_and_select_calls(child));
+    clean
 }
 
 fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
@@ -109,7 +138,9 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
                 .collect(),
         ),
         StmtP::Assign(assign) => match &assign.lhs.node {
-            AssignTargetP::Identifier(ident) if assign.ty.is_none() => {
+            AssignTargetP::Identifier(ident)
+                if assign.ty.is_none() && only_glob_and_select_calls(&assign.rhs) =>
+            {
                 names(&assign.rhs, &mut reads);
                 Kind::Bind(vec![(ident.node.ident.clone(), assign.rhs.to_string())])
             }
@@ -175,10 +206,44 @@ pkg(name = "c", deps = [":b"])
     }
 
     #[test]
-    fn added_and_removed_calls_select_their_names() {
+    fn target_list_changes_reach_the_whole_package() {
+        assert_eq!(edit("lib(name = \"b\"", "lib(name = \"d\""), None);
         assert_eq!(
-            edit("lib(name = \"b\"", "lib(name = \"d\""),
-            Some(vec!["b".to_owned(), "d".to_owned()])
+            edit(
+                "pkg(name = \"c\"",
+                "lib(name = \"x\", srcs = [])\n\npkg(name = \"c\""
+            ),
+            None
+        );
+        assert_eq!(edit("pkg(name = \"c\", deps = [\":b\"])", ""), None);
+    }
+
+    #[test]
+    fn reordered_targets_reach_the_whole_package() {
+        let swapped = "lib(name = \"b\", srcs = [\"b.txt\"])\n\nlib(name = \"a\", srcs = SRCS)";
+        let from = "lib(name = \"a\", srcs = SRCS)\n\nlib(name = \"b\", srcs = [\"b.txt\"])";
+        assert_eq!(edit(from, swapped), None);
+    }
+
+    #[test]
+    fn attribute_edit_of_an_existing_target_stays_narrow() {
+        assert_eq!(
+            edit("deps = [\":b\"]", "deps = [\":a\"]"),
+            Some(vec!["c".to_owned()])
+        );
+    }
+
+    #[test]
+    fn binding_holding_a_macro_call_reaches_the_whole_package() {
+        let base = "X = 1\n";
+        assert_eq!(edited_targets(base, "X = my_macro(name = \"foo\")\n"), None);
+        assert_eq!(
+            edited_targets(base, "_ = [cc_test(name = n) for n in NAMES]\n"),
+            None
+        );
+        assert_eq!(
+            edited_targets(base, "X = glob([\"*.c\"]) + select({\"//a\": [\"b\"]})\n"),
+            Some(Default::default())
         );
     }
 

@@ -489,13 +489,6 @@ impl RuleGraph {
                 })
                 .map(|label| label.name.to_owned())
         };
-        // A removed macro call leaves dangling inputs that the macro named after itself.
-        let dangling = |name: &str| {
-            names.iter().any(|call| {
-                name.strip_prefix(call.as_str())
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '_', '-']))
-            })
-        };
         let rules = self.inputs.keys().filter(|rule| {
             target(rule).is_some_and(|name| {
                 names.contains(&name)
@@ -505,10 +498,7 @@ impl RuleGraph {
                         .is_some_and(|call| names.contains(call))
             })
         });
-        let inputs = self.users.keys().filter(|input| {
-            !self.inputs.contains_key(*input) && target(input).is_some_and(|name| dangling(&name))
-        });
-        let labels: BTreeSet<&String> = rules.chain(inputs).collect();
+        let labels: BTreeSet<&String> = rules.collect();
         labels.into_iter().cloned().collect()
     }
 
@@ -821,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn declared_by_finds_named_generated_and_dangling_labels() {
+    fn declared_by_finds_named_and_generated_labels() {
         let generated = serde_json::json!({"type": "RULE", "rule": {
             "name": "//:node_modules/pkg",
             "attribute": [{"name": "generator_name", "stringValue": "node_modules"}],
@@ -840,7 +830,7 @@ mod tests {
             graph.declared_by("", &names(&["node_modules"])),
             ["//:node_modules/pkg"]
         );
-        assert_eq!(graph.declared_by("", &names(&["gone"])), ["//:gone_bin"]);
+        assert!(graph.declared_by("", &names(&["gone"])).is_empty());
         assert!(graph.declared_by("sub", &names(&["absent"])).is_empty());
     }
 

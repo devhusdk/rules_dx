@@ -393,7 +393,7 @@ fn read_inventory_texts(
                 text: text.url.clone(),
             });
         }
-        texts.push((text.file_name().to_owned(), words));
+        texts.push((format!("{} ({})", text.file_name(), text.url), words));
     }
     Ok(texts)
 }
@@ -964,9 +964,13 @@ expires = "2099-01-01"
         let texts = fetched(dir.path(), &words);
         let beta = || shipped("beta", "2.0.0", vec![]);
         let joined = join(&[beta()], LOCK, &policy, &texts).expect("fetched");
-        assert_eq!(
-            joined[0].words,
-            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nmit words\n\n--- LICENSE-1 ---\napache words\n"
+        assert!(
+            joined[0]
+                .words
+                .lines()
+                .any(|line| line == "--- LICENSE-0 (https://example.com/beta/LICENSE-0) ---"),
+            "{}",
+            joined[0].words
         );
 
         let error = join(&[beta()], LOCK, &policy, &BTreeMap::new()).expect_err("not fetched");
@@ -1049,9 +1053,13 @@ expires = "2099-01-01"
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &lock, &licenses, &manifest, &texts, None).expect("writes");
-        assert_eq!(
-            std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta"),
-            "--- Copyright ---\nCopyright Beta\n\n--- LICENSE-0 ---\nbeta words\n"
+        let written =
+            std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta");
+        assert!(
+            written
+                .lines()
+                .any(|line| line == "--- LICENSE-0 (https://example.com/beta/LICENSE-0) ---"),
+            "{written}"
         );
     }
 

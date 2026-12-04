@@ -18,6 +18,25 @@ texts = [
 ]
 """ % (_SHA_A, _SHA_B, _SHA_A)
 
+_LAYOUTS = """# texts = [{ url = "https://commented.example/LICENSE", sha256 = "%s" }]
+[[exception]]
+package = "y"
+extra = { url = "https://other.example/LICENSE", sha256 = "%s" }
+reason = "texts = [{ url = 'https://string.example/LICENSE', sha256 = 'x' }]"
+
+[[inventory]]
+package = "one"
+texts = [{ url = "https://one.example/LICENSE", sha256 = "%s" }] # trailing comment
+
+[[inventory]]
+package = "two"
+texts = [ # why
+  { url = "https://two.example/LICENSE-A", sha256 = "%s" }, # a
+  # between entries
+  { url = "https://two.example/LICENSE-B", sha256 = "%s", },
+]
+""" % (_SHA_B, _SHA_B, _SHA_A, _SHA_A, _SHA_B)
+
 def inventory_unit_tests(name):
     starlark_test(
         name = name,
@@ -59,13 +78,24 @@ def inventory_unit_tests(name):
                 ({_SHA_A: ["https://a.example/LICENSE-MIT", "https://mirror.example/LICENSE-MIT"], _SHA_B: ["https://b.example/LICENSE"]}, []),
             ),
             expect_equal(
+                "inventory_text_pins reads inline, commented and spread layouts and skips other tables",
+                inventory_text_pins(_LAYOUTS),
+                ({_SHA_A: ["https://one.example/LICENSE", "https://two.example/LICENSE-A"], _SHA_B: ["https://two.example/LICENSE-B"]}, []),
+            ),
+            expect_equal(
                 "inventory_text_pins reports a texts entry it cannot read",
-                [inventory_text_pins(line)[1] for line in [
+                [inventory_text_pins("texts = [\n" + entry + "\n]")[1] for entry in [
                     '{ url = "https://a.example/LICENSE" }',
                     '{ url = "https://a.example/LICENSE", sha256 = "%s", extra = "x" }' % _SHA_A,
                     '{ url = "https://a.example/LICENSE" sha256 = "%s" }' % _SHA_A,
+                    '"https://a.example/LICENSE"',
                 ]],
-                [["license.toml:1: a texts entry is one line: { url = \"<https url>\", sha256 = \"<hex>\" }"]] * 3,
+                [["license.toml:2: a texts entry must be { url = \"<https url>\", sha256 = \"<hex>\" }"]] * 4,
+            ),
+            expect_equal(
+                "inventory_text_pins reports an unclosed string",
+                inventory_text_pins('texts = [{ url = "https://a.example/LICENSE')[1],
+                ["license.toml:1: a string is not closed"],
             ),
             expect_equal(
                 "inventory_text_path keys texts by crate and version",

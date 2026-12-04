@@ -37,6 +37,15 @@ texts = [ # why
 ]
 """ % (_SHA_B, _SHA_B, _SHA_A, _SHA_A, _SHA_B)
 
+_UNREADABLE = "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}"
+
+_STRINGS = '''a = "x \\" texts = [{ url = "https://no.example/LICENSE", sha256 = "%s" }]"
+b = """has \\""" texts = [{ url = "https://no.example/LICENSE", sha256 = "%s" }] and ends with a quote\\""""
+c = \'\'\'raw "quotes" and \\ texts = [{ url = "https://no.example/LICENSE", sha256 = "%s" }]\'\'\'
+texts = [{ url = "https://q.example/LICENSE", sha256 = "%s" }]
+"texts" = [{ url = "https://r.example/LICENSE", sha256 = "%s" }]
+''' % (_SHA_B, _SHA_B, _SHA_B, _SHA_A, _SHA_B)
+
 def inventory_unit_tests(name):
     starlark_test(
         name = name,
@@ -91,6 +100,16 @@ def inventory_unit_tests(name):
                     '"https://a.example/LICENSE"',
                 ]],
                 [["license.toml:2: a texts entry must be { url = \"<https url>\", sha256 = \"<hex>\" }"]] * 4,
+            ),
+            expect_equal(
+                "inventory_text_pins skips quotes inside multi-line strings and reads a quoted key",
+                inventory_text_pins(_STRINGS),
+                ({_SHA_A: ["https://q.example/LICENSE"], _SHA_B: ["https://r.example/LICENSE"]}, []),
+            ),
+            expect_equal(
+                "inventory_text_pins reports an array left open at the line it started",
+                inventory_text_pins("a = 1\ntexts = [\n")[1],
+                [_UNREADABLE.format(2)],
             ),
             expect_equal(
                 "inventory_text_pins reports an unclosed string",

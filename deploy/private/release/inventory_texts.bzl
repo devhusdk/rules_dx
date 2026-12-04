@@ -13,19 +13,27 @@ _WORD = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
 
 def _string_end(toml, start, quote):
     pos = start
+    end = -1
     for _ in range(len(toml) + 1):
         end = toml.find(quote, pos)
-        if end < 0 or quote != "\"":
-            return end
+        if end < 0 or quote[0] != "\"":
+            break
         slashes = 0
         for back in range(end - 1, start - 1, -1):
             if toml[back] != "\\":
                 break
             slashes += 1
         if slashes % 2 == 0:
-            return end
+            break
         pos = end + 1
-    return -1
+    if end < 0:
+        return -1, -1
+    extra = 0
+    if len(quote) == 3:
+        for _ in range(2):
+            if toml.startswith(quote[0], end + 3 + extra):
+                extra += 1
+    return end + extra, end + len(quote) + extra
 
 def _tokens(toml):
     tokens = []
@@ -50,13 +58,13 @@ def _tokens(toml):
         elif c == "\"" or c == "'":
             quote = c * 3 if toml.startswith(c * 3, i) else c
             start = i + len(quote)
-            end = _string_end(toml, start, quote)
+            end, after = _string_end(toml, start, quote)
             if end < 0:
                 return tokens, ["license.toml:{}: a string is not closed".format(line)]
             value = toml[start:end]
             tokens.append((line, "s", value))
             line += value.count("\n")
-            skip = end + len(quote)
+            skip = after
         elif not c.isspace():
             tokens.append((line, "p", c))
     return tokens, []
@@ -64,12 +72,11 @@ def _tokens(toml):
 def _unreadable(line):
     return "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}".format(line)
 
-def _texts_array(tokens, start):
+def _texts_array(tokens, start, opened):
     entries = []
     state = "open"
     fields = {}
     key = ""
-    opened = 0
     for j in range(start, len(tokens)):
         line, kind, value = tokens[j]
         punct = value if kind == "p" else ""
@@ -110,11 +117,11 @@ def inventory_text_pins(toml):
         return pins, errors
     skip = 0
     for i in range(len(tokens)):
-        if i < skip or tokens[i][1:] != ("w", "texts"):
+        if i < skip or tokens[i][1] not in ("w", "s") or tokens[i][2] != "texts":
             continue
         if [t[1:] for t in tokens[i + 1:i + 3]] != [("p", "="), ("p", "[")]:
             continue
-        entries, skip, problem = _texts_array(tokens, i + 3)
+        entries, skip, problem = _texts_array(tokens, i + 3, tokens[i][0])
         if problem:
             errors.append(problem)
         for fields in entries:

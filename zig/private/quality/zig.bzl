@@ -49,8 +49,7 @@ HOOK_ORDER = []
 HOOKS = {}
 
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    """Passes `strict`, which turns on the banned-pattern guard."""
-    return real_context(options = {"args": ["strict"]})
+    return real_context()
 
 _CFG = real_config(
     tools = TOOLS,

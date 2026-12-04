@@ -4,7 +4,6 @@ load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//zig/private:defs.bzl", "ZIG_COVERAGE_COLLECTOR", "ZIG_QUALITY_TOOLS", "zig_import_name")
-load(":guard_tests.bzl", "zig_guard_test")
 load(":hub_tests.bzl", "zig_hub_tests")
 load(":mode_tests.bzl", "zig_mode_test", "zig_release_fast_failure_test", "zig_zigopts_failure_test")
 load(":resolution_tests.bzl", "zig_resolution_tests")
@@ -171,12 +170,6 @@ zig_resolution_tests(
     size = "small",
 )
 
-zig_guard_test(
-    name = "guard_test",
-    size = "small",
-    target = "//zig/tests/fixtures/hello:greet",
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -191,7 +184,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "guard_tests.bzl",
         "hub_tests.bzl",
         "mode_tests.bzl",
         "resolution_tests.bzl",

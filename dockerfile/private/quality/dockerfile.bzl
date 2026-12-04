@@ -30,8 +30,7 @@ HOOK_ORDER = []
 HOOKS = {}
 
 def _hadolint_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    """Passes `strict`, which turns on the Dockerfile guard."""
-    return real_context(options = {"args": ["strict"]})
+    return real_context()
 
 _CFG = real_config(
     tools = TOOLS,

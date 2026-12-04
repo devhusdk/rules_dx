@@ -74,7 +74,7 @@ CLIPPY_FLAGS = [
     "-Aclippy::redundant_pub_crate",
     "-Aclippy::implicit_return",
     "-Aclippy::mod_module_files",
-    "-Aclippy::pub_without_shorthand",
+    "-Aclippy::pub_with_shorthand",
     "-Aclippy::unseparated_literal_suffix",
     "-Aclippy::question_mark_used",
     "-Aclippy::ref_patterns",

@@ -303,7 +303,7 @@ pub fn consumer_file_extensions(root: &Path) -> Option<BTreeSet<String>> {
     (!module_deps::is_rules_dx_root(root)).then(|| file_extensions(root))
 }
 
-pub(in crate) fn has_deployment(root: &Path) -> bool {
+pub(crate) fn has_deployment(root: &Path) -> bool {
     let repo = dx_module_bazel::rules_dx_repo(root);
     source_files(root).iter().any(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);

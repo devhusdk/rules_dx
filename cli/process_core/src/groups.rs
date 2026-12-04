@@ -175,13 +175,13 @@ pub struct Reaped {
     pub pid: u32,
 }
 
-pub(in crate) struct GroupLease {
+pub(crate) struct GroupLease {
     file: File,
     path: PathBuf,
 }
 
 impl GroupLease {
-    pub(in crate) fn acquire_in(dir: &Path) -> Option<Self> {
+    pub(crate) fn acquire_in(dir: &Path) -> Option<Self> {
         let name = format!(
             "{}-{}.lock",
             process::id(),
@@ -192,22 +192,22 @@ impl GroupLease {
         Some(Self { file, path })
     }
 
-    pub(in crate) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
-    pub(in crate) fn record(&self, pgid: i32) -> io::Result<()> {
+    pub(crate) fn record(&self, pgid: i32) -> io::Result<()> {
         self.write_line(lease_line(pgid))
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub(in crate) fn record_from_child(&self, command: &mut Command) {
+    pub(crate) fn record_from_child(&self, command: &mut Command) {
         if let Ok(file) = self.file.try_clone() {
             spawn::record_start(command, file, sys::namespace(), sys::boot_id());
         }
     }
 
-    pub(in crate) fn record_unwritten(&self, pgid: i32) -> io::Result<()> {
+    pub(crate) fn record_unwritten(&self, pgid: i32) -> io::Result<()> {
         if self.file.metadata().is_ok_and(|meta| meta.len() == 0) {
             self.record(pgid)?;
         }
@@ -237,7 +237,7 @@ impl Drop for GroupLease {
     expect(dead_code, reason = "only unix observes a present or absent leader")
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) enum Leader {
+pub(crate) enum Leader {
     Absent,
     Present(String),
     Unknown,
@@ -277,11 +277,11 @@ pub fn set_lease_root(root: &Path) {
     );
 }
 
-pub(in crate) fn lease_dir() -> Option<&'static Path> {
+pub(crate) fn lease_dir() -> Option<&'static Path> {
     LEASE_DIR.get().map(PathBuf::as_path)
 }
 
-pub(in crate) fn lease_line(pgid: i32) -> Option<String> {
+pub(crate) fn lease_line(pgid: i32) -> Option<String> {
     sys::start_time(pgid).map(|start| lease_text(pgid, &start))
 }
 

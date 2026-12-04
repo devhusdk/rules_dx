@@ -96,9 +96,9 @@ fn state_digest(files: &BTreeMap<String, String>) -> [u8; 32] {
     digest(&canonical)
 }
 
-pub(in crate) type Texts = BTreeMap<String, String>;
+pub(crate) type Texts = BTreeMap<String, String>;
 
-pub(in crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
+pub(crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
     stages
         .iter()
         .map(|stage| stage.source_paths.iter().cloned().collect())
@@ -397,4 +397,4 @@ mod lib_gates;
 mod lib_pipeline;
 #[cfg(test)]
 #[path = "lib_synthetic.rs"]
-pub(in crate) mod synthetic;
+pub(crate) mod synthetic;

@@ -179,7 +179,7 @@ fn on_path(names: &[&str], path: Option<OsString>) -> Option<String> {
     Some(found.file_name()?.to_string_lossy().into_owned())
 }
 
-pub(in crate) fn old_pin_note(pin: &str) -> Option<String> {
+pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = PRESET_BAZEL_VERSION;
     let pin = pin.trim();
     let (fork, release) = pin
@@ -495,7 +495,7 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     checks
 }
 
-pub(in crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
+pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
     let cpu = match arch {
         "aarch64" => "arm64",
         "x86_64" => "x86_64",

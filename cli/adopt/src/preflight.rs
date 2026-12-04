@@ -140,7 +140,7 @@ impl Preflight {
 }
 
 #[cfg(test)]
-pub(in crate) fn full_consumer_setup() -> String {
+pub(crate) fn full_consumer_setup() -> String {
     use dx_versions::{
         LLVM_VERSION, RULES_CC_VERSION, RULES_RUST_VERSION, RUST_EDITION, RUST_VERSION,
         RUSTFMT_VERSION,

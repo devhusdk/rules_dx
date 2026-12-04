@@ -149,7 +149,9 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
         planned.node_args
     );
     assert!(
-        planned.node_args.contains(&fix.patches.display().to_string()),
+        planned
+            .node_args
+            .contains(&fix.patches.display().to_string()),
         "patches preload: {:?}",
         planned.node_args
     );

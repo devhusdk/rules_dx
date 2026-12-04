@@ -768,7 +768,10 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
             ],
             "//conditions:default": [],
         }),
-        "rustc_flags": _FUZZ_RUSTC_FLAGS + (rustc_flags or []),
+        "rustc_flags": _FUZZ_RUSTC_FLAGS + select({
+            Label("@platforms//os:windows"): ["-Clink-arg=/SUBSYSTEM:CONSOLE"],
+            "//conditions:default": [],
+        }) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
         "target_compatible_with": select({
             Label("//core/platforms:fuzz_sanitizer_runtime"): [],

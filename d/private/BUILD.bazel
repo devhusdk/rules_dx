@@ -1,6 +1,8 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:cells.bzl", "tool_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":kwargs.bzl", "D_COMPATIBLE_WITH")
+load(":kwargs.bzl", "PLATFORM_SUPPORT")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -24,8 +26,18 @@ exports_files([
 
 alias(
     name = "dscanner",
-    actual = "@dx_d_dscanner//:dscanner",
-    target_compatible_with = D_COMPATIBLE_WITH,
+    actual = select(tool_cases(
+        PLATFORM_SUPPORT.settings,
+        "@dx_d_dscanner//:dscanner",
+        ":dscanner_unsupported",
+    )),
+)
+
+# Aspects take dscanner as a single file on every host.
+write_file(
+    name = "dscanner_unsupported",
+    out = "dscanner_unsupported.txt",
+    content = ["dscanner needs a D toolchain, which this host has none of"],
 )
 
 real_source_target(

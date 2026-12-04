@@ -23,6 +23,10 @@ def compat_cases(settings, unsupported = None):
         default.append(unsupported_constraint(unsupported))
     return {setting: [] for setting in settings} | {"//conditions:default": default}
 
+def tool_cases(settings, tool, fallback):
+    """Returns the select cases that name the tool on the given config settings and the fallback elsewhere."""
+    return {setting: tool for setting in settings} | {"//conditions:default": fallback}
+
 def cell_cases(package, cells, unsupported = None, settings = {}):
     """Returns the select cases that accept only the given cells."""
     return compat_cases([settings.get(cell, cell_setting(package, cell)) for cell in sorted(cells)], unsupported)

@@ -4,7 +4,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 load("//core:repo.bzl", "fetch_pinned")
 load("//core:toolchain.bzl", "cell_repo")
-load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
+load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch", "seven_zip_host_unsupported")
 load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 
 HUB_NAME = "dx_d_toolchains"
@@ -37,6 +37,39 @@ DMD_LAUNCHER = """dx_ldmd2(
     compiler = "{compiler}",
     data = [":compiler_files"],
 )"""
+
+STUB_SCRIPT = "unsupported.sh"
+
+LDC_STUB_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_d//d:toolchain.bzl", "d_toolchain")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["{version_file}"])
+
+sh_binary(
+    name = "dmd",
+    srcs = ["{script}"],
+)
+
+sh_binary(
+    name = "dub",
+    srcs = ["{script}"],
+)
+
+cc_library(name = "druntime")
+
+cc_library(name = "libphobos")
+
+d_toolchain(
+    name = "toolchain",
+    d_compiler = ":dmd",
+    druntime = ":druntime",
+    dub_tool = ":dub",
+    libphobos = ":libphobos",
+)
+"""
 
 LDC_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("@rules_d//d:toolchain.bzl", "d_toolchain")
@@ -126,8 +159,23 @@ def _overlay_addon(rctx, addon):
         rctx.rename(ADDON_DIR + "/" + path, path)
     rctx.delete(ADDON_DIR)
 
+def ldc_stub_build():
+    """Renders the BUILD file of a cell whose compiler cannot be acquired on this host, with the targets of ldc_build."""
+    return LDC_STUB_BUILD.format(script = STUB_SCRIPT, version_file = VERSION_FILE)
+
+def _ldc_stub(rctx, reason):
+    rctx.file(STUB_SCRIPT, "#!/bin/sh\nprintf '%s\\n' " + json.encode("rules_dx: the D compiler of " + rctx.attr.cell + " cannot be acquired: " + reason) + " >&2\nexit 1\n")
+    rctx.file(VERSION_FILE, LDC_VERSION + "\n")
+    rctx.file("REPO.bazel", "")
+    rctx.file("BUILD.bazel", ldc_stub_build())
+    return rctx.repo_metadata(reproducible = True)
+
 def _ldc_impl(rctx):
     cell = LDC_CELLS[rctx.attr.cell]
+    if cell.archive.endswith(".7z"):
+        no_extractor = seven_zip_host_unsupported(rctx)
+        if no_extractor:
+            return _ldc_stub(rctx, no_extractor)
     if cell.archive.endswith(".7z"):
         _extract_7z(rctx, cell)
     else:

@@ -252,8 +252,7 @@ fn the_tools_the_runner_refuses_without_a_config_are_the_tools_it_cannot_default
         .iter()
         .map(|path| std::fs::read_to_string(path).expect("runner source"))
         .collect();
-    let refusals = runner_config_refusals(&joined);
-    let effective = refusals;
+    let effective = runner_config_refusals(&joined);
     assert_eq!(
         effective,
         starlark_list_items(

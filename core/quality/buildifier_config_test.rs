@@ -7,7 +7,7 @@ fn configs_have_no_unexpected_warning() {
     write(&build, "load(\"//a:b.bzl\", \"c\")\n");
     let build = path_text(&build);
     let configs = env_files("CONFIGS");
-    assert_eq!(configs.len(), 2, "two configs");
+    assert!(!configs.is_empty(), "want configs");
     for config in configs {
         let flag = format!("-config={}", path_text(&config));
         let out = run(

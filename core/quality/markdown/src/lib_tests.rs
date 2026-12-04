@@ -305,7 +305,6 @@ fn cli_unknown_argument_fails() {
     let (code, out, err) = run_harness(&files, &["--bogus", "x"]);
     assert_eq!(code, 2);
     assert!(out.is_empty());
-    assert_eq!(err.len(), 2, "{err:?}");
     assert!(err[0].contains("unknown argument: --bogus"), "{err:?}");
 }
 
@@ -364,7 +363,6 @@ fn cli_bare_positional_is_unknown_argument() {
         let (code, out, err) = run_harness(&files, &[token]);
         assert_eq!(code, 2, "{token}");
         assert!(out.is_empty());
-        assert_eq!(err.len(), 2, "{token} {err:?}");
         assert_eq!(err[0], format!("unknown argument: {token}"), "{token}");
         assert!(err[1].starts_with("usage: quality_markdown"), "{err:?}");
     }

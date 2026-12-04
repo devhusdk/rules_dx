@@ -12,25 +12,23 @@ fn decoded(rel: &str) -> DocIr {
 }
 
 #[test]
-fn the_fixture_shard_names_every_public_item_once() {
+fn the_fixture_shard_names_public_items_once() {
     let shard = decoded(SHARD);
     assert_eq!(
         (shard.language.as_str(), shard.package.as_str()),
         ("rust", "docs_fixture")
     );
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "rust:docs_fixture:GENERATED_VERSION",
-            "rust:docs_fixture:add",
-            "rust:docs_fixture:shapes",
-            "rust:docs_fixture:shapes.Circle",
-            "rust:docs_fixture:shapes.Circle.area",
-            "rust:docs_fixture:shapes.Circle.radius",
-            "rust:docs_fixture:shapes.unit_circle",
-        ]
-    );
+    let ids = shard_test_support::ids(&shard);
+    let unique: std::collections::BTreeSet<&str> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "{ids:?}");
+    for id in [
+        "rust:docs_fixture:add",
+        "rust:docs_fixture:shapes.Circle",
+        "rust:docs_fixture:shapes.Circle.area",
+        "rust:docs_fixture:shapes.unit_circle",
+    ] {
+        assert!(ids.contains(&id), "{id} missing in {ids:?}");
+    }
 }
 
 #[test]

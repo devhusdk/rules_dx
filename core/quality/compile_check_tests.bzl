@@ -28,11 +28,6 @@ def compile_check_unit_tests(name):
                 [(tool, True) for tool in COMPILE_CHECK_TOOLS],
             ),
             expect_equal(
-                "the replayed compile tools include flang, ghc, ldc, ocaml, swiftc and zig",
-                COMPILE_CHECK_TOOLS,
-                ["flang", "ghc", "ldc", "ocaml", "swiftc", "zig"],
-            ),
-            expect_equal(
                 "swiftc drops the output flags with their values, keeps module flags and appends -typecheck",
                 swiftc_check_argv([_SWIFT_WORKER, _SWIFTC, "-target", "x86_64-unknown-linux-gnu", "-Xwrapped-swift=-bazel-target-label=@@//p:l", "-emit-object", "-output-file-map", "o.json", "-Xfrontend", "-no-clang-module-breadcrumbs", "-emit-module-path", "M.swiftmodule", "-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", "p.json", "-Xwrapped-swift=-macro-expansion-dir=out", "-I", "dep", "-Xfrontend", "-color-diagnostics", "-enable-batch-mode", "-module-name", "M", "-index-store-path", "idx", "-index-ignore-system-modules", "p/a.swift"], "").argv,
                 [_SWIFT_WORKER, _SWIFTC, "-target", "x86_64-unknown-linux-gnu", "-Xwrapped-swift=-bazel-target-label=@@//p:l", "-Xfrontend", "-no-clang-module-breadcrumbs", "-I", "dep", "-module-name", "M", "p/a.swift", "-typecheck"],

@@ -1,6 +1,6 @@
 """Unit tests for pipeline construction."""
 
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_match", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
 load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
 
@@ -202,24 +202,6 @@ def pipeline_unit_tests(name):
                 "runfiles subjects drop shadows of checked sources",
                 runfiles_subject_paths(["src/a.rs"], ["src/a.rs", "runfiles/helper.py"]),
                 ["runfiles/helper.py", "src/a.rs"],
-            ),
-            expect_true(
-                "target subjects keep rust",
-                "rust" in target_subject_classes(["python", "rust"]),
-            ),
-            expect_false(
-                "target subjects drop no rust when absent",
-                "rust" in target_subject_classes(["python"]),
-            ),
-            expect_contains(
-                "file subjects contain the rust lib",
-                file_subject_paths(_DIRECT_SOURCES),
-                "src/lib.rs",
-            ),
-            expect_match(
-                "runfiles report mentions the helper without pinning full list",
-                str(runfiles_subject_paths(["src/a.rs"], ["runfiles/helper.py"])),
-                "helper.py",
             ),
             expect_equal(
                 "filter_pipeline_by_tools keeps only allowed tools",

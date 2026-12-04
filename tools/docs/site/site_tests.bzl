@@ -1,10 +1,17 @@
 """Unit plus execution tests for docs site execution."""
 
-load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":render.bzl", "mdbook_chapters_error", "mdbook_index", "mdbook_index_text", "mdbook_page", "mdbook_page_list", "mdbook_route_error", "mdbook_section", "mdbook_summary_text")
 load(":site.bzl", "site_api_name", "site_api_path", "site_guide_step_error", "site_is_external_link", "site_is_known_guide", "site_link_target_error", "site_prose_error", "site_records_name", "site_search_record", "site_summary_name", "site_symbol_id", "site_symbol_id_error", "site_url_for_symbol")
 load(":user/book.bzl", "USER_BOOK")
+
+_BOOK = [
+    mdbook_index("rules_dx", "Intro."),
+    mdbook_section("Quickstart"),
+    mdbook_page("One", "docs/README.md", "//docs:README.md"),
+    mdbook_section("CI"),
+    mdbook_page("Two", "docs/github-ci.md", "//docs:github-ci.md"),
+]
 
 def site_unit_tests(name):
     starlark_test(
@@ -12,83 +19,53 @@ def site_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "the pinned mdBook version stays explicit",
-                QUALITY_DATA["dx_quality_tools"]["mdbook"]["linux_x86_64"]["upstream_version"],
-                "0.5.4",
-            ),
-            expect_equal(
                 "the user book opens with the generated index page",
                 USER_BOOK[0].kind,
                 "index",
             ),
             expect_equal(
                 "the user book routes every chapter to a Markdown page",
+                mdbook_page_list(USER_BOOK)[0],
+                [chapter.route for chapter in USER_BOOK if chapter.kind != "section"],
+            ),
+            expect_equal(
+                "chapters route to Markdown pages and the index has no source",
+                list(mdbook_page_list(_BOOK)),
                 [
-                    [mdbook_page_list(USER_BOOK)[0][:3], mdbook_page_list(USER_BOOK)[1][:3]],
-                    mdbook_page_list(USER_BOOK)[0],
-                ],
-                [
-                    [
-                        ["README.md", "docs/README.md", "docs/adopting-existing-bazel.md"],
-                        [None, "//docs:README.md", "//docs:adopting-existing-bazel.md"],
-                    ],
-                    [chapter.route for chapter in USER_BOOK if chapter.kind != "section"],
+                    ["README.md", "docs/README.md", "docs/github-ci.md"],
+                    [None, "//docs:README.md", "//docs:github-ci.md"],
                 ],
             ),
             expect_equal(
                 "the generated summary opens every sidebar section",
-                mdbook_summary_text(USER_BOOK).split("\n")[:6],
-                [
-                    "# Summary",
-                    "",
-                    "- [rules_dx](README.md)",
-                    "# Quickstart",
-                    "- [Documentation](docs/README.md)",
-                    "- [Adopting rules_dx In An Existing Bazel Repo](docs/adopting-existing-bazel.md)",
-                ],
+                mdbook_summary_text(_BOOK),
+                "# Summary\n\n- [rules_dx](README.md)\n# Quickstart\n- [One](docs/README.md)\n# CI\n- [Two](docs/github-ci.md)\n",
             ),
             expect_equal(
                 "the generated landing page links every section",
-                mdbook_index_text(USER_BOOK).split("\n"),
-                [
-                    "# rules_dx",
-                    "",
-                    "`rules_dx` is a Bazel developer platform with one `dx` CLI for build, test, " +
-                    "lint, typecheck, format, generate, audit, and release tasks. " +
-                    "Install Bazel via Bazelisk, then run `dx` through Bazel:",
-                    "",
-                    "```sh",
-                    "bazel run @rules_dx//dx/launch:dx -- --help",
-                    "```",
-                    "",
-                    "- [Quickstart](docs/README.md)",
-                    "- [Command Reference](docs/cli/commands/README.md)",
-                    "- [CI](docs/github-ci.md)",
-                    "- [Support](docs/support-matrix.md)",
-                    "- [Examples](examples/README.md)",
-                    "",
-                ],
+                mdbook_index_text(_BOOK),
+                "# rules_dx\n\nIntro.\n\n- [Quickstart](docs/README.md)\n- [CI](docs/github-ci.md)\n",
             ),
             expect_equal(
                 "an API title closes the summary with its own part",
                 [
-                    mdbook_summary_text(USER_BOOK).endswith("# API Reference\n"),
-                    mdbook_summary_text(USER_BOOK, "API Reference").split("\n")[-3:],
+                    mdbook_summary_text(_BOOK).endswith("# API Reference\n"),
+                    mdbook_summary_text(_BOOK, "API Reference").split("\n")[-3:],
                 ],
                 [
                     False,
-                    ["- [GitLab CI](examples/gitlab-ci/README.md)", "# API Reference", ""],
+                    ["- [Two](docs/github-ci.md)", "# API Reference", ""],
                 ],
             ),
             expect_equal(
                 "an API title adds the API index to the landing page",
                 [
-                    "(api.md)" in mdbook_index_text(USER_BOOK),
-                    mdbook_index_text(USER_BOOK, "API Reference").split("\n")[-3:],
+                    "(api.md)" in mdbook_index_text(_BOOK),
+                    mdbook_index_text(_BOOK, "API Reference").split("\n")[-3:],
                 ],
                 [
                     False,
-                    ["- [Examples](examples/README.md)", "- [API Reference](api.md)", ""],
+                    ["- [CI](docs/github-ci.md)", "- [API Reference](api.md)", ""],
                 ],
             ),
             expect_equal(

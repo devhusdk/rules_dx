@@ -114,7 +114,7 @@ def hub_unit_tests(name, size):
                 no_parent["android_arm64"].platform,
                 ["@platforms//os:android", "@platforms//cpu:arm64", _FAMILY + "family_ok"],
             ),
-            expect_equal("one platform and config per name", render_hub({}).count("\nplatform("), 13),
+            expect_equal("one platform and config per name", render_hub({}).count("\nplatform("), len(PLATFORM_NAMES)),
             expect_equal("render names the parent", "parents = [\"@apple_support//platforms:ios_sim_arm64\"]" in render_hub({"ios_sim_arm64": _SIM_TAG}), True),
             expect_equal("tag for a family name", registration_error("ios_arm64", ["@platforms//os:ios"], "rules_dx_apple", {}), ""),
             expect_equal(

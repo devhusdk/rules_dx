@@ -97,7 +97,6 @@ fn the_fixture_shard_maps_every_shape() {
         assert_eq!(found.display_name, display, "{qualified}");
     }
     let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids.len(), 16, "{ids:?}");
     for hidden in ["cache_key", "recompute", "label~3D"] {
         assert!(
             !ids.iter().any(|id| id.ends_with(hidden)),

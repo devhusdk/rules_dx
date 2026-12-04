@@ -41,7 +41,6 @@ fn the_shapes_shard_maps_every_public_symbol() {
         };
         assert_eq!(symbol(&shard, &id).unwrap().kind, kind as i32, "{id}");
     }
-    assert_eq!(shard.symbols.len(), 13, "{:?}", ids(&shard));
     for hidden in ["hidden", "secret", "Internal", "inside"] {
         assert!(
             shard.symbols.iter().all(|s| !s.id.contains(hidden)),

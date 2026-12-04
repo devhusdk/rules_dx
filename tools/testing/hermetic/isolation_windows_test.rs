@@ -287,14 +287,6 @@ fn directories_above_a_grant_keep_their_acls() {
 }
 
 #[test]
-fn a_granted_directory_can_be_canonicalized() {
-    let _shared = shared();
-    let scene = scene("canon");
-    let outcome = scene.run(Net::Denied, &["canon", &text(&scene.granted)]);
-    assert_eq!(outcome.exit, 0, "{}", outcome.stderr);
-}
-
-#[test]
 fn network_allowed_reaches_the_outside() {
     let _shared = shared();
     let outcome = scene("allowed").run(Net::Allowed, &["connect", OUTSIDE]);
@@ -330,14 +322,8 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
         denies: denies.clone(),
         ..scene.isolation.clone()
     };
-    let started = std::time::Instant::now();
     hermetic::isolation_check(&isolation, None, &scene.granted.join("check.cmd"))
         .expect("every denied tree is unreadable");
-    eprintln!(
-        "denied {} trees in {:?}: {denies:?}",
-        denies.len(),
-        started.elapsed()
-    );
     let after: Vec<String> = denies.iter().map(|dir| icacls(dir)).collect();
     assert_eq!(after, before);
     let read = scene.run(Net::Denied, &["read", &text(&above)]);

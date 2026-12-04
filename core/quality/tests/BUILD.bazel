@@ -29,7 +29,6 @@ rust_test(
     data = [
         "//core/quality/tests/fixtures/qmlformat:Sample.qml",
         "//core/quality/tests/fixtures/qmllint:Sample.qml",
-        "//core/quality/tests/fixtures/qmllint:check_dirty.json",
         "@dx_qt//:qmlformat",
         "@dx_qt//:qmllint",
     ],
@@ -38,7 +37,6 @@ rust_test(
         "DX_QMLFORMAT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmlformat:Sample.qml)",
         "DX_QMLLINT": "$(rootpath @dx_qt//:qmllint)",
         "DX_QMLLINT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmllint:Sample.qml)",
-        "DX_QMLLINT_FIXTURE_DIRTY": "$(rootpath //core/quality/tests/fixtures/qmllint:check_dirty.json)",
     },
     tags = ["block-network"],
     target_compatible_with = _LINUX,

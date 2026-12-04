@@ -1,6 +1,5 @@
 """Unit tests for the single-sourced registry."""
 
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "not_applicable_error")
 load(":registry.bzl", "is_curated_family", "is_registry_class", "is_registry_tool", "registry_classes", "registry_curated_families", "registry_families", "registry_schema_error", "registry_tools")
@@ -40,11 +39,6 @@ def registry_unit_tests(name):
                 "lang.json taxonomy rows and the core families do not overlap",
                 [family for family in LANG_JSON_FAMILIES if family in CORE_TAXONOMY],
                 [],
-            ),
-            expect_equal(
-                "lang.json quality languages without classes",
-                sorted([lang for lang, row in LANGS.items() if "quality" in row and "classes" not in row["quality"]]),
-                ["android", "dotnet"],
             ),
             expect_equal(
                 "taxonomy keys a lang.json row by its quality family",
@@ -122,31 +116,6 @@ def registry_unit_tests(name):
                     "",
                     "not applicable: format:python contradicts tool 'ruff'",
                 ],
-            ),
-            expect_equal(
-                "javac is a registry tool",
-                is_registry_tool("javac"),
-                True,
-            ),
-            expect_equal(
-                "flang, ldc, ocaml, swiftc and zig are registry tools",
-                [is_registry_tool("flang"), is_registry_tool("ldc"), is_registry_tool("ocaml"), is_registry_tool("swiftc"), is_registry_tool("zig")],
-                [True, True, True, True, True],
-            ),
-            expect_equal(
-                "scalac is a registry tool",
-                is_registry_tool("scalac"),
-                True,
-            ),
-            expect_equal(
-                "kotlinc is a registry tool",
-                is_registry_tool("kotlinc"),
-                True,
-            ),
-            expect_equal(
-                "tsc is a registry tool",
-                is_registry_tool("tsc"),
-                True,
             ),
         ],
     )

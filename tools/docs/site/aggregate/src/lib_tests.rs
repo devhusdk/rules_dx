@@ -556,9 +556,11 @@ fn vue_components_group_their_members_by_kind() {
             && prop.contains("Member of: [`Button.vue`](Button.md)"),
         "{prop}"
     );
-    assert_eq!(rendered.summary.matches("    - [").count(), 6);
     let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
-    assert_eq!(records.as_array().expect("records").len(), 6);
+    assert_eq!(
+        records.as_array().expect("records").len(),
+        rendered.summary.matches("    - [").count()
+    );
 }
 
 #[test]

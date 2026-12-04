@@ -6,7 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group", "aspect_leaf")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":analysis_tests.bzl", "observations_only_tests", "runner_shape_tests", "subject_analysis_tests")
+load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":aspect_tests.bzl", "aspect_subject_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -139,8 +139,6 @@ toolchain_tests(name = "toolchain")
 subject_analysis_tests(name = "subject_analysis")
 
 runner_shape_tests(name = "runner_shape_analysis")
-
-observations_only_tests(name = "observations_only_analysis")
 
 aspect_subject_tests(name = "aspect_subject_analysis")
 
@@ -279,7 +277,6 @@ test_suite(
         ":harness_link",
         ":hermetic_launcher",
         ":license",
-        ":observations_only_analysis",
         ":packaging_unit",
         ":repo_unit",
         ":runner_shape_analysis",

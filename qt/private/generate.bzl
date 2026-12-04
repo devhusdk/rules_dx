@@ -20,7 +20,7 @@ def _include_args(deps):
             continue
         context = dep[CcInfo].compilation_context
         headers.append(context.headers)
-        for directory in context.includes.to_list() + context.system_includes.to_list() + context.quote_includes.to_list():
+        for directory in context.includes.to_list() + context.system_includes.to_list() + context.external_includes.to_list() + context.quote_includes.to_list():
             args.append("-I" + directory)
         for define in context.defines.to_list():
             args.append("-D" + define)

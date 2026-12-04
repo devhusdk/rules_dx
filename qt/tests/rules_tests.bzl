@@ -497,6 +497,9 @@ def _compile_test_impl(ctx):
     argv = _argv(env, "CppCompile")
     asserts.true(env, "-DDX_QT_SELECTED=1" in argv, "selected copt missing: " + str(argv))
     asserts.true(env, "-Iqt/tests" in argv, "package include missing: " + str(argv))
+    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "Qt headers are not system includes: " + str(argv))
+    asserts.equals(env, [], [arg for arg in argv if arg.startswith(("-I", "/I")) and arg.endswith("/include/QtCore")])
     return analysistest.end(env)
 
 _compile_test = analysistest.make(_compile_test_impl)

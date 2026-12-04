@@ -40,10 +40,10 @@ pub(crate) struct EditVerb {
     pub noop_note: &'static str,
 }
 
-pub(crate) struct DepEdit<'a> {
-    pub verb: &'a EditVerb,
-    pub target: &'a DepTarget,
-    pub selector: &'a str,
+pub(crate) struct DepEdit<'input> {
+    pub verb: &'input EditVerb,
+    pub target: &'input DepTarget,
+    pub selector: &'input str,
     pub edited: String,
     pub kept: String,
 }
@@ -291,12 +291,12 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
         .map(|error| error.to_string())
 }
 
-pub(crate) struct EditIo<'a> {
-    pub workspace: &'a Path,
-    pub runner: &'a dyn dx_process::Runner,
-    pub query_runner: &'a dyn QueryRunner,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
+pub(crate) struct EditIo<'input> {
+    pub workspace: &'input Path,
+    pub runner: &'input dyn dx_process::Runner,
+    pub query_runner: &'input dyn QueryRunner,
+    pub out: &'input mut dyn Write,
+    pub err: &'input mut dyn Write,
 }
 
 pub(crate) fn write_and_refresh(
@@ -823,7 +823,11 @@ fn refresh_plan(
         Ok(Some(registry)) => dependency_sets::resolve(&registry, slice::from_ref(&name)),
         _ => return Some((name.clone(), Err(gone()))),
     };
-    let Some(set) = resolved.ok().and_then(|mut all| all.pop()).map(|t| t.set) else {
+    let Some(set) = resolved
+        .ok()
+        .and_then(|mut all| all.pop())
+        .map(|item| item.set)
+    else {
         return Some((name.clone(), Err(gone())));
     };
     let (request, closure) = match configured.kind {

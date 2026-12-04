@@ -113,7 +113,10 @@ fn a_class_and_its_companion_get_distinct_ids() {
     );
     for synthetic in ["copy", "productArity", "canEqual", "apply", "unapply"] {
         assert!(
-            shard.symbols.iter().all(|s| !s.id.contains(synthetic)),
+            shard
+                .symbols
+                .iter()
+                .all(|text_value| !text_value.id.contains(synthetic)),
             "{synthetic} leaked into {:?}",
             ids(&shard)
         );
@@ -144,7 +147,7 @@ fn without_the_dependency_shard_links_degrade_to_code() {
         square
             .relations
             .as_ref()
-            .is_none_or(|r| r.implements.is_empty())
+            .is_none_or(|reader| reader.implements.is_empty())
     );
     assert_eq!(
         square.doc_markdown,

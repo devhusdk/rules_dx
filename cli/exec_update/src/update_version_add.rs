@@ -23,12 +23,12 @@ const ADD_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     noop_note: "pinned module lock; no-op success; the sum file is not refreshed",
 };
 
-pub(super) struct Io<'a> {
-    pub workspace: &'a Path,
-    pub runner: &'a dyn dx_process::Runner,
-    pub query_runner: &'a dyn QueryRunner,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
+pub(super) struct Io<'input> {
+    pub workspace: &'input Path,
+    pub runner: &'input dyn dx_process::Runner,
+    pub query_runner: &'input dyn QueryRunner,
+    pub out: &'input mut dyn Write,
+    pub err: &'input mut dyn Write,
 }
 
 pub(super) fn add_missing(

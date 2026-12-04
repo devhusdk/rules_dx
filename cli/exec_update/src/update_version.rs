@@ -208,7 +208,7 @@ fn build_request(
         Ok(None) => {
             let head = selector
                 .split_once(':')
-                .map_or(selector.as_str(), |(h, _)| h);
+                .map_or(selector.as_str(), |(handle, _)| handle);
             if !head.is_empty()
                 && !version.is_empty()
                 && !UpdateSet::builtin_names().contains(&head)

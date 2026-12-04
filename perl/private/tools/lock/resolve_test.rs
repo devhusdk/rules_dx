@@ -88,7 +88,7 @@ fn requirements_become_distribution_deps() {
     let packages = packages(CPANFILE, SNAPSHOT).expect("packages");
     let csv = packages
         .iter()
-        .find(|p| p.name == "Text-CSV")
+        .find(|path_value| path_value.name == "Text-CSV")
         .expect("Text-CSV");
     assert_eq!(csv.version, "2.06");
     assert_eq!(csv.deps, vec!["Clone-PP".to_owned()]);

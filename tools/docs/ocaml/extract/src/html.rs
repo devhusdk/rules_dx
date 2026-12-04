@@ -27,7 +27,7 @@ impl Node {
 
     pub fn has_class(&self, class: &str) -> bool {
         self.attr("class")
-            .is_some_and(|list| list.split_whitespace().any(|c| c == class))
+            .is_some_and(|list| list.split_whitespace().any(|ch| ch == class))
     }
 }
 
@@ -59,8 +59,8 @@ pub fn decode(raw: &str) -> String {
                 })
                 .and_then(char::from_u32),
         };
-        if let Some(c) = decoded {
-            out.push(c);
+        if let Some(ch) = decoded {
+            out.push(ch);
             rest = tail;
         } else {
             out.push('&');
@@ -72,17 +72,17 @@ pub fn decode(raw: &str) -> String {
 }
 
 fn split_while(source: &str, keep: impl Fn(char) -> bool) -> (&str, &str) {
-    let end = source.find(|c: char| !keep(c)).unwrap_or(source.len());
+    let end = source.find(|ch: char| !keep(ch)).unwrap_or(source.len());
     source.split_at_checked(end).unwrap_or((source, ""))
 }
 
 fn attributes(source: &str) -> Vec<(String, String)> {
-    let blank = |c: char| c.is_ascii_whitespace();
+    let blank = |ch: char| ch.is_ascii_whitespace();
     let mut attrs = Vec::new();
     let mut rest = source;
     while !rest.is_empty() {
-        rest = rest.trim_start_matches(|c: char| blank(c) || c == '/');
-        let (name, after) = split_while(rest, |c| !blank(c) && c != '=' && c != '/');
+        rest = rest.trim_start_matches(|ch: char| blank(ch) || ch == '/');
+        let (name, after) = split_while(rest, |ch| !blank(ch) && ch != '=' && ch != '/');
         if name.is_empty() {
             break;
         }
@@ -96,11 +96,11 @@ fn attributes(source: &str) -> Vec<(String, String)> {
                 .map(|body| ('"', body))
                 .or_else(|| after_equals.strip_prefix('\'').map(|body| ('\'', body)));
             if let Some((quote, body)) = quoted {
-                let (raw, tail) = split_while(body, |c| c != quote);
+                let (raw, tail) = split_while(body, |ch| ch != quote);
                 value = decode(raw);
                 rest = tail.strip_prefix(quote).unwrap_or(tail);
             } else {
-                let (raw, tail) = split_while(after_equals, |c| !blank(c));
+                let (raw, tail) = split_while(after_equals, |ch| !blank(ch));
                 value = decode(raw);
                 rest = tail;
             }
@@ -156,7 +156,7 @@ pub fn parse(source: &str) -> Vec<Node> {
             continue;
         } else {
             let (head, attribute_source) =
-                split_while(inner, |c| !c.is_ascii_whitespace() && c != '/');
+                split_while(inner, |ch| !ch.is_ascii_whitespace() && ch != '/');
             let name = head.to_ascii_lowercase();
             let node = Node {
                 attrs: attributes(attribute_source),
@@ -266,7 +266,7 @@ fn render(node: &Node, out: &mut String) {
         "strong" | "b" => inline(out, "**"),
         "ul" | "ol" => {
             out.push_str("\n\n");
-            for child in node.children.iter().filter(|c| c.name == "li") {
+            for child in node.children.iter().filter(|ch| ch.name == "li") {
                 out.push_str("- ");
                 let mut item = String::new();
                 render(child, &mut item);

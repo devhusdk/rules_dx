@@ -17,7 +17,10 @@ fn zig(args: &[&str]) -> dx_testing::Run {
             global.to_string_lossy().into_owned(),
         ),
     ];
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let env: Vec<(&str, &str)> = env
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
     dx_testing::run(&dx_testing::env_file("DX_ZIG"), args, &env).expect("zig runs")
 }
 

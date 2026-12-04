@@ -838,7 +838,7 @@ fn settle_changes(
     dx_output::sort_diagnostics(&mut collected.terminal);
     collected
         .changes
-        .sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+        .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
 
     let applied_outcome = apply_collected_changes(
         fs,

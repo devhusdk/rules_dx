@@ -67,7 +67,7 @@ struct Rules {
     patches: PatchDrops,
 }
 
-type Step<'a> = dyn FnMut(&[String]) -> Result<(), DxError> + 'a;
+type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 
 struct Outcome {
     branch: String,
@@ -206,10 +206,10 @@ fn run(
     report_outcomes(out, err, &outcomes, &found.errors, json)
 }
 
-struct Advisories<'a> {
-    workspace: &'a Path,
+struct Advisories<'input> {
+    workspace: &'input Path,
     today: String,
-    ecosystems: &'a BTreeMap<String, Ecosystem>,
+    ecosystems: &'input BTreeMap<String, Ecosystem>,
     loaded: BTreeMap<&'static str, Vec<Advisory>>,
     errors: Vec<LookupError>,
 }
@@ -266,7 +266,7 @@ fn scope_of(full_sets: Vec<String>, found: &Findings) -> Scope {
         .errors
         .iter()
         .map(|error| error.set.as_str())
-        .chain(found.candidates.iter().map(|c| c.set.as_str()));
+        .chain(found.candidates.iter().map(|ch| ch.set.as_str()));
     Scope::new(full_sets).without(pending)
 }
 
@@ -362,18 +362,18 @@ fn cutoff_date(min_age: u32, audit_today: Option<&str>) -> Option<String> {
 fn emit_skip(
     out: &mut dyn Write,
     json: bool,
-    c: &Candidate,
+    ch: &Candidate,
     reason: &dyn Display,
 ) -> Result<(), i32> {
     let line = format!(
         "skipped {}:{} {} -> {}: {}",
-        c.set, c.package, c.current, c.latest, reason
+        ch.set, ch.package, ch.current, ch.latest, reason
     );
     if json {
         emit_built(
             out,
             notice_event(&NoticeEvent {
-                scope: Some(vec![format!("{}:{}", c.set, c.package)]),
+                scope: Some(vec![format!("{}:{}", ch.set, ch.package)]),
                 ..NoticeEvent::info(CODE_UPDATE_PR_SKIPPED, line)
             }),
         )
@@ -574,9 +574,9 @@ fn publish(
     let mut open = open_update_prs(tools, &base)?;
     let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
     let plans = leave_out(plans, &heads);
-    let (stale, kept): (Vec<_>, Vec<_>) = open
-        .drain(..)
-        .partition(|(_, head)| scope.covers(head) && !plans.iter().any(|p| p.branch == *head));
+    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|(_, head)| {
+        scope.covers(head) && !plans.iter().any(|path_value| path_value.branch == *head)
+    });
     open = kept;
     let mut outcomes = Vec::new();
     for group in &plans {
@@ -628,12 +628,12 @@ fn publish(
     Ok(outcomes)
 }
 
-struct Target<'a> {
-    base: &'a str,
-    sha: &'a str,
+struct Target<'input> {
+    base: &'input str,
+    sha: &'input str,
     existing: Option<u64>,
-    rules: &'a Rules,
-    locks: &'a [String],
+    rules: &'input Rules,
+    locks: &'input [String],
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
@@ -654,20 +654,20 @@ fn apply_updates(
 ) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
     for item in &group.items {
-        let c = &item.candidate;
-        patches.drop_fixed(root, c)?;
+        let ch = &item.candidate;
+        patches.drop_fixed(root, ch)?;
         step(&[
             "update".to_owned(),
-            format!("{}:{}", c.set, c.package),
-            c.latest.clone(),
+            format!("{}:{}", ch.set, ch.package),
+            ch.latest.clone(),
             "--apply".to_owned(),
         ])?;
-        let builtin = c.set == github::ACTIONS_SET
-            || c.set == pins::SET
-            || c.set == containers::SET
-            || (c.set == github::BAZELVERSION_SET && c.package == github::BAZELVERSION_PACKAGE);
-        if !builtin && !sets.contains(&c.set.as_str()) {
-            sets.push(&c.set);
+        let builtin = ch.set == github::ACTIONS_SET
+            || ch.set == pins::SET
+            || ch.set == containers::SET
+            || (ch.set == github::BAZELVERSION_SET && ch.package == github::BAZELVERSION_PACKAGE);
+        if !builtin && !sets.contains(&ch.set.as_str()) {
+            sets.push(&ch.set);
         }
     }
     for set in sets {
@@ -728,8 +728,9 @@ fn remote_unchanged(
     let same_tree = git(&["rev-parse", &format!("{remote}^{{tree}}")])
         .ok()
         .zip(git(&["rev-parse", "HEAD^{tree}"]).ok())
-        .is_some_and(|(a, b)| a == b);
-    let same_parent = git(&["rev-parse", &format!("{remote}^")]).is_ok_and(|p| p.trim() == sha);
+        .is_some_and(|(left_value, right_value)| left_value == right_value);
+    let same_parent =
+        git(&["rev-parse", &format!("{remote}^")]).is_ok_and(|path_value| path_value.trim() == sha);
     same_tree && same_parent
 }
 
@@ -1023,8 +1024,9 @@ mod tests {
                 return Err(DxError::failure(format!("{} failed", words[0])));
             }
             if words.contains(&"--apply".to_owned()) && words.len() >= 3 {
-                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n")
-                    .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n").map_err(
+                    |error_value| DxError::from_io(error_value.to_string(), &error_value),
+                )?;
             }
             Ok(())
         }
@@ -1037,7 +1039,7 @@ mod tests {
                     work.join(Ecosystem::Cargo.lockfile()),
                     format!("a\n{}\n", words[2]),
                 )
-                .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                .map_err(|error_value| DxError::from_io(error_value.to_string(), &error_value))?;
             }
             Ok(())
         }
@@ -1283,8 +1285,9 @@ mod tests {
         let mut step = move |words: &[String]| {
             let applying = words.contains(&"--apply".to_owned()) && words.len() >= 3;
             if applying && words[1].starts_with("github-actions") {
-                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n")
-                    .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n").map_err(
+                    |error_value| DxError::from_io(error_value.to_string(), &error_value),
+                )?;
             }
             Ok(())
         };
@@ -1305,7 +1308,7 @@ mod tests {
         .expect("publish");
         let result = |branch: &str| {
             got.iter()
-                .find(|o| o.branch == branch)
+                .find(|other_value| other_value.branch == branch)
                 .expect("outcome")
                 .result
                 .clone()
@@ -1882,18 +1885,18 @@ mod tests {
         .expect("publish");
         let skipped = got
             .iter()
-            .find(|o| o.branch == "dx-update/github-actions")
+            .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
         assert_eq!(skipped.result, Ok(WORKFLOW_SKIP.into()));
         let opened = got
             .iter()
-            .find(|o| o.branch == "dx-update/cargo")
+            .find(|other_value| other_value.branch == "dx-update/cargo")
             .expect("outcome");
         assert!(
             opened
                 .result
                 .as_ref()
-                .is_ok_and(|t| t.starts_with("opened"))
+                .is_ok_and(|item_value| item_value.starts_with("opened"))
         );
         let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("--head dx-update/github-actions"));
@@ -1929,7 +1932,7 @@ mod tests {
         .expect("publish");
         let failed = got
             .iter()
-            .find(|o| o.branch == "dx-update/github-actions")
+            .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
         assert!(failed.result.is_err());
     }

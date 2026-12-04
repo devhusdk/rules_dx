@@ -176,9 +176,9 @@ pub fn cwd(input: &Value) -> Option<PathBuf> {
 pub fn branch_for(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                ch
             } else {
                 '-'
             }
@@ -186,7 +186,7 @@ pub fn branch_for(name: &str) -> String {
         .collect();
     format!(
         "worktree-{}",
-        cleaned.trim_matches(|c| c == '-' || c == '.')
+        cleaned.trim_matches(|ch| ch == '-' || ch == '.')
     )
 }
 
@@ -475,7 +475,7 @@ fn prefix_command_values(word: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-fn program<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
+fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
     let mut i = 0;
     while let Some(word) = words.get(i) {
         if KEYWORDS.contains(word) || (word.contains('=') && !word.starts_with('-')) {
@@ -520,8 +520,8 @@ struct Commands {
 }
 
 impl Commands {
-    fn push(&mut self, c: char) {
-        self.word.get_or_insert_with(String::new).push(c);
+    fn push(&mut self, ch: char) {
+        self.word.get_or_insert_with(String::new).push(ch);
     }
 
     fn mark(&mut self) {
@@ -545,7 +545,7 @@ impl Commands {
 fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
     while i < chars.len() {
         let start = i;
-        while chars.get(i).is_some_and(|c| *c != '\n') {
+        while chars.get(i).is_some_and(|ch| *ch != '\n') {
             i += 1;
         }
         let line: String = chars.get(start..i).unwrap_or_default().iter().collect();
@@ -564,8 +564,8 @@ fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
 
 fn closing_paren(chars: &[char], open: usize) -> usize {
     let mut depth = 0usize;
-    for (i, c) in chars.iter().enumerate().skip(open) {
-        match c {
+    for (i, ch) in chars.iter().enumerate().skip(open) {
+        match ch {
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
@@ -596,10 +596,10 @@ fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> 
         }
         '`' => {
             let mut close = i + 1;
-            while let Some(&c) = chars.get(close)
-                && c != '`'
+            while let Some(&ch) = chars.get(close)
+                && ch != '`'
             {
-                if c == '\\' {
+                if ch == '\\' {
                     close += 1;
                 }
                 close += 1;
@@ -618,34 +618,34 @@ fn commands(script: &str) -> Vec<Vec<String>> {
     let mut cmds = Commands::default();
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut i = 0;
-    while let Some(&c) = chars.get(i) {
+    while let Some(&ch) = chars.get(i) {
         if let Some(next) = substitution(&chars, i, &mut cmds) {
             i = next;
             continue;
         }
-        match c {
+        match ch {
             '\'' => {
                 cmds.mark();
                 i += 1;
-                while let Some(&q) = chars.get(i)
-                    && q != '\''
+                while let Some(&query) = chars.get(i)
+                    && query != '\''
                 {
-                    cmds.push(q);
+                    cmds.push(query);
                     i += 1;
                 }
             }
             '"' => {
                 cmds.mark();
                 i += 1;
-                while let Some(&q) = chars.get(i)
-                    && q != '"'
+                while let Some(&query) = chars.get(i)
+                    && query != '"'
                 {
                     if let Some(next) = substitution(&chars, i, &mut cmds) {
                         i = next;
                         continue;
                     }
-                    let mut pushed = q;
-                    if q == '\\'
+                    let mut pushed = query;
+                    if query == '\\'
                         && let Some(&escaped) = chars.get(i + 1)
                     {
                         i += 1;
@@ -664,7 +664,7 @@ fn commands(script: &str) -> Vec<Vec<String>> {
                 }
             }
             '#' if cmds.word.is_none() => {
-                while chars.get(i).is_some_and(|q| *q != '\n') {
+                while chars.get(i).is_some_and(|query| *query != '\n') {
                     i += 1;
                 }
                 continue;
@@ -681,15 +681,15 @@ fn commands(script: &str) -> Vec<Vec<String>> {
                 if strip {
                     i += 1;
                 }
-                while chars.get(i).is_some_and(|c| *c == ' ' || *c == '\t') {
+                while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
                     i += 1;
                 }
                 let mut tag = String::new();
-                while let Some(&t) = chars.get(i) {
-                    match t {
+                while let Some(&item) = chars.get(i) {
+                    match item {
                         '\'' | '"' | '\\' => {}
-                        _ if t.is_whitespace() || ";&|()<>".contains(t) => break,
-                        _ => tag.push(t),
+                        _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
+                        _ => tag.push(item),
                     }
                     i += 1;
                 }
@@ -707,8 +707,8 @@ fn commands(script: &str) -> Vec<Vec<String>> {
                 continue;
             }
             ';' | '&' | '|' | '(' | ')' => cmds.end_command(),
-            c if c.is_whitespace() => cmds.end_word(),
-            c => cmds.push(c),
+            ch if ch.is_whitespace() => cmds.end_word(),
+            ch => cmds.push(ch),
         }
         i += 1;
     }
@@ -742,7 +742,7 @@ fn collect_segments(script: &str, depth: usize, out: &mut Vec<Vec<String>>) {
     }
 }
 
-fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
+fn shell_script<'life_a>(args: &[&'life_a str]) -> Option<&'life_a str> {
     let mut command = false;
     let mut rest = args.iter();
     while let Some(&word) = rest.next() {
@@ -822,7 +822,7 @@ pub enum Guard {
 }
 
 /// The `LeaseLookup` type.
-pub type LeaseLookup<'a> = &'a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
+pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
 
 const SLOT_SWITCHING: &[&str] = &[
     "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
@@ -925,7 +925,7 @@ fn decide(
     }
     let codex_thread = codex_thread(env_get);
     let subagent_thread = field(input, "session_id").filter(|id| {
-        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|t| t != id)
+        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|item| item != id)
     });
     if let Some(agent) = field(input, "agent_id").or(subagent_thread)
         && runs_dx(command)

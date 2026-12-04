@@ -268,7 +268,7 @@ fn analyze(root: &Path) -> Vec<Value> {
 fn codes(diagnostics: &[Value]) -> Set {
     diagnostics
         .iter()
-        .map(|d| d["code"].as_str().expect("code").to_owned())
+        .map(|dir| dir["code"].as_str().expect("code").to_owned())
         .collect()
 }
 

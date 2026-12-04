@@ -210,10 +210,12 @@ impl NewTag {
             check_safe(key)?;
             match arg {
                 Arg::Str(value) => check_safe(value)?,
-                Arg::List(values) => values.iter().try_for_each(|v| check_safe(v))?,
-                Arg::Dict(entries) => entries.iter().try_for_each(|(k, v)| {
-                    check_safe(k)?;
-                    check_safe(v)
+                Arg::List(values) => values
+                    .iter()
+                    .try_for_each(|value_value| check_safe(value_value))?,
+                Arg::Dict(entries) => entries.iter().try_for_each(|(key_value, value_value)| {
+                    check_safe(key_value)?;
+                    check_safe(value_value)
                 })?,
             }
         }
@@ -240,8 +242,8 @@ impl NewTag {
                 }
                 Arg::Dict(entries) => {
                     out.push_str(&format!("    {key} = {{\n"));
-                    for (k, v) in entries {
-                        out.push_str(&format!("        \"{k}\": \"{v}\",\n"));
+                    for (key_value, value_value) in entries {
+                        out.push_str(&format!("        \"{key_value}\": \"{value_value}\",\n"));
                     }
                     out.push_str("    },\n");
                 }
@@ -254,15 +256,15 @@ impl NewTag {
 
 /// The `CargoHub` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CargoHub<'a> {
+pub struct CargoHub<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `cargo_lockfile` field.
-    pub cargo_lockfile: Option<&'a str>,
+    pub cargo_lockfile: Option<&'life_a str>,
     /// The `lockfile` field.
-    pub lockfile: Option<&'a str>,
+    pub lockfile: Option<&'life_a str>,
     /// The `manifests` field.
-    pub manifests: Vec<&'a Str>,
+    pub manifests: Vec<&'life_a Str>,
     /// The `line` field.
     pub line: usize,
 }
@@ -282,11 +284,11 @@ pub enum RepinPolicy {
 
 /// The `MavenInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MavenInstall<'a> {
+pub struct MavenInstall<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock_file` field.
-    pub lock_file: Option<&'a str>,
+    pub lock_file: Option<&'life_a str>,
     /// The `fail_if_repin_required` field.
     pub fail_if_repin_required: RepinPolicy,
     /// The `line` field.
@@ -295,209 +297,209 @@ pub struct MavenInstall<'a> {
 
 /// The `NpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NpmLock<'a> {
+pub struct NpmLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `pnpm_lock` field.
-    pub pnpm_lock: Option<&'a str>,
+    pub pnpm_lock: Option<&'life_a str>,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `UvProject` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UvProject<'a> {
+pub struct UvProject<'life_a> {
     /// The `hub_name` field.
-    pub hub_name: &'a str,
+    pub hub_name: &'life_a str,
     /// The `pyproject` field.
-    pub pyproject: &'a str,
+    pub pyproject: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `GoModFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GoModFile<'a> {
+pub struct GoModFile<'life_a> {
     /// The `go_mod` field.
-    pub go_mod: &'a str,
+    pub go_mod: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `RubyLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RubyLock<'a> {
+pub struct RubyLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `CpanInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CpanInstall<'a> {
+pub struct CpanInstall<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `JuliaManifest` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct JuliaManifest<'a> {
+pub struct JuliaManifest<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lockfile` field.
-    pub lockfile: &'a str,
+    pub lockfile: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `ComposerLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ComposerLock<'a> {
+pub struct ComposerLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `LuaRocksLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LuaRocksLock<'a> {
+pub struct LuaRocksLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `FpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FpmLock<'a> {
+pub struct FpmLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `ZigLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ZigLock<'a> {
+pub struct ZigLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `DubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DubLock<'a> {
+pub struct DubLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `NugetLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NugetLock<'a> {
+pub struct NugetLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `AnsibleCollections` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AnsibleCollections<'a> {
+pub struct AnsibleCollections<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `BicepLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BicepLock<'a> {
+pub struct BicepLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `OpamPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OpamPackages<'a> {
+pub struct OpamPackages<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `SwiftPmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SwiftPmLock<'a> {
+pub struct SwiftPmLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `HaskellPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HaskellPackages<'a> {
+pub struct HaskellPackages<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `PubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PubLock<'a> {
+pub struct PubLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
 
 /// The `MixLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MixLock<'a> {
+pub struct MixLock<'life_a> {
     /// The `name` field.
-    pub name: &'a str,
+    pub name: &'life_a str,
     /// The `lock` field.
-    pub lock: &'a str,
+    pub lock: &'life_a str,
     /// The `line` field.
     pub line: usize,
 }
@@ -586,7 +588,10 @@ impl ModuleFile {
 
     /// The `calls_named` function.
     #[inline]
-    pub fn calls_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Call> + 'a {
+    pub fn calls_named<'life_a>(
+        &'life_a self,
+        name: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
         self.calls.iter().filter(move |call| call.name == name)
     }
 
@@ -948,7 +953,8 @@ impl ModuleFile {
     pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
         let mut out = Vec::new();
         for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(Value::Ident(v)) if v == binding) {
+            if !matches!(call.positional.first(), Some(Value::Ident(value_value)) if value_value == binding)
+            {
                 continue;
             }
             for value in call.positional.iter().skip(1) {
@@ -1088,7 +1094,7 @@ impl ModuleFile {
     pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
         let proxies = self.crate_proxies();
         for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(Value::Ident(v)) if proxies.contains(&v.as_str()))
+            if !matches!(call.positional.first(), Some(Value::Ident(value_value)) if proxies.contains(&value_value.as_str()))
             {
                 continue;
             }
@@ -1576,34 +1582,34 @@ impl ModuleFile {
             .collect()
     }
 
-    fn dx_tags<'a>(
-        &'a self,
+    fn dx_tags<'life_a>(
+        &'life_a self,
         lang: &str,
         name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + 'a {
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
         let repo = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
         self.tags_of(&format!("@{repo}//{lang}:extensions.bzl"), name, tag)
             .chain(self.tags_of(&format!("//{lang}:extensions.bzl"), name, tag))
     }
 
-    fn tags<'a>(
-        &'a self,
+    fn tags<'life_a>(
+        &'life_a self,
         module: &str,
         file: &str,
         name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + 'a {
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
         let repo = self.repo_name(module).unwrap_or(module);
         self.tags_of(&format!("@{repo}//{file}"), name, tag)
     }
 
-    fn tags_of<'a>(
-        &'a self,
+    fn tags_of<'life_a>(
+        &'life_a self,
         label: &str,
         name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + use<'a> {
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + use<'life_a> {
         let proxies: Vec<&str> = self
             .calls_named("use_extension")
             .filter(|call| {
@@ -1613,7 +1619,7 @@ impl ModuleFile {
             .filter_map(|call| call.binding.as_deref())
             .collect();
         self.calls.iter().filter(move |call| {
-            matches!(call.name.rsplit_once('.'), Some((proxy, t)) if t == tag && proxies.contains(&proxy))
+            matches!(call.name.rsplit_once('.'), Some((proxy, item_value)) if item_value == tag && proxies.contains(&proxy))
         })
     }
 
@@ -1671,7 +1677,11 @@ impl ModuleFile {
             splice(&self.source, self.source.len(), &text)?
         };
         let reparsed = Self::parse(&out)?;
-        if reparsed.bazel_dep_version(name).map(|v| v.value.as_str()) != Ok(version) {
+        if reparsed
+            .bazel_dep_version(name)
+            .map(|value_value| value_value.value.as_str())
+            != Ok(version)
+        {
             return Err(ModuleError::NoInsertPoint {
                 reason: "insert did not round-trip".to_owned(),
             });
@@ -1871,13 +1881,13 @@ impl ModuleFile {
         let mut expected: Vec<String> = self
             .maven_artifacts()?
             .iter()
-            .map(|s| s.value.clone())
+            .map(|text_value| text_value.value.clone())
             .collect();
         expected.push(coordinate.to_owned());
         let after: Vec<String> = reparsed
             .maven_artifacts()?
             .iter()
-            .map(|s| s.value.clone())
+            .map(|text_value| text_value.value.clone())
             .collect();
         let mut sorted_expected = expected.clone();
         sorted_expected.sort();
@@ -1942,7 +1952,7 @@ impl ModuleFile {
         }
         if value
             .chars()
-            .any(|c| c == '"' || c == '\'' || c == '\\' || c.is_control())
+            .any(|ch| ch == '"' || ch == '\'' || ch == '\\' || ch.is_control())
         {
             return Err(ModuleError::UnsafeString {
                 value: value.to_owned(),
@@ -1969,7 +1979,7 @@ impl ModuleFile {
 /// The `compare_module_versions` function.
 #[must_use]
 #[inline]
-pub fn compare_module_versions(a: &str, b: &str) -> Ordering {
+pub fn compare_module_versions(left_value: &str, b: &str) -> Ordering {
     use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
         let version = version.split_once('+').map_or(version, |(head, _)| head);
@@ -1979,35 +1989,43 @@ pub fn compare_module_versions(a: &str, b: &str) -> Ordering {
         };
         (release.split('.').collect(), pre)
     }
-    fn identifier(a: &str, b: &str) -> Ordering {
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-        match (digits(a), digits(b)) {
+    fn identifier(left_value: &str, b: &str) -> Ordering {
+        let digits = |text_value: &str| {
+            !text_value.is_empty() && text_value.bytes().all(|ch| ch.is_ascii_digit())
+        };
+        match (digits(left_value), digits(second)) {
             (true, true) => {
-                let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
-                a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+                let (left_value, second) = (
+                    left_value.trim_start_matches('0'),
+                    second.trim_start_matches('0'),
+                );
+                left_value
+                    .len()
+                    .cmp(&second.len())
+                    .then_with(|| left_value.cmp(second))
             }
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
-            (false, false) => a.cmp(b),
+            (false, false) => left_value.cmp(second),
         }
     }
-    fn identifiers(a: &[&str], b: &[&str]) -> Ordering {
-        for (x, y) in a.iter().zip(b) {
+    fn identifiers(left_value: &[&str], b: &[&str]) -> Ordering {
+        for (x, y) in left_value.iter().zip(second) {
             let order = identifier(x, y);
             if order != Ordering::Equal {
                 return order;
             }
         }
-        a.len().cmp(&b.len())
+        left_value.len().cmp(&second.len())
     }
-    match (a.is_empty(), b.is_empty()) {
+    match (left_value.is_empty(), second.is_empty()) {
         (true, true) => return Ordering::Equal,
         (true, false) => return Ordering::Greater,
         (false, true) => return Ordering::Less,
         (false, false) => {}
     }
-    let (release_a, pre_a) = split(a);
-    let (release_b, pre_b) = split(b);
+    let (release_a, pre_a) = split(left_value);
+    let (release_b, pre_b) = split(second);
     identifiers(&release_a, &release_b).then_with(|| match (pre_a, pre_b) {
         (None, None) => Ordering::Equal,
         (Some(_), None) => Ordering::Less,
@@ -2019,7 +2037,7 @@ pub fn compare_module_versions(a: &str, b: &str) -> Ordering {
 fn check_safe(value: &str) -> Result<(), ModuleError> {
     if value
         .chars()
-        .any(|c| c == '"' || c == '\'' || c == '\\' || c.is_control())
+        .any(|ch| ch == '"' || ch == '\'' || ch == '\\' || ch.is_control())
     {
         return Err(ModuleError::UnsafeString {
             value: value.to_owned(),
@@ -2056,7 +2074,7 @@ fn splice(source: &str, at: usize, text: &str) -> Result<String, ModuleError> {
     Ok(out)
 }
 
-fn listed<'a>(items: &'a [Value], value: &str) -> Option<&'a Str> {
+fn listed<'life_a>(items: &'life_a [Value], value: &str) -> Option<&'life_a Str> {
     items.iter().find_map(|item| match item {
         Value::Str(literal) if literal.value == value => Some(literal),
         Value::Str(_)
@@ -2380,11 +2398,11 @@ pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
         .collect())
 }
 
-fn literal<'a>(
-    call: &'a Call,
+fn literal<'life_a>(
+    call: &'life_a Call,
     tag: &'static str,
     key: &str,
-) -> Result<Option<&'a str>, ModuleError> {
+) -> Result<Option<&'life_a str>, ModuleError> {
     match call.arg(key) {
         None if !call.unpacked => Ok(None),
         Some(Value::Str(literal)) => Ok(Some(literal.value.as_str())),
@@ -2395,14 +2413,18 @@ fn literal<'a>(
     }
 }
 
-fn required<'a>(call: &'a Call, tag: &'static str, key: &str) -> Result<&'a str, ModuleError> {
+fn required<'life_a>(
+    call: &'life_a Call,
+    tag: &'static str,
+    key: &str,
+) -> Result<&'life_a str, ModuleError> {
     literal(call, tag, key)?.ok_or(ModuleError::ComputedHub {
         tag,
         line: call.line,
     })
 }
 
-fn extension_arg<'a>(call: &'a Call, index: usize, key: &str) -> Option<&'a str> {
+fn extension_arg<'life_a>(call: &'life_a Call, index: usize, key: &str) -> Option<&'life_a str> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
         Some(Value::Str(literal)) => Some(&literal.value),
         _ => None,
@@ -2769,5 +2791,5 @@ fn valid_repo_name(name: &str) -> bool {
     chars
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }

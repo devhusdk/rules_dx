@@ -15,12 +15,12 @@ const BUF: PinnedTool<'static> = PinnedTool {
     label: "@dx_tools//:buf",
 };
 
-pub(crate) struct Context<'a> {
-    pub workspace: &'a Path,
-    pub runner: &'a dyn dx_process::Runner,
-    pub query_runner: &'a dyn QueryRunner,
-    pub startup: &'a [String],
-    pub temp_dir: &'a Path,
+pub(crate) struct Context<'input> {
+    pub workspace: &'input Path,
+    pub runner: &'input dyn dx_process::Runner,
+    pub query_runner: &'input dyn QueryRunner,
+    pub startup: &'input [String],
+    pub temp_dir: &'input Path,
 }
 
 pub(crate) fn resolve_options(

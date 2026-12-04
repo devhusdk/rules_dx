@@ -67,12 +67,12 @@ impl TestEnv {
         ExitZero
     }
 
-    pub(crate) fn env<'a>(
-        &'a self,
-        runner: &'a dyn Runner,
-        out: &'a mut Vec<u8>,
-        err: &'a mut Vec<u8>,
-    ) -> Env<'a> {
+    pub(crate) fn env<'input>(
+        &'input self,
+        runner: &'input dyn Runner,
+        out: &'input mut Vec<u8>,
+        err: &'input mut Vec<u8>,
+    ) -> Env<'input> {
         Env {
             workspace: &self.workspace,
             runner,

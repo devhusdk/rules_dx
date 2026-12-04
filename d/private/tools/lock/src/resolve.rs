@@ -64,7 +64,7 @@ impl Ord for Version {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
-                (Some(a), Some(b)) => a.cmp(b),
+                (Some(left_value), Some(second)) => left_value.cmp(second),
             })
     }
 }
@@ -196,10 +196,10 @@ pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range
 }
 
 /// The `Dub` struct.
-pub struct Dub<'a> {
+pub struct Dub<'input> {
     manifest: String,
     state: String,
-    download: &'a dyn Download,
+    download: &'input dyn Download,
 }
 
 #[derive(Clone)]
@@ -208,11 +208,11 @@ struct Described {
     nested: BTreeMap<String, Vec<Range>>,
 }
 
-impl<'a> Dub<'a> {
+impl<'input> Dub<'input> {
     /// The `new` function.
     #[must_use]
     #[inline]
-    pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
+    pub fn new(spec: &Spec, download: &'input dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
             state: spec.state.first().cloned().unwrap_or_default(),
@@ -268,7 +268,7 @@ impl<'a> Dub<'a> {
         listed[name]
             .iter()
             .filter(|(version, _)| allowed(version))
-            .max_by(|a, b| a.0.cmp(&b.0))
+            .max_by(|left_value, second| left_value.0.cmp(&second.0))
             .map(|(_, text)| text.clone())
             .ok_or_else(|| {
                 let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
@@ -484,7 +484,7 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
     Ok(members)
 }
 
-fn unchanged<'l>(old: &'l Lock, name: &str, version: &str) -> Option<&'l Package> {
+fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
     old.packages.iter().find(|package| {
         package.name == name
             && package.version == version
@@ -576,7 +576,7 @@ impl Resolver for Dub<'_> {
                     .map(String::as_str);
                 let version = self.pick(name, ranges, selected, &mut listed)?;
                 let key = (name.clone(), version.clone());
-                if let Entry::Vacant(e) = described.entry(key) {
+                if let Entry::Vacant(err) = described.entry(key) {
                     let entry = match old.and_then(|lock| unchanged(lock, name, &version)) {
                         Some(package) => Described {
                             nested: package
@@ -588,7 +588,7 @@ impl Resolver for Dub<'_> {
                         },
                         None => self.describe(name, &version)?,
                     };
-                    let _unused11 = e.insert(entry);
+                    let _unused11 = err.insert(entry);
                 }
                 let _unused12 = next.insert(name.clone(), version);
             }

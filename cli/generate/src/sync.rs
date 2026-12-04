@@ -251,9 +251,9 @@ fn user_owned(path: &str) -> bool {
     KEPT.contains(&top)
 }
 
-struct Stale<'a> {
-    keep: &'a BTreeSet<&'a str>,
-    kept_dirs: &'a [String],
+struct Stale<'input> {
+    keep: &'input BTreeSet<&'input str>,
+    kept_dirs: &'input [String],
 }
 
 impl Stale<'_> {
@@ -365,7 +365,7 @@ impl Snapshot {
             .transpose()?;
         let mut root_texts = BTreeMap::new();
         let mut targets = BTreeSet::new();
-        for config in TOOL_CONFIGS.iter().filter(|c| !c.references.is_empty()) {
+        for config in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
             let Some(name) = config
                 .files
                 .iter()

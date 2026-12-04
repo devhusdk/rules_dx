@@ -13,13 +13,13 @@ use dx_exec_core::common::{
 };
 use dx_plan::reports::{PlannedReport, ReportError, render_sarif_with_failures};
 
-pub(crate) struct StandardReports<'a> {
-    pub workspace: &'a Path,
-    pub collected: &'a Collected,
-    pub sources: &'a BTreeMap<String, SourceRead>,
-    pub status: &'a [DiagnosticEvent],
-    pub planned: &'a [PlannedReport],
-    pub output: &'a OutputMode,
+pub(crate) struct StandardReports<'input> {
+    pub workspace: &'input Path,
+    pub collected: &'input Collected,
+    pub sources: &'input BTreeMap<String, SourceRead>,
+    pub status: &'input [DiagnosticEvent],
+    pub planned: &'input [PlannedReport],
+    pub output: &'input OutputMode,
     pub stdout_report: bool,
 }
 

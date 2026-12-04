@@ -15,7 +15,7 @@ use shard_test_support::{extension, shard};
 const PREFIX: &str = "go:example.com/ledger/money:";
 const SOURCE: &str = "tools/docs/go/fixture/money.go";
 
-fn symbol<'a>(shard: &'a DocIr, name: &str) -> &'a Symbol {
+fn symbol<'input>(shard: &'input DocIr, name: &str) -> &'input Symbol {
     shard_test_support::symbol(shard, &format!("{PREFIX}{name}")).unwrap()
 }
 
@@ -47,7 +47,7 @@ fn the_fixture_shard_maps_every_shape() {
     ] {
         assert_eq!(symbol(&shard, name).kind(), kind, "{name}");
     }
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|text| text.id.as_str()).collect();
     for hidden in ["audit", "balance", "round", "WindowsOnly"] {
         assert!(
             !ids.iter().any(|id| id.ends_with(hidden)),
@@ -106,7 +106,7 @@ fn build_constraints_follow_the_configured_goos() {
     let windows = shard("DX_FIXTURE_WINDOWS_SHARD").unwrap();
     let only = symbol(&windows, "WindowsOnly");
     assert_eq!(
-        only.source.as_ref().map(|s| s.file.as_str()),
+        only.source.as_ref().map(|text| text.file.as_str()),
         Some("tools/docs/go/fixture/windows.go")
     );
     let module = symbol(&windows, "money");

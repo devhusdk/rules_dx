@@ -65,7 +65,7 @@ fn crate_name(label: &str) -> Option<String> {
         parts.len() == 3
             && parts
                 .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                .all(|part| !part.is_empty() && part.bytes().all(|second| second.is_ascii_digit()))
     };
     let target = target.split_once("__").map_or(target, |(krate, _)| krate);
     let name = target
@@ -87,7 +87,7 @@ fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
     let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
     let projects = module.uv_projects().ok()?;
     let project = projects.iter().find(|project| {
-        dx_module_bazel::label_path(project.pyproject).is_ok_and(|p| p == manifest)
+        dx_module_bazel::label_path(project.pyproject).is_ok_and(|path_value| path_value == manifest)
     })?;
     Some(project.hub_name.to_owned())
 }
@@ -212,7 +212,7 @@ fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck:
         let line = text
             .bytes()
             .take(artifact.span.start)
-            .filter(|byte| *byte == b'\n')
+            .filter(|byte| *byte == second'\n')
             .count()
             + 1;
         let coordinate = format!("{group}:{name}");
@@ -227,7 +227,7 @@ fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck:
 
 fn underscored(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
         .collect()
 }
 
@@ -315,7 +315,7 @@ fn named_in_deps(
     };
     let labels: Vec<String> = labels
         .iter()
-        .map(|l| underscored(&l.to_lowercase()))
+        .map(|line_value| underscored(&line_value.to_lowercase()))
         .collect();
     let Ok(declared) = dx_depcheck::declared(eco, manifest) else {
         return Vec::new();
@@ -382,7 +382,7 @@ pub(super) fn find(
             }
         }
     }
-    out.sort_by(|a, b| (&a.set, &a.name).cmp(&(&b.set, &b.name)));
+    out.sort_by(|left_value, second| (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name)));
     out.dedup();
     Ok(out)
 }
@@ -461,7 +461,7 @@ pub(super) fn find_missing(
             }
         }
     }
-    out.sort_by(|a, b| (&a.set, &a.name).cmp(&(&b.set, &b.name)));
+    out.sort_by(|left_value, second| (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name)));
     out.dedup_by(|later, kept| {
         let same = later.set == kept.set && later.name == kept.name;
         if same && matches!(later.via, Via::Label(_)) {
@@ -503,7 +503,7 @@ fn missing_hubs(
                 || Path::new(name)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
-                || excepted.iter().any(|e| e == name)
+                || excepted.iter().any(|err| err == name)
             {
                 continue;
             }
@@ -631,9 +631,9 @@ mod tests {
         }
     }
 
-    struct Labels<'a>(&'a str);
+    struct Labels<'input>(&'input str);
 
-    struct HubAndUser<'a>(&'a str, &'a str);
+    struct HubAndUser<'input>(&'input str, &'input str);
 
     fn at_hub(ecosystem: &str, text: &str) -> String {
         let hub = dx_families::hub(ecosystem)
@@ -748,7 +748,7 @@ mod tests {
             "@@rules_rust++crate+crates//serde-1.0.229:serde-1.0.229\n@@rules_rust++crate+crates//:cc\n",
         );
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -761,7 +761,7 @@ mod tests {
         let resolved = cargo_set(root, manifest);
         let query = Labels("@@rules_rust++crate+crates//:ripgrep__rg\n");
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -794,7 +794,7 @@ mod tests {
         );
         write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &Labels("//app:lib\n"), &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -807,7 +807,7 @@ mod tests {
         let labels = at_hub("cargo", "@{hub}//:cc\n");
         let query = Labels(&labels);
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -815,7 +815,7 @@ mod tests {
         find(root, resolved, &Labels(labels), &[])
             .expect("hubs")
             .into_iter()
-            .map(|u| u.name)
+            .map(|unit| unit.name)
             .collect()
     }
 
@@ -941,7 +941,7 @@ mod tests {
         );
         write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &NoQuery, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -1004,7 +1004,7 @@ mod tests {
             find(root, &resolved, query, &[])
                 .expect("hubs")
                 .into_iter()
-                .map(|u| u.name)
+                .map(|unit| unit.name)
                 .collect()
         };
         assert_eq!(names(&NoQuery), ["github.com/a/b", "github.com/c/d"]);

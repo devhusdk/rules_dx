@@ -12,7 +12,7 @@ fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     out
 }
 
-fn rows_in<'a>(facts: &'a Facts, section: &str) -> Vec<&'a Row> {
+fn rows_in<'input>(facts: &'input Facts, section: &str) -> Vec<&'input Row> {
     facts
         .rows
         .iter()
@@ -42,7 +42,7 @@ fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
         .conformance
         .entries
         .iter()
-        .filter(|e| e.lang == row.name && e.capability == test)
+        .filter(|err| err.lang == row.name && err.capability == test)
         .collect();
     if entries.is_empty() {
         return "pending".to_owned();
@@ -50,18 +50,18 @@ fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     let ids = |status: &str| -> Vec<String> {
         entries
             .iter()
-            .filter(|e| e.status == status)
-            .map(|e| format!("`{}`", e.platform))
+            .filter(|err| err.status == status)
+            .map(|err| format!("`{}`", err.platform))
             .collect()
     };
     let mut parts = Vec::new();
     let run = ids("run");
     if run.len() == entries.len() {
-        let every = entries.iter().any(|e| e.platform == "*")
+        let every = entries.iter().any(|err| err.platform == "*")
             || facts
                 .platforms
                 .iter()
-                .all(|p| entries.iter().any(|e| e.platform == p.id));
+                .all(|path| entries.iter().any(|err| err.platform == path.id));
         return if every {
             "all".to_owned()
         } else {
@@ -73,8 +73,8 @@ fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     }
     let mut reasons: Vec<&str> = entries
         .iter()
-        .filter(|e| e.status == "n/a")
-        .map(|e| e.reason.as_str())
+        .filter(|err| err.status == "n/a")
+        .map(|err| err.reason.as_str())
         .collect();
     reasons.dedup();
     for reason in reasons {
@@ -83,7 +83,7 @@ fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     let pending = ids("pending");
     if !pending.is_empty() {
         parts.push(
-            if run.is_empty() && entries.iter().all(|e| e.status != "n/a") {
+            if run.is_empty() && entries.iter().all(|err| err.status != "n/a") {
                 "pending".to_owned()
             } else {
                 format!("pending on {}", pending.join(", "))
@@ -102,7 +102,7 @@ fn unsupported_cell(
     let declared = facts.platform_not_applicable.get(&row.name);
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for platform in &facts.platforms {
-        let reason = match declared.and_then(|d| d.get(&platform.id)) {
+        let reason = match declared.and_then(|dir| dir.get(&platform.id)) {
             Some(reason) => reason.clone(),
             None if row.section == "languages" && lang_supports(facts, row, &platform.id) => {
                 continue;
@@ -112,7 +112,7 @@ fn unsupported_cell(
             None => "not tested yet".to_owned(),
         };
         let id = format!("`{}`", platform.id);
-        match groups.iter_mut().find(|(r, _)| *r == reason) {
+        match groups.iter_mut().find(|(reader, _)| *reader == reason) {
             Some((_, ids)) => ids.push(id),
             None => groups.push((reason, vec![id])),
         }
@@ -252,11 +252,11 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
     found
         .iter()
         .map(|tool| {
-            let unsupported = facts.support.iter().any(|r| {
-                r.tool == *tool
-                    && r.capability == capability
-                    && row.families.contains(&r.family)
-                    && r.platforms.is_empty()
+            let unsupported = facts.support.iter().any(|reader| {
+                reader.tool == *tool
+                    && reader.capability == capability
+                    && row.families.contains(&reader.family)
+                    && reader.platforms.is_empty()
             });
             let mut cell = format!("`{tool}`");
             if unsupported {
@@ -293,10 +293,10 @@ fn not_on(facts: &Facts, declared: &BTreeMap<String, String>) -> String {
     let notes: Vec<String> = facts
         .platforms
         .iter()
-        .filter_map(|p| {
+        .filter_map(|path| {
             declared
-                .get(&p.id)
-                .map(|reason| format!("`{}`: {reason}", p.id))
+                .get(&path.id)
+                .map(|reason| format!("`{}`: {reason}", path.id))
         })
         .collect();
     if notes.is_empty() {

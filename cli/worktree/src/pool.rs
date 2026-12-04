@@ -289,8 +289,11 @@ impl Record {
 /// The `Pool` struct.
 #[derive(Debug, Clone)]
 pub struct Pool {
+    /// The `main` field.
     pub main: PathBuf,
+    /// The `base` field.
     pub base: PathBuf,
+    /// The `lock_wait` field.
     pub lock_wait: Duration,
 }
 

@@ -243,14 +243,17 @@ impl Tool {
         base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
     }
 
-    fn root_file<'a>(&self, root_files: &'a BTreeSet<String>) -> Option<&'a str> {
+    fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
         root_file(self.config, root_files)
     }
 }
 
 /// The `root_file` function.
 #[inline]
-pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> Option<&'a str> {
+pub fn root_file<'input>(
+    config: &ToolConfig,
+    root_files: &'input BTreeSet<String>,
+) -> Option<&'input str> {
     config
         .files
         .iter()
@@ -287,10 +290,10 @@ fn with_named(config: Option<&DxConfig>, families: &BTreeSet<String>) -> BTreeSe
     all
 }
 
-fn selected_tools<'a>(
-    selection: &'a dx_config::Selection,
+fn selected_tools<'input>(
+    selection: &'input dx_config::Selection,
     families: &BTreeSet<String>,
-) -> BTreeSet<&'a str> {
+) -> BTreeSet<&'input str> {
     let mut selected = BTreeSet::new();
     for (id, family) in &selection.families {
         if !families.contains(id) {
@@ -566,8 +569,8 @@ enum Value {
     Dict(Vec<(String, Self)>),
 }
 
-struct Literal<'a> {
-    rest: &'a str,
+struct Literal<'input> {
+    rest: &'input str,
 }
 
 impl Literal<'_> {

@@ -829,7 +829,9 @@ fn join(left: Value, right: Value) -> Value {
     }
 }
 
-fn strings<'a>(items: impl Iterator<Item = Option<&'a AstExpr>>) -> Option<BTreeSet<String>> {
+fn strings<'input>(
+    items: impl Iterator<Item = Option<&'input AstExpr>>,
+) -> Option<BTreeSet<String>> {
     items
         .map(|item| match item.map(|item| &item.node) {
             Some(ExprP::Literal(AstLiteral::String(literal))) => Some(literal.node.clone()),

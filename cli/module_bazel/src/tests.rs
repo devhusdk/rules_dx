@@ -237,7 +237,8 @@ fn calls_read_literals_bindings_and_repo_aliases() {
         ]
     );
     assert_eq!(
-        file.bazel_dep_version("rules_cc").map(|v| v.value.as_str()),
+        file.bazel_dep_version("rules_cc")
+            .map(|value_value| value_value.value.as_str()),
         Ok("0.2.22")
     );
 }
@@ -247,7 +248,10 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
     let source = "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\", repo_name = \"jvm\")\n\nmvn = use_extension(\n    \"@jvm//:extensions.bzl\",\n    \"maven\",\n)\nmvn.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",  # \"fake:dep:1.0\"\n        'org.example:demo:jar:tests:1.0.0',\n    ],\n    repositories = [\"https://repo1.maven.org/maven2\"],\n)\nmvn.install(name = \"other\")\nother = use_extension(\"@other//:extensions.bzl\", \"maven\")\nother.install(artifacts = [\"no:no:1\"])\nmaven.install(artifacts = [\"no:no:2\"])\n";
     let file = parse(source);
     let artifacts = file.maven_artifacts().expect("artifacts");
-    let values: Vec<&str> = artifacts.iter().map(|a| a.value.as_str()).collect();
+    let values: Vec<&str> = artifacts
+        .iter()
+        .map(|left_value| left_value.value.as_str())
+        .collect();
     assert_eq!(
         values,
         ["junit:junit:4.13.2", "org.example:demo:jar:tests:1.0.0"]
@@ -299,7 +303,7 @@ fn maven_artifacts_of_returns_only_the_named_install() {
         file.maven_artifacts_of(name)
             .expect("artifacts")
             .iter()
-            .map(|a| a.value.clone())
+            .map(|left_value| left_value.value.clone())
             .collect()
     };
     assert_eq!(values("maven"), ["junit:junit:4.13.2"]);
@@ -566,7 +570,7 @@ fn nested_includes_load_in_order() {
     let modules = files
         .iter()
         .flat_map(ModuleFile::calls)
-        .filter(|c| c.name == "module");
+        .filter(|ch| ch.name == "module");
     assert_eq!(modules.count(), 2);
 }
 
@@ -749,7 +753,10 @@ fn hub_view(hub: &CargoHub<'_>) -> (String, Option<String>, Vec<String>, usize) 
     (
         hub.name.to_owned(),
         hub.cargo_lockfile.map(str::to_owned),
-        hub.manifests.iter().map(|m| m.value.clone()).collect(),
+        hub.manifests
+            .iter()
+            .map(|map_value| map_value.value.clone())
+            .collect(),
         hub.line,
     )
 }
@@ -1046,7 +1053,7 @@ fn floor_comment_reads_the_lines_directly_above() {
 #[test]
 fn module_versions_follow_bazel_order() {
     use core::cmp::Ordering::{Equal, Greater, Less};
-    for (a, b, order) in [
+    for (left_value, right_value, order) in [
         ("34.0.bcr.1", "34.0.bcr.2", Less),
         ("34.0", "34.0.bcr.1", Less),
         ("2.0.0-alpha.6", "2.0.0", Less),
@@ -1059,8 +1066,16 @@ fn module_versions_follow_bazel_order() {
         ("5.4.6.bcr.1", "5.4.6", Greater),
         ("1.0.0", "1.0.0", Equal),
     ] {
-        assert_eq!(compare_module_versions(a, b), order, "{a} vs {b}");
-        assert_eq!(compare_module_versions(b, a), order.reverse(), "{b} vs {a}");
+        assert_eq!(
+            compare_module_versions(left_value, right_value),
+            order,
+            "{left_value} vs {right_value}"
+        );
+        assert_eq!(
+            compare_module_versions(right_value, left_value),
+            order.reverse(),
+            "{right_value} vs {left_value}"
+        );
     }
 }
 
@@ -1085,7 +1100,10 @@ fn labeled_loader_pairs_files_with_include_labels() {
     };
     let files =
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
-    let labels: Vec<Option<&str>> = files.iter().map(|(l, _)| l.as_deref()).collect();
+    let labels: Vec<Option<&str>> = files
+        .iter()
+        .map(|(line_value, _)| line_value.as_deref())
+        .collect();
     assert_eq!(
         labels,
         [None, Some("//:a.MODULE.bazel"), Some("//:b.MODULE.bazel")]
@@ -1502,13 +1520,13 @@ const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
 fn insert_extension_block_appends_and_keeps_other_bytes() {
     let before = "bazel_dep(name = \"a\", version = \"1.0\")  # keep\n";
     let file = ModuleFile::parse(before).expect("parse");
-    let mut t = tag("npm_translate_lock", "name", "npm");
-    t.args.push((
+    let mut item = tag("npm_translate_lock", "name", "npm");
+    item.args.push((
         "list".to_owned(),
         Arg::List(vec!["x".to_owned(), "y".to_owned()]),
     ));
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[t], &["npm"])
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &["npm"])
         .expect("insert");
     assert_eq!(
         out,
@@ -1521,8 +1539,8 @@ fn insert_extension_block_appends_and_keeps_other_bytes() {
 #[test]
 fn insert_extension_block_renders_a_dict_argument() {
     let file = ModuleFile::parse("").expect("parse");
-    let mut t = tag("annotation", "crate", "*");
-    t.args.push((
+    let mut item = tag("annotation", "crate", "*");
+    item.args.push((
         "env".to_owned(),
         Arg::Dict(vec![
             ("A".to_owned(), "$(X)".to_owned()),
@@ -1530,7 +1548,7 @@ fn insert_extension_block_renders_a_dict_argument() {
         ]),
     ));
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[t], &[])
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &[])
         .expect("insert");
     assert!(
         out.contains("npm.annotation(\n    crate = \"*\",\n    env = {\n        \"A\": \"$(X)\",\n        \"B\": \"y\",\n    },\n)\n"),

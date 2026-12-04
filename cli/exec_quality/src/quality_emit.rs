@@ -15,18 +15,18 @@ use dx_exec_core::common::{
 use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::byte_to_line;
 
-pub(crate) struct EmitInputs<'a> {
-    pub request: &'a QualityRequest,
-    pub status: &'a [DiagnosticEvent],
-    pub changes: &'a [FileChange],
-    pub applied: &'a BTreeMap<String, bool>,
-    pub not_applied: &'a [(String, &'static str)],
-    pub conflicts: &'a [Conflict],
-    pub patch: &'a str,
+pub(crate) struct EmitInputs<'input> {
+    pub request: &'input QualityRequest,
+    pub status: &'input [DiagnosticEvent],
+    pub changes: &'input [FileChange],
+    pub applied: &'input BTreeMap<String, bool>,
+    pub not_applied: &'input [(String, &'static str)],
+    pub conflicts: &'input [Conflict],
+    pub patch: &'input str,
     pub stdout_report: bool,
-    pub snapshots: &'a Snapshots,
-    pub original_digests: &'a BTreeMap<String, [u8; 32]>,
-    pub terminal_digests: &'a BTreeMap<String, [u8; 32]>,
+    pub snapshots: &'input Snapshots,
+    pub original_digests: &'input BTreeMap<String, [u8; 32]>,
+    pub terminal_digests: &'input BTreeMap<String, [u8; 32]>,
 }
 
 #[derive(Default)]
@@ -80,20 +80,20 @@ fn span_of(
     ))
 }
 
-fn same_place(a: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
-    a.snapshot == b.snapshot && a.path == b.path && a.range == b.range
+fn same_place(first: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
+    first.snapshot == second.snapshot && first.path == second.path && first.range == second.range
 }
 
-fn equivalent(a: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
-    same_place(a, b)
-        && a.severity == b.severity
-        && a.tool == b.tool
-        && a.rule == b.rule
-        && a.message == b.message
-        && a.fixable == b.fixable
-        && a.resolution == b.resolution
-        && a.related == b.related
-        && a.package == b.package
+fn equivalent(first: &DiagnosticEvent, b: &DiagnosticEvent) -> bool {
+    same_place(first, second)
+        && first.severity == second.severity
+        && first.tool == second.tool
+        && first.rule == second.rule
+        && first.message == second.message
+        && first.fixable == second.fixable
+        && first.resolution == second.resolution
+        && first.related == second.related
+        && first.package == second.package
 }
 
 pub(crate) fn finding_records(

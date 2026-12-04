@@ -190,12 +190,12 @@ pub fn settings_text(file: &HookFile) -> String {
     format!("{text}\n")
 }
 
-fn command_entries<'a>(
+fn command_entries<'input>(
     file: &HookFile,
-    existing: &'a Value,
+    existing: &'input Value,
     event: &str,
     command: &str,
-) -> Vec<&'a Value> {
+) -> Vec<&'input Value> {
     let key = if file.flat { "bash" } else { "command" };
     existing
         .get("hooks")

@@ -15,7 +15,7 @@ impl Scratch {
     pub(super) fn create(label: &str) -> io::Result<Self> {
         let safe: String = label
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
             .collect();
         let prefix = format!("dx-staged-{safe}-");
         let mut builder = tempfile::Builder::new();
@@ -96,8 +96,8 @@ pub(super) enum StagedError {
     Exit(i32),
 }
 
-pub(super) type LaunchTool<'a> =
-    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'a;
+pub(super) type LaunchTool<'input> =
+    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
 
 pub(super) type Differing = (String, Vec<u8>);
 

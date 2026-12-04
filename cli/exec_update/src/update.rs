@@ -278,10 +278,10 @@ impl RunMode {
     }
 }
 
-struct FinishUpdate<'a> {
-    invocation: &'a Invocation,
-    out: &'a mut dyn Write,
-    err: &'a mut dyn Write,
+struct FinishUpdate<'input> {
+    invocation: &'input Invocation,
+    out: &'input mut dyn Write,
+    err: &'input mut dyn Write,
     selected: Vec<String>,
     attempted: Vec<SetOutcome>,
     details: BTreeMap<String, SetDetail>,
@@ -439,9 +439,9 @@ fn runner_status(
     }
 }
 
-struct SlotGate<'a> {
-    err: &'a mut dyn Write,
-    events: &'a mut dyn Write,
+struct SlotGate<'input> {
+    err: &'input mut dyn Write,
+    events: &'input mut dyn Write,
     phase: Phase,
     busy: Option<String>,
 }

@@ -68,7 +68,7 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtrac
         }
         component_symbols(component, name, settings, &mut symbols)?;
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|first, second| first.id.cmp(&second.id));
     Ok(DocIr {
         language: settings.language.clone(),
         package: settings.package.clone(),
@@ -76,12 +76,12 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtrac
     })
 }
 
-fn text<'a>(node: &'a Value, key: &str) -> &'a str {
+fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
 fn check_name(what: &'static str, name: &str) -> Result<(), ComponentExtractError> {
-    if name.is_empty() || name.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if name.is_empty() || name.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
         return Err(ComponentExtractError::BadName {
             what,
             name: name.to_owned(),
@@ -90,7 +90,7 @@ fn check_name(what: &'static str, name: &str) -> Result<(), ComponentExtractErro
     Ok(())
 }
 
-fn array<'a>(node: &'a Value, key: &str) -> &'a [Value] {
+fn array<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
@@ -193,12 +193,12 @@ fn component_symbols(
     Ok(())
 }
 
-struct Draft<'a> {
+struct Draft<'input> {
     id: String,
     kind: SymbolKind,
     signature: String,
     doc: String,
-    node: &'a Value,
+    node: &'input Value,
     display: String,
     parent: Option<String>,
 }

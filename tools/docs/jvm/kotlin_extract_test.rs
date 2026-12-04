@@ -45,7 +45,10 @@ fn the_shapes_shard_maps_every_public_symbol() {
         "entries",
     ] {
         assert!(
-            shard.symbols.iter().all(|s| !s.id.contains(hidden)),
+            shard
+                .symbols
+                .iter()
+                .all(|text_value| !text_value.id.contains(hidden)),
             "{hidden} leaked into {:?}",
             ids(&shard)
         );
@@ -130,7 +133,7 @@ fn without_the_dependency_shard_links_degrade_to_code() {
         square
             .relations
             .as_ref()
-            .is_none_or(|r| r.implements.is_empty())
+            .is_none_or(|reader| reader.implements.is_empty())
     );
     assert_eq!(
         square.doc_markdown,

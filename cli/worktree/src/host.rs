@@ -168,8 +168,8 @@ fn windows_args(line: &str) -> Vec<String> {
     let mut in_arg = false;
     let mut quoted = false;
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '\\' => {
                 let mut count = 1;
                 while chars.next_if_eq(&'\\').is_some() {
@@ -198,7 +198,7 @@ fn windows_args(line: &str) -> Vec<String> {
                 }
             }
             _ => {
-                arg.push(c);
+                arg.push(ch);
                 in_arg = true;
             }
         }

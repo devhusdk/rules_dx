@@ -564,11 +564,11 @@ fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
     )
 }
 
-fn first_quiet<'a>(
+fn first_quiet<'life_a>(
     pool: &Pool,
-    ranked: &[&'a Record],
+    ranked: &[&'life_a Record],
     quiet: &mut Option<File>,
-) -> Result<Option<&'a Record>, WorktreeError> {
+) -> Result<Option<&'life_a Record>, WorktreeError> {
     for record in ranked {
         if let Some(guard) = pool.try_quiet(record.slot)? {
             *quiet = Some(guard);
@@ -578,7 +578,10 @@ fn first_quiet<'a>(
     Ok(None)
 }
 
-pub(crate) fn held_on<'a>(records: &'a [Record], branch: &str) -> Option<&'a Record> {
+pub(crate) fn held_on<'life_a>(
+    records: &'life_a [Record],
+    branch: &str,
+) -> Option<&'life_a Record> {
     records
         .iter()
         .find(|record| record.held && record.branch.as_deref() == Some(branch))
@@ -1440,7 +1443,7 @@ fn external_checkout(pool: &Pool, path: &Path) -> Option<git::Checkout> {
     })
 }
 
-fn bases_of<'a>(bases: &'a [OutputBase], path: &Path) -> Vec<&'a OutputBase> {
+fn bases_of<'life_a>(bases: &'life_a [OutputBase], path: &Path) -> Vec<&'life_a OutputBase> {
     bases
         .iter()
         .filter(|base| same_path(&base.workspace, path))
@@ -1881,13 +1884,13 @@ pub(crate) enum Trigger {
     OnDemand,
 }
 
-fn free_slot_bases<'a>(
+fn free_slot_bases<'life_a>(
     pool: &Pool,
     host: &dyn Host,
-    bases: &'a [OutputBase],
+    bases: &'life_a [OutputBase],
     trigger: Trigger,
     skip: impl Fn(&Record) -> bool,
-) -> Vec<(u32, Vec<&'a OutputBase>)> {
+) -> Vec<(u32, Vec<&'life_a OutputBase>)> {
     let mut free: Vec<Record> = pool
         .records()
         .into_iter()

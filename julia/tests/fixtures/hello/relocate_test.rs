@@ -36,13 +36,14 @@ fn copy_manifest(manifest: &Path, to: &Path) {
 }
 
 fn relocate(to: &Path) {
-    if let Some(manifest) = env::var_os("RUNFILES_MANIFEST_FILE").filter(|v| !v.is_empty()) {
+    if let Some(manifest) = env::var_os("RUNFILES_MANIFEST_FILE").filter(|value| !value.is_empty())
+    {
         copy_manifest(Path::new(&manifest), to);
         return;
     }
     let tree = ["RUNFILES_DIR", "TEST_SRCDIR"]
         .into_iter()
-        .find_map(|name| env::var_os(name).filter(|v| !v.is_empty()))
+        .find_map(|name| env::var_os(name).filter(|value| !value.is_empty()))
         .expect("the test has a runfiles tree");
     copy_tree(Path::new(&tree), to);
 }

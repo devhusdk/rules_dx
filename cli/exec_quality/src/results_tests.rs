@@ -389,7 +389,7 @@ fn aborted_and_incomplete_producers_name_their_cause() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("//a:one") && p.contains("incomplete")),
+            .any(|path_value| path_value.contains("//a:one") && path_value.contains("incomplete")),
         "{:?}",
         collected.problems
     );
@@ -422,7 +422,7 @@ fn an_invalid_result_names_its_producer() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("//a:one") && p.contains("invalid")),
+            .any(|path_value| path_value.contains("//a:one") && path_value.contains("invalid")),
         "{:?}",
         collected.problems
     );
@@ -504,7 +504,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
         collected
             .problems
             .iter()
-            .any(|p| p.contains("line 1: invalid JSON")),
+            .any(|path_value| path_value.contains("line 1: invalid JSON")),
         "{:?}",
         collected.problems
     );
@@ -561,7 +561,10 @@ fn collect_artifacts(harness: &QualityWorkspace, artifacts: &[(&str, Vec<u8>)]) 
 }
 
 fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
-    let found: Vec<proto::Diagnostic> = deps.iter().map(|(t, d)| unused(t, d)).collect();
+    let found: Vec<proto::Diagnostic> = deps
+        .iter()
+        .map(|(item_value, dir_value)| unused(item_value, dir_value))
+        .collect();
     result_full(found.clone(), found, vec![], vec![])
 }
 
@@ -585,9 +588,9 @@ fn unused_deps_in_one_build_file_become_one_change() {
         collected
             .terminal
             .iter()
-            .all(|e| e.path.as_deref() != Some("p/BUILD.bazel"))
+            .all(|err| err.path.as_deref() != Some("p/BUILD.bazel"))
     );
-    assert!(collected.initial.iter().all(|e| e.fixable));
+    assert!(collected.initial.iter().all(|err| err.fixable));
 }
 
 fn missing(target: &str, label: &str) -> proto::Diagnostic {
@@ -624,15 +627,15 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     let external = collected
         .initial
         .iter()
-        .find(|e| on_list(e))
+        .find(|err| on_list(err))
         .expect("event");
     assert!(external.path.is_some() && !external.fixable);
     assert!(
         collected
             .initial
             .iter()
-            .filter(|e| !on_list(e))
-            .all(|e| e.fixable)
+            .filter(|err| !on_list(err))
+            .all(|err| err.fixable)
     );
 }
 

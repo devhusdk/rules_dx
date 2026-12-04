@@ -140,8 +140,8 @@ impl Json {
     }
 }
 
-struct Parser<'a> {
-    bytes: &'a [u8],
+struct Parser<'life_a> {
+    bytes: &'life_a [u8],
     at: usize,
 }
 
@@ -412,7 +412,7 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
                 });
         let target_ok = rest
             .strip_prefix("//")
-            .and_then(|r| r.split_once(':'))
+            .and_then(|reader| reader.split_once(':'))
             .is_some_and(|(package, name)| {
                 !name.is_empty()
                     && package

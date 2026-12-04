@@ -456,7 +456,9 @@ impl Context {
                     label: label.clone(),
                 });
             };
-            if label.ends_with("_upstream") && tags.iter().any(|t| self.tag_jobs.contains_key(t)) {
+            if label.ends_with("_upstream")
+                && tags.iter().any(|item| self.tag_jobs.contains_key(item))
+            {
                 return Err(SupportMatrixError::FilteredConsumer {
                     label: label.clone(),
                 });
@@ -531,7 +533,11 @@ pub fn row_platforms(
         &source.read(workflows::HOSTS_TABLE)?,
     )?;
     let check = workflows::check_job(CI_WORKFLOW, &ci)?;
-    let ids: Vec<&str> = facts.platforms.iter().map(|p| p.id.as_str()).collect();
+    let ids: Vec<&str> = facts
+        .platforms
+        .iter()
+        .map(|path_value| path_value.id.as_str())
+        .collect();
     let hosts: Vec<&str> = runners.values().map(String::as_str).collect();
     for platform in ids
         .iter()
@@ -622,8 +628,8 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
                     .conformance
                     .entries
                     .iter()
-                    .filter(|e| {
-                        e.lang == row.name && e.capability == test && &e.platform == platform
+                    .filter(|err| {
+                        err.lang == row.name && err.capability == test && &err.platform == platform
                     })
                     .collect();
                 match entries.as_slice() {

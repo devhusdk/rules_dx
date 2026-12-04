@@ -62,6 +62,7 @@ fn reclaim_for_build_with(
 /// The `WorktreeError` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeError {
+    /// The `code` field.
     pub code: &'static str,
     /// The `message` field.
     pub message: String,

@@ -59,14 +59,14 @@ fn a_second_fast_run_does_nothing() {
     let dir = synced();
     let fingerprint = state::fingerprint_path(dir.path());
     let before = fs::metadata(&fingerprint)
-        .and_then(|m| m.modified())
+        .and_then(|map_value| map_value.modified())
         .expect("mtime");
     let mut count = 0;
     let report = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 0);
     assert_eq!(report, SyncReport::default());
     let after = fs::metadata(&fingerprint)
-        .and_then(|m| m.modified())
+        .and_then(|map_value| map_value.modified())
         .expect("mtime");
     assert_eq!(before, after);
 }

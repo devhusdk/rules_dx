@@ -110,10 +110,11 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             !path_changes.is_empty()
                 && !path_changes.iter().any(|(held, _)| *held == index)
                 && producers.get(index).is_some_and(|producer| {
-                    producer
-                        .originals
-                        .iter()
-                        .any(|(p, o)| *p == path && o == digest && originals.contains(o))
+                    producer.originals.iter().any(|(path_value, other_value)| {
+                        *path_value == path
+                            && other_value == digest
+                            && originals.contains(other_value)
+                    })
                 })
         };
         let observers: BTreeSet<usize> = path_digests
@@ -124,10 +125,10 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         let mut terminals: BTreeSet<[u8; 32]> = path_digests
             .iter()
             .filter(|(index, _)| !observers.contains(index))
-            .map(|(_, d)| *d)
+            .map(|(_, dir)| *dir)
             .collect();
         if terminals.is_empty() {
-            terminals = path_digests.iter().map(|(_, d)| *d).collect();
+            terminals = path_digests.iter().map(|(_, dir)| *dir).collect();
         }
         let reason = if originals.len() > 1 || terminals.len() > 1 {
             Some(REASON_CONFLICTING_DIGESTS)
@@ -157,7 +158,7 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         if let Some(chosen) = path_changes
             .iter()
             .map(|(_, change)| *change)
-            .min_by(|a, b| a.edits.cmp(&b.edits))
+            .min_by(|left_value, second| left_value.edits.cmp(&second.edits))
         {
             out.changes.push(chosen.clone());
         }
@@ -233,7 +234,7 @@ mod tests {
             let initial = out
                 .terminal
                 .iter()
-                .filter(|f| f.snapshot == Snapshot::Initial)
+                .filter(|file| file.snapshot == Snapshot::Initial)
                 .count();
             assert_eq!((initial, out.terminal.len()), (1, 2));
         }

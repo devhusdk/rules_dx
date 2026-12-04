@@ -94,7 +94,11 @@ fn a_function_becomes_a_symbol_with_signature_docs_and_source() {
 #[test]
 fn symbols_are_sorted_and_aliases_expose_their_members() {
     let shard = convert_ok(json!([scale(), unit_alias()]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec![
@@ -120,7 +124,11 @@ fn overloads_get_numbered_ids() {
         .expect("signatures")
         .push(second);
     let shard = convert_ok(json!([first]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec!["typescript:geo:scale#1", "typescript:geo:scale#2"]
@@ -143,7 +151,11 @@ fn private_members_are_not_documented() {
     class["extendedTypes"] =
         json!([{"type": "reference", "name": "Base", "typeArguments": [number()]}]);
     let shard = convert_ok(json!([class]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(ids, vec!["typescript:geo:Box", "typescript:geo:Box.open"]);
     assert_eq!(
         shard.symbols[0].signature_text,
@@ -163,16 +175,19 @@ fn a_re_export_points_at_its_target() {
         shard
             .symbols
             .iter()
-            .all(|s| s.id != "typescript:geo:resize"),
+            .all(|text_value| text_value.id != "typescript:geo:resize"),
         "the alias has no symbol of its own; the site renders its page"
     );
     let target = shard
         .symbols
         .iter()
-        .find(|s| s.id == "typescript:geo:scale")
+        .find(|text_value| text_value.id == "typescript:geo:scale")
         .expect("the target symbol");
     assert_eq!(
-        target.relations.as_ref().map(|r| r.reexported_as.clone()),
+        target
+            .relations
+            .as_ref()
+            .map(|reader| reader.reexported_as.clone()),
         Some(vec!["typescript:geo:resize".to_owned()])
     );
 }
@@ -199,7 +214,11 @@ fn a_value_and_a_type_with_one_name_get_distinct_ids() {
         "flags": {}, "type": number(), "sources": source("src/c.ts", 2)
     });
     let shard = convert_ok(json!([value, alias]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec!["typescript:geo:Color", "typescript:geo:Color#type"]
@@ -225,7 +244,11 @@ fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
         }]
     });
     let shard = convert_ok(json!([class, namespace]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec![
@@ -237,7 +260,10 @@ fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
     );
     let options = &shard.symbols[2];
     assert_eq!(
-        options.relations.as_ref().map(|r| r.member_of.clone()),
+        options
+            .relations
+            .as_ref()
+            .map(|reader| reader.member_of.clone()),
         Some(vec!["typescript:geo:Canvas#namespace".to_owned()])
     );
 }
@@ -258,10 +284,13 @@ fn a_re_export_of_overloads_points_at_the_first_overload() {
     let first = shard
         .symbols
         .iter()
-        .find(|s| s.id == "typescript:geo:scale#1")
+        .find(|text_value| text_value.id == "typescript:geo:scale#1")
         .expect("the first overload");
     assert_eq!(
-        first.relations.as_ref().map(|r| r.reexported_as.clone()),
+        first
+            .relations
+            .as_ref()
+            .map(|reader| reader.reexported_as.clone()),
         Some(vec!["typescript:geo:resize".to_owned()])
     );
 }
@@ -413,16 +442,16 @@ fn function_and_object_types_render() {
 
 #[test]
 fn advanced_types_render() {
-    let t = json!({"type": "reference", "name": "T"});
+    let item_value = json!({"type": "reference", "name": "T"});
     assert_eq!(
         rendered(
-            json!({"type": "conditional", "checkType": t, "extendsType": number(), "trueType": t, "falseType": number()})
+            json!({"type": "conditional", "checkType": item_value, "extendsType": number(), "trueType": item_value, "falseType": number()})
         ),
         "T extends number ? T : number"
     );
     assert_eq!(
         rendered(
-            json!({"type": "indexedAccess", "objectType": t, "indexType": {"type": "literal", "value": "a"}})
+            json!({"type": "indexedAccess", "objectType": item_value, "indexType": {"type": "literal", "value": "a"}})
         ),
         "T[\"a\"]"
     );
@@ -438,7 +467,7 @@ fn advanced_types_render() {
     );
     assert_eq!(
         rendered(
-            json!({"type": "mapped", "parameter": "K", "parameterType": t, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
+            json!({"type": "mapped", "parameter": "K", "parameterType": item_value, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
         ),
         "{ readonly [K in T]-?: number }"
     );
@@ -462,7 +491,7 @@ fn advanced_types_render() {
     );
     assert_eq!(
         rendered(
-            json!({"type": "intersection", "types": [t, {"type": "union", "types": [number(), t]}]})
+            json!({"type": "intersection", "types": [item_value, {"type": "union", "types": [number(), item_value]}]})
         ),
         "T & (number | T)"
     );

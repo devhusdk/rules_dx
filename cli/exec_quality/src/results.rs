@@ -265,9 +265,9 @@ fn place_build_dep(dep: &proto::BuildDep, workspace: &Path) -> Option<(String, (
     None
 }
 
-fn record_placed_build_files<'a>(
+fn record_placed_build_files<'input>(
     workspace: &Path,
-    events: impl Iterator<Item = &'a DiagnosticEvent>,
+    events: impl Iterator<Item = &'input DiagnosticEvent>,
     originals: &mut BTreeMap<String, Option<[u8; 32]>>,
     terminal_digests: &mut BTreeMap<String, [u8; 32]>,
 ) {
@@ -468,19 +468,23 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     if before == after {
         return None;
     }
-    let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let prefix = before
+        .iter()
+        .zip(after)
+        .take_while(|(left_value, second)| left_value == second)
+        .count();
     let suffix = before
         .iter()
         .skip(prefix)
         .rev()
         .zip(after.iter().skip(prefix).rev())
-        .take_while(|(a, b)| a == b)
+        .take_while(|(left_value, second)| left_value == second)
         .count();
     let middle = String::from_utf8(after.get(prefix..after.len() - suffix)?.to_vec()).ok()?;
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) type RepoMapping<'a> = &'a dyn Fn() -> Option<BTreeMap<String, String>>;
+pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
 
 pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
     let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
@@ -657,7 +661,7 @@ pub(crate) fn collect_results_in(
             terminal: staged.terminal,
         });
     }
-    unstable.sort_by(|a: &Unstable, b: &Unstable| a.label.cmp(&b.label));
+    unstable.sort_by(|left_value: &Unstable, b: &Unstable| left_value.label.cmp(&second.label));
     name_external_repos(&mut build_dep_keys, repo_mapping);
     let (removal, fixed) = build_dep_producer(workspace, &build_dep_keys);
     let removed: BTreeSet<&str> = removal

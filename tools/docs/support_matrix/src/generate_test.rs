@@ -29,7 +29,7 @@ fn a_row_test_missing_from_every_platform_file_fails() {
     let facts = source
         .read("tools/docs/support_matrix/facts.json")
         .expect("facts");
-    struct Renamed<'a>(&'a RunfilesSource);
+    struct Renamed<'input>(&'input RunfilesSource);
     impl Source for Renamed<'_> {
         fn read(&self, path: &str) -> Result<String, SupportMatrixError> {
             let text = self.0.read(path)?;
@@ -55,7 +55,7 @@ fn a_row_test_missing_from_every_platform_file_fails() {
 
 #[test]
 fn a_row_tag_naming_no_row_fails() {
-    struct WithRow<'a>(&'a RunfilesSource);
+    struct WithRow<'input>(&'input RunfilesSource);
     impl Source for WithRow<'_> {
         fn read(&self, path: &str) -> Result<String, SupportMatrixError> {
             let text = self.0.read(path)?;
@@ -99,14 +99,14 @@ fn a_removed_suite_test_fails_without_a_pending_or_not_applicable_entry() {
         .expect("conformance entries");
     let removed = entries
         .iter()
-        .find(|e| {
-            e["status"] == "run"
-                && e["capability"] == "build_test"
-                && languages.contains(&e["lang"])
+        .find(|err| {
+            err["status"] == "run"
+                && err["capability"] == "build_test"
+                && languages.contains(&err["lang"])
         })
         .expect("a language runs build_test")["lang"]
         .clone();
-    entries.retain(|e| !(e["lang"] == removed && e["capability"] == "build_test"));
+    entries.retain(|err| !(err["lang"] == removed && err["capability"] == "build_test"));
     let error = generate(&value.to_string(), &source).expect_err("a removed suite test");
     assert!(error.to_string().contains("pending.bzl"), "{error}");
 }

@@ -48,7 +48,8 @@ fn consumer_cargo_check_env_sets_no_repin_variable() {
 
 #[test]
 fn consumer_cargo_check_env_checks_the_lock_digest_but_apply_does_not() {
-    let has = |env: Vec<(String, String)>| env.iter().any(|(k, _)| k == "CARGO_BAZEL_DIGEST_CHECK");
+    let has =
+        |env: Vec<(String, String)>| env.iter().any(|(key, _)| key == "CARGO_BAZEL_DIGEST_CHECK");
     assert!(has(cargo_env("false", "crates")));
     assert!(!has(cargo_env("workspace", "crates")));
     assert!(!has(cargo_env("serde", "crates")));

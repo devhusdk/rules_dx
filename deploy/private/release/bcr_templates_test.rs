@@ -75,7 +75,10 @@ const LINUX: &[&str] = &["debian11", "ubuntu2204"];
 const MACOS: &[&str] = &["macos_arm64"];
 
 fn count(targets: &[(String, String)], target: &str) -> usize {
-    targets.iter().filter(|(_, t)| t == target).count()
+    targets
+        .iter()
+        .filter(|(_, item_value)| item_value == target)
+        .count()
 }
 
 #[test]

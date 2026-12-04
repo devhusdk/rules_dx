@@ -7,11 +7,11 @@ const FLAG_READONLY: &str = "isReadonly";
 const FLAG_STATIC: &str = "isStatic";
 const FLAG_ABSTRACT: &str = "isAbstract";
 
-pub fn text<'a>(node: &'a Value, key: &str) -> &'a str {
+pub fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-pub fn list<'a>(node: &'a Value, key: &str) -> &'a [Value] {
+pub fn list<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -100,7 +100,7 @@ pub fn render_type(node: &Value) -> Result<String, String> {
     }
 }
 
-fn field<'a>(node: &'a Value, key: &str) -> Result<&'a Value, String> {
+fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, String> {
     node.get(key)
         .ok_or_else(|| format!("TypeDoc type '{}' has no '{key}'", text(node, "type")))
 }

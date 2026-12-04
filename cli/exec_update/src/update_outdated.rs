@@ -1317,7 +1317,7 @@ mod tests {
     use dx_update::discover::Overridden;
     use std::env;
     use std::fs;
-    use std::io::{Read as _, Write as _};
+    use std::io::Read as _;
     use std::net::TcpListener;
     use std::process;
     use std::thread;

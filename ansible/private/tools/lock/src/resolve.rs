@@ -16,7 +16,7 @@ fn valid_part(part: &str) -> bool {
     !part.is_empty()
         && part
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
 }
 
 fn valid_name(name: &str) -> bool {
@@ -28,7 +28,7 @@ fn valid_version(version: &str) -> bool {
     !version.is_empty()
         && version
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '+'))
 }
 
 fn scalar(text: &str) -> &str {

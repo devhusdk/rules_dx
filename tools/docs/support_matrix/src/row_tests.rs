@@ -120,7 +120,7 @@ fn rules(text: &str) -> Result<Vec<Value>, RowTestsError> {
         .collect()
 }
 
-fn attribute<'a>(rule: &'a Value, name: &str) -> Option<&'a Value> {
+fn attribute<'input>(rule: &'input Value, name: &str) -> Option<&'input Value> {
     rule.get("attribute")?
         .as_array()?
         .iter()

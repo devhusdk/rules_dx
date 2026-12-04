@@ -78,7 +78,7 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
         return Err("TypeDoc found no public symbols".to_owned());
     }
     let mut symbols = walker.symbols;
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: settings.package.clone(),
@@ -132,8 +132,8 @@ fn qualify(parent: &str, name: &str) -> String {
     }
 }
 
-struct Walker<'a> {
-    settings: &'a Settings,
+struct Walker<'input> {
+    settings: &'input Settings,
     names: BTreeMap<i64, String>,
     symbols: Vec<Symbol>,
     pending: Vec<(Value, String)>,
@@ -361,9 +361,13 @@ impl Walker<'_> {
                 )
             })?;
         let mut target_id = self.id(&target);
-        if !self.symbols.iter().any(|s| s.id == target_id) {
+        if !self
+            .symbols
+            .iter()
+            .any(|text_value| text_value.id == target_id)
+        {
             let first = format!("{target_id}#1");
-            if self.symbols.iter().any(|s| s.id == first) {
+            if self.symbols.iter().any(|text_value| text_value.id == first) {
                 target_id = first;
             }
         }
@@ -374,7 +378,11 @@ impl Walker<'_> {
 
     fn link_aliases(&mut self) -> Result<(), String> {
         for (target, alias) in mem::take(&mut self.aliases) {
-            let Some(found) = self.symbols.iter_mut().find(|s| s.id == target) else {
+            let Some(found) = self
+                .symbols
+                .iter_mut()
+                .find(|text_value| text_value.id == target)
+            else {
                 return Err(format!(
                     "re-export '{alias}' targets unknown symbol '{target}'"
                 ));
@@ -423,7 +431,7 @@ impl Walker<'_> {
         }
         let doc = doc.trim().to_owned();
         let source = signature
-            .and_then(|s| list(s, "sources").first())
+            .and_then(|text_value| list(text_value, "sources").first())
             .or_else(|| list(node, "sources").first())
             .ok_or_else(|| format!("TypeDoc symbol '{}' has no sources entry", draft.qualified))
             .and_then(|source| self.source(source))

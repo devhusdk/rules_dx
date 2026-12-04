@@ -163,7 +163,7 @@ pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     for html in &options.html {
         collect(Path::new(html), Path::new(""), &mut pages)?;
     }
-    pages.sort_by(|a, b| a.0.cmp(&b.0));
+    pages.sort_by(|left_value, second| left_value.0.cmp(&second.0));
     let shard = convert(&pages, &options.package, &options.config)?;
     tool::write_shard(&options.out, &shard).map_err(OcamlExtractError::Write)
 }
@@ -192,7 +192,7 @@ fn collect(
             let json = path_io::read_to_string(&entry).map_err(OcamlExtractError::Io)?;
             let key = relative
                 .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .map(|ch| ch.as_os_str().to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("/");
             pages.push((key, json));
@@ -225,7 +225,9 @@ fn split_anchor(id: &str) -> Option<(&'static str, &str)> {
         "val",
     ];
     for label in LABELS {
-        if let Some(name) = id.strip_prefix(label).and_then(|r| r.strip_prefix('-'))
+        if let Some(name) = id
+            .strip_prefix(label)
+            .and_then(|reader| reader.strip_prefix('-'))
             && !name.is_empty()
         {
             return Some((label, name));
@@ -257,7 +259,10 @@ fn keyword(label: &str) -> &'static str {
 }
 
 fn page_names(key: &str) -> Result<(Vec<String>, &'static str), OcamlExtractError> {
-    let mut segments: Vec<&str> = key.split('/').filter(|s| !s.is_empty()).collect();
+    let mut segments: Vec<&str> = key
+        .split('/')
+        .filter(|text_value| !text_value.is_empty())
+        .collect();
     if segments.len() < 2 {
         return Err(OcamlExtractError::NotBelowPackage {
             key: key.to_owned(),
@@ -278,7 +283,7 @@ fn page_names(key: &str) -> Result<(Vec<String>, &'static str), OcamlExtractErro
     Ok((names, label))
 }
 
-fn walk<'a>(node: &'a Node, found: &mut Vec<&'a Node>) {
+fn walk<'input>(node: &'input Node, found: &mut Vec<&'input Node>) {
     if node.has_class("odoc-spec") {
         found.push(node);
     }
@@ -295,7 +300,7 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
         let Some(head) = spec
             .children
             .iter()
-            .find(|c| c.has_class("spec") && c.has_class("anchored"))
+            .find(|ch| ch.has_class("spec") && ch.has_class("anchored"))
         else {
             continue;
         };
@@ -305,7 +310,7 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
         let doc = spec
             .children
             .iter()
-            .find(|c| c.has_class("spec-doc"))
+            .find(|ch| ch.has_class("spec-doc"))
             .map(markdown)
             .unwrap_or_default();
         items.push(Item {
@@ -388,7 +393,9 @@ pub fn convert(
     for item in &items {
         *seen.entry(item.path.clone()).or_default() += 1;
     }
-    items.sort_by(|a, b| (&a.path, a.label).cmp(&(&b.path, b.label)));
+    items.sort_by(|left_value, second| {
+        (&left_value.path, left_value.label).cmp(&(&second.path, second.label))
+    });
     let mut used: BTreeMap<String, usize> = BTreeMap::new();
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
@@ -414,7 +421,7 @@ pub fn convert(
         if !config.is_empty() {
             extensions.push(extension(KEY_CONFIG, config));
         }
-        extensions.sort_by(|a, b| a.key.cmp(&b.key));
+        extensions.sort_by(|left_value, second| left_value.key.cmp(&second.key));
         let signature = if item.signature.trim().is_empty() {
             item.name.clone()
         } else {
@@ -437,7 +444,7 @@ pub fn convert(
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),

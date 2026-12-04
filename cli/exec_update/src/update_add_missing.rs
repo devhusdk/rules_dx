@@ -74,7 +74,7 @@ fn latest(ecosystem: Ecosystem, name: &str, fetch: &dyn Fetch) -> Result<String,
     }
 }
 
-fn manifest_for<'a>(manifests: &'a [String], file: &str) -> Option<&'a String> {
+fn manifest_for<'input>(manifests: &'input [String], file: &str) -> Option<&'input String> {
     manifests
         .iter()
         .filter(|manifest| {
@@ -339,7 +339,12 @@ mod tests {
         let added = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect("added");
         let names: Vec<_> = added
             .iter()
-            .map(|a| format!("{} {} {}", a.set, a.name, a.version))
+            .map(|left_value| {
+                format!(
+                    "{} {} {}",
+                    left_value.set, left_value.name, left_value.version
+                )
+            })
             .collect();
         assert_eq!(names, ["crates regex 1.5.0", "npm left-pad 1.3.0"]);
         let cargo = fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
@@ -388,7 +393,7 @@ mod tests {
         let added = add_named(root, &resolved, &no_network).expect("added");
         let names: Vec<_> = added
             .iter()
-            .map(|a| format!("{} {}", a.name, a.version))
+            .map(|left_value| format!("{} {}", left_value.name, left_value.version))
             .collect();
         assert_eq!(names, ["left-pad 1.3.0"]);
         let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();

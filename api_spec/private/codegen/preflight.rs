@@ -48,7 +48,12 @@ fn problems(root: &str, docs: &BTreeMap<String, String>) -> Vec<String> {
     found.extend(check_root(root, docs));
     let mut lines: Vec<String> = found
         .into_iter()
-        .map(|p| format!("{root}:{}:{} {} {}", p.line, p.column, p.rule, p.message))
+        .map(|path_value| {
+            format!(
+                "{root}:{}:{} {} {}",
+                path_value.line, path_value.column, path_value.rule, path_value.message
+            )
+        })
         .collect();
     lines.dedup();
     lines

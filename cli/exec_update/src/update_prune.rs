@@ -14,7 +14,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Vec<Unused>, 
     for (manifest, mut items) in by_manifest {
         let path = workspace.join(manifest);
         let text = fs::read_to_string(&path)
-            .map_err(|e| DxError::from_io(format!("{manifest}: {e}"), &e))?;
+            .map_err(|err| DxError::from_io(format!("{manifest}: {err}"), &err))?;
         let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
         items.sort_by_key(|item| Reverse(item.line));
         let json = Path::new(manifest)
@@ -44,10 +44,10 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Vec<Unused>, 
         }
         if changed {
             dx_atomic_fs::write_atomic(&path, lines.concat().as_bytes())
-                .map_err(|e| DxError::from_io(format!("{manifest}: {e}"), &e))?;
+                .map_err(|err| DxError::from_io(format!("{manifest}: {err}"), &err))?;
         }
     }
-    removed.sort_by(|a, b| (&a.set, &a.name).cmp(&(&b.set, &b.name)));
+    removed.sort_by(|first, second| (&first.set, &first.name).cmp(&(&second.set, &second.name)));
     Ok(removed)
 }
 
@@ -69,7 +69,7 @@ fn drop_trailing_comma(lines: &mut [String], before: usize) {
         .iter_mut()
         .take(before)
         .rev()
-        .find(|l| !l.trim().is_empty())
+        .find(|line_value| !line_value.trim().is_empty())
     else {
         return;
     };

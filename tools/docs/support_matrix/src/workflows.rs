@@ -122,7 +122,7 @@ fn error(path: &str, problem: Problem) -> WorkflowError {
     }
 }
 
-fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
+fn field<'input>(value: &'input Value, key: &str) -> &'input Value {
     static NULL: Value = Value::Null;
     value.get(key).unwrap_or(&NULL)
 }
@@ -185,7 +185,7 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
         };
         for filter in value.split("--test_tag_filters=").skip(1) {
             let excluded: Vec<String> = filter
-                .split(|c: char| c.is_whitespace() || c == '\'')
+                .split(|ch: char| ch.is_whitespace() || ch == '\'')
                 .next()
                 .unwrap_or_default()
                 .split(',')
@@ -251,7 +251,10 @@ fn matrix_platforms(
     }
     let mut platforms = Vec::new();
     for value in axis.as_array().into_iter().flatten() {
-        let Some(platform) = value.as_str().filter(|p| runners.values().any(|h| h == p)) else {
+        let Some(platform) = value
+            .as_str()
+            .filter(|path_value| runners.values().any(|handle| handle == path_value))
+        else {
             return Err(error(path, Problem::MatrixPlatform { job: id.to_owned() }));
         };
         platforms.push(platform.to_owned());
@@ -359,7 +362,7 @@ pub fn tag_job_platforms(
                 if tag.is_empty()
                     || !tag
                         .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
                 {
                     return Err(error(
                         path,

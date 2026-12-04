@@ -113,16 +113,16 @@ fn tokens(text: &str) -> Vec<Token> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut rest = chars.as_slice();
-    while let Some((&c, tail)) = rest.split_first() {
-        if c == '#' {
+    while let Some((&character, tail)) = rest.split_first() {
+        if character == '#' {
             rest = tail
                 .iter()
                 .position(|&ch| ch == '\n')
                 .and_then(|newline| tail.get(newline..))
                 .unwrap_or_default();
-        } else if c == '"' || c == '\'' {
-            let triple = [c, c, c];
-            let single = [c];
+        } else if character == '"' || character == '\'' {
+            let triple = [character, character, character];
+            let single = [character];
             let delim: &[char] = if rest.starts_with(&triple) {
                 &triple
             } else {
@@ -148,7 +148,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 }
             }
             out.push(Token::Str(value));
-        } else if c.is_alphanumeric() || c == '_' {
+        } else if character.is_alphanumeric() || character == '_' {
             let len = rest
                 .iter()
                 .position(|ch| !(ch.is_alphanumeric() || *ch == '_'))
@@ -157,8 +157,8 @@ fn tokens(text: &str) -> Vec<Token> {
             out.push(Token::Word(word.iter().collect()));
             rest = tail;
         } else {
-            if !c.is_whitespace() {
-                out.push(Token::Punct(c));
+            if !character.is_whitespace() {
+                out.push(Token::Punct(character));
             }
             rest = tail;
         }
@@ -191,7 +191,7 @@ fn call(tokens: &[Token]) -> Result<Export, dx_error::DxError> {
         dx_error::DxError::failure(match tokens.get(at) {
             Some(Token::Word(word)) => word.clone(),
             Some(Token::Str(value)) => format!("\"{value}\""),
-            Some(Token::Punct(c)) => c.to_string(),
+            Some(Token::Punct(character)) => character.to_string(),
             None => "end of file".to_owned(),
         })
     };

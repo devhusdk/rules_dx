@@ -1,3 +1,4 @@
+//! The crate.
 /// The `greeting` function.
 #[inline]
 pub fn greeting() -> String {

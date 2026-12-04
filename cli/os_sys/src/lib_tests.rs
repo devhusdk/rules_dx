@@ -1,4 +1,6 @@
 use super::*;
+use crate::fs::space;
+use crate::fs::write_locked;
 use core::mem;
 use core::time::Duration;
 use rustix::io;
@@ -63,7 +65,7 @@ fn set_inheritable_clears_close_on_exec() {
 #[test]
 fn the_space_of_the_temp_dir_is_known() {
     let dir = dx_test_scratch::scratch("dx-os-sys-space-").expect("scratch");
-    let space = fs::space(dir.path()).expect("statvfs");
+    let space = space(dir.path()).expect("statvfs");
     assert!(space.total > 0);
     assert!(space.free <= space.total);
 }
@@ -71,7 +73,7 @@ fn the_space_of_the_temp_dir_is_known() {
 #[test]
 fn the_space_of_a_missing_dir_is_an_error() {
     let dir = dx_test_scratch::scratch("dx-os-sys-missing-").expect("scratch");
-    assert!(fs::space(&dir.path().join("no/such/dx/dir")).is_err());
+    assert!(space(&dir.path().join("no/such/dx/dir")).is_err());
 }
 
 #[cfg(unix)]
@@ -113,11 +115,11 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
     let path = scratch_file(dir.path(), "lock");
     let probe = File::open(&path).expect("open");
-    assert!(!fs::write_locked(&probe).expect("probe"));
+    assert!(!write_locked(&probe).expect("probe"));
 
     let flocked = File::open(&path).expect("open");
     flocked.try_lock().expect("flock");
-    assert!(!fs::write_locked(&probe).expect("probe"));
+    assert!(!write_locked(&probe).expect("probe"));
     drop(flocked);
 
     let held = File::options()
@@ -132,8 +134,8 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     // SAFETY: the fd is open and `request` is a valid `flock`.
     let status = unsafe { libc::fcntl(held.as_raw_fd(), libc::F_OFD_SETLK, &mut request) };
     assert_eq!(status, 0, "{}", std::io::Error::last_os_error());
-    assert!(fs::write_locked(&probe).expect("probe"));
+    assert!(write_locked(&probe).expect("probe"));
     drop(held);
-    assert!(!fs::write_locked(&probe).expect("probe"));
+    assert!(!write_locked(&probe).expect("probe"));
     fs::remove_file(&path).expect("remove");
 }

@@ -69,7 +69,14 @@ rust_bench(
 
 It is a `rust_test` built with the `dx_bench` crate feature and tagged
 `dx-bench`. It builds without the libtest harness, so criterion's own `main`
-runs. For nightly `#[bench]` functions, set `use_libtest_harness = True`.
+runs. For nightly `#[bench]` functions, set `use_libtest_harness = True`, add
+a nightly toolchain to your `MODULE.bazel`, and build with
+`--@rules_rust//rust/toolchain/channel=nightly`:
+
+```starlark
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(versions = ["nightly/2026-12-01"])
+```
 
 The test runs the binary with `--bench --output-format bencher` and keeps
 criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each

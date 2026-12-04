@@ -5,8 +5,8 @@ use quality_adapter::exec::{MirrorContents, MirrorFile};
 
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, SELENE_STD_BYTES,
-    SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch,
-    missing_base, parent_rel, write_all,
+    SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch, missing_base,
+    parent_rel, write_all,
 };
 
 pub(super) const BASE_TOOLS: &[&str] = &[

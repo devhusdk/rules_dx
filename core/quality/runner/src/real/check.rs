@@ -5,8 +5,8 @@ use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED,
-    dependency_failure, execution, parsed, spawn_argv, config_lines,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
+    dependency_failure, execution, parsed, spawn_argv,
 };
 
 pub(super) struct CheckCall<'a> {

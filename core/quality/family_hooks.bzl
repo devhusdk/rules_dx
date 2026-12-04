@@ -1,7 +1,9 @@
 """Hook helpers shared by the quality family files."""
 
 load("//core/quality:pipeline.bzl", "drop_pipeline_tool")
-load("//core/quality:real_core.bzl", "real_context", "real_resolve_list")
+load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:real_core.bzl", "real_context", "real_family_tier", "real_resolve_list")
+load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
 
 visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//ruby/...", "//rust/...", "//scala/...", "//terraform/..."])
 
@@ -13,6 +15,14 @@ def stage(files, inputs, rel, f):
 def without(resolved, tool):
     """Context that drops a tool from the pipeline."""
     return real_context(resolved = drop_pipeline_tool(resolved, tool))
+
+def without_in_standard_unless_bound(ctx, resolved, tool, family_id):
+    """Context that drops a tool with no default rules at the standard tier, unless the user bound a config for it; None otherwise."""
+    if real_family_tier(ctx, family_id) != "standard":
+        return None
+    if tool in bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].declared, ""):
+        return None
+    return without(resolved, tool)
 
 def default_files_hook(extensions, only_capability = None, except_capability = None):
     def _hook(target, _ctx, _resolved, capability, _what, _shared):

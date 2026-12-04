@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:family_hooks.bzl", "stage", "without_in_standard_unless_bound")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
 load(":scalac_check.bzl", "scalac_check_aspect")
@@ -39,6 +39,7 @@ SHARD_SPECS = {
     "real_scala_lint": {
         "capability": "lint",
         "doc": "Additive Scala lint family aspect (Scalafix; target-coupled via SemanticdbInfo and JavaInfo).",
+        "extra_attrs": {"_config_tier": attr.label(default = "//config:config_tier")},
         "shard": "scala",
     },
     "real_scala_typecheck": {
@@ -67,7 +68,10 @@ def _scalafix_context(target, what):
         sorted(auxiliary.values(), key = lambda f: f.path),
     )
 
-def _scalafix_hook(target, _ctx, _resolved, _capability, what, _shared):
+def _scalafix_hook(target, ctx, resolved, _capability, what, _shared):
+    skipped = without_in_standard_unless_bound(ctx, resolved, "scalafix", "scala")
+    if skipped != None:
+        return skipped
     (owned, aux) = _scalafix_context(target, what)
     tool_files = []
     inputs = []

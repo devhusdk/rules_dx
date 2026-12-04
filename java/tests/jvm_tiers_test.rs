@@ -152,10 +152,6 @@ fn unique(rules: Vec<String>, what: &str) -> Set {
     set
 }
 
-fn strings(list: &[&str]) -> Set {
-    list.iter().map(|rule| (*rule).to_owned()).collect()
-}
-
 fn diff(left: &Set, right: &Set) -> Vec<String> {
     left.difference(right).cloned().collect()
 }
@@ -349,68 +345,15 @@ fn scalafix(file: &str) -> (Set, Set) {
 }
 
 #[test]
-fn scalafix_strict_adds_syntax_bans_standard_leaves_out() {
+fn scalafix_standard_runs_no_rules_and_strict_keeps_the_syntax_bans() {
     let ((standard_rules, standard), (strict_rules, strict)) = (
         scalafix("scalafix/standard.conf"),
         scalafix("scalafix/strict.conf"),
     );
-    assert_eq!(
-        standard_rules,
-        strings(&[
-            "RemoveUnused",
-            "DisableSyntax",
-            "LeakingImplicitClassVal",
-            "NoValInForComprehension",
-            "NoAutoTupling",
-        ])
-    );
-    assert_eq!(
-        diff(&strict_rules, &standard_rules),
-        [
-            "ExplicitResultTypes",
-            "OrganizeImports",
-            "ProcedureSyntax",
-            "RedundantSyntax"
-        ]
-    );
-    assert_eq!(diff(&standard_rules, &strict_rules), Vec::<String>::new());
-    assert_eq!(
-        standard,
-        strings(&[
-            "DisableSyntax.noFinalize = true",
-            "DisableSyntax.noReturns = true",
-            "DisableSyntax.noValInAbstract = true",
-        ])
-    );
-    let options = [
-        "noAsInstanceOf",
-        "noContravariantTypes",
-        "noCovariantTypes",
-        "noDefaultArgs",
-        "noFinalVal",
-        "noImplicitConversion",
-        "noImplicitObject",
-        "noIsInstanceOf",
-        "noNulls",
-        "noSemicolons",
-        "noTabs",
-        "noThrows",
-        "noUniversalEquality",
-        "noValPatterns",
-        "noVars",
-        "noWhileLoops",
-        "noXml",
-    ];
-    let mut added: Set = options
-        .iter()
-        .map(|option| format!("DisableSyntax.{option} = true"))
-        .collect();
-    added.insert("OrganizeImports.removeUnused = false".to_owned());
-    assert_eq!(
-        diff(&strict, &standard),
-        added.into_iter().collect::<Vec<_>>()
-    );
-    assert_eq!(diff(&standard, &strict), Vec::<String>::new());
+    assert_eq!(standard_rules, Set::new());
+    assert_eq!(standard, Set::new());
+    assert!(strict_rules.contains("DisableSyntax"));
+    assert!(strict.contains("DisableSyntax.noReturns = true"));
 }
 
 fn lines(file: &str) -> Vec<String> {

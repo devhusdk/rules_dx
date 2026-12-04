@@ -1,6 +1,8 @@
+//! Parser for selene output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "selene";
@@ -125,7 +127,7 @@ pub fn parse_selene(
 
 #[cfg(test)]
 mod tests {
-    use super::super::MAX_OUTPUT_BYTES;
+    use super::super::common::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/lua/a.lua", "/s/lua/b.lua"];

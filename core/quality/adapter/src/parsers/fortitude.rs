@@ -1,6 +1,8 @@
+//! Parser for fortitude output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "fortitude";

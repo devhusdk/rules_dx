@@ -1,7 +1,9 @@
+//! Parser for perltidy output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format};
 
 const TOOL: &str = "perltidy";
 

@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for container structure test output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "container_structure_test";

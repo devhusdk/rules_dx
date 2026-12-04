@@ -1,4 +1,6 @@
-use super::{
+//! Parser for prettier output.
+
+use super::common::{
     FileFinding, ParseError, check_output_size, code_name, finding, known_native, row_col,
     unformatted_at,
 };

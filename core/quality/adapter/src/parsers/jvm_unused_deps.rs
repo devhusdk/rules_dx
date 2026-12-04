@@ -1,8 +1,10 @@
+//! Parser for jvm unused deps output.
+
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::ParseError;
+use super::common::ParseError;
 use super::rust_unused_deps::UnusedDependency;
 
 pub const RULE_ID: &str = "unused_deps";

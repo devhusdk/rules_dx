@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, rewrite_format};
+//! Parser for qmlformat output.
+
+use super::common::{FileFinding, ParseError, rewrite_format};
 use crate::ColumnEncoding;
 
 /// Parses qmlformat.

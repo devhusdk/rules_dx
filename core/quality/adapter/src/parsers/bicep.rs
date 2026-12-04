@@ -1,5 +1,7 @@
+//! Parser for bicep output.
+
+use super::common::{FileFinding, ParseError, check_output_size, code_name, unformatted_at};
 use super::sarif::parse_sarif;
-use super::{FileFinding, ParseError, check_output_size, code_name, unformatted_at};
 use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "bicep";

@@ -1,7 +1,9 @@
+//! Parser for cue output.
+
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, code_name, diff_paths, finding, known_relative, path_row_col,
     unformatted_at,
 };

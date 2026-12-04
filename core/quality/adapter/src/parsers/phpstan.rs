@@ -1,6 +1,8 @@
+//! Parser for phpstan output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, require_findings};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, require_findings};
 
 const TOOL: &str = "phpstan";
 

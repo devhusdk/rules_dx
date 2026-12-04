@@ -1,6 +1,8 @@
+//! Parser for buildifier output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, check_output_size, finding, known, unformatted_at};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]

@@ -181,7 +181,7 @@ fn staticcheck_reads_the_unitchecker_report_of_the_go_aspect() {
 }
 
 #[test]
-pub(in super) fn every_real_tool_reaches_a_check_arm() {
+pub(super) fn every_real_tool_reaches_a_check_arm() {
     for &tool_id in REAL_TOOLS {
         let spawn = if matches!(tool_id, "bicep" | "latexindent") {
             empty_report_scratch_home
@@ -202,7 +202,7 @@ pub(in super) fn every_real_tool_reaches_a_check_arm() {
 }
 
 #[test]
-pub(in super) fn every_real_fix_tool_reaches_a_fix_round() {
+pub(super) fn every_real_fix_tool_reaches_a_fix_round() {
     for tool_id in [
         "buf",
         "clang_format",
@@ -260,7 +260,7 @@ pub(in super) fn every_real_fix_tool_reaches_a_fix_round() {
 }
 
 #[test]
-pub(in super) fn delegated_tools_read_diagnostics_without_spawning() {
+pub(super) fn delegated_tools_read_diagnostics_without_spawning() {
     for (tool_id, report) in [
         ("clang_tidy", ""),
         ("djlint", ""),
@@ -320,7 +320,7 @@ fn erlfmt_rewrites(
 }
 
 #[test]
-pub(in super) fn erlfmt_fix_keeps_a_file_it_reported_an_error_for() {
+pub(super) fn erlfmt_fix_keeps_a_file_it_reported_an_error_for() {
     let backend = backend_for("erlfmt", plain_tool(), erlfmt_rewrites);
     let fixed = backend
         .apply_fix("erlfmt", "a.erl", "-module( a ).\n", "format")
@@ -359,7 +359,7 @@ fn jsonnet_lint_behavior(
 }
 
 #[test]
-pub(in super) fn jsonnet_lint_reports_problems_and_never_trusts_a_failed_run() {
+pub(super) fn jsonnet_lint_reports_problems_and_never_trusts_a_failed_run() {
     let backend = backend_for("jsonnet_lint", plain_tool(), jsonnet_lint_behavior);
     let lint = |text: &str| backend.diagnose("jsonnet_lint", "lint", &single("a.jsonnet", text));
     assert_eq!(
@@ -401,7 +401,7 @@ fn fortitude_behavior(
 }
 
 #[test]
-pub(in super) fn fortitude_reports_findings_skips_fixed_form_and_never_trusts_a_failed_run() {
+pub(super) fn fortitude_reports_findings_skips_fixed_form_and_never_trusts_a_failed_run() {
     let backend = backend_for("fortitude", plain_tool(), fortitude_behavior);
     let lint = |name: &str, text: &str| backend.diagnose("fortitude", "lint", &single(name, text));
     assert_eq!(
@@ -487,7 +487,7 @@ fn zanuda_tool(entries: &[&str]) -> RealTool {
 }
 
 #[test]
-pub(in super) fn zanuda_reads_the_staged_typed_trees_and_never_trusts_a_failed_run() {
+pub(super) fn zanuda_reads_the_staged_typed_trees_and_never_trusts_a_failed_run() {
     let entries = [
         "dx-zanuda/impl/pkg/a.ml.cmt",
         "dx-zanuda/intf/pkg/a.mli.cmti",
@@ -523,7 +523,7 @@ pub(in super) fn zanuda_reads_the_staged_typed_trees_and_never_trusts_a_failed_r
 }
 
 #[test]
-pub(in super) fn zanuda_skips_entries_outside_the_batch() {
+pub(super) fn zanuda_skips_entries_outside_the_batch() {
     let entries = ["dx-zanuda/impl/pkg/a.ml.cmt", "dx-zanuda/impl/pkg/b.ml.cmt"];
     let backend = backend_for("zanuda", zanuda_tool(&entries), zanuda_behavior);
     // b.ml is staged for the target but not in this batch, so its text is never read.
@@ -571,7 +571,7 @@ fn hlint_behavior(
 }
 
 #[test]
-pub(in super) fn hlint_reports_findings_with_the_staged_default_and_never_trusts_a_failed_run() {
+pub(super) fn hlint_reports_findings_with_the_staged_default_and_never_trusts_a_failed_run() {
     let backend = backend_for("hlint", bound_tool("cfg/hlint.yaml", b""), hlint_behavior);
     let lint = |text: &str| backend.diagnose("hlint", "lint", &single("A.hs", text));
     assert_eq!(
@@ -616,7 +616,7 @@ fn zig_ast_check_behavior(
 }
 
 #[test]
-pub(in super) fn zig_ast_check_runs_one_process_per_file_and_never_trusts_a_failed_run() {
+pub(super) fn zig_ast_check_runs_one_process_per_file_and_never_trusts_a_failed_run() {
     let backend = backend_for("zig_ast_check", plain_tool(), zig_ast_check_behavior);
     let lint = |text: &str| backend.diagnose("zig_ast_check", "lint", &single("a.zig", text));
     assert_eq!(
@@ -636,7 +636,7 @@ pub(in super) fn zig_ast_check_runs_one_process_per_file_and_never_trusts_a_fail
 }
 
 #[test]
-pub(in super) fn zig_ast_check_runs_the_guard() {
+pub(super) fn zig_ast_check_runs_the_guard() {
     let banned = "fn f() void {\n    g() catch unreachable;\n}\n";
     let backend = backend_for("zig_ast_check", plain_tool(), zig_ast_check_behavior);
     let found = backend
@@ -702,7 +702,7 @@ fn julialint_behavior(
 }
 
 #[test]
-pub(in super) fn julialint_maps_findings_and_never_trusts_a_failed_run() {
+pub(super) fn julialint_maps_findings_and_never_trusts_a_failed_run() {
     let backend = backend_for("julialint", plain_tool(), julialint_behavior);
     let lint = |text: &str| backend.diagnose("julialint", "lint", &single("a.jl", text));
     assert_eq!(
@@ -788,7 +788,7 @@ fn pkl_lsp_behavior(
 }
 
 #[test]
-pub(in super) fn pkl_lsp_maps_findings_and_needs_every_companion() {
+pub(super) fn pkl_lsp_maps_findings_and_needs_every_companion() {
     let companions: Vec<PathTool> = [
         ("java", "/fake/jdk/bin/java"),
         ("pkl-lsp.jar", "/fake/pkl-lsp.jar"),
@@ -899,7 +899,7 @@ fn dart_behavior(
 }
 
 #[test]
-pub(in super) fn dart_formats_without_a_home_and_never_trusts_a_silent_exit() {
+pub(super) fn dart_formats_without_a_home_and_never_trusts_a_silent_exit() {
     let backend = backend_for("dart", plain_tool(), dart_behavior);
     let check = |text: &str| backend.diagnose("dart", "format", &single("a.dart", text));
     assert_eq!(
@@ -980,7 +980,7 @@ fn dart_analyze_behavior(
 }
 
 #[test]
-pub(in super) fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run() {
+pub(super) fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run() {
     let backend = backend_for("dart", plain_tool(), dart_analyze_behavior);
     let run = |capability: &str, text: &str| {
         backend.diagnose("dart", capability, &single("a.dart", text))
@@ -1042,7 +1042,7 @@ fn xml_check_behavior(
 }
 
 #[test]
-pub(in super) fn xml_check_reports_parse_errors_and_never_trusts_a_failed_run() {
+pub(super) fn xml_check_reports_parse_errors_and_never_trusts_a_failed_run() {
     let backend = backend_for("xml_check", plain_tool(), xml_check_behavior);
     let lint = |text: &str| backend.diagnose("xml_check", "lint", &single("a.xml", text));
     assert_eq!(
@@ -1078,7 +1078,7 @@ fn tinymist_behavior(
 }
 
 #[test]
-pub(in super) fn tinymist_lints_each_file_and_never_trusts_a_failed_run() {
+pub(super) fn tinymist_lints_each_file_and_never_trusts_a_failed_run() {
     let backend = backend_for("tinymist", plain_tool(), tinymist_behavior);
     let lint = |text: &str| backend.diagnose("tinymist", "lint", &single("a.typ", text));
     assert_eq!(
@@ -1129,7 +1129,7 @@ fn perltidy_behavior(
 }
 
 #[test]
-pub(in super) fn perltidy_checks_one_file_at_a_time_and_reports_a_syntax_error() {
+pub(super) fn perltidy_checks_one_file_at_a_time_and_reports_a_syntax_error() {
     let backend = backend_for("perltidy", plain_tool(), perltidy_behavior);
     let clean = backend
         .diagnose("perltidy", "format", &single("a.pm", "sub f {}\n"))
@@ -1147,7 +1147,7 @@ pub(in super) fn perltidy_checks_one_file_at_a_time_and_reports_a_syntax_error()
 }
 
 #[test]
-pub(in super) fn perltidy_fix_keeps_a_file_it_could_not_parse() {
+pub(super) fn perltidy_fix_keeps_a_file_it_could_not_parse() {
     let backend = backend_for("perltidy", plain_tool(), perltidy_behavior);
     let fixed = backend
         .apply_fix("perltidy", "a.pm", "sub f{}\n", "format")
@@ -1199,7 +1199,7 @@ fn perlcritic_behavior(
 }
 
 #[test]
-pub(in super) fn perlcritic_lints_and_never_trusts_an_exit_that_disagrees_with_its_output() {
+pub(super) fn perlcritic_lints_and_never_trusts_an_exit_that_disagrees_with_its_output() {
     let tool = bound_tool(PERLCRITIC_PROFILE, b"severity = 1\n");
     let backend = backend_for("perlcritic", tool, perlcritic_behavior);
     let lint = |text: &str| backend.diagnose("perlcritic", "lint", &single("a.pl", text));
@@ -1216,7 +1216,7 @@ pub(in super) fn perlcritic_lints_and_never_trusts_an_exit_that_disagrees_with_i
 }
 
 #[test]
-pub(in super) fn perlcritic_without_a_bound_profile_fails() {
+pub(super) fn perlcritic_without_a_bound_profile_fails() {
     let backend = backend_for("perlcritic", plain_tool(), perlcritic_behavior);
     let err = backend
         .diagnose("perlcritic", "lint", &single("a.pl", "use strict;\n"))
@@ -1270,7 +1270,7 @@ fn opa_behavior(
 }
 
 #[test]
-pub(in super) fn opa_format_reports_unformatted_files_and_parse_errors() {
+pub(super) fn opa_format_reports_unformatted_files_and_parse_errors() {
     let backend = backend_for("opa", plain_tool(), opa_behavior);
     let clean = single("a.rego", "package a\n\nx := 1\n");
     assert_eq!(
@@ -1295,7 +1295,7 @@ pub(in super) fn opa_format_reports_unformatted_files_and_parse_errors() {
 }
 
 #[test]
-pub(in super) fn opa_fix_rewrites_an_owned_file() {
+pub(super) fn opa_fix_rewrites_an_owned_file() {
     let backend = backend_for("opa", plain_tool(), opa_behavior);
     let fixed = backend
         .apply_fix("opa", "a.rego", "package a\n\nx   := 1\n", "format")
@@ -1304,7 +1304,7 @@ pub(in super) fn opa_fix_rewrites_an_owned_file() {
 }
 
 #[test]
-pub(in super) fn opa_typecheck_reports_errors_and_never_counts_noise_as_clean() {
+pub(super) fn opa_typecheck_reports_errors_and_never_counts_noise_as_clean() {
     let backend = backend_for("opa", plain_tool(), opa_behavior);
     let clean = single("a.rego", "package a\n\nx := 1\n");
     assert_eq!(
@@ -1383,7 +1383,7 @@ fn regal_behavior(
 }
 
 #[test]
-pub(in super) fn regal_lint_reports_errors_and_warnings_and_never_counts_noise_as_clean() {
+pub(super) fn regal_lint_reports_errors_and_warnings_and_never_counts_noise_as_clean() {
     let mut tool = bound_tool(".regal/config.yaml", b"");
     tool.extra_env = vec![("REGAL_DISABLE_VERSION_CHECK".to_owned(), "1".to_owned())];
     let backend = backend_for("regal", tool, regal_behavior);
@@ -1422,7 +1422,7 @@ pub(in super) fn regal_lint_reports_errors_and_warnings_and_never_counts_noise_a
 }
 
 #[test]
-pub(in super) fn regal_lint_refuses_url_capabilities_before_spawning() {
+pub(super) fn regal_lint_refuses_url_capabilities_before_spawning() {
     let tool = bound_tool(
         ".regal/config.yaml",
         b"capabilities:\n  from:\n    url: https://example.com/caps.json\n",
@@ -1437,7 +1437,7 @@ pub(in super) fn regal_lint_refuses_url_capabilities_before_spawning() {
 }
 
 #[test]
-pub(in super) fn regal_lint_with_a_missing_binary_is_an_error() {
+pub(super) fn regal_lint_with_a_missing_binary_is_an_error() {
     let backend = backend_for("regal", plain_tool(), |_, _, _| {
         Err(io::Error::new(io::ErrorKind::NotFound, "no regal"))
     });
@@ -1481,7 +1481,7 @@ fn opa_dependency_behavior(
 }
 
 #[test]
-pub(in super) fn opa_typecheck_never_reports_clean_when_only_a_dependency_is_broken() {
+pub(super) fn opa_typecheck_never_reports_clean_when_only_a_dependency_is_broken() {
     let backend = backend_for("opa", plain_tool(), opa_dependency_behavior);
     let owned = single("app/app.rego", "package app\n\nx := 1\n");
     let clean = single("lib/base.rego", "package lib\n\ny := 1\n");
@@ -1568,7 +1568,7 @@ fn mix_format_names_bound_config(
 }
 
 #[test]
-pub(in super) fn mix_format_reads_only_the_bound_formatter_file() {
+pub(super) fn mix_format_reads_only_the_bound_formatter_file() {
     let tool = RealTool {
         config_rel: Some("core/quality/configs/mix_format/config.exs".to_owned()),
         tool_files: vec![(
@@ -1585,7 +1585,7 @@ pub(in super) fn mix_format_reads_only_the_bound_formatter_file() {
 }
 
 #[test]
-pub(in super) fn mix_format_reports_files_relative_to_its_working_directory() {
+pub(super) fn mix_format_reports_files_relative_to_its_working_directory() {
     let backend = backend_for("mix_format", plain_tool(), mix_format_behavior);
     let findings = backend
         .diagnose("mix_format", "format", &single("lib/a.ex", "x=1\n"))
@@ -1604,7 +1604,7 @@ pub(in super) fn mix_format_reports_files_relative_to_its_working_directory() {
 }
 
 #[test]
-pub(in super) fn mix_format_fix_keeps_a_file_it_could_not_parse() {
+pub(super) fn mix_format_fix_keeps_a_file_it_could_not_parse() {
     let backend = backend_for("mix_format", plain_tool(), mix_format_behavior);
     let fixed = backend
         .apply_fix("mix_format", "a.ex", "x=1\n", "format")

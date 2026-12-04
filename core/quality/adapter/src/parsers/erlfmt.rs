@@ -1,7 +1,9 @@
+//! Parser for erlfmt output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known, prefixed, unformatted_at,
 };
 

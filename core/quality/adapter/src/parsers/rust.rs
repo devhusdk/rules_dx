@@ -1,6 +1,8 @@
+//! Parser for rust output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,

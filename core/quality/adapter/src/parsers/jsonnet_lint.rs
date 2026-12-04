@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, prefixed, row_col};
+//! Parser for jsonnet lint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, prefixed, row_col};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

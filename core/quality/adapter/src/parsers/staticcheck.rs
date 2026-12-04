@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known};
+//! Parser for staticcheck output.
+
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "staticcheck";

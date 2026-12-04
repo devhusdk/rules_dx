@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at};
+//! Parser for csharpier output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

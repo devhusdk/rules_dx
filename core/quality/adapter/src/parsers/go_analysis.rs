@@ -1,8 +1,10 @@
+//! Parser for go analysis output.
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, known, require_findings};
+use super::common::{FileFinding, ParseError, check_output_size, known, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]

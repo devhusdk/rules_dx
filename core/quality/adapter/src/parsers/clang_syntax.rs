@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, code_name, finding, lines};
+//! Parser for clang syntax output.
+
+use super::common::{FileFinding, ParseError, code_name, finding, lines};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

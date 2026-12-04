@@ -1,6 +1,10 @@
+//! Parser for biome output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native, unformatted_at};
+use super::common::{
+    FileFinding, ParseError, check_output_size, code_name, known_native, unformatted_at,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]

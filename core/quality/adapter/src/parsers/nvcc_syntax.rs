@@ -1,5 +1,7 @@
+//! Parser for nvcc syntax output.
+
 use super::clang_syntax::{diagnostic, include_entry, locate, split_rule};
-use super::{FileFinding, ParseError, finding, lines, require_findings};
+use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

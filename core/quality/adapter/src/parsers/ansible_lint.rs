@@ -1,7 +1,9 @@
+//! Parser for ansible lint output.
+
 use crate::{ColumnEncoding, ToolSeverity};
 
+use super::common::{FileFinding, ParseError, code_name};
 use super::sarif::{read_sarif, sarif_findings};
-use super::{FileFinding, ParseError, code_name};
 
 const TOOL: &str = "ansible_lint";
 const ALWAYS_ERROR: [&str; 4] = [

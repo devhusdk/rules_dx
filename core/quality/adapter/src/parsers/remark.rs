@@ -1,4 +1,6 @@
-use super::{
+//! Parser for remark output.
+
+use super::common::{
     FileFinding, ParseError, as_text, check_output_size, code_name, finding, known, located,
     row_col, unformatted_at,
 };

@@ -1,5 +1,7 @@
+//! Parser for elixirc output.
+
+use super::common::{FileFinding, ParseError};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
-use super::{FileFinding, ParseError};
 use crate::ColumnEncoding;
 use crate::ToolSeverity;
 

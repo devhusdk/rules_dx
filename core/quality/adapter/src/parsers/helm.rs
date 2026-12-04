@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name};
+//! Parser for helm output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "helm";

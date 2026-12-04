@@ -1,5 +1,7 @@
+//! Parser for zig fmt output.
+
+use super::common::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 use super::zig_ast_check::zig_errors;
-use super::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 
 const TOOL: &str = "zig_fmt";
 

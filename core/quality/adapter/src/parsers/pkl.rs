@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at};
+//! Parser for pkl output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

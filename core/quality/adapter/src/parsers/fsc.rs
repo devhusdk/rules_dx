@@ -1,4 +1,7 @@
-use super::{FileFinding, ParseError, finding, lines};
+//! Parser for fsc output.
+
+use super::common::code_name;
+use super::common::{FileFinding, ParseError, finding, lines};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -152,7 +155,7 @@ pub fn parse_fsc(
     if code != Some(0_i32) && errors == 0_usize {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {} with no error diagnostics", super::code_name(code)),
+            format!("exit {} with no error diagnostics", code_name(code)),
         ));
     }
     Ok(findings)

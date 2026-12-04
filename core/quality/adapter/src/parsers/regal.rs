@@ -1,6 +1,8 @@
+//! Parser for regal output.
+
 use serde::Deserialize;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
 };
 use crate::ToolSeverity;

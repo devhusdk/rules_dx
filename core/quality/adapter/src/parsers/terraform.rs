@@ -1,7 +1,9 @@
+//! Parser for terraform output.
+
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, finding, known_relative, listed_paths,
 };
 use crate::ToolSeverity;

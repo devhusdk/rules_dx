@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings};
+//! Parser for lychee output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
+};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "lychee";

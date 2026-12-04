@@ -1,7 +1,10 @@
+//! Parser for dart format output.
+
+use super::common::same_drive_path;
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known, unformatted_at};
 
 const TOOL: &str = "dart";
 
@@ -152,7 +155,7 @@ fn split_path<'input>(
     let exact = files
         .iter()
         .copied()
-        .find(|file| super::same_drive_path(file, spelled));
+        .find(|file| same_drive_path(file, spelled));
     let found = exact.or_else(|| {
         let mut hits = files.iter().copied().filter(|file| {
             !tail.is_empty()

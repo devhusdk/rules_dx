@@ -1,4 +1,6 @@
-use super::{
+//! Parser for shellcheck output.
+
+use super::common::{
     FileFinding, ParseError, columned, finding, lines, located, missing, require_findings,
 };
 use crate::ToolSeverity;

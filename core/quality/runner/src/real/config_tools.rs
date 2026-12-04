@@ -1,4 +1,29 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::actionlint::parse_actionlint;
+use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::bicep::bicep_build_compile_error;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
+use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::deadnix::parse_deadnix;
+use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
+use quality_adapter::parsers::lychee::parse_lychee;
+use quality_adapter::parsers::modfmt::parse_modfmt;
+use quality_adapter::parsers::nixfmt::parse_nixfmt;
+use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
+use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::psscriptanalyzer::{
+    parse_psscriptanalyzer, parse_psscriptanalyzer_format,
+};
+use quality_adapter::parsers::regal::parse_regal;
+use quality_adapter::parsers::shfmt::parse_shfmt;
+use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::tflint::parse_tflint;
+use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::trivy_config::parse_trivy_config;
+use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
+use quality_adapter::parsers::typos::parse_typos;
+use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
+use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::{
     ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers, regal_preflight,
     terraform_preflight,
@@ -10,7 +35,7 @@ use super::{
     dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "cue",
         run: |backend, call| {
@@ -28,7 +53,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let cwd = scratch.root().join(&cwd_rel);
             parsed(
                 tool_id,
-                parsers::parse_cue(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+                parse_cue(&out.stdout, &out.stderr, out.code, &strs, &cwd),
             )
         },
     },
@@ -60,7 +85,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let mut findings = parsed(
                 tool_id,
-                parsers::parse_regal(&out.stdout, &out.stderr, out.code, &workspaces),
+                parse_regal(&out.stdout, &out.stderr, out.code, &workspaces),
             )?;
             for item in &mut findings {
                 item.file = reanchor(tool_id, pairs, &item.file)?
@@ -91,7 +116,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     let file = absolute.to_string_lossy();
                     findings.extend(parsed(
                         tool_id,
-                        parsers::parse_opa_fmt(&out.stdout, &out.stderr, out.code, &input, &file),
+                        parse_opa_fmt(&out.stdout, &out.stderr, out.code, &input, &file),
                     )?);
                 }
                 Ok(findings)
@@ -111,7 +136,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let known: Vec<&str> = known.iter().map(String::as_str).collect();
                 let mut findings = parsed(
                     tool_id,
-                    parsers::parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
+                    parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
                 )?;
                 let reported: Vec<String> = findings.iter().map(|f| f.file.clone()).collect();
                 findings.retain(|found| strs.contains(&found.file.as_str()));
@@ -142,7 +167,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_pkl(&out.stdout, &out.stderr, out.code, &strs),
+                parse_pkl(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -156,7 +181,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::modfmt_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parsers::parse_modfmt(&out.stdout, out.code, &strs))
+            parsed(tool_id, parse_modfmt(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -179,10 +204,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::tflint_check(&tool.binary, &dir, &names, config);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 let reported: Vec<&str> = members.iter().map(|(_, rel, _)| rel.as_str()).collect();
-                let mut found = parsed(
-                    tool_id,
-                    parsers::parse_tflint(&out.stdout, out.code, &reported),
-                )?;
+                let mut found = parsed(tool_id, parse_tflint(&out.stdout, out.code, &reported))?;
                 for entry in &mut found {
                     if let Some((_, _, absolute)) =
                         members.iter().find(|(_, rel, _)| *rel == entry.file)
@@ -212,7 +234,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let cwd = scratch.root().join(&cwd_rel);
             parsed(
                 tool_id,
-                parsers::parse_terraform(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+                parse_terraform(&out.stdout, &out.stderr, out.code, &strs, &cwd),
             )
         },
     },
@@ -228,10 +250,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let invocation =
                 commands::yamlfmt_check(&tool.binary, &refs, config, yamlfmt_document_start(tool));
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parsers::parse_yamlfmt(&out.stderr, out.code, &strs),
-            )
+            parsed(tool_id, parse_yamlfmt(&out.stderr, out.code, &strs))
         },
     },
     ToolDef {
@@ -244,7 +263,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::shfmt_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parsers::parse_shfmt(&out.stdout, out.code, &strs))
+            parsed(tool_id, parse_shfmt(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -263,14 +282,14 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 return parsed(
                     tool_id,
-                    parsers::parse_psscriptanalyzer_format(&out.stdout, out.code, &strs),
+                    parse_psscriptanalyzer_format(&out.stdout, out.code, &strs),
                 );
             }
             let invocation = commands::psscriptanalyzer_check(&tool.binary, &refs, config);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_psscriptanalyzer(&out.stdout, out.code, &strs),
+                parse_psscriptanalyzer(&out.stdout, out.code, &strs),
             )
         },
     },
@@ -306,12 +325,8 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let base = Path::new(name)
                     .file_name()
                     .map_or(name.as_str(), |base| base.to_str().unwrap_or(name));
-                let report = parsers::parse_trivy_config(
-                    &out.stdout,
-                    &out.stderr,
-                    out.code,
-                    &[name.as_str(), base],
-                );
+                let report =
+                    parse_trivy_config(&out.stdout, &out.stderr, out.code, &[name.as_str(), base]);
                 for mut found in parsed(tool_id, report)? {
                     found.file.clone_from(name);
                     findings.push(found);
@@ -351,7 +366,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_trivy_image_config(
+                parse_trivy_image_config(
                     &out.stdout,
                     &out.stderr,
                     out.code,
@@ -398,13 +413,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_container_structure_test(
-                    &out.stdout,
-                    &out.stderr,
-                    out.code,
-                    name,
-                    file,
-                ),
+                parse_container_structure_test(&out.stdout, &out.stderr, out.code, name, file),
             )
         },
     },
@@ -438,7 +447,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, names| {
                     parsed(
                         tool_id,
-                        parsers::parse_deadnix(&out.stdout, &out.stderr, out.code, names),
+                        parse_deadnix(&out.stdout, &out.stderr, out.code, names),
                     )
                 },
             )
@@ -460,7 +469,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, names| {
                     parsed(
                         tool_id,
-                        parsers::parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
+                        parse_nixfmt(&out.stdout, &out.stderr, out.code, names),
                     )
                 },
             )
@@ -479,12 +488,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::topiary_check(&tool.binary, files)),
-                |out, names| {
-                    parsed(
-                        tool_id,
-                        parsers::parse_topiary(&out.stdout, out.code, names),
-                    )
-                },
+                |out, names| parsed(tool_id, parse_topiary(&out.stdout, out.code, names)),
             )
         },
     },
@@ -521,7 +525,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_ansible_lint(&out.stdout, &out.stderr, out.code, &strs),
+                parse_ansible_lint(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -538,7 +542,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 scratch,
                 pairs,
                 |files| Ok(commands::typos_check(&tool.binary, files, call.config)),
-                |out, names| parsed(tool_id, parsers::parse_typos(&out.stdout, out.code, names)),
+                |out, names| parsed(tool_id, parse_typos(&out.stdout, out.code, names)),
             )
         },
     },
@@ -555,7 +559,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_zizmor(&out.stdout, &out.stderr, out.code, &strs),
+                parse_zizmor(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -575,13 +579,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, names| {
                     parsed(
                         tool_id,
-                        parsers::parse_actionlint(
-                            &out.stdout,
-                            &out.stderr,
-                            out.code,
-                            names,
-                            scratch.root(),
-                        ),
+                        parse_actionlint(&out.stdout, &out.stderr, out.code, names, scratch.root()),
                     )
                 },
             )
@@ -616,7 +614,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, names| {
                     parsed(
                         tool_id,
-                        parsers::parse_lychee(&out.stdout, &out.stderr, out.code, names),
+                        parse_lychee(&out.stdout, &out.stderr, out.code, names),
                     )
                 },
             )?;
@@ -646,7 +644,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                     |out, names| {
                         parsed(
                             tool_id,
-                            parsers::parse_keep_sorted_lint(&out.stdout, out.code, names),
+                            parse_keep_sorted_lint(&out.stdout, out.code, names),
                         )
                     },
                 )
@@ -672,7 +670,7 @@ fn scan_chart(
     cache: &Path,
     severities: &[&str],
     chart_root: &str,
-) -> Result<Vec<parsers::FileFinding>, RunnerError> {
+) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let chart_abs = if chart_root.is_empty() {
@@ -694,7 +692,7 @@ fn scan_chart(
     let relative: Vec<&str> = staged.iter().map(|(rel, _)| rel.as_str()).collect();
     let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parsers::parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
+    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
     let mut findings = parsed(tool_id, report)?;
     for found in &mut findings {
         if let Some((_, absolute)) = staged.iter().find(|(rel, _)| *rel == found.file) {
@@ -720,7 +718,7 @@ fn terraform_module_problem(
     Ok(problem.map(|problem| module_source_finding(tool_id, name, problem)))
 }
 
-pub(in super) fn terraform_init_problems(
+pub(super) fn terraform_init_problems(
     tool_id: &str,
     root: &Path,
     dir: &Path,
@@ -893,7 +891,7 @@ fn scan_bicep(
     cache: &Path,
     severities: &[&str],
     bicep: &Path,
-) -> Result<Vec<parsers::FileFinding>, RunnerError> {
+) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
@@ -903,7 +901,7 @@ fn scan_bicep(
     for (index, (workspace, absolute)) in call.staged.pairs.iter().enumerate() {
         let invocation = commands::bicep_build_stdout(bicep, absolute);
         let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0) && parsers::bicep_build_compile_error(&out.stderr) {
+        if out.code != Some(0) && bicep_build_compile_error(&out.stderr) {
             continue;
         }
         if out.code != Some(0) {
@@ -926,7 +924,7 @@ fn scan_bicep(
     let names: Vec<&str> = built.iter().map(|(name, _)| name.as_str()).collect();
     let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parsers::parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
+    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
     let mut findings = parsed(tool_id, report)?;
     for found in &mut findings {
         if let Some((_, absolute)) = built.iter().find(|(name, _)| *name == found.file) {

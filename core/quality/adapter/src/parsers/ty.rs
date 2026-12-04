@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, finding, lines, located, missing, require_findings};
+//! Parser for ty output.
+
+use super::common::{FileFinding, ParseError, finding, lines, located, missing, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

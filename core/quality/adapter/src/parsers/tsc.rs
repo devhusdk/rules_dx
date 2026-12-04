@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, finding, missing, require_findings};
+//! Parser for tsc output.
+
+use super::common::{FileFinding, ParseError, as_text, finding, missing, require_findings};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 struct Diagnostic<'input> {

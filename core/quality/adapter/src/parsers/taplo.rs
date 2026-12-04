@@ -1,4 +1,6 @@
-use super::{
+//! Parser for taplo output.
+
+use super::common::{
     FileFinding, ParseError, check_output_size, code_name, finding, known, missing, unformatted_at,
 };
 use crate::ToolSeverity;

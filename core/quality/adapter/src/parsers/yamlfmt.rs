@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths};
+//! Parser for yamlfmt output.
+
+use super::common::{FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

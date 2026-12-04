@@ -1,8 +1,10 @@
+//! Parser for sqlfluff output.
+
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "sqlfluff";

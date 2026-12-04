@@ -1,15 +1,21 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::cue::parse_cue_vet;
+use quality_adapter::parsers::pkl::parse_pkl_eval;
+use quality_adapter::parsers::terraform_validate::{
+    parse_terraform_init, parse_terraform_validate,
+};
+use quality_adapter::parsers::zanuda::parse_zanuda;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED,
-    dependency_failure, execution, parsed, spawn_argv, config_lines,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
+    dependency_failure, execution, parsed, spawn_argv,
 };
 
-pub(in super) struct CheckCall<'a> {
+pub(super) struct CheckCall<'a> {
     pub tool_id: &'a str,
     pub tool: &'a RealTool,
     pub capability: &'a str,
@@ -17,12 +23,12 @@ pub(in super) struct CheckCall<'a> {
     pub config: Option<&'a Path>,
 }
 
-pub(in super) struct ToolDef {
+pub(super) struct ToolDef {
     pub id: &'static str,
     pub run: fn(&RealBackend, &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError>,
 }
 
-pub(in super) const TOOL_DEFS: &[&ToolDef] = &[
+pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::bicep::TOOL,
     &super::cfn_lint::TOOL,
     &super::cmakelint::TOOL,
@@ -34,7 +40,7 @@ pub(in super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::weeder::TOOL,
 ];
 
-pub(in super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
+pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
     TOOL_DEFS
         .iter()
         .copied()
@@ -50,7 +56,7 @@ pub(in super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
 }
 
 impl RealBackend {
-    pub(in super) fn run_check(
+    pub(super) fn run_check(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -75,7 +81,7 @@ impl RealBackend {
         ))
     }
 
-    pub(in super) fn check_zanuda(
+    pub(super) fn check_zanuda(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -145,10 +151,10 @@ impl RealBackend {
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        parsed(tool_id, parsers::parse_zanuda(&bytes, out.code, &strs))
+        parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
     }
 
-    pub(in super) fn check_cue_vet(
+    pub(super) fn check_cue_vet(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -225,7 +231,7 @@ impl RealBackend {
             let cwd = scratch.root().join(root);
             let found = parsed(
                 tool_id,
-                parsers::parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
+                parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {
@@ -246,7 +252,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_pkl_eval(
+    pub(super) fn check_pkl_eval(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -279,7 +285,7 @@ impl RealBackend {
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let found = parsed(
                 tool_id,
-                parsers::parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
+                parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {
@@ -302,7 +308,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_terraform_validate(
+    pub(super) fn check_terraform_validate(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -375,14 +381,14 @@ impl RealBackend {
             let out = self.run(tool_id, tool, &init, scratch)?;
             let mut found = parsed(
                 tool_id,
-                parsers::parse_terraform_init(&out.stdout, &out.stderr, out.code, &abs_dir, &known),
+                parse_terraform_init(&out.stdout, &out.stderr, out.code, &abs_dir, &known),
             )?;
             if found.is_empty() {
                 let validate = commands::terraform_validate(&tool.binary, &abs_dir);
                 let out = self.run(tool_id, tool, &validate, scratch)?;
                 found = parsed(
                     tool_id,
-                    parsers::parse_terraform_validate(&out.stdout, out.code, &abs_dir, &known),
+                    parse_terraform_validate(&out.stdout, out.code, &abs_dir, &known),
                 )?;
             }
             for item in found {
@@ -406,7 +412,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_files(
+    pub(super) fn check_files(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -468,19 +474,19 @@ impl RealBackend {
     }
 }
 
-pub(in super) fn without_scratch_url(message: &str, root: &Path) -> String {
+pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
     let root = root.to_string_lossy().replace('\\', "/");
     let root = root.trim_start_matches('/');
     message.replace(&format!("file:///{root}/"), "")
 }
 
-pub(in super) fn without_scratch_root(message: &str, root: &Path) -> String {
+pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
     let native = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
     let forward = native.replace('\\', "/");
     message.replace(&native, "").replace(&forward, "")
 }
 
-pub(in super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
+pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
     match err {
         RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
             tool_id,
@@ -531,9 +537,9 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
     }
 }
 
-pub(in super) type DirGroups = std::collections::BTreeMap<String, Vec<(String, String, String)>>;
+pub(super) type DirGroups = std::collections::BTreeMap<String, Vec<(String, String, String)>>;
 
-pub(in super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
+pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
     let mut groups = DirGroups::new();
     for (_, absolute) in pairs {
         let rel = absolute.strip_prefix(root).unwrap_or(absolute);
@@ -574,7 +580,7 @@ fn cue_package_clause(text: &str) -> String {
         .unwrap_or_default()
 }
 
-pub(in super) fn real_launcher(path: &Path) -> PathBuf {
+pub(super) fn real_launcher(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
         Ok(real) => dx_path::without_verbatim(&real),
         Err(_) => path.to_path_buf(),

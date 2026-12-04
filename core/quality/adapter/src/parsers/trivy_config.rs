@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+//! Parser for trivy config output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "trivy_config";

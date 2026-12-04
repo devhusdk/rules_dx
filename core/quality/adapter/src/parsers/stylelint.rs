@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known, point};
+//! Parser for stylelint output.
+
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 /// Parses stylelint.

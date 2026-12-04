@@ -1,7 +1,9 @@
+//! Parser for swift lint output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, located};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, located};
 
 const TOOL: &str = "swift_lint";
 

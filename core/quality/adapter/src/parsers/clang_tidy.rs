@@ -1,5 +1,7 @@
+//! Parser for clang tidy output.
+
 use super::clang_syntax::{diagnostic, include_entry, split_rule};
-use super::{FileFinding, ParseError, finding, lines, missing, require_findings};
+use super::common::{FileFinding, ParseError, finding, lines, missing, require_findings};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 fn is_count_trailer(line: &str) -> bool {

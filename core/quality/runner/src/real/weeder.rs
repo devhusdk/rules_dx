@@ -1,4 +1,5 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
@@ -9,13 +10,13 @@ const CONFIG_FILE: &str = "weeder.toml";
 const DEFAULT_CONFIG: &str =
     "roots = [\"^Main\\\\.main$\"]\ntype-class-roots = true\nunused-types = false\n";
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "weeder",
     run: |backend, call| backend.check_weeder(call.tool_id, call.tool, call.staged),
 };
 
 impl RealBackend {
-    pub(in super) fn check_weeder(
+    pub(super) fn check_weeder(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -40,7 +41,7 @@ impl RealBackend {
         let names: Vec<&str> = staged.pairs.iter().map(|(rel, _)| rel.as_str()).collect();
         let mut findings = parsed(
             tool_id,
-            parsers::parse_weeder(&out.stdout, &out.stderr, out.code, &names),
+            parse_weeder(&out.stdout, &out.stderr, out.code, &names),
         )?;
         for found in &mut findings {
             if let Some((_, absolute)) = staged.pairs.iter().find(|(rel, _)| *rel == found.file) {

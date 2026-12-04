@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, check_output_size, code_name};
+//! Parser for flatc output.
+
+use super::common::{FileFinding, ParseError, check_output_size, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";

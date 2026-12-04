@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, Spelling, listed_paths};
+//! Parser for ktfmt output.
+
+use super::common::{FileFinding, ParseError, Spelling, listed_paths};
 
 /// Parses ktfmt.
 ///

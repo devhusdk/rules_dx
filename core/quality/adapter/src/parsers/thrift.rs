@@ -1,4 +1,7 @@
-use super::{FileFinding, ParseError, check_output_size, code_name};
+//! Parser for thrift output.
+
+use super::common::same_drive_path;
+use super::common::{FileFinding, ParseError, check_output_size, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
@@ -115,10 +118,7 @@ fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Resul
                 format!("malformed finding: {trimmed}"),
             ));
         }
-        let Some(file) = files
-            .iter()
-            .find(|file| super::same_drive_path(file, found.path))
-        else {
+        let Some(file) = files.iter().find(|file| same_drive_path(file, found.path)) else {
             continue;
         };
         let duplicate = scan.findings.iter().any(|known| {
@@ -151,10 +151,7 @@ fn flush_pending(
         ));
     }
     scan.errors += 1_usize;
-    if let Some(file) = files
-        .iter()
-        .find(|file| super::same_drive_path(file, at.path))
-    {
+    if let Some(file) = files.iter().find(|file| same_drive_path(file, at.path)) {
         scan.own_errors += 1;
         scan.findings
             .push(finding(file, ToolSeverity::Error, at.line, &message));

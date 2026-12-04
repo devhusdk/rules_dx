@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
+//! Parser for zizmor output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zizmor";

@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_native};
+//! Parser for dscanner output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dscanner";

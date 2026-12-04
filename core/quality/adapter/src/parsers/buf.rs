@@ -1,6 +1,8 @@
+//! Parser for buf output.
+
 use serde::Deserialize;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, check_output_size, code_name, known, rewrite_format,
 };
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};

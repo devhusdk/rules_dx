@@ -1,6 +1,10 @@
+//! Parser for typstyle output.
+
 use std::path::Path;
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_at};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_at,
+};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "typstyle";

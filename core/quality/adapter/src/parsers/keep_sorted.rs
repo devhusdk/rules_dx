@@ -1,7 +1,9 @@
+//! Parser for keep sorted output.
+
 use crate::{ColumnEncoding, TextPosition};
 use serde::Deserialize;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, check_output_size, finding, known, lines, located, missing, numbered,
     require_findings,
 };

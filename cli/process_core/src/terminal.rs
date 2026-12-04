@@ -6,7 +6,7 @@ use dx_os_sys::{fd, process, tty};
 use std::fs::{File, OpenOptions};
 use std::io::Read as _;
 
-pub(in crate) use dx_os_sys::signals::allow_background_tty_writes;
+pub(crate) use dx_os_sys::signals::allow_background_tty_writes;
 
 static HELD: AtomicBool = AtomicBool::new(false);
 
@@ -20,7 +20,7 @@ impl Drop for Guard {
     }
 }
 
-pub(in crate) struct TerminalJob {
+pub(crate) struct TerminalJob {
     _guard: Guard,
     group: i32,
     own: i32,
@@ -36,11 +36,11 @@ impl TerminalJob {
         }
     }
 
-    pub(in crate) const fn pgid(&self) -> i32 {
+    pub(crate) const fn pgid(&self) -> i32 {
         self.group
     }
 
-    pub(in crate) fn settle(&self) -> Vec<i32> {
+    pub(crate) fn settle(&self) -> Vec<i32> {
         let mut reported = Vec::new();
         if process::signal(self.group, SETTLE).is_err() {
             return reported;
@@ -59,7 +59,7 @@ impl TerminalJob {
         }
     }
 
-    pub(in crate) fn start() -> Option<Self> {
+    pub(crate) fn start() -> Option<Self> {
         if HELD.swap(true, Ordering::SeqCst) {
             return None;
         }
@@ -90,14 +90,14 @@ impl TerminalJob {
             .map(|()| job)
     }
 
-    pub(in crate) fn take_reported(&self) -> Option<i32> {
+    pub(crate) fn take_reported(&self) -> Option<i32> {
         let mut byte = [SETTLED];
         let read = (&self.report).read(&mut byte).ok()?;
         let [signo] = byte;
         (read == 1 && signo != SETTLED).then_some(i32::from(signo))
     }
 
-    pub(in crate) fn tend(&self, child: i32) {
+    pub(crate) fn tend(&self, child: i32) {
         let Ok(Some(signo)) = process::stopped_by(child) else {
             return;
         };

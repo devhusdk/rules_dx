@@ -3,9 +3,9 @@ use core::iter;
 
 use serde_json::Value;
 
-pub(in crate) type RuleSettings = BTreeMap<String, String>;
+pub(crate) type RuleSettings = BTreeMap<String, String>;
 
-pub(in crate) fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
+pub(crate) fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
     let root = match ext {
         "toml" => serde_json::to_value(text.parse::<toml::Table>().ok()?).ok()?,
         "json" => serde_json::from_str(text).ok()?,
@@ -140,7 +140,7 @@ fn fold_options(settings: &RuleSettings, other: &RuleSettings) -> RuleSettings {
     folded
 }
 
-pub(in crate) fn rule_report(
+pub(crate) fn rule_report(
     tool: &str,
     before_all: &RuleSettings,
     after_all: &RuleSettings,

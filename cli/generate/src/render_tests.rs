@@ -278,7 +278,7 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
     common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
     common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
-    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_with_shorthand
     common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
     common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
     common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
@@ -574,7 +574,7 @@ fn renders_rust() {
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
     common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
     common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
-    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_with_shorthand
     common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
     common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
     common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns

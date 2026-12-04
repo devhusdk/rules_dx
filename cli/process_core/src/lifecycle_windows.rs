@@ -88,15 +88,15 @@ impl OwnedChild {
         self.child.try_wait()
     }
 
-    pub fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+    pub const fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
         self.child.stdin.take()
     }
 
-    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
+    pub const fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()
     }
 
-    pub fn take_stderr(&mut self) -> Option<ChildStderr> {
+    pub const fn take_stderr(&mut self) -> Option<ChildStderr> {
         self.child.stderr.take()
     }
 }
@@ -164,7 +164,7 @@ pub fn terminate_forced(owned: &mut OwnedChild) {
     drop(owned.child.kill());
 }
 
-pub fn termination_signal(_status: &ExitStatus) -> Option<i32> {
+pub fn termination_signal(_status: ExitStatus) -> Option<i32> {
     None
 }
 

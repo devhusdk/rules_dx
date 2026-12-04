@@ -1,5 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::fs;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Bzl {
@@ -55,7 +59,7 @@ pub fn loads(text: &str) -> Vec<String> {
             .get(start + "load(".len()..)
             .expect("string slice within bounds")
             .trim_start();
-        let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+        let Some(quote) = rest.chars().next().filter(|ch| *ch == '"' || *ch == '\'') else {
             continue;
         };
         let body = rest.get(1..).expect("string slice within bounds");
@@ -107,7 +111,7 @@ pub fn missing_from_runfiles(entries: Vec<(Bzl, String)>) -> Vec<String> {
             missing.entry(bzl.path.clone()).or_insert(loader);
             continue;
         };
-        let text = std::fs::read_to_string(&path)
+        let text = fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         for label in loads(&text) {
             if generated(&label) {

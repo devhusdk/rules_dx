@@ -1,15 +1,18 @@
+use alloc::fmt;
+use core::error::Error;
+use core::iter::once;
+use core::time::Duration;
 use std::ffi::OsStr;
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use crate::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_with_input,
 };
 
+/// The timeout for commands that do not set one.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
 const GIT_ENV: [&str; 5] = [
@@ -22,65 +25,35 @@ const GIT_ENV: [&str; 5] = [
 
 static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
-pub fn init_git_program(program: PathBuf) {
-    drop(GIT_PROGRAM.set(program));
-}
-
-#[must_use]
-pub fn git_program() -> &'static Path {
-    GIT_PROGRAM.get().map_or(Path::new("git"), PathBuf::as_path)
-}
-
-#[must_use]
-pub fn git(cwd: &Path) -> Command {
-    git_with(git_program(), cwd)
-}
-
-fn git_with(program: &Path, cwd: &Path) -> Command {
-    let mut command = Command::new(program);
-    command.current_dir(cwd);
-    command
-}
-
-#[must_use]
-pub fn git_isolated(cwd: &Path) -> Command {
-    let mut command = git(cwd);
-    for name in GIT_ENV {
-        command.env_remove(name);
-    }
-    command
-}
-
+/// How to run a captured command.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RunOptions {
+    /// Leave the child in the foreground process group.
     pub foreground: bool,
+    /// Fail when the child writes more than this many bytes.
     pub max_bytes: Option<usize>,
 }
 
+/// The finished result of a captured command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Captured {
-    pub command: String,
+    /// The exit code, or `None` when a signal ended the child.
     pub code: Option<i32>,
-    pub stdout: Vec<u8>,
+    /// The program and its arguments.
+    pub command: String,
+    /// What the child wrote to stderr.
     pub stderr: Vec<u8>,
+    /// What the child wrote to stdout.
+    pub stdout: Vec<u8>,
 }
 
 impl Captured {
-    #[must_use]
-    pub fn success(&self) -> bool {
-        self.code == Some(0)
-    }
-
-    #[must_use]
-    pub fn stdout_text(&self) -> String {
-        String::from_utf8_lossy(&self.stdout).into_owned()
-    }
-
-    #[must_use]
-    pub fn stderr_text(&self) -> String {
-        String::from_utf8_lossy(&self.stderr).trim().to_owned()
-    }
-
+    /// Returns `self` when the command exited with code 0.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RunError::Failed`] for any other exit.
+    #[inline]
     pub fn into_success(self) -> Result<Self, RunError> {
         if self.success() {
             return Ok(self);
@@ -91,60 +64,110 @@ impl Captured {
             code: self.code,
         })
     }
+
+    /// The trimmed stderr as text.
+    #[inline]
+    #[must_use]
+    pub fn stderr_text(&self) -> String {
+        String::from_utf8_lossy(&self.stderr).trim().to_owned()
+    }
+
+    /// The stdout as text.
+    #[inline]
+    #[must_use]
+    pub fn stdout_text(&self) -> String {
+        String::from_utf8_lossy(&self.stdout).into_owned()
+    }
+
+    /// True when the command exited with code 0.
+    #[inline]
+    #[must_use]
+    pub fn success(&self) -> bool {
+        self.code == Some(0)
+    }
 }
 
+/// Why a captured command did not succeed.
 #[derive(Debug)]
 pub enum RunError {
-    Spawn {
+    /// The command ran and failed.
+    Failed {
+        /// The code, or `None` for a signal.
+        code: Option<i32>,
+        /// The program and its arguments.
         command: String,
-        source: io::Error,
+        /// The trimmed stderr.
+        stderr: String,
     },
-    TimedOut {
-        command: String,
-        timeout: Duration,
-    },
+    /// The command wrote more than the limit.
     OutputTooLarge {
+        /// The program and its arguments.
         command: String,
+        /// The byte limit.
         limit: usize,
     },
-    Failed {
+    /// The command could not start.
+    Spawn {
+        /// The program and its arguments.
         command: String,
-        code: Option<i32>,
-        stderr: String,
+        /// The spawn error.
+        source: io::Error,
+    },
+    /// The command ran past its timeout.
+    TimedOut {
+        /// The program and its arguments.
+        command: String,
+        /// The timeout.
+        timeout: Duration,
     },
 }
 
 impl RunError {
+    /// The stderr of a failed command, or an empty string.
+    #[inline]
     #[must_use]
     pub fn stderr(&self) -> &str {
-        match self {
-            RunError::Failed { stderr, .. } => stderr,
-            RunError::Spawn { .. }
-            | RunError::TimedOut { .. }
-            | RunError::OutputTooLarge { .. } => "",
+        if let Self::Failed {
+            ref stderr,
+            code: ref _code,
+            command: ref _command,
+        } = *self
+        {
+            stderr
+        } else {
+            ""
         }
     }
 }
 
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RunError::Spawn { command, source } => write!(f, "cannot run {command}: {source}"),
-            RunError::TimedOut { command, timeout } => {
+        match *self {
+            Self::Spawn {
+                ref command,
+                ref source,
+            } => write!(f, "cannot run {command}: {source}"),
+            Self::TimedOut {
+                ref command,
+                ref timeout,
+            } => {
                 write!(f, "{command} timed out after {timeout:?}")
             }
-            RunError::OutputTooLarge { command, limit } => {
+            Self::OutputTooLarge {
+                ref command,
+                ref limit,
+            } => {
                 write!(f, "{command} wrote more than {limit} bytes")
             }
-            RunError::Failed {
-                command,
-                code,
-                stderr,
+            Self::Failed {
+                ref command,
+                ref code,
+                ref stderr,
             } => {
-                let status = match code {
-                    Some(code) => format!("exit {code}"),
-                    None => "a signal".to_owned(),
-                };
+                let status = code.map_or_else(
+                    || "a signal".to_owned(),
+                    |exit_code| format!("exit {exit_code}"),
+                );
                 if stderr.is_empty() {
                     write!(f, "{command} failed with {status}")
                 } else {
@@ -155,32 +178,90 @@ impl fmt::Display for RunError {
     }
 }
 
-impl std::error::Error for RunError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            RunError::Spawn { source, .. } => Some(source),
-            RunError::TimedOut { .. }
-            | RunError::OutputTooLarge { .. }
-            | RunError::Failed { .. } => None,
+impl Error for RunError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        if let Self::Spawn {
+            ref source,
+            command: ref _command,
+        } = *self
+        {
+            Some(source)
+        } else {
+            None
         }
     }
+}
+
+/// Runs `git` in `cwd`.
+#[inline]
+#[must_use]
+pub fn git(cwd: &Path) -> Command {
+    git_with(git_program(), cwd)
+}
+
+/// Runs `git` in `cwd` without the repository variables of the caller.
+#[inline]
+#[must_use]
+pub fn git_isolated(cwd: &Path) -> Command {
+    let mut command = git(cwd);
+    for name in GIT_ENV {
+        let _: &mut Command = command.env_remove(name);
+    }
+    command
+}
+
+/// The program that runs `git`.
+#[inline]
+#[must_use]
+pub fn git_program() -> &'static Path {
+    GIT_PROGRAM
+        .get()
+        .map_or_else(|| Path::new("git"), PathBuf::as_path)
+}
+
+fn git_with(program: &Path, cwd: &Path) -> Command {
+    let mut command = Command::new(program);
+    let _: &mut Command = command.current_dir(cwd);
+    command
+}
+
+/// Sets the program that runs `git`; the first call wins.
+#[inline]
+pub fn init_git_program(program: PathBuf) {
+    drop(GIT_PROGRAM.set(program));
 }
 
 fn describe(command: &Command) -> String {
     let program = Path::new(command.get_program())
         .file_name()
         .map_or_else(|| command.get_program(), OsStr::new);
-    std::iter::once(program)
+    once(program)
         .chain(command.get_args())
         .map(|part| part.to_string_lossy())
         .collect::<Vec<_>>()
         .join(" ")
 }
 
+/// Runs `command` and captures its output.
+///
+/// # Errors
+///
+/// Returns [`RunError`] when the command cannot start, times out, or writes too much.
+#[inline]
 pub fn run_captured(command: &mut Command, timeout: Duration) -> Result<Captured, RunError> {
     run_captured_with_input(command, None, timeout)
 }
 
+/// Runs `command` with `input` on stdin and captures its output.
+///
+/// # Errors
+///
+/// Returns [`RunError`] when the command cannot start, times out, or writes too much.
+#[inline]
 pub fn run_captured_with_input(
     command: &mut Command,
     input: Option<&[u8]>,
@@ -189,6 +270,12 @@ pub fn run_captured_with_input(
     run_captured_with(command, input, timeout, RunOptions::default())
 }
 
+/// Runs `command` with `input` and `options` and captures its output.
+///
+/// # Errors
+///
+/// Returns [`RunError`] when the command cannot start, times out, or writes too much.
+#[inline]
 pub fn run_captured_with(
     command: &mut Command,
     input: Option<&[u8]>,
@@ -241,10 +328,22 @@ pub fn run_captured_with(
     }
 }
 
+/// Runs `command` and fails unless it exits with code 0.
+///
+/// # Errors
+///
+/// Returns [`RunError`] when the command cannot start, times out, writes too much, or fails.
+#[inline]
 pub fn run_checked(command: &mut Command, timeout: Duration) -> Result<Captured, RunError> {
     run_captured(command, timeout)?.into_success()
 }
 
+/// Runs `command` with `options` and fails unless it exits with code 0.
+///
+/// # Errors
+///
+/// Returns [`RunError`] when the command cannot start, times out, writes too much, or fails.
+#[inline]
 pub fn run_checked_with(
     command: &mut Command,
     timeout: Duration,

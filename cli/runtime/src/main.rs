@@ -1,9 +1,11 @@
+//! Dispatches to the runtime helper named by `DX_RUNTIME_TOOL`.
+
+use std::env;
 use std::ffi::OsStr;
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 const TOOL_ENV: &str = "DX_RUNTIME_TOOL";
-
-type Helper = fn() -> ExitCode;
 
 const TOOLS: &[(&str, Helper)] = &[
     ("android_ops", dx_android_ops::main),
@@ -21,33 +23,39 @@ const TOOLS: &[(&str, Helper)] = &[
     ("to_lcov", dx_lcov::to_lcov::main),
 ];
 
+type Helper = fn() -> ExitCode;
+
 fn find(tool: &OsStr) -> Option<Helper> {
     TOOLS
         .iter()
-        .find(|(name, _)| tool == *name)
-        .map(|(_, run)| *run)
+        .find(|&&(name, _)| tool == name)
+        .map(|&(_, run)| run)
 }
 
 fn main() -> ExitCode {
     let names = TOOLS
         .iter()
-        .map(|(name, _)| *name)
+        .map(|&(name, _)| name)
         .collect::<Vec<_>>()
         .join(", ");
-    let Some(tool) = std::env::var_os(TOOL_ENV) else {
-        eprintln!("dx-runtime: {TOOL_ENV} is not set; want one of {names}");
+    let Some(tool) = env::var_os(TOOL_ENV) else {
+        drop(writeln!(
+            io::stderr(),
+            "dx-runtime: {TOOL_ENV} is not set; want one of {names}"
+        ));
         return ExitCode::from(2);
     };
-    match find(&tool) {
-        Some(run) => run(),
-        None => {
-            eprintln!(
+    find(&tool).map_or_else(
+        || {
+            drop(writeln!(
+                io::stderr(),
                 "dx-runtime: unknown {TOOL_ENV}={}; want one of {names}",
                 tool.to_string_lossy()
-            );
+            ));
             ExitCode::from(2)
-        }
-    }
+        },
+        |run| run(),
+    )
 }
 
 #[cfg(test)]

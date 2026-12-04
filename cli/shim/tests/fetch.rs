@@ -1,9 +1,10 @@
-mod support;
+#[path = "support/server.rs"]
+mod release_server;
 
 use std::path::{Path, PathBuf};
 
 use dx_shim::fetch::{self, ChecksumSource, Request};
-use support::{Reply, Server, leftovers};
+use release_server::{Reply, Server, leftovers};
 
 const VERSION: &str = "1.2.3";
 const ASSET: &str = "dx-linux-x86_64";
@@ -36,7 +37,7 @@ fn ensure_pinned(url: &str, dest: &Path, body: &[u8]) -> Result<PathBuf, String>
         asset: ASSET,
         url,
         dest,
-        checksum: &ChecksumSource::Pinned(support::sha256_hex(body)),
+        checksum: &ChecksumSource::Pinned(dx_digest::sha256_hex(body)),
     })
     .map_err(|e| e.to_string())
 }
@@ -47,7 +48,7 @@ fn seed(dest: &Path, body: &[u8], stamp: Option<&[u8]>) {
     if let Some(stamped) = stamp {
         std::fs::write(
             fetch::stamp_path(dest),
-            format!("{}\n", support::sha256_hex(stamped)),
+            format!("{}\n", dx_digest::sha256_hex(stamped)),
         )
         .expect("stamp");
     }
@@ -88,7 +89,7 @@ fn uppercase_sidecar_is_accepted() {
     server.route(&format!("/v{VERSION}/{ASSET}"), Reply::Ok(b"bin".to_vec()));
     server.route(
         &format!("/v{VERSION}/{ASSET}.sha256"),
-        Reply::Ok(support::sha256_hex(b"bin").to_uppercase().into_bytes()),
+        Reply::Ok(dx_digest::sha256_hex(b"bin").to_uppercase().into_bytes()),
     );
     let cache = tempfile::tempdir().expect("tempdir");
     let dest = dest(&cache);
@@ -136,7 +137,7 @@ fn garbage_sidecar_is_refused() {
 fn oversized_sidecar_is_refused() {
     let server = Server::start();
     server.route(&format!("/v{VERSION}/{ASSET}"), Reply::Ok(b"bin".to_vec()));
-    let mut big = support::sha256_hex(b"bin").into_bytes();
+    let mut big = dx_digest::sha256_hex(b"bin").into_bytes();
     big.resize(64 * 1024, b' ');
     server.route(&format!("/v{VERSION}/{ASSET}.sha256"), Reply::Ok(big));
     let cache = tempfile::tempdir().expect("tempdir");
@@ -151,10 +152,10 @@ fn pinned_hash_is_used_without_the_sidecar() {
     server.release(VERSION, ASSET, b"binary", b"other");
     let cache = tempfile::tempdir().expect("tempdir");
     let url = server.url(VERSION, ASSET);
-    let pinned = ChecksumSource::Pinned(support::sha256_hex(b"binary"));
+    let pinned = ChecksumSource::Pinned(dx_digest::sha256_hex(b"binary"));
     install(&url, &dest(&cache), &pinned).expect("pinned wins over the sidecar");
     let other = tempfile::tempdir().expect("tempdir");
-    let wrong = ChecksumSource::Pinned(support::sha256_hex(b"nope"));
+    let wrong = ChecksumSource::Pinned(dx_digest::sha256_hex(b"nope"));
     install(&url, &dest(&other), &wrong).expect_err("pinned mismatch");
     let hits = server.hits();
     install(&url, &dest(&other), &ChecksumSource::Pinned("short".into())).expect_err("bad pin");
@@ -171,7 +172,7 @@ fn truncated_body_is_refused() {
     );
     server.route(
         &format!("/v{VERSION}/{ASSET}.sha256"),
-        Reply::Ok(support::sha256_hex(b"bin").into_bytes()),
+        Reply::Ok(dx_digest::sha256_hex(b"bin").into_bytes()),
     );
     let cache = tempfile::tempdir().expect("tempdir");
     let dest = dest(&cache);
@@ -203,7 +204,7 @@ fn not_found_names_version_and_url() {
 #[test]
 fn network_failure_names_the_url() {
     let cache = tempfile::tempdir().expect("tempdir");
-    let url = format!("{}/v{VERSION}/{ASSET}", support::dead_base());
+    let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
     let err = ensure(&url, &dest(&cache)).expect_err("refused");
     assert!(
         err.starts_with(&format!("dx: download failed: {url}.sha256: ")),
@@ -217,7 +218,7 @@ fn cached_binary_needs_no_network() {
     let dest = dest(&cache);
     std::fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
     std::fs::write(&dest, b"cached").expect("seed");
-    let url = format!("{}/v{VERSION}/{ASSET}", support::dead_base());
+    let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
     assert_eq!(ensure(&url, &dest).expect("cached"), dest);
 }
 
@@ -231,7 +232,7 @@ fn cached_binary_with_other_pinned_hash_is_refetched() {
     let url = server.url(VERSION, ASSET);
     assert_eq!(ensure_pinned(&url, &dest, b"new").expect("refetched"), dest);
     assert_eq!(std::fs::read(&dest).expect("read"), b"new");
-    assert_eq!(stamp(&dest), format!("{}\n", support::sha256_hex(b"new")));
+    assert_eq!(stamp(&dest), format!("{}\n", dx_digest::sha256_hex(b"new")));
 }
 
 #[test]
@@ -239,11 +240,11 @@ fn cached_binary_without_stamp_is_verified_once() {
     let cache = tempfile::tempdir().expect("tempdir");
     let dest = dest(&cache);
     seed(&dest, b"cached", None);
-    let url = format!("{}/v{VERSION}/{ASSET}", support::dead_base());
+    let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
     assert_eq!(ensure_pinned(&url, &dest, b"cached").expect("hashed"), dest);
     assert_eq!(
         stamp(&dest),
-        format!("{}\n", support::sha256_hex(b"cached"))
+        format!("{}\n", dx_digest::sha256_hex(b"cached"))
     );
     assert_eq!(
         ensure_pinned(&url, &dest, b"cached").expect("stamped"),
@@ -267,7 +268,7 @@ fn stale_cached_binary_fails_closed_when_the_download_fails() {
     let cache = tempfile::tempdir().expect("tempdir");
     let dest = dest(&cache);
     seed(&dest, b"old", Some(b"old"));
-    let url = format!("{}/v{VERSION}/{ASSET}", support::dead_base());
+    let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
     let err = ensure_pinned(&url, &dest, b"new").expect_err("old binary must not run");
     assert!(
         err.starts_with(&format!("dx: download failed: {url}: ")),
@@ -275,7 +276,7 @@ fn stale_cached_binary_fails_closed_when_the_download_fails() {
     );
     assert!(!fetch::cached(
         &dest,
-        Some(&ChecksumSource::Pinned(support::sha256_hex(b"new")))
+        Some(&ChecksumSource::Pinned(dx_digest::sha256_hex(b"new")))
     ));
 }
 

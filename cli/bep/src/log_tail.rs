@@ -1,13 +1,15 @@
 #[must_use]
+/// Log tail.
+#[inline]
 pub fn log_tail(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<String> {
     let text = String::from_utf8_lossy(bytes);
     let mut lines: Vec<&str> = text.lines().collect();
     let start = lines.len().saturating_sub(max_lines);
     let mut tail = lines.split_off(start).join("\n");
     if tail.len() > max_bytes {
-        let mut from = tail.len() - max_bytes;
+        let mut from = tail.len().saturating_sub(max_bytes);
         while !tail.is_char_boundary(from) {
-            from += 1;
+            from = from.saturating_add(1);
         }
         let Some((head, window)) = tail.split_at_checked(from) else {
             return (!tail.trim().is_empty()).then_some(tail);
@@ -28,7 +30,10 @@ mod tests {
 
     #[test]
     fn keeps_the_requested_line_count() {
-        let text: String = (1..=10).map(|n| format!("{n}\n")).collect();
+        let text: String = (1_u32..=10_u32).fold(String::new(), |mut acc, number| {
+            acc.extend([number.to_string().as_str(), "\n"]);
+            acc
+        });
         assert_eq!(
             log_tail(text.as_bytes(), 3, 1024),
             Some("8\n9\n10".to_owned())

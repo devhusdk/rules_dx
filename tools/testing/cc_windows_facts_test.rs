@@ -1,5 +1,9 @@
 //! `cc_windows` records no facts, so a host that never evaluates it locks the same as one that does.
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 #[test]
 fn the_root_lock_records_no_cc_windows_facts() {
     let rel = dx_testing::env_text("DX_ROOT_LOCK");
@@ -16,4 +20,5 @@ fn the_root_lock_records_no_cc_windows_facts() {
         recorded.is_empty(),
         "{rel} records cc_windows facts: {recorded:?}"
     );
+}
 }

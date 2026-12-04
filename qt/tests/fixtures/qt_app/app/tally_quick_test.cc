@@ -6,7 +6,7 @@
 // Windows runfiles are symlinks and Qt reads them as empty files, so the
 // test runs a copy of the QML file.
 int main(int argc, char **argv) {
-  QTemporaryDir scratch;
+  const QTemporaryDir scratch;
   if (!scratch.isValid()) {
     return 1;
   }

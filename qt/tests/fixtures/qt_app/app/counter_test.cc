@@ -10,9 +10,13 @@
 
 #include "qt/tests/fixtures/qt_app/tally/counter.h"
 
+namespace {
+constexpr int kStep = 5;
+} // namespace
+
 void CounterTest::incrementsByStep() {
   Counter counter;
-  counter.setStep(5);
+  counter.setStep(kStep);
   counter.increment();
   counter.increment();
   QCOMPARE(counter.value(), 10);
@@ -21,7 +25,7 @@ void CounterTest::incrementsByStep() {
 
 void CounterTest::notifiesOnChange() {
   Counter counter;
-  QSignalSpy spy(&counter, &Counter::valueChanged);
+  const QSignalSpy spy(&counter, &Counter::valueChanged);
   counter.setValue(3);
   counter.setValue(3);
   QCOMPARE(spy.count(), 1);

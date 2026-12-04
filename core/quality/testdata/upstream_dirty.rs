@@ -1,2 +1,1 @@
-//! Upstream dirty.
-fn main() {}
+fn main( )  {}

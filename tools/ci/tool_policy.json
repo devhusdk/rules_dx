@@ -253,6 +253,7 @@
     ],
     "java/pins.json": [
       "archives/dx_error_prone",
+      "archives/dx_error_prone_dataflow",
       "archives/dx_jazzer",
       "archives/dx_jazzer_api",
       "archives/dx_jmh_asm",

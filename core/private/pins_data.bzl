@@ -3370,6 +3370,14 @@ ARCHIVES = {
         ],
         "version": "2.49.0",
     },
+    "dx_error_prone_dataflow": {
+        "sha256": "10434fba4e53f55fa9c76904cde414b918932548c9dfc4e2d634ac05ff7a7d10",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar",
+        ],
+        "version": "3.41.0-eisop1",
+    },
     "dx_fantomas": {
         "sha256": "193c41974c98ca57bc79769626e47e11fbecbbb47a1c15b2a0b28802ba721310",
         "type": "zip",

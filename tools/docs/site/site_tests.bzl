@@ -24,6 +24,11 @@ def site_unit_tests(name):
                 "index",
             ),
             expect_equal(
+                "the user book routes every chapter to a Markdown page",
+                mdbook_page_list(USER_BOOK)[0],
+                [chapter.route for chapter in USER_BOOK if chapter.kind != "section"],
+            ),
+            expect_equal(
                 "chapters route to Markdown pages and the index has no source",
                 list(mdbook_page_list(_BOOK)),
                 [

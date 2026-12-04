@@ -200,6 +200,11 @@ def support_matrix_facts_tests(name):
                 },
             ),
             expect_equal(
+                "compiler blockers",
+                facts["compiler_blockers"],
+                {},
+            ),
+            expect_equal(
                 "invalid compiler blockers are reported",
                 compiler_blocker_problems(
                     {

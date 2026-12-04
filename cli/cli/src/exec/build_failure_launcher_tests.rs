@@ -62,6 +62,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
+        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
         .env("FAKE_BEP_LINE", bep)
         .stdin(Stdio::null())
         .output()
@@ -164,6 +165,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .env("PATH", bin.as_os_str())
         .env("HOME", base)
         .env("TMPDIR", &tmp)
+        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
         .stdin(Stdio::null())
         .output()
         .expect("dx runs");

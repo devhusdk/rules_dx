@@ -1,3 +1,6 @@
+//! Crate root.
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const POLICY_FAMILIES: &[&str] = &[
@@ -18,8 +21,8 @@ const POLICY_FAMILIES: &[&str] = &[
 ];
 
 fn config_file() -> PathBuf {
-    let srcdir = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
+    let srcdir = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
     Path::new(&srcdir)
         .join(workspace)
         .join("core/quality/configs/clang_tidy")
@@ -27,7 +30,7 @@ fn config_file() -> PathBuf {
 }
 
 fn checks() -> Vec<String> {
-    let text = std::fs::read_to_string(config_file()).expect("the config file is readable");
+    let text = fs::read_to_string(config_file()).expect("the config file is readable");
     let body = text
         .split_once("Checks: >\n")
         .expect("the config file has a Checks block")
@@ -39,7 +42,7 @@ fn checks() -> Vec<String> {
 }
 
 fn warnings_as_errors() -> String {
-    std::fs::read_to_string(config_file())
+    fs::read_to_string(config_file())
         .expect("the config file is readable")
         .lines()
         .find_map(|line| line.strip_prefix("WarningsAsErrors:"))

@@ -1,3 +1,4 @@
+//! Crate root.
 use dx_testing::{assert_no_host_compiler, env_file, env_file_ending, read};
 
 fn log() -> String {

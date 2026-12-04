@@ -1,19 +1,11 @@
+//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-struct Driver {
-    name: &'static str,
-    env: &'static str,
-    include: &'static str,
-    output: &'static str,
-    warnings: &'static str,
-    warnings_as_errors: &'static str,
-    c_std: &'static str,
-}
 
 const DRIVERS: &[Driver] = &[
     Driver {
@@ -45,28 +37,37 @@ const CXX23: &str = "cc/tests/fixtures/copts/cxx23.cc";
 const STRICT_CLEAN_C: &str = "cc/tests/fixtures/strict_clean/clean.c";
 const STRICT_CLEAN_CXX: &str = "cc/tests/fixtures/strict_clean/clean.cc";
 
+struct Driver {
+    c_std: &'static str,
+    env: &'static str,
+    include: &'static str,
+    name: &'static str,
+    output: &'static str,
+    warnings: &'static str,
+    warnings_as_errors: &'static str,
+}
+
 struct Compile {
     code: Option<i32>,
     text: String,
 }
 
 impl Compile {
-    fn succeeded(&self) -> bool {
-        self.code == Some(0)
-    }
-
     fn describe(&self) -> &str {
         &self.text
+    }
+    fn succeeded(&self) -> bool {
+        self.code == Some(0)
     }
 }
 
 fn binary(env: &str) -> String {
-    std::env::var(env).unwrap_or_else(|_| panic!("{env}"))
+    env::var(env).unwrap_or_else(|_| panic!("{env}"))
 }
 
 fn workspace_root() -> PathBuf {
-    let srcdir = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
+    let srcdir = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
     Path::new(&srcdir).join(workspace)
 }
 

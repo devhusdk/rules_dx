@@ -1,10 +1,13 @@
+//! Crate root.
 use dx_testing::{read_runfiles, resolve_runfiles, starlark_const};
 use dx_testing_image::machine;
+use std::env;
+use std::fs;
 
 #[test]
 fn gcc_x86_64_artifacts_carry_the_pinned_compiler_and_glibc_floor() {
-    let pins = read_runfiles(&std::env::var("PINS").expect("PINS"));
-    let version = std::env::var("GCC_VERSION").expect("GCC_VERSION");
+    let pins = read_runfiles(&env::var("PINS").expect("PINS"));
+    let version = env::var("GCC_VERSION").expect("GCC_VERSION");
     let floor = glibc_version(
         starlark_const(&pins, "GCC_GLIBC", "pins.bzl")
             .get("glibc_".len()..)
@@ -12,12 +15,12 @@ fn gcc_x86_64_artifacts_carry_the_pinned_compiler_and_glibc_floor() {
     );
     let stamp = format!("GCC: (GNU) {version}");
 
-    let paths = std::env::var("GCC_X86_64").expect("GCC_X86_64");
+    let paths = env::var("GCC_X86_64").expect("GCC_X86_64");
     let paths: Vec<&str> = paths.split_whitespace().collect();
     assert!(!paths.is_empty(), "no artifacts to check");
     for rel in paths {
         let path = resolve_runfiles(rel);
-        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
+        let bytes = fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));
         assert_eq!(machine(&bytes).as_deref(), Some("x86_64"), "{rel}: machine");
         assert!(
             dx_testing::contains_bytes(&bytes, stamp.as_bytes()),

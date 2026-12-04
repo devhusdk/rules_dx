@@ -2,8 +2,6 @@ extern crate alloc;
 
 use crate::licenses;
 use crate::module_deps;
-use dx_config::config;
-use dx_config::schema;
 use dx_path::state;
 use dx_process::capture;
 use std::fs;

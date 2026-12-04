@@ -629,7 +629,7 @@ fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String
             let stale: Vec<&[&str]> = TOOL_SETTINGS
                 .iter()
                 .copied()
-                .filter(|path| !edits.iter().any(|entry| entry.0 == **path))
+                .filter(|path| !edits.iter().any(|entry| entry.0 == *path))
                 .collect();
             jsonc::remove_keys(&text, &stale)
         }

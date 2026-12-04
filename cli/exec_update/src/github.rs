@@ -160,12 +160,12 @@ impl Forge for GitHub {
     }
 
     fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
-        self.call(
+        let _unused1 = self.call(
             Method::Post,
             &self.repo_url(&format!("/issues/{number}/comments"))?,
             Some(&serde_json::json!({ "body": comment })),
         )?;
-        self.call(
+        let _unused2 = self.call(
             Method::Patch,
             &self.repo_url(&format!("/pulls/{number}"))?,
             Some(&serde_json::json!({ "state": "closed" })),

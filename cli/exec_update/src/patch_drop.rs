@@ -4,6 +4,7 @@ use dx_process::Runner;
 use dx_update::discover::Candidate;
 use dx_update::patch_fix::{self, Patch};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::Path;
 
 const MODULE: &str = "MODULE.bazel";
@@ -30,7 +31,7 @@ impl PatchDrops {
     pub(crate) fn drop_fixed(&self, root: &Path, candidate: &Candidate) -> Result<(), DxError> {
         for patch in self.fixed.get(&key(candidate)).into_iter().flatten() {
             let file = root.join(&patch.path);
-            std::fs::remove_file(&file).map_err(|error| {
+            fs::remove_file(&file).map_err(|error| {
                 DxError::from_io(format!("cannot delete {}", patch.path), &error)
             })?;
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
@@ -39,7 +40,7 @@ impl PatchDrops {
             edit(root, patch_fix::README, |text| {
                 Ok(patch_fix::drop_readme_row(text, patch))
             })?;
-            let module = std::fs::read_to_string(root.join(MODULE))
+            let module = fs::read_to_string(root.join(MODULE))
                 .map_err(|error| DxError::from_io(format!("cannot read {MODULE}"), &error))?;
             let unpatched =
                 !patch_fix::overrides_with_patches(&parse(&module)?).contains_key(&patch.module);
@@ -59,7 +60,7 @@ fn edit(
     change: impl FnOnce(&str) -> Result<String, ModuleError>,
 ) -> Result<(), DxError> {
     let path = root.join(rel);
-    let text = std::fs::read_to_string(&path)
+    let text = fs::read_to_string(&path)
         .map_err(|error| DxError::from_io(format!("cannot read {rel}"), &error))?;
     let text = change(&text).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
     dx_atomic_fs::write_atomic(&path, text.as_bytes())
@@ -70,7 +71,7 @@ fn root_module(workspace: &Path) -> Result<Option<ModuleFile>, DxError> {
     if !workspace.join(patch_fix::UPSTREAM_SCRIPT).is_file() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(workspace.join(MODULE))
+    let text = fs::read_to_string(workspace.join(MODULE))
         .map_err(|error| DxError::from_io(format!("cannot read {MODULE}"), &error))?;
     parse(&text).map(Some)
 }
@@ -122,12 +123,14 @@ pub(crate) fn find(
             .cloned()
             .collect();
         if !fixed.is_empty() {
-            drops.fixed.insert(key(candidate), fixed);
+            let _unused1 = drops.fixed.insert(key(candidate), fixed);
         }
     }
     (drops, Ok(()))
 }
 
+/// The `released_in_bumps` function.
+#[inline]
 pub fn released_in_bumps(
     runner: &dyn Runner,
     workspace: &Path,
@@ -194,7 +197,7 @@ fn released_patches(
             .map_or_else(|| "on a signal".to_owned(), |code| code.to_string());
         return Err(DxError::failure(format!("{target} exited {how}")));
     }
-    let text = std::fs::read_to_string(&file)
+    let text = fs::read_to_string(&file)
         .map_err(|error| DxError::from_io(format!("{target} wrote no result"), &error))?;
     patch_fix::parse_released(&text).map_err(DxError::failure)
 }

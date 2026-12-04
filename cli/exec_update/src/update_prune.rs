@@ -1,6 +1,8 @@
 use super::update_unused::Unused;
+use core::cmp::Reverse;
 use dx_error::DxError;
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 
 pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Vec<Unused>, DxError> {
@@ -11,10 +13,10 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Vec<Unused>, 
     let mut removed = Vec::new();
     for (manifest, mut items) in by_manifest {
         let path = workspace.join(manifest);
-        let text = std::fs::read_to_string(&path)
+        let text = fs::read_to_string(&path)
             .map_err(|e| DxError::from_io(format!("{manifest}: {e}"), &e))?;
         let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-        items.sort_by_key(|item| std::cmp::Reverse(item.line));
+        items.sort_by_key(|item| Reverse(item.line));
         let json = Path::new(manifest)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
@@ -82,6 +84,7 @@ fn drop_trailing_comma(lines: &mut [String], before: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn item(name: &str, manifest: &str, line: usize) -> Unused {
         Unused {
@@ -98,12 +101,12 @@ mod tests {
         let root = dir.path();
         let cargo = dx_ecosystems::Ecosystem::Cargo.manifest_name();
         let npm = dx_ecosystems::Ecosystem::Npm.manifest_name();
-        std::fs::write(
+        fs::write(
             root.join(cargo),
             "[dependencies]\nserde = \"1\"\nregex = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n",
         )
         .unwrap();
-        std::fs::write(
+        fs::write(
             root.join(npm),
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
         )
@@ -116,11 +119,11 @@ mod tests {
         let removed = prune(root, &found).unwrap();
         assert_eq!(removed.len(), 2);
         assert_eq!(
-            std::fs::read_to_string(root.join(cargo)).unwrap(),
+            fs::read_to_string(root.join(cargo)).unwrap(),
             "[dependencies]\nserde = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n"
         );
         assert_eq!(
-            std::fs::read_to_string(root.join(npm)).unwrap(),
+            fs::read_to_string(root.join(npm)).unwrap(),
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n"
         );
     }

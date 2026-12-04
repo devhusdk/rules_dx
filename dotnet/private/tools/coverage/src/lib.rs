@@ -23,9 +23,11 @@ mod tests {
 
     #[test]
     fn rejects_incomplete_or_unknown_config() {
-        assert!(parse_config("workspace\t_main\n").is_err());
-        assert!(parse_config("bogus\tx\n").is_err());
-        assert!(parse_config("no tab\n").is_err());
+        assert!(
+            matches!(parse_config("workspace\t_main\n"), Err(ref message) if !message.is_empty())
+        );
+        assert!(matches!(parse_config("bogus\tx\n"), Err(ref message) if !message.is_empty()));
+        assert!(matches!(parse_config("no tab\n"), Err(ref message) if !message.is_empty()));
     }
 
     #[test]
@@ -98,10 +100,11 @@ mod tests {
     }
 }
 
-use std::collections::BTreeSet;
+extern crate alloc;
+use alloc::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
@@ -119,14 +122,14 @@ struct Config {
     workspace: String,
 }
 
-struct CoverletRun<'a> {
-    include_dirs: &'a [String],
-    include_names: &'a [String],
+struct CoverletRun<'run> {
+    include_dirs: &'run [String],
+    include_names: &'run [String],
     include_test_assembly: bool,
-    output: &'a str,
-    target: &'a str,
-    target_args: &'a [String],
-    test_assembly: &'a str,
+    output: &'run str,
+    target: &'run str,
+    target_args: &'run [String],
+    test_assembly: &'run str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -138,11 +141,11 @@ enum Outcome {
 
 fn parse_config(text: &str) -> Result<Config, String> {
     let mut config = Config::default();
-    for line in text.lines().filter(|l| !l.is_empty()) {
-        let (key, value) = line
+    for line in text.lines().filter(|entry| !entry.is_empty()) {
+        let (key, raw_value) = line
             .split_once('\t')
             .ok_or_else(|| format!("malformed config line: {line}"))?;
-        let value = value.to_owned();
+        let value = raw_value.to_owned();
         match key {
             "workspace" => config.workspace = value,
             "upstream" => config.upstream = value,
@@ -183,7 +186,7 @@ fn coverlet_args(run: &CoverletRun<'_>) -> Vec<String> {
         run.output.to_owned(),
     ];
     if !run.target_args.is_empty() {
-        let joined: Vec<String> = run.target_args.iter().map(|a| quote_arg(a)).collect();
+        let joined: Vec<String> = run.target_args.iter().map(|arg| quote_arg(arg)).collect();
         args.push("--targetargs".to_owned());
         args.push(joined.join(" "));
     }
@@ -235,37 +238,39 @@ fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
         .map(PathBuf::from);
     let manifest = env::var_os("RUNFILES_MANIFEST_FILE")
         .map(PathBuf::from)
-        .filter(|p| p.is_file())
+        .filter(|path| path.is_file())
         .or_else(|| {
             dir.as_ref()
-                .map(|d| d.join("MANIFEST"))
-                .filter(|p| p.is_file())
+                .map(|base| base.join("MANIFEST"))
+                .filter(|path| path.is_file())
         });
-    if let Some(manifest) = manifest {
-        let text = fs::read_to_string(&manifest)
-            .map_err(|e| format!("cannot read {}: {e}", manifest.display()))?;
+    if let Some(found) = manifest {
+        let text = fs::read_to_string(&found)
+            .map_err(|error| format!("cannot read {}: {error}", found.display()))?;
         return Ok((plan::parse_manifest(&text), dir));
     }
-    let Some(dir) = dir else {
+    let Some(root) = dir else {
         return Err("no runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE".to_owned());
     };
     let mut entries = Vec::new();
-    walk(&dir, &dir, &mut entries).map_err(|e| format!("cannot walk {}: {e}", dir.display()))?;
-    Ok((entries, Some(dir)))
+    walk(&root, &root, &mut entries)
+        .map_err(|error| format!("cannot walk {}: {error}", root.display()))?;
+    Ok((entries, Some(root)))
 }
 
 fn resolve(entries: &[Entry], rlocation: &str) -> Result<PathBuf, String> {
     entries
         .iter()
-        .find(|e| e.rlocation == rlocation)
-        .and_then(|e| e.target.as_ref())
+        .find(|entry| entry.rlocation == rlocation)
+        .and_then(|entry| entry.target.as_ref())
         .map(PathBuf::from)
         .ok_or_else(|| format!("{rlocation} is not in the runfiles"))
 }
 
 #[cfg(unix)]
 fn link(src: &Path, dst: &Path) -> io::Result<()> {
-    std::os::unix::fs::symlink(src, dst)
+    use std::os::unix::fs::symlink;
+    symlink(src, dst)
 }
 
 #[cfg(windows)]
@@ -292,7 +297,7 @@ fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
-    fs::copy(src, dst)?;
+    fs::copy(src, dst).map(drop)?;
     let mut permissions = fs::metadata(dst)?.permissions();
     #[expect(
         clippy::permissions_set_readonly_false,
@@ -347,19 +352,19 @@ fn run() -> Result<i32, String> {
     let target_args: Vec<String> = env::args().skip(1).collect();
     let (entries, runfiles_dir) = runfiles_entries()?;
     let config_rlocation = env::var("DX_COVERLET_CONFIG")
-        .map_err(|e| format!("DX_COVERLET_CONFIG is not set: {e}"))?;
+        .map_err(|error| format!("DX_COVERLET_CONFIG is not set: {error}"))?;
     let config_path = resolve(&entries, &config_rlocation)?;
     let config_text = fs::read_to_string(&config_path)
-        .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?;
+        .map_err(|error| format!("cannot read {}: {error}", config_path.display()))?;
     let config = parse_config(&config_text)?;
 
-    let coverage_dir = env::var_os("COVERAGE_DIR").map(PathBuf::from);
-    let Some(coverage_dir) = coverage_dir.filter(|_| !config.instrument.is_empty()) else {
+    let coverage_env = env::var_os("COVERAGE_DIR").map(PathBuf::from);
+    let Some(coverage_dir) = coverage_env.filter(|_| !config.instrument.is_empty()) else {
         let upstream = resolve(&entries, &config.upstream)?;
         let status = Command::new(&upstream)
             .args(&target_args)
             .status()
-            .map_err(|e| format!("cannot run {}: {e}", upstream.display()))?;
+            .map_err(|error| format!("cannot run {}: {error}", upstream.display()))?;
         return Ok(status.code().unwrap_or(1));
     };
 
@@ -371,32 +376,31 @@ fn run() -> Result<i32, String> {
     assemblies.push(config.test_assembly.clone());
     let copies = plan::copy_set(&entries, &assemblies);
     build_mirror(&root, &entries, &copies)
-        .map_err(|e| format!("cannot mirror runfiles into {}: {e}", root.display()))?;
+        .map_err(|error| format!("cannot mirror runfiles into {}: {error}", root.display()))?;
 
     let in_mirror = |rlocation: &str| root.join(rlocation).to_string_lossy().into_owned();
     let mut include_dirs = BTreeSet::new();
     let mut include_names = BTreeSet::new();
     for assembly in &config.instrument {
-        include_dirs.insert(in_mirror(plan::parent(assembly)));
-        include_names.insert(plan::assembly_name(assembly).to_owned());
+        include_dirs.extend([in_mirror(plan::parent(assembly))]);
+        include_names.extend([plan::assembly_name(assembly).to_owned()]);
     }
-    let include_dirs: Vec<String> = include_dirs.into_iter().collect();
-    let include_names: Vec<String> = include_names.into_iter().collect();
+    let dir_list: Vec<String> = include_dirs.into_iter().collect();
+    let name_list: Vec<String> = include_names.into_iter().collect();
     let output = tmp.join("coverage.info");
     let output_str = output.to_string_lossy().into_owned();
     let test_assembly = in_mirror(&config.test_assembly);
     let target = in_mirror(&config.upstream);
-    let args = coverlet_args(&CoverletRun {
+    let mut args = coverlet_args(&CoverletRun {
         test_assembly: &test_assembly,
         target: &target,
-        include_dirs: &include_dirs,
-        include_names: &include_names,
+        include_dirs: &dir_list,
+        include_names: &name_list,
         include_test_assembly: config.instrument.contains(&config.test_assembly),
         output: &output_str,
         target_args: &target_args,
     });
 
-    let mut args = args;
     if env::var_os("VERBOSE_COVERAGE").is_some() {
         args.extend(["--verbosity".to_owned(), "detailed".to_owned()]);
     }
@@ -404,7 +408,7 @@ fn run() -> Result<i32, String> {
     let manifest = root.join("MANIFEST");
     let test_tmp = env::var_os("TEST_TMPDIR").unwrap_or_else(|| tmp.clone().into_os_string());
     let home = tmp.join("home");
-    owner_only_dir(&home).map_err(|e| format!("cannot create {}: {e}", home.display()))?;
+    owner_only_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
     let status = Command::new(&coverlet)
         .args(&args)
         .current_dir(root.join(&config.workspace))
@@ -417,16 +421,16 @@ fn run() -> Result<i32, String> {
         .env("TEMP", &test_tmp)
         .env("HOME", &home)
         .status()
-        .map_err(|e| format!("cannot run coverlet {coverlet}: {e}"))?;
-    let Some(code) = status.code() else {
+        .map_err(|error| format!("cannot run coverlet {coverlet}: {error}"))?;
+    let Some(raw_code) = status.code() else {
         return Err("coverlet was killed by a signal".to_owned());
     };
-    let code = match outcome(code) {
-        Outcome::CoverletFailed(code) => {
-            eprintln!("dx: coverlet failed");
-            return Ok(code);
+    let code = match outcome(raw_code) {
+        Outcome::CoverletFailed(failed) => {
+            writeln!(io::stderr().lock(), "dx: coverlet failed").unwrap_or_default();
+            return Ok(failed);
         }
-        Outcome::TestsFailed(code) => code,
+        Outcome::TestsFailed(failed) => failed,
         Outcome::Passed => 0i32,
     };
 
@@ -437,9 +441,10 @@ fn run() -> Result<i32, String> {
     }
     let (normalized, kept) = lcov::normalize(&report, &prefixes);
     fs::create_dir_all(&coverage_dir)
-        .map_err(|e| format!("cannot create {}: {e}", coverage_dir.display()))?;
+        .map_err(|error| format!("cannot create {}: {error}", coverage_dir.display()))?;
     let dat = coverage_dir.join("coverlet.dat");
-    fs::write(&dat, normalized).map_err(|e| format!("cannot write {}: {e}", dat.display()))?;
+    fs::write(&dat, normalized)
+        .map_err(|error| format!("cannot write {}: {error}", dat.display()))?;
     if code == 0i32 && kept == 0 {
         return Err(format!(
             "coverlet wrote no SF: records for {}",
@@ -451,9 +456,10 @@ fn run() -> Result<i32, String> {
 
 /// Main.
 #[inline]
+#[must_use]
 pub fn main() -> ExitCode {
     let code = run().unwrap_or_else(|message| {
-        eprintln!("dx: {message}");
+        writeln!(io::stderr().lock(), "dx: {message}").unwrap_or_default();
         1i32
     });
     process::exit(code);

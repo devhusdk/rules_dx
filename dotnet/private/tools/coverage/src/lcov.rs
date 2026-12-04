@@ -1,12 +1,12 @@
-fn workspace_relative(path: &str, prefixes: &[String]) -> Option<String> {
-    let mut path = path.replace('\\', "/");
+fn workspace_relative(raw: &str, prefixes: &[String]) -> Option<String> {
+    let mut path = raw.replace('\\', "/");
     for prefix in prefixes {
-        let prefix = prefix.replace('\\', "/");
-        let prefix = prefix.trim_end_matches('/');
-        if prefix.is_empty() {
+        let slashed = prefix.replace('\\', "/");
+        let trimmed = slashed.trim_end_matches('/');
+        if trimmed.is_empty() {
             continue;
         }
-        if let Some(rest) = path.strip_prefix(&format!("{prefix}/")) {
+        if let Some(rest) = path.strip_prefix(&format!("{trimmed}/")) {
             path = rest.to_owned();
             break;
         }
@@ -21,17 +21,17 @@ fn workspace_relative(path: &str, prefixes: &[String]) -> Option<String> {
     Some(path)
 }
 
-pub fn normalize(report: &str, prefixes: &[String]) -> (String, usize) {
+pub(crate) fn normalize(report: &str, prefixes: &[String]) -> (String, usize) {
     let mut out = String::new();
     let mut kept = 0;
     let mut skipping = false;
-    for line in report.lines() {
-        let line = line.trim_end_matches('\r');
-        if let Some(path) = line.strip_prefix("SF:") {
-            match workspace_relative(path, prefixes) {
+    for raw_line in report.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        if let Some(source) = line.strip_prefix("SF:") {
+            match workspace_relative(source, prefixes) {
                 Some(path) => {
                     skipping = false;
-                    kept += 1;
+                    kept = usize::saturating_add(kept, 1);
                     out.push_str("SF:");
                     out.push_str(&path);
                     out.push('\n');

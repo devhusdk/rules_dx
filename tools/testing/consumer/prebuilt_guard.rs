@@ -1,28 +1,62 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+//! Prebuilt guard.
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_plan::args::Command;
 use dx_plan::plan::registry::{Consumer, aspects_for};
+use std::io::Result;
+use std::path::Path;
 
+/// Build script.
+pub const BUILD_SCRIPT: &str = ":_bs_";
+
+/// Compiled.
 pub const COMPILED: &[&str] = &[
     "cc_", "gazelle_", "go_", "haskell_", "java_", "kt_jvm_", "rust_", "scala_",
 ];
 
-pub const BUILD_SCRIPT: &str = ":_bs_";
+/// Docs foreign.
+pub const DOCS_FOREIGN: &[(&str, &[&str])] = &[("java", &["scala", "dokka", "kotlin"])];
 
+/// Prebuilt hub repo.
 pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
+/// Rule set repo.
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
+/// Upstream rust repo.
 pub const UPSTREAM_RUST_REPO: &str = "rules_rust++rust+";
 
+/// Allowlist.
 #[derive(Debug, Default, PartialEq)]
 pub struct Allowlist {
+    /// Labels.
     pub labels: BTreeMap<String, BTreeSet<String>>,
+    /// Repos.
     pub repos: BTreeMap<String, BTreeSet<String>>,
 }
 
+/// Bundle tool.
+#[derive(Debug, PartialEq)]
+pub struct BundleTool {
+    /// Launcher.
+    pub launcher: String,
+    /// Name.
+    pub name: String,
+}
+
+/// Target root.
+pub struct TargetRoot {
+    /// Keys.
+    pub keys: Vec<String>,
+    /// Targets.
+    pub targets: Vec<String>,
+    /// Tool.
+    pub tool: String,
+}
+
 impl Allowlist {
+    /// Labels for.
+    #[inline]
     pub fn labels_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.labels
             .iter()
@@ -31,6 +65,8 @@ impl Allowlist {
             .collect()
     }
 
+    /// Repos for.
+    #[inline]
     pub fn repos_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.repos
             .iter()
@@ -40,6 +76,20 @@ impl Allowlist {
     }
 }
 
+impl BundleTool {
+    /// Hub target.
+    #[inline]
+    pub fn hub_target(&self) -> String {
+        format!("@@{PREBUILT_HUB_REPO}//:python_tool_{}", self.name)
+    }
+}
+
+/// Allowlist.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     let mut list = Allowlist::default();
     for (number, line) in text.lines().enumerate() {
@@ -53,7 +103,7 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
         }
         match entry.split_whitespace().collect::<Vec<_>>()[..] {
             ["label", label, ref langs @ ..] => {
-                list.labels.insert(
+                let _unused = list.labels.insert(
                     label.to_owned(),
                     langs.iter().map(|lang| (*lang).to_owned()).collect(),
                 );
@@ -63,7 +113,7 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
                     && repo.len() > RULE_SET_REPO.len()
                     && !langs.is_empty() =>
             {
-                list.repos.insert(
+                let _unused = list.repos.insert(
                     repo.to_owned(),
                     langs.iter().map(|lang| (*lang).to_owned()).collect(),
                 );
@@ -79,6 +129,45 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     Ok(list)
 }
 
+/// Bundle tools.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(
+            |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                [name, launcher] => Ok(BundleTool {
+                    name: name.to_owned(),
+                    launcher: launcher.to_owned(),
+                }),
+                _ => Err(format!("want `<name> <launcher>`: {line}")),
+            },
+        )
+        .collect()
+}
+
+/// Command roots.
+#[inline]
+pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
+    dx_families::COMMAND_TARGETS
+        .iter()
+        .copied()
+        .chain(
+            langs
+                .iter()
+                .flat_map(|lang| dx_families::language_commands(lang)),
+        )
+        .map(|label| format!("{repo}//{}", dx_families::repo_relative(label)))
+        .collect()
+}
+
+/// Compiled binaries.
+#[inline]
 pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for line in cquery.lines() {
@@ -98,7 +187,7 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
             continue;
         }
         if repo.starts_with("rules_dx+") {
-            found
+            let _unused = found
                 .entry(label.to_owned())
                 .or_default()
                 .insert(line.trim().to_owned());
@@ -107,54 +196,33 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     found
 }
 
-fn label_repo(label: &str) -> &str {
-    label
-        .trim_start_matches('@')
-        .split("//")
-        .next()
-        .unwrap_or_default()
-}
-
-pub fn drop_rule_set_repos(
-    found: &mut BTreeMap<String, BTreeSet<String>>,
-    repos: &BTreeSet<String>,
-) -> BTreeSet<String> {
-    let mut matched = BTreeSet::new();
-    found.retain(|label, _| {
-        let repo = label_repo(label);
-        if repos.contains(repo) {
-            matched.insert(repo.to_owned());
-            false
-        } else {
-            true
-        }
-    });
-    matched
-}
-
-pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<String> {
-    repos
-        .difference(matched)
-        .map(|repo| format!("no longer compiled, remove it from the allowlist: repo {repo}"))
-        .collect()
-}
-
-pub fn jvm_sources_query(label: &str) -> String {
-    format!("attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({label})))")
-}
-
+/// Compiles rules dx sources.
+#[inline]
 pub fn compiles_rules_dx_sources(cquery: &str) -> bool {
     cquery
         .lines()
         .any(|line| line.trim().trim_start_matches('@').starts_with("rules_dx+"))
 }
 
-pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
-    lines
-        .iter()
-        .all(|line| line.trim_start_matches('_').starts_with("java_binary "))
+fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
+    cquery
+        .lines()
+        .filter_map(|line| {
+            line.split_whitespace()
+                .nth(2)?
+                .strip_prefix("@@")?
+                .split_once("//")
+        })
+        .map(|(repo, _)| repo)
+        .collect()
 }
 
+/// Drop jar launchers.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn drop_jar_launchers(
     found: &mut BTreeMap<String, BTreeSet<String>>,
     mut sources: impl FnMut(&str) -> Result<String, String>,
@@ -166,42 +234,43 @@ pub fn drop_jar_launchers(
         }
     }
     for label in launchers {
-        found.remove(&label);
+        let _unused = found.remove(&label);
     }
     Ok(())
 }
 
-pub fn problems(
-    found: &BTreeMap<String, BTreeSet<String>>,
-    allowed: &BTreeSet<String>,
-) -> Vec<String> {
-    let mut problems = unlisted(found, allowed);
-    problems.extend(stale(found, allowed));
-    problems
+/// Drop rule set repos.
+#[inline]
+pub fn drop_rule_set_repos(
+    found: &mut BTreeMap<String, BTreeSet<String>>,
+    repos: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut matched = BTreeSet::new();
+    found.retain(|label, _| {
+        let repo = label_repo(label);
+        if repos.contains(repo) {
+            let _unused = matched.insert(repo.to_owned());
+            false
+        } else {
+            true
+        }
+    });
+    matched
 }
 
-pub fn unlisted(
-    found: &BTreeMap<String, BTreeSet<String>>,
-    allowed: &BTreeSet<String>,
-) -> Vec<String> {
-    found
-        .iter()
-        .filter(|(label, _)| !allowed.contains(*label))
-        .flat_map(|(_, lines)| lines.iter().map(|line| format!("compiles {line}")))
+/// Foreign docs labels.
+#[inline]
+pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
+    cquery
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|label| fragments.iter().any(|fragment| label.contains(fragment)))
+        .map(str::to_owned)
         .collect()
 }
 
-pub fn stale(
-    found: &BTreeMap<String, BTreeSet<String>>,
-    allowed: &BTreeSet<String>,
-) -> Vec<String> {
-    allowed
-        .iter()
-        .filter(|label| !found.contains_key(*label))
-        .map(|label| format!("no longer compiled, remove it from the allowlist: {label}"))
-        .collect()
-}
-
+/// Guard aspects.
+#[inline]
 pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
     let consumer = Consumer { extensions };
     let mut check: Vec<&'static str> = Vec::new();
@@ -215,51 +284,67 @@ pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&
     (check, aspects_for(Command::Docs, consumer))
 }
 
-pub const DOCS_FOREIGN: &[(&str, &[&str])] = &[("java", &["scala", "dokka", "kotlin"])];
-
-pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
-    cquery
-        .lines()
-        .filter_map(|line| line.split_whitespace().next())
-        .filter(|label| fragments.iter().any(|fragment| label.contains(fragment)))
-        .map(str::to_owned)
-        .collect()
-}
-
-pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
-    let mut loads = String::new();
-    let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
-    for (prefix, aspects) in [("check", check), ("docs", docs)] {
-        let mut names = Vec::new();
-        for (index, aspect) in aspects.iter().enumerate() {
-            let (file, name) = aspect.split_once('%').unwrap_or((aspect, ""));
-            let alias = format!("{prefix}_{index}");
-            loads.push_str(&format!(
-                "load(\"{rules_dx}//{file}\", {alias} = \"{name}\")\n"
-            ));
-            names.push(alias);
-        }
-        rules.push_str(&format!(
-            "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)\n",
-            names.join(", ")
-        ));
-    }
-    format!("{loads}\n{rules}")
-}
-
-pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
-    dx_families::COMMAND_TARGETS
+/// Java binary only.
+#[inline]
+pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
+    lines
         .iter()
-        .copied()
-        .chain(
-            langs
+        .all(|line| line.trim_start_matches('_').starts_with("java_binary "))
+}
+
+/// Jvm sources query.
+#[inline]
+pub fn jvm_sources_query(label: &str) -> String {
+    format!("attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({label})))")
+}
+
+fn label_repo(label: &str) -> &str {
+    label
+        .trim_start_matches('@')
+        .split("//")
+        .next()
+        .unwrap_or_default()
+}
+
+/// Missing target repos.
+#[inline]
+pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
+    let repos = cquery_repos(cquery);
+    roots
+        .iter()
+        .flat_map(|root| {
+            root.keys
                 .iter()
-                .flat_map(|lang| dx_families::language_commands(lang)),
-        )
-        .map(|label| format!("{repo}//{}", dx_families::repo_relative(label)))
+                .map(move |key| (root.tool.as_str(), key.as_str()))
+        })
+        .filter_map(|(tool, key)| match target_repo(tool, key) {
+            Some(repo) if repos.contains(repo.as_str()) => None,
+            Some(repo) => Some(format!("{tool} on {key} does not select @@{repo}")),
+            None => Some(format!("{tool}: {key} is no registry platform key")),
+        })
         .collect()
 }
 
+/// Problems.
+#[inline]
+pub fn problems(
+    found: &BTreeMap<String, BTreeSet<String>>,
+    allowed: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut problems = unlisted(found, allowed);
+    problems.extend(stale(found, allowed));
+    problems
+}
+
+/// Release platform.
+#[inline]
+pub fn release_platform(key: &str) -> Option<(&str, &str)> {
+    let (os, cpu) = key.split_once('_')?;
+    Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
+}
+
+/// Resolver roots.
+#[inline]
 pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
     let roots: BTreeSet<String> = langs
         .iter()
@@ -269,44 +354,35 @@ pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
     roots.into_iter().collect()
 }
 
-pub fn stub_url(path: &Path) -> String {
-    let path = path.to_string_lossy().replace('\\', "/");
-    if path.starts_with('/') {
-        format!("file://{path}")
-    } else {
-        format!("file:///{path}")
-    }
-}
-
-#[derive(Debug, PartialEq)]
-pub struct BundleTool {
-    pub name: String,
-    pub launcher: String,
-}
-
-impl BundleTool {
-    pub fn hub_target(&self) -> String {
-        format!("@@{PREBUILT_HUB_REPO}//:python_tool_{}", self.name)
-    }
-}
-
-pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(
-            |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
-                [name, launcher] => Ok(BundleTool {
-                    name: name.to_owned(),
-                    launcher: launcher.to_owned(),
-                }),
-                _ => Err(format!("want `<name> <launcher>`: {line}")),
-            },
-        )
+/// Stale.
+#[inline]
+pub fn stale(
+    found: &BTreeMap<String, BTreeSet<String>>,
+    allowed: &BTreeSet<String>,
+) -> Vec<String> {
+    allowed
+        .iter()
+        .filter(|label| !found.contains_key(*label))
+        .map(|label| format!("no longer compiled, remove it from the allowlist: {label}"))
         .collect()
 }
 
-pub fn stub_bundle(tool: &BundleTool, windows: bool) -> std::io::Result<Vec<u8>> {
+/// Stale repos.
+#[inline]
+pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<String> {
+    repos
+        .difference(matched)
+        .map(|repo| format!("no longer compiled, remove it from the allowlist: repo {repo}"))
+        .collect()
+}
+
+/// Stub bundle.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn stub_bundle(tool: &BundleTool, windows: bool) -> Result<Vec<u8>> {
     let mut tar = dx_archive::TarWriter::new();
     let launcher = format!("bin/{}", tool.launcher);
     tar.add_file(
@@ -324,41 +400,19 @@ pub fn stub_bundle(tool: &BundleTool, windows: bool) -> std::io::Result<Vec<u8>>
     tar.finish()
 }
 
-pub fn wrapper_build(targets: &[&str]) -> String {
-    let deps: String = targets
-        .iter()
-        .map(|target| format!("        \"{target}\",\n"))
-        .collect();
-    let mut build = String::from("load(\":defs.bzl\", \"check_root\", \"docs_root\")\n");
-    for name in ["check", "docs"] {
-        build.push_str(&format!(
-            "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)\n"
-        ));
+/// Stub url.
+#[inline]
+pub fn stub_url(path: &Path) -> String {
+    let path = path.to_string_lossy().replace('\\', "/");
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
     }
-    build
 }
 
-pub fn release_platform(key: &str) -> Option<(&str, &str)> {
-    let (os, cpu) = key.split_once('_')?;
-    Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
-}
-
-pub fn target_guard_bzl(rules_dx: &str) -> String {
-    format!(
-        "_PLATFORMS = Label(\"{rules_dx}//tools/platforms:BUILD.bazel\")\n\n\
-         def _platforms_impl(_settings, attr):\n    return {{key: {{\"//command_line_option:platforms\": [str(_PLATFORMS.same_package_label(key))]}} for key in attr.keys}}\n\n\
-         _platforms = transition(\n    implementation = _platforms_impl,\n    inputs = [],\n    outputs = [\"//command_line_option:platforms\"],\n)\n\n\
-         def _root_impl(_ctx):\n    return []\n\n\
-         target_root = rule(\n    implementation = _root_impl,\n    attrs = {{\n        \"keys\": attr.string_list(),\n        \"deps\": attr.label_list(cfg = _platforms, allow_files = True),\n    }},\n)\n"
-    )
-}
-
-pub struct TargetRoot {
-    pub tool: String,
-    pub keys: Vec<String>,
-    pub targets: Vec<String>,
-}
-
+/// Target guard build.
+#[inline]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     let quoted = |items: &[String]| -> String {
         items
@@ -383,6 +437,20 @@ pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     build
 }
 
+/// Target guard bzl.
+#[inline]
+pub fn target_guard_bzl(rules_dx: &str) -> String {
+    format!(
+        "_PLATFORMS = Label(\"{rules_dx}//tools/platforms:BUILD.bazel\")\n\n\
+         def _platforms_impl(_settings, attr):\n    return {{key: {{\"//command_line_option:platforms\": [str(_PLATFORMS.same_package_label(key))]}} for key in attr.keys}}\n\n\
+         _platforms = transition(\n    implementation = _platforms_impl,\n    inputs = [],\n    outputs = [\"//command_line_option:platforms\"],\n)\n\n\
+         def _root_impl(_ctx):\n    return []\n\n\
+         target_root = rule(\n    implementation = _root_impl,\n    attrs = {{\n        \"keys\": attr.string_list(),\n        \"deps\": attr.label_list(cfg = _platforms, allow_files = True),\n    }},\n)\n"
+    )
+}
+
+/// Target repo.
+#[inline]
 pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     let (os, cpu) = release_platform(key)?;
     Some(format!(
@@ -390,19 +458,21 @@ pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     ))
 }
 
-fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
-    cquery
-        .lines()
-        .filter_map(|line| {
-            line.split_whitespace()
-                .nth(2)?
-                .strip_prefix("@@")?
-                .split_once("//")
-        })
-        .map(|(repo, _)| repo)
+/// Unlisted.
+#[inline]
+pub fn unlisted(
+    found: &BTreeMap<String, BTreeSet<String>>,
+    allowed: &BTreeSet<String>,
+) -> Vec<String> {
+    found
+        .iter()
+        .filter(|(label, _)| !allowed.contains(*label))
+        .flat_map(|(_, lines)| lines.iter().map(|line| format!("compiles {line}")))
         .collect()
 }
 
+/// Upstream rust repos.
+#[inline]
 pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
     cquery_repos(cquery)
         .into_iter()
@@ -413,85 +483,49 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
-    let repos = cquery_repos(cquery);
-    roots
+/// Wrapper build.
+#[inline]
+pub fn wrapper_build(targets: &[&str]) -> String {
+    let deps: String = targets
         .iter()
-        .flat_map(|root| {
-            root.keys
-                .iter()
-                .map(move |key| (root.tool.as_str(), key.as_str()))
-        })
-        .filter_map(|(tool, key)| match target_repo(tool, key) {
-            Some(repo) if repos.contains(repo.as_str()) => None,
-            Some(repo) => Some(format!("{tool} on {key} does not select @@{repo}")),
-            None => Some(format!("{tool}: {key} is no registry platform key")),
-        })
-        .collect()
+        .map(|target| format!("        \"{target}\",\n"))
+        .collect();
+    let mut build = String::from("load(\":defs.bzl\", \"check_root\", \"docs_root\")\n");
+    for name in ["check", "docs"] {
+        build.push_str(&format!(
+            "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)\n"
+        ));
+    }
+    build
+}
+
+/// Wrapper bzl.
+#[inline]
+pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
+    let mut loads = String::new();
+    let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
+    for (prefix, aspects) in [("check", check), ("docs", docs)] {
+        let mut names = Vec::new();
+        for (index, aspect) in aspects.iter().enumerate() {
+            let (file, name) = aspect.split_once('%').unwrap_or((aspect, ""));
+            let alias = format!("{prefix}_{index}");
+            loads.push_str(&format!(
+                "load(\"{rules_dx}//{file}\", {alias} = \"{name}\")\n"
+            ));
+            names.push(alias);
+        }
+        rules.push_str(&format!(
+            "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)\n",
+            names.join(", ")
+        ));
+    }
+    format!("{loads}\n{rules}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn release_keys_map_to_platforms_constraints() {
-        assert_eq!(release_platform("linux_x86_64"), Some(("linux", "x86_64")));
-        assert_eq!(
-            release_platform("windows_arm64"),
-            Some(("windows", "aarch64"))
-        );
-        assert_eq!(release_platform("any"), None);
-        assert_eq!(
-            target_repo("runtime", "macos_arm64").as_deref(),
-            Some("rules_dx++dx_prebuilt+dx_runtime_prebuilt_macos_aarch64")
-        );
-    }
-
-    #[test]
-    fn the_target_guard_splits_each_tool_over_its_keys() {
-        let bzl = target_guard_bzl("@rules_dx");
-        assert!(
-            bzl.starts_with("_PLATFORMS = Label(\"@rules_dx//tools/platforms:BUILD.bazel\")\n")
-        );
-        assert!(bzl.contains("[str(_PLATFORMS.same_package_label(key))]"));
-        assert!(bzl.contains("\"deps\": attr.label_list(cfg = _platforms, allow_files = True)"));
-        let roots = [TargetRoot {
-            tool: "runtime".to_owned(),
-            keys: vec!["linux_x86_64".to_owned(), "windows_arm64".to_owned()],
-            targets: vec!["@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime".to_owned()],
-        }];
-        let build = target_guard_build(&roots);
-        assert!(build.starts_with("load(\":defs.bzl\", \"target_root\")\n"));
-        assert!(build.contains(
-            "name = \"runtime\",\n    testonly = True,\n    keys = [\n        \"linux_x86_64\",\n        \"windows_arm64\",\n    ],\n    deps = [\n        \"@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime\",\n    ],"
-        ));
-        assert!(build.contains(
-            "name = \"targets\",\n    testonly = True,\n    srcs = [\n        \":runtime\",\n    ],"
-        ));
-        let cquery = "native_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:runtime_linux_x86_64 (abc)\n\
-                      source file @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_linux_x86_64//file:runtime (null)\n";
-        assert_eq!(
-            missing_target_repos(cquery, &roots),
-            [
-                "runtime on windows_arm64 does not select @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_windows_aarch64"
-            ]
-        );
-    }
-
-    #[test]
-    fn rules_rust_toolchain_repos_are_reported() {
-        let cquery = "rustfmt_toolchain rule @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
-                      rustfmt_toolchain rule @@rules_dx++rust_toolchains+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
-                      rust_toolchain rule @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain (abc)\n";
-        assert_eq!(
-            upstream_rust_repos(cquery),
-            [
-                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools",
-                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools",
-            ]
-        );
-    }
+    use std::io::Cursor;
 
     #[test]
     fn a_java_binary_without_rules_dx_sources_launches_jars() {
@@ -514,139 +548,6 @@ mod tests {
         ));
     }
 
-    fn launchers() -> BTreeMap<String, BTreeSet<String>> {
-        BTreeMap::from([
-            (
-                "@@rules_dx+//t:detekt".to_owned(),
-                BTreeSet::from(["java_binary rule @@rules_dx+//t:detekt (abc)".to_owned()]),
-            ),
-            (
-                "@@rules_dx+//t:javac_check".to_owned(),
-                BTreeSet::from(["java_binary rule @@rules_dx+//t:javac_check (abc)".to_owned()]),
-            ),
-            (
-                "@@rules_dx+//cli/cli:dx".to_owned(),
-                BTreeSet::from(["rust_binary rule @@rules_dx+//cli/cli:dx (abc)".to_owned()]),
-            ),
-        ])
-    }
-
-    #[test]
-    fn drop_jar_launchers_keeps_binaries_with_rules_dx_sources() {
-        let mut found = launchers();
-        let mut asked = Vec::new();
-        drop_jar_launchers(&mut found, |label| {
-            asked.push(label.to_owned());
-            Ok(if label.ends_with(":javac_check") {
-                "@@rules_dx+//t:javac_check_lib (abc)\n".to_owned()
-            } else {
-                "@@rules_java+//toolchains:singlejar (exec)\n".to_owned()
-            })
-        })
-        .expect("no cquery error");
-        assert_eq!(
-            found.keys().collect::<Vec<_>>(),
-            ["@@rules_dx+//cli/cli:dx", "@@rules_dx+//t:javac_check"]
-        );
-        assert_eq!(
-            asked,
-            ["@@rules_dx+//t:detekt", "@@rules_dx+//t:javac_check"]
-        );
-    }
-
-    #[test]
-    fn drop_jar_launchers_passes_up_a_cquery_error() {
-        let mut found = launchers();
-        assert_eq!(
-            drop_jar_launchers(&mut found, |_| Err("cquery failed".to_owned())),
-            Err("cquery failed".to_owned())
-        );
-        assert_eq!(found, launchers());
-    }
-
-    #[test]
-    fn bundle_tools_read_the_name_and_launcher() {
-        let tools =
-            bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n\n").expect("parses");
-        assert_eq!(
-            tools,
-            [
-                BundleTool {
-                    name: "ansible_lint_tool".to_owned(),
-                    launcher: "ansible_lint".to_owned(),
-                },
-                BundleTool {
-                    name: "yamllint".to_owned(),
-                    launcher: "yamllint".to_owned(),
-                },
-            ]
-        );
-        assert_eq!(
-            tools[1].hub_target(),
-            "@@rules_dx++dx_prebuilt+dx_prebuilt//:python_tool_yamllint"
-        );
-        assert!(bundle_tools("yamllint\n").is_err());
-        assert!(bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").is_err());
-    }
-
-    #[test]
-    fn the_stub_bundle_holds_the_one_tool_launcher() {
-        let tools = bundle_tools("cfn_lint cfn_lint\n").expect("parses");
-        let names = |windows| {
-            let archive = stub_bundle(&tools[0], windows).expect("writes");
-            let mut names = Vec::new();
-            dx_archive::visit(
-                std::io::Cursor::new(archive),
-                dx_archive::Format::TarGz,
-                dx_archive::Limits::default(),
-                |name, _, _| {
-                    names.push(name.to_owned());
-                    Ok(())
-                },
-            )
-            .expect("reads");
-            names
-        };
-        assert_eq!(names(false), ["bin/cfn_lint"]);
-        assert_eq!(names(true), ["bin/cfn_lint", "bin/cfn_lint.cmd"]);
-    }
-
-    #[test]
-    fn stub_url_has_three_slashes_before_a_drive() {
-        assert_eq!(
-            stub_url(Path::new(r"C:\t\stubs\go")),
-            "file:///C:/t/stubs/go"
-        );
-        assert_eq!(
-            stub_url(Path::new(r"C:/t/_tmp\stubs\go")),
-            "file:///C:/t/_tmp/stubs/go"
-        );
-        assert_eq!(stub_url(Path::new("/opt/stubs/go")), "file:///opt/stubs/go");
-    }
-
-    #[test]
-    fn command_roots_name_the_shared_and_language_targets() {
-        assert_eq!(
-            command_roots("@rules_dx", &["go", "rust"]),
-            [
-                "@rules_dx//dx:generate",
-                "@rules_dx//dx:generate_check",
-                "@rules_dx//deploy/private/release:cosign",
-                "@rules_dx//core/quality/artifacts:gitleaks",
-                "@rules_dx//core/quality/artifacts:trivy",
-                "@rules_dx//dx/launch:dx",
-                "@rules_dx//dx:env",
-                "@rules_dx//dx:codegen",
-                "@rules_dx//tools/docs/site:scope_tools",
-                "@rules_dx//go/private/tools:go",
-                "@rules_dx//go/private/ide:gopackagesdriver",
-                "@rules_dx//rust/private/ide:discover",
-                "@rules_dx//rust/private/ide:flycheck",
-            ]
-        );
-        assert!(command_roots("", &[]).contains(&"//dx/launch:dx".to_owned()));
-    }
-
     #[test]
     fn a_rules_dx_binary_behind_a_command_root_fails_the_guards() {
         let list = allowlist(include_str!("prebuilt_guard_allowlist.txt")).unwrap();
@@ -663,21 +564,6 @@ mod tests {
             unlisted(&nested, &list.labels_for(&["go"])),
             ["compiles go_binary rule @@rules_dx+//go/private/tools:go_source (exec)"]
         );
-    }
-
-    #[test]
-    fn resolver_roots_name_the_hub_resolvers_of_the_languages() {
-        assert_eq!(
-            resolver_roots(&["go", "zig", "perl", "d", "zig", "dart", "csharp"]),
-            [
-                "@rules_dx//csharp/private/tools/lock",
-                "@rules_dx//d/private/tools/lock",
-                "@rules_dx//dart/private/tools/lock",
-                "@rules_dx//perl/private/tools/lock",
-                "@rules_dx//zig/private/tools/lock",
-            ]
-        );
-        assert!(resolver_roots(&["go", "kotlin"]).is_empty());
     }
 
     #[test]
@@ -729,91 +615,115 @@ mod tests {
     }
 
     #[test]
-    fn rule_set_repos_drop_their_binaries_only() {
-        let mut found = compiled_binaries(
-            "\
-scala_binary rule @@rules_dx++dx_pins+rules_scala//src/java/io/bazel/rulesscala/exe:exe (exec)
-rust_binary rule @@rules_dx++dx_pins+dx_selene_src//:selene (exec)
-rust_binary rule @@rules_dx+//cli/cli:dx (abc)
-",
-        );
-        let matched = drop_rule_set_repos(
-            &mut found,
-            &BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()]),
-        );
-        assert_eq!(
-            matched,
-            BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()])
-        );
-        assert_eq!(
-            found.keys().cloned().collect::<Vec<_>>(),
-            [
-                "@@rules_dx++dx_pins+dx_selene_src//:selene",
-                "@@rules_dx+//cli/cli:dx",
-            ]
-        );
-    }
-
-    #[test]
-    fn only_rules_dx_compiled_binaries_count() {
-        let cquery = "\
-    rust_binary rule @@rules_dx+//cli/cli:dx (abc)
-    go_binary rule @@rules_dx++dx_gazelle+dx_gazelle//:gazelle (exec)
-    native_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:selene_linux_x86_64 (abc)
-    sh_binary rule @@rules_dx+//tools:stub (abc)
-    go_binary rule @@rules_go+//go/tools/builders:builder (exec)
-    go_library rule @@rules_dx+//gazelle/go:go (abc)
-    rust_binary rule @@rules_dx++crate+dx_crates__anyhow-1.0.104//:_bs_ (abc)
-    java_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:javac_check (exec)
-    java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)
-    source file @@rules_dx+//cli/cli:main.rs (null)
-    ";
-        let found = compiled_binaries(cquery);
-        assert_eq!(
-            found.keys().cloned().collect::<Vec<_>>(),
-            [
-                "@@rules_dx++dx_gazelle+dx_gazelle//:gazelle",
-                "@@rules_dx+//cli/cli:dx",
-                "@@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream",
-            ]
-        );
-        let allowed = BTreeSet::from([
-            "@@rules_dx+//cli/cli:dx".to_owned(),
-            "@@rules_dx+//gone:tool".to_owned(),
+    fn an_unused_repo_line_is_stale() {
+        let repos = BTreeSet::from([
+            "rules_dx++dx_pins+rules_scala".to_owned(),
+            "rules_dx++dx_pins+rules_ruby".to_owned(),
         ]);
+        let matched = BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()]);
         assert_eq!(
-            problems(&found, &allowed),
-            [
-                "compiles go_binary rule @@rules_dx++dx_gazelle+dx_gazelle//:gazelle (exec)",
-                "compiles java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)",
-                "no longer compiled, remove it from the allowlist: @@rules_dx+//gone:tool",
-            ]
+            stale_repos(&repos, &matched),
+            ["no longer compiled, remove it from the allowlist: repo rules_dx++dx_pins+rules_ruby"]
         );
     }
 
     #[test]
-    fn the_wrapper_carries_each_aspect_on_its_deps() {
-        let bzl = wrapper_bzl(
-            "@rules_dx",
-            &["go/private/quality:go.bzl%real_go_lint_aspect"],
-            &["tools/docs/go:aspect.bzl%real_go_docs_aspect"],
+    fn bundle_tools_read_the_name_and_launcher() {
+        let tools =
+            bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n\n").expect("parses");
+        assert_eq!(
+            tools,
+            [
+                BundleTool {
+                    name: "ansible_lint_tool".to_owned(),
+                    launcher: "ansible_lint".to_owned(),
+                },
+                BundleTool {
+                    name: "yamllint".to_owned(),
+                    launcher: "yamllint".to_owned(),
+                },
+            ]
         );
         assert_eq!(
-            bzl,
-            "load(\"@rules_dx//go/private/quality:go.bzl\", check_0 = \"real_go_lint_aspect\")\n\
-             load(\"@rules_dx//tools/docs/go:aspect.bzl\", docs_0 = \"real_go_docs_aspect\")\n\
-             \n\
-             def _root_impl(_ctx):\n    return []\n\
-             \n\
-             check_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [check_0])},\n)\n\
-             \n\
-             docs_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [docs_0])},\n)\n"
+            tools[1].hub_target(),
+            "@@rules_dx++dx_prebuilt+dx_prebuilt//:python_tool_yamllint"
         );
-        let build = wrapper_build(&["//a:b"]);
-        assert!(build.contains(
-            "    name = \"check\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],"
-        ));
-        assert!(build.contains("docs_root(\n    name = \"docs\""));
+        assert!(bundle_tools("yamllint\n").is_err());
+        assert!(bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").is_err());
+    }
+
+    #[test]
+    fn command_roots_name_the_shared_and_language_targets() {
+        assert_eq!(
+            command_roots("@rules_dx", &["go", "rust"]),
+            [
+                "@rules_dx//dx:generate",
+                "@rules_dx//dx:generate_check",
+                "@rules_dx//deploy/private/release:cosign",
+                "@rules_dx//core/quality/artifacts:gitleaks",
+                "@rules_dx//core/quality/artifacts:trivy",
+                "@rules_dx//dx/launch:dx",
+                "@rules_dx//dx:env",
+                "@rules_dx//dx:codegen",
+                "@rules_dx//tools/docs/site:scope_tools",
+                "@rules_dx//go/private/tools:go",
+                "@rules_dx//go/private/ide:gopackagesdriver",
+                "@rules_dx//rust/private/ide:discover",
+                "@rules_dx//rust/private/ide:flycheck",
+            ]
+        );
+        assert!(command_roots("", &[]).contains(&"//dx/launch:dx".to_owned()));
+    }
+
+    #[test]
+    fn drop_jar_launchers_keeps_binaries_with_rules_dx_sources() {
+        let mut found = launchers();
+        let mut asked = Vec::new();
+        drop_jar_launchers(&mut found, |label| {
+            asked.push(label.to_owned());
+            Ok(if label.ends_with(":javac_check") {
+                "@@rules_dx+//t:javac_check_lib (abc)\n".to_owned()
+            } else {
+                "@@rules_java+//toolchains:singlejar (exec)\n".to_owned()
+            })
+        })
+        .expect("no cquery error");
+        assert_eq!(
+            found.keys().collect::<Vec<_>>(),
+            ["@@rules_dx+//cli/cli:dx", "@@rules_dx+//t:javac_check"]
+        );
+        assert_eq!(
+            asked,
+            ["@@rules_dx+//t:detekt", "@@rules_dx+//t:javac_check"]
+        );
+    }
+
+    #[test]
+    fn drop_jar_launchers_passes_up_a_cquery_error() {
+        let mut found = launchers();
+        assert_eq!(
+            drop_jar_launchers(&mut found, |_| Err("cquery failed".to_owned())),
+            Err("cquery failed".to_owned())
+        );
+        assert_eq!(found, launchers());
+    }
+
+    #[test]
+    fn foreign_docs_labels_keep_only_matching_labels() {
+        let cquery = "@@rules_dx++dx_prebuilt+dx_prebuilt//:javadoc_extract (abc)\n\
+                      @@rules_dx++dx_prebuilt+dx_prebuilt//:scaladoc_extract (abc)\n\
+                      @@rules_scala_config//:scala_version (def)\n\
+                      @@rules_dx++dx_prebuilt+dx_prebuilt//:dokka_extract (abc)\n\
+                      \n";
+        assert_eq!(
+            foreign_docs_labels(cquery, &["scala", "dokka", "kotlin"]),
+            [
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:scaladoc_extract",
+                "@@rules_scala_config//:scala_version",
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dokka_extract",
+            ]
+        );
+        assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), [] as [&str; 0]);
     }
 
     #[test]
@@ -864,22 +774,127 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         );
     }
 
+    fn launchers() -> BTreeMap<String, BTreeSet<String>> {
+        BTreeMap::from([
+            (
+                "@@rules_dx+//t:detekt".to_owned(),
+                BTreeSet::from(["java_binary rule @@rules_dx+//t:detekt (abc)".to_owned()]),
+            ),
+            (
+                "@@rules_dx+//t:javac_check".to_owned(),
+                BTreeSet::from(["java_binary rule @@rules_dx+//t:javac_check (abc)".to_owned()]),
+            ),
+            (
+                "@@rules_dx+//cli/cli:dx".to_owned(),
+                BTreeSet::from(["rust_binary rule @@rules_dx+//cli/cli:dx (abc)".to_owned()]),
+            ),
+        ])
+    }
+
     #[test]
-    fn foreign_docs_labels_keep_only_matching_labels() {
-        let cquery = "@@rules_dx++dx_prebuilt+dx_prebuilt//:javadoc_extract (abc)\n\
-                      @@rules_dx++dx_prebuilt+dx_prebuilt//:scaladoc_extract (abc)\n\
-                      @@rules_scala_config//:scala_version (def)\n\
-                      @@rules_dx++dx_prebuilt+dx_prebuilt//:dokka_extract (abc)\n\
-                      \n";
+    fn only_rules_dx_compiled_binaries_count() {
+        let cquery = "\
+    rust_binary rule @@rules_dx+//cli/cli:dx (abc)
+    go_binary rule @@rules_dx++dx_gazelle+dx_gazelle//:gazelle (exec)
+    native_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:selene_linux_x86_64 (abc)
+    sh_binary rule @@rules_dx+//tools:stub (abc)
+    go_binary rule @@rules_go+//go/tools/builders:builder (exec)
+    go_library rule @@rules_dx+//gazelle/go:go (abc)
+    rust_binary rule @@rules_dx++crate+dx_crates__anyhow-1.0.104//:_bs_ (abc)
+    java_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:javac_check (exec)
+    java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)
+    source file @@rules_dx+//cli/cli:main.rs (null)
+    ";
+        let found = compiled_binaries(cquery);
         assert_eq!(
-            foreign_docs_labels(cquery, &["scala", "dokka", "kotlin"]),
+            found.keys().cloned().collect::<Vec<_>>(),
             [
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:scaladoc_extract",
-                "@@rules_scala_config//:scala_version",
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dokka_extract",
+                "@@rules_dx++dx_gazelle+dx_gazelle//:gazelle",
+                "@@rules_dx+//cli/cli:dx",
+                "@@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream",
             ]
         );
-        assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), [] as [&str; 0]);
+        let allowed = BTreeSet::from([
+            "@@rules_dx+//cli/cli:dx".to_owned(),
+            "@@rules_dx+//gone:tool".to_owned(),
+        ]);
+        assert_eq!(
+            problems(&found, &allowed),
+            [
+                "compiles go_binary rule @@rules_dx++dx_gazelle+dx_gazelle//:gazelle (exec)",
+                "compiles java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)",
+                "no longer compiled, remove it from the allowlist: @@rules_dx+//gone:tool",
+            ]
+        );
+    }
+
+    #[test]
+    fn release_keys_map_to_platforms_constraints() {
+        assert_eq!(release_platform("linux_x86_64"), Some(("linux", "x86_64")));
+        assert_eq!(
+            release_platform("windows_arm64"),
+            Some(("windows", "aarch64"))
+        );
+        assert_eq!(release_platform("any"), None);
+        assert_eq!(
+            target_repo("runtime", "macos_arm64").as_deref(),
+            Some("rules_dx++dx_prebuilt+dx_runtime_prebuilt_macos_aarch64")
+        );
+    }
+
+    #[test]
+    fn resolver_roots_name_the_hub_resolvers_of_the_languages() {
+        assert_eq!(
+            resolver_roots(&["go", "zig", "perl", "d", "zig", "dart", "csharp"]),
+            [
+                "@rules_dx//csharp/private/tools/lock",
+                "@rules_dx//d/private/tools/lock",
+                "@rules_dx//dart/private/tools/lock",
+                "@rules_dx//perl/private/tools/lock",
+                "@rules_dx//zig/private/tools/lock",
+            ]
+        );
+        assert!(resolver_roots(&["go", "kotlin"]).is_empty());
+    }
+
+    #[test]
+    fn rule_set_repos_drop_their_binaries_only() {
+        let mut found = compiled_binaries(
+            "\
+scala_binary rule @@rules_dx++dx_pins+rules_scala//src/java/io/bazel/rulesscala/exe:exe (exec)
+rust_binary rule @@rules_dx++dx_pins+dx_selene_src//:selene (exec)
+rust_binary rule @@rules_dx+//cli/cli:dx (abc)
+",
+        );
+        let matched = drop_rule_set_repos(
+            &mut found,
+            &BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()]),
+        );
+        assert_eq!(
+            matched,
+            BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()])
+        );
+        assert_eq!(
+            found.keys().cloned().collect::<Vec<_>>(),
+            [
+                "@@rules_dx++dx_pins+dx_selene_src//:selene",
+                "@@rules_dx+//cli/cli:dx",
+            ]
+        );
+    }
+
+    #[test]
+    fn rules_rust_toolchain_repos_are_reported() {
+        let cquery = "rustfmt_toolchain rule @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
+                      rustfmt_toolchain rule @@rules_dx++rust_toolchains+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
+                      rust_toolchain rule @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain (abc)\n";
+        assert_eq!(
+            upstream_rust_repos(cquery),
+            [
+                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools",
+                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools",
+            ]
+        );
     }
 
     #[test]
@@ -900,15 +915,93 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     }
 
     #[test]
-    fn an_unused_repo_line_is_stale() {
-        let repos = BTreeSet::from([
-            "rules_dx++dx_pins+rules_scala".to_owned(),
-            "rules_dx++dx_pins+rules_ruby".to_owned(),
-        ]);
-        let matched = BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()]);
+    fn stub_url_has_three_slashes_before_a_drive() {
         assert_eq!(
-            stale_repos(&repos, &matched),
-            ["no longer compiled, remove it from the allowlist: repo rules_dx++dx_pins+rules_ruby"]
+            stub_url(Path::new(r"C:\t\stubs\go")),
+            "file:///C:/t/stubs/go"
         );
+        assert_eq!(
+            stub_url(Path::new(r"C:/t/_tmp\stubs\go")),
+            "file:///C:/t/_tmp/stubs/go"
+        );
+        assert_eq!(stub_url(Path::new("/opt/stubs/go")), "file:///opt/stubs/go");
+    }
+
+    #[test]
+    fn the_stub_bundle_holds_the_one_tool_launcher() {
+        let tools = bundle_tools("cfn_lint cfn_lint\n").expect("parses");
+        let names = |windows| {
+            let archive = stub_bundle(&tools[0], windows).expect("writes");
+            let mut names = Vec::new();
+            dx_archive::visit(
+                Cursor::new(archive),
+                dx_archive::Format::TarGz,
+                dx_archive::Limits::default(),
+                |name, _, _| {
+                    names.push(name.to_owned());
+                    Ok(())
+                },
+            )
+            .expect("reads");
+            names
+        };
+        assert_eq!(names(false), ["bin/cfn_lint"]);
+        assert_eq!(names(true), ["bin/cfn_lint", "bin/cfn_lint.cmd"]);
+    }
+
+    #[test]
+    fn the_target_guard_splits_each_tool_over_its_keys() {
+        let bzl = target_guard_bzl("@rules_dx");
+        assert!(
+            bzl.starts_with("_PLATFORMS = Label(\"@rules_dx//tools/platforms:BUILD.bazel\")\n")
+        );
+        assert!(bzl.contains("[str(_PLATFORMS.same_package_label(key))]"));
+        assert!(bzl.contains("\"deps\": attr.label_list(cfg = _platforms, allow_files = True)"));
+        let roots = [TargetRoot {
+            tool: "runtime".to_owned(),
+            keys: vec!["linux_x86_64".to_owned(), "windows_arm64".to_owned()],
+            targets: vec!["@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime".to_owned()],
+        }];
+        let build = target_guard_build(&roots);
+        assert!(build.starts_with("load(\":defs.bzl\", \"target_root\")\n"));
+        assert!(build.contains(
+            "name = \"runtime\",\n    testonly = True,\n    keys = [\n        \"linux_x86_64\",\n        \"windows_arm64\",\n    ],\n    deps = [\n        \"@@rules_dx++dx_prebuilt+dx_prebuilt//:runtime\",\n    ],"
+        ));
+        assert!(build.contains(
+            "name = \"targets\",\n    testonly = True,\n    srcs = [\n        \":runtime\",\n    ],"
+        ));
+        let cquery = "native_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:runtime_linux_x86_64 (abc)\n\
+                      source file @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_linux_x86_64//file:runtime (null)\n";
+        assert_eq!(
+            missing_target_repos(cquery, &roots),
+            [
+                "runtime on windows_arm64 does not select @@rules_dx++dx_prebuilt+dx_runtime_prebuilt_windows_aarch64"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_wrapper_carries_each_aspect_on_its_deps() {
+        let bzl = wrapper_bzl(
+            "@rules_dx",
+            &["go/private/quality:go.bzl%real_go_lint_aspect"],
+            &["tools/docs/go:aspect.bzl%real_go_docs_aspect"],
+        );
+        assert_eq!(
+            bzl,
+            "load(\"@rules_dx//go/private/quality:go.bzl\", check_0 = \"real_go_lint_aspect\")\n\
+             load(\"@rules_dx//tools/docs/go:aspect.bzl\", docs_0 = \"real_go_docs_aspect\")\n\
+             \n\
+             def _root_impl(_ctx):\n    return []\n\
+             \n\
+             check_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [check_0])},\n)\n\
+             \n\
+             docs_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [docs_0])},\n)\n"
+        );
+        let build = wrapper_build(&["//a:b"]);
+        assert!(build.contains(
+            "    name = \"check\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],"
+        ));
+        assert!(build.contains("docs_root(\n    name = \"docs\""));
     }
 }

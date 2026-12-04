@@ -1,3 +1,4 @@
+use core::time::Duration;
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
@@ -6,7 +7,6 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
@@ -60,12 +60,12 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 }
 
 impl Scratch {
-    pub fn create(parent: &Path) -> io::Result<Scratch> {
+    pub fn create(parent: &Path) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
             .prefix("dx-scratch-")
             .tempdir_in(parent)?;
         let root = canonical_root(dir.path())?;
-        Ok(Scratch { dir, root })
+        Ok(Self { dir, root })
     }
 
     #[must_use]
@@ -290,7 +290,7 @@ fn build_env(
     for (key, value) in [
         (OsString::from("TMPDIR"), scratch.clone()),
         (OsString::from("TEMP"), scratch.clone()),
-        (OsString::from("TMP"), scratch.clone()),
+        (OsString::from("TMP"), scratch),
         (OsString::from("LANG"), OsString::from("C.UTF-8")),
         (OsString::from("TZ"), OsString::from("UTC")),
     ] {

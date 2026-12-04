@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     pub quiet: Duration,
     pub timeout: Duration,
     pub language_id: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub file: PathBuf,
     pub line: u64,
@@ -83,7 +83,7 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
             || (!line.starts_with(char::is_whitespace)
                 && (trimmed.contains("Exception") || trimmed.contains("Error")));
         if header && !trimmed.starts_with("at ") && !headers.iter().any(|seen| seen == trimmed) {
-            headers.push(trimmed.to_string());
+            headers.push(trimmed.to_owned());
             if headers.len() == limit {
                 break;
             }
@@ -112,7 +112,7 @@ pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> 
         if let Some(value) = line.strip_prefix("Content-Length:") {
             length = value.trim().parse::<usize>().ok();
         } else if !line.to_ascii_lowercase().starts_with("content-type:") {
-            let mut text = line.to_string();
+            let mut text = line.to_owned();
             for _ in 0..3 {
                 let mut more = String::new();
                 if input.read_line(&mut more).unwrap_or(0) == 0 {
@@ -176,7 +176,7 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
                     other.to_string()
                 }
             },
-            message: item["message"].as_str().unwrap_or("").to_string(),
+            message: item["message"].as_str().unwrap_or("").to_owned(),
         })
         .collect()
 }
@@ -220,7 +220,7 @@ where
             Ok(Ok(message)) => Ok(Some(message)),
             Ok(Err(error)) => Err(format!("read from server: {error}")),
             Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_string()),
+            Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_owned()),
         }
     };
     let timed_out = || started.elapsed() >= options.timeout;
@@ -250,7 +250,7 @@ where
                 break;
             }
             Some(message) => answer_request(&mut server_in, &message)?,
-            None if timed_out() => return Err("timed out waiting for initialize".to_string()),
+            None if timed_out() => return Err("timed out waiting for initialize".to_owned()),
             None => {}
         }
     }
@@ -299,7 +299,7 @@ where
             let params = message.get("params").unwrap_or(&Value::Null);
             let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
             if let Some(file) = by_uri.get(uri) {
-                latest.insert(uri.to_string(), diagnostics_from(file, params));
+                latest.insert(uri.to_owned(), diagnostics_from(file, params));
                 last_publish = Instant::now();
             }
         } else {

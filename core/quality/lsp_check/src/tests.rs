@@ -49,7 +49,7 @@ fn options() -> Options {
     Options {
         quiet: Duration::from_millis(100),
         timeout: Duration::from_secs(5),
-        language_id: "pkl".to_string(),
+        language_id: "pkl".to_owned(),
     }
 }
 
@@ -68,7 +68,7 @@ fn fake_server(
         let mut out = to_client;
         let mut seen = Vec::new();
         while let Ok(Some(message)) = read_message(&mut input) {
-            let method = message["method"].as_str().unwrap_or("").to_string();
+            let method = message["method"].as_str().unwrap_or("").to_owned();
             seen.push(method.clone());
             if method == "initialize" {
                 drop(write_message(
@@ -127,16 +127,16 @@ fn collects_diagnostics_and_shuts_down() {
         },
         false,
     );
-    let found = check(reader, writer, std::slice::from_ref(&file), &options()).unwrap();
+    let found = check(reader, writer, core::slice::from_ref(&file), &options()).unwrap();
     assert_eq!(
         found,
         vec![Diagnostic {
-            file: file.clone(),
+            file: file,
             line: 3,
             col: 5,
             severity: 2,
-            code: "unused".to_string(),
-            message: "unused local".to_string(),
+            code: "unused".to_owned(),
+            message: "unused local".to_owned(),
         }]
     );
     let seen = handle.join().unwrap();
@@ -256,7 +256,7 @@ fn vm_init_error_on_stdout_is_reported() {
     let error = check(input, &mut out, &[PathBuf::from("/a.pkl")], &options()).unwrap_err();
     assert!(
         error
-            .to_string()
+            .clone()
             .contains("Error occurred during initialization of VM")
     );
 }
@@ -273,10 +273,13 @@ kotlin.UninitializedPropertyAccessException: lateinit\n";
     assert_eq!(
         exception_headers(stderr, 2),
         vec![
-            "java.lang.IllegalStateException: boom".to_string(),
-            "Caused by: java.nio.file.InvalidPathException: bad path".to_string(),
+            "java.lang.IllegalStateException: boom".to_owned(),
+            "Caused by: java.nio.file.InvalidPathException: bad path".to_owned(),
         ]
     );
     assert_eq!(exception_headers(stderr, 8).len(), 3);
-    assert!(exception_headers("\tat x.Error(E.kt:1)\n", 8).is_empty());
+    assert_eq!(
+        exception_headers("\tat x.Error(E.kt:1)\n", 8),
+        [] as [std::string::String; 0]
+    );
 }

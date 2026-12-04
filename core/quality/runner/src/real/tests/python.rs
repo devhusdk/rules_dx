@@ -295,7 +295,13 @@ fn ty_output_failure_aborts_diagnose() {
     let err = backend
         .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
         .expect_err("parse fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 fn python_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
@@ -442,7 +448,13 @@ fn ty_over_budget_selection_fails_before_spawn() {
     let err = backend
         .diagnose("ty", "lint", &files)
         .expect_err("oversized ty selection fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(
         err.to_string()
             .contains("selection too large for one ty spawn"),

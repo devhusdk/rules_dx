@@ -199,22 +199,18 @@ fn expand(word: &str, args: &BTreeMap<String, String>) -> String {
     let mut rest = word;
     while let Some((head, tail)) = rest.split_once('$') {
         out.push_str(head);
-        let (name, fallback, after) = match tail
+        let (name, fallback, after) = if let Some((body, after)) = tail
             .strip_prefix('{')
             .and_then(|inner| inner.split_once('}'))
         {
-            Some((body, after)) => {
-                let (name, fallback) = body
-                    .split_once(":-")
-                    .map_or((body, None), |(name, value)| (name, Some(value)));
-                (name, fallback, after)
-            }
-            None => {
-                let after =
-                    tail.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
-                let name = tail.strip_suffix(after).unwrap_or(tail);
-                (name, None, after)
-            }
+            let (name, fallback) = body
+                .split_once(":-")
+                .map_or((body, None), |(name, value)| (name, Some(value)));
+            (name, fallback, after)
+        } else {
+            let after = tail.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let name = tail.strip_suffix(after).unwrap_or(tail);
+            (name, None, after)
         };
         match args.get(name).map(String::as_str).or(fallback) {
             Some(value) if !value.is_empty() => out.push_str(value),

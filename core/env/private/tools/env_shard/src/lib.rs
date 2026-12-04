@@ -186,7 +186,7 @@ pub fn shard(producer: String, integration: String, entries: Vec<DxEnvEntry>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
 
     fn entry(key: &str, value: &str) -> DxEnvEntry {
         DxEnvEntry {
@@ -263,7 +263,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].key = key.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadKey { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadKey {
+                        producer: _,
+                        key: _,
+                        reason: _
+                    })
+                ),
                 "key {key:?} must fail",
             );
         }
@@ -271,7 +278,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].value = value.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadValue { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadValue {
+                        producer: _,
+                        key: _,
+                        reason: _
+                    })
+                ),
                 "value {value:?} must fail",
             );
         }
@@ -280,7 +294,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadExecPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }

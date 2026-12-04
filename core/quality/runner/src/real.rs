@@ -10,7 +10,7 @@ use quality_adapter::parsers::ParseError;
 
 use crate::RunnerError;
 
-pub use quality_real_tools::REAL_TOOLS;
+pub(crate) use quality_real_tools::REAL_TOOLS;
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
@@ -51,7 +51,7 @@ const CUE_STATE_REL: &str = ".dx-cue-state";
 const SELENE_STD_FILE: &str = "lua54.yml";
 const SELENE_STD_BYTES: &[u8] = include_bytes!("../../../../lua/private/quality/lua54.yml");
 
-pub struct RealTool {
+pub(crate) struct RealTool {
     pub binary: PathBuf,
     pub extra_env: Vec<(String, String)>,
     pub config_rel: Option<String>,
@@ -75,7 +75,8 @@ pub struct PathTool {
     pub args: Vec<String>,
 }
 
-pub type SpawnFn = fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
+pub(crate) type SpawnFn =
+    fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
 
 type StagedPair = (String, PathBuf);
 
@@ -86,17 +87,17 @@ struct StagedScratch {
     resolve_pairs: Vec<StagedPair>,
 }
 
-pub struct RealBackend {
+pub(crate) struct RealBackend {
     tools: BTreeMap<String, RealTool>,
     scratch_parent: PathBuf,
     spawn: SpawnFn,
     argv_limit: fn(&OsStr) -> Option<usize>,
     shard: String,
     unsafe_fixes: bool,
-    last_stderr: std::cell::RefCell<Vec<u8>>,
+    last_stderr: core::cell::RefCell<Vec<u8>>,
 }
 
-pub fn real_spawn(
+pub(crate) fn real_spawn(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -236,7 +237,7 @@ fn write_path_wrapper(
             .map_err(|err| err.to_string())?;
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
                 .map_err(|err| err.to_string())?;
         }
@@ -282,12 +283,16 @@ fn missing_base(tool_id: &str) -> RunnerError {
 
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
     result.map_err(|err| match err {
-        ParseError::Incomplete { .. } => execution(tool_id, err.to_string()),
-        other @ (ParseError::Json { .. }
-        | ParseError::Shape { .. }
-        | ParseError::UnknownFile { .. }
-        | ParseError::ValeConfig { .. }
-        | ParseError::TooLarge { .. }) => RunnerError::ToolOutput {
+        ParseError::Incomplete { tool: _, detail: _ } => execution(tool_id, err.to_string()),
+        other @ (ParseError::Json { tool: _, detail: _ }
+        | ParseError::Shape { tool: _, detail: _ }
+        | ParseError::UnknownFile { tool: _, path: _ }
+        | ParseError::ValeConfig { detail: _ }
+        | ParseError::TooLarge {
+            tool: _,
+            bytes: _,
+            limit: _,
+        }) => RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
             detail: other.to_string(),
         },
@@ -302,7 +307,7 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
         .unwrap_or_default()
         .join("\n");
     let already = matches!(&err,
-        RunnerError::ToolOutput { detail, .. } | RunnerError::ToolExecution { detail, .. }
+        RunnerError::ToolOutput { detail, tool_id: _ } | RunnerError::ToolExecution { detail, tool_id: _ }
         if detail.contains(&tail));
     if tail.is_empty() || already {
         return err;
@@ -317,16 +322,19 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
             detail: format!("{detail}: {tail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
+        | RunnerError::UnknownCapability { capability: _ }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
+        | RunnerError::EmptyToolId { stage: _ }
+        | RunnerError::UnknownTool { tool_id: _ }
+        | RunnerError::EmptyClassIds { stage: _ }
+        | RunnerError::EmptyStageSources { stage: _ }
+        | RunnerError::DuplicateFile { path: _ }
+        | RunnerError::InvalidUtf8 { path: _, reason: _ }
+        | RunnerError::MissingFile { path: _ }
+        | RunnerError::UnplaceableFinding {
+            tool_id: _,
+            detail: _,
+        }) => other,
     }
 }
 
@@ -383,7 +391,7 @@ fn parent_rel(rel: &str) -> String {
 
 impl RealBackend {
     #[must_use]
-    pub fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
+    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
         Self {
             tools,
             scratch_parent,
@@ -391,23 +399,23 @@ impl RealBackend {
             argv_limit: commands::native_argv_limit,
             shard: String::new(),
             unsafe_fixes: false,
-            last_stderr: std::cell::RefCell::new(Vec::new()),
+            last_stderr: core::cell::RefCell::new(Vec::new()),
         }
     }
 
     #[must_use]
-    pub fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
+    pub(crate) fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
         self.unsafe_fixes = unsafe_fixes;
         self
     }
 
     #[must_use]
-    pub fn with_shard(mut self, shard: &str) -> Self {
+    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
         shard.clone_into(&mut self.shard);
         self
     }
 
-    pub fn located(&self, err: RunnerError) -> RunnerError {
+    pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
         let (RunnerError::ToolExecution { tool_id, detail }
         | RunnerError::ToolOutput { tool_id, detail }) = &err
         else {
@@ -429,26 +437,31 @@ impl RealBackend {
             detail = format!("{detail} ({})", place.join(", "));
         }
         let err = match err {
-            RunnerError::ToolExecution { tool_id, .. } => {
+            RunnerError::ToolExecution { tool_id, detail: _ } => {
                 RunnerError::ToolExecution { tool_id, detail }
             }
-            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput { tool_id, detail },
+            RunnerError::ToolOutput { tool_id, detail: _ } => {
+                RunnerError::ToolOutput { tool_id, detail }
+            }
             other @ (RunnerError::EmptyProducer
-            | RunnerError::UnknownCapability { .. }
+            | RunnerError::UnknownCapability { capability: _ }
             | RunnerError::EmptyStages
-            | RunnerError::EmptyToolId { .. }
-            | RunnerError::UnknownTool { .. }
-            | RunnerError::EmptyClassIds { .. }
-            | RunnerError::EmptyStageSources { .. }
-            | RunnerError::DuplicateFile { .. }
-            | RunnerError::InvalidUtf8 { .. }
-            | RunnerError::MissingFile { .. }
-            | RunnerError::UnplaceableFinding { .. }) => other,
+            | RunnerError::EmptyToolId { stage: _ }
+            | RunnerError::UnknownTool { tool_id: _ }
+            | RunnerError::EmptyClassIds { stage: _ }
+            | RunnerError::EmptyStageSources { stage: _ }
+            | RunnerError::DuplicateFile { path: _ }
+            | RunnerError::InvalidUtf8 { path: _, reason: _ }
+            | RunnerError::MissingFile { path: _ }
+            | RunnerError::UnplaceableFinding {
+                tool_id: _,
+                detail: _,
+            }) => other,
         };
         with_stderr(err, &self.last_stderr.borrow())
     }
 
-    pub fn supports(&self, tool_id: &str) -> bool {
+    pub(crate) fn supports(&self, tool_id: &str) -> bool {
         self.tools.contains_key(tool_id)
     }
 
@@ -760,14 +773,14 @@ impl Drop for SocketDir {
     reason = "a fresh socket dir must not already exist"
 )]
 fn short_socket_dir() -> io::Result<SocketDir> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
     let base = if Path::new("/tmp").is_dir() {
         PathBuf::from("/tmp")
     } else {
         std::env::temp_dir()
     };
     loop {
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let n = NEXT.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         let dir = base.join(format!("dxtfl-{}-{n}", std::process::id()));
         match std::fs::create_dir(&dir) {
             Ok(()) => return Ok(SocketDir(dir)),
@@ -816,9 +829,9 @@ mod staging;
 mod web;
 mod weeder;
 
-pub use pipeline::run_real_pipeline_with_resolve;
+pub(crate) use pipeline::run_real_pipeline_with_resolve;
 #[cfg(test)]
-pub use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
+pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 
 #[path = "real_fix.rs"]
 mod real_fix;
@@ -870,7 +883,16 @@ mod tests {
                 }),
             )
             .expect_err("incomplete fails");
-            assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
+            assert!(
+                matches!(
+                    err,
+                    RunnerError::ToolExecution {
+                        tool_id: _,
+                        detail: _
+                    }
+                ),
+                "{err}"
+            );
             let text = err.to_string();
             assert!(!text.contains("invalid tool output"), "{text}");
             assert!(
@@ -890,7 +912,16 @@ mod tests {
             }),
         )
         .expect_err("json fails");
-        assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err}");
+        assert!(
+            matches!(
+                err,
+                RunnerError::ToolOutput {
+                    tool_id: _,
+                    detail: _
+                }
+            ),
+            "{err}"
+        );
     }
 
     #[test]
@@ -922,7 +953,7 @@ mod tests {
 
     #[test]
     fn an_output_error_carries_the_tool_stderr_tail() {
-        use std::fmt::Write as _;
+        use core::fmt::Write as _;
         let error = || RunnerError::ToolOutput {
             tool_id: "fsharplint".to_owned(),
             detail: "exit 1 (want 0)".to_owned(),
@@ -931,7 +962,8 @@ mod tests {
             writeln!(text, "line {n}").unwrap();
             text
         });
-        let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
+        let RunnerError::ToolOutput { detail, tool_id: _ } =
+            super::with_stderr(error(), stderr.as_bytes())
         else {
             panic!("kind changed");
         };
@@ -1113,7 +1145,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_runs_the_launcher_with_its_env() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("dir");
         let launcher = dir.path().join("fake");
         std::fs::write(&launcher, "#!/bin/sh\necho \"$1:$K\"\n").expect("write");
@@ -1142,7 +1174,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("dir");
         let launcher = dir.path().join("fake");
         std::fs::write(&launcher, "#!/usr/bin/env sh\necho ok\n").expect("write");

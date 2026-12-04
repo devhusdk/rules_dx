@@ -1,4 +1,4 @@
-//! SpotBugs results belong to the target that owns the source, including test and compile-only deps.
+//! `SpotBugs` results belong to the target that owns the source, including test and compile-only deps.
 
 use dx_testing::{contains_bytes, read_runfile};
 

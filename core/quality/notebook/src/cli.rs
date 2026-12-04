@@ -89,7 +89,7 @@ pub fn run_cli(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::collections::HashMap;
 
     const DIRTY: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": 1, \"metadata\": {}, \"outputs\": [{\"output_type\": \"stream\"}], \"source\": []}], \"metadata\": {}, \"nbformat\": 4}";
@@ -157,7 +157,7 @@ mod tests {
         ] {
             let (code, _, err, _) = run(&args, &[("bad.ipynb", "{")]);
             assert_eq!(code, 2, "{args:?}");
-            assert!(!err.is_empty());
+            assert_ne!(err, [] as [std::string::String; 0]);
         }
     }
 }

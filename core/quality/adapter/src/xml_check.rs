@@ -117,7 +117,7 @@ pub fn run_cli(
 // LCOV_EXCL_START - reason: process shim, issue: 2321
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    use std::io::Write;
+    use std::io::Write as _;
     let stdout = std::io::stdout();
     let mut stdout = stdout.lock();
     let mut failed = false;
@@ -166,7 +166,7 @@ fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
 }
 
 fn utf8(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
-    std::str::from_utf8(bytes)
+    core::str::from_utf8(bytes)
         .map(Cow::Borrowed)
         .map_err(|why| format!("not UTF-8: {why}"))
 }
@@ -186,7 +186,7 @@ fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Result<Cow<'_, str>, String>
 fn declared_encoding(bytes: &[u8]) -> Option<String> {
     let head = bytes.strip_prefix(b"<?xml")?;
     let end = head.windows(2).position(|pair| pair == b"?>")?;
-    let decl = std::str::from_utf8(head.get(..end)?).ok()?;
+    let decl = core::str::from_utf8(head.get(..end)?).ok()?;
     let rest = decl.split_once("encoding")?.1.trim_start();
     let rest = rest.strip_prefix('=')?.trim_start();
     let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
@@ -554,7 +554,7 @@ mod tests {
             "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0//EN\" \"x.dtd\"><html>&nbsp;</html>",
             "<!DOCTYPE a [<!ENTITY % p SYSTEM \"p.ent\"> %p;]><a>&q;</a>",
             "<r xmlns:p=\"urn:p\" xmlns=\"urn:d\"><p:b p:c=\"1\" xml:lang=\"en\"/></r>",
-            "<é ü=\"1\">ok</é>",
+            "<\u{e9} \u{fc}=\"1\">ok</\u{e9}>",
         ] {
             assert_eq!(check(text.as_bytes()), None, "{text:?}");
         }
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(check(b"\xEF\xBB\xBF<a/>"), None);
         let utf16le: Vec<u8> = [0xFF, 0xFE]
             .into_iter()
-            .chain("<a>é</a>".encode_utf16().flat_map(u16::to_le_bytes))
+            .chain("<a>\u{e9}</a>".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         assert_eq!(check(&utf16le), None);
         let utf16be: Vec<u8> = [0xFE, 0xFF]
@@ -650,9 +650,9 @@ mod tests {
 
     #[test]
     fn columns_count_characters_on_the_reported_line() {
-        let found = problem("<a>\n  ééé&nope;</a>");
+        let found = problem("<a>\n  \u{e9}\u{e9}\u{e9}&nope;</a>");
         assert_eq!((found.line, found.column), (2, 6));
-        assert_eq!(line_column("é", 1), (1, 1));
+        assert_eq!(line_column("\u{e9}", 1), (1, 1));
         assert_eq!(line_column("ab", 99), (1, 3));
     }
 

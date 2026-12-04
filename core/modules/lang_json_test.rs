@@ -217,7 +217,7 @@ fn schema_rejects_a_hub_missing_any_key() {
         "resolver": null,
         "imports": "name",
     });
-    let whole = serde_json::json!({"setup": {"hubs": [full.clone()]}});
+    let whole = serde_json::json!({"setup": {"hubs": [full]}});
     let found = schema_problems(&whole, &schema);
     assert!(
         found.iter().all(|problem| !problem.starts_with("setup")),

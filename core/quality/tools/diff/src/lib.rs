@@ -16,7 +16,7 @@ pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8
     if old == new {
         return Vec::new();
     }
-    let (Ok(old), Ok(new)) = (std::str::from_utf8(old), std::str::from_utf8(new)) else {
+    let (Ok(old), Ok(new)) = (core::str::from_utf8(old), core::str::from_utf8(new)) else {
         return format!("Binary files {old_name} and {new_name} differ\n").into_bytes();
     };
     let diff = similar::TextDiff::configure()
@@ -54,6 +54,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     Ok(DIFFERENT)
 }
 
+#[must_use]
 pub fn run_process(args: &[OsString]) -> i32 {
     let mut stdout = std::io::stdout().lock();
     match run(args, &mut stdout).and_then(|code| {
@@ -122,7 +123,7 @@ mod tests {
     }
 
     fn args(items: &[&Path]) -> Vec<OsString> {
-        std::iter::once(OsString::from("-u"))
+        core::iter::once(OsString::from("-u"))
             .chain(items.iter().map(|path| path.as_os_str().to_owned()))
             .collect()
     }
@@ -138,7 +139,7 @@ mod tests {
         std::fs::write(&new, "x\n").expect("write");
         let mut out = Vec::new();
         assert_eq!(run(&args(&[&old, &new]), &mut out), Ok(SAME));
-        assert!(out.is_empty());
+        assert_eq!(out, [] as [u8; 0]);
     }
 
     #[test]

@@ -35,7 +35,7 @@ impl fmt::Display for NotebookError {
     }
 }
 
-impl std::error::Error for NotebookError {}
+impl core::error::Error for NotebookError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
@@ -52,8 +52,8 @@ pub struct CellIndex {
 
 #[derive(Debug, Clone)]
 enum Node {
-    Object(Span, Vec<(String, Node)>),
-    Array(Span, Vec<Node>),
+    Object(Span, Vec<(String, Self)>),
+    Array(Span, Vec<Self>),
     Str(Span),
     Lit(Span),
 }
@@ -144,7 +144,7 @@ impl Scanner<'_> {
                 return self.fail("expected a key");
             }
             let key_span = self.string()?;
-            let text = std::str::from_utf8(self.bytes)
+            let text = core::str::from_utf8(self.bytes)
                 .map_err(|err| NotebookError::Json(err.to_string()))?;
             let key: String = decode_string(text, key_span)
                 .into_iter()
@@ -239,7 +239,7 @@ fn decode_string(text: &str, span: Span) -> Vec<(char, usize)> {
     out
 }
 
-fn take_hex4(iter: &mut std::iter::Peekable<std::str::CharIndices<'_>>) -> Option<u32> {
+fn take_hex4(iter: &mut core::iter::Peekable<core::str::CharIndices<'_>>) -> Option<u32> {
     let mut value = 0u32;
     for _ in 0..4 {
         let (_, digit) = iter.next()?;
@@ -680,7 +680,7 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
         expected.push(Some(new_text));
     }
     let mut out = original.to_owned();
-    edits.sort_by_key(|(span, _)| std::cmp::Reverse(span.0));
+    edits.sort_by_key(|(span, _)| core::cmp::Reverse(span.0));
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, &replacement);
     }
@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn escapes_and_non_ascii_count_as_scalars() {
-        let text = nb(&code("[\"s = \\\"é\\\" + \\u00e9 + x\"]"), "{}");
+        let text = nb(&code("[\"s = \\\"\u{e9}\\\" + \\u00e9 + x\"]"), "{}");
         let (line, col) = locate(&text, 1, 1, 15).unwrap();
         let raw = text.lines().nth(idx(line) - 1).unwrap();
         let tail: String = raw.chars().skip(idx(col) - 1).collect();

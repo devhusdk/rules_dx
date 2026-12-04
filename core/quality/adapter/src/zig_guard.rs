@@ -304,7 +304,7 @@ fn cast_documented(lexed: &Lexed<'_>, frames: &[Frame], start: u64, line: u64) -
         .rev()
         .take_while(|f| f.expression)
         .map(|f| f.start);
-    std::iter::once(start)
+    core::iter::once(start)
         .chain(enclosing)
         .any(|s| has_safety(lexed, s, line))
 }
@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn columns_are_utf8_bytes() {
         assert_eq!(
-            rules("const s = \"é\"; const a = f() catch unreachable;\n"),
+            rules("const s = \"\u{e9}\"; const a = f() catch unreachable;\n"),
             one("catch_unreachable", 1, 31)
         );
     }

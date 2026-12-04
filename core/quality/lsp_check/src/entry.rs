@@ -1,9 +1,9 @@
 use crate::{Options, check, exception_headers};
-use std::io::{BufRead, Write};
+use core::time::Duration;
+use std::io::{BufRead as _, Write as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 const USAGE: &str = "usage: lsp_check [--language-id ID] [--quiet-ms N] [--timeout-ms N] \
 -- SERVER_COMMAND... -- FILE...";
@@ -43,13 +43,13 @@ fn parse(args: &[String]) -> Result<(Options, Vec<String>, Vec<PathBuf>), String
     }
     let rest: Vec<String> = rest.cloned().collect();
     let Some(split) = rest.iter().position(|arg| arg == "--") else {
-        return Err("missing second --".to_string());
+        return Err("missing second --".to_owned());
     };
     let (server, tail) = rest.split_at(split);
     let server = server.to_vec();
     let files = tail.iter().skip(1).map(PathBuf::from).collect();
     if server.is_empty() {
-        return Err("missing server command".to_string());
+        return Err("missing server command".to_owned());
     }
     Ok((options, server, files))
 }
@@ -71,7 +71,7 @@ fn run(args: &[String]) -> Result<bool, String> {
         .map(|file| std::path::absolute(file).map_err(|error| error.to_string()))
         .collect::<Result<_, _>>()?;
     let Some((program, program_args)) = server.split_first() else {
-        return Err("missing server command".to_string());
+        return Err("missing server command".to_owned());
     };
     let mut child = Command::new(program)
         .args(program_args)
@@ -83,7 +83,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     let (Some(stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
-        return Err("server pipes unavailable".to_string());
+        return Err("server pipes unavailable".to_owned());
     };
     let server_stderr = Arc::new(Mutex::new(String::new()));
     let collected = Arc::clone(&server_stderr);

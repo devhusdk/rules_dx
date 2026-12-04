@@ -14,7 +14,7 @@ use super::{RealBackend, StagedScratch, cleaned, delegated};
 
 impl RealBackend {
     #[cfg(test)]
-    pub fn diagnose(
+    pub(crate) fn diagnose(
         &self,
         tool_id: &str,
         capability: &str,
@@ -24,7 +24,7 @@ impl RealBackend {
     }
 
     #[cfg(test)]
-    pub fn diagnose_with_siblings(
+    pub(crate) fn diagnose_with_siblings(
         &self,
         tool_id: &str,
         capability: &str,
@@ -34,7 +34,7 @@ impl RealBackend {
         self.diagnose_with_resolve(tool_id, capability, files, siblings, &BTreeMap::new())
     }
 
-    pub fn diagnose_with_resolve(
+    pub(crate) fn diagnose_with_resolve(
         &self,
         tool_id: &str,
         capability: &str,
@@ -100,7 +100,7 @@ impl RealBackend {
 }
 
 #[cfg(test)]
-pub fn run_real_pipeline(
+pub(crate) fn run_real_pipeline(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -111,7 +111,7 @@ pub fn run_real_pipeline(
 }
 
 #[cfg(test)]
-pub fn run_real_pipeline_with_siblings(
+pub(crate) fn run_real_pipeline_with_siblings(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -122,7 +122,7 @@ pub fn run_real_pipeline_with_siblings(
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
-pub fn run_real_pipeline_with_resolve(
+pub(crate) fn run_real_pipeline_with_resolve(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -158,7 +158,7 @@ fn run_stages(
             });
         }
         let text =
-            std::str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+            core::str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
                 path: sibling.path.clone(),
                 reason: error.to_string(),
             })?;
@@ -174,7 +174,7 @@ fn run_stages(
                 path: item.path.clone(),
             });
         }
-        let text = std::str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = core::str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: item.path.clone(),
             reason: error.to_string(),
         })?;

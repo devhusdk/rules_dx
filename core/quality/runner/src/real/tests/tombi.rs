@@ -5,10 +5,10 @@ fn tombi_tool() -> RealTool {
 }
 
 fn flag_value(argv: &[OsString], flag: &str) -> String {
-    argv.windows(2)
-        .find(|pair| pair[0] == flag)
-        .map(|pair| pair[1].to_string_lossy().into_owned())
-        .unwrap_or_else(|| panic!("tombi passes {flag}"))
+    argv.windows(2).find(|pair| pair[0] == flag).map_or_else(
+        || panic!("tombi passes {flag}"),
+        |pair| pair[1].to_string_lossy().into_owned(),
+    )
 }
 
 fn assert_tombi_env(cwd: &Path, env: &[(OsString, OsString)]) {
@@ -16,8 +16,7 @@ fn assert_tombi_env(cwd: &Path, env: &[(OsString, OsString)]) {
     let value = |key: &str| {
         env.iter()
             .find(|(known, _)| known == key)
-            .map(|(_, value)| value.clone())
-            .unwrap_or_else(|| panic!("tombi gets {key}"))
+            .map_or_else(|| panic!("tombi gets {key}"), |(_, value)| value.clone())
     };
     assert_eq!(value("NO_COLOR"), OsString::from("1"));
     assert!(!value("TOMBI_CACHE_HOME").is_empty());
@@ -139,10 +138,28 @@ fn tombi_report_outside_the_grammar_fails_the_action() {
     let err = backend
         .diagnose("tombi", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("grammar fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err:?}");
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolOutput {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err:?}"
+    );
     let backend = backend_for("tombi", tombi_tool(), tombi_no_report);
     let err = backend
         .diagnose("tombi", "format", &single("a.toml", "a = 1\n"))
         .expect_err("a missing report fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err:?}");
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolExecution {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err:?}"
+    );
 }

@@ -402,7 +402,7 @@ pub fn build_request(
     })
 }
 
-const CHILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3600);
+const CHILD_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(3600);
 
 pub struct ChildOutput {
     pub status: String,
@@ -926,6 +926,7 @@ fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), 
     Ok(())
 }
 
+#[must_use]
 pub fn printable_failure(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -958,7 +959,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
 
     #[test]
     fn printable_failure_escapes_control_characters() {
@@ -1325,7 +1326,7 @@ mod tests {
         let manifest = valid();
         let error = validate_result(&[0xFF, 0xFF, 0xFF], &manifest).expect_err("garbage must fail");
         assert!(
-            matches!(error, HarnessError::InvalidResult { .. }),
+            matches!(error, HarnessError::InvalidResult { detail: _ }),
             "{error}"
         );
     }

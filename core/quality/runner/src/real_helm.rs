@@ -3,7 +3,7 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
-use std::cell::{Cell, RefCell};
+use core::cell::{Cell, RefCell};
 
 use super::real_fixtures::*;
 use super::*;

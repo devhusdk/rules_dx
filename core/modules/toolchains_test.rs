@@ -208,7 +208,7 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
             owns.extend(strings(&extra["target_settings"]));
             hubs.push(hub_of(extra["target"].as_str().expect("extra target")));
         }
-        let kinds = std::iter::once(spec).chain(spec["extra"].as_array().into_iter().flatten());
+        let kinds = core::iter::once(spec).chain(spec["extra"].as_array().into_iter().flatten());
         for kind in kinds {
             for group in kind["constraints"]
                 .as_object()

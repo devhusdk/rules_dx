@@ -18,7 +18,7 @@ const XCODE_PREFIX: &str = "__BAZEL_XCODE_";
 const XCODE_DEVELOPER_DIR: &str = "__BAZEL_XCODE_DEVELOPER_DIR__";
 const XCODE_SDKROOT: &str = "__BAZEL_XCODE_SDKROOT__";
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Request {
     pub stdout: Option<PathBuf>,
     pub stderr: Option<PathBuf>,
@@ -114,7 +114,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
             return 128 + signal;
         }
@@ -147,7 +147,7 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     match child.status() {
         Ok(status) => Ok(exit_code(status)),
         Err(error) => {
-            use std::io::Write;
+            use std::io::Write as _;
             let message = format!("capture: {name}: {error}\n");
             match stderr_log.as_mut() {
                 Some(log) => log

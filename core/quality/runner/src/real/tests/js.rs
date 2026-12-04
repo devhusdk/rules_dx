@@ -121,7 +121,13 @@ fn eslint_without_config_fails_the_action() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("invariant"));
     let err = backend
         .apply_fix("eslint", "src/a.js", "const x = 1;\n", "lint")
@@ -194,7 +200,13 @@ fn graphql_eslint_without_config_fails_the_action() {
             &single("api/q.graphql", "{ a }\n"),
         )
         .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("invariant"));
     let err = backend
         .apply_fix("graphql_eslint", "api/q.graphql", "{ a }\n", "lint")
@@ -216,7 +228,13 @@ fn graphql_eslint_usage_errors_are_never_clean() {
             &single("api/q.graphql", "BROKEN\n"),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("matches no file"), "{err}");
 }
@@ -296,7 +314,13 @@ fn eslint_without_a_program_fails_before_any_spawn() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("no program fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("names no executable"));
 }
 

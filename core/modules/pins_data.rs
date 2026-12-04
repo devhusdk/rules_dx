@@ -1,12 +1,12 @@
-//! Renders `core/private/pins_data.bzl`, the load-free table of every dx_pins tag's pins.json.
+//! Renders `core/private/pins_data.bzl`, the load-free table of every `dx_pins` tag's pins.json.
 //!
 //! The quality tool tables are about 85% of the bytes, so they go to a second file that only the
 //! quality code loads.
 //!
-//! Usage: pins_data <out.bzl> <quality_out.bzl> <MODULE.bazel> -- <pins.json>...
+//! Usage: `pins_data` <out.bzl> <`quality_out.bzl`> <MODULE.bazel> -- <pins.json>...
 
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::synthetic::{self, apply_synthetic, collect_diagnostics, per_path};
+use core::fmt::Write as _;
 use quality_result::{decode_validated, encode_validated, proto::Severity, validate};
-use std::fmt::Write as _;
 
 fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
     StageSpec {
@@ -348,7 +348,7 @@ fn convergence_scales_linearly_in_rounds_and_files() {
     for path in &paths {
         initial.insert(path.clone(), "v0".to_owned());
     }
-    let counter = std::cell::Cell::new(0u32);
+    let counter = core::cell::Cell::new(0u32);
     let bump_last = |_: &str, path: &str, text: &str| {
         if path == last {
             let n = counter.get() + 1;
@@ -577,7 +577,7 @@ fn assemble_emits_replacements_only_when_stable() {
     assert_eq!(stable.replacements.len(), 1);
     let edits = &stable.replacements[0];
     assert_eq!(edits.path, "src/lib.rs");
-    assert_eq!(edits.original_digest, digest("BAD\n".as_bytes()));
+    assert_eq!(edits.original_digest, digest(b"BAD\n"));
     assert_eq!(edits.edits.len(), 1);
     assert_eq!(edits.edits[0].start_byte, 0);
     assert_eq!(edits.edits[0].end_byte, 2);
@@ -624,7 +624,7 @@ fn changing_tenth_round_fails_without_eleventh_invocation() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
     initial.insert("src/lib.rs".to_owned(), "a".to_owned());
-    let invocations = std::cell::Cell::new(0u32);
+    let invocations = core::cell::Cell::new(0u32);
     let grow = |_: &str, _: &str, text: &str| {
         invocations.set(invocations.get() + 1);
         Ok(format!("{text}x"))

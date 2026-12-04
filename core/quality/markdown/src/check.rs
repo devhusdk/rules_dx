@@ -79,7 +79,7 @@ pub(crate) fn push_finding(
     outcome.findings.push(Finding {
         line,
         kind,
-        message: message.to_string(),
+        message: message.to_owned(),
     });
 }
 
@@ -211,7 +211,7 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
 
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
     Cli::try_parse_from(
-        std::iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
+        core::iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
     )
     .map_err(|error| parse_error(&error, args))
 }
@@ -219,8 +219,8 @@ fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
 fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {
     match raw.split_once('=') {
         Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
-            ws: ws.to_string(),
-            exec: exec.to_string(),
+            ws: ws.to_owned(),
+            exec: exec.to_owned(),
         }),
         _ => Err(format!("malformed {flag} {raw:?}, want WS_PATH=EXEC_PATH")),
     }

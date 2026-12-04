@@ -138,7 +138,13 @@ fn keep_sorted_direct_failures_fail_the_action() {
         assert!(
             matches!(
                 err,
-                RunnerError::ToolOutput { .. } | RunnerError::UnplaceableFinding { .. }
+                RunnerError::ToolOutput {
+                    tool_id: _,
+                    detail: _
+                } | RunnerError::UnplaceableFinding {
+                    tool_id: _,
+                    detail: _
+                }
             ),
             "unexpected error: {err}"
         );
@@ -256,7 +262,13 @@ fn keep_sorted_middle_batch_spawn_failure_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }
 
@@ -268,6 +280,12 @@ fn keep_sorted_middle_batch_garbage_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }

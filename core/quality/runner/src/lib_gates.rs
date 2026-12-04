@@ -41,7 +41,7 @@ fn diagnostic_envelope_rejected_by_validate_gate() {
     let mut missing_range = valid.clone();
     missing_range.initial_diagnostics[0].start_byte = None;
     assert!(validate(&missing_range).is_err());
-    let mut inverted_range = valid.clone();
+    let mut inverted_range = valid;
     inverted_range.initial_diagnostics[0].start_byte = Some(3);
     inverted_range.initial_diagnostics[0].end_byte = Some(2);
     assert!(validate(&inverted_range).is_err());
@@ -61,7 +61,7 @@ fn unstable_envelope_with_replacements_rejected_by_validate_gate() {
     let mut oscillating = valid.clone();
     oscillating.convergence = Convergence::Oscillation as i32;
     assert!(validate(&oscillating).is_err());
-    let mut unstable_empty = valid.clone();
+    let mut unstable_empty = valid;
     unstable_empty.convergence = Convergence::IterationLimit as i32;
     unstable_empty.replacements = Vec::new();
     assert!(validate(&unstable_empty).is_ok());
@@ -121,10 +121,7 @@ fn quality_originated_file_creates_emit_no_replacements() {
     .unwrap();
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "src/a.rs");
-    assert_eq!(
-        result.replacements[0].original_digest,
-        digest("BAD\n".as_bytes())
-    );
+    assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
     assert_eq!(result.replacements[0].edits.len(), 1);
     assert_eq!(result.replacements[0].edits[0].start_byte, 0);
     assert_eq!(result.replacements[0].edits[0].end_byte, 2);
@@ -144,10 +141,7 @@ fn file_modes_do_not_alter_pipeline_outputs() {
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
         assert_eq!(result.convergence, Convergence::Stable as i32);
         assert_eq!(result.replacements.len(), 1);
-        assert_eq!(
-            result.replacements[0].original_digest,
-            digest("BAD\n".as_bytes())
-        );
+        assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
         assert!(validate(&result).is_ok());
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -166,7 +160,7 @@ fn invalid_utf8_replacement_rejected_by_validate_gate() {
     let valid = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
     assert_eq!(valid.replacements.len(), 1);
     assert!(validate(&valid).is_ok());
-    let mut corrupted = valid.clone();
+    let mut corrupted = valid;
     corrupted.replacements[0].edits[0].replacement = vec![0xFF, 0xFE];
     assert!(validate(&corrupted).is_err());
     let bad_source = vec![FileInput {
@@ -435,7 +429,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
     ];
     let mut initial = BTreeMap::new();
     initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
-    let single_calls = std::cell::RefCell::new(0u32);
+    let single_calls = core::cell::RefCell::new(0u32);
     let single_counting = |tool: &str, _: &str, text: &str| {
         *single_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -448,7 +442,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         per_path(single_counting),
     )
     .unwrap();
-    let doubled_calls = std::cell::RefCell::new(0u32);
+    let doubled_calls = core::cell::RefCell::new(0u32);
     let doubled_counting = |tool: &str, _: &str, text: &str| {
         *doubled_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -504,7 +498,7 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
     let mut initial = BTreeMap::new();
     initial.insert("src/a.rs".to_owned(), "BAD   \n".to_owned());
     initial.insert("src/b.rs".to_owned(), "BAD\n".to_owned());
-    let calls = std::cell::RefCell::new(BTreeMap::new());
+    let calls = core::cell::RefCell::new(BTreeMap::new());
     let counting = |tool: &str, path: &str, text: &str| {
         *calls
             .borrow_mut()
@@ -561,17 +555,20 @@ fn minimal_edits_trim_common_prefix_and_suffix() {
         spliced.extend_from_slice(&original.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
         assert_eq!(&spliced, terminal_body.as_bytes(), "{original:?}");
     }
-    let edit = minimal_edit("héllo BAD 🌍\n", "héllo GOOD 🌍\n");
-    assert!("héllo BAD 🌍\n".is_char_boundary(usize::try_from(edit.start_byte).unwrap()));
-    assert!("héllo BAD 🌍\n".is_char_boundary(usize::try_from(edit.end_byte).unwrap()));
+    let edit = minimal_edit("h\u{e9}llo BAD \u{1f30d}\n", "h\u{e9}llo GOOD \u{1f30d}\n");
+    assert!(
+        "h\u{e9}llo BAD \u{1f30d}\n".is_char_boundary(usize::try_from(edit.start_byte).unwrap())
+    );
+    assert!("h\u{e9}llo BAD \u{1f30d}\n".is_char_boundary(usize::try_from(edit.end_byte).unwrap()));
     let mut spliced = Vec::new();
     spliced.extend_from_slice(
-        &"héllo BAD 🌍\n".as_bytes()[..usize::try_from(edit.start_byte).unwrap()],
+        &"h\u{e9}llo BAD \u{1f30d}\n".as_bytes()[..usize::try_from(edit.start_byte).unwrap()],
     );
     spliced.extend_from_slice(&edit.replacement);
-    spliced
-        .extend_from_slice(&"héllo BAD 🌍\n".as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-    assert_eq!(&spliced, "héllo GOOD 🌍\n".as_bytes());
+    spliced.extend_from_slice(
+        &"h\u{e9}llo BAD \u{1f30d}\n".as_bytes()[usize::try_from(edit.end_byte).unwrap()..],
+    );
+    assert_eq!(&spliced, "h\u{e9}llo GOOD \u{1f30d}\n".as_bytes());
 }
 
 #[test]
@@ -751,5 +748,11 @@ fn batch_fixers_must_return_exactly_their_targets() {
         &full_selection(&stages),
         |_, _, current, _| Ok(current.clone()),
     );
-    assert!(matches!(extra, Err(RunnerError::ToolOutput { .. })));
+    assert!(matches!(
+        extra,
+        Err(RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        })
+    ));
 }

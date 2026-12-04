@@ -575,7 +575,7 @@ mod tests {
         let (stages, sources, tools) = one_source();
         let request =
             parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
-        assert!(request.resolve_lists.is_empty());
+        assert_eq!(request.resolve_lists, [] as [request::ResolveList; 0]);
 
         let mut doc: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
@@ -611,7 +611,10 @@ mod tests {
             doc["resolve_lists"] = json!([bad]);
             assert!(matches!(
                 parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
-                Err(RequestError::EmptyExec { .. })
+                Err(RequestError::EmptyExec {
+                    role: _,
+                    workspace: _
+                })
             ));
         }
     }
@@ -680,7 +683,7 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "a string schema version must fail"
         );
@@ -690,14 +693,14 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "an unknown field must fail"
         );
         assert!(
             matches!(
                 parse_real_request(b"{not json"),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "non-JSON must fail"
         );
@@ -813,7 +816,7 @@ mod tests {
             }
         );
         let (stages, sources, tools) = one_source();
-        let mut with_extra: serde_json::Value = tools.clone();
+        let mut with_extra: serde_json::Value = tools;
         with_extra["ty"] = binary_tool("bin/ty");
         assert_eq!(
             parse_skeleton(stages, sources, with_extra).expect_err("unreferenced tool"),
@@ -854,9 +857,9 @@ mod tests {
                 parse_skeleton(
                     json!([{"tool": "ruff", "classes": ["python"], "sources": ["../escape.py"]}]),
                     json!([mapping("../escape.py", "exec/escape.py")]),
-                    tools.clone(),
+                    tools,
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "stage source"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "stage source"
             ),
             "a '..' stage source must fail"
         );
@@ -868,7 +871,7 @@ mod tests {
                     json!([mapping("/abs.py", "exec/abs.py")]),
                     tools,
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "source"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "source"
             ),
             "an absolute source must fail"
         );
@@ -885,7 +888,7 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "tool file"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "tool file"
             ),
             "a backslash tool file must fail"
         );
@@ -902,7 +905,10 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::EmptyExec { .. })
+                Err(RequestError::EmptyExec {
+                    role: _,
+                    workspace: _
+                })
             ),
             "an empty binary must fail"
         );

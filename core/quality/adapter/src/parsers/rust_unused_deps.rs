@@ -48,7 +48,7 @@ impl UnusedDependency {
 
 pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>, ParseError> {
     let tool = "rustc";
-    let text = std::str::from_utf8(stream).map_err(|err| ParseError::Shape {
+    let text = core::str::from_utf8(stream).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
     })?;

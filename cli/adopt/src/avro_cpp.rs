@@ -1,6 +1,9 @@
+use core::fmt::Display;
+use core::iter::once;
+use std::fs::{read_dir, read_to_string};
 use std::path::Path;
 
-use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
 use crate::AdoptError;
 use crate::module_pin::ModuleEdit;
@@ -13,23 +16,26 @@ const EXTENSION_BZL: &str = "@rules_dx//avro:extensions.bzl";
 const EXTENSION: &str = "avro_cc";
 const REPO: &str = "dx_avro_cpp";
 
+/// Planned `MODULE.bazel` edits for the Avro C++ runtime.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct AvroCpp {
+    /// File edits to apply.
     pub edits: Vec<ModuleEdit>,
+    /// Notes for the user.
     pub notes: Vec<String>,
-}
-
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
-    AdoptError::ModulePin {
-        path: MODULE_FILE.to_owned(),
-        detail: detail.to_string(),
-    }
 }
 
 #[derive(Default)]
 struct Found {
     avro_cc: bool,
     schema: bool,
+}
+
+fn refuse(detail: impl Display) -> AdoptError {
+    AdoptError::ModulePin {
+        path: MODULE_FILE.to_owned(),
+        detail: detail.to_string(),
+    }
 }
 
 fn scan(root: &Path) -> Found {
@@ -40,7 +46,7 @@ fn scan(root: &Path) -> Found {
             continue;
         }
         for name in ["BUILD.bazel", "BUILD"] {
-            let Ok(text) = std::fs::read_to_string(dir.join(name)) else {
+            let Ok(text) = read_to_string(dir.join(name)) else {
                 continue;
             };
             if ModuleFile::parse_build(&text)
@@ -50,7 +56,7 @@ fn scan(root: &Path) -> Found {
                 return found;
             }
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        let Ok(entries) = read_dir(&dir) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -66,9 +72,12 @@ fn scan(root: &Path) -> Found {
             };
             if kind.is_dir() {
                 pending.push(entry.path());
-            } else if std::path::Path::new(&name).extension().is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
-            }) {
+            }
+            let is_schema = !kind.is_dir()
+                && Path::new(&name).extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
+                });
+            if is_schema {
                 found.schema = true;
             }
         }
@@ -79,11 +88,11 @@ fn scan(root: &Path) -> Found {
 fn overrides(file: &ModuleFile, binding: &str) -> bool {
     file.calls_named("override_repo").any(|call| {
         matches!(call.positional.first(), Some(Value::Ident(name)) if name == binding)
-            && call.named.iter().any(|(key, _)| key == REPO)
+            && call.named.iter().any(|pair| pair.0 == REPO)
     })
 }
 
-fn module_override<'a>(file: &'a ModuleFile, name: &str) -> Option<&'a Call> {
+fn module_override<'file>(file: &'file ModuleFile, name: &str) -> Option<&'file Call> {
     file.calls()
         .iter()
         .find(|call| call.name.ends_with("_override") && call.str("module_name") == Some(name))
@@ -100,23 +109,23 @@ fn append(out: &mut String, block: &str) {
     out.push_str(&block.replace('\n', eol));
 }
 
-fn any_override<'a>(
-    file: &'a ModuleFile,
-    includes: &'a [ModuleFile],
+fn any_override<'file>(
+    file: &'file ModuleFile,
+    includes: &'file [ModuleFile],
     name: &str,
-) -> Option<&'a Call> {
-    std::iter::once(file)
+) -> Option<&'file Call> {
+    once(file)
         .chain(includes)
-        .find_map(|file| module_override(file, name))
+        .find_map(|module| module_override(module, name))
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| -> Result<String, AdoptError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(refuse)?;
-        std::fs::read_to_string(root.join(rel))
-            .map_err(|e| refuse(format!("cannot read included {label}: {e}")))
+        let rel = include_rel("", label).map_err(refuse)?;
+        read_to_string(root.join(rel))
+            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    dx_module_bazel::load_with_includes(text, &read_include)
+    load_with_includes(text, &read_include)
         .map_err(|error| error.into_error(refuse))
 }
 
@@ -139,8 +148,13 @@ fn is_rules_dx(file: &ModuleFile) -> bool {
         .any(|call| call.str("name") == Some("rules_dx"))
 }
 
+/// Plans the `MODULE.bazel` edits that wire Avro C++ for schemas and `avro_cc_library` targets.
+///
+/// # Errors
+/// Returns [`AdoptError`] when `MODULE.bazel` or an included file cannot be read or edited.
+#[inline]
 pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
-    let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
         return Ok(AvroCpp::default());
     };
     let found = scan(root);
@@ -155,10 +169,10 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
     if is_rules_dx(&file) {
         return Ok(AvroCpp::default());
     }
-    let has_dep = |file: &ModuleFile, name: &str| {
-        std::iter::once(file)
+    let has_dep = |module: &ModuleFile, name: &str| {
+        once(module)
             .chain(&includes)
-            .any(|file| file.bazel_dep(name).is_ok())
+            .any(|candidate| candidate.bazel_dep(name).is_ok())
     };
     if !found.avro_cc && !has_dep(&file, CC_MODULE) {
         return Ok(AvroCpp::default());
@@ -174,26 +188,23 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
         module
             .extension_bindings(EXTENSION_BZL, EXTENSION)
             .iter()
-            .any(|(name, _)| overrides(module, name))
+            .any(|&(name, _)| overrides(module, name))
     });
     let existing = file.extension_bindings(EXTENSION_BZL, EXTENSION);
-    let bound = existing.first().map(|(name, _)| (*name).to_owned());
+    let bound = existing.first().map(|&(name, _)| name.to_owned());
     if !included_override && !bound.as_deref().is_some_and(|name| overrides(&file, name)) {
         let binding = bound.clone().unwrap_or_else(|| EXTENSION.to_owned());
-        let mut block = String::new();
-        if bound.is_none() {
-            block.push_str(&format!(
-                "{binding} = use_extension(\"{EXTENSION_BZL}\", \"{EXTENSION}\")\n"
-            ));
-        }
-        block.push_str(&format!(
-            "override_repo({binding}, {REPO} = \"{MODULE_NAME}\")\n"
-        ));
+        let header = if bound.is_none() {
+            format!("{binding} = use_extension(\"{EXTENSION_BZL}\", \"{EXTENSION}\")\n")
+        } else {
+            String::new()
+        };
+        let block = format!("{header}override_repo({binding}, {REPO} = \"{MODULE_NAME}\")\n");
         append(&mut out, &block);
     }
     let mut edits = Vec::new();
     plan_overrides(&includes, &mut out)?;
-    ModuleFile::parse(&out).map_err(refuse)?;
+    drop(ModuleFile::parse(&out).map_err(refuse)?);
     if out != text {
         edits.push(ModuleEdit {
             path: MODULE_FILE.to_owned(),
@@ -353,7 +364,10 @@ mod tests {
         )
         .unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        assert!(!plan_avro_cpp(dir.path()).expect("plan").edits.is_empty());
+        assert_ne!(
+            plan_avro_cpp(dir.path()).expect("plan").edits,
+            Vec::<ModuleEdit>::new()
+        );
     }
 
     #[test]

@@ -1,14 +1,24 @@
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-
 use super::AdoptError;
+use alloc::collections::BTreeSet;
+use core::time::Duration;
+use dx_error::stdio;
+use dx_path::state;
+use notify::{Config, ErrorKind, PollWatcher, RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::Config as DebounceConfig;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-pub const WATCH_DEBOUNCE_MS: u64 = 200;
+const PLANS_WATCHES: bool = cfg!(target_os = "linux");
 
-const WATCH_SETTLE: Duration = Duration::from_millis(2 * WATCH_DEBOUNCE_MS);
+const POLLED_FILESYSTEMS: &[&str] = &["9p", "drvfs", "fuse.drvfs", "nfs", "nfs4", "cifs", "smb3"];
 
-const WATCH_SETTLE_CAP: Duration = Duration::from_millis(10 * WATCH_DEBOUNCE_MS);
+const REPLAYS_EARLIER_CHANGES: bool = cfg!(target_os = "macos");
 
+/// Watchable commands.
 pub const WATCHABLE_COMMANDS: &[&str] = &[
     "build",
     "test",
@@ -19,286 +29,106 @@ pub const WATCHABLE_COMMANDS: &[&str] = &[
     "check",
 ];
 
-pub fn plan_watch(command: &str, ci: bool) -> Result<String, AdoptError> {
-    if ci {
-        return Err(AdoptError::WatchRefusesCi);
-    }
-    if !WATCHABLE_COMMANDS.contains(&command) {
-        return Err(AdoptError::NotWatchable {
-            command: command.to_owned(),
-        });
-    }
-    Ok(format!("watch:{command}:debounce={WATCH_DEBOUNCE_MS}ms"))
-}
-
-#[must_use]
-pub fn should_watch_path(relative: &Path) -> bool {
-    let names: Vec<String> = relative
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    let root_ignored = names.first().is_some_and(|name| name.starts_with("bazel-"))
-        || (names
-            .first()
-            .is_some_and(|name| name == dx_path::state::DX_DIR)
-            && names
-                .get(1)
-                .is_some_and(|name| name == "local" || name == "bazelrc"));
-    let probe = names.last().is_some_and(|name| {
-        let name = name.to_lowercase();
-        name.starts_with(".dx-case-probe-") || name.starts_with(WATCH_START_MARKER)
-    });
-    !root_ignored && !probe && !names.iter().any(|name| name == ".git")
-}
-
-#[must_use]
-pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths.retain(|path| {
-        roots
-            .iter()
-            .any(|root| path.strip_prefix(root).is_ok_and(should_watch_path))
-    });
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
-#[must_use]
-pub fn is_change(kind: &notify::EventKind) -> bool {
-    use notify::event::{AccessKind, AccessMode, EventKind};
-    match kind {
-        EventKind::Access(AccessKind::Close(AccessMode::Write))
-        | EventKind::Any
-        | EventKind::Create(_)
-        | EventKind::Modify(_)
-        | EventKind::Remove(_)
-        | EventKind::Other => true,
-        EventKind::Access(_) => false,
-    }
-}
-
-#[must_use]
-pub fn is_directory_touch(event: &notify::Event) -> bool {
-    use notify::event::{EventKind, ModifyKind};
-    matches!(event.kind, EventKind::Modify(ModifyKind::Any))
-        && !event.paths.is_empty()
-        && event.paths.iter().all(|path| path.is_dir())
-}
-
-const WATCH_START_MARKER: &str = ".dx-watch-start-";
-
-const WATCH_START_GRACE: Duration = Duration::from_secs(2);
-
-const REPLAYS_EARLIER_CHANGES: bool = cfg!(target_os = "macos");
-
-fn is_start_marker(event: &notify::Event) -> bool {
-    event.paths.iter().any(|path| {
-        path.file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with(WATCH_START_MARKER))
-    })
-}
+/// Watch debounce ms.
+pub const WATCH_DEBOUNCE_MS: u64 = 200;
 
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-const POLLED_FILESYSTEMS: &[&str] = &["9p", "drvfs", "fuse.drvfs", "nfs", "nfs4", "cifs", "smb3"];
+const WATCH_SETTLE: Duration = Duration::from_millis(2 * WATCH_DEBOUNCE_MS);
 
-#[must_use]
-pub fn mountinfo_needs_polling(mountinfo: &str, root: &Path) -> bool {
-    mountinfo
-        .lines()
-        .filter_map(|line| {
-            let (before, after) = line.split_once(" - ")?;
-            let mount_point = unescape_mount_point(before.split(' ').nth(4)?);
-            let fs_type = after.split(' ').next()?;
-            root.starts_with(&mount_point)
-                .then_some((mount_point.len(), fs_type))
-        })
-        .max_by_key(|(depth, _)| *depth)
-        .is_some_and(|(_, fs_type)| POLLED_FILESYSTEMS.contains(&fs_type))
-}
+const WATCH_SETTLE_CAP: Duration = Duration::from_millis(10 * WATCH_DEBOUNCE_MS);
 
-fn unescape_mount_point(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut rest = field;
-    while let Some((head, tail)) = rest.split_once('\\') {
-        out.push_str(head);
-        let code = tail
-            .get(..3)
-            .filter(|digits| digits.bytes().all(|b| matches!(b, b'0'..=b'7')))
-            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match (code, tail.get(3..)) {
-            (Some(byte), Some(after)) => {
-                out.push(char::from(byte));
-                rest = after;
-            }
-            _ => {
-                out.push('\\');
-                rest = tail;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
+const WATCH_START_GRACE: Duration = Duration::from_secs(2);
 
-fn should_poll(root: &Path) -> bool {
-    if !cfg!(target_os = "linux") {
-        return false;
-    }
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    std::fs::read_to_string("/proc/self/mountinfo")
-        .is_ok_and(|mountinfo| mountinfo_needs_polling(&mountinfo, &root))
-}
+const WATCH_START_MARKER: &str = ".dx-watch-start-";
 
+#[derive(Debug)]
 enum Backend {
-    Native(notify::RecommendedWatcher),
-    Poll(notify::PollWatcher),
+    Native(RecommendedWatcher),
+    Poll(PollWatcher),
 }
 
+/// Change watcher.
+#[derive(Debug)]
 pub struct ChangeWatcher(Backend);
 
+/// Watch session.
+pub struct WatchSession {
+    bazelignore: Vec<PathBuf>,
+    canonical_root: PathBuf,
+    events: Receiver<Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>>,
+    polling: bool,
+    reports: Vec<PathBuf>,
+    root: PathBuf,
+    watches: Mutex<Watches>,
+}
+
+struct Watches {
+    debouncer: notify_debouncer_mini::Debouncer<ChangeWatcher>,
+    shallow: BTreeSet<PathBuf>,
+}
+
 impl notify::Watcher for ChangeWatcher {
-    fn new<F: notify::EventHandler>(
-        mut handler: F,
-        config: notify::Config,
-    ) -> notify::Result<Self> {
+    #[inline]
+    fn new<F: notify::EventHandler>(mut event_handler: F, config: Config) -> notify::Result<Self> {
         let polled = config.poll_interval() == Some(WATCH_POLL_INTERVAL);
         let mut live = polled || !REPLAYS_EARLIER_CHANGES;
         let created = Instant::now();
         let filtered = move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = &event
+            if let Ok(ref found) = event
                 && !live
             {
-                let marker = is_start_marker(event);
+                let marker = is_start_marker(found);
                 live = marker || created.elapsed() >= WATCH_START_GRACE;
                 if !live || marker {
                     return;
                 }
             }
-            let relevant = match &event {
-                Ok(event) => {
-                    is_change(&event.kind) && !(cfg!(windows) && is_directory_touch(event))
+            let relevant = match event {
+                Ok(ref changed) => {
+                    is_change(&changed.kind) && !(cfg!(windows) && is_directory_touch(changed))
                 }
                 Err(_) => true,
             };
             if relevant {
-                handler.handle_event(event);
+                event_handler.handle_event(event);
             }
         };
         if polled {
-            notify::PollWatcher::new(filtered, config).map(|w| ChangeWatcher(Backend::Poll(w)))
+            PollWatcher::new(filtered, config).map(|watcher| Self(Backend::Poll(watcher)))
         } else {
-            notify::RecommendedWatcher::new(filtered, config)
-                .map(|w| ChangeWatcher(Backend::Native(w)))
+            RecommendedWatcher::new(filtered, config).map(|watcher| Self(Backend::Native(watcher)))
         }
     }
 
-    fn watch(&mut self, path: &Path, mode: notify::RecursiveMode) -> notify::Result<()> {
-        match &mut self.0 {
-            Backend::Native(w) => w.watch(path, mode),
-            Backend::Poll(w) => w.watch(path, mode),
+    #[inline]
+    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
+        match self.0 {
+            Backend::Native(ref mut watcher) => watcher.watch(path, recursive_mode),
+            Backend::Poll(ref mut watcher) => watcher.watch(path, recursive_mode),
         }
     }
 
+    #[inline]
     fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
-        match &mut self.0 {
-            Backend::Native(w) => w.unwatch(path),
-            Backend::Poll(w) => w.unwatch(path),
+        match self.0 {
+            Backend::Native(ref mut watcher) => watcher.unwatch(path),
+            Backend::Poll(ref mut watcher) => watcher.unwatch(path),
         }
     }
 
-    fn configure(&mut self, option: notify::Config) -> notify::Result<bool> {
-        match &mut self.0 {
-            Backend::Native(w) => w.configure(option),
-            Backend::Poll(w) => w.configure(option),
+    #[inline]
+    fn configure(&mut self, option: Config) -> notify::Result<bool> {
+        match self.0 {
+            Backend::Native(ref mut watcher) => watcher.configure(option),
+            Backend::Poll(ref mut watcher) => watcher.configure(option),
         }
     }
 
+    #[inline]
     fn kind() -> notify::WatcherKind {
-        notify::RecommendedWatcher::kind()
+        RecommendedWatcher::kind()
     }
-}
-
-fn batch_paths(
-    batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
-) -> Result<Vec<PathBuf>, AdoptError> {
-    batch
-        .map(|events| events.into_iter().map(|event| event.path).collect())
-        .map_err(|e| AdoptError::WatchFailed {
-            detail: watch_error(&e),
-        })
-}
-
-fn watch_error(error: &notify::Error) -> String {
-    match error.kind {
-        notify::ErrorKind::MaxFilesWatch => format!(
-            "{error}; raise fs.inotify.max_user_watches, for example \
-             `sudo sysctl fs.inotify.max_user_watches=524288`"
-        ),
-        notify::ErrorKind::Generic(_)
-        | notify::ErrorKind::Io(_)
-        | notify::ErrorKind::PathNotFound
-        | notify::ErrorKind::WatchNotFound
-        | notify::ErrorKind::InvalidConfig(_) => error.to_string(),
-    }
-}
-
-fn is_ignored_dir(relative: &Path, bazelignore: &[PathBuf]) -> bool {
-    !should_watch_path(relative) || bazelignore.iter().any(|dir| relative.starts_with(dir))
-}
-
-fn read_bazelignore(root: &Path) -> Vec<PathBuf> {
-    std::fs::read_to_string(root.join(".bazelignore"))
-        .map(|text| {
-            text.lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty() && !line.starts_with('#'))
-                .map(|line| {
-                    line.strip_prefix("./")
-                        .unwrap_or(line)
-                        .trim_end_matches('/')
-                })
-                .filter(|line| !line.is_empty() && *line != ".")
-                .map(PathBuf::from)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn plan_watches(
-    root: &Path,
-    dir: &Path,
-    bazelignore: &[PathBuf],
-    plan: &mut Vec<(PathBuf, notify::RecursiveMode)>,
-) -> bool {
-    let start = plan.len();
-    let mut pruned = false;
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                continue;
-            }
-            let child = entry.path();
-            let ignored = child
-                .strip_prefix(root)
-                .is_ok_and(|relative| is_ignored_dir(relative, bazelignore));
-            pruned |= ignored || plan_watches(root, &child, bazelignore, plan);
-        }
-    }
-    if pruned {
-        plan.push((dir.to_path_buf(), notify::RecursiveMode::NonRecursive));
-    } else {
-        plan.truncate(start);
-        plan.push((dir.to_path_buf(), notify::RecursiveMode::Recursive));
-    }
-    pruned
-}
-
-const PLANS_WATCHES: bool = cfg!(target_os = "linux");
-
-struct Watches {
-    debouncer: notify_debouncer_mini::Debouncer<ChangeWatcher>,
-    shallow: std::collections::BTreeSet<PathBuf>,
 }
 
 impl Watches {
@@ -307,36 +137,32 @@ impl Watches {
         if PLANS_WATCHES {
             plan_watches(root, dir, bazelignore, &mut plan);
         } else {
-            plan.push((dir.to_path_buf(), notify::RecursiveMode::Recursive));
+            plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
         }
         for (path, mode) in plan {
             self.debouncer.watcher().watch(&path, mode)?;
-            if mode == notify::RecursiveMode::NonRecursive {
-                self.shallow.insert(path);
+            if mode == RecursiveMode::NonRecursive {
+                let _inserted = self.shallow.insert(path);
             }
         }
         Ok(())
     }
 }
 
-pub struct WatchSession {
-    root: PathBuf,
-    canonical_root: PathBuf,
-    reports: Vec<PathBuf>,
-    bazelignore: Vec<PathBuf>,
-    polling: bool,
-    watches: std::sync::Mutex<Watches>,
-    events: std::sync::mpsc::Receiver<
-        Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
-    >,
-}
-
 impl WatchSession {
+    /// Polling.
     #[must_use]
-    pub fn polling(&self) -> bool {
+    #[inline]
+    pub const fn polling(&self) -> bool {
         self.polling
     }
 
+    /// Start.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn start(
         watch_root: &Path,
         reports: &[PathBuf],
@@ -346,48 +172,48 @@ impl WatchSession {
     }
 
     fn start_with(watch_root: &Path, reports: &[PathBuf], poll: bool) -> Result<Self, AdoptError> {
-        let (tx, events) = std::sync::mpsc::channel();
-        let mut notify_config = notify::Config::default().with_follow_symlinks(false);
+        let (tx, events) = channel();
+        let mut notify_config = Config::default().with_follow_symlinks(false);
         if poll {
-            dx_error::stdio::eprint_line(format_args!(
+            stdio::eprint_line(format_args!(
                 "watching by polling every {}s",
                 WATCH_POLL_INTERVAL.as_secs()
             ));
             notify_config = notify_config.with_poll_interval(WATCH_POLL_INTERVAL);
         }
-        let config = notify_debouncer_mini::Config::default()
+        let config = DebounceConfig::default()
             .with_timeout(Duration::from_millis(WATCH_DEBOUNCE_MS))
             .with_notify_config(notify_config);
         let debouncer = notify_debouncer_mini::new_debouncer_opt::<_, ChangeWatcher>(config, tx)
-            .map_err(|e| AdoptError::WatchSpawn {
-                detail: watch_error(&e),
+            .map_err(|error| AdoptError::WatchSpawn {
+                detail: watch_error(&error),
             })?;
         let bazelignore = read_bazelignore(watch_root);
         let mut watches = Watches {
             debouncer,
-            shallow: std::collections::BTreeSet::new(),
+            shallow: BTreeSet::new(),
         };
         watches
             .add(watch_root, watch_root, &bazelignore)
-            .map_err(|e| AdoptError::WatchSpawn {
-                detail: watch_error(&e),
+            .map_err(|error| AdoptError::WatchSpawn {
+                detail: watch_error(&error),
             })?;
         if REPLAYS_EARLIER_CHANGES && !poll {
             let marker = watch_root.join(format!(
                 "{WATCH_START_MARKER}{}-{}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                process::id(),
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
                     .map_or(0, |since| since.as_nanos())
             ));
-            if std::fs::File::create(&marker).is_ok() {
+            if File::create(&marker).is_ok() {
                 dx_atomic_fs::discard_file(&marker);
             }
         }
         let canonical_root = watch_root
             .canonicalize()
             .unwrap_or_else(|_| watch_root.to_path_buf());
-        let reports = reports
+        let relative_reports = reports
             .iter()
             .filter_map(|report| {
                 report
@@ -400,61 +226,70 @@ impl WatchSession {
         Ok(Self {
             root: watch_root.to_path_buf(),
             canonical_root,
-            reports,
+            reports: relative_reports,
             bazelignore,
             polling: poll,
-            watches: std::sync::Mutex::new(watches),
+            watches: Mutex::new(watches),
             events,
         })
     }
 
+    /// Wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait(&self, timeout: Duration) -> Result<Vec<PathBuf>, AdoptError> {
-        let deadline = Instant::now() + timeout;
+        let deadline = from_now(timeout);
         let mut paths = loop {
             let received = self
                 .events
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()));
             self.check_root()?;
-            let mut paths = match received {
+            let mut gathered = match received {
                 Ok(batch) => self.receive(batch)?,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return Ok(Vec::new()),
-                Err(e) => {
+                Err(RecvTimeoutError::Timeout) => return Ok(Vec::new()),
+                Err(error) => {
                     return Err(AdoptError::WatchFailed {
-                        detail: e.to_string(),
+                        detail: error.to_string(),
                     });
                 }
             };
             for batch in self.events.try_iter() {
-                paths.extend(self.receive(batch)?);
+                gathered.extend(self.receive(batch)?);
             }
-            let paths = self.coalesce(paths);
-            if !paths.is_empty() {
-                break paths;
+            let coalesced = self.coalesce(gathered);
+            if !coalesced.is_empty() {
+                break coalesced;
             }
             if Instant::now() >= deadline {
-                return Ok(paths);
+                return Ok(coalesced);
             }
         };
-        let cap = Instant::now() + WATCH_SETTLE_CAP;
-        let mut quiet = Instant::now() + WATCH_SETTLE;
+        let cap = from_now(WATCH_SETTLE_CAP);
+        let mut quiet = from_now(WATCH_SETTLE);
         loop {
             let now = Instant::now();
             let until = quiet.min(cap);
             if now >= until {
                 break;
             }
-            match self.events.recv_timeout(until - now) {
+            match self
+                .events
+                .recv_timeout(until.saturating_duration_since(now))
+            {
                 Ok(batch) => {
                     let more = self.coalesce(self.receive(batch)?);
                     if !more.is_empty() {
-                        quiet = Instant::now() + WATCH_SETTLE;
+                        quiet = from_now(WATCH_SETTLE);
                         paths.extend(more);
                     }
                 }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
-                Err(e) => {
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(error) => {
                     return Err(AdoptError::WatchFailed {
-                        detail: e.to_string(),
+                        detail: error.to_string(),
                     });
                 }
             }
@@ -473,6 +308,12 @@ impl WatchSession {
         }
     }
 
+    /// Drain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn drain(&self) -> Result<Vec<PathBuf>, AdoptError> {
         let mut paths = Vec::new();
         for batch in self.events.try_iter() {
@@ -486,10 +327,7 @@ impl WatchSession {
         batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
     ) -> Result<Vec<PathBuf>, AdoptError> {
         let paths = batch_paths(batch)?;
-        let mut watches = self
-            .watches
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut watches = self.watches.lock().unwrap_or_else(PoisonError::into_inner);
         for path in &paths {
             let Ok(relative) = path.strip_prefix(&self.root) else {
                 continue;
@@ -497,19 +335,17 @@ impl WatchSession {
             let fresh = path
                 .parent()
                 .is_some_and(|parent| watches.shallow.contains(parent))
-                && std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+                && fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
                 && !is_ignored_dir(relative, &self.bazelignore);
             if !fresh {
                 continue;
             }
-            match watches.add(&self.root, path, &self.bazelignore) {
-                Ok(()) => {}
-                Err(e) if matches!(e.kind, notify::ErrorKind::MaxFilesWatch) => {
-                    return Err(AdoptError::WatchFailed {
-                        detail: watch_error(&e),
-                    });
-                }
-                Err(_) => {}
+            if let Err(error) = watches.add(&self.root, path, &self.bazelignore)
+                && matches!(error.kind, ErrorKind::MaxFilesWatch)
+            {
+                return Err(AdoptError::WatchFailed {
+                    detail: watch_error(&error),
+                });
             }
         }
         Ok(paths)
@@ -537,17 +373,750 @@ impl WatchSession {
     }
 }
 
+fn batch_paths(
+    batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
+) -> Result<Vec<PathBuf>, AdoptError> {
+    batch
+        .map(|events| events.into_iter().map(|event| event.path).collect())
+        .map_err(|error| AdoptError::WatchFailed {
+            detail: watch_error(&error),
+        })
+}
+
+/// Coalesce watch paths.
+#[must_use]
+#[inline]
+pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.retain(|path| {
+        roots
+            .iter()
+            .any(|root| path.strip_prefix(root).is_ok_and(should_watch_path))
+    });
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+/// Is change.
+#[must_use]
+#[inline]
+pub fn is_change(kind: &notify::EventKind) -> bool {
+    use notify::event::{AccessKind, AccessMode, EventKind};
+    match *kind {
+        EventKind::Access(AccessKind::Close(AccessMode::Write))
+        | EventKind::Any
+        | EventKind::Create(_)
+        | EventKind::Modify(_)
+        | EventKind::Remove(_)
+        | EventKind::Other => true,
+        EventKind::Access(_) => false,
+    }
+}
+
+/// Is directory touch.
+#[must_use]
+#[inline]
+pub fn is_directory_touch(event: &notify::Event) -> bool {
+    use notify::event::{EventKind, ModifyKind};
+    matches!(event.kind, EventKind::Modify(ModifyKind::Any))
+        && !event.paths.is_empty()
+        && event.paths.iter().all(|path| path.is_dir())
+}
+
+fn from_now(duration: Duration) -> Instant {
+    let now = Instant::now();
+    now.checked_add(duration).unwrap_or(now)
+}
+
+fn is_ignored_dir(relative: &Path, bazelignore: &[PathBuf]) -> bool {
+    !should_watch_path(relative) || bazelignore.iter().any(|dir| relative.starts_with(dir))
+}
+
+fn is_start_marker(event: &notify::Event) -> bool {
+    event.paths.iter().any(|path| {
+        path.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(WATCH_START_MARKER))
+    })
+}
+
+/// Mountinfo needs polling.
+#[must_use]
+#[inline]
+pub fn mountinfo_needs_polling(mountinfo: &str, root: &Path) -> bool {
+    mountinfo
+        .lines()
+        .filter_map(|line| {
+            let (before, after) = line.split_once(" - ")?;
+            let mount_point = unescape_mount_point(before.split(' ').nth(4)?);
+            let fs_type = after.split(' ').next()?;
+            root.starts_with(&mount_point)
+                .then_some((mount_point.len(), fs_type))
+        })
+        .max_by_key(|&(depth, _)| depth)
+        .is_some_and(|(_, fs_type)| POLLED_FILESYSTEMS.contains(&fs_type))
+}
+
+/// Plan watch.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn plan_watch(command: &str, ci: bool) -> Result<String, AdoptError> {
+    if ci {
+        return Err(AdoptError::WatchRefusesCi);
+    }
+    if !WATCHABLE_COMMANDS.contains(&command) {
+        return Err(AdoptError::NotWatchable {
+            command: command.to_owned(),
+        });
+    }
+    Ok(format!("watch:{command}:debounce={WATCH_DEBOUNCE_MS}ms"))
+}
+
+fn plan_watches(
+    root: &Path,
+    dir: &Path,
+    bazelignore: &[PathBuf],
+    plan: &mut Vec<(PathBuf, RecursiveMode)>,
+) -> bool {
+    let start = plan.len();
+    let mut pruned = false;
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let child = entry.path();
+            let ignored = child
+                .strip_prefix(root)
+                .is_ok_and(|relative| is_ignored_dir(relative, bazelignore));
+            pruned |= ignored || plan_watches(root, &child, bazelignore, plan);
+        }
+    }
+    if pruned {
+        plan.push((dir.to_path_buf(), RecursiveMode::NonRecursive));
+    } else {
+        plan.truncate(start);
+        plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
+    }
+    pruned
+}
+
+fn read_bazelignore(root: &Path) -> Vec<PathBuf> {
+    fs::read_to_string(root.join(".bazelignore"))
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(|line| {
+                    line.strip_prefix("./")
+                        .unwrap_or(line)
+                        .trim_end_matches('/')
+                })
+                .filter(|line| !line.is_empty() && *line != ".")
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn should_poll(root: &Path) -> bool {
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    fs::read_to_string("/proc/self/mountinfo")
+        .is_ok_and(|mountinfo| mountinfo_needs_polling(&mountinfo, &root))
+}
+
+/// Should watch path.
+#[must_use]
+#[inline]
+pub fn should_watch_path(relative: &Path) -> bool {
+    let names: Vec<String> = relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let root_ignored = names.first().is_some_and(|name| name.starts_with("bazel-"))
+        || (names.first().is_some_and(|name| name == state::DX_DIR)
+            && names
+                .get(1)
+                .is_some_and(|name| name == "local" || name == "bazelrc"));
+    let probe = names.last().is_some_and(|name| {
+        let lowered = name.to_lowercase();
+        lowered.starts_with(".dx-case-probe-") || lowered.starts_with(WATCH_START_MARKER)
+    });
+    !root_ignored && !probe && !names.iter().any(|name| name == ".git")
+}
+
+fn unescape_mount_point(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut rest = field;
+    while let Some((head, tail)) = rest.split_once('\\') {
+        out.push_str(head);
+        let code = tail
+            .get(..3)
+            .filter(|digits| digits.bytes().all(|digit| matches!(digit, b'0'..=b'7')))
+            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
+        match (code, tail.get(3..)) {
+            (Some(byte), Some(after)) => {
+                out.push(char::from(byte));
+                rest = after;
+            }
+            _ => {
+                out.push('\\');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn watch_error(error: &notify::Error) -> String {
+    match error.kind {
+        ErrorKind::MaxFilesWatch => format!(
+            "{error}; raise fs.inotify.max_user_watches, for example \
+             `sudo sysctl fs.inotify.max_user_watches=524288`"
+        ),
+        ErrorKind::Generic(_)
+        | ErrorKind::Io(_)
+        | ErrorKind::PathNotFound
+        | ErrorKind::WatchNotFound
+        | ErrorKind::InvalidConfig(_) => error.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::{Error, Event};
+    use notify_debouncer_mini::{DebouncedEvent, DebouncedEventKind};
+    use std::os::unix::fs::symlink;
+    use std::thread;
 
-    fn wait_for(session: &WatchSession, name: &str) -> Vec<PathBuf> {
-        let deadline = Instant::now() + Duration::from_secs(10);
+    #[test]
+    fn bazelignore_lists_relative_dirs() {
+        let scratch = dx_test_scratch::scratch("dx-watch-bazelignore-").unwrap();
+        let root = scratch.path();
+        fs::write(
+            root.join(".bazelignore"),
+            "# comment\n\nvendor/\n./third_party/big\n.\n",
+        )
+        .expect("bazelignore");
+        assert_eq!(
+            read_bazelignore(root),
+            vec![PathBuf::from("vendor"), PathBuf::from("third_party/big")]
+        );
+    }
+
+    #[test]
+    fn mountinfo_picks_polled_filesystems() {
+        let mountinfo = "\
+20 1 8:1 / / rw - ext4 /dev/sda1 rw
+31 20 0:27 / /mnt/c rw,noatime - 9p C:\\134 rw,aname=drvfs
+32 20 0:28 / /mnt/nfs rw - nfs4 srv:/x rw
+33 31 0:29 / /mnt/c/native rw - ext4 /dev/sdb rw
+";
+        let needs = |path: &str| mountinfo_needs_polling(mountinfo, Path::new(path));
+        assert!(needs("/mnt/c/Users/me/ws"));
+        assert!(needs("/mnt/nfs/ws"));
+        assert!(!needs("/home/me/ws"));
+        assert!(!needs("/mnt/c/native/ws"));
+        assert!(!needs("/mnt/cc/ws"));
+    }
+
+    #[test]
+    fn mountinfo_unescapes_mount_points() {
+        let mountinfo = "\
+20 1 8:1 / / rw - ext4 /dev/sda1 rw
+32 20 0:28 / /mnt/my\\040share rw - nfs4 srv:/x rw
+";
+        assert!(mountinfo_needs_polling(
+            mountinfo,
+            Path::new("/mnt/my share/ws")
+        ));
+        assert!(!mountinfo_needs_polling(
+            mountinfo,
+            Path::new("/mnt/my\\040share/ws")
+        ));
+    }
+
+    #[test]
+    fn only_a_plain_modify_of_directories_is_a_touch() {
+        use notify::event::{CreateKind, DataChange, EventKind, ModifyKind};
+        let scratch = dx_test_scratch::scratch("dx-watch-touch-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let file = dir.join("main.rs");
+        fs::write(&file, "fn main() {}").expect("source");
+        let event = |kind, path: &Path| Event::new(kind).add_path(path.to_path_buf());
+        let modify = EventKind::Modify(ModifyKind::Any);
+        assert!(is_directory_touch(&event(modify, &dir)));
+        assert!(!is_directory_touch(&event(modify, &file)));
+        assert!(!is_directory_touch(&Event::new(modify)));
+        assert!(!is_directory_touch(&event(
+            EventKind::Create(CreateKind::Folder),
+            &dir
+        )));
+        assert!(!is_directory_touch(&event(
+            EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+            &dir
+        )));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn plan_skips_symlinks_and_ignored_dirs() {
+        use notify::RecursiveMode::{NonRecursive, Recursive};
+        let scratch = dx_test_scratch::scratch("dx-watch-plan-").unwrap();
+        let root = scratch.path().join("ws");
+        let outside = scratch.path().join("output_base");
+        fs::create_dir_all(outside.join("k8-fastbuild/bin")).expect("output base");
+        for dir in [
+            "src/lib",
+            "vendor/big",
+            "node/.git/objects",
+            ".git/objects",
+            "docs",
+        ] {
+            fs::create_dir_all(root.join(dir)).expect("tree");
+        }
+        symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
+        symlink(root.join("src"), root.join("docs/src")).expect("docs link");
+        let bazelignore = [PathBuf::from("vendor")];
+        let mut plan = Vec::new();
+        assert!(plan_watches(&root, &root, &bazelignore, &mut plan));
+        plan.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            plan,
+            vec![
+                (root.clone(), NonRecursive),
+                (root.join("docs"), Recursive),
+                (root.join("node"), NonRecursive),
+                (root.join("src"), Recursive),
+            ]
+        );
+    }
+
+    #[test]
+    fn polling_session_observes_an_edit() {
+        let scratch = dx_test_scratch::scratch("dx-watch-poll-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let session = WatchSession::start_with(&root, &[], true).expect("session starts");
+        fs::write(root.join("polled.txt"), "edit").expect("write");
+        let trigger = session.wait(Duration::from_secs(10)).expect("wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("polled.txt")),
+            "polling must see the edit: {trigger:?}"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    fn raw_until(session: &WatchSession, name: &str) -> Vec<PathBuf> {
+        let deadline = from_now(Duration::from_secs(10));
         let mut seen = Vec::new();
         loop {
             let now = Instant::now();
             assert!(now < deadline, "sentinel {name} never arrived: {seen:?}");
-            let batch = session.wait(deadline - now).expect("wait");
+            if let Ok(batch) = session
+                .events
+                .recv_timeout(deadline.saturating_duration_since(now))
+            {
+                seen.extend(session.receive(batch).expect("batch"));
+            }
+            if seen.iter().any(|path| path.ends_with(name)) {
+                return seen;
+            }
+        }
+    }
+
+    #[test]
+    fn reads_never_count_as_changes() {
+        use notify::event::{
+            AccessKind, AccessMode, CreateKind, EventKind, MetadataKind, ModifyKind, RemoveKind,
+            RenameMode,
+        };
+        for kind in [
+            EventKind::Access(AccessKind::Open(AccessMode::Any)),
+            EventKind::Access(AccessKind::Close(AccessMode::Read)),
+            EventKind::Access(AccessKind::Read),
+        ] {
+            assert!(!is_change(&kind), "{kind:?}");
+        }
+        for kind in [
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+            EventKind::Create(CreateKind::File),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
+            EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
+            EventKind::Remove(RemoveKind::File),
+        ] {
+            assert!(is_change(&kind), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn running_out_of_inotify_watches_names_the_sysctl() {
+        let error = Error::new(ErrorKind::MaxFilesWatch);
+        assert!(
+            watch_error(&error).contains("fs.inotify.max_user_watches"),
+            "{}",
+            watch_error(&error)
+        );
+        assert_eq!(
+            watch_error(&Error::path_not_found()),
+            Error::path_not_found().to_string()
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn session_adds_no_watches_under_a_bazel_out_symlink_or_ignored_dir() {
+        let scratch = dx_test_scratch::scratch("dx-watch-symlink-").unwrap();
+        let root = scratch.path().join("ws");
+        let outside = scratch.path().join("output_base");
+        fs::create_dir_all(outside.join("bin")).expect("output base");
+        fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
+        fs::create_dir_all(root.join(".git")).expect("git dir");
+        fs::create_dir_all(root.join("src")).expect("source dir");
+        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
+        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
+        fs::write(outside.join("bin/out.o"), "built").expect("output write");
+        fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");
+        fs::write(root.join(".git/index"), "index").expect("git write");
+        fs::create_dir_all(root.join("src/new")).expect("new dir");
+        fs::create_dir_all(root.join("fresh")).expect("fresh dir");
+        let mut seen = raw_until(&session, "fresh");
+        fs::write(root.join("fresh/b.rs"), "b").expect("write in fresh dir");
+        fs::write(root.join("src/new/a.rs"), "a").expect("write in new dir");
+        seen.extend(raw_until(&session, "a.rs"));
+        assert!(
+            seen.iter().any(|path| path.ends_with("fresh/b.rs")),
+            "a directory created at a shallow-watched root is watched: {seen:?}"
+        );
+        assert!(
+            !seen.iter().any(|path| path.starts_with(&outside)
+                || path.starts_with(root.join("bazel-out"))
+                || path.starts_with(root.join("vendor"))
+                || path.starts_with(root.join(".git"))),
+            "no watch may sit under a symlink or an ignored dir: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn session_coalesce_drops_bazelignored_paths() {
+        let scratch = dx_test_scratch::scratch("dx-watch-coalesce-ignore-").unwrap();
+        let root = scratch.path().join("ws");
+        fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
+        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
+        let canonical = root.canonicalize().expect("canonical root");
+        let trigger = session.coalesce(vec![
+            root.join("vendor/pkg/a.rs"),
+            canonical.join("vendor/pkg/b.rs"),
+            root.join("vendor"),
+            root.join("vendored/a.rs"),
+            root.join("src/main.rs"),
+        ]);
+        assert_eq!(
+            trigger,
+            vec![root.join("src/main.rs"), root.join("vendored/a.rs")]
+        );
+    }
+
+    #[test]
+    fn session_coalesces_a_burst_into_one_trigger() {
+        let scratch = dx_test_scratch::scratch("dx-watch-burst-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            fs::write(root.join(name), "burst").expect("write burst file");
+        }
+        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            assert!(
+                trigger.iter().any(|path| path.ends_with(name)),
+                "burst file {name} must be reported: {trigger:?}"
+            );
+        }
+        fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
+        let rest = wait_for(&session, "sentinel.txt");
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            assert!(
+                !rest.iter().any(|path| path.ends_with(name)),
+                "one wait must consume the whole burst: {rest:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn session_fails_once_its_root_is_removed() {
+        let scratch = dx_test_scratch::scratch("dx-watch-root-gone-").unwrap();
+        let root = scratch.path().join("ws");
+        fs::create_dir_all(&root).expect("watch root");
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::remove_dir_all(&root).expect("remove root");
+        let error = session
+            .wait(Duration::from_secs(5))
+            .expect_err("a removed root is an observer failure");
+        assert!(
+            matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn session_ignores_generated_outputs() {
+        let scratch = dx_test_scratch::scratch("dx-watch-ignored-").unwrap();
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join("bazel-bin")).expect("generated dir");
+        fs::create_dir_all(root.join(".dx/local")).expect("state dir");
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::write(root.join("bazel-bin/output.rs"), "generated").expect("generated write");
+        fs::write(root.join(".dx/local/current"), "state").expect("state write");
+        fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
+        let seen = wait_for(&session, "sentinel.txt");
+        assert!(
+            !seen.iter().any(|path| path
+                .components()
+                .any(|part| part.as_os_str() == "bazel-bin" || part.as_os_str() == ".dx")),
+            "generated outputs must never trigger a rerun: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn session_ignores_reads_of_watched_files() {
+        let scratch = dx_test_scratch::scratch("dx-watch-reads-").unwrap();
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join("src")).expect("source dir");
+        fs::write(root.join("src/main.rs"), "fn main() {}").expect("source");
+        drop(fs::read(root.join("src/main.rs")).expect("warm read"));
+        let _: usize = fs::read_dir(root.join("src")).expect("warm list").count();
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::write(root.join("warm.txt"), "warm").expect("warm");
+        drop(wait_for(&session, "warm.txt"));
+        drop(fs::read(root.join("src/main.rs")).expect("read"));
+        let _: usize = fs::read_dir(root.join("src")).expect("list").count();
+        fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
+        let changes = wait_for(&session, "sentinel.txt");
+        assert!(
+            !changes
+                .iter()
+                .any(|path| path.components().any(|part| part.as_os_str() == "src")),
+            "reading is not a change: {changes:?}"
+        );
+    }
+
+    #[test]
+    fn session_ignores_report_files_and_their_staging_siblings() {
+        let scratch = dx_test_scratch::scratch("dx-watch-reports-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let reports = [root.join("out.sarif"), root.join("reports/lint.sarif")];
+        fs::create_dir_all(root.join("reports")).expect("reports dir");
+        let session = WatchSession::start(&root, &reports, false).expect("session starts");
+        for report in &reports {
+            dx_atomic_fs::write_atomic(report, b"report").expect("write report");
+        }
+        fs::write(root.join("src.txt"), "edit").expect("write src");
+        let trigger = wait_for(&session, "src.txt");
+        for report in &reports {
+            let rel = report.strip_prefix(&root).expect("report under root");
+            let name = Path::new(rel.file_name().expect("report name"));
+            assert!(
+                !trigger.iter().any(|path| path.ends_with(rel)
+                    || path
+                        .file_name()
+                        .is_some_and(|file| dx_atomic_fs::is_staging_sibling(
+                            name,
+                            Path::new(file)
+                        ))),
+                "{trigger:?}"
+            );
+        }
+        assert!(
+            trigger.iter().any(|path| path.ends_with("src.txt")),
+            "{trigger:?}"
+        );
+    }
+
+    #[test]
+    fn session_ignores_reports_only_by_workspace_relative_path() {
+        let scratch = dx_test_scratch::scratch("dx-watch-reports-rel-").unwrap();
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join("sub")).expect("mkdir");
+        let session =
+            WatchSession::start(&root, &[root.join("out.sarif")], false).expect("session starts");
+        fs::write(root.join("sub/out.sarif"), "x").expect("write");
+        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("sub/out.sarif")),
+            "{trigger:?}"
+        );
+        drop(session.drain().expect("drain"));
+        fs::write(root.join(".tmpabc"), "x").expect("write");
+        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with(".tmpabc")),
+            "{trigger:?}"
+        );
+    }
+
+    #[test]
+    fn session_ignores_writes_under_bazelignored_dirs() {
+        let scratch = dx_test_scratch::scratch("dx-watch-session-ignore-").unwrap();
+        let root = scratch.path().join("ws");
+        fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
+        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
+        fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");
+        fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
+        let seen = wait_for(&session, "sentinel.txt");
+        assert!(
+            !seen.iter().any(|path| path
+                .strip_prefix(&root)
+                .or_else(|_| path.strip_prefix(&session.canonical_root))
+                .is_ok_and(|rel| rel.starts_with("vendor"))),
+            "a write under a .bazelignore dir must never trigger a rerun: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn session_merges_a_burst_split_across_debounce_batches() {
+        let scratch = dx_test_scratch::scratch("dx-watch-split-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let mut session = WatchSession::start(&root, &[], false).expect("session starts");
+        let (batches, events) = channel();
+        session.events = events;
+        let batch = |name: &str| -> notify_debouncer_mini::DebounceEventResult {
+            let path = root.join(name);
+            fs::write(&path, name).expect("write");
+            Ok(vec![DebouncedEvent::new(path, DebouncedEventKind::Any)])
+        };
+        batches.send(batch("a.txt")).expect("first batch");
+        batches.send(batch("b.txt")).expect("second batch");
+        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        for name in ["a.txt", "b.txt"] {
+            assert!(
+                trigger.iter().any(|path| path.ends_with(name)),
+                "{name} must be in the one trigger: {trigger:?}"
+            );
+        }
+        batches.send(batch("sentinel.txt")).expect("sentinel batch");
+        let rest = wait_for(&session, "sentinel.txt");
+        for name in ["a.txt", "b.txt"] {
+            assert!(
+                !rest.iter().any(|path| path.ends_with(name)),
+                "the split burst is one trigger: {rest:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn session_observes_writes_made_while_it_lives() {
+        let scratch = dx_test_scratch::scratch("dx-watch-session-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        let writer = root.clone();
+        thread::spawn(move || {
+            fs::write(writer.join("during.txt"), "edit").expect("write during.txt");
+        })
+        .join()
+        .expect("writer");
+        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("during.txt")),
+            "edit during execution must be seen: {trigger:?}"
+        );
+    }
+
+    #[test]
+    fn session_reports_created_files_and_times_out_when_idle() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-watch-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::write(root.join("trigger.txt"), "change").expect("write trigger");
+        let trigger = session.wait(Duration::from_secs(5)).expect("watch create");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("trigger.txt")),
+            "created file must trigger a rebuild: {trigger:?}"
+        );
+        drop(session);
+        let idle = WatchSession::start(&root, &[], false)
+            .expect("idle session starts")
+            .wait(Duration::from_millis(300))
+            .expect("watch idle");
+        assert!(idle.is_empty(), "idle watch must time out empty: {idle:?}");
+    }
+
+    #[test]
+    fn session_reports_rename_delete_and_config_changes() {
+        let scratch = dx_test_scratch::scratch("dx-watch-mutations-").unwrap();
+        let root = scratch.path().to_path_buf();
+        fs::write(root.join("before.txt"), "renamed").expect("seed file");
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::rename(root.join("before.txt"), root.join("after.txt")).expect("rename");
+        let trigger = session.wait(Duration::from_secs(5)).expect("rename wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("after.txt")),
+            "rename target must be reported: {trigger:?}"
+        );
+        fs::remove_file(root.join("after.txt")).expect("delete");
+        let trigger = session.wait(Duration::from_secs(5)).expect("delete wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("after.txt")),
+            "deleted path must be reported: {trigger:?}"
+        );
+        fs::write(root.join("BUILD.bazel"), "# config").expect("config edit");
+        let trigger = session.wait(Duration::from_secs(5)).expect("config wait");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("BUILD.bazel")),
+            "config change must trigger a rerun: {trigger:?}"
+        );
+    }
+
+    #[test]
+    fn session_start_on_a_missing_root_fails() {
+        let scratch = dx_test_scratch::scratch("dx-watch-missing-").unwrap();
+        let missing = scratch.path().join("missing");
+        assert!(
+            matches!(
+                WatchSession::start(&missing, &[], false),
+                Err(AdoptError::WatchSpawn { .. })
+            ),
+            "a missing watch root must fail to start"
+        );
+    }
+
+    #[test]
+    fn session_watches_a_root_under_a_bazel_named_parent() {
+        let scratch = dx_test_scratch::scratch("dx-watch-bazel-parent-").unwrap();
+        let root = scratch.path().join("bazel-x").join("ws");
+        fs::create_dir_all(root.join("src")).expect("source dir");
+        fs::create_dir_all(root.join(".git")).expect("git dir");
+        let session = WatchSession::start(&root, &[], false).expect("session starts");
+        fs::write(root.join(".git/index"), "index").expect("git write");
+        fs::write(root.join("src/a.rs"), "fn a() {}").expect("source write");
+        let trigger = wait_for(&session, "a.rs");
+        assert!(
+            trigger.iter().any(|path| path.ends_with("src/a.rs")),
+            "source edit under a bazel-named parent must be reported: {trigger:?}"
+        );
+        assert!(
+            !trigger.iter().any(|path| path.ends_with(".git/index")),
+            "{trigger:?}"
+        );
+    }
+
+    fn wait_for(session: &WatchSession, name: &str) -> Vec<PathBuf> {
+        let deadline = from_now(Duration::from_secs(10));
+        let mut seen = Vec::new();
+        loop {
+            let now = Instant::now();
+            assert!(now < deadline, "sentinel {name} never arrived: {seen:?}");
+            let batch = session
+                .wait(deadline.saturating_duration_since(now))
+                .expect("wait");
             seen.extend(batch);
             if seen.iter().any(|path| path.ends_with(name)) {
                 return seen;
@@ -556,10 +1125,28 @@ mod tests {
     }
 
     #[test]
-    fn watch_freeze_holds() {
-        assert!(plan_watch("test", false).is_ok());
-        assert!(plan_watch("docs", false).is_err());
-        assert!(plan_watch("test", true).is_err());
+    fn watch_coalesce_drops_ignored_paths() {
+        let trigger = coalesce_watch_paths(
+            &[Path::new("/tmp/ws")],
+            vec![
+                PathBuf::from("/tmp/ws/bazel-bin/a.rs"),
+                PathBuf::from("/tmp/ws/.dx/local/current"),
+                PathBuf::from("/tmp/ws/.git/index"),
+                PathBuf::from("/tmp/ws/src/main.rs"),
+            ],
+        );
+        assert_eq!(trigger, vec![PathBuf::from("/tmp/ws/src/main.rs")]);
+    }
+
+    #[test]
+    fn watch_coalesces_bursts_into_a_single_trigger() {
+        let first = PathBuf::from("/tmp/ws/src/main.rs");
+        let second = PathBuf::from("/tmp/ws/src/lib.rs");
+        let trigger = coalesce_watch_paths(
+            &[Path::new("/tmp/ws")],
+            vec![first.clone(), first.clone(), second.clone(), first.clone()],
+        );
+        assert_eq!(trigger, vec![second, first]);
     }
 
     #[test]
@@ -610,14 +1197,20 @@ mod tests {
     }
 
     #[test]
-    fn watch_coalesces_bursts_into_a_single_trigger() {
-        let first = PathBuf::from("/tmp/ws/src/main.rs");
-        let second = PathBuf::from("/tmp/ws/src/lib.rs");
-        let trigger = coalesce_watch_paths(
-            &[Path::new("/tmp/ws")],
-            vec![first.clone(), first.clone(), second.clone(), first.clone()],
+    fn watch_freeze_holds() {
+        assert_eq!(
+            plan_watch("test", false).expect("plan"),
+            format!("watch:test:debounce={WATCH_DEBOUNCE_MS}ms")
         );
-        assert_eq!(trigger, vec![second, first]);
+        drop(plan_watch("docs", false).unwrap_err());
+        drop(plan_watch("test", true).unwrap_err());
+    }
+
+    #[test]
+    fn watch_ignores_case_probe_files() {
+        assert!(!should_watch_path(Path::new("src/.dx-case-probe-1-0")));
+        assert!(!should_watch_path(Path::new(".DX-CASE-PROBE-1-0")));
+        assert!(!should_watch_path(Path::new(".dx-watch-start-1-0")));
     }
 
     #[test]
@@ -634,55 +1227,6 @@ mod tests {
         assert!(should_watch_path(Path::new("src/main.rs")));
         assert!(should_watch_path(Path::new("BUILD.bazel")));
         assert!(should_watch_path(Path::new(".github/workflows/ci.yml")));
-    }
-
-    #[test]
-    fn watch_ignores_case_probe_files() {
-        assert!(!should_watch_path(Path::new("src/.dx-case-probe-1-0")));
-        assert!(!should_watch_path(Path::new(".DX-CASE-PROBE-1-0")));
-        assert!(!should_watch_path(Path::new(".dx-watch-start-1-0")));
-    }
-
-    #[test]
-    fn watch_session_drops_changes_made_before_it_started() {
-        let scratch = dx_test_scratch::scratch("dx-watch-before-start-").unwrap();
-        let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join("src")).expect("src");
-        std::fs::write(root.join("src/early.rs"), "").expect("early");
-        let session = WatchSession::start_with(&root, &[], false).expect("session");
-        std::fs::write(root.join("src/late.rs"), "").expect("late");
-        let seen = wait_for(&session, "late.rs");
-        assert!(
-            seen.iter().all(|path| path.ends_with("late.rs")),
-            "{seen:?}"
-        );
-    }
-
-    #[test]
-    fn watch_keeps_nested_dirs_named_like_bazel_outputs() {
-        assert!(should_watch_path(Path::new("tools/bazel-rules/a.rs")));
-        assert!(should_watch_path(Path::new(
-            "third_party/bazel-skylib-ext/a.bzl"
-        )));
-        assert!(should_watch_path(Path::new("src/.dx/a.rs")));
-        assert!(!should_watch_path(Path::new("tools/.git/index")));
-        assert!(!should_watch_path(Path::new("bazel-out/x")));
-        assert!(!should_watch_path(Path::new(".dx/local/current")));
-        assert!(should_watch_path(Path::new(".dx/config/ruff/extra.toml")));
-    }
-
-    #[test]
-    fn watch_coalesce_drops_ignored_paths() {
-        let trigger = coalesce_watch_paths(
-            &[Path::new("/tmp/ws")],
-            vec![
-                PathBuf::from("/tmp/ws/bazel-bin/a.rs"),
-                PathBuf::from("/tmp/ws/.dx/local/current"),
-                PathBuf::from("/tmp/ws/.git/index"),
-                PathBuf::from("/tmp/ws/src/main.rs"),
-            ],
-        );
-        assert_eq!(trigger, vec![PathBuf::from("/tmp/ws/src/main.rs")]);
     }
 
     #[test]
@@ -714,6 +1258,19 @@ mod tests {
     }
 
     #[test]
+    fn watch_keeps_nested_dirs_named_like_bazel_outputs() {
+        assert!(should_watch_path(Path::new("tools/bazel-rules/a.rs")));
+        assert!(should_watch_path(Path::new(
+            "third_party/bazel-skylib-ext/a.bzl"
+        )));
+        assert!(should_watch_path(Path::new("src/.dx/a.rs")));
+        assert!(!should_watch_path(Path::new("tools/.git/index")));
+        assert!(!should_watch_path(Path::new("bazel-out/x")));
+        assert!(!should_watch_path(Path::new(".dx/local/current")));
+        assert!(should_watch_path(Path::new(".dx/config/ruff/extra.toml")));
+    }
+
+    #[test]
     fn watch_matches_events_against_the_canonical_root() {
         let trigger = coalesce_watch_paths(
             &[Path::new("/var/ws"), Path::new("/private/var/ws")],
@@ -726,516 +1283,17 @@ mod tests {
     }
 
     #[test]
-    fn mountinfo_picks_polled_filesystems() {
-        let mountinfo = "\
-20 1 8:1 / / rw - ext4 /dev/sda1 rw
-31 20 0:27 / /mnt/c rw,noatime - 9p C:\\134 rw,aname=drvfs
-32 20 0:28 / /mnt/nfs rw - nfs4 srv:/x rw
-33 31 0:29 / /mnt/c/native rw - ext4 /dev/sdb rw
-";
-        let needs = |path: &str| mountinfo_needs_polling(mountinfo, Path::new(path));
-        assert!(needs("/mnt/c/Users/me/ws"));
-        assert!(needs("/mnt/nfs/ws"));
-        assert!(!needs("/home/me/ws"));
-        assert!(!needs("/mnt/c/native/ws"));
-        assert!(!needs("/mnt/cc/ws"));
-    }
-
-    #[test]
-    fn mountinfo_unescapes_mount_points() {
-        let mountinfo = "\
-20 1 8:1 / / rw - ext4 /dev/sda1 rw
-32 20 0:28 / /mnt/my\\040share rw - nfs4 srv:/x rw
-";
-        assert!(mountinfo_needs_polling(
-            mountinfo,
-            Path::new("/mnt/my share/ws")
-        ));
-        assert!(!mountinfo_needs_polling(
-            mountinfo,
-            Path::new("/mnt/my\\040share/ws")
-        ));
-    }
-
-    #[test]
-    fn polling_session_observes_an_edit() {
-        let scratch = dx_test_scratch::scratch("dx-watch-poll-").unwrap();
+    fn watch_session_drops_changes_made_before_it_started() {
+        let scratch = dx_test_scratch::scratch("dx-watch-before-start-").unwrap();
         let root = scratch.path().to_path_buf();
-        let session = WatchSession::start_with(&root, &[], true).expect("session starts");
-        std::fs::write(root.join("polled.txt"), "edit").expect("write");
-        let trigger = session.wait(Duration::from_secs(10)).expect("wait");
+        fs::create_dir_all(root.join("src")).expect("src");
+        fs::write(root.join("src/early.rs"), "").expect("early");
+        let session = WatchSession::start_with(&root, &[], false).expect("session");
+        fs::write(root.join("src/late.rs"), "").expect("late");
+        let seen = wait_for(&session, "late.rs");
         assert!(
-            trigger.iter().any(|path| path.ends_with("polled.txt")),
-            "polling must see the edit: {trigger:?}"
+            seen.iter().all(|path| path.ends_with("late.rs")),
+            "{seen:?}"
         );
-    }
-
-    #[test]
-    fn session_observes_writes_made_while_it_lives() {
-        let scratch = dx_test_scratch::scratch("dx-watch-session-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        let writer = root.clone();
-        std::thread::spawn(move || {
-            std::fs::write(writer.join("during.txt"), "edit").expect("write during.txt");
-        })
-        .join()
-        .expect("writer");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("during.txt")),
-            "edit during execution must be seen: {trigger:?}"
-        );
-    }
-
-    #[test]
-    fn session_coalesces_a_burst_into_one_trigger() {
-        let scratch = dx_test_scratch::scratch("dx-watch-burst-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            std::fs::write(root.join(name), "burst").expect("write burst file");
-        }
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            assert!(
-                trigger.iter().any(|path| path.ends_with(name)),
-                "burst file {name} must be reported: {trigger:?}"
-            );
-        }
-        std::fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
-        let rest = wait_for(&session, "sentinel.txt");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            assert!(
-                !rest.iter().any(|path| path.ends_with(name)),
-                "one wait must consume the whole burst: {rest:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn session_merges_a_burst_split_across_debounce_batches() {
-        let scratch = dx_test_scratch::scratch("dx-watch-split-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let mut session = WatchSession::start(&root, &[], false).expect("session starts");
-        let (batches, events) = std::sync::mpsc::channel();
-        session.events = events;
-        let batch = |name: &str| -> notify_debouncer_mini::DebounceEventResult {
-            let path = root.join(name);
-            std::fs::write(&path, name).expect("write");
-            Ok(vec![notify_debouncer_mini::DebouncedEvent::new(
-                path,
-                notify_debouncer_mini::DebouncedEventKind::Any,
-            )])
-        };
-        batches.send(batch("a.txt")).expect("first batch");
-        batches.send(batch("b.txt")).expect("second batch");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        for name in ["a.txt", "b.txt"] {
-            assert!(
-                trigger.iter().any(|path| path.ends_with(name)),
-                "{name} must be in the one trigger: {trigger:?}"
-            );
-        }
-        batches.send(batch("sentinel.txt")).expect("sentinel batch");
-        let rest = wait_for(&session, "sentinel.txt");
-        for name in ["a.txt", "b.txt"] {
-            assert!(
-                !rest.iter().any(|path| path.ends_with(name)),
-                "the split burst is one trigger: {rest:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn session_reports_rename_delete_and_config_changes() {
-        let scratch = dx_test_scratch::scratch("dx-watch-mutations-").unwrap();
-        let root = scratch.path().to_path_buf();
-        std::fs::write(root.join("before.txt"), "renamed").expect("seed file");
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::rename(root.join("before.txt"), root.join("after.txt")).expect("rename");
-        let trigger = session.wait(Duration::from_secs(5)).expect("rename wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("after.txt")),
-            "rename target must be reported: {trigger:?}"
-        );
-        std::fs::remove_file(root.join("after.txt")).expect("delete");
-        let trigger = session.wait(Duration::from_secs(5)).expect("delete wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("after.txt")),
-            "deleted path must be reported: {trigger:?}"
-        );
-        std::fs::write(root.join("BUILD.bazel"), "# config").expect("config edit");
-        let trigger = session.wait(Duration::from_secs(5)).expect("config wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("BUILD.bazel")),
-            "config change must trigger a rerun: {trigger:?}"
-        );
-    }
-
-    #[test]
-    fn reads_never_count_as_changes() {
-        use notify::event::{
-            AccessKind, AccessMode, CreateKind, EventKind, MetadataKind, ModifyKind, RemoveKind,
-            RenameMode,
-        };
-        for kind in [
-            EventKind::Access(AccessKind::Open(AccessMode::Any)),
-            EventKind::Access(AccessKind::Close(AccessMode::Read)),
-            EventKind::Access(AccessKind::Read),
-        ] {
-            assert!(!is_change(&kind), "{kind:?}");
-        }
-        for kind in [
-            EventKind::Access(AccessKind::Close(AccessMode::Write)),
-            EventKind::Create(CreateKind::File),
-            EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
-            EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
-            EventKind::Remove(RemoveKind::File),
-        ] {
-            assert!(is_change(&kind), "{kind:?}");
-        }
-    }
-
-    #[test]
-    fn only_a_plain_modify_of_directories_is_a_touch() {
-        use notify::event::{CreateKind, DataChange, EventKind, ModifyKind};
-        let scratch = dx_test_scratch::scratch("dx-watch-touch-").unwrap();
-        let dir = scratch.path().to_path_buf();
-        let file = dir.join("main.rs");
-        std::fs::write(&file, "fn main() {}").expect("source");
-        let event = |kind, path: &Path| notify::Event::new(kind).add_path(path.to_path_buf());
-        let modify = EventKind::Modify(ModifyKind::Any);
-        assert!(is_directory_touch(&event(modify, &dir)));
-        assert!(!is_directory_touch(&event(modify, &file)));
-        assert!(!is_directory_touch(&notify::Event::new(modify)));
-        assert!(!is_directory_touch(&event(
-            EventKind::Create(CreateKind::Folder),
-            &dir
-        )));
-        assert!(!is_directory_touch(&event(
-            EventKind::Modify(ModifyKind::Data(DataChange::Content)),
-            &dir
-        )));
-    }
-
-    #[test]
-    fn session_ignores_reads_of_watched_files() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reads-").unwrap();
-        let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join("src")).expect("source dir");
-        std::fs::write(root.join("src/main.rs"), "fn main() {}").expect("source");
-        let _: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("warm read");
-        let _: usize = std::fs::read_dir(root.join("src"))
-            .expect("warm list")
-            .count();
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::write(root.join("warm.txt"), "warm").expect("warm");
-        let _: Vec<PathBuf> = wait_for(&session, "warm.txt");
-        let _: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("read");
-        let _: usize = std::fs::read_dir(root.join("src")).expect("list").count();
-        std::fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
-        let changes = wait_for(&session, "sentinel.txt");
-        assert!(
-            !changes
-                .iter()
-                .any(|path| path.components().any(|part| part.as_os_str() == "src")),
-            "reading is not a change: {changes:?}"
-        );
-    }
-
-    #[test]
-    fn session_ignores_generated_outputs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-ignored-").unwrap();
-        let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join("bazel-bin")).expect("generated dir");
-        std::fs::create_dir_all(root.join(".dx/local")).expect("state dir");
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::write(root.join("bazel-bin/output.rs"), "generated").expect("generated write");
-        std::fs::write(root.join(".dx/local/current"), "state").expect("state write");
-        std::fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
-        let seen = wait_for(&session, "sentinel.txt");
-        assert!(
-            !seen.iter().any(|path| path
-                .components()
-                .any(|part| part.as_os_str() == "bazel-bin" || part.as_os_str() == ".dx")),
-            "generated outputs must never trigger a rerun: {seen:?}"
-        );
-    }
-
-    #[test]
-    fn session_coalesce_drops_bazelignored_paths() {
-        let scratch = dx_test_scratch::scratch("dx-watch-coalesce-ignore-").unwrap();
-        let root = scratch.path().join("ws");
-        std::fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
-        std::fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
-        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
-        let canonical = root.canonicalize().expect("canonical root");
-        let trigger = session.coalesce(vec![
-            root.join("vendor/pkg/a.rs"),
-            canonical.join("vendor/pkg/b.rs"),
-            root.join("vendor"),
-            root.join("vendored/a.rs"),
-            root.join("src/main.rs"),
-        ]);
-        assert_eq!(
-            trigger,
-            vec![root.join("src/main.rs"), root.join("vendored/a.rs")]
-        );
-    }
-
-    #[test]
-    fn session_ignores_writes_under_bazelignored_dirs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-session-ignore-").unwrap();
-        let root = scratch.path().join("ws");
-        std::fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
-        std::fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
-        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
-        std::fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");
-        std::fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
-        let seen = wait_for(&session, "sentinel.txt");
-        assert!(
-            !seen.iter().any(|path| path
-                .strip_prefix(&root)
-                .or_else(|_| path.strip_prefix(&session.canonical_root))
-                .is_ok_and(|rel| rel.starts_with("vendor"))),
-            "a write under a .bazelignore dir must never trigger a rerun: {seen:?}"
-        );
-    }
-
-    #[test]
-    fn session_watches_a_root_under_a_bazel_named_parent() {
-        let scratch = dx_test_scratch::scratch("dx-watch-bazel-parent-").unwrap();
-        let root = scratch.path().join("bazel-x").join("ws");
-        std::fs::create_dir_all(root.join("src")).expect("source dir");
-        std::fs::create_dir_all(root.join(".git")).expect("git dir");
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::write(root.join(".git/index"), "index").expect("git write");
-        std::fs::write(root.join("src/a.rs"), "fn a() {}").expect("source write");
-        let trigger = wait_for(&session, "a.rs");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("src/a.rs")),
-            "source edit under a bazel-named parent must be reported: {trigger:?}"
-        );
-        assert!(
-            !trigger.iter().any(|path| path.ends_with(".git/index")),
-            "{trigger:?}"
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    fn raw_until(session: &WatchSession, name: &str) -> Vec<PathBuf> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut seen = Vec::new();
-        loop {
-            let now = Instant::now();
-            assert!(now < deadline, "sentinel {name} never arrived: {seen:?}");
-            if let Ok(batch) = session.events.recv_timeout(deadline - now) {
-                seen.extend(session.receive(batch).expect("batch"));
-            }
-            if seen.iter().any(|path| path.ends_with(name)) {
-                return seen;
-            }
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn plan_skips_symlinks_and_ignored_dirs() {
-        use notify::RecursiveMode::{NonRecursive, Recursive};
-        let scratch = dx_test_scratch::scratch("dx-watch-plan-").unwrap();
-        let root = scratch.path().join("ws");
-        let outside = scratch.path().join("output_base");
-        std::fs::create_dir_all(outside.join("k8-fastbuild/bin")).expect("output base");
-        for dir in [
-            "src/lib",
-            "vendor/big",
-            "node/.git/objects",
-            ".git/objects",
-            "docs",
-        ] {
-            std::fs::create_dir_all(root.join(dir)).expect("tree");
-        }
-        std::os::unix::fs::symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
-        std::os::unix::fs::symlink(root.join("src"), root.join("docs/src")).expect("docs link");
-        let bazelignore = [PathBuf::from("vendor")];
-        let mut plan = Vec::new();
-        assert!(plan_watches(&root, &root, &bazelignore, &mut plan));
-        plan.sort_by(|a, b| a.0.cmp(&b.0));
-        assert_eq!(
-            plan,
-            vec![
-                (root.clone(), NonRecursive),
-                (root.join("docs"), Recursive),
-                (root.join("node"), NonRecursive),
-                (root.join("src"), Recursive),
-            ]
-        );
-    }
-
-    #[test]
-    fn bazelignore_lists_relative_dirs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-bazelignore-").unwrap();
-        let root = scratch.path();
-        std::fs::write(
-            root.join(".bazelignore"),
-            "# comment\n\nvendor/\n./third_party/big\n.\n",
-        )
-        .expect("bazelignore");
-        assert_eq!(
-            read_bazelignore(root),
-            vec![PathBuf::from("vendor"), PathBuf::from("third_party/big")]
-        );
-    }
-
-    #[test]
-    fn running_out_of_inotify_watches_names_the_sysctl() {
-        let error = notify::Error::new(notify::ErrorKind::MaxFilesWatch);
-        assert!(
-            watch_error(&error).contains("fs.inotify.max_user_watches"),
-            "{}",
-            watch_error(&error)
-        );
-        assert_eq!(
-            watch_error(&notify::Error::path_not_found()),
-            notify::Error::path_not_found().to_string()
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn session_adds_no_watches_under_a_bazel_out_symlink_or_ignored_dir() {
-        let scratch = dx_test_scratch::scratch("dx-watch-symlink-").unwrap();
-        let root = scratch.path().join("ws");
-        let outside = scratch.path().join("output_base");
-        std::fs::create_dir_all(outside.join("bin")).expect("output base");
-        std::fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
-        std::fs::create_dir_all(root.join(".git")).expect("git dir");
-        std::fs::create_dir_all(root.join("src")).expect("source dir");
-        std::fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
-        std::os::unix::fs::symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
-        let session = WatchSession::start_with(&root, &[], false).expect("session starts");
-        std::fs::write(outside.join("bin/out.o"), "built").expect("output write");
-        std::fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");
-        std::fs::write(root.join(".git/index"), "index").expect("git write");
-        std::fs::create_dir_all(root.join("src/new")).expect("new dir");
-        std::fs::create_dir_all(root.join("fresh")).expect("fresh dir");
-        let mut seen = raw_until(&session, "fresh");
-        std::fs::write(root.join("fresh/b.rs"), "b").expect("write in fresh dir");
-        std::fs::write(root.join("src/new/a.rs"), "a").expect("write in new dir");
-        seen.extend(raw_until(&session, "a.rs"));
-        assert!(
-            seen.iter().any(|path| path.ends_with("fresh/b.rs")),
-            "a directory created at a shallow-watched root is watched: {seen:?}"
-        );
-        assert!(
-            !seen.iter().any(|path| path.starts_with(&outside)
-                || path.starts_with(root.join("bazel-out"))
-                || path.starts_with(root.join("vendor"))
-                || path.starts_with(root.join(".git"))),
-            "no watch may sit under a symlink or an ignored dir: {seen:?}"
-        );
-    }
-
-    #[test]
-    fn session_fails_once_its_root_is_removed() {
-        let scratch = dx_test_scratch::scratch("dx-watch-root-gone-").unwrap();
-        let root = scratch.path().join("ws");
-        std::fs::create_dir_all(&root).expect("watch root");
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::remove_dir_all(&root).expect("remove root");
-        let error = session
-            .wait(Duration::from_secs(5))
-            .expect_err("a removed root is an observer failure");
-        assert!(
-            matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
-            "{error:?}"
-        );
-    }
-
-    #[test]
-    fn session_ignores_report_files_and_their_staging_siblings() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reports-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let reports = [root.join("out.sarif"), root.join("reports/lint.sarif")];
-        std::fs::create_dir_all(root.join("reports")).expect("reports dir");
-        let session = WatchSession::start(&root, &reports, false).expect("session starts");
-        for report in &reports {
-            dx_atomic_fs::write_atomic(report, b"report").expect("write report");
-        }
-        std::fs::write(root.join("src.txt"), "edit").expect("write src");
-        let trigger = wait_for(&session, "src.txt");
-        for report in &reports {
-            let rel = report.strip_prefix(&root).expect("report under root");
-            let name = Path::new(rel.file_name().expect("report name"));
-            assert!(
-                !trigger.iter().any(|path| path.ends_with(rel)
-                    || path
-                        .file_name()
-                        .is_some_and(|file| dx_atomic_fs::is_staging_sibling(
-                            name,
-                            Path::new(file)
-                        ))),
-                "{trigger:?}"
-            );
-        }
-        assert!(
-            trigger.iter().any(|path| path.ends_with("src.txt")),
-            "{trigger:?}"
-        );
-    }
-
-    #[test]
-    fn session_ignores_reports_only_by_workspace_relative_path() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reports-rel-").unwrap();
-        let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join("sub")).expect("mkdir");
-        let session =
-            WatchSession::start(&root, &[root.join("out.sarif")], false).expect("session starts");
-        std::fs::write(root.join("sub/out.sarif"), "x").expect("write");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("sub/out.sarif")),
-            "{trigger:?}"
-        );
-        let _: Vec<PathBuf> = session.drain().expect("drain");
-        std::fs::write(root.join(".tmpabc"), "x").expect("write");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with(".tmpabc")),
-            "{trigger:?}"
-        );
-    }
-
-    #[test]
-    fn session_start_on_a_missing_root_fails() {
-        let scratch = dx_test_scratch::scratch("dx-watch-missing-").unwrap();
-        let missing = scratch.path().join("missing");
-        assert!(
-            matches!(
-                WatchSession::start(&missing, &[], false),
-                Err(AdoptError::WatchSpawn { .. })
-            ),
-            "a missing watch root must fail to start"
-        );
-    }
-
-    #[test]
-    fn session_reports_created_files_and_times_out_when_idle() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-watch-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        std::fs::write(root.join("trigger.txt"), "change").expect("write trigger");
-        let trigger = session.wait(Duration::from_secs(5)).expect("watch create");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("trigger.txt")),
-            "created file must trigger a rebuild: {trigger:?}"
-        );
-        drop(session);
-        let idle = WatchSession::start(&root, &[], false)
-            .expect("idle session starts")
-            .wait(Duration::from_millis(300))
-            .expect("watch idle");
-        assert!(idle.is_empty(), "idle watch must time out empty: {idle:?}");
     }
 }

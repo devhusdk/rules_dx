@@ -1,139 +1,142 @@
 use super::backend::Group;
 use super::{Command, Descendants, ExitStatus};
 use dx_os_sys::process::{Presence, SIGKILL, SIGTERM};
+use dx_os_sys::{errno, host, process, spawn, tty};
+use std::fs::File;
 use std::io;
-use std::process::{Child, ChildStderr, ChildStdout};
+use std::os::fd::AsFd as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 
-pub struct OwnedChild {
-    child: std::process::Child,
+pub(in crate) struct OwnedChild {
+    child: Child,
     descendants: Descendants,
 }
 
 impl OwnedChild {
-    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
-        self.child.try_wait()
+    pub(in crate) const fn take_stderr(&mut self) -> Option<ChildStderr> {
+        self.child.stderr.take()
     }
 
-    pub fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+    pub(in crate) const fn take_stdin(&mut self) -> Option<ChildStdin> {
         self.child.stdin.take()
     }
 
-    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
+    pub(in crate) const fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()
     }
 
-    pub fn take_stderr(&mut self) -> Option<ChildStderr> {
-        self.child.stderr.take()
+    pub(in crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.child.try_wait()
     }
 }
 
-pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
-    use std::os::unix::process::CommandExt;
+pub(in crate) struct StreamTree;
+
+pub(in crate) fn spawn_owned(
+    command: &mut Command,
+    descendants: Descendants,
+) -> io::Result<OwnedChild> {
     if descendants != Descendants::Foreground {
-        command.process_group(0);
+        let _: &mut Command = command.process_group(0);
     }
-    dx_os_sys::host::watch_parent(command);
+    host::watch_parent(command);
     Ok(OwnedChild {
         child: command.spawn()?,
         descendants,
     })
 }
 
-pub fn end_owned_descendants(owned: &mut OwnedChild) {
+pub(in crate) fn end_owned_descendants(owned: &OwnedChild) {
     if owned.descendants == Descendants::Owned {
         signal_group(owned, SIGKILL);
     }
 }
 
-fn signal_group(owned: &mut OwnedChild, signo: i32) {
+fn signal_group(owned: &OwnedChild, signo: i32) {
     let id = owned.child.id().cast_signed();
     let target = if owned.descendants == Descendants::Foreground {
         id
     } else {
-        -id
+        id.saturating_neg()
     };
-    drop(dx_os_sys::process::signal(target, signo));
+    drop(process::signal(target, signo));
 }
 
-pub fn terminate_graceful(owned: &mut OwnedChild) {
+pub(in crate) fn terminate_graceful(owned: &OwnedChild) {
     signal_group(owned, SIGTERM);
 }
 
-pub fn terminate_forced(owned: &mut OwnedChild) {
+pub(in crate) fn terminate_forced(owned: &OwnedChild) {
     signal_group(owned, SIGKILL);
 }
 
-pub fn termination_signal(status: &ExitStatus) -> Option<i32> {
-    use std::os::unix::process::ExitStatusExt;
+pub(in crate) fn termination_signal(status: ExitStatus) -> Option<i32> {
     status.signal()
 }
 
-pub struct StreamTree;
-
-fn inherit_held(command: &mut Command, held: &[std::fs::File]) -> io::Result<()> {
-    use std::os::fd::AsFd;
+fn inherit_held(command: &mut Command, held: &[File]) -> io::Result<()> {
     let fds = held
         .iter()
         .map(|file| file.as_fd().try_clone_to_owned())
         .collect::<io::Result<Vec<_>>>()?;
-    dx_os_sys::spawn::inherit(command, fds);
+    spawn::inherit(command, fds);
     Ok(())
 }
 
-pub fn spawn_streamed(
+pub(in crate) fn spawn_streamed(
     command: &mut Command,
     group: Group,
-    held: &[std::fs::File],
+    held: &[File],
 ) -> io::Result<(Child, StreamTree)> {
-    use std::os::unix::process::CommandExt;
     match group {
         Group::Owned => {
-            command.process_group(0);
-            dx_os_sys::host::watch_parent(command);
+            let _: &mut Command = command.process_group(0);
+            host::watch_parent(command);
         }
         // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
         Group::Join(pgid) => {
-            command.process_group(pgid);
+            let _: &mut Command = command.process_group(pgid);
         }
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         Group::Own => {
-            command.process_group(0);
+            let _: &mut Command = command.process_group(0);
         }
     }
     inherit_held(command, held)?;
     Ok((command.spawn()?, StreamTree))
 }
 
-pub fn stream_target(child: &Child, group: Group) -> i32 {
+pub(in crate) fn stream_target(child: &Child, group: Group) -> i32 {
     match group {
-        Group::Join(pgid) => -pgid, // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
-        Group::Owned | Group::Own => -child.id().cast_signed(),
+        Group::Join(pgid) => pgid.saturating_neg(), // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+        Group::Owned | Group::Own => child.id().cast_signed().saturating_neg(),
     }
 }
 
-pub fn send(target: i32, signo: i32) {
-    if target != 0 {
-        let _errno = dx_os_sys::errno::ErrnoGuard::save();
-        drop(dx_os_sys::process::signal(target, signo));
+pub(in crate) fn send(target: i32, signo: i32) {
+    if target != 0_i32 {
+        let _errno = errno::ErrnoGuard::save();
+        drop(process::signal(target, signo));
     }
 }
 
-pub fn send_kill(target: i32) {
+pub(in crate) fn send_kill(target: i32) {
     send(target, SIGKILL);
 }
 
-pub fn force_stream(_child: &mut Child, target: i32) {
+pub(in crate) fn force_stream(_child: &mut Child, target: i32) {
     send_kill(target);
 }
 
-pub fn tree_alive(target: i32) -> bool {
-    target != 0 && dx_os_sys::process::probe(target) == Presence::Reachable
+pub(in crate) fn tree_alive(target: i32) -> bool {
+    target != 0_i32 && process::probe(target) == Presence::Reachable
 }
 
-pub fn terminal_foreground() -> bool {
-    let Ok(tty) = std::fs::File::open("/dev/tty") else {
+pub(in crate) fn terminal_foreground() -> bool {
+    let Ok(file) = File::open("/dev/tty") else {
         return false;
     };
-    dx_os_sys::tty::foreground_group(&tty) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
-        .is_ok_and(|foreground| foreground == dx_os_sys::process::own_group()) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+    tty::foreground_group(&file) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
+        .is_ok_and(|foreground| foreground == process::own_group()) // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
 }

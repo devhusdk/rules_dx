@@ -1,7 +1,89 @@
 use super::*;
+use core::sync::atomic::AtomicUsize;
+use dx_atomic_fs::lease;
+use dx_os_sys::errno;
+use dx_os_sys::process::own_group;
 use dx_testing::{assert_alive_lock_released as assert_released, assert_still_held, wait_armed};
-use std::ffi::OsString;
-use std::time::{Duration, Instant};
+use std::env;
+use std::fs;
+use std::io::Read as _;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as _;
+use std::process::Child;
+use std::sync::MutexGuard;
+
+const INTERACTIVE: CleanupBudget = CleanupBudget {
+    graceful: Duration::from_millis(100),
+    forced: Duration::from_millis(100),
+    drain: Duration::from_millis(100),
+};
+
+const STREAM_BUDGET: CleanupBudget = CleanupBudget {
+    graceful: Duration::from_millis(300),
+    forced: Duration::from_millis(300),
+    drain: Duration::from_millis(400),
+};
+
+const HELD_PARENT_ENV: &str = "DX_STREAM_HELD_PARENT_DIR";
+
+const FAKE_TREE: Tree = Tree {
+    alive: fake_alive,
+    send: fake_send,
+    kill: fake_kill,
+};
+
+static FAKE_ALIVE: AtomicUsize = AtomicUsize::new(0);
+static FAKE_SENT: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
+static FAKE_TREE_LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Default)]
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Sink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.lock().expect("sink lock").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Sink {
+    fn bytes(&self) -> Vec<u8> {
+        self.0.lock().expect("sink lock").clone()
+    }
+}
+
+#[cfg(unix)]
+struct Probe(Child);
+
+#[cfg(unix)]
+impl Drop for Probe {
+    fn drop(&mut self) {
+        drop(self.0.kill());
+        drop(self.0.wait());
+    }
+}
+
+struct FlakyPipe {
+    reads: u8,
+}
+
+impl io::Read for FlakyPipe {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.reads += 1;
+        match self.reads {
+            1 => Err(io::ErrorKind::Interrupted.into()),
+            2 => {
+                buf[..2].copy_from_slice(b"ok");
+                Ok(2)
+            }
+            _ => Err(io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+}
 
 fn probe_argv(flags: &[&str]) -> Vec<OsString> {
     let mut argv = vec![dx_testing::process_probe().into_os_string()];
@@ -9,7 +91,7 @@ fn probe_argv(flags: &[&str]) -> Vec<OsString> {
     argv
 }
 
-fn controlled_spec(cwd: &std::path::Path, argv: Vec<OsString>, timeout: Duration) -> SpawnSpec {
+fn controlled_spec(cwd: &Path, argv: Vec<OsString>, timeout: Duration) -> SpawnSpec {
     SpawnSpec {
         argv,
         cwd: cwd.to_path_buf(),
@@ -39,14 +121,14 @@ fn controlled_launch_delivers_only_the_declared_environment() {
         env: EnvPolicy::Controlled {
             vars: ambient_probe_env(),
         },
-        capture: CapturePolicy { max_bytes: 65536 },
+        capture: CapturePolicy { max_bytes: 0x1_0000 },
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
     match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit.code(), Some(0_i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("controlled probe must exit zero, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -60,14 +142,14 @@ fn inherited_launch_keeps_the_parent_environment() {
         argv: probe_argv(&["--require-env=TEST_SRCDIR"]),
         cwd: scratch.path().to_path_buf(),
         env: EnvPolicy::Inherited { extra: Vec::new() },
-        capture: CapturePolicy { max_bytes: 65536 },
+        capture: CapturePolicy { max_bytes: 0x1_0000 },
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
     match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit.code(), Some(0_i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("inherited probe must see TEST_SRCDIR, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -83,14 +165,14 @@ fn inherited_launch_forwards_extra_entries() {
         env: EnvPolicy::Inherited {
             extra: ambient_probe_env(),
         },
-        capture: CapturePolicy { max_bytes: 65536 },
+        capture: CapturePolicy { max_bytes: 0x1_0000 },
         timeout: Duration::from_secs(10),
         descendants: Descendants::Owned,
     };
     match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit.code(), Some(0_i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("extra entry must reach the child, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -117,12 +199,12 @@ fn exit_code_and_both_streams_round_trip() {
             stdout,
             stderr,
         } => {
-            assert_eq!(exit.code(), Some(5));
+            assert_eq!(exit.code(), Some(5_i32));
             assert_eq!(stdout, b"out:\0\0");
             assert_eq!(stderr, b"err:\0");
         }
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("probe must finish with code 5, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -138,16 +220,16 @@ fn signal_exit_is_distinct_from_an_exit_code() {
         Duration::from_secs(10),
     );
     match run(&first).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit, Exit::Code(3)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit, Exit::Code(3)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("probe must exit 3, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
-    assert_eq!(Exit::Code(0).code(), Some(0));
+    assert_eq!(Exit::Code(0).code(), Some(0_i32));
     assert_eq!(Exit::Signal(15).code(), None);
-    assert_eq!(exit_from(Some(1), Some(9)), Exit::Code(1));
-    assert_eq!(exit_from(None, Some(9)), Exit::Signal(9));
+    assert_eq!(exit_from(Some(1_i32), Some(9_i32)), Exit::Code(1));
+    assert_eq!(exit_from(None, Some(9_i32)), Exit::Signal(9));
     assert_eq!(exit_from(None, None), Exit::Signal(0));
 }
 
@@ -185,9 +267,9 @@ fn a_signaled_child_reports_its_signal() {
         Duration::from_secs(10),
     );
     match run(&spec).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit, Exit::Signal(15)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit, Exit::Signal(15)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("raised signal must surface, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -199,8 +281,8 @@ fn an_unbounded_timeout_does_not_overflow_the_deadline() {
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
     let spec = controlled_spec(scratch.path(), probe_argv(&[]), Duration::MAX);
     match run(&spec).expect("a huge timeout is still a run") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit.code(), Some(0_i32)),
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("unexpected outcome {outcome:?}")
         }
     }
@@ -217,7 +299,7 @@ fn a_huge_cleanup_budget_does_not_overflow() {
 }
 
 #[track_caller]
-fn assert_cut_short(lock: &std::path::Path, marker: &std::path::Path) {
+fn assert_cut_short(lock: &Path, marker: &Path) {
     assert_released(lock);
     assert!(
         !marker.exists(),
@@ -226,7 +308,7 @@ fn assert_cut_short(lock: &std::path::Path, marker: &std::path::Path) {
     );
 }
 
-fn lock_and_marker(dir: &std::path::Path, name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+fn lock_and_marker(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
     (
         dir.join(format!("{name}.alive")),
         dir.join(format!("{name}.finished")),
@@ -281,7 +363,6 @@ fn a_process_tree_kill_ends_the_descendants() {
 
 #[test]
 fn a_process_tree_reports_how_its_child_ended() {
-    use std::io::Read as _;
     let _fork = dx_testing::forking();
     let mut tree = ProcessTree::spawn(
         &mut probe_command(&["--stdout-text=hi".to_owned(), "--exit-code=3".to_owned()]),
@@ -297,14 +378,8 @@ fn a_process_tree_reports_how_its_child_ended() {
     let status = tree
         .wait_within(Duration::from_secs(60))
         .expect("the probe exits");
-    assert_eq!((status.code(), stdout.as_str()), (Some(3), "hi"));
+    assert_eq!((status.code(), stdout.as_str()), (Some(3_i32), "hi"));
 }
-
-const INTERACTIVE: CleanupBudget = CleanupBudget {
-    graceful: Duration::from_millis(100),
-    forced: Duration::from_millis(100),
-    drain: Duration::from_millis(100),
-};
 
 #[test]
 fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
@@ -321,7 +396,7 @@ fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
         Duration::from_secs(3600),
     );
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
@@ -345,7 +420,7 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
         Duration::from_secs(3600),
     );
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
@@ -370,7 +445,7 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
     );
     spec.descendants = Descendants::Detachable;
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
@@ -394,11 +469,11 @@ fn timeout_kills_a_group_whose_leader_exits_on_term() {
         Duration::from_secs(3600),
     );
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| pidfile.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| pidfile.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
-    let pid: u32 = std::fs::read_to_string(&pidfile)
+    let pid: u32 = fs::read_to_string(&pidfile)
         .expect("the descendant recorded its pid")
         .trim()
         .parse()
@@ -407,7 +482,7 @@ fn timeout_kills_a_group_whose_leader_exits_on_term() {
 }
 
 #[cfg(unix)]
-fn blocked(dir: &std::path::Path) -> String {
+fn blocked(dir: &Path) -> String {
     format!(
         "mkfifo \"{0}\" && read -r line < \"{0}\"",
         dir.join("blocked.fifo").display()
@@ -415,8 +490,8 @@ fn blocked(dir: &std::path::Path) -> String {
 }
 
 fn daemon_probe(
-    cwd: &std::path::Path,
-    lock: &std::path::Path,
+    cwd: &Path,
+    lock: &Path,
     sleep_ms: u32,
     descendants: Descendants,
 ) -> SpawnSpec {
@@ -443,7 +518,7 @@ fn a_detachable_run_leaves_a_detached_server_running() {
     let mut spec = daemon_probe(scratch.path(), &lock, 30000, Descendants::Detachable);
     spec.timeout = Duration::from_secs(3600);
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
@@ -466,7 +541,7 @@ fn a_detachable_run_reaps_an_attached_descendant() {
     );
     spec.descendants = Descendants::Detachable;
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
@@ -566,9 +641,9 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
     );
     spec.descendants = Descendants::Owned;
     match run_within(&spec, INTERACTIVE).expect("probe runs") {
-        ChildOutcome::Finished { exit, .. } => assert_eq!(exit.code(), Some(0)),
+        ChildOutcome::Finished { exit, stderr: ref _stderr, stdout: ref _stdout } => assert_eq!(exit.code(), Some(0_i32)),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("the probe must finish, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -606,12 +681,12 @@ fn large_output_drains_without_a_timeout() {
             stdout,
             stderr,
         } => {
-            assert_eq!(exit.code(), Some(0));
-            assert_eq!(stdout, vec![0u8; 1_048_576]);
-            assert_eq!(stderr, [] as [u8; 0]);
+            assert_eq!(exit.code(), Some(0_i32));
+            assert_eq!(stdout, vec![0_u8; 0x10_0000]);
+            assert!(stderr.is_empty());
         }
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        outcome @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("megabyte must drain, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -630,7 +705,7 @@ fn output_past_the_caller_limit_reports_the_limit() {
     match run(&spec).expect("oversize is an outcome") {
         ChildOutcome::OutputTooLarge { limit } => assert_eq!(limit, 16),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        outcome @ (ChildOutcome::Finished { .. } | ChildOutcome::TimedOut) => {
+        outcome @ (ChildOutcome::Finished { exit: _, stderr: _, stdout: _ } | ChildOutcome::TimedOut) => {
             panic!("oversize must report the limit, got {outcome:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -642,7 +717,7 @@ fn empty_argv_is_rejected_before_spawning() {
     let mut spec = controlled_spec(scratch.path(), Vec::new(), Duration::from_secs(10));
     spec.capture = CapturePolicy { max_bytes: 16 };
     let err = run(&spec).expect_err("empty argv");
-    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 }
 
 #[test]
@@ -657,28 +732,8 @@ fn a_missing_binary_is_an_io_error() {
     assert!(run(&spec).is_err());
 }
 
-#[derive(Clone, Default)]
-struct Sink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for Sink {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("sink lock").extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Sink {
-    fn bytes(&self) -> Vec<u8> {
-        self.0.lock().expect("sink lock").clone()
-    }
-}
-
 fn streamed(
-    cwd: &std::path::Path,
+    cwd: &Path,
     argv: Vec<OsString>,
     sink: &Sink,
     group: StreamGroup,
@@ -696,7 +751,7 @@ fn streamed(
 }
 
 fn streamed_both(
-    cwd: &std::path::Path,
+    cwd: &Path,
     argv: Vec<OsString>,
     out: &Sink,
     err: &Sink,
@@ -707,31 +762,25 @@ fn streamed_both(
     spec
 }
 
-const STREAM_BUDGET: CleanupBudget = CleanupBudget {
-    graceful: Duration::from_millis(300),
-    forced: Duration::from_millis(300),
-    drain: Duration::from_millis(400),
-};
-
 fn never() -> Option<i32> {
     None
 }
 
 #[cfg(any(unix, windows))]
-fn stop_when_armed(lock: &std::path::Path, signal: i32) -> impl Fn() -> Option<i32> {
+fn stop_when_armed(lock: &Path, signal: i32) -> impl Fn() -> Option<i32> {
     let lock = lock.to_path_buf();
     move || lock.exists().then_some(signal)
 }
 
 #[cfg(any(unix, windows))]
-fn withdraw_when_armed(lock: &std::path::Path) -> impl Fn() -> bool {
+fn withdraw_when_armed(lock: &Path) -> impl Fn() -> bool {
     let lock = lock.to_path_buf();
     move || lock.exists()
 }
 
 fn stop_once_exited(
-    lock: &std::path::Path,
-    marker: &std::path::Path,
+    lock: &Path,
+    marker: &Path,
     signal: i32,
 ) -> impl Fn() -> Option<i32> {
     let (lock, marker) = (lock.to_path_buf(), marker.to_path_buf());
@@ -773,7 +822,7 @@ fn streamed_large_output_is_copied_completely() {
         run_streamed(spec, CleanupBudget::STANDARD, &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert_eq!(sink.bytes().len(), 4_194_304);
+    assert_eq!(sink.bytes().len(), 0x40_0000);
 }
 
 #[test]
@@ -817,7 +866,7 @@ fn streamed_signal_exit_is_reported() {
     );
 }
 
-fn settle_after_skipped_launch(scratch: &std::path::Path) {
+fn settle_after_skipped_launch(scratch: &Path) {
     let done = scratch.join("sentinel.finished");
     let sink = Sink::default();
     let spec = streamed(
@@ -843,8 +892,8 @@ fn streamed_stop_before_launch_never_spawns() {
         StreamGroup::Owned,
     );
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &|| Some(2)).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
+        run_streamed(spec, STREAM_BUDGET, &|| Some(2_i32)).expect("stop is an outcome"),
+        StreamOutcome::Cancelled { signal: 2_i32 }
     );
     settle_after_skipped_launch(scratch.path());
     assert!(!marker.exists(), "a stopped run launched its child");
@@ -856,7 +905,7 @@ fn streamed_empty_argv_is_rejected() {
     let sink = Sink::default();
     let spec = streamed(scratch.path(), Vec::new(), &sink, StreamGroup::Owned);
     let err = run_streamed(spec, STREAM_BUDGET, &never).expect_err("empty argv");
-    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 }
 
 #[cfg(any(unix, windows))]
@@ -880,7 +929,7 @@ fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
     let stop = stop_when_armed(&lock, 15);
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 15 }
+        StreamOutcome::Cancelled { signal: 15_i32 }
     );
     assert_cut_short(&lock, &marker);
 }
@@ -942,7 +991,7 @@ fn streamed_stderr_reaches_its_own_sink() {
             // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
             &err[..err.len().min(16)] // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         );
-        assert_eq!(err.len(), b"to-err".len() + 1_048_576);
+        assert_eq!(err.len(), b"to-err".len() + 0x10_0000);
     }
 }
 
@@ -969,7 +1018,7 @@ fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
     let stop = stop_when_armed(&lock, 15);
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 15 }
+        StreamOutcome::Cancelled { signal: 15_i32 }
     );
     assert_cut_short(&lock, &marker);
 }
@@ -1001,7 +1050,7 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     );
     assert_cut_short(&lock, &marker);
     assert_eq!(err.bytes(), b"first");
-    assert_eq!(out.bytes(), [] as [u8; 0]);
+    assert!(out.bytes().is_empty());
 }
 
 #[cfg(unix)]
@@ -1032,7 +1081,7 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
     let stop = stop_once_exited(&main_lock, &main_marker, 2);
     assert_eq!(
         run_streamed(spec, budget, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
+        StreamOutcome::Cancelled { signal: 2_i32 }
     );
     assert_cut_short(&lock, &marker);
 }
@@ -1066,9 +1115,9 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
     let stop = stop_once_exited(&main_lock, &main_marker, 2);
     let outcome = run_streamed(spec, budget, &stop).expect("stop is an outcome");
     let descendant_running = dx_testing::alive_lock_held(&lock) && !marker.exists();
-    std::fs::write(&gate, b"").expect("open the descendant gate");
+    fs::write(&gate, b"").expect("open the descendant gate");
     assert_released(&lock);
-    assert_eq!(outcome, StreamOutcome::Cancelled { signal: 2 });
+    assert_eq!(outcome, StreamOutcome::Cancelled { signal: 2_i32 });
     assert!(
         descendant_running,
         "the run waited for the descendant holding stdout"
@@ -1076,19 +1125,7 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
 }
 
 #[cfg(unix)]
-struct Probe(std::process::Child);
-
-#[cfg(unix)]
-impl Drop for Probe {
-    fn drop(&mut self) {
-        drop(self.0.kill());
-        drop(self.0.wait());
-    }
-}
-
-#[cfg(unix)]
-fn counting_probe(scratch: &std::path::Path) -> (Probe, std::path::PathBuf) {
-    use std::os::unix::process::CommandExt;
+fn counting_probe(scratch: &Path) -> (Probe, PathBuf) {
     let log = scratch.join("owned.sigint");
     let mut command = Command::new(dx_testing::process_probe());
     command
@@ -1101,8 +1138,8 @@ fn counting_probe(scratch: &std::path::Path) -> (Probe, std::path::PathBuf) {
 }
 
 #[cfg(unix)]
-fn sigints(log: &std::path::Path, expected: usize) -> usize {
-    let count = || std::fs::read(log).map_or(0, |bytes| bytes.len());
+fn sigints(log: &Path, expected: usize) -> usize {
+    let count = || fs::read(log).map_or(0, |bytes| bytes.len());
     dx_test_wait::watch_until(
         log,
         "the probe counting SIGINT",
@@ -1165,7 +1202,7 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
         .parse()
         .expect("pid");
     let pgid: i32 = fields.get(2).expect("pgrp").parse().expect("pgrp");
-    assert_ne!(pgid, dx_os_sys::process::own_group(), "{stat}");
+    assert_ne!(pgid, own_group(), "{stat}");
     if !terminal_foreground() {
         assert_eq!(pgid, pid, "{stat}");
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
@@ -1344,7 +1381,6 @@ fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
 #[test]
 fn streamed_stop_during_withdraw_is_a_cancel() {
     let _fork = dx_testing::forking();
-    use std::sync::atomic::{AtomicBool, Ordering};
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
     let sink = Sink::default();
     let script = format!("trap '' TERM; {}", blocked(scratch.path()));
@@ -1363,10 +1399,10 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
         }
         due
     };
-    let stop = || withdrew.load(Ordering::SeqCst).then_some(2);
+    let stop = || withdrew.load(Ordering::SeqCst).then_some(2_i32);
     assert_eq!(
         run_streamed_until(spec, STREAM_BUDGET, &stop, &withdraw).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
+        StreamOutcome::Cancelled { signal: 2_i32 }
     );
     assert!(
         withdrew.load(Ordering::SeqCst),
@@ -1398,21 +1434,21 @@ fn streamed_null_stdin_reads_end_of_file() {
     assert_eq!(sink.bytes(), b"read=1\n");
 }
 
-fn held_lease(path: &std::path::Path) -> std::fs::File {
-    dx_atomic_fs::lease::acquire_shared_at(path, Duration::from_secs(10))
+fn held_lease(path: &Path) -> File {
+    lease::acquire_shared_at(path, Duration::from_secs(10))
         .expect("hold a shared lease")
         .into_file()
 }
 
-fn lease_free(path: &std::path::Path) -> bool {
-    matches!(dx_atomic_fs::lease::try_lock_file(path, false), Ok(Some(_)))
+fn lease_free(path: &Path) -> bool {
+    matches!(lease::try_lock_file(path, false), Ok(Some(_)))
 }
 
-fn wait_lease_free(path: &std::path::Path) {
+fn wait_lease_free(path: &Path) {
     dx_test_wait::lock_free(path, Duration::from_secs(20)).unwrap();
 }
 
-fn wait_alive(lock: &std::path::Path) {
+fn wait_alive(lock: &Path) {
     wait_armed(lock);
     assert!(
         dx_testing::alive_lock_held(lock),
@@ -1437,7 +1473,7 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
         StreamGroup::Owned,
     );
     spec.held = vec![held_lease(&lease)];
-    let run = std::thread::spawn(move || run_streamed(spec, STREAM_BUDGET, &never));
+    let run = thread::spawn(move || run_streamed(spec, STREAM_BUDGET, &never));
     wait_alive(&alive);
     assert!(
         !lease_free(&lease),
@@ -1505,7 +1541,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         StreamGroup::Owned,
     );
     held_spec.held = vec![held_lease(&lease)];
-    let held_run = std::thread::spawn(move || run_streamed(held_spec, STREAM_BUDGET, &never));
+    let held_run = thread::spawn(move || run_streamed(held_spec, STREAM_BUDGET, &never));
     wait_alive(&child_alive);
     let sibling_sink = Sink::default();
     let sibling = streamed(
@@ -1566,12 +1602,10 @@ fn streamed_without_held_is_unchanged() {
     );
 }
 
-const HELD_PARENT_ENV: &str = "DX_STREAM_HELD_PARENT_DIR";
-
 #[test]
 fn streamed_held_parent_main() {
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
-    let Some(dir) = std::env::var_os(HELD_PARENT_ENV).map(std::path::PathBuf::from) else {
+    let Some(dir) = env::var_os(HELD_PARENT_ENV).map(PathBuf::from) else {
         return;
     };
     // LCOV_EXCL_START - reason: the probe runs as a child of the held-lease test, issue: 8104
@@ -1608,15 +1642,15 @@ fn crash_held_parent(
     prefix: &str,
 ) -> (
     dx_test_scratch::TempDir,
-    std::path::PathBuf,
-    std::path::PathBuf,
+    PathBuf,
+    PathBuf,
 ) {
     let scratch = dx_test_scratch::scratch(prefix).unwrap();
-    let mut parent = std::process::Command::new(std::env::current_exe().expect("test binary"))
+    let mut parent = Command::new(env::current_exe().expect("test binary"))
         .arg("lifecycle::lifecycle_tests::streamed_held_parent_main")
         .arg("--exact")
         .env(HELD_PARENT_ENV, scratch.path())
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .spawn()
         .expect("spawn the held parent");
     let alive = scratch.path().join("alive.lock");
@@ -1668,17 +1702,13 @@ fn a_stop_seen_after_spawning_cancels_the_run() {
         &sink,
         StreamGroup::Owned,
     );
-    let calls = std::sync::atomic::AtomicUsize::new(0);
-    let stop = || (calls.fetch_add(1, Ordering::SeqCst) > 0).then_some(2);
+    let calls = AtomicUsize::new(0);
+    let stop = || (calls.fetch_add(1, Ordering::SeqCst) > 0).then_some(2_i32);
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
+        StreamOutcome::Cancelled { signal: 2_i32 }
     );
 }
-
-static FAKE_ALIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static FAKE_SENT: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
-static FAKE_TREE_LOCK: Mutex<()> = Mutex::new(());
 
 fn fake_alive(_target: i32) -> bool {
     let left = FAKE_ALIVE.load(Ordering::SeqCst);
@@ -1694,13 +1724,7 @@ fn fake_kill(target: i32) {
     fake_send(target, 9);
 }
 
-const FAKE_TREE: Tree = Tree {
-    alive: fake_alive,
-    send: fake_send,
-    kill: fake_kill,
-};
-
-fn fake_tree(alive_checks: usize) -> std::sync::MutexGuard<'static, ()> {
+fn fake_tree(alive_checks: usize) -> MutexGuard<'static, ()> {
     let guard = FAKE_TREE_LOCK.lock().unwrap();
     FAKE_ALIVE.store(alive_checks, Ordering::SeqCst);
     FAKE_SENT.lock().unwrap().clear();
@@ -1712,7 +1736,7 @@ fn a_leftover_tree_is_asked_to_withdraw_only_while_it_runs() {
     let _tree = fake_tree(1);
     assert!(withdraw_leftover(&FAKE_TREE, 7));
     assert!(!withdraw_leftover(&FAKE_TREE, 7));
-    assert_eq!(*FAKE_SENT.lock().unwrap(), vec![(7, WITHDRAW_SIGNAL)]);
+    assert_eq!(*FAKE_SENT.lock().unwrap(), vec![(7_i32, WITHDRAW_SIGNAL)]);
 }
 
 #[test]
@@ -1724,7 +1748,7 @@ fn a_tree_that_outlives_the_graceful_wait_is_killed() {
         drain: Duration::ZERO,
     };
     settle_owned_tree(&FAKE_TREE, 7, budget);
-    assert_eq!(*FAKE_SENT.lock().unwrap(), vec![(7, 9)]);
+    assert_eq!(*FAKE_SENT.lock().unwrap(), vec![(7_i32, 9_i32)]);
 }
 
 #[test]
@@ -1767,9 +1791,9 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     )
     .expect("runs");
     match outcome {
-        ChildOutcome::Finished { stdout, .. } => assert_eq!(stdout, b"unset"),
+        ChildOutcome::Finished { stdout, stderr: ref _stderr, exit: ref _exit } => assert_eq!(stdout, b"unset"),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. }) => {
+        other @ (ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ }) => {
             panic!("unexpected outcome {other:?}")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
@@ -1788,7 +1812,7 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
         Duration::from_secs(3600),
         Descendants::Owned,
         INTERACTIVE,
-        &|| Some(15),
+        &|| Some(15_i32),
     )
     .expect("stop is an outcome");
     assert_eq!(outcome, ChildOutcome::TimedOut);
@@ -1796,9 +1820,8 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
 
 #[test]
 fn console_ctrl_c_and_break_act_as_sigint() {
-    use dx_os_sys::console::CtrlEvent;
-    assert_eq!(console_stop_signal(CtrlEvent::C), Some(2));
-    assert_eq!(console_stop_signal(CtrlEvent::Break), Some(2));
+    assert_eq!(console_stop_signal(CtrlEvent::C), Some(2_i32));
+    assert_eq!(console_stop_signal(CtrlEvent::Break), Some(2_i32));
     for other in [CtrlEvent::Close, CtrlEvent::Logoff, CtrlEvent::Shutdown] {
         assert_eq!(console_stop_signal(other), None);
     }
@@ -1808,9 +1831,9 @@ fn console_ctrl_c_and_break_act_as_sigint() {
 #[test]
 fn sending_a_signal_keeps_the_callers_errno() {
     const EINTR: i32 = 4;
-    dx_os_sys::errno::set(EINTR);
+    errno::set(EINTR);
     backend::send(i32::MAX - 1, 15);
-    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(EINTR));
+    assert_eq!(io::Error::last_os_error().raw_os_error(), Some(EINTR));
 }
 
 #[test]
@@ -1872,8 +1895,8 @@ fn a_stop_is_recorded_and_sent_to_each_registered_run() {
     }
     let registered = Forwarding::register_in(&TABLE, 4242);
     forward_from(&TABLE, 2, record, send);
-    assert_eq!(RECORDED.load(Ordering::SeqCst), 2);
-    assert_eq!(*SENT.lock().unwrap(), vec![(4242, 2)]);
+    assert_eq!(RECORDED.load(Ordering::SeqCst), 2_i32);
+    assert_eq!(*SENT.lock().unwrap(), vec![(4242_i32, 2_i32)]);
     assert!(registered.claimed());
 }
 
@@ -1885,7 +1908,7 @@ fn a_full_forwarding_table_registers_without_a_slot() {
     assert!(second.slot.is_none());
     assert!(!second.claimed());
     drop(first);
-    assert_eq!(TABLE[0].target.load(Ordering::SeqCst), 0);
+    assert_eq!(TABLE[0].target.load(Ordering::SeqCst), 0_i32);
 }
 
 #[cfg(unix)]
@@ -1905,17 +1928,17 @@ fn a_stop_seen_after_registering_sends_one_sigint() {
         &sink,
         StreamGroup::Owned,
     );
-    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let calls = AtomicUsize::new(0);
     let stop = || {
         if calls.fetch_add(1, Ordering::SeqCst) == 0 {
             return None;
         }
         dx_test_wait::path_appears(&log, Duration::from_secs(10)).unwrap();
-        Some(2)
+        Some(2_i32)
     };
     assert_eq!(
         run_streamed(spec, STREAM_BUDGET, &stop).expect("stop is an outcome"),
-        StreamOutcome::Cancelled { signal: 2 }
+        StreamOutcome::Cancelled { signal: 2_i32 }
     );
     assert_eq!(sigints(&log, 1), 1);
 }
@@ -1923,7 +1946,7 @@ fn a_stop_seen_after_registering_sends_one_sigint() {
 #[test]
 fn a_new_slot_is_free_and_unclaimed() {
     let slot = Slot::new();
-    assert_eq!(slot.target.load(Ordering::SeqCst), 0);
+    assert_eq!(slot.target.load(Ordering::SeqCst), 0_i32);
     assert!(!slot.claimed.load(Ordering::SeqCst));
 }
 
@@ -1933,7 +1956,7 @@ fn a_zero_target_takes_no_slot() {
     let forwarding = Forwarding::register_in(&TABLE, 0);
     assert!(forwarding.slot.is_none());
     assert!(!forwarding.claimed());
-    assert_eq!(TABLE[0].target.load(Ordering::SeqCst), 0);
+    assert_eq!(TABLE[0].target.load(Ordering::SeqCst), 0_i32);
 }
 
 #[cfg(unix)]
@@ -1952,34 +1975,16 @@ fn waiting_with_nothing_pending_returns() {
 
 #[test]
 fn a_missing_pipe_drains_to_nothing() {
-    let rx = drain_pipe(None::<std::io::Empty>, 16, std::sync::Arc::default());
+    let rx = drain_pipe(None::<io::Empty>, 16, Arc::default());
     assert!(matches!(
         collect(&rx, Instant::now() + Duration::from_secs(10)),
         Drain::Ready(buf) if buf.is_empty()
     ));
 }
 
-struct FlakyPipe {
-    reads: u8,
-}
-
-impl io::Read for FlakyPipe {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.reads += 1;
-        match self.reads {
-            1 => Err(io::ErrorKind::Interrupted.into()),
-            2 => {
-                buf[..2].copy_from_slice(b"ok");
-                Ok(2)
-            }
-            _ => Err(io::ErrorKind::BrokenPipe.into()),
-        }
-    }
-}
-
 #[test]
 fn a_drain_retries_interrupts_and_keeps_what_it_read_after_an_error() {
-    let rx = drain_pipe(Some(FlakyPipe { reads: 0 }), 16, std::sync::Arc::default());
+    let rx = drain_pipe(Some(FlakyPipe { reads: 0 }), 16, Arc::default());
     assert!(matches!(
         collect(&rx, Instant::now() + Duration::from_secs(10)),
         Drain::Ready(buf) if buf == b"ok"
@@ -2008,7 +2013,7 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
         drain: Duration::from_secs(5),
     };
     assert_eq!(
-        run_within_until(&spec, budget, &|| ready.exists().then_some(15))
+        run_within_until(&spec, budget, &|| ready.exists().then_some(15_i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );

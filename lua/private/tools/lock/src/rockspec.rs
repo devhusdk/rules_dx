@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Value {
+pub(crate) enum Value {
     Text(String),
     Flag(bool),
     Nil,
@@ -9,14 +9,14 @@ pub enum Value {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Table {
+pub(crate) struct Table {
     pub list: Vec<Value>,
     pub map: BTreeMap<String, Value>,
 }
 
 impl Value {
     #[must_use]
-    pub fn text(&self) -> Option<&str> {
+    pub(crate) fn text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),
             Self::Flag(_) | Self::Nil | Self::Table(_) => None,
@@ -24,7 +24,7 @@ impl Value {
     }
 
     #[must_use]
-    pub fn table(&self) -> Option<&Table> {
+    pub(crate) fn table(&self) -> Option<&Table> {
         match self {
             Self::Table(table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,
@@ -54,9 +54,9 @@ fn long_bracket(chars: &[char], at: usize) -> Option<(usize, usize)> {
 }
 
 fn long_end(chars: &[char], from: usize, level: usize) -> Option<usize> {
-    let close: Vec<char> = std::iter::once(']')
-        .chain(std::iter::repeat_n('=', level))
-        .chain(std::iter::once(']'))
+    let close: Vec<char> = core::iter::once(']')
+        .chain(core::iter::repeat_n('=', level))
+        .chain(core::iter::once(']'))
         .collect();
     (from..chars.len()).find(|&at| chars.get(at..).is_some_and(|rest| rest.starts_with(&close)))
 }
@@ -280,7 +280,7 @@ impl Parser<'_> {
 
 /// # Errors
 /// Fails when the file uses more than assignments of strings and tables.
-pub fn parse(text: &str) -> Result<BTreeMap<String, Value>, String> {
+pub(crate) fn parse(text: &str) -> Result<BTreeMap<String, Value>, String> {
     let mut vars = BTreeMap::new();
     let tokens = tokenize(text)?;
     Parser {

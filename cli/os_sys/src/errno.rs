@@ -2,8 +2,8 @@
 pub struct ErrnoGuard(::errno::Errno);
 
 impl ErrnoGuard {
-    pub fn save() -> ErrnoGuard {
-        ErrnoGuard(::errno::errno())
+    pub fn save() -> Self {
+        Self(::errno::errno())
     }
 }
 

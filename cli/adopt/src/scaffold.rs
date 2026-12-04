@@ -145,9 +145,7 @@ const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
 const DX_TOML_PATTERN: &str = "/dx\\.toml$";
 
 fn dx_toml_schema_url() -> String {
-    format!(
-        "https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json"
-    )
+    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
 }
 
 fn render_editor_recommendations(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
@@ -1179,12 +1177,8 @@ mod tests {
     #[test]
     fn a_gitlab_pin_moves_only_the_commit() {
         let old = super::render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
-        let merged = super::merge_owned(
-            super::FileKind::GitlabPin,
-            &old,
-            &super::render_gitlab_caller(),
-        )
-        .expect("merge");
+        let merged =
+            merge_owned(FileKind::GitlabPin, &old, &super::render_gitlab_caller()).expect("merge");
         assert_eq!(merged, super::render_gitlab_caller());
     }
 
@@ -1379,7 +1373,7 @@ mod tests {
             .collect()
     }
 
-    fn root_builds(files: &[(&str, &str)]) -> Vec<(String, super::FileKind)> {
+    fn root_builds(files: &[(&str, &str)]) -> Vec<(String, FileKind)> {
         let scratch = dx_test_scratch::scratch("dx-adopt-root-build-").unwrap();
         for (path, text) in files {
             std::fs::write(scratch.path().join(path), text).expect("file");
@@ -1398,7 +1392,7 @@ mod tests {
             root_builds(&[("README.md", "hi\n")]),
             [(
                 super::with_header(super::Ownership::Once, "BUILD.bazel", ""),
-                super::FileKind::WriteOnce
+                FileKind::WriteOnce
             )]
         );
     }
@@ -1462,13 +1456,10 @@ mod tests {
 
     #[test]
     fn init_keeps_an_existing_root_build() {
-        assert_eq!(
-            root_builds(&[("BUILD", "")]),
-            [] as [(String, crate::scaffold::FileKind); 0]
-        );
+        assert_eq!(root_builds(&[("BUILD", "")]), [] as [(String, FileKind); 0]);
         assert_eq!(
             root_builds(&[("BUILD.bazel", "")]),
-            [] as [(String, crate::scaffold::FileKind); 0]
+            [] as [(String, FileKind); 0]
         );
     }
 
@@ -2098,8 +2089,7 @@ mod tests {
             root["eslint.options"]["overrideConfigFile"],
             "${workspaceFolder}/eslint.config.mjs"
         );
-        let gopls: serde_json::Value =
-            serde_json::from_str(super::GOPLS).expect("gopls json");
+        let gopls: serde_json::Value = serde_json::from_str(super::GOPLS).expect("gopls json");
         for (key, view) in gopls.as_object().into_iter().flatten() {
             assert_eq!(&root[key.as_str()], view, "{key}");
         }
@@ -2107,7 +2097,7 @@ mod tests {
 
     #[test]
     fn scala_workspace_gets_metals_java_home() {
-        let extensions = std::collections::BTreeSet::from([".scala".to_string()]);
+        let extensions = std::collections::BTreeSet::from([".scala".to_owned()]);
         let value = editor_settings_value(&extensions, &EditorTools::default());
         assert_eq!(
             value["metals.javaHome"],
@@ -2304,7 +2294,7 @@ mod tests {
     const OLD_SHA: &str = "0000000000000000000000000000000000000000";
 
     fn old_ci() -> String {
-        render_consumer_caller().replace(super::CONSUMER_WORKFLOW_PIN, OLD_SHA)
+        render_consumer_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA)
     }
 
     fn refreshed(root: &std::path::Path) -> Vec<String> {

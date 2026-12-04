@@ -2,7 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
 use crate::edit::request::plans::paket_tokens;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_id_is_lowercased_in_the_url() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = core::cell::RefCell::new(Vec::new());
         outdated(
             "nuget",
             &[PAKET.to_owned()],

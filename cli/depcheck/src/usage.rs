@@ -159,7 +159,7 @@ pub fn is_test_file(eco: Language, path: &Path) -> bool {
         }
         Language::Ocaml | Language::Ansible => s.contains("/test/") || s.contains("/tests/"),
         Language::Perl => {
-            std::path::Path::new(&name)
+            Path::new(&name)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("t"))
                 || s.contains("/t/")
@@ -701,8 +701,8 @@ pub fn cmd_usage(
     eco: Language,
     manifest: &Path,
     sources: &Path,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     if !manifest.exists() {
         return Err(reported(

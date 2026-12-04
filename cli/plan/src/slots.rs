@@ -1,9 +1,9 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
+use core::ops::Range;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ pub use dx_process::slot_pool::{
     BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, available_memory, cgroup_limit_in,
     lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path, slots_dir,
 };
-use dx_worktree::host::{self, Host, Server, SystemHost};
+use dx_worktree::host::{self, Host as _, Server, SystemHost};
 
 pub const WAITING_FOR_BUILD_SLOT_CODE: &str = "waiting_for_build_slot";
 pub const BUILD_SLOT_SKIPPED_CODE: &str = "build_slot_skipped";
@@ -363,7 +363,7 @@ pub fn share_report(
         per_slot_scaled(memory, per_slot),
         per_slot_scaled(reserved, per_slot),
     )?;
-    let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let cpus = std::thread::available_parallelism().map_or(1, core::num::NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
     let with_new = held(&dir, size.counted(), usize::MAX);
     Some(ShareReport {
@@ -444,7 +444,7 @@ fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) 
         .filter(|(_, path)| waiting(path))
         .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
     let mut kept: Vec<PathBuf> = Vec::new();
-    for label in std::iter::once(own.to_owned())
+    for label in core::iter::once(own.to_owned())
         .chain(holders)
         .chain(waiters)
     {
@@ -819,8 +819,8 @@ pub enum WaitReason {
 impl WaitReason {
     fn as_str(self) -> &'static str {
         match self {
-            WaitReason::Held => "held",
-            WaitReason::Pressure => "pressure",
+            Self::Held => "held",
+            Self::Pressure => "pressure",
         }
     }
 }
@@ -851,14 +851,14 @@ struct Reading<'a> {
         clippy::option_option,
         reason = "the outer option is whether the probe ran, the inner whether it found pressure"
     )]
-    value: std::cell::Cell<Option<Option<bool>>>,
+    value: core::cell::Cell<Option<Option<bool>>>,
 }
 
 impl<'a> Reading<'a> {
     fn new(pressure: Option<&'a dyn Pressure>) -> Self {
         Self {
             pressure,
-            value: std::cell::Cell::new(None),
+            value: core::cell::Cell::new(None),
         }
     }
 
@@ -1045,13 +1045,13 @@ fn acquire_reserving(
 #[derive(Debug)]
 struct Busy(String);
 
-impl std::fmt::Display for Busy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Busy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for Busy {}
+impl core::error::Error for Busy {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
@@ -1106,8 +1106,8 @@ pub struct Gate {
 #[derive(Clone)]
 struct Clock(Arc<dyn Fn() -> Instant + Send + Sync>);
 
-impl std::fmt::Debug for Clock {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for Clock {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Clock")
     }
 }
@@ -1116,8 +1116,8 @@ impl std::fmt::Debug for Clock {
 #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
 struct Reaper(Arc<dyn Fn(&[PathBuf], u64) -> usize + Send + Sync>);
 
-impl std::fmt::Debug for Reaper {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for Reaper {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Reaper")
     }
 }
@@ -1125,8 +1125,8 @@ impl std::fmt::Debug for Reaper {
 #[derive(Clone)]
 struct Reclaimer(Arc<dyn Fn() -> Option<String> + Send + Sync>);
 
-impl std::fmt::Debug for Reclaimer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for Reclaimer {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Reclaimer")
     }
 }
@@ -1141,8 +1141,8 @@ impl HostResources {
     #[must_use]
     pub fn detect() -> Option<Self> {
         let memory = available_memory()?;
-        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-        Some(HostResources {
+        let cpus = std::thread::available_parallelism().map_or(1, core::num::NonZeroUsize::get);
+        Some(Self {
             memory,
             cpus: u64::try_from(cpus).unwrap_or(1),
         })
@@ -1158,7 +1158,7 @@ struct Resources {
 
 impl Gate {
     pub fn new(dir: PathBuf, count: usize, label: String, json: bool) -> Self {
-        Gate {
+        Self {
             dir,
             count,
             pool: count,
@@ -1181,7 +1181,7 @@ impl Gate {
 
     #[must_use]
     pub fn slot_memory(self, bytes: u64) -> Self {
-        Gate {
+        Self {
             slot_bytes: bytes,
             ..self
         }
@@ -1189,12 +1189,12 @@ impl Gate {
 
     #[must_use]
     pub fn waiting_at_most(self, wait: Option<Duration>) -> Self {
-        Gate { wait, ..self }
+        Self { wait, ..self }
     }
 
     #[must_use]
     pub fn reaping(self, reap: impl Fn(&[PathBuf], u64) -> usize + Send + Sync + 'static) -> Self {
-        Gate {
+        Self {
             reaper: Some(Reaper(Arc::new(reap))),
             ..self
         }
@@ -1220,7 +1220,7 @@ impl Gate {
 
     #[must_use]
     pub fn reclaiming(self, reclaim: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self {
-        Gate {
+        Self {
             reclaimer: Some(Reclaimer(Arc::new(reclaim))),
             ..self
         }
@@ -1228,7 +1228,7 @@ impl Gate {
 
     #[must_use]
     pub fn sharing(self, cpus: u64, memory: u64, reserved: u64) -> Self {
-        Gate {
+        Self {
             resources: Some(Resources {
                 cpus,
                 memory,
@@ -1240,7 +1240,7 @@ impl Gate {
 
     #[must_use]
     pub fn reserving(self, pool: usize) -> Self {
-        Gate {
+        Self {
             pool: pool.max(self.count),
             ..self
         }
@@ -1248,7 +1248,7 @@ impl Gate {
 
     #[must_use]
     pub fn extra(self, extras: usize, remote: bool) -> Self {
-        Gate {
+        Self {
             extras,
             remote,
             ..self
@@ -1257,7 +1257,7 @@ impl Gate {
 
     #[cfg(test)]
     fn with_clock(self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
-        Gate {
+        Self {
             clock: Clock(Arc::new(clock)),
             ..self
         }
@@ -1265,7 +1265,7 @@ impl Gate {
 
     #[must_use]
     pub fn with_pressure(self, pressure: Arc<dyn Pressure>) -> Self {
-        Gate { pressure, ..self }
+        Self { pressure, ..self }
     }
 
     fn layout(&self) -> Layout {
@@ -1285,7 +1285,15 @@ impl Gate {
     ) -> Option<Self> {
         let args: Vec<OsString> = std::env::args_os().skip(1).collect();
         let host = HostResources::detect()?;
-        Self::from_args(workspace, env_get, json, bazel_options, setting, host, &args)
+        Self::from_args(
+            workspace,
+            env_get,
+            json,
+            bazel_options,
+            setting,
+            host,
+            &args,
+        )
     }
 
     fn from_args(
@@ -1347,10 +1355,10 @@ impl Gate {
         let reclaim_in = workspace.to_path_buf();
         let admission = admit::Limits::new(setting, memory, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
-        Some(Gate {
+        Some(Self {
             warm,
             admission,
-            ..Gate::new(dir, count, workspace.display().to_string(), json)
+            ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
                 .slot_memory(per_slot)
                 .extra(extras, remote)
@@ -1398,13 +1406,16 @@ impl Gate {
         self.take_warming(command, err, events, self.warm.clone())
     }
 
-    fn take_warming<W: Warm>(
+    fn take_warming<W>(
         &self,
         command: Command,
         err: &mut dyn Write,
         events: &mut dyn Write,
         warm: Option<W>,
-    ) -> Result<Option<Slot>, Stop> {
+    ) -> Result<Option<Slot>, Stop>
+    where
+        W: Warm,
+    {
         let json = self.json;
         let started = (self.clock.0)();
         let mut keep = warm.map(KeepWarm::new);
@@ -1721,7 +1732,7 @@ struct KeepWarm<W: Warm> {
 
 impl<W: Warm> KeepWarm<W> {
     fn new(warm: W) -> Self {
-        KeepWarm {
+        Self {
             warm,
             state: Warming::Unknown,
         }
@@ -1776,7 +1787,12 @@ impl<W: Warm> KeepWarm<W> {
 
 impl<W: Warm> Drop for KeepWarm<W> {
     fn drop(&mut self) {
-        if let Warming::On { ping, .. } = &mut self.state
+        if let Warming::On {
+            ping,
+            pid: _,
+            every: _,
+            due: _,
+        } = &mut self.state
             && let Some(child) = ping.take()
         {
             self.warm.stop(child);
@@ -1846,7 +1862,7 @@ pub struct Phase {
 impl Phase {
     #[must_use]
     pub fn new(command: Command) -> Self {
-        Phase {
+        Self {
             command,
             asked: false,
             slot: None,
@@ -1883,7 +1899,7 @@ pub struct AfterFirstLine<W: Write> {
 
 impl<W: Write> AfterFirstLine<W> {
     pub fn new(inner: W, pending: Vec<u8>) -> Self {
-        AfterFirstLine { inner, pending }
+        Self { inner, pending }
     }
 }
 
@@ -1897,7 +1913,7 @@ impl<W: Write> Write for AfterFirstLine<W> {
             Some(end) => {
                 let (line, rest) = buf.split_at(end + 1);
                 self.inner.write_all(line)?;
-                let pending = std::mem::take(&mut self.pending);
+                let pending = core::mem::take(&mut self.pending);
                 self.inner.write_all(&pending)?;
                 self.inner.write_all(rest)?;
                 Ok(buf.len())

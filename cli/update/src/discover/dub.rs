@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
@@ -123,7 +123,7 @@ mod tests {
             .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
             .collect();
         assert_eq!(listed, [("semver", "0.8.0", "0.9.1")]);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]
@@ -132,7 +132,7 @@ mod tests {
         let text = [SELECTIONS.to_owned()];
         assert_eq!(
             outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            [] as [crate::discover::Candidate; 0]
+            [] as [Candidate; 0]
         );
         let found = outdated("dub", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);

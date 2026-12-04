@@ -131,7 +131,7 @@ fn finds_the_exe_runfiles_for_an_extensionless_argv0() {
     std::fs::write(dir.join("app.launch"), "").unwrap();
     assert_eq!(descriptor_path(&dir.join("app")), dir.join("app.launch"));
     let resolver = Resolver::for_executable(&dir.join("app")).unwrap();
-    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree.clone()));
+    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree));
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn plans_from_a_runfiles_tree() {
     std::fs::write(main.join("x.phar"), "").unwrap();
     std::fs::write(main.join("t.php/vendor/autoload.php"), "").unwrap();
     let resolver = Resolver::for_executable(&dir.join("app.exe")).unwrap();
-    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree.clone()));
+    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree));
     let descriptor = parse(GOOD).unwrap();
 
     let none = plan(&resolver, &descriptor, &|_| None).unwrap();
@@ -328,7 +328,7 @@ fn runs_the_program_and_passes_the_exit_code() {
 fn parses_unset_lines_apart_from_items() {
     let parsed = parse("program=x\nunset=QT_PLUGIN_PATH\n").unwrap();
     assert_eq!(parsed.unset, ["QT_PLUGIN_PATH"]);
-    assert_eq!(parsed.items, [] as [crate::launch::Item; 0]);
+    assert_eq!(parsed.items, [] as [Item; 0]);
 }
 
 #[test]
@@ -387,7 +387,7 @@ fn run_scrubs_unset_variables() {
 fn parses_env_lines_apart_from_items() {
     let parsed = parse("program=x\nenv=MIX_HOME\tC:/a b\n").unwrap();
     assert_eq!(parsed.env, [("MIX_HOME".to_owned(), "C:/a b".to_owned())]);
-    assert_eq!(parsed.items, [] as [crate::launch::Item; 0]);
+    assert_eq!(parsed.items, [] as [Item; 0]);
 }
 
 #[test]
@@ -408,7 +408,7 @@ fn command_sets_descriptor_env() {
 #[cfg(unix)]
 #[test]
 fn command_forwards_non_utf8_arguments() {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let plan = Plan {
         program: PathBuf::from("prog"),
         args: Vec::new(),
@@ -435,7 +435,7 @@ fn parses_env_dir_and_env_default_lines() {
         [("ERL_ROOTDIR".to_owned(), "_main/otp/bin/erl".to_owned())]
     );
     assert_eq!(parsed.env_default, [("HOME".to_owned(), "/tmp".to_owned())]);
-    assert_eq!(parsed.items, [] as [crate::launch::Item; 0]);
+    assert_eq!(parsed.items, [] as [Item; 0]);
 }
 
 #[test]
@@ -449,7 +449,7 @@ fn env_default_applies_only_when_unset_or_empty() {
     let empty = child_env(&resolver, &descriptor, &|_| Some(OsString::new())).unwrap();
     assert_eq!(empty, unset);
     let set = child_env(&resolver, &descriptor, &|_| Some(OsString::from("/h"))).unwrap();
-    assert_eq!(set, [] as [(std::string::String, std::string::String); 0]);
+    assert_eq!(set, [] as [(String, String); 0]);
 }
 
 #[test]

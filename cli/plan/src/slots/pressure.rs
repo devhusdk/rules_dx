@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use core::fmt::Debug;
 use std::time::{Duration, Instant};
 
 pub const PSI_HIGH: f64 = 10.0;

@@ -1,5 +1,5 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec, run_within_until,
@@ -131,14 +131,14 @@ fn windows_args(line: &str) -> Vec<String> {
                 }
                 in_arg = true;
                 if chars.next_if_eq(&'"').is_some() {
-                    arg.extend(std::iter::repeat_n('\\', count / 2));
+                    arg.extend(core::iter::repeat_n('\\', count / 2));
                     if count % 2 == 1 {
                         arg.push('"');
                     } else {
                         quoted = !quoted;
                     }
                 } else {
-                    arg.extend(std::iter::repeat_n('\\', count));
+                    arg.extend(core::iter::repeat_n('\\', count));
                 }
             }
             '"' => {
@@ -147,7 +147,7 @@ fn windows_args(line: &str) -> Vec<String> {
             }
             ' ' | '\t' if !quoted => {
                 if in_arg {
-                    args.push(std::mem::take(&mut arg));
+                    args.push(core::mem::take(&mut arg));
                     in_arg = false;
                 }
             }
@@ -348,8 +348,11 @@ fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
         timeout: Duration::from_secs(3600),
         descendants: Descendants::Owned,
     };
-    let ChildOutcome::Finished { stdout, .. } =
-        run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
+    let ChildOutcome::Finished {
+        stdout,
+        exit: _,
+        stderr: _,
+    } = run_within_until(&spec, CleanupBudget::STANDARD, stop).ok()?
     else {
         return None;
     };
@@ -625,7 +628,7 @@ impl Host for SystemHost {
         let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
         run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
             .is_ok_and(|outcome| {
-                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
+                matches!(outcome, ChildOutcome::Finished { exit, stdout: _, stderr: _ } if exit.code() == Some(0))
             })
     }
 
@@ -814,7 +817,7 @@ mod tests {
         let sub = dir.path().join("sub");
         std::fs::create_dir_all(&sub).expect("sub");
         assert!(!process_in(dir.path()));
-        let mut child = std::process::Command::new("cat")
+        let mut child = Command::new("cat")
             .stdin(std::process::Stdio::piped())
             .current_dir(&sub)
             .spawn()
@@ -833,7 +836,7 @@ mod tests {
         let bin = tempfile::tempdir().expect("bin");
         let git = bin.path().join("git");
         std::os::unix::fs::symlink("/bin/cat", &git).expect("link");
-        let mut child = std::process::Command::new(&git)
+        let mut child = Command::new(&git)
             .stdin(std::process::Stdio::piped())
             .current_dir(dir.path())
             .spawn()
@@ -909,7 +912,7 @@ mod tests {
             std::fs::create_dir_all(dir.join(sub)).expect("dir");
             std::fs::write(dir.join(sub).join("f"), vec![0u8; 100]).expect("file");
         }
-        let calls = std::cell::Cell::new(0);
+        let calls = core::cell::Cell::new(0);
         let stop = || {
             calls.set(calls.get() + 1);
             (calls.get() > 1).then_some(15)
@@ -985,10 +988,7 @@ mod tests {
         let root = scratch.path().join("root");
         std::fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
             .expect("contents");
-        assert_eq!(
-            scan_downloads(&[root], &|| None),
-            [] as [crate::host::Download; 0]
-        );
+        assert_eq!(scan_downloads(&[root], &|| None), [] as [Download; 0]);
     }
 
     #[test]
@@ -998,13 +998,10 @@ mod tests {
         download(&root, "aaa", &[("file", 100)]);
         download(&root, "bbb", &[("file", 100)]);
         assert_eq!(
-            scan_downloads(std::slice::from_ref(&root), &|| None).len(),
+            scan_downloads(core::slice::from_ref(&root), &|| None).len(),
             2
         );
-        assert_eq!(
-            scan_downloads(&[root], &|| Some(15)),
-            [] as [crate::host::Download; 0]
-        );
+        assert_eq!(scan_downloads(&[root], &|| Some(15)), [] as [Download; 0]);
     }
 
     #[cfg(unix)]

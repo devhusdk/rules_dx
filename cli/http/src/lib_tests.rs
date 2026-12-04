@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use super::*;
 
@@ -111,7 +111,7 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mut
     drop(out.flush());
     if let Reply::Stall(..) = reply {
         drop(out.set_read_timeout(Some(Duration::from_secs(30))));
-        drop(std::io::copy(&mut reader, &mut std::io::sink()));
+        drop(io::copy(&mut reader, &mut io::sink()));
     }
 }
 
@@ -218,7 +218,7 @@ fn a_stalled_server_fails_after_the_idle_timeout() {
         .sha256(&url, &[], 10_000_000)
         .expect_err("stalled");
     assert!(
-        matches!(&error, Error::Transport { url: failed, .. } if *failed == url),
+        matches!(&error, Error::Transport { url: failed, message: _ } if *failed == url),
         "{error}"
     );
     assert_eq!(server.requests().len(), 2, "the stall is retried");
@@ -241,7 +241,10 @@ fn a_refused_connection_is_reported() {
     let url = format!("http://{}/a", listener.local_addr().expect("address"));
     drop(listener);
     let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
-    assert!(matches!(&error, Error::Transport { .. }), "{error}");
+    assert!(
+        matches!(&error, Error::Transport { url: _, message: _ }),
+        "{error}"
+    );
 }
 
 #[test]
@@ -333,7 +336,10 @@ fn no_proxy_hosts_skip_the_proxy() {
         .expect("client")
         .bytes(&url, &[], 1024)
         .expect_err("nothing listens");
-    assert!(matches!(&error, Error::Transport { .. }), "{error}");
+    assert!(
+        matches!(&error, Error::Transport { url: _, message: _ }),
+        "{error}"
+    );
     assert_eq!(proxy.requests(), [] as [String; 0]);
 }
 
@@ -373,7 +379,7 @@ fn a_bad_proxy_variable_fails_only_the_requests_that_use_it() {
 
 const CA: &str = include_str!("../testdata/ca.pem");
 
-fn bundle_env(path: &std::path::Path) -> impl Fn(&str) -> Option<String> {
+fn bundle_env(path: &Path) -> impl Fn(&str) -> Option<String> {
     let path = path.display().to_string();
     move |name| (name == CA_BUNDLE_ENV).then(|| path.clone())
 }
@@ -547,7 +553,7 @@ fn without_redirects_the_3xx_answer_is_returned() {
     );
 }
 
-fn entries(dir: &std::path::Path) -> Vec<String> {
+fn entries(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("list")
         .map(|entry| {
@@ -593,6 +599,9 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
     let error = client(once())
         .download_to(&url, &[], &dest, 1024)
         .expect_err("cut");
-    assert!(matches!(error, Error::Transport { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Transport { url: _, message: _ }),
+        "{error}"
+    );
     assert_eq!(entries(dir.path()), [] as [String; 0]);
 }

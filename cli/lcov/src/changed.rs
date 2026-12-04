@@ -32,16 +32,16 @@ impl ChangedResult {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            ChangedResult::Pass => "pass",
-            ChangedResult::Fail => "fail",
-            ChangedResult::NotApplicable => "not-applicable",
-            ChangedResult::Incomplete => "incomplete",
+            Self::Pass => "pass",
+            Self::Fail => "fail",
+            Self::NotApplicable => "not-applicable",
+            Self::Incomplete => "incomplete",
         }
     }
 
     #[must_use]
     pub fn ok(self) -> bool {
-        matches!(self, ChangedResult::Pass | ChangedResult::NotApplicable)
+        matches!(self, Self::Pass | Self::NotApplicable)
     }
 }
 
@@ -65,7 +65,7 @@ fn unquote(raw: &str) -> String {
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
     else {
-        return raw.to_string();
+        return raw.to_owned();
     };
     let mut bytes = Vec::with_capacity(inner.len());
     let mut chars = inner.bytes().peekable();
@@ -166,10 +166,7 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
 
 #[must_use]
 pub fn all_lines(text: &str) -> BTreeSet<u32> {
-    text.lines()
-        .zip(1_u32..)
-        .map(|(_, number)| number)
-        .collect()
+    text.lines().zip(1u32..).map(|(_, number)| number).collect()
 }
 
 fn find_key<'a, V>(map: &'a BTreeMap<String, V>, key: &str) -> Option<&'a V> {

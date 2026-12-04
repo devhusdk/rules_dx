@@ -64,7 +64,7 @@ fn identity_in_two_lists_fails() {
     bad.review.insert("AGPL-3.0-only".to_owned());
     assert!(matches!(
         bad.validate(),
-        Err(PolicyProblem::MultiListed { .. })
+        Err(PolicyProblem::MultiListed { identity: _ })
     ));
 }
 
@@ -225,8 +225,8 @@ fn upgrade_within_range_retains_acceptance_at_identity_match() {
         version: "1.9.0".to_owned(),
         ..finding()
     };
-    assert!(!is_obsolete(&exception(), std::slice::from_ref(&upgraded)));
-    check_applies(&exception(), std::slice::from_ref(&upgraded))
+    assert!(!is_obsolete(&exception(), core::slice::from_ref(&upgraded)));
+    check_applies(&exception(), core::slice::from_ref(&upgraded))
         .expect("upgrade retains acceptance");
     assert!(license_exception_covers(&exception(), &upgraded));
 }
@@ -239,9 +239,9 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
     };
     assert!(!is_obsolete(
         &exception(),
-        std::slice::from_ref(&out_of_range)
+        core::slice::from_ref(&out_of_range)
     ));
-    check_applies(&exception(), std::slice::from_ref(&out_of_range))
+    check_applies(&exception(), core::slice::from_ref(&out_of_range))
         .expect("identity still applies");
     assert!(!license_exception_covers(&exception(), &out_of_range));
     let bad_scope = LicenseException {
@@ -486,10 +486,7 @@ fn loader_converts_doc_shape_to_domain_records() {
 fn loader_defaults_missing_sections_to_the_base_and_stays_closed() {
     let policy = load("").expect("empty document loads");
     assert_eq!(policy, shipped());
-    assert_eq!(
-        load_licenses(Some(" \n")),
-        Ok(shipped())
-    );
+    assert_eq!(load_licenses(Some(" \n")), Ok(shipped()));
     assert!(policy.tables.allow.contains("MIT"));
     assert!(policy.sets.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty());
     assert_eq!(policy.distribution, Distribution::default());
@@ -508,7 +505,10 @@ fn loader_rejects_unknown_fields_typos_and_malformed_toml() {
         "[distribution]\ndistributed = [\"//cli:dx\"]\n",
     ] {
         assert!(
-            matches!(load(bad), Err(PolicyProblem::InvalidLicensesToml { .. })),
+            matches!(
+                load(bad),
+                Err(PolicyProblem::InvalidLicensesToml { message: _ })
+            ),
             "{bad:?} must fail as invalid TOML"
         );
     }
@@ -647,13 +647,19 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
         "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"\"\n",
     ] {
         assert!(
-            matches!(load(bad), Err(PolicyProblem::ExceptionMissingField { .. })),
+            matches!(
+                load(bad),
+                Err(PolicyProblem::ExceptionMissingField { field: _ })
+            ),
             "{bad:?} must fail on empty inventory field"
         );
     }
     let typo = "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\nlicence = \"x\"\n";
     assert!(
-        matches!(load(typo), Err(PolicyProblem::InvalidLicensesToml { .. })),
+        matches!(
+            load(typo),
+            Err(PolicyProblem::InvalidLicensesToml { message: _ })
+        ),
         "typo'd inventory key must fail as invalid TOML"
     );
 }
@@ -697,7 +703,13 @@ fn inventory_texts_parse_validate_and_imply_present() {
         "copyright = [\"Copyright Meta\"]\n".to_owned(),
     ] {
         assert!(
-            matches!(load(&entry(&bad)), Err(PolicyProblem::InventoryText { .. })),
+            matches!(
+                load(&entry(&bad)),
+                Err(PolicyProblem::InventoryText {
+                    package: _,
+                    message: _
+                })
+            ),
             "{bad:?} must be rejected"
         );
     }
@@ -774,7 +786,7 @@ fn merged_tables_are_validated_and_exceptions_keep_root_lines() {
     let clash = "[policy.distributed]\nallow = [\"MPL-2.0\"]\n";
     assert!(matches!(
         load(clash),
-        Err(PolicyProblem::MultiListed { .. })
+        Err(PolicyProblem::MultiListed { identity: _ })
     ));
     let root = "\n[[exception]]\npackage = \"a\"\nset = \"cargo\"\nlicense = \"MPL-2.0\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2999-01-01\"\n";
     let policy = load(root).expect("merged");

@@ -5,8 +5,8 @@ pub enum Repo<'a> {
     Canonical(&'a str),
 }
 
-impl std::fmt::Display for Repo<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Repo<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Repo::Local => Ok(()),
             Repo::Apparent(name) => write!(f, "@{name}"),

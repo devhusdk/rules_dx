@@ -7,14 +7,14 @@
     )
 )]
 
+use core::time::Duration;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_atomic_fs::commit::{TreeSwap, publish_tree_swap, recover_tree_swap};
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
-use prost::Message;
+use prost::Message as _;
 use serde::Deserialize;
 
 pub const MARKER_FILE_NAME: &str = ".rules_dx_managed";
@@ -74,8 +74,8 @@ impl From<dx_atomic_fs::commit::LockError> for Error {
     fn from(error: dx_atomic_fs::commit::LockError) -> Self {
         use dx_atomic_fs::commit::LockError;
         match error {
-            LockError::Busy { path, holder } => Error::Busy { path, holder },
-            LockError::LockFailed { path, reason } => Error::LockFailed { path, reason },
+            LockError::Busy { path, holder } => Self::Busy { path, holder },
+            LockError::LockFailed { path, reason } => Self::LockFailed { path, reason },
         }
     }
 }
@@ -84,8 +84,8 @@ impl From<dx_atomic_fs::commit::CommitError> for Error {
     fn from(error: dx_atomic_fs::commit::CommitError) -> Self {
         use dx_atomic_fs::commit::CommitError;
         match error {
-            CommitError::Install { reason } => Error::Install { reason },
-            CommitError::Foreign { path, reason } => Error::Unmanaged {
+            CommitError::Install { reason } => Self::Install { reason },
+            CommitError::Foreign { path, reason } => Self::Unmanaged {
                 path,
                 detail: reason,
             },
@@ -173,7 +173,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
     })?;
     if metadata.tools.is_empty() {
         return Err(Error::InvalidTool {
-            reason: "metadata carries no tools".to_string(),
+            reason: "metadata carries no tools".to_owned(),
         });
     }
     let mut claimed: Vec<(String, String)> = Vec::new();
@@ -183,7 +183,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
         .map(|tool| {
             if tool.bin_name.is_empty() {
                 return Err(Error::InvalidTool {
-                    reason: "tool with empty bin_name".to_string(),
+                    reason: "tool with empty bin_name".to_owned(),
                 });
             }
             if tool.owner.is_empty() {
@@ -196,7 +196,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
                     reason: format!("tool '{}' has no host names", tool.bin_name),
                 });
             }
-            let logical: Vec<&String> = std::iter::once(&tool.bin_name)
+            let logical: Vec<&String> = core::iter::once(&tool.bin_name)
                 .chain(tool.aliases.iter())
                 .collect();
             for name in &logical {

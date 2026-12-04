@@ -22,7 +22,7 @@ pub struct TagFilter {
 
 impl TagFilter {
     #[must_use]
-    pub fn from_options(options: &[String]) -> TagFilter {
+    pub fn from_options(options: &[String]) -> Self {
         let mut value: Option<&str> = None;
         let mut tokens = options.iter();
         while let Some(token) = tokens.next() {
@@ -35,11 +35,11 @@ impl TagFilter {
                 value = tokens.next().map(String::as_str);
             }
         }
-        TagFilter::parse(value.unwrap_or_default())
+        Self::parse(value.unwrap_or_default())
     }
 
-    fn parse(value: &str) -> TagFilter {
-        let mut filter = TagFilter::default();
+    fn parse(value: &str) -> Self {
+        let mut filter = Self::default();
         for tag in value
             .split(',')
             .map(str::trim)

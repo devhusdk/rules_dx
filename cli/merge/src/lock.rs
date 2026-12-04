@@ -199,7 +199,8 @@ pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize
         }
     }
     let version = |text: &str| {
-        members(text).and_then(|all| find(&all, "\"lockFileVersion\"").map(|v| v.trim().to_owned()))
+        let all = members(text)?;
+        find(&all, "\"lockFileVersion\"").map(|v| v.trim().to_owned())
     };
     let (ours_version, theirs_version) = (version(ours), version(theirs));
     let base_version = version(base);

@@ -21,32 +21,32 @@ pub enum UpdateSet {
 }
 
 impl UpdateSet {
-    pub const ALL: [UpdateSet; 18] = [
-        UpdateSet::Bazel,
-        UpdateSet::Cabal,
-        UpdateSet::Cargo,
-        UpdateSet::Composer,
-        UpdateSet::Containers,
-        UpdateSet::Cpan,
-        UpdateSet::GithubActions,
-        UpdateSet::Go,
-        UpdateSet::Hex,
-        UpdateSet::Julia,
-        UpdateSet::Maven,
-        UpdateSet::Npm,
-        UpdateSet::NuGet,
-        UpdateSet::Opam,
-        UpdateSet::Pins,
-        UpdateSet::Pub,
-        UpdateSet::Ruby,
-        UpdateSet::SwiftPm,
+    pub const ALL: [Self; 18] = [
+        Self::Bazel,
+        Self::Cabal,
+        Self::Cargo,
+        Self::Composer,
+        Self::Containers,
+        Self::Cpan,
+        Self::GithubActions,
+        Self::Go,
+        Self::Hex,
+        Self::Julia,
+        Self::Maven,
+        Self::Npm,
+        Self::NuGet,
+        Self::Opam,
+        Self::Pins,
+        Self::Pub,
+        Self::Ruby,
+        Self::SwiftPm,
     ];
 
-    pub const BUILTIN: [UpdateSet; 4] = [
-        UpdateSet::Bazel,
-        UpdateSet::Containers,
-        UpdateSet::GithubActions,
-        UpdateSet::Pins,
+    pub const BUILTIN: [Self; 4] = [
+        Self::Bazel,
+        Self::Containers,
+        Self::GithubActions,
+        Self::Pins,
     ];
 
     #[must_use]
@@ -57,48 +57,48 @@ impl UpdateSet {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            UpdateSet::Bazel => "bazel",
-            UpdateSet::Cabal => "cabal",
-            UpdateSet::Cargo => "cargo",
-            UpdateSet::Composer => "composer",
-            UpdateSet::Containers => "containers",
-            UpdateSet::Cpan => "cpan",
-            UpdateSet::GithubActions => "github-actions",
-            UpdateSet::Go => "go",
-            UpdateSet::Hex => "hex",
-            UpdateSet::Julia => "julia",
-            UpdateSet::Maven => "maven",
-            UpdateSet::Npm => "npm",
-            UpdateSet::NuGet => "nuget",
-            UpdateSet::Opam => "opam",
-            UpdateSet::Pins => "pins",
-            UpdateSet::Pub => "pub",
-            UpdateSet::Ruby => "ruby",
-            UpdateSet::SwiftPm => "swiftpm",
+            Self::Bazel => "bazel",
+            Self::Cabal => "cabal",
+            Self::Cargo => "cargo",
+            Self::Composer => "composer",
+            Self::Containers => "containers",
+            Self::Cpan => "cpan",
+            Self::GithubActions => "github-actions",
+            Self::Go => "go",
+            Self::Hex => "hex",
+            Self::Julia => "julia",
+            Self::Maven => "maven",
+            Self::Npm => "npm",
+            Self::NuGet => "nuget",
+            Self::Opam => "opam",
+            Self::Pins => "pins",
+            Self::Pub => "pub",
+            Self::Ruby => "ruby",
+            Self::SwiftPm => "swiftpm",
         }
     }
 
     #[must_use]
-    pub fn parse(text: &str) -> Option<UpdateSet> {
+    pub fn parse(text: &str) -> Option<Self> {
         match text {
-            "bazel" => Some(UpdateSet::Bazel),
-            "cabal" => Some(UpdateSet::Cabal),
-            "cargo" => Some(UpdateSet::Cargo),
-            "composer" => Some(UpdateSet::Composer),
-            "containers" => Some(UpdateSet::Containers),
-            "cpan" => Some(UpdateSet::Cpan),
-            "github-actions" => Some(UpdateSet::GithubActions),
-            "go" => Some(UpdateSet::Go),
-            "hex" => Some(UpdateSet::Hex),
-            "julia" => Some(UpdateSet::Julia),
-            "maven" => Some(UpdateSet::Maven),
-            "npm" => Some(UpdateSet::Npm),
-            "nuget" => Some(UpdateSet::NuGet),
-            "opam" => Some(UpdateSet::Opam),
-            "pins" => Some(UpdateSet::Pins),
-            "pub" => Some(UpdateSet::Pub),
-            "ruby" => Some(UpdateSet::Ruby),
-            "swiftpm" => Some(UpdateSet::SwiftPm),
+            "bazel" => Some(Self::Bazel),
+            "cabal" => Some(Self::Cabal),
+            "cargo" => Some(Self::Cargo),
+            "composer" => Some(Self::Composer),
+            "containers" => Some(Self::Containers),
+            "cpan" => Some(Self::Cpan),
+            "github-actions" => Some(Self::GithubActions),
+            "go" => Some(Self::Go),
+            "hex" => Some(Self::Hex),
+            "julia" => Some(Self::Julia),
+            "maven" => Some(Self::Maven),
+            "npm" => Some(Self::Npm),
+            "nuget" => Some(Self::NuGet),
+            "opam" => Some(Self::Opam),
+            "pins" => Some(Self::Pins),
+            "pub" => Some(Self::Pub),
+            "ruby" => Some(Self::Ruby),
+            "swiftpm" => Some(Self::SwiftPm),
             _ => None,
         }
     }
@@ -115,14 +115,14 @@ impl UpdateSet {
 
     #[must_use]
     pub fn spans_manifests(self) -> bool {
-        matches!(self, UpdateSet::Cargo | UpdateSet::GithubActions)
+        matches!(self, Self::Cargo | Self::GithubActions)
     }
 
     #[must_use]
     pub fn needs_update_refresh(self) -> bool {
         !matches!(
             self,
-            UpdateSet::Bazel | UpdateSet::Containers | UpdateSet::GithubActions | UpdateSet::Pins
+            Self::Bazel | Self::Containers | Self::GithubActions | Self::Pins
         )
     }
 }

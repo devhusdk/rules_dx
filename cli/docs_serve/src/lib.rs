@@ -1,12 +1,12 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
@@ -26,7 +26,7 @@ pub struct Handle {
 }
 
 impl Site {
-    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Site> {
+    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((host, port))?;
         let trimmed = base.trim_matches('/');
         let prefix = if trimmed.is_empty() {
@@ -34,7 +34,7 @@ impl Site {
         } else {
             format!("/{trimmed}/")
         };
-        Ok(Site {
+        Ok(Self {
             listener,
             root,
             prefix,
@@ -102,11 +102,11 @@ impl Drop for Handle {
     }
 }
 
-fn loopback_for(addr: &SocketAddr) -> std::net::IpAddr {
+fn loopback_for(addr: &SocketAddr) -> core::net::IpAddr {
     if addr.ip().is_unspecified() {
         match addr {
-            SocketAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
-            SocketAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+            SocketAddr::V4(_) => core::net::Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => core::net::Ipv6Addr::LOCALHOST.into(),
         }
     } else {
         addr.ip()
@@ -208,7 +208,7 @@ fn percent_decode(text: &str) -> Option<String> {
             if !hex.iter().all(u8::is_ascii_hexdigit) {
                 return None;
             }
-            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+            out.push(u8::from_str_radix(core::str::from_utf8(&hex).ok()?, 16).ok()?);
         } else {
             out.push(byte);
         }
@@ -276,7 +276,7 @@ fn reply(
 mod tests {
     use super::*;
     use dx_test_scratch::{scratch, write};
-    use std::io::Read;
+    use std::io::Read as _;
 
     struct Response {
         status: u16,

@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-pub type RuleSettings = BTreeMap<String, String>;
+pub(crate) type RuleSettings = BTreeMap<String, String>;
 
-pub fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
+pub(crate) fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
     let root = match ext {
         "toml" => serde_json::to_value(text.parse::<toml::Table>().ok()?).ok()?,
         "json" => serde_json::from_str(text).ok()?,
@@ -53,7 +53,7 @@ fn collect(
             }
         }
         Value::Array(items) => {
-            let setting = std::iter::once(label).chain(path.iter().map(String::as_str));
+            let setting = core::iter::once(label).chain(path.iter().map(String::as_str));
             let setting = setting.collect::<Vec<_>>().join(" ");
             for item in items {
                 found
@@ -150,11 +150,11 @@ fn fold_options(settings: &RuleSettings, other: &RuleSettings) -> RuleSettings {
     folded
 }
 
-pub fn rule_report(tool: &str, old: &RuleSettings, new: &RuleSettings) -> Vec<String> {
+pub(crate) fn rule_report(tool: &str, old: &RuleSettings, new: &RuleSettings) -> Vec<String> {
     let (old, new) = (&fold_options(old, new), &fold_options(new, old));
     let mut lines = Vec::new();
     let (mut enabled, mut off, mut changed) = (0, 0, 0);
-    for rule in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
+    for rule in old.keys().chain(new.keys()) {
         match (old.get(rule), new.get(rule)) {
             (None, Some(after)) if !disabled(after) => {
                 enabled += 1;

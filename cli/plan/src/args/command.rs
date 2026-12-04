@@ -60,35 +60,32 @@ impl WorkflowVerb {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            WorkflowVerb::Build => "build",
-            WorkflowVerb::Test => "test",
-            WorkflowVerb::Coverage => "coverage",
-            WorkflowVerb::Bench => "bench",
-            WorkflowVerb::Run => "run",
-            WorkflowVerb::Fetch => "fetch",
-            WorkflowVerb::Vendor => "vendor",
+            Self::Build => "build",
+            Self::Test => "test",
+            Self::Coverage => "coverage",
+            Self::Bench => "bench",
+            Self::Run => "run",
+            Self::Fetch => "fetch",
+            Self::Vendor => "vendor",
         }
     }
 
     #[must_use]
     pub fn bazel_command(self) -> &'static str {
         match self {
-            WorkflowVerb::Bench => "test",
-            other @ (WorkflowVerb::Build
-            | WorkflowVerb::Test
-            | WorkflowVerb::Coverage
-            | WorkflowVerb::Run
-            | WorkflowVerb::Fetch
-            | WorkflowVerb::Vendor) => other.name(),
+            Self::Bench => "test",
+            other @ (Self::Build
+            | Self::Test
+            | Self::Coverage
+            | Self::Run
+            | Self::Fetch
+            | Self::Vendor) => other.name(),
         }
     }
 
     #[must_use]
     pub fn collects_reports(self) -> bool {
-        matches!(
-            self,
-            WorkflowVerb::Test | WorkflowVerb::Coverage | WorkflowVerb::Bench
-        )
+        matches!(self, Self::Test | Self::Coverage | Self::Bench)
     }
 }
 
@@ -554,39 +551,39 @@ impl Command {
     #[must_use]
     pub fn meta(self) -> &'static CommandMeta {
         match self {
-            Command::Security => &SECURITY,
-            Command::License => &LICENSE,
-            Command::Lint => &LINT,
-            Command::Typecheck => &TYPECHECK,
-            Command::Format => &FORMAT,
-            Command::Generate => &GENERATE,
-            Command::Build => &BUILD,
-            Command::Test => &TEST,
-            Command::Coverage => &COVERAGE,
-            Command::Bench => &BENCH,
-            Command::Run => &RUN,
-            Command::Deploy => &DEPLOY,
-            Command::Check => &CHECK,
-            Command::Clean => &CLEAN,
-            Command::Update => &UPDATE,
-            Command::Sync => &SYNC,
-            Command::Init => &INIT,
-            Command::Upgrade => &UPGRADE,
-            Command::Status => &STATUS,
-            Command::Watch => &WATCH,
-            Command::Completion => &COMPLETION,
-            Command::Docs => &DOCS,
-            Command::Worktree => &WORKTREE,
-            Command::Fuzz => &FUZZ,
-            Command::Config => &CONFIG,
-            Command::Fetch => &FETCH,
-            Command::Lock => &LOCK,
+            Self::Security => &SECURITY,
+            Self::License => &LICENSE,
+            Self::Lint => &LINT,
+            Self::Typecheck => &TYPECHECK,
+            Self::Format => &FORMAT,
+            Self::Generate => &GENERATE,
+            Self::Build => &BUILD,
+            Self::Test => &TEST,
+            Self::Coverage => &COVERAGE,
+            Self::Bench => &BENCH,
+            Self::Run => &RUN,
+            Self::Deploy => &DEPLOY,
+            Self::Check => &CHECK,
+            Self::Clean => &CLEAN,
+            Self::Update => &UPDATE,
+            Self::Sync => &SYNC,
+            Self::Init => &INIT,
+            Self::Upgrade => &UPGRADE,
+            Self::Status => &STATUS,
+            Self::Watch => &WATCH,
+            Self::Completion => &COMPLETION,
+            Self::Docs => &DOCS,
+            Self::Worktree => &WORKTREE,
+            Self::Fuzz => &FUZZ,
+            Self::Config => &CONFIG,
+            Self::Fetch => &FETCH,
+            Self::Lock => &LOCK,
         }
     }
 
     #[must_use]
     pub fn pipe_list() -> String {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         Self::value_variants()
             .iter()
             .map(|command| command.name())
@@ -606,7 +603,7 @@ impl Command {
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         Self::from_str(text, false).ok()
     }
 
@@ -659,7 +656,7 @@ impl Command {
 
     #[must_use]
     pub fn supports_here(self) -> bool {
-        super::grammar::accepts_long(self, "here") && self != Command::Watch
+        super::grammar::accepts_long(self, "here") && self != Self::Watch
     }
 
     #[must_use]
@@ -669,8 +666,7 @@ impl Command {
 
     #[must_use]
     pub fn supports_fail_on(self) -> bool {
-        super::grammar::accepts_long(self, "fail-on")
-            && !matches!(self, Command::Watch | Command::Bench)
+        super::grammar::accepts_long(self, "fail-on") && !matches!(self, Self::Watch | Self::Bench)
     }
 
     #[must_use]
@@ -745,7 +741,7 @@ mod tests {
 
     #[test]
     fn every_json_command_writes_the_common_envelope() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants()
             .iter()
             .copied()
@@ -780,7 +776,7 @@ mod tests {
 
     #[test]
     fn support_sets_are_pinned() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let all = Command::value_variants();
         let set = |pred: fn(Command) -> bool| -> Vec<Command> {
             all.iter().copied().filter(|c| pred(*c)).collect()
@@ -851,7 +847,7 @@ mod tests {
     #[test]
     fn apply_commands_are_exactly_the_grammar_apply_owners() {
         use super::owners::APPLY_COMMANDS;
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             assert_eq!(
                 APPLY_COMMANDS.contains(command),
@@ -893,7 +889,7 @@ mod tests {
 
     #[test]
     fn command_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let commands = [
             Command::Security,
             Command::License,
@@ -938,7 +934,7 @@ mod tests {
 
     #[test]
     fn registry_names_round_trip_and_reject_excluded_commands() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             assert_eq!(Command::parse(command.name()), Some(*command));
         }
@@ -992,7 +988,7 @@ mod tests {
 
     #[test]
     fn fallback_usage_registry_is_single_sourced() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let list = Command::pipe_list();
         let missing_text = super::super::ArgsError::MissingCommand.to_string();
         let unknown_text = super::super::help::unknown_command_text("bogus");
@@ -1016,7 +1012,7 @@ mod tests {
 
     #[test]
     fn scope_defaults_partition_covers_all_commands() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let policy = command.scope_policy();
             assert!(
@@ -1073,7 +1069,7 @@ mod tests {
 
     #[test]
     fn value_sets_and_man_parity_are_pinned() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let bad_output = super::super::ArgsError::BadOutput {
             value: "yaml".to_owned(),
         }
@@ -1128,7 +1124,7 @@ mod tests {
 
     #[test]
     fn dx_man_page_sections_every_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let bytes = super::super::grammar::man_page().expect("man page renders");
         let page = String::from_utf8(bytes).expect("man page is utf-8");
         assert!(
@@ -1163,7 +1159,7 @@ mod tests {
 
     #[test]
     fn required_slot_reads_whole_words_of_the_usage_tail() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let Some(slot) = command.required_slot() else {
                 continue;
@@ -1193,7 +1189,7 @@ mod tests {
 
     #[test]
     fn every_command_that_needs_a_positional_spells_it_in_its_usage() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let mut required: Vec<(&str, Option<&str>)> = Command::value_variants()
             .iter()
             .filter(|command| matches!(command, Command::Completion | Command::Watch))
@@ -1214,7 +1210,7 @@ mod tests {
 
     #[test]
     fn table_covers_every_command_exactly_once() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(COMMANDS.len(), Command::value_variants().len());
         for (index, entry) in COMMANDS.iter().enumerate() {
             assert_eq!(
@@ -1256,7 +1252,7 @@ mod tests {
 
     #[test]
     fn every_workflow_verb_is_the_command_it_runs() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let mut verbs: Vec<&'static str> = Vec::new();
         for command in Command::value_variants() {
             let Some(verb) = command.workflow_verb() else {

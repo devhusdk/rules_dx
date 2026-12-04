@@ -56,10 +56,7 @@ fn slot_holder_helper() {
     };
     let _slot = acquire(Path::new(&dir), 1, "helper-tree", &mut |_| {}).expect("slot");
     std::fs::write(Path::new(&dir).join("held"), b"1").expect("marker");
-    drop(std::io::Read::read_to_end(
-        &mut std::io::stdin(),
-        &mut Vec::new(),
-    ));
+    drop(io::Read::read_to_end(&mut io::stdin(), &mut Vec::new()));
 }
 
 fn another_pass<T>(dir: &Path, waiter: &std::thread::JoinHandle<T>) {
@@ -296,9 +293,9 @@ fn held_extras_under_pressure_add_no_paused_suffix() {
         })
         .collect();
     let start = Instant::now();
-    let ticks = std::sync::atomic::AtomicU32::new(0);
+    let ticks = core::sync::atomic::AtomicU32::new(0);
     let clock = move || {
-        let n = ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let n = ticks.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         start + PRESSURE_WAIT * (n + 1)
     };
     let gate = remote_gate(&dir, true, Some(true)).with_clock(clock);
@@ -312,11 +309,11 @@ fn held_extras_under_pressure_add_no_paused_suffix() {
 }
 
 #[derive(Debug)]
-struct Switch(std::sync::atomic::AtomicBool);
+struct Switch(core::sync::atomic::AtomicBool);
 
 impl Pressure for Switch {
     fn high(&self) -> Option<bool> {
-        Some(self.0.load(std::sync::atomic::Ordering::SeqCst))
+        Some(self.0.load(core::sync::atomic::Ordering::SeqCst))
     }
 }
 
@@ -345,12 +342,12 @@ fn a_free_base_slot_waits_under_pressure_while_another_is_held() {
     let scratch = dx_test_scratch::scratch("dx-slots-base-pressure-").unwrap();
     let dir = scratch.path().join("slots");
     let fill = try_take(&dir, 2, "fill").expect("try").expect("fill");
-    let switch = Arc::new(Switch(std::sync::atomic::AtomicBool::new(true)));
+    let switch = Arc::new(Switch(core::sync::atomic::AtomicBool::new(true)));
     let (waiter, rx) = spawn_take(base_gate(&dir, switch.clone()));
     announced(&rx);
     another_pass(&dir, &waiter);
     assert!(!waiter.is_finished());
-    switch.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    switch.0.store(false, core::sync::atomic::Ordering::SeqCst);
     let (slot, err, events) = waiter.join().expect("join");
     assert_eq!(slot.index, 1);
     assert_eq!(
@@ -398,8 +395,8 @@ fn a_normal_wait_reports_the_held_reason() {
     let scratch = dx_test_scratch::scratch("dx-slots-base-held-").unwrap();
     let dir = scratch.path().join("slots");
     let fill = try_take(&dir, 1, "fill").expect("try").expect("fill");
-    let gate = Gate::new(dir.clone(), 1, "gate".to_owned(), true)
-        .with_pressure(Arc::new(Fixed(Some(false))));
+    let gate =
+        Gate::new(dir, 1, "gate".to_owned(), true).with_pressure(Arc::new(Fixed(Some(false))));
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(fill);
@@ -494,9 +491,9 @@ fn share_splits_the_host_over_held_slots() {
 #[cfg(unix)]
 #[test]
 fn a_child_forked_while_a_slot_is_held_keeps_it_until_exec() {
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let _spawning = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-slots-fork-").unwrap();
     let dir = scratch.path().join("slots");
@@ -733,7 +730,7 @@ fn rules_dx_reserve_ignores_the_environment() {
 
 #[test]
 fn auto_gate_reserve_is_the_shared_reserve_range() {
-    for gib in [4_u64, 8, 12, 16, 24, 64] {
+    for gib in [4u64, 8, 12, 16, 24, 64] {
         let memory = gib << 30;
         let reserved = u64::from(u16::try_from(DEFAULT_NESTED_BAZEL_SLOTS).expect("slots fit u16"))
             * BYTES_PER_NESTED_BAZEL;
@@ -747,7 +744,7 @@ fn auto_gate_reserve_is_the_shared_reserve_range() {
 fn a_consumer_gate_leaves_the_held_reserve_alone() {
     let scratch = dx_test_scratch::scratch("dx-slots-reserve-held-").unwrap();
     let dir = scratch.path().join("dx").join("slots");
-    let memory = 16_u64 << 30;
+    let memory = 16u64 << 30;
     let reserve = dx_process::slot_pool::reserve_range(memory, DEFAULT_NESTED_BAZEL_SLOTS);
     let held = dx_process::slot_pool::hold_reserve(&dir, reserve.clone());
     assert_eq!(held.busy, [] as [usize; 0]);
@@ -1016,7 +1013,7 @@ fn slot_runner_passes_the_share_to_children() {
     let dir = scratch.path().join("slots");
     let mut slot = try_take(&dir, 1, "env").expect("try").expect("free");
     slot.sizing = Some(Arc::new(ShareSizing {
-        dir: dir.clone(),
+        dir: dir,
         indices: vec![0],
         own: 0,
         resources: Resources {
@@ -1045,7 +1042,7 @@ fn slot_runner_passes_the_share_to_children() {
 fn a_gate_ignores_slot_env_set_after_it_was_built() {
     let scratch = dx_test_scratch::scratch("dx-slots-gate-env-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
-    let nested = std::cell::Cell::new(false);
+    let nested = core::cell::Cell::new(false);
     let get = |name: &str| match name {
         "XDG_CACHE_HOME" => Some(cache.clone()),
         SLOT_ENV_VAR => nested.get().then(|| "1".to_owned()),
@@ -1061,7 +1058,11 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
         slot,
         Ok(Some(Slot {
             sizing: Some(_),
-            ..
+            _file: _,
+            reserve: _,
+            holder: _,
+            index: _,
+            token: _
         }))
     ));
     assert!(
@@ -1077,13 +1078,13 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
 fn counting(
     message: Option<&'static str>,
 ) -> (
-    Arc<std::sync::atomic::AtomicUsize>,
+    Arc<core::sync::atomic::AtomicUsize>,
     impl Fn() -> Option<String> + Send + Sync + 'static,
 ) {
-    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let calls = Arc::new(core::sync::atomic::AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
     let reclaim = move || {
-        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        counter.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         message.map(str::to_owned)
     };
     (calls, reclaim)
@@ -1100,7 +1101,7 @@ fn take_runs_the_reclaimer_once_and_reports_it() {
         let gate =
             Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), json).reclaiming(reclaim);
         let (_slot, err, events) = take_gate(&gate);
-        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(calls.load(core::sync::atomic::Ordering::SeqCst), 1);
         assert_eq!(err, format!("dx: {RECLAIMED}\n"));
         if !json {
             assert!(events.is_empty(), "text mode writes no events");
@@ -1137,14 +1138,14 @@ fn hold_for_a_command_without_a_build_slot_never_reclaims() {
         assert!(slot.is_none(), "{command:?}");
         assert!(err.is_empty() && events.is_empty(), "{command:?}");
     }
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(calls.load(core::sync::atomic::Ordering::SeqCst), 0);
     let mut err = Vec::new();
     let slot = gate
         .hold(Command::Build, &mut err, &mut Vec::new())
         .expect("hold");
     assert!(slot.is_some());
     assert_eq!(
-        calls.load(std::sync::atomic::Ordering::SeqCst),
+        calls.load(core::sync::atomic::Ordering::SeqCst),
         1,
         "a build reclaims"
     );
@@ -1157,7 +1158,7 @@ fn a_quiet_reclaim_prints_nothing() {
     let gate =
         Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), true).reclaiming(reclaim);
     let (_slot, err, events) = take_gate(&gate);
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(calls.load(core::sync::atomic::Ordering::SeqCst), 1);
     assert!(err.is_empty(), "{err}");
     assert!(events.is_empty(), "{events}");
 }
@@ -1174,7 +1175,7 @@ fn take_reclaims_when_slots_are_disabled() {
         .take(Command::Test, &mut err, &mut Vec::new())
         .expect("take");
     assert!(slot.is_none());
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(calls.load(core::sync::atomic::Ordering::SeqCst), 1);
     let text = String::from_utf8(err).expect("utf8");
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 2, "{text}");
@@ -1193,7 +1194,7 @@ fn a_nested_take_without_a_gate_never_reclaims() {
             take(Command::Build, &mut Vec::new(), &mut Vec::new()).expect("take")
         })
     });
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(calls.load(core::sync::atomic::Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -1338,7 +1339,7 @@ fn a_second_taker_waits_until_the_first_drops() {
     let first = acquire(&dir, 1, "tree-a", &mut |_| {}).expect("first");
     assert_eq!(first.index, 0);
     let mut seen = Vec::new();
-    let second_dir = dir.clone();
+    let second_dir = dir;
     let (sender, receiver) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
         let mut holders = Vec::new();
@@ -1493,7 +1494,7 @@ fn a_broken_queue_still_gates() {
     assert!(enqueue(&dir, "").is_err());
     let held = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("held");
     let (sender, receiver) = std::sync::mpsc::channel();
-    let waiter_dir = dir.clone();
+    let waiter_dir = dir;
     let waiter = std::thread::spawn(move || {
         acquire(&waiter_dir, 1, "b", &mut |holder| {
             sender.send(holder.to_owned()).expect("send");
@@ -1639,7 +1640,7 @@ fn a_rules_dx_run_keeps_consumers_off_the_reserve() {
 }
 
 fn count(n: usize) -> BuildSlots {
-    BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"))
+    BuildSlots::Count(core::num::NonZeroUsize::new(n).expect("n"))
 }
 
 #[test]
@@ -1761,7 +1762,7 @@ fn a_count_gate_waits_on_the_take_past_n() {
     let scratch = dx_test_scratch::scratch("dx-slots-count-wait-").unwrap();
     let dir = scratch.path().join("slots");
     let size = sizing(count(2), 64 << 30, 0).expect("sizing");
-    let gate = Gate::new(dir.clone(), size.count, "fill".to_owned(), false)
+    let gate = Gate::new(dir, size.count, "fill".to_owned(), false)
         .reserving(size.pool)
         .extra(size.extras, false);
     let (first, _, _) = take_gate(&gate);
@@ -1801,7 +1802,7 @@ fn a_rules_dx_run_waits_for_a_consumer_on_the_reserve() {
         .expect("consumer");
     assert_eq!(consumer.index, 1);
     drop(fill);
-    let gate = Gate::new(dir.clone(), 1, "r".to_owned(), true).reserving(2);
+    let gate = Gate::new(dir, 1, "r".to_owned(), true).reserving(2);
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(consumer);
@@ -2060,7 +2061,7 @@ fn an_unopenable_slot_file_is_skipped() {
 #[cfg(unix)]
 #[test]
 fn read_only_slot_file_still_counts() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-slots-readonly-").unwrap();
     let dir = scratch.path().join("slots");
     std::fs::create_dir_all(&dir).expect("dir");
@@ -2077,7 +2078,7 @@ fn read_only_slot_file_still_counts() {
 #[cfg(unix)]
 #[test]
 fn a_read_only_reserve_slot_still_reserves() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-slots-readonly-reserve-").unwrap();
     let dir = scratch.path().join("slots");
     std::fs::create_dir_all(&dir).expect("dir");
@@ -2309,10 +2310,10 @@ fn a_waiter_polls_while_it_waits() {
     let scratch = dx_test_scratch::scratch("dx-slots-poll-").unwrap();
     let dir = scratch.path().join("slots");
     let first = acquire(&dir, 1, "tree-a", &mut |_| {}).expect("first");
-    let polls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let polls = Arc::new(core::sync::atomic::AtomicUsize::new(0));
     let seen = polls.clone();
     let (polled, poll_seen) = std::sync::mpsc::channel();
-    let waiter_dir = dir.clone();
+    let waiter_dir = dir;
     let waiter = std::thread::spawn(move || {
         acquire_with(
             &waiter_dir,
@@ -2320,7 +2321,7 @@ fn a_waiter_polls_while_it_waits() {
             "tree-b",
             &mut |_, _| {},
             &mut || {
-                seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                seen.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
                 polled.send(()).unwrap_or_default();
             },
             &mut |_, _| {},
@@ -2334,7 +2335,7 @@ fn a_waiter_polls_while_it_waits() {
     }
     drop(first);
     let slot = waiter.join().expect("join");
-    let after = polls.load(std::sync::atomic::Ordering::SeqCst);
+    let after = polls.load(core::sync::atomic::Ordering::SeqCst);
     assert!(after >= 2);
     drop(slot);
 }
@@ -2385,10 +2386,10 @@ fn busy_gate(dir: &Path, wait: Duration) -> (Gate, Slot) {
     ))
     .0;
     let start = Instant::now();
-    let ticks = std::sync::atomic::AtomicU64::new(0);
+    let ticks = core::sync::atomic::AtomicU64::new(0);
     let gate = Gate::new(dir.to_path_buf(), 1, "/w/me".to_owned(), true)
         .with_clock(move || {
-            start + Duration::from_secs(ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
+            start + Duration::from_secs(ticks.fetch_add(1, core::sync::atomic::Ordering::SeqCst))
         })
         .waiting_at_most(Some(wait));
     (gate, holder)
@@ -2438,7 +2439,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let dir = scratch.path().join("slots");
     let holder = take_gate(&Gate::new(dir.clone(), 1, "/w/holder".to_owned(), false)).0;
     let queued = enqueue(&dir, "/w/waiter").expect("queued");
-    let (gate, calls) = recording(Gate::new(dir.clone(), 1, "/w/me".to_owned(), true), 2);
+    let (gate, calls) = recording(Gate::new(dir, 1, "/w/me".to_owned(), true), 2);
     let (waiter, rx) = spawn_take(gate);
     announced(&rx);
     drop(queued);

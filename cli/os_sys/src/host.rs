@@ -8,7 +8,7 @@ pub fn watch_parent(command: &mut std::process::Command) {
 #[cfg(unix)]
 #[must_use]
 pub fn server_idle(lock: &Path) -> Option<bool> {
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as _;
     let file = std::fs::File::open(lock).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.uid() != crate::process::user_id() {

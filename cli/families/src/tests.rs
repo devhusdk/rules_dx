@@ -30,9 +30,9 @@ fn file_name_entry_is_wanted_by_its_file_name() {
     ])
     .expect("parse");
     assert_eq!(merged[0].file_names, vec!["Xfile".to_owned()]);
-    let named = std::collections::BTreeSet::from(["Xfile".to_owned()]);
+    let named = BTreeSet::from(["Xfile".to_owned()]);
     assert!(merged[0].wanted(&named));
-    assert!(!merged[0].wanted(&std::collections::BTreeSet::new()));
+    assert!(!merged[0].wanted(&BTreeSet::new()));
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn tool_entry_is_wanted_only_with_its_files_and_its_selected_tool() {
         .expect("parse");
     let mut entry = merged[0].clone();
     entry.tools = vec!["xlint".to_owned()];
-    let marks = |names: &[&str]| -> std::collections::BTreeSet<String> {
+    let marks = |names: &[&str]| -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
     };
     assert!(!entry.wanted(&marks(&[".x"])));
@@ -56,10 +56,9 @@ fn license_entry_is_wanted_by_its_accepted_license() {
         r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [], "licenses": ["some-eula"]}}"#,
     ])
     .expect("parse");
-    let accepted = std::collections::BTreeSet::from([license_mark("some-eula")]);
+    let accepted = BTreeSet::from([license_mark("some-eula")]);
     assert!(merged[0].wanted(&accepted));
-    let other =
-        std::collections::BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
+    let other = BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
     assert!(!merged[0].wanted(&other));
 }
 
@@ -83,12 +82,12 @@ fn every_quality_language_is_wanted_by_a_file() {
             "{ext} is in {files:?}"
         );
     }
-    assert!(!quality_languages().is_empty());
+    assert_ne!(quality_languages(), []);
 }
 
 #[test]
 fn every_language_aspect_label_is_listed_once() {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for language in core_quality().iter().chain(quality_languages()) {
         for command in ["format", "lint", "typecheck"] {
             for label in language
@@ -226,7 +225,7 @@ fn every_docs_extension_has_one_aspect_file() {
             assert!(seen.is_none(), "{ext} is in {seen:?} and {}", language.bzl);
         }
     }
-    assert!(!docs_languages().is_empty());
+    assert_ne!(docs_languages(), []);
 }
 
 #[test]
@@ -268,10 +267,7 @@ fn setup_flags_follow_the_named_languages() {
         ],
     );
     assert_eq!(setup_flags(["rust", "python"]), vec![python, rust]);
-    assert_eq!(
-        setup_flags(["cc", "go"]),
-        [] as [(std::string::String, std::vec::Vec<std::string::String>); 0]
-    );
+    assert_eq!(setup_flags(["cc", "go"]), [] as [(String, Vec<String>); 0]);
 }
 
 #[test]
@@ -376,7 +372,7 @@ fn command_looks_up_a_tool_of_a_language() {
     ] {
         assert!(rust.contains(&label), "{label}: {rust:?}");
     }
-    assert!(language_commands("haskell").is_empty());
+    assert_eq!(language_commands("haskell"), [] as [&str; 0]);
 }
 
 #[test]
@@ -388,8 +384,8 @@ fn repo_relative_drops_the_rules_dx_repo() {
 #[test]
 fn resolvers_name_the_setup_hub_resolver_labels() {
     assert_eq!(resolvers("zig"), ["@rules_dx//zig/private/tools/lock"]);
-    assert!(resolvers("go").is_empty());
-    assert!(resolvers("kotlin").is_empty());
+    assert_eq!(resolvers("go"), [] as [std::string::String; 0]);
+    assert_eq!(resolvers("kotlin"), [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -405,7 +401,10 @@ fn installed_lists_every_family_id_of_the_aspect_files() {
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted);
-    assert!(installed(["nope.bzl%real_nope_lint_aspect"]).is_empty());
+    assert_eq!(
+        installed(["nope.bzl%real_nope_lint_aspect"]),
+        [] as [std::string::String; 0]
+    );
 }
 
 #[test]

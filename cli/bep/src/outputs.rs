@@ -100,11 +100,14 @@ pub fn read_output_events(reader: impl BufRead) -> OutputEvents {
     events
 }
 
-fn read_events<R: BufRead>(
+fn read_events<R>(
     lines: &mut EventLines<R>,
     events: &mut OutputEvents,
     ledger: &mut EventLedger,
-) -> Result<(), BepError> {
+) -> Result<(), BepError>
+where
+    R: BufRead,
+{
     for next in lines.by_ref() {
         let (line_no, mut event) = next?;
         let object = event
@@ -676,7 +679,10 @@ mod tests {
             None,
         )
         .expect_err("unreadable line");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     fn one_target_stream() -> String {
@@ -769,7 +775,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("object files");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -874,7 +883,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("child id");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -890,7 +902,7 @@ mod tests {
             err,
             BepError::MalformedEvent {
                 reason,
-                ..
+                line: _
             } if reason.contains("fileSets must be an array")
         ));
     }
@@ -941,12 +953,12 @@ mod tests {
         let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": []}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
         let stream = r#"{"id": {}, "completed": {"success": true}}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
     }
 
@@ -979,22 +991,22 @@ mod tests {
         let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": {}}}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
         let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": ["dx_results"]}}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
         let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": {}}]}}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
         let stream = r#"{"id": {"targetCompleted": {"label": "//q:a"}}, "completed": {"success": true, "outputGroup": [{"name": "dx_results", "fileSets": [{}]}]}}"#;
         assert!(matches!(
             collect_account(Cursor::new(stream), &config(), &artifacts, None),
-            Err(BepError::MalformedEvent { .. })
+            Err(BepError::MalformedEvent { line: _, reason: _ })
         ));
     }
 
@@ -1055,7 +1067,10 @@ mod tests {
         };
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("uri missing");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -1160,7 +1175,10 @@ mod tests {
         );
         let err = collect_account(Cursor::new("[1,2]\n"), &config(), &artifacts, None)
             .expect_err("array");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
         let err = collect_account(
             Cursor::new(r#"{"completed": {"success": true}}"#),
             &config(),
@@ -1168,7 +1186,10 @@ mod tests {
             None,
         )
         .expect_err("no id");
-        assert!(matches!(err, BepError::MalformedEvent { .. }));
+        assert!(matches!(
+            err,
+            BepError::MalformedEvent { line: _, reason: _ }
+        ));
     }
 
     #[test]
@@ -1190,7 +1211,7 @@ mod tests {
     #[test]
     fn remote_uris_fail_without_network_fetch() {
         struct NoReadReader {
-            reads: std::cell::Cell<usize>,
+            reads: core::cell::Cell<usize>,
         }
         impl ArtifactReader for NoReadReader {
             fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
@@ -1207,7 +1228,7 @@ mod tests {
         ]
         .join("\n");
         let reader = NoReadReader {
-            reads: std::cell::Cell::new(0),
+            reads: core::cell::Cell::new(0),
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &reader, None).expect_err("remote");
@@ -1219,7 +1240,7 @@ mod tests {
         );
         assert_eq!(reader.reads.get(), 0);
         let probe = NoReadReader {
-            reads: std::cell::Cell::new(0),
+            reads: core::cell::Cell::new(0),
         };
         assert!(probe.read_artifact(Path::new("/out/a.pb")).is_err());
         assert_eq!(probe.reads.get(), 1);
@@ -1325,10 +1346,10 @@ mod tests {
             Some(dir.path()),
         )
         .expect_err("nameless bytestream must fail");
-        assert!(matches!(err, BepError::UnsupportedUri { .. }));
+        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
         let err = collect_account(Cursor::new(stream), &config(), &artifacts, None)
             .expect_err("no workspace");
-        assert!(matches!(err, BepError::UnsupportedUri { .. }));
+        assert!(matches!(err, BepError::UnsupportedUri { uri: _ }));
     }
 
     #[test]
@@ -1343,13 +1364,19 @@ mod tests {
         };
         let err =
             collect_account(Cursor::new(stream), &config(), &artifacts, None).expect_err("missing");
-        assert!(matches!(err, BepError::UnreadableArtifact { .. }));
+        assert!(matches!(
+            err,
+            BepError::UnreadableArtifact {
+                path: _,
+                message: _
+            }
+        ));
     }
 
     #[test]
     fn duplicate_artifacts_deduplicated() {
         struct CountingReader {
-            reads: std::cell::Cell<usize>,
+            reads: core::cell::Cell<usize>,
         }
         impl ArtifactReader for CountingReader {
             fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
@@ -1364,7 +1391,7 @@ mod tests {
         ]
         .join("\n");
         let reader = CountingReader {
-            reads: std::cell::Cell::new(0),
+            reads: core::cell::Cell::new(0),
         };
         let got = collect_account(Cursor::new(stream), &config(), &reader, None)
             .expect("collect")
@@ -1435,7 +1462,7 @@ mod tests {
             let result =
                 collect_account(Cursor::new(stream), &config(), &artifacts, Some(dir.path()));
             assert!(
-                matches!(result, Err(BepError::MalformedEvent { .. })),
+                matches!(result, Err(BepError::MalformedEvent { line: _, reason: _ })),
                 "{name} {prefix}: {result:?}"
             );
         }
@@ -1477,7 +1504,7 @@ mod tests {
             assert!(problem.starts_with("line 5: invalid JSON"), "{problem}");
         }
         let links = account(&CollectorConfig::new("dx_links").expect("group"));
-        assert!(links.targets.is_empty());
+        assert_eq!(links.targets, [] as [TargetOutput; 0]);
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
             aspects: BTreeSet::new(),

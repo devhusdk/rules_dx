@@ -65,6 +65,7 @@ fn sibling_dir(path: &Path) -> std::path::PathBuf {
     }
 }
 
+#[must_use]
 pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
     if candidate == target || sibling_dir(candidate) != sibling_dir(target) {
         return false;
@@ -287,6 +288,7 @@ impl StagedFile {
         self.staging.as_file_mut()
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         self.staging.path()
     }
@@ -476,7 +478,7 @@ mod tests {
         let mut staged = StagedFile::create(&dest).expect("stage");
         staged.file_mut().write_all(b"partial").expect("write");
         drop(staged);
-        assert!(dir_entries(scratch.path()).is_empty());
+        assert_eq!(dir_entries(scratch.path()), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -926,7 +928,7 @@ mod tests {
         let path = scratch.path().join(".commit.lock");
         let held = open_lock_file(&path);
         lock_exclusive(&held, Duration::from_secs(10)).expect("hold lock");
-        let waiter_path = path.clone();
+        let waiter_path = path;
         let (blocked, waiting) = std::sync::mpsc::channel();
         let waiter = std::thread::spawn(move || {
             let file = open_lock_file(&waiter_path);

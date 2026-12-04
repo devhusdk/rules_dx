@@ -4,13 +4,19 @@ use super::ArgsError;
 use super::command::Command;
 use super::grammar::{Cli, option_at};
 
-fn skip_flag<S: AsRef<OsStr>>(args: &[S], index: usize, arg: &str) -> usize {
+fn skip_flag<S>(args: &[S], index: usize, arg: &str) -> usize
+where
+    S: AsRef<OsStr>,
+{
     let next = args.get(index + 1).and_then(|next| next.as_ref().to_str());
     let used_next = option_at(arg, next).is_some_and(|option| option.used_next);
     index + 1 + usize::from(used_next)
 }
 
-pub fn help_command_in<S: AsRef<OsStr>>(args: &[S]) -> Option<Command> {
+pub fn help_command_in<S>(args: &[S]) -> Option<Command>
+where
+    S: AsRef<OsStr>,
+{
     let mut index = 0;
     while let Some(raw) = args.get(index) {
         let arg = raw.as_ref().to_str()?;
@@ -26,7 +32,10 @@ pub fn help_command_in<S: AsRef<OsStr>>(args: &[S]) -> Option<Command> {
     None
 }
 
-pub(crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsError> {
+pub(crate) fn help_verb_error_in<S>(args: &[S]) -> Option<ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     let mut index = 0;
     let mut help_at: Option<usize> = None;
     while let Some(raw) = args.get(index) {
@@ -83,7 +92,7 @@ pub(crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsErro
 }
 
 pub(crate) fn unknown_command_text(word: &str) -> String {
-    use clap::CommandFactory;
+    use clap::CommandFactory as _;
     let root = Cli::command();
     let names: Vec<String> = root
         .get_subcommands()
@@ -98,7 +107,7 @@ pub(crate) fn unknown_command_text(word: &str) -> String {
 }
 
 pub(crate) fn render_top_help() -> String {
-    use clap::CommandFactory;
+    use clap::CommandFactory as _;
     let mut out = String::new();
     if let Some(about) = Cli::command().get_about() {
         out.push_str(&format!("dx - {about}\n\n"));
@@ -362,7 +371,7 @@ mod tests {
 
     #[test]
     fn every_command_has_two_examples_that_parse() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let lines: Vec<&&str> = super::EXAMPLES
                 .iter()
@@ -374,7 +383,7 @@ mod tests {
                 let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
                 let outcome = parse(&words);
                 assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { .. })),
+                    !matches!(outcome, Err(ArgsError::Usage { text: _ })),
                     "stale example `dx {line}`: {outcome:?}"
                 );
             }
@@ -383,7 +392,7 @@ mod tests {
 
     #[test]
     fn every_command_has_a_help_subcommand() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let root = super::super::grammar::cli_command();
         for command in Command::value_variants() {
             assert!(
@@ -478,7 +487,7 @@ mod tests {
 
     #[test]
     fn per_command_help_names_owned_flags_and_reconciles_bazel_naming() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let clean = match parse(&strings(&["clean", "--help"])) {
             Err(ArgsError::Help { text }) => text,
             other => panic!("clean --help: want Help, got {other:?}"),
@@ -623,7 +632,7 @@ mod tests {
 
     #[test]
     fn output_line_names_only_accepted_modes_and_registry_reports() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let command = *command;
             let help = render_command_help(command);

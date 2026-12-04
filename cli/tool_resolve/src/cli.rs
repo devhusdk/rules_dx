@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use clap::Parser;
@@ -55,7 +55,7 @@ struct Cli {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let cli = match Cli::try_parse_from(
-        std::iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
+        core::iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
     ) {
         Ok(cli) => cli,
         Err(error) => {

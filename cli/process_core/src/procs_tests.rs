@@ -136,7 +136,7 @@ fn the_command_line_table_has_this_process() {
     let own = std::process::id();
     let table = command_line_table();
     let (_, line) = table.iter().find(|(pid, _)| *pid == own).expect("own pid");
-    assert!(!line.is_empty());
+    assert_ne!(line, "");
 }
 
 #[cfg(unix)]
@@ -150,7 +150,7 @@ fn an_unreaped_child_is_a_zombie() {
     let raw = i32::try_from(pid).expect("pid fits");
     dx_test_wait::within(
         "the child exiting",
-        std::time::Duration::from_secs(30),
+        core::time::Duration::from_secs(30),
         move || dx_os_sys::process::await_exit_unreaped(raw),
     )
     .unwrap()
@@ -173,7 +173,7 @@ fn a_child_names_this_process_as_its_parent() {
     child.wait().expect("wait");
     let (parent, name) = found.expect("the child is listed");
     assert_eq!(parent, std::process::id());
-    assert!(!name.is_empty());
+    assert_ne!(name, "");
 }
 
 #[cfg(unix)]

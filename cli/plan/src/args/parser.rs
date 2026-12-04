@@ -53,11 +53,17 @@ fn extra_positional(command: Command, token: &str) -> ArgsError {
     unsupported(command, token)
 }
 
-pub fn parse<S: AsRef<OsStr>>(args: &[S]) -> Result<Invocation, ArgsError> {
+pub fn parse<S>(args: &[S]) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     parse_with(args, &|_| None)
 }
 
-pub fn early_output_flag<S: AsRef<OsStr>>(args: &[S]) -> Option<String> {
+pub fn early_output_flag<S>(args: &[S]) -> Option<String>
+where
+    S: AsRef<OsStr>,
+{
     let words: Vec<&str> = args
         .iter()
         .map(|word| word.as_ref().to_str())
@@ -109,11 +115,14 @@ fn resolve_output_name(
     }
 }
 
-pub fn json_output_intent<S: AsRef<OsStr>>(
+pub fn json_output_intent<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
-) -> bool {
+) -> bool
+where
+    S: AsRef<OsStr>,
+{
     if let Some(flag) = early_output_flag(args) {
         return flag == "json";
     }
@@ -135,11 +144,14 @@ pub fn is_discovery_exempt(command: Command) -> bool {
     )
 }
 
-fn wrapped_invocation<S: AsRef<OsStr>>(
+fn wrapped_invocation<S>(
     args: &[S],
     tokenized: &super::tokenizer::Tokenized,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<Result<Invocation, ArgsError>> {
+) -> Option<Result<Invocation, ArgsError>>
+where
+    S: AsRef<OsStr>,
+{
     let wrapped = tokenized.targets.first()?.to_str()?.to_owned();
     if !dx_adopt::WATCHABLE_COMMANDS.contains(&wrapped.as_str()) {
         return None;
@@ -180,10 +192,13 @@ fn wrapped_invocation<S: AsRef<OsStr>>(
     }))
 }
 
-pub fn parse_with<S: AsRef<OsStr>>(
+pub fn parse_with<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     parse_with_ci(args, env_get, false)
 }
 
@@ -237,11 +252,14 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     Ok(())
 }
 
-pub fn parse_with_ci<S: AsRef<OsStr>>(
+pub fn parse_with_ci<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     if is_ci {
         let filtered = |name: &str| {
             if ci_ignores_env(name, true) || dx_process::AGENT_ENVS.contains(&name) {
@@ -287,7 +305,7 @@ fn resolve_build_slots(
 fn resolve_build_slots_wait(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<std::time::Duration>, ArgsError> {
+) -> Result<Option<core::time::Duration>, ArgsError> {
     use dx_adopt::defaults::{DX_BUILD_SLOTS_WAIT_ENV, env_string, parse_wait};
     let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
         (Some(flag), _) => ("--build-slots-wait", flag),
@@ -303,10 +321,13 @@ fn resolve_build_slots_wait(
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
-fn parse_inner<S: AsRef<OsStr>>(
+fn parse_inner<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     use dx_adopt::defaults as invocation_defaults;
     if let Some(error) = super::help::help_verb_error_in(args) {
         return Err(error);
@@ -1090,7 +1111,7 @@ mod startup_tests {
 
     #[test]
     fn json_intent_under_agents_follows_supports_json() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for marker in dx_process::AGENT_ENVS {
             let agent = |name: &str| (name == marker).then(|| "1".to_owned());
             for command in Command::value_variants() {

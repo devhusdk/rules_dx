@@ -1,5 +1,5 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_path::state;
 use serde::{Deserialize, Serialize};
@@ -23,8 +23,8 @@ pub(crate) const HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
 pub(crate) const SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 
 impl Who {
-    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Who {
-        Who {
+    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
+        Self {
             session: session_from_env(env_get),
             agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
             pid: parent_pid(claude_pid(env_get)),
@@ -39,7 +39,8 @@ pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Opti
 }
 
 fn claude_pid(env_get: &dyn Fn(&str) -> Option<String>) -> Option<u32> {
-    env_get("CLAUDE_PID").and_then(|value| value.trim().parse().ok())
+    let value = env_get("CLAUDE_PID")?;
+    value.trim().parse().ok()
 }
 
 const SKIPPED: &[&str] = &[
@@ -320,8 +321,8 @@ fn pool_marker(dir: &Path) -> Option<PathBuf> {
 }
 
 impl Pool {
-    pub fn open(dir: &Path, cache_base: &Path) -> Result<Pool, WorktreeError> {
-        Pool::locate(dir, cache_base, true)?.ok_or_else(|| {
+    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
+        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
             WorktreeError::refused(
                 "pool_unavailable",
                 &format!(
@@ -333,11 +334,11 @@ impl Pool {
     }
 
     #[must_use]
-    pub fn open_slot(path: &Path) -> Option<Pool> {
-        let path = super::host::resolved(path);
+    pub fn open_slot(path: &Path) -> Option<Self> {
+        let path = host::resolved(path);
         path.ancestors().skip(1).find_map(|base| {
             let main = marker_path(&std::fs::read(state::dx_dir(base).join("repo")).ok()?)?;
-            main.is_dir().then(|| Pool {
+            main.is_dir().then(|| Self {
                 main,
                 base: base.to_path_buf(),
                 lock_wait: POOL_LOCK_WAIT,
@@ -345,11 +346,11 @@ impl Pool {
         })
     }
 
-    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Pool> {
-        Pool::locate(dir, cache_base, false).ok().flatten()
+    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Self> {
+        Self::locate(dir, cache_base, false).ok().flatten()
     }
 
-    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Pool>, WorktreeError> {
+    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Self>, WorktreeError> {
         let main = main_checkout(dir)?;
         let name = main
             .file_name()
@@ -367,7 +368,7 @@ impl Pool {
             let claimed = std::fs::read(&marker).ok();
             match claimed {
                 Some(bytes) if marker_matches(&bytes, &main) => {
-                    return Ok(Some(Pool {
+                    return Ok(Some(Self {
                         main,
                         base,
                         lock_wait: POOL_LOCK_WAIT,
@@ -381,7 +382,7 @@ impl Pool {
                         .map_err(WorktreeError::from)?
                         || std::fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
                     if ours {
-                        return Ok(Some(Pool {
+                        return Ok(Some(Self {
                             main,
                             base,
                             lock_wait: POOL_LOCK_WAIT,
@@ -487,8 +488,8 @@ impl Pool {
 
     #[must_use]
     pub fn slot_of(&self, path: &Path) -> Option<u32> {
-        let path = super::host::resolved(path);
-        let base = super::host::resolved(&self.base);
+        let path = host::resolved(path);
+        let base = host::resolved(&self.base);
         let rest = path.strip_prefix(&base).ok()?;
         rest.components()
             .next()?
@@ -611,8 +612,8 @@ fn marker_bytes(main: &Path) -> Vec<u8> {
 }
 
 fn claim_marker(marker: &Path, bytes: &[u8]) -> std::io::Result<bool> {
-    static CLAIMS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let claim = CLAIMS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    static CLAIMS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    let claim = CLAIMS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     let staged = marker.with_extension(format!("claim-{}-{claim}", std::process::id()));
     dx_atomic_fs::write_atomic(&staged, bytes)?;
     let linked = std::fs::hard_link(&staged, marker);
@@ -645,7 +646,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_marker_round_trips_a_non_utf8_path() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let main = Path::new(std::ffi::OsStr::from_bytes(b"/work/repo-\xff"));
         assert!(marker_matches(&marker_bytes(main), main));
         assert!(marker_matches(b"/work/repo-\xff\n", main));

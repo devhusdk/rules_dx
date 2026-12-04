@@ -60,9 +60,10 @@ pub(super) fn plan_module_bazel(
     let module = dx_module_bazel::ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
         Ok(edited) => dx_module_bazel::ModuleFile::parse(&edited).map_err(module_error(package))?,
-        Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
-            module
-        }
+        Err(
+            ModuleError::OverrideNotFound { name: _ }
+            | ModuleError::OverrideMissingVersion { name: _, line: _ },
+        ) => module,
         Err(other) => return Err(module_error(package)(other)),
     };
     with_override
@@ -115,36 +116,44 @@ pub(super) fn plan_oci_pull(
 
 fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditError + '_ {
     move |error| match error {
-        dx_module_bazel::ModuleError::NotFound { .. } => EditError::NotFound {
+        dx_module_bazel::ModuleError::NotFound { name: _ } => EditError::NotFound {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
-        dx_module_bazel::ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
+        dx_module_bazel::ModuleError::Ambiguous { count, name: _ } => EditError::Ambiguous {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
             count,
         },
-        other @ (dx_module_bazel::ModuleError::Syntax { .. }
-        | dx_module_bazel::ModuleError::StarlarkSyntax { .. }
-        | dx_module_bazel::ModuleError::ComputedName { .. }
-        | dx_module_bazel::ModuleError::MissingVersion { .. }
-        | dx_module_bazel::ModuleError::ComputedVersion { .. }
-        | dx_module_bazel::ModuleError::ComputedArtifacts { .. }
-        | dx_module_bazel::ModuleError::ComputedCargoHub { .. }
-        | dx_module_bazel::ModuleError::ComputedMavenHub { .. }
-        | dx_module_bazel::ModuleError::ComputedHub { .. }
-        | dx_module_bazel::ModuleError::UnsafeString { .. }
-        | dx_module_bazel::ModuleError::AlreadyDeclared { .. }
-        | dx_module_bazel::ModuleError::NoInsertPoint { .. }
-        | dx_module_bazel::ModuleError::OverrideNotFound { .. }
-        | dx_module_bazel::ModuleError::OverrideAmbiguous { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedName { .. }
-        | dx_module_bazel::ModuleError::OverrideMissingVersion { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }
-        | dx_module_bazel::ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
-            manifest: "MODULE.bazel".to_owned(),
-            reason: other.to_string(),
-        },
+        other @ (dx_module_bazel::ModuleError::Syntax {
+            line: _,
+            message: _,
+        }
+        | dx_module_bazel::ModuleError::StarlarkSyntax {
+            line: _,
+            message: _,
+        }
+        | dx_module_bazel::ModuleError::ComputedName { line: _ }
+        | dx_module_bazel::ModuleError::MissingVersion { name: _, line: _ }
+        | dx_module_bazel::ModuleError::ComputedVersion { name: _, line: _ }
+        | dx_module_bazel::ModuleError::ComputedArtifacts { line: _ }
+        | dx_module_bazel::ModuleError::ComputedCargoHub { line: _ }
+        | dx_module_bazel::ModuleError::ComputedMavenHub { line: _ }
+        | dx_module_bazel::ModuleError::ComputedHub { tag: _, line: _ }
+        | dx_module_bazel::ModuleError::UnsafeString { value: _ }
+        | dx_module_bazel::ModuleError::AlreadyDeclared { name: _ }
+        | dx_module_bazel::ModuleError::NoInsertPoint { reason: _ }
+        | dx_module_bazel::ModuleError::OverrideNotFound { name: _ }
+        | dx_module_bazel::ModuleError::OverrideAmbiguous { name: _, count: _ }
+        | dx_module_bazel::ModuleError::OverrideComputedName { line: _ }
+        | dx_module_bazel::ModuleError::OverrideMissingVersion { name: _, line: _ }
+        | dx_module_bazel::ModuleError::OverrideComputedVersion { name: _, line: _ }
+        | dx_module_bazel::ModuleError::ItemNotListed { call: _, item: _ }) => {
+            EditError::UnsupportedManifest {
+                manifest: "MODULE.bazel".to_owned(),
+                reason: other.to_string(),
+            }
+        }
     }
 }
 
@@ -1244,7 +1253,7 @@ pub(super) fn plan_paket_dependencies(
 
 struct PaketDeclaration<'a> {
     id: &'a str,
-    requirement: std::ops::Range<usize>,
+    requirement: core::ops::Range<usize>,
 }
 
 pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
@@ -1253,7 +1262,7 @@ pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let mut start = None;
     for (index, ch) in body
         .char_indices()
-        .chain(std::iter::once((body.len(), ' ')))
+        .chain(core::iter::once((body.len(), ' ')))
     {
         match (start, ch.is_whitespace()) {
             (None, false) => start = Some(index),

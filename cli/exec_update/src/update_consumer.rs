@@ -25,7 +25,14 @@ pub(super) fn execute_configured(
         query_runner,
         out,
         err,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
@@ -228,7 +235,7 @@ fn launch_all(
 fn record_check_wrote(
     attempted: &mut Vec<dx_update::outcome::SetOutcome>,
     details: &mut BTreeMap<String, SetDetail>,
-    set: &dependency_sets::ResolvedSet,
+    set: &ResolvedSet,
     verb: &str,
     wrote: &[String],
 ) {
@@ -293,7 +300,7 @@ fn plan_target(
 
 fn precheck(
     workspace: &std::path::Path,
-    set: &dependency_sets::ResolvedSet,
+    set: &ResolvedSet,
     mode: RunMode,
 ) -> Option<(dx_update::outcome::SetStatus, String)> {
     let verb = mode.verb();
@@ -322,33 +329,84 @@ fn precheck(
 
 fn settings_status(error: &dependency_sets::DependencySetsError) -> dx_update::outcome::SetStatus {
     match error {
-        dependency_sets::DependencySetsError::UnsupportedSettings { .. }
-        | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
-        | dependency_sets::DependencySetsError::MissingPinnedLock { .. }
-        | dependency_sets::DependencySetsError::UnsupportedMavenHub { .. }
-        | dependency_sets::DependencySetsError::UnsupportedCargoHub { .. }
-        | dependency_sets::DependencySetsError::UnsupportedGoLayout { .. } => {
+        dependency_sets::DependencySetsError::UnsupportedSettings { name: _, detail: _ }
+        | dependency_sets::DependencySetsError::UnsupportedNpmLayout {
+            name: _,
+            dir: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::MissingPinnedLock {
+            name: _,
+            path: _,
+            ecosystem: _,
+        }
+        | dependency_sets::DependencySetsError::UnsupportedMavenHub {
+            name: _,
+            repository: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::UnsupportedCargoHub {
+            name: _,
+            repository: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::UnsupportedGoLayout { name: _, detail: _ } => {
             dx_update::outcome::SetStatus::Unsupported
         }
-        dependency_sets::DependencySetsError::Read { .. }
-        | dependency_sets::DependencySetsError::NotUtf8 { .. }
-        | dependency_sets::DependencySetsError::InvalidToml { .. }
-        | dependency_sets::DependencySetsError::Module { .. }
-        | dependency_sets::DependencySetsError::InvalidName { .. }
-        | dependency_sets::DependencySetsError::EscapingPath { .. }
-        | dependency_sets::DependencySetsError::InvalidManifest { .. }
-        | dependency_sets::DependencySetsError::DuplicateName { .. }
-        | dependency_sets::DependencySetsError::ConflictingOwnership { .. }
-        | dependency_sets::DependencySetsError::UnknownSelector { .. }
-        | dependency_sets::DependencySetsError::InvalidPackage { .. }
-        | dependency_sets::DependencySetsError::NoOwningSet { .. }
-        | dependency_sets::DependencySetsError::MissingFile { .. }
-        | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
-        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
-        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
-        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
-        | dependency_sets::DependencySetsError::InvalidRepository { .. }
-        | dependency_sets::DependencySetsError::Hubs { .. } => {
+        dependency_sets::DependencySetsError::Read { rel: _, detail: _ }
+        | dependency_sets::DependencySetsError::NotUtf8 { rel: _, detail: _ }
+        | dependency_sets::DependencySetsError::InvalidToml { rel: _, detail: _ }
+        | dependency_sets::DependencySetsError::Module { detail: _ }
+        | dependency_sets::DependencySetsError::InvalidName { name: _ }
+        | dependency_sets::DependencySetsError::EscapingPath { name: _, path: _ }
+        | dependency_sets::DependencySetsError::InvalidManifest {
+            name: _,
+            path: _,
+            want: _,
+            ecosystem: _,
+        }
+        | dependency_sets::DependencySetsError::DuplicateName { name: _ }
+        | dependency_sets::DependencySetsError::ConflictingOwnership { path: _, names: _ }
+        | dependency_sets::DependencySetsError::UnknownSelector {
+            selector: _,
+            names: _,
+        }
+        | dependency_sets::DependencySetsError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _,
+        }
+        | dependency_sets::DependencySetsError::NoOwningSet { scope: _, names: _ }
+        | dependency_sets::DependencySetsError::MissingFile {
+            name: _,
+            path: _,
+            rel: _,
+        }
+        | dependency_sets::DependencySetsError::OutsideWorkspace {
+            name: _,
+            path: _,
+            rel: _,
+        }
+        | dependency_sets::DependencySetsError::StaleJuliaLock {
+            name: _,
+            lock: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::StaleCpanLock {
+            name: _,
+            lock: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::StaleCabalLock {
+            name: _,
+            lock: _,
+            detail: _,
+        }
+        | dependency_sets::DependencySetsError::InvalidRepository {
+            name: _,
+            repository: _,
+        }
+        | dependency_sets::DependencySetsError::Hubs { detail: _ } => {
             dx_update::outcome::SetStatus::Failed
         }
     }
@@ -537,11 +595,11 @@ struct CheckGuard {
 }
 
 impl CheckGuard {
-    fn take(workspace: &std::path::Path, set: &ResolvedSet) -> CheckGuard {
+    fn take(workspace: &std::path::Path, set: &ResolvedSet) -> Self {
         let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
         paths.sort();
         paths.dedup();
-        CheckGuard {
+        Self {
             files: paths
                 .into_iter()
                 .map(|rel| {

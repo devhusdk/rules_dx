@@ -229,13 +229,13 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["junit:junit".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]
     fn the_group_becomes_a_path() {
         let module = ModuleFile::parse(MODULE).expect("parse");
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = core::cell::RefCell::new(Vec::new());
         outdated(
             "maven",
             &module,

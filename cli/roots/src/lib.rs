@@ -7,23 +7,23 @@ pub enum ExactScopeError {
     NotTargetLabel { value: String },
 }
 
-impl std::fmt::Display for ExactScopeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for ExactScopeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            ExactScopeError::MultipleTargets { count } => {
+            Self::MultipleTargets { count } => {
                 write!(f, "expected at most one target, found {count}")
             }
-            ExactScopeError::TargetPattern { value } => {
+            Self::TargetPattern { value } => {
                 write!(f, "invalid target {value:?}: patterns never select scope")
             }
-            ExactScopeError::NotTargetLabel { value } => {
+            Self::NotTargetLabel { value } => {
                 write!(f, "invalid target {value:?}: want an exact // or @ label")
             }
         }
     }
 }
 
-impl std::error::Error for ExactScopeError {}
+impl core::error::Error for ExactScopeError {}
 
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {
     match targets {

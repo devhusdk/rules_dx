@@ -93,7 +93,7 @@ fn plan(
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
     let near = match &item.via {
-        Via::Import { file, .. } => file.as_str(),
+        Via::Import { file, line: _ } => file.as_str(),
         Via::Label(label) => label
             .trim_start_matches('/')
             .split(':')
@@ -112,7 +112,7 @@ fn plan(
         UpdateRequest::parse_configured_set(
             kind,
             &set.name,
-            std::slice::from_ref(&manifest),
+            core::slice::from_ref(&manifest),
             set.repository.as_deref(),
             &format!("{}:{}", set.name, item.name),
             version,
@@ -121,7 +121,10 @@ fn plan(
         .map_err(|error| DxError::failure(error.to_string()))
     };
     match request_for("0.0.0")?.plan_insert(&texts[&manifest]) {
-        Err(AddError::Declared { .. }) => return Ok(None),
+        Err(AddError::Declared {
+            selector: _,
+            manifest: _,
+        }) => return Ok(None),
         Err(_) if named => return Ok(None),
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}

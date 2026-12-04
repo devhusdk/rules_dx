@@ -5,7 +5,7 @@ use dx_output::{OutputMode, build_failure_event, report_event};
 use dx_plan::args::Invocation;
 use dx_plan::reports::PlannedReport;
 use serde_json::{Map, Value, json};
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
 
 const FAILURE_LIMIT: usize = 200;
@@ -180,7 +180,7 @@ pub fn write_failure_reports(
                 out,
                 report_event("failures", planned.destination.display(), complete),
             )?;
-        } else if matches!(invocation.output, OutputMode::Text { .. })
+        } else if matches!(invocation.output, OutputMode::Text { quiet: _ })
             && planned.destination != dx_plan::reports::Destination::Stdout
         {
             check_stdout_write(writeln!(

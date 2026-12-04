@@ -473,7 +473,7 @@ pub(super) fn filtered_notice(
                 notice_event(&NoticeEvent::info(CODE_TESTS_FILTERED, message)),
             )?;
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: tests_filtered: {message}\n"));
         }
         OutputMode::Diff => {}

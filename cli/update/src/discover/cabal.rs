@@ -8,7 +8,7 @@ pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Depend {
     pub name: String,
-    pub bound: std::ops::Range<usize>,
+    pub bound: core::ops::Range<usize>,
 }
 
 pub fn outdated(
@@ -180,6 +180,7 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     })
 }
 
+#[must_use]
 pub fn cabal_files(workspace: &std::path::Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     for project in projects {
@@ -310,7 +311,7 @@ mod tests {
         ] {
             dx_test_scratch::write(root, path, text).unwrap();
         }
-        let projects = [project.to_owned(), nested.clone()];
+        let projects = [project.to_owned(), nested];
         assert_eq!(
             cabal_files(root, &projects),
             vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]

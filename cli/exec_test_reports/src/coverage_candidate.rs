@@ -118,9 +118,9 @@ pub(super) fn tracked_orphans(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
     use dx_testing::cli::strings;
-    use std::cell::RefCell;
     use std::collections::VecDeque;
 
     #[derive(Default)]

@@ -1,5 +1,5 @@
+use core::num::NonZeroU32;
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 
 use crate::LcovError;
 use crate::xml::{attribute, tags, unescape};
@@ -73,7 +73,10 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     Ok(out)
 }
 
-fn numeric<T: std::str::FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn numeric<T>(attrs: &str, key: &str) -> Result<T, LcovError>
+where
+    T: std::str::FromStr,
+{
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| cobertura_error(&format!("line element without a valid {key}")))

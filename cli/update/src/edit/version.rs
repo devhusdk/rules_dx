@@ -16,14 +16,14 @@ impl WidenVersion {
     #[must_use]
     pub fn display(&self) -> String {
         match self {
-            WidenVersion::Semver(version) => version.to_string(),
-            WidenVersion::GitTag(tag) => tag.clone(),
-            WidenVersion::GitCommit(sha) => sha.clone(),
-            WidenVersion::Gem(version)
-            | WidenVersion::Cpan(version)
-            | WidenVersion::Opam(version)
-            | WidenVersion::Release(version) => version.clone(),
-            WidenVersion::Digest(digest) => digest.clone(),
+            Self::Semver(version) => version.to_string(),
+            Self::GitTag(tag) => tag.clone(),
+            Self::GitCommit(sha) => sha.clone(),
+            Self::Gem(version)
+            | Self::Cpan(version)
+            | Self::Opam(version)
+            | Self::Release(version) => version.clone(),
+            Self::Digest(digest) => digest.clone(),
         }
     }
 }
@@ -56,7 +56,7 @@ pub fn is_stable(version: &semver::Version) -> bool {
 }
 
 #[must_use]
-pub fn compare(left: &semver::Version, right: &semver::Version) -> std::cmp::Ordering {
+pub fn compare(left: &semver::Version, right: &semver::Version) -> core::cmp::Ordering {
     left.cmp(right)
 }
 
@@ -239,11 +239,11 @@ mod tests {
             assert!(matches!(parse(set, ""), Err(VersionError::Empty)));
             assert!(matches!(
                 parse(set, "not-a-version!!!"),
-                Err(VersionError::InvalidSemver { .. })
+                Err(VersionError::InvalidSemver { set: _, version: _ })
             ));
             assert!(matches!(
                 parse(set, "1.2"),
-                Err(VersionError::InvalidSemver { .. })
+                Err(VersionError::InvalidSemver { set: _, version: _ })
             ));
         }
     }
@@ -256,7 +256,7 @@ mod tests {
                 assert!(!is_stable(&version));
                 assert_eq!(
                     compare(&version, &"1.2.3".parse().expect("stable")),
-                    std::cmp::Ordering::Less
+                    core::cmp::Ordering::Less
                 );
             }
             WidenVersion::GitTag(_)
@@ -295,11 +295,11 @@ mod tests {
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "bad tag"),
-            Err(VersionError::InvalidGit { .. })
+            Err(VersionError::InvalidGit { set: _, version: _ })
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "owner/repo"),
-            Err(VersionError::InvalidGit { .. })
+            Err(VersionError::InvalidGit { set: _, version: _ })
         ));
     }
 
@@ -338,9 +338,9 @@ mod tests {
     fn ordering_delegates_to_upstream_semver() {
         let low: semver::Version = "1.2.3".parse().expect("low");
         let high: semver::Version = "1.10.0".parse().expect("high");
-        assert_eq!(compare(&low, &high), std::cmp::Ordering::Less);
-        assert_eq!(compare(&high, &low), std::cmp::Ordering::Greater);
-        assert_eq!(compare(&low, &low), std::cmp::Ordering::Equal);
+        assert_eq!(compare(&low, &high), core::cmp::Ordering::Less);
+        assert_eq!(compare(&high, &low), core::cmp::Ordering::Greater);
+        assert_eq!(compare(&low, &low), core::cmp::Ordering::Equal);
     }
 
     #[test]

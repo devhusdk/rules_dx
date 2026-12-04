@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
 use crate::{GenerationId, SETUPS_DIR_NAME, read_current_pair};
 use dx_atomic_fs::commit::{LockError, ManagedRoot, acquire_commit_lock};
@@ -159,7 +159,7 @@ mod tests {
     fn empty_workspace_collects_nothing() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-empty-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -169,18 +169,12 @@ mod tests {
             inventory.records,
             [] as [crate::prune::records::SetupRecordView; 0]
         );
-        assert_eq!(
-            inventory.generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(inventory.generations, [] as [GenerationView; 0]);
         assert_eq!(inventory.current_hex, None);
         assert_eq!(inventory.unmanaged_names, [] as [String; 0]);
         let plan = inventory.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         let outcome = apply_plan(&workspace, &plan).expect("apply empty");
         assert_eq!(outcome, PruneOutcome::default());
         dx_atomic_fs::discard_dir(&root);
@@ -190,7 +184,7 @@ mod tests {
     fn malformed_current_fails_closed() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-bad-current-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -203,7 +197,7 @@ mod tests {
         fs::write(&current, "not a symlink").expect("file pointer");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::CurrentInvalid { .. })
+            Err(PruneError::CurrentInvalid { reason: _ })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -216,7 +210,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&workspace, &plan),
-            Err(PruneError::CurrentInvalid { .. })
+            Err(PruneError::CurrentInvalid { reason: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -225,7 +219,7 @@ mod tests {
     fn apply_removes_prune_set_and_preserves_current() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-apply-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -259,7 +253,7 @@ mod tests {
         );
         assert!(!setups.join(&stale_hex).exists());
         assert_eq!(
-            crate::read_current_pair(&workspace)
+            read_current_pair(&workspace)
                 .expect("read")
                 .map(|pair| crate::setup_hex(&pair)),
             Some(current_hex)
@@ -273,7 +267,7 @@ mod tests {
     fn apply_skips_entries_that_became_current() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-race-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -289,10 +283,7 @@ mod tests {
         crate::commit_pair(&workspace, &first).expect("reselect first");
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, [] as [String; 0]);
-        assert_eq!(
-            crate::read_current_pair(&workspace).expect("read"),
-            Some(first)
-        );
+        assert_eq!(read_current_pair(&workspace).expect("read"), Some(first));
         dx_atomic_fs::discard_dir(&root);
     }
 
@@ -300,7 +291,7 @@ mod tests {
     fn apply_skips_generations_referenced_by_live_current() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-race-gen-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -323,10 +314,7 @@ mod tests {
         assert_eq!(plan.prune_generations.len(), 2);
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, vec![stale_hex]);
-        assert_eq!(
-            outcome.removed_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(outcome.removed_generations, [] as [GenerationView; 0]);
         assert!(
             dx_path::state::local_dir(&workspace)
                 .join("environments")
@@ -351,9 +339,9 @@ mod tests {
                 .map(|hex| hex.into_string().expect("child hex"))
                 .expect("child hex");
             let dx_dir = dx_path::state::local_dir(&workspace);
-            let _lease = dx_atomic_fs::lease::acquire_shared(
+            let _lease = lease::acquire_shared(
                 &dx_dir,
-                dx_atomic_fs::lease::GenerationUse::Generated,
+                GenerationUse::Generated,
                 &hex,
                 Duration::from_secs(30),
             )
@@ -365,7 +353,7 @@ mod tests {
         let _fork = dx_testing::spawning();
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-lease-race-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -405,9 +393,9 @@ mod tests {
         fs::write(workspace.join("child-release"), b"go").expect("release the reader");
         let status = child.wait().expect("reap the reader");
         assert!(status.success(), "the reader exits cleanly");
-        let lease = dx_atomic_fs::lease::lease_path(
+        let lease = lease::lease_path(
             &dx_path::state::local_dir(&workspace),
-            dx_atomic_fs::lease::GenerationUse::Generated,
+            GenerationUse::Generated,
             &stale_gen,
         )
         .expect("lease path");
@@ -416,7 +404,7 @@ mod tests {
         let outcome = apply_plan(&workspace, &plan).expect("re-apply");
         assert_eq!(
             outcome.skipped_leased_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
+            [] as [GenerationView; 0]
         );
         assert_eq!(outcome.removed_generations.len(), 1);
         assert_eq!(outcome.removed_generations[0].hex, stale_gen);
@@ -428,14 +416,14 @@ mod tests {
     fn busy_lock_fails_after_deadline() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-busy-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
         let dx_dir = dx_path::state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
-        let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), Duration::from_secs(10))
+        let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir), Duration::from_secs(10))
             .expect("hold commit lock");
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -448,7 +436,7 @@ mod tests {
         };
         let error =
             apply_plan_with_timeout(&workspace, &plan, Duration::from_millis(1)).unwrap_err();
-        assert!(matches!(error, PruneError::Busy { .. }));
+        assert!(matches!(error, PruneError::Busy { path: _, holder: _ }));
         let pid = format!("pid {}", std::process::id());
         let text = error.to_string();
         assert!(text.contains(&pid), "{text}");
@@ -464,14 +452,14 @@ mod tests {
     fn workspace_missing_fails() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-ws-missing-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
         let missing = root.join("no-such-dir");
         assert!(matches!(
             collect_inventory(&missing, &[], &[]),
-            Err(PruneError::WorkspaceRoot { .. })
+            Err(PruneError::WorkspaceRoot { path: _ })
         ));
         let plan = PrunePlan {
             prune_setup_records: Vec::new(),
@@ -484,7 +472,7 @@ mod tests {
         };
         assert!(matches!(
             apply_plan(&missing, &plan),
-            Err(PruneError::WorkspaceRoot { .. })
+            Err(PruneError::WorkspaceRoot { path: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -501,13 +489,13 @@ mod tests {
             },
             PruneError::LockFailed {
                 path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
             PruneError::CurrentInvalid {
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
             PruneError::Install {
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
         ];
         for error in &errors {

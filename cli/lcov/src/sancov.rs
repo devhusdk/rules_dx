@@ -43,7 +43,7 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
                 continue;
             }
             let count = files
-                .entry(path.to_string())
+                .entry(path.to_owned())
                 .or_default()
                 .entry(number)
                 .or_insert(0);

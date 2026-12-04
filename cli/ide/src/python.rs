@@ -6,7 +6,7 @@ use crate::{Ctx, Plugin, link};
 const SITE_PACKAGES: &str = "site-packages";
 const OUTPUT_GROUP: &str = "install_dir";
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
     extensions: &["py"],
     commands: &[("python", "python_tool")],

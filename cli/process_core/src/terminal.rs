@@ -1,9 +1,9 @@
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 use dx_os_sys::job::{JOB_STOPS, SETTLE, SETTLED};
 use dx_os_sys::process::{SIGCONT, SIGKILL};
 use std::fs::File;
-use std::io::Read;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::io::Read as _;
 
 static HELD: AtomicBool = AtomicBool::new(false);
 
@@ -17,7 +17,7 @@ impl Drop for Guard {
     }
 }
 
-pub struct TerminalJob {
+pub(super) struct TerminalJob {
     tty: File,
     own: i32,
     group: i32,
@@ -27,7 +27,7 @@ pub struct TerminalJob {
 
 // LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
 impl TerminalJob {
-    pub fn start() -> Option<TerminalJob> {
+    pub(super) fn start() -> Option<Self> {
         if HELD.swap(true, Ordering::SeqCst) {
             return None;
         }
@@ -43,7 +43,7 @@ impl TerminalJob {
         }
         let (read, write) = dx_os_sys::fd::pipe_nonblocking().ok()?;
         let pid = dx_os_sys::job::spawn_watcher(write).ok()?;
-        let job = TerminalJob {
+        let job = Self {
             tty,
             own,
             group: pid,
@@ -60,18 +60,18 @@ impl TerminalJob {
             .map(|()| job)
     }
 
-    pub fn pgid(&self) -> i32 {
+    pub(super) fn pgid(&self) -> i32 {
         self.group
     }
 
-    pub fn take_reported(&self) -> Option<i32> {
+    pub(super) fn take_reported(&self) -> Option<i32> {
         let mut byte = [SETTLED];
         let read = (&self.report).read(&mut byte).ok()?;
         let [signo] = byte;
         (read == 1 && signo != SETTLED).then_some(i32::from(signo))
     }
 
-    pub fn settle(&self) -> Vec<i32> {
+    pub(super) fn settle(&self) -> Vec<i32> {
         let mut reported = Vec::new();
         if dx_os_sys::process::signal(self.group, SETTLE).is_err() {
             return reported;
@@ -90,7 +90,7 @@ impl TerminalJob {
         }
     }
 
-    pub fn tend(&self, child: i32) {
+    pub(super) fn tend(&self, child: i32) {
         let Ok(Some(signo)) = dx_os_sys::process::stopped_by(child) else {
             return;
         };
@@ -119,4 +119,4 @@ impl Drop for TerminalJob {
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
-pub use dx_os_sys::signals::allow_background_tty_writes;
+pub(super) use dx_os_sys::signals::allow_background_tty_writes;

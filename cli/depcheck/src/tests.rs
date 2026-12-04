@@ -489,7 +489,7 @@ fn find_usages_rust_and_python() {
     assert!(py_hits["pytest"].src);
 }
 
-fn usage_of(eco: Language, files: &[(&str, &str)], dep: &str) -> crate::Usage {
+fn usage_of(eco: Language, files: &[(&str, &str)], dep: &str) -> Usage {
     let dir = tempfile::tempdir().expect("scratch");
     for (rel, text) in files {
         write_file(&dir.path().join(rel), text);
@@ -1089,7 +1089,10 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
     let catalog = dir.path().join("libs.versions.toml");
     write_file(&catalog, "[versions]\njunit = \"4.13.2\"\n");
     let error = parse_maven_artifacts_list(&catalog).expect_err("no libraries");
-    assert!(error.to_string().contains("no maven coordinates"), "{error}");
+    assert!(
+        error.to_string().contains("no maven coordinates"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -1227,15 +1230,18 @@ fn non_semver_grammar_reads_suffixes_semver_rejects() {
 fn typed_errors_keep_display_and_source_chain() {
     let dir = tempfile::tempdir().expect("scratch");
     let missing = dir.path().join("missing.toml");
-    let err = super::parse_rust_manifest(&missing).expect_err("missing manifest");
-    assert!(err.to_string().contains("unreadable manifest"), "{err}");
-    assert!(std::error::Error::source(&err).is_some(), "chains io cause");
-    let bad = dir.path().join("bad.toml");
-    write_file(&bad, "not = [valid");
-    let err = super::parse_rust_manifest(&bad).expect_err("bad toml");
+    let err = parse_rust_manifest(&missing).expect_err("missing manifest");
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
     assert!(
-        std::error::Error::source(&err).is_some(),
+        core::error::Error::source(&err).is_some(),
+        "chains io cause"
+    );
+    let bad = dir.path().join("bad.toml");
+    write_file(&bad, "not = [valid");
+    let err = parse_rust_manifest(&bad).expect_err("bad toml");
+    assert!(err.to_string().contains("unreadable manifest"), "{err}");
+    assert!(
+        core::error::Error::source(&err).is_some(),
         "chains toml cause"
     );
 }
@@ -1779,7 +1785,7 @@ fn find_usages_walks_odd_files() {
     write_file(&dir.path().join("lib.rb"), "require 'rspec'\n");
     #[cfg(unix)]
     {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let odd = dir.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
         if let Err(error) = std::fs::write(&odd, "fn odd() {}\n") {
             eprintln!("cannot create a non-UTF-8 file name: {error}");
@@ -2830,7 +2836,7 @@ fn dart_ranges_and_any_are_settled() {
     assert!(satisfies_for(Language::Dart, "*", "3.0.0"));
 }
 
-fn consistency_code(manifest: &std::path::Path, lock: &std::path::Path) -> i32 {
+fn consistency_code(manifest: &Path, lock: &Path) -> i32 {
     let mut out = String::new();
     let mut err = String::new();
     exit_code(cmd_consistency(
@@ -3275,9 +3281,9 @@ fn swift_missing_reads_library_products_from_checkouts() {
         &dir.path().join(".build/checkouts/swift-log/Package.swift"),
         "products: [.library(name: \"Logging\", targets: [\"Logging\"])]",
     );
-    let names = crate::ecosystem::swift::module_candidates(&lock, "swift-log");
+    let names = ecosystem::swift::module_candidates(&lock, "swift-log");
     assert_eq!(names, ["Logging"]);
-    let names = crate::ecosystem::swift::module_candidates(&lock, "swift-nio");
+    let names = ecosystem::swift::module_candidates(&lock, "swift-nio");
     assert_eq!(names, ["SwiftNio", "Nio"]);
 }
 
@@ -3520,9 +3526,9 @@ fn depcheck_errors_map_to_kinds() {
 #[test]
 fn a_starred_manifest_matches_any_stem() {
     let dir = tempfile::tempdir().expect("scratch");
-    assert!(!crate::usage::holds(dir.path(), "*.opam"));
+    assert!(!usage::holds(dir.path(), "*.opam"));
     std::fs::write(dir.path().join("app.opam"), "").expect("manifest");
-    assert!(crate::usage::holds(dir.path(), "*.opam"));
+    assert!(usage::holds(dir.path(), "*.opam"));
 }
 
 #[test]
@@ -3536,7 +3542,7 @@ fn a_source_with_a_byte_order_mark_counts_its_first_import() {
 #[cfg(unix)]
 #[test]
 fn a_source_whose_name_is_not_utf8_is_scanned() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let dir = tempfile::tempdir().expect("scratch");
     let name = std::ffi::OsStr::from_bytes(b"caf\xe9.rs");
     std::fs::write(dir.path().join(name), "use serde::Serialize;\n").expect("write");
@@ -3550,16 +3556,16 @@ fn a_symlink_back_to_an_ancestor_is_not_walked() {
     let dir = tempfile::tempdir().expect("scratch");
     write_file(&dir.path().join("src/lib.rs"), "fn main() {}\n");
     std::os::unix::fs::symlink(dir.path(), dir.path().join("src/loop")).expect("link");
-    let files = crate::usage::collect_sources(dir.path(), None).expect("walk");
+    let files = usage::collect_sources(dir.path(), None).expect("walk");
     assert_eq!(files, vec![dir.path().join("src/lib.rs")]);
     write_file(&dir.path().join("main.go"), "package main\n");
-    let found = crate::missing::go_files(dir.path()).expect("walk");
+    let found = missing::go_files(dir.path()).expect("walk");
     assert_eq!(found, vec![dir.path().join("main.go")]);
 }
 
 #[cfg(unix)]
 fn lock_down(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
     let readable = if path.is_dir() {
         std::fs::read_dir(path).is_ok()
@@ -3574,14 +3580,14 @@ fn lock_down(path: &Path) -> bool {
 
 #[cfg(unix)]
 fn unlock(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
 #[cfg(unix)]
 fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
     assert!(
-        matches!(&error, DepcheckError::SourcesIo { path: at, .. } if at == path),
+        matches!(&error, DepcheckError::SourcesIo { path: at, source: _ } if at == path),
         "{error:?}"
     );
     let message = error.to_string();
@@ -3601,7 +3607,7 @@ fn an_unreadable_source_fails_the_usage_scan() {
     }
     let dep = ["anyhow".to_owned()];
     let usages = find_usages(Language::Rust, dir.path(), &dep);
-    let first = crate::usage::find_first_imports(Language::Rust, dir.path(), "Cargo.toml", &dep);
+    let first = usage::find_first_imports(Language::Rust, dir.path(), "Cargo.toml", &dep);
     unlock(&locked);
     assert_unreadable_sources(usages.expect_err("unreadable source"), &locked);
     assert_unreadable_sources(first.expect_err("unreadable source"), &locked);
@@ -3618,7 +3624,7 @@ fn an_unreadable_source_directory_fails_the_usage_scan() {
         return;
     }
     let usages = find_usages(Language::Rust, dir.path(), &["anyhow".to_owned()]);
-    let go = crate::missing::go_files(dir.path());
+    let go = missing::go_files(dir.path());
     unlock(&locked);
     assert_unreadable_sources(usages.expect_err("unreadable directory"), &locked);
     assert_unreadable_sources(go.expect_err("unreadable directory"), &locked);
@@ -3635,7 +3641,7 @@ fn an_unreadable_go_source_fails_the_missing_scan() {
     if !lock_down(&locked) {
         return;
     }
-    let found = crate::missing::find_missing_go(&manifest, dir.path(), &[]);
+    let found = find_missing_go(&manifest, dir.path(), &[]);
     unlock(&locked);
     assert_unreadable_sources(found.expect_err("unreadable source"), &locked);
 }

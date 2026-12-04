@@ -28,8 +28,8 @@ pub enum UpdateSelection {
 
 impl UpdateRequest {
     #[must_use]
-    pub fn plan(args: &[String]) -> UpdateRequest {
-        UpdateRequest {
+    pub fn plan(args: &[String]) -> Self {
+        Self {
             selectors: args.to_vec(),
         }
     }

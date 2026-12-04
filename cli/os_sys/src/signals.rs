@@ -1,12 +1,12 @@
 #![expect(unsafe_code, reason = "signal masks have no safe std or rustix API")]
 
+use core::sync::atomic::{AtomicPtr, Ordering};
 use std::ffi::{CString, c_char};
 use std::io;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicPtr, Ordering};
 
-static UNLINK_ON_STOP: AtomicPtr<c_char> = AtomicPtr::new(std::ptr::null_mut());
+static UNLINK_ON_STOP: AtomicPtr<c_char> = AtomicPtr::new(core::ptr::null_mut());
 
 pub struct Blocked {
     previous: libc::sigset_t,
@@ -14,12 +14,14 @@ pub struct Blocked {
 
 impl Blocked {
     #[must_use = "the signals are unblocked again when the guard drops"]
-    pub fn new(signals: &[i32]) -> Blocked {
+    pub fn new(signals: &[i32]) -> Self {
         let set = set_of(signals);
         let mut previous = empty_set();
         // SAFETY: set and previous are valid, initialized sigset_t values.
-        unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, &raw mut previous) };
-        Blocked { previous }
+        unsafe {
+            libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, &raw mut previous);
+        }
+        Self { previous }
     }
 }
 
@@ -30,30 +32,36 @@ impl Drop for Blocked {
             libc::pthread_sigmask(
                 libc::SIG_SETMASK,
                 &raw const self.previous,
-                std::ptr::null_mut(),
-            )
-        };
+                core::ptr::null_mut(),
+            );
+        }
     }
 }
 
 pub fn allow_background_tty_writes() {
     let set = set_of(&[libc::SIGTTOU]);
     // SAFETY: set is a valid, initialized sigset_t and a null old-set pointer is permitted.
-    unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, std::ptr::null_mut()) };
+    unsafe {
+        libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, core::ptr::null_mut());
+    }
 }
 
 #[must_use]
 pub fn blocked(signo: i32) -> bool {
     let mut current = empty_set();
     // SAFETY: current is a valid sigset_t out-pointer and a null new set only reads the mask.
-    unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &raw mut current) };
+    unsafe {
+        libc::pthread_sigmask(libc::SIG_BLOCK, core::ptr::null(), &raw mut current);
+    }
     member(&current, signo)
 }
 
 pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
     let mut set = empty_set();
     // SAFETY: set is a valid sigset_t out-pointer.
-    unsafe { libc::sigpending(&raw mut set) };
+    unsafe {
+        libc::sigpending(&raw mut set);
+    }
     signals
         .iter()
         .copied()
@@ -66,18 +74,18 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 /// `handler` must only call async-signal-safe functions.
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
-    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    let mut action: libc::sigaction = unsafe { core::mem::zeroed() };
     action.sa_sigaction = handler as *const () as libc::sighandler_t;
     action.sa_flags = libc::SA_RESTART;
     action.sa_mask = empty_set();
     for signo in crate::STOP_SIGNALS {
         // SAFETY: sigaction is plain C data for which all-zero is valid.
-        let mut inherited: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut inherited: libc::sigaction = unsafe { core::mem::zeroed() };
         // SAFETY: action and inherited are valid sigaction values; the caller vouches for the handler.
         check(unsafe { libc::sigaction(signo, &raw const action, &raw mut inherited) })?;
         if signo == libc::SIGHUP && inherited.sa_sigaction == libc::SIG_IGN {
             // SAFETY: inherited was filled by sigaction and a null old-action pointer is permitted.
-            check(unsafe { libc::sigaction(signo, &raw const inherited, std::ptr::null_mut()) })?;
+            check(unsafe { libc::sigaction(signo, &raw const inherited, core::ptr::null_mut()) })?;
         }
     }
     Ok(())
@@ -105,7 +113,9 @@ extern "C" fn unlink_and_exit(signo: i32) {
     let path = UNLINK_ON_STOP.load(Ordering::SeqCst);
     if !path.is_null() {
         // SAFETY: path is a leaked NUL-terminated CString and unlink is async-signal-safe.
-        unsafe { libc::unlink(path) };
+        unsafe {
+            libc::unlink(path);
+        }
     }
     // SAFETY: _exit is async-signal-safe.
     unsafe { libc::_exit(128 + signo) }
@@ -124,12 +134,12 @@ pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     })?;
     UNLINK_ON_STOP.store(path.into_raw(), Ordering::SeqCst);
     // SAFETY: sigaction is plain C data for which all-zero is valid.
-    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    let mut action: libc::sigaction = unsafe { core::mem::zeroed() };
     action.sa_sigaction = unlink_and_exit as *const () as libc::sighandler_t;
     action.sa_mask = empty_set();
     for signo in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: action is a valid sigaction whose handler calls only unlink and _exit.
-        check(unsafe { libc::sigaction(signo, &raw const action, std::ptr::null_mut()) })?;
+        check(unsafe { libc::sigaction(signo, &raw const action, core::ptr::null_mut()) })?;
     }
     Ok(())
 }
@@ -140,7 +150,7 @@ pub fn hold_stop() -> Blocked {
 }
 
 pub fn keep_on_stop() {
-    UNLINK_ON_STOP.store(std::ptr::null_mut(), Ordering::SeqCst);
+    UNLINK_ON_STOP.store(core::ptr::null_mut(), Ordering::SeqCst);
 }
 
 fn check(status: libc::c_int) -> io::Result<()> {
@@ -153,9 +163,11 @@ fn check(status: libc::c_int) -> io::Result<()> {
 
 pub(crate) fn empty_set() -> libc::sigset_t {
     // SAFETY: sigset_t is plain C data for which all-zero is valid.
-    let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+    let mut set: libc::sigset_t = unsafe { core::mem::zeroed() };
     // SAFETY: set is a valid sigset_t.
-    unsafe { libc::sigemptyset(&raw mut set) };
+    unsafe {
+        libc::sigemptyset(&raw mut set);
+    }
     set
 }
 
@@ -163,7 +175,9 @@ pub(crate) fn set_of(signals: &[i32]) -> libc::sigset_t {
     let mut set = empty_set();
     for &signo in signals {
         // SAFETY: set is a valid, initialized sigset_t.
-        unsafe { libc::sigaddset(&raw mut set, signo) };
+        unsafe {
+            libc::sigaddset(&raw mut set, signo);
+        }
     }
     set
 }

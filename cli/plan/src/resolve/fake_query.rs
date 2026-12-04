@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ pub(crate) struct FakeQuery {
 
 impl FakeQuery {
     pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
-        FakeQuery {
+        Self {
             calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
             registry: BTreeMap::new(),
@@ -35,11 +35,11 @@ impl FakeQuery {
     }
 
     pub(crate) fn ok(lines: &str) -> QueryResult {
-        FakeQuery::raw(lines.as_bytes().to_vec())
+        Self::raw(lines.as_bytes().to_vec())
     }
 
     pub(crate) fn graph(lines: &[String]) -> QueryResult {
-        FakeQuery::ok(&graph_stdout(lines))
+        Self::ok(&graph_stdout(lines))
     }
 
     pub(crate) fn failed(stderr: &str) -> QueryResult {
@@ -189,7 +189,7 @@ mod tests {
         let raw = FakeQuery::raw(vec![0xff]);
         assert_eq!((raw.code, raw.stdout), (Some(0), vec![0xff]));
         let rule = graph_rule("//a:a", &[], &[]);
-        let graph = FakeQuery::graph(std::slice::from_ref(&rule));
+        let graph = FakeQuery::graph(core::slice::from_ref(&rule));
         assert_eq!(graph.stdout, format!("{rule}\n").into_bytes());
     }
 }

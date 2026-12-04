@@ -215,10 +215,7 @@ mod tests {
         assert_eq!(totals.mnemonics[0].executed, 7);
         assert_eq!(totals.mnemonics[0].cpu_ms, 1000);
         assert_eq!(totals.mnemonics[1].cpu_ms, 15);
-        assert_eq!(
-            collect_build_totals(r#"{"id":{"started":{}}}"#.as_bytes()),
-            None
-        );
+        assert_eq!(collect_build_totals(br#"{"id":{"started":{}}}"#), None);
     }
 
     #[test]

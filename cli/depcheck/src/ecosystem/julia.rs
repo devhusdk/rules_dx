@@ -56,7 +56,10 @@ pub fn parse_julia_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
         };
         let version = entries
             .iter()
-            .find_map(|entry| entry.get("version").and_then(|v| v.as_str()))
+            .find_map(|entry| {
+                let v = entry.get("version")?;
+                v.as_str()
+            })
             .unwrap_or("stdlib");
         locked.insert(name.clone(), version.to_owned());
     }

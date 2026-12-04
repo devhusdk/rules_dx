@@ -13,8 +13,8 @@ struct FakeFs {
 }
 
 impl FakeFs {
-    fn with_files(paths: &[&str]) -> FakeFs {
-        FakeFs {
+    fn with_files(paths: &[&str]) -> Self {
+        Self {
             files: paths.iter().map(PathBuf::from).collect(),
             broken: HashMap::new(),
         }
@@ -78,7 +78,7 @@ fn legacy_markers_report_migration() {
         let err =
             discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
         assert!(
-            matches!(err, DiscoverError::UnsupportedLegacy { .. }),
+            matches!(err, DiscoverError::UnsupportedLegacy { dir: _ }),
             "{marker}: {err:?}"
         );
         assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
@@ -132,7 +132,7 @@ fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
         given.canonicalize().expect("canonical given")
     );
     assert_eq!(
-        bazel_run_dir(Some(std::ffi::OsStr::new("relative/x")), &cwd),
+        bazel_run_dir(Some(OsStr::new("relative/x")), &cwd),
         canonical_cwd
     );
     assert_eq!(bazel_run_dir(None, &cwd), canonical_cwd);
@@ -452,7 +452,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
             &[
                 "--test_arg=--exact".to_owned(),
                 "--test_arg".to_owned(),
-                "case with spaces héllo".to_owned(),
+                "case with spaces h\u{e9}llo".to_owned(),
                 "--jobs=4".to_owned(),
             ],
             &["--keep_going".to_owned()],
@@ -469,7 +469,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
                     command,
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--jobs=4",
                     "--keep_going",
                     "//...",
@@ -568,7 +568,7 @@ fn qualified_startup_options_validate_as_single_tokens() {
     for token in [
         "--output_base=/tmp/x",
         "--output_user_root=/tmp/y",
-        "--output_base=/tmp/a b/ünïcode",
+        "--output_base=/tmp/a b/\u{fc}n\u{ef}code",
     ] {
         assert_eq!(
             validate_startup_option(token).expect("qualified"),
@@ -675,14 +675,17 @@ fn workflow_argv_inserts_startup_options_before_the_verb() {
         &["//...".to_owned()],
         &[
             "--output_base=/tmp/a b".to_owned(),
-            "--output_user_root=/tmp/ünïcode".to_owned(),
+            "--output_user_root=/tmp/\u{fc}n\u{ef}code".to_owned(),
         ],
     )
     .expect("argv");
     assert_eq!(
         argv,
         argv_of(
-            &["--output_base=/tmp/a b", "--output_user_root=/tmp/ünïcode"],
+            &[
+                "--output_base=/tmp/a b",
+                "--output_user_root=/tmp/\u{fc}n\u{ef}code"
+            ],
             &["test", "--jobs=4", "--config=dx", "//..."]
         )
     );
@@ -927,7 +930,10 @@ fn override_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     );
     let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(err, DiscoverError::UnreadableOverride { .. }));
+    assert!(matches!(
+        err,
+        DiscoverError::UnreadableOverride { path: _, reason: _ }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
     assert!(err.to_string().contains("/other"));
     assert!(err.to_string().contains("No such file"));
@@ -941,7 +947,10 @@ fn ancestor_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     );
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(err, DiscoverError::UnreadableMarker { .. }));
+    assert!(matches!(
+        err,
+        DiscoverError::UnreadableMarker { path: _, reason: _ }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
 }
 
@@ -1080,13 +1089,16 @@ fn real_fs_broken_marker_carries_io_hint() {
     link(&missing, &marker).expect("broken link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(err, DiscoverError::UnreadableOverride { .. }),
+        matches!(
+            err,
+            DiscoverError::UnreadableOverride { path: _, reason: _ }
+        ),
         "got {err:?}"
     );
     assert!(err.to_string().contains("workspace_unreadable"));
     let err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
     assert!(
-        matches!(err, DiscoverError::UnreadableMarker { .. }),
+        matches!(err, DiscoverError::UnreadableMarker { path: _, reason: _ }),
         "got {err:?}"
     );
     scratch.close().expect("cleanup");
@@ -1199,7 +1211,7 @@ fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
     assert_eq!(probe("sh", ["-c", "echo hi"]).as_deref(), Some("hi\n"));
     assert_eq!(probe("sh", ["-c", "echo partial; exit 1"]), None);
-    assert_eq!(probe("false", std::iter::empty::<&str>()), None);
+    assert_eq!(probe("false", core::iter::empty::<&str>()), None);
 }
 
 #[cfg(windows)]
@@ -1275,7 +1287,7 @@ fn remove_tree_never_chmods_a_symlink_target() {
     std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).expect("restore");
 }
 
-fn os_argv(argv: Vec<String>) -> Vec<std::ffi::OsString> {
+fn os_argv(argv: Vec<String>) -> Vec<OsString> {
     argv.into_iter().map(Into::into).collect()
 }
 
@@ -1423,7 +1435,7 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     #[cfg(unix)]
     let text = {
         use std::os::unix::ffi::OsStrExt as _;
-        std::ffi::OsStr::from_bytes(b"~/\xff").to_owned()
+        OsStr::from_bytes(b"~/\xff").to_owned()
     };
     #[cfg(windows)]
     let text = {
@@ -1434,7 +1446,7 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
     assert_eq!(expand_tilde(path), path);
 }
 
-fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]

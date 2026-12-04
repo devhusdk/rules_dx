@@ -125,7 +125,16 @@ pub fn execute_worktree(invocation: &Invocation, env: Env<'_>) -> i32 {
         workspace,
         out,
         err,
-        ..
+        runner: _,
+        query_runner: _,
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let host = SystemHost;
     let who = Who::from_env(&env_var);
@@ -207,14 +216,14 @@ enum Failed {
 }
 
 impl From<WorktreeError> for Failed {
-    fn from(error: WorktreeError) -> Failed {
-        Failed::Error(error)
+    fn from(error: WorktreeError) -> Self {
+        Self::Error(error)
     }
 }
 
 impl From<i32> for Failed {
-    fn from(code: i32) -> Failed {
-        Failed::Exit(code)
+    fn from(code: i32) -> Self {
+        Self::Exit(code)
     }
 }
 
@@ -782,7 +791,10 @@ fn read_stdin() -> String {
     std::io::read_to_string(std::io::stdin()).unwrap_or_default()
 }
 
-pub fn hook_kind<S: AsRef<OsStr>>(args: &[S]) -> Option<(HookKind, Vec<String>)> {
+pub fn hook_kind<S>(args: &[S]) -> Option<(HookKind, Vec<String>)>
+where
+    S: AsRef<OsStr>,
+{
     let [command, sub, word, rest @ ..] = args else {
         return None;
     };
@@ -929,7 +941,8 @@ fn pool_hook(
             return Ok(0);
         }
         let dir = hook::cwd(&input).unwrap_or_else(|| workspace.to_path_buf());
-        open_pool(&dir).and_then(|pool| op(&pool, &input, &mut *err))
+        let pool = open_pool(&dir)?;
+        op(&pool, &input, &mut *err)
     });
     match result {
         Ok(code) => code,
@@ -1587,7 +1600,7 @@ mod tests {
         };
         assert_eq!(prune_exit(false, &only_kept), 0);
         let only_downloads = PrunePlan {
-            downloads: full.downloads.clone(),
+            downloads: full.downloads,
             ..PrunePlan::default()
         };
         assert_eq!(prune_exit(false, &only_downloads), 1);

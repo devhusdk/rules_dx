@@ -17,7 +17,7 @@ fn http_status_message(code: u16, url: &str) -> String {
     format!("download failed (HTTP {code}): {url}{NEXT_STEP}")
 }
 
-fn download_failed_message(url: &str, error: &dyn std::fmt::Display) -> String {
+fn download_failed_message(url: &str, error: &dyn core::fmt::Display) -> String {
     format!("download failed: {url}: {error}{NEXT_STEP}")
 }
 
@@ -96,7 +96,7 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let dir = dest
         .parent()
         .ok_or_else(|| LaunchError::failure(format!("bad cache path {}", dest.display())))?;
-    let not_writable = |e: &dyn std::fmt::Display| {
+    let not_writable = |e: &dyn core::fmt::Display| {
         LaunchError::failure(format!(
             "cannot write the dx cache at {}: {e}; set DX_CACHE_DIR to a writable directory",
             dir.display()
@@ -122,7 +122,7 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         part.staged
             .file_mut()
             .set_permissions(std::fs::Permissions::from_mode(0o755))
@@ -154,7 +154,7 @@ fn fetch_message(request: &Request<'_>, error: dx_http::Error) -> String {
         dx_http::Error::TooLarge { url, limit } => {
             download_failed_message(&url, &format!("larger than {limit} bytes"))
         }
-        dx_http::Error::Write { message, .. } | dx_http::Error::Blocked(message) => message,
+        dx_http::Error::Write { message, url: _ } | dx_http::Error::Blocked(message) => message,
         dx_http::Error::Config(message) => format!("{message}{NEXT_STEP}"),
     }
 }
@@ -168,14 +168,14 @@ fn download(
     client
         .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
         .map_err(|e| match e {
-            dx_http::Error::Write { message, .. } => {
+            dx_http::Error::Write { message, url: _ } => {
                 format!("cannot write {}: {message}", path.display())
             }
             other @ (dx_http::Error::Config(_)
             | dx_http::Error::Blocked(_)
-            | dx_http::Error::Status { .. }
-            | dx_http::Error::Transport { .. }
-            | dx_http::Error::TooLarge { .. }) => fetch_message(request, other),
+            | dx_http::Error::Status { url: _, code: _ }
+            | dx_http::Error::Transport { url: _, message: _ }
+            | dx_http::Error::TooLarge { url: _, limit: _ }) => fetch_message(request, other),
         })
         .map_err(LaunchError::failure)
 }
@@ -199,7 +199,7 @@ mod interrupt {
     use dx_os_sys::signals::{keep_on_stop, unlink_on_stop};
     use std::path::Path;
 
-    pub fn watch(path: &Path) {
+    pub(super) fn watch(path: &Path) {
         if let Err(err) = unlink_on_stop(path) {
             dx_error::stdio::eprint_line(format_args!(
                 "dx: warning: cannot install the interrupt handler: {err}"
@@ -207,7 +207,7 @@ mod interrupt {
         }
     }
 
-    pub fn clear() {
+    pub(super) fn clear() {
         keep_on_stop();
     }
 }

@@ -101,6 +101,7 @@ struct Emitted {
     gates_ok: bool,
 }
 
+#[must_use]
 pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let TestReportsRequest {
         invocation,
@@ -179,7 +180,7 @@ fn gather(
         bazel_code,
         query_runner,
         whole_repo,
-        ..
+        streamed: _,
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
     let sources = if verb == WorkflowVerb::Coverage
@@ -267,7 +268,7 @@ fn emit_phase(
         query_runner,
         whole_repo,
         streamed,
-        ..
+        bep: _,
     } = *ctx;
     let Gathered {
         events,
@@ -373,7 +374,12 @@ fn finish(
     let Ctx {
         invocation,
         bazel_code,
-        ..
+        workspace: _,
+        verb: _,
+        bep: _,
+        query_runner: _,
+        whole_repo: _,
+        streamed: _,
     } = *ctx;
     let reported = &gathered.reported;
     let counts = &emitted.counts;
@@ -596,7 +602,7 @@ fn coverage_gates(
         )?;
     }
     let changed_ok = if coverage {
-        let gate = crate::changed_coverage::ChangedGate {
+        let gate = changed_coverage::ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             since: invocation.since.as_deref(),
             base: invocation.base.as_deref(),
@@ -606,7 +612,7 @@ fn coverage_gates(
             runner: query_runner,
             output: invocation.output,
         };
-        crate::changed_coverage::changed_line_threshold(&gate, out, err)?
+        changed_coverage::changed_line_threshold(&gate, out, err)?
     } else {
         true
     };
@@ -688,7 +694,7 @@ fn no_tests_in_workspace(
                 return exit;
             }
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
         }
         OutputMode::Diff => {}

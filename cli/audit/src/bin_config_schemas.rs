@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn core::error::Error>> {
     let dir = PathBuf::from(
         std::env::args()
             .nth(1)

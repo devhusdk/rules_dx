@@ -173,7 +173,10 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
     let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let pins = data
         .get("pins")
-        .or_else(|| data.get("object").and_then(|object| object.get("pins")))
+        .or_else(|| {
+            let object = data.get("object")?;
+            object.get("pins")
+        })
         .and_then(|pins| pins.as_array())
         .cloned()
         .unwrap_or_default();
@@ -181,14 +184,18 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
     for pin in pins {
         let location = ["identity", "package", "location", "repositoryURL"]
             .iter()
-            .find_map(|key| pin.get(*key).and_then(|v| v.as_str()));
+            .find_map(|key| {
+                let v = pin.get(*key)?;
+                v.as_str()
+            });
         let Some(location) = location else {
             continue;
         };
         let state = pin.get("state");
-        let version = ["version", "branch", "revision"]
-            .iter()
-            .find_map(|key| state.and_then(|s| s.get(*key)).and_then(|v| v.as_str()));
+        let version = ["version", "branch", "revision"].iter().find_map(|key| {
+            let v = state.and_then(|s| s.get(*key))?;
+            v.as_str()
+        });
         out.insert(identity(location), version.unwrap_or("").to_owned());
     }
     Ok(out)

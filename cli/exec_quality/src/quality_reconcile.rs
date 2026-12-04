@@ -62,7 +62,7 @@ fn retag_terminals(
     out: &mut Reconciled,
 ) {
     for (index, producer) in producers.iter_mut().enumerate() {
-        for mut finding in std::mem::take(&mut producer.terminal) {
+        for mut finding in core::mem::take(&mut producer.terminal) {
             if let Some(path) = &finding.path
                 && retag.contains(&(index, path.clone()))
             {

@@ -40,10 +40,10 @@ fn bounded_prefix(prefix: &str) -> String {
     format!("{kept}-{:x}", fnv1a(prefix.as_bytes()))
 }
 
-fn scratch_base(lookup: impl Fn(&str) -> Option<std::ffi::OsString>) -> std::path::PathBuf {
+fn scratch_base(lookup: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
     lookup("TEST_TMPDIR")
         .filter(|dir| !dir.is_empty())
-        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+        .map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
 pub fn scratch(prefix: &str) -> Result<TempDir, String> {
@@ -116,7 +116,7 @@ pub fn isolate_git<'a>(cmd: &'a mut Command, sandbox: &Path) -> &'a mut Command 
     cmd
 }
 
-const GIT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
+const GIT_DEADLINE: core::time::Duration = core::time::Duration::from_secs(120);
 
 fn git_beside_bash(bash: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let bin = bash.parent().filter(|dir| dir.ends_with("usr/bin"))?;
@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn scratch_base_prefers_test_tmpdir() {
         let set = scratch_base(|_| Some("/bazel/test_tmp".into()));
-        assert_eq!(set, std::path::PathBuf::from("/bazel/test_tmp"));
+        assert_eq!(set, PathBuf::from("/bazel/test_tmp"));
         assert_eq!(scratch_base(|_| Some("".into())), std::env::temp_dir());
         assert_eq!(scratch_base(|_| None), std::env::temp_dir());
     }

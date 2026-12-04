@@ -305,7 +305,10 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     let mut out = BTreeMap::new();
     for tool in &tools {
         if let Some(base) = tool.base() {
-            out.insert(format!(".dx/{base}"), tool.config.shipped.as_bytes().to_vec());
+            out.insert(
+                format!(".dx/{base}"),
+                tool.config.shipped.as_bytes().to_vec(),
+            );
         }
     }
     out.insert(
@@ -345,14 +348,7 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     exports.extend(clippy_toml);
     out.insert(
         ".dx/BUILD.bazel".to_owned(),
-        dx_build(
-            &inputs.repo,
-            &families,
-            &selection.disabled,
-            &bound,
-            &data,
-        )
-        .into_bytes(),
+        dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
     );
     out.insert(
         dx_preset::PRESET_FILE.to_owned(),
@@ -392,7 +388,7 @@ fn dx_build(
     let mut symbols: Vec<String> = bound
         .iter()
         .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
-        .chain(std::iter::once("\"dx_generated_policy\"".to_string()))
+        .chain(core::iter::once("\"dx_generated_policy\"".to_owned()))
         .collect();
     symbols.sort();
     text.push_str(&format!(
@@ -513,8 +509,8 @@ pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<Stri
 
 enum Value {
     Str(String),
-    List(Vec<Value>),
-    Dict(Vec<(String, Value)>),
+    List(Vec<Self>),
+    Dict(Vec<(String, Self)>),
 }
 
 struct Literal<'a> {

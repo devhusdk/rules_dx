@@ -102,8 +102,8 @@ pub fn cmd_consistency(
     eco: Language,
     manifest: &Path,
     lock: &Path,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     check_pair(lock_pair(eco, manifest, lock), stdout, stderr)
 }
@@ -113,8 +113,8 @@ fn check_maps(
     deps: &BTreeMap<String, DepInfo>,
     pkgs: &LockVersions,
     cc_lock_sha: &BTreeMap<String, String>,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     let mut failures = Vec::new();
     for (name, info) in deps {
@@ -185,8 +185,8 @@ fn report(
     eco: Language,
     declared: usize,
     failures: &[String],
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     if !failures.is_empty() {
         for failure in failures {
@@ -207,7 +207,7 @@ fn report(
     Ok(())
 }
 
-pub(crate) fn reported(stderr: &mut dyn std::fmt::Write, error: DxError) -> DxError {
+pub(crate) fn reported(stderr: &mut dyn core::fmt::Write, error: DxError) -> DxError {
     writeln!(stderr, "depcheck: ERROR: {error}").unwrap_or_default();
     error
 }
@@ -230,8 +230,8 @@ fn check_pnpm(
 
 pub(crate) fn check_pair(
     pair: Pair<'_>,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     if !pair.manifest.exists() {
         return Err(reported(
@@ -290,8 +290,8 @@ fn maven_lock(_eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError
 
 pub fn cmd_locks(
     locks: &WorkspaceLocks,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
 ) -> Result<(), DxError> {
     let mut worst: Option<DxError> = None;
     for result in [

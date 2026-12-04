@@ -1,6 +1,6 @@
 use crate::discover::{Candidate, Registry};
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
-use std::fmt::Write;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Scope {
@@ -9,12 +9,12 @@ pub struct Scope {
 
 impl Scope {
     #[must_use]
-    pub fn new(sets: Vec<String>) -> Scope {
-        Scope { sets }
+    pub fn new(sets: Vec<String>) -> Self {
+        Self { sets }
     }
 
     #[must_use]
-    pub fn without<'a>(mut self, sets: impl IntoIterator<Item = &'a str>) -> Scope {
+    pub fn without<'a>(mut self, sets: impl IntoIterator<Item = &'a str>) -> Self {
         for set in sets {
             self.sets.retain(|kept| kept != set);
         }
@@ -256,7 +256,7 @@ mod tests {
     fn odd_characters_become_dashes() {
         let got = plan(&[item("c++/x", "pkg", "2.0.0", Registry::Npm)], &[]);
         assert_eq!(got[0].branch, "dx-update/c---x");
-        assert_eq!(plan(&[], &[]), [] as [crate::pr::GroupPlan; 0]);
+        assert_eq!(plan(&[], &[]), [] as [GroupPlan; 0]);
     }
 
     #[test]
@@ -339,12 +339,9 @@ mod tests {
         let owned = sets(&[cargo, swift.as_str()]);
         assert_eq!(
             lock_numstat(text, &owned),
-            vec![(cargo.to_owned(), 4, 2), (swift.clone(), 2, 1)]
+            vec![(cargo.to_owned(), 4, 2), (swift, 2, 1)]
         );
-        assert_eq!(
-            lock_numstat(text, &[]),
-            [] as [(std::string::String, u64, u64); 0]
-        );
+        assert_eq!(lock_numstat(text, &[]), [] as [(String, u64, u64); 0]);
     }
 
     const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";

@@ -44,8 +44,8 @@ fn actions_line_formats_action_counts() {
         "dx: 20 actions, 6 executed, 14 cached\n"
     );
 }
+use core::cell::RefCell;
 use dx_output::{FinishedCounts, command_finished};
-use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -735,8 +735,8 @@ fn text_finding_places_related_items_and_suggestions() {
 
 #[test]
 fn apply_rejects_boundary_and_encoding_violations() {
-    assert!(apply_to_bytes("héllo".as_bytes(), &[(2, 3, "X".to_owned())]).is_none());
-    assert!(apply_to_bytes("héllo".as_bytes(), &[(1, 2, "X".to_owned())]).is_none());
+    assert!(apply_to_bytes("h\u{e9}llo".as_bytes(), &[(2, 3, "X".to_owned())]).is_none());
+    assert!(apply_to_bytes("h\u{e9}llo".as_bytes(), &[(1, 2, "X".to_owned())]).is_none());
     assert!(apply_to_bytes(b"\xff", &[(0, 1, "X".to_owned())]).is_none());
     assert_eq!(
         apply_to_bytes(b"ab", &[(0, 1, "X".to_owned())]),

@@ -497,7 +497,12 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
 fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
     let mut merged: BTreeMap<String, QualityFiles> = Default::default();
     for manifest in manifests {
-        if let Some(ManifestQuality { files: quality, .. }) = manifest.quality {
+        if let Some(ManifestQuality {
+            files: quality,
+            family: _,
+            aspect_file_extensions: _,
+        }) = manifest.quality
+        {
             let entry = merged.entry(quality.bzl.clone()).or_default();
             entry.bzl = quality.bzl;
             entry.file_extensions.extend(quality.file_extensions);

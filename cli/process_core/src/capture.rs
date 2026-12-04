@@ -1,10 +1,10 @@
+use core::time::Duration;
 use std::ffi::OsStr;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use crate::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_with_input,
@@ -118,10 +118,23 @@ impl RunError {
     #[must_use]
     pub fn stderr(&self) -> &str {
         match self {
-            RunError::Failed { stderr, .. } => stderr,
-            RunError::Spawn { .. }
-            | RunError::TimedOut { .. }
-            | RunError::OutputTooLarge { .. } => "",
+            Self::Failed {
+                stderr,
+                command: _,
+                code: _,
+            } => stderr,
+            Self::Spawn {
+                command: _,
+                source: _,
+            }
+            | Self::TimedOut {
+                command: _,
+                timeout: _,
+            }
+            | Self::OutputTooLarge {
+                command: _,
+                limit: _,
+            } => "",
         }
     }
 }
@@ -129,14 +142,14 @@ impl RunError {
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RunError::Spawn { command, source } => write!(f, "cannot run {command}: {source}"),
-            RunError::TimedOut { command, timeout } => {
+            Self::Spawn { command, source } => write!(f, "cannot run {command}: {source}"),
+            Self::TimedOut { command, timeout } => {
                 write!(f, "{command} timed out after {timeout:?}")
             }
-            RunError::OutputTooLarge { command, limit } => {
+            Self::OutputTooLarge { command, limit } => {
                 write!(f, "{command} wrote more than {limit} bytes")
             }
-            RunError::Failed {
+            Self::Failed {
                 command,
                 code,
                 stderr,
@@ -155,13 +168,23 @@ impl fmt::Display for RunError {
     }
 }
 
-impl std::error::Error for RunError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for RunError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            RunError::Spawn { source, .. } => Some(source),
-            RunError::TimedOut { .. }
-            | RunError::OutputTooLarge { .. }
-            | RunError::Failed { .. } => None,
+            Self::Spawn { source, command: _ } => Some(source),
+            Self::TimedOut {
+                command: _,
+                timeout: _,
+            }
+            | Self::OutputTooLarge {
+                command: _,
+                limit: _,
+            }
+            | Self::Failed {
+                command: _,
+                code: _,
+                stderr: _,
+            } => None,
         }
     }
 }
@@ -170,7 +193,7 @@ fn describe(command: &Command) -> String {
     let program = Path::new(command.get_program())
         .file_name()
         .map_or_else(|| command.get_program(), OsStr::new);
-    std::iter::once(program)
+    core::iter::once(program)
         .chain(command.get_args())
         .map(|part| part.to_string_lossy())
         .collect::<Vec<_>>()

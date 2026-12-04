@@ -5,7 +5,7 @@
 
 use std::io;
 #[cfg(unix)]
-use std::os::fd::{AsFd, AsRawFd};
+use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +61,7 @@ pub fn space(dir: &Path) -> io::Result<Space> {
 )]
 pub fn write_locked(file: impl AsFd) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; every field the call reads is set below.
-    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    let mut lock: libc::flock = unsafe { core::mem::zeroed() };
     lock.l_type = libc::F_WRLCK as libc::c_short;
     lock.l_whence = libc::SEEK_SET as libc::c_short;
     lock.l_start = 0;

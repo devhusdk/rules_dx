@@ -1,5 +1,5 @@
+use core::num::NonZeroU32;
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 
 use crate::LcovError;
 use crate::xml::{attribute, tags};
@@ -61,7 +61,10 @@ fn clover_error(what: &str) -> LcovError {
     }
 }
 
-fn number<T: std::str::FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn number<T>(attrs: &str, key: &str) -> Result<T, LcovError>
+where
+    T: std::str::FromStr,
+{
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| clover_error(&format!("line element without a valid {key}")))

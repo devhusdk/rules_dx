@@ -15,7 +15,7 @@ fn an_errno_guard_restores_errno() {
 #[cfg(unix)]
 #[test]
 fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
-    use std::io::{ErrorKind, Read, Write};
+    use std::io::{ErrorKind, Read as _, Write as _};
     let (read, write) = fd::pipe_nonblocking().expect("pipe");
     let (mut read, mut write) = (std::fs::File::from(read), std::fs::File::from(write));
     let mut byte = [0u8; 1];
@@ -23,9 +23,9 @@ fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
         read.read(&mut byte).expect_err("empty").kind(),
         ErrorKind::WouldBlock
     );
-    assert!(!fd::wait_readable(&read, std::time::Duration::ZERO).expect("poll"));
+    assert!(!fd::wait_readable(&read, core::time::Duration::ZERO).expect("poll"));
     write.write_all(&[7]).expect("write");
-    assert!(fd::wait_readable(&read, std::time::Duration::from_secs(1)).expect("poll"));
+    assert!(fd::wait_readable(&read, core::time::Duration::from_secs(1)).expect("poll"));
     assert_eq!(read.read(&mut byte).expect("read"), 1);
     assert_eq!(byte, [7]);
 }
@@ -34,7 +34,7 @@ fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
 #[test]
 fn a_poll_timeout_past_a_timespec_is_refused() {
     let (read, _write) = fd::pipe_nonblocking().expect("pipe");
-    let error = fd::wait_readable(&read, std::time::Duration::MAX).expect_err("too long");
+    let error = fd::wait_readable(&read, core::time::Duration::MAX).expect_err("too long");
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("timespec"), "{error}");
 }
@@ -83,7 +83,7 @@ fn scratch_file(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
 #[cfg(unix)]
 #[test]
 fn the_user_ids_own_a_new_file() {
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::MetadataExt as _;
     let dir = dx_test_scratch::scratch("dx-os-sys-owned-").expect("scratch");
     let file = scratch_file(dir.path(), "owned");
     let owner = std::fs::metadata(&file).expect("metadata").uid();
@@ -100,7 +100,7 @@ fn the_user_ids_own_a_new_file() {
     reason = "the fcntl lock constants fit the short flock fields"
 )]
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsRawFd as _;
     let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
     let path = scratch_file(dir.path(), "lock");
     let probe = std::fs::File::open(&path).expect("open");
@@ -117,7 +117,7 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
         .open(&path)
         .expect("open");
     // SAFETY: a zeroed `flock` is valid; the fields the call reads are set below.
-    let mut request: libc::flock = unsafe { std::mem::zeroed() };
+    let mut request: libc::flock = unsafe { core::mem::zeroed() };
     request.l_type = libc::F_WRLCK as libc::c_short;
     request.l_whence = libc::SEEK_SET as libc::c_short;
     // SAFETY: the fd is open and `request` is a valid `flock`.

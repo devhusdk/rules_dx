@@ -114,7 +114,7 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     exec(&bin, args)
 }
 
-fn emit(out: &mut dyn Write, text: std::fmt::Arguments<'_>) -> Result<(), LaunchError> {
+fn emit(out: &mut dyn Write, text: core::fmt::Arguments<'_>) -> Result<(), LaunchError> {
     write_line(out, text).map_err(|e| LaunchError::failure(format!("cannot write to stdout: {e}")))
 }
 
@@ -186,7 +186,7 @@ fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
 
 #[cfg(unix)]
 fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let error = std::process::Command::new(bin)
         .args(args)
         .env("DX_SHIM", "1")
@@ -225,7 +225,7 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::Read as _;
 
     #[test]
     fn bazel_runs_the_dx_command_target() {

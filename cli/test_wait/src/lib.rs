@@ -13,11 +13,14 @@ use std::process::{Child, ExitStatus};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub fn within<T: Send + 'static>(
+pub fn within<T>(
     what: &str,
     limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, String> {
+) -> Result<T, String>
+where
+    T: Send + 'static,
+{
     let (sender, receiver) = mpsc::sync_channel(1);
     std::thread::spawn(move || drop(sender.send(work())));
     receiver.recv_timeout(limit).map_err(|error| match error {
@@ -155,7 +158,7 @@ mod tests {
         }
     }
 
-    fn holder() -> std::process::Child {
+    fn holder() -> Child {
         std::process::Command::new(std::env::current_exe().expect("exe"))
             .args(["--exact", "tests::holds_until_stdin_closes"])
             .env(HOLD, "1")
@@ -165,14 +168,16 @@ mod tests {
             .expect("spawn")
     }
 
-    const LONG: std::time::Duration = std::time::Duration::from_secs(60);
+    const LONG: core::time::Duration = core::time::Duration::from_secs(60);
 
     #[test]
     fn within_returns_the_work_or_names_what_never_finished() {
         assert_eq!(within("one", LONG, || 1), Ok(1));
-        let (_keep, never) = std::sync::mpsc::channel::<()>();
-        let error = within("the never", std::time::Duration::ZERO, move || never.recv())
-            .expect_err("never finishes");
+        let (_keep, never) = mpsc::channel::<()>();
+        let error = within("the never", core::time::Duration::ZERO, move || {
+            never.recv()
+        })
+        .expect_err("never finishes");
         assert!(error.contains("the never did not happen"), "{error}");
     }
 
@@ -180,7 +185,7 @@ mod tests {
     fn path_appears_sees_a_file_created_below_a_missing_directory() {
         let dir = scratch("dx-wait-path-");
         let path = dir.path().join("later/deeper/file");
-        let error = path_appears(&path, std::time::Duration::ZERO).expect_err("absent");
+        let error = path_appears(&path, core::time::Duration::ZERO).expect_err("absent");
         assert!(error.contains("appearing did not happen"), "{error}");
         let created = path.clone();
         let writer = std::thread::spawn(move || {
@@ -207,9 +212,9 @@ mod tests {
     fn lock_free_waits_for_the_holder_to_let_go() {
         let dir = scratch("dx-wait-lock-");
         let path = dir.path().join("alive.lock");
-        let held = std::fs::File::create(&path).unwrap();
+        let held = File::create(&path).unwrap();
         held.lock().unwrap();
-        let error = lock_free(&path, std::time::Duration::ZERO).expect_err("held");
+        let error = lock_free(&path, core::time::Duration::ZERO).expect_err("held");
         assert!(error.contains("coming free did not happen"), "{error}");
         drop(held);
         lock_free(&path, LONG).unwrap();
@@ -219,7 +224,7 @@ mod tests {
     fn pid_gone_and_exit_within_follow_a_child_to_its_end() {
         let mut child = holder();
         let pid = child.id();
-        assert!(pid_gone(pid, std::time::Duration::ZERO).is_err());
+        assert!(pid_gone(pid, core::time::Duration::ZERO).is_err());
         drop(child.stdin.take());
         pid_gone(pid, LONG).unwrap();
         assert!(matches!(
@@ -233,7 +238,7 @@ mod tests {
         let mut child = holder();
         let _stdin = child.stdin.take();
         assert!(matches!(
-            exit_within(child, std::time::Duration::ZERO).unwrap(),
+            exit_within(child, core::time::Duration::ZERO).unwrap(),
             Exit::Killed(status) if !status.success()
         ));
     }

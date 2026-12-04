@@ -6,7 +6,7 @@
 use crate::signals::Blocked;
 use std::ffi::CString;
 use std::io;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
 pub fn foreground_group(tty: impl AsFd) -> io::Result<i32> {
     // SAFETY: the descriptor is borrowed open for the call and tcgetpgrp has no memory preconditions.

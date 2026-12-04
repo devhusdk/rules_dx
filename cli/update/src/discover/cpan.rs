@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 

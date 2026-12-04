@@ -1,6 +1,6 @@
+use core::time::Duration;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::WorktreeError;
 use super::cache;
@@ -27,10 +27,10 @@ impl State {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            State::Held => "held",
-            State::Free => "free",
-            State::Reclaimable => "reclaimable",
-            State::External => "external",
+            Self::Held => "held",
+            Self::Free => "free",
+            Self::Reclaimable => "reclaimable",
+            Self::External => "external",
         }
     }
 }
@@ -122,8 +122,8 @@ impl BaseOwner {
     #[must_use]
     pub fn slot(&self) -> Option<u32> {
         match self {
-            BaseOwner::Slot(slot) => Some(*slot),
-            BaseOwner::Orphan => None,
+            Self::Slot(slot) => Some(*slot),
+            Self::Orphan => None,
         }
     }
 }
@@ -434,7 +434,7 @@ fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
         (
             record.last_branch.as_deref() != Some(branch),
             digest.is_none() || record.lock_digest.as_deref() != digest,
-            std::cmp::Reverse(record.last_used),
+            core::cmp::Reverse(record.last_used),
             record.slot,
         )
     });
@@ -651,7 +651,7 @@ enum Missed {
 
 impl From<WorktreeError> for Missed {
     fn from(error: WorktreeError) -> Self {
-        Missed::Failed(error)
+        Self::Failed(error)
     }
 }
 

@@ -10,26 +10,26 @@ pub enum Ownership {
 }
 
 impl Ownership {
-    pub const ALL: [Ownership; 7] = [
-        Ownership::Whole,
-        Ownership::Extends,
-        Ownership::Keys,
-        Ownership::Block,
-        Ownership::Lines,
-        Ownership::Pin,
-        Ownership::Once,
+    pub const ALL: [Self; 7] = [
+        Self::Whole,
+        Self::Extends,
+        Self::Keys,
+        Self::Block,
+        Self::Lines,
+        Self::Pin,
+        Self::Once,
     ];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Ownership::Whole => "whole",
-            Ownership::Extends => "extends",
-            Ownership::Keys => "keys",
-            Ownership::Block => "block",
-            Ownership::Lines => "lines",
-            Ownership::Pin => "pin",
-            Ownership::Once => "once",
+            Self::Whole => "whole",
+            Self::Extends => "extends",
+            Self::Keys => "keys",
+            Self::Block => "block",
+            Self::Lines => "lines",
+            Self::Pin => "pin",
+            Self::Once => "once",
         }
     }
 
@@ -37,19 +37,19 @@ impl Ownership {
     pub fn header(self, path: &str, edit_instead: Option<&str>) -> Option<String> {
         let prefix = comment_prefix(path)?;
         let text = match self {
-            Ownership::Whole => match edit_instead {
+            Self::Whole => match edit_instead {
                 Some(file) => format!("dx: generated, do not edit; edit {file} instead"),
                 None => "dx: generated, do not edit".to_owned(),
             },
-            Ownership::Extends => match edit_instead {
+            Self::Extends => match edit_instead {
                 Some(base) => format!("dx: yours; dx owns only the base it extends, {base}"),
                 None => "dx: yours; dx owns only the base it extends".to_owned(),
             },
-            Ownership::Keys => "dx: yours; dx sets only its own keys".to_owned(),
-            Ownership::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
-            Ownership::Lines => "dx: yours; dx adds its missing lines".to_owned(),
-            Ownership::Pin => "dx: yours, except the rules_dx pin".to_owned(),
-            Ownership::Once => "dx: written once, yours to edit".to_owned(),
+            Self::Keys => "dx: yours; dx sets only its own keys".to_owned(),
+            Self::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
+            Self::Lines => "dx: yours; dx adds its missing lines".to_owned(),
+            Self::Pin => "dx: yours, except the rules_dx pin".to_owned(),
+            Self::Once => "dx: written once, yours to edit".to_owned(),
         };
         Some(format!("{prefix}{text}"))
     }

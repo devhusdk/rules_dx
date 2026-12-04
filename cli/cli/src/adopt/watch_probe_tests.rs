@@ -1,6 +1,6 @@
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
 use std::fs;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -117,7 +117,7 @@ impl Probe {
             command.env(key, value);
         }
         let child = command.spawn().expect("dx starts");
-        Probe {
+        Self {
             _scratch: scratch,
             workspace,
             log,
@@ -149,7 +149,7 @@ impl Probe {
         fs::read_to_string(&self.stderr).unwrap_or_default()
     }
 
-    fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
+    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let log = self.log.clone();
         let mut exited = None;
         let waited = {
@@ -238,7 +238,7 @@ fn assert_interrupted(status: ExitStatus) {
 
 impl Drop for Probe {
     fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
+        if matches!(self.child.try_wait(), Ok(None)) {
             drop(signal(
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
@@ -259,8 +259,8 @@ fn zombie(pid: i32) -> bool {
     fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()
         .and_then(|stat| {
-            stat.rsplit_once(')')
-                .and_then(|(_, rest)| rest.trim_start().chars().next())
+            let (_, rest) = stat.rsplit_once(')')?;
+            rest.trim_start().chars().next()
         })
         .is_some_and(|state| state == 'Z' || state == 'X')
 }

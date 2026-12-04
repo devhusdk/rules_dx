@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(unix)]
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::CommandExt as _;
 #[cfg(unix)]
 use std::process::Command;
 
@@ -32,7 +32,7 @@ fn a_lease_without_a_live_dx_stops_its_group() {
     assert_eq!(reaped, vec![Reaped { pid: 424242, pgid }]);
     assert!(!group_alive(pgid));
     assert!(!dir.join("424242-0.lock").exists());
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
 }
 
 #[cfg(unix)]
@@ -49,7 +49,7 @@ fn a_lease_held_by_a_live_dx_is_left_alone() {
         .expect("lock")
         .expect("free");
     std::fs::write(&path, format!("{}\n", lease_line(pgid).expect("line"))).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(group_alive(pgid));
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -71,7 +71,7 @@ fn a_lease_for_a_finished_group_is_dropped_quietly() {
     let line = lease_line(pgid).expect("line");
     drop(child.wait());
     std::fs::write(dir.join("424244-0.lock"), format!("{line}\n")).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(!dir.join("424244-0.lock").exists());
 }
 
@@ -81,7 +81,7 @@ fn unrelated_files_are_ignored() {
     let dir = scratch.path().join("groups");
     std::fs::create_dir_all(&dir).expect("dir");
     std::fs::write(dir.join("notes.txt"), "1\n").expect("file");
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(dir.join("notes.txt").exists());
 }
 
@@ -100,7 +100,7 @@ fn a_lease_naming_a_reused_group_number_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive, "an unrelated group must survive");
     assert!(!dir.join("424245-0.lock").exists());
 }
@@ -116,7 +116,7 @@ fn a_lease_from_another_pid_namespace_is_left_alone() {
     let pgid = child.id().cast_signed();
     let path = dir.join("424246-0.lock");
     std::fs::write(&path, format!("{pgid} pid:[1] 77 boot-a\n")).expect("lease");
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -135,7 +135,7 @@ fn a_lease_dropped_with_its_group_still_running_leaves_nothing_to_reap() {
     let lease = GroupLease::acquire_in(&dir).expect("lease");
     lease.record(pgid).expect("record");
     drop(lease);
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
@@ -189,7 +189,7 @@ const QUICK: crate::lifecycle::CleanupBudget = crate::lifecycle::CleanupBudget {
 #[test]
 fn an_owned_run_holds_a_lease_naming_its_group_and_removes_it() {
     let _fork = dx_testing::forking();
-    use std::cell::Cell;
+    use core::cell::Cell;
     let scratch = dx_test_scratch::scratch("dx-groups-run-").unwrap();
     let dir = scratch.path().join("groups");
     let pgid = Cell::new(0);
@@ -227,7 +227,7 @@ fn an_owned_run_holds_a_lease_naming_its_group_and_removes_it() {
     assert_ne!(pgid, std::process::id().cast_signed());
     assert!(reaped_none.get(), "a held lease is not reaped");
     assert!(alive.get(), "the group runs while the lease is held");
-    assert_eq!(leases(&dir), [] as [std::path::PathBuf; 0]);
+    assert_eq!(leases(&dir), [] as [PathBuf; 0]);
     assert!(!group_alive(pgid));
 }
 
@@ -269,11 +269,11 @@ fn a_failed_owned_spawn_leaves_no_lease() {
     spec.argv = vec![scratch.path().join("missing-binary").into_os_string()];
     let result = crate::lifecycle::run_streamed_in(spec, QUICK, &|| None, &|| false, Some(&dir));
     assert!(result.is_err());
-    assert_eq!(leases(&dir), [] as [std::path::PathBuf; 0]);
+    assert_eq!(leases(&dir), [] as [PathBuf; 0]);
 }
 
 fn backdate(path: &Path) {
-    std::fs::File::options()
+    File::options()
         .write(true)
         .open(path)
         .expect("open lease")
@@ -289,7 +289,7 @@ fn an_old_empty_lease_is_removed() {
     let path = dir.join("424247-0.lock");
     std::fs::write(&path, "").expect("lease");
     backdate(&path);
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(!path.exists());
 }
 
@@ -300,7 +300,7 @@ fn a_fresh_empty_lease_is_kept() {
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("424248-0.lock");
     std::fs::write(&path, "").expect("lease");
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(path.exists());
 }
 
@@ -315,7 +315,7 @@ fn an_old_empty_lease_held_by_a_live_dx_is_kept() {
         .expect("lock")
         .expect("free");
     backdate(&path);
-    assert_eq!(reap_in(&dir), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_in(&dir), [] as [Reaped; 0]);
     assert!(path.exists());
     drop(held);
 }
@@ -399,7 +399,7 @@ fn a_lease_with_unknown_start_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive);
     assert!(!path.exists());
 }
@@ -422,7 +422,7 @@ fn a_lease_from_another_boot_is_dropped_without_a_signal() {
     let alive = group_alive(pgid);
     sys::signal_group(pgid, 9);
     drop(child.wait());
-    assert_eq!(reaped, [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reaped, [] as [Reaped; 0]);
     assert!(alive);
     assert!(!path.exists());
 }
@@ -468,12 +468,12 @@ fn the_reap_message_names_the_group_and_the_dead_run() {
 
 #[test]
 fn the_lease_root_names_the_groups_directory() {
-    assert_eq!(reap_orphans(), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_orphans(), [] as [Reaped; 0]);
     let scratch = dx_test_scratch::scratch("dx-groups-root-").unwrap();
     set_lease_root(scratch.path());
     let dir = lease_dir().expect("set");
     assert!(dir.ends_with(GROUPS_DIR_NAME));
-    assert_eq!(reap_orphans(), [] as [crate::groups::Reaped; 0]);
+    assert_eq!(reap_orphans(), [] as [Reaped; 0]);
 }
 
 #[test]
@@ -611,7 +611,7 @@ fn without_unix_groups_only_start_times_are_known_and_a_lease_is_dropped() {
 #[test]
 fn a_recorded_line_replaces_the_lease_text() {
     let _hold = dx_testing::holding();
-    use std::io::{Read, Seek, SeekFrom};
+    use std::io::{Read as _, Seek as _, SeekFrom};
     let scratch = dx_test_scratch::scratch("dx-groups-line-").unwrap();
     let mut lease = GroupLease::acquire_in(scratch.path()).expect("lease");
     lease
@@ -674,7 +674,7 @@ fn a_group_with_an_unreadable_leader_keeps_its_lease_and_is_logged() {
     let path = one_lease(scratch.path());
     assert_eq!(
         reap_with(scratch.path(), unreadable_leader, fake_stop),
-        [] as [crate::groups::Reaped; 0]
+        [] as [Reaped; 0]
     );
     assert!(path.exists());
     let log = std::fs::read_to_string(scratch.path().join(LOG_NAME)).expect("log");
@@ -718,7 +718,7 @@ fn a_written_lease_is_not_recorded_again() {
 }
 
 fn held_text(lease: &GroupLease) -> String {
-    use std::io::{Read, Seek, SeekFrom};
+    use std::io::{Read as _, Seek as _, SeekFrom};
     let mut file = &lease.file;
     let mut text = String::new();
     file.seek(SeekFrom::Start(0)).expect("rewind");

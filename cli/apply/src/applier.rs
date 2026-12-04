@@ -443,7 +443,7 @@ mod tests {
                     err,
                     ApplyError::Validation {
                         cause: ValidationError::EscapesWorkspace | ValidationError::AbsolutePath,
-                        ..
+                        path: _
                     }
                 ),
                 "path: {path:?}, err: {err:?}"

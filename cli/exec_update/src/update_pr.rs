@@ -36,9 +36,9 @@ pub(crate) struct Tools {
 }
 
 impl Tools {
-    pub(super) fn system(root: &Path) -> Tools {
+    pub(super) fn system(root: &Path) -> Self {
         let git = dx_process::capture::git_program().to_path_buf();
-        Tools {
+        Self {
             forge: Box::new(GitHub::from_env(root, &git)),
             git,
         }
@@ -107,7 +107,7 @@ fn run(
         mut found,
         registries,
         ecosystems,
-        ..
+        unsupported: _,
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
@@ -298,7 +298,7 @@ fn report_outcomes(
     out: &mut dyn Write,
     err: &mut dyn Write,
     outcomes: &[Outcome],
-    errors: &[dx_update::discover::LookupError],
+    errors: &[LookupError],
     json: bool,
 ) -> i32 {
     let failed = outcomes.iter().any(|outcome| outcome.result.is_err());
@@ -351,7 +351,7 @@ fn emit_skip(
     out: &mut dyn Write,
     json: bool,
     c: &Candidate,
-    reason: &dyn std::fmt::Display,
+    reason: &dyn core::fmt::Display,
 ) -> Result<(), i32> {
     let line = format!(
         "skipped {}:{} {} -> {}: {}",
@@ -469,7 +469,7 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
     Ok(())
 }
 
-const NETWORK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+const NETWORK_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(600);
 
 pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<String, DxError> {
     let label = format!("{} {}", program.display(), args.join(" "));
@@ -483,14 +483,23 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        dx_process::capture::RunError::Failed { stderr, .. } => {
-            DxError::failure(format!("{label} failed: {}", tail(&stderr)))
+        dx_process::capture::RunError::Failed {
+            stderr,
+            command: _,
+            code: _,
+        } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
+        other @ (dx_process::capture::RunError::Spawn {
+            command: _,
+            source: _,
         }
-        other @ (dx_process::capture::RunError::Spawn { .. }
-        | dx_process::capture::RunError::TimedOut { .. }
-        | dx_process::capture::RunError::OutputTooLarge { .. }) => {
-            DxError::infra(format!("{label}: {other}"))
+        | dx_process::capture::RunError::TimedOut {
+            command: _,
+            timeout: _,
         }
+        | dx_process::capture::RunError::OutputTooLarge {
+            command: _,
+            limit: _,
+        }) => DxError::infra(format!("{label}: {other}")),
     })
 }
 
@@ -524,7 +533,11 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     );
     match result {
         Ok(_) => Ok(true),
-        Err(dx_process::capture::RunError::Failed { stderr, .. }) => {
+        Err(dx_process::capture::RunError::Failed {
+            stderr,
+            command: _,
+            code: _,
+        }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
@@ -632,7 +645,13 @@ pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, Str
         .list_open(base)?
         .into_iter()
         .filter(|pr| pr.head.starts_with("dx-update/") && !pr.cross_repository)
-        .map(|OpenPr { number, head, .. }| (number, head))
+        .map(
+            |OpenPr {
+                 number,
+                 head,
+                 cross_repository: _,
+             }| (number, head),
+        )
         .collect())
 }
 
@@ -936,7 +955,7 @@ mod tests {
             .expect("hook");
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
+                use std::os::unix::fs::PermissionsExt as _;
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
                     .expect("chmod");
             }
@@ -2004,7 +2023,10 @@ mod tests {
         assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
         assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
-        assert!(advisories.errors.is_empty());
+        assert_eq!(
+            advisories.errors,
+            [] as [dx_update::discover::LookupError; 0]
+        );
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);

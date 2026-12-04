@@ -28,7 +28,7 @@ fn a_lock_held_through_another_handle_is_busy() {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-const WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+const WAIT: core::time::Duration = core::time::Duration::from_secs(30);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -40,13 +40,13 @@ const WATCH_MAIN: &str = "host::host_tests::watched_parent_main";
 #[test]
 fn watched_parent_main() {
     if let Some(dir) = std::env::var_os(WATCH_DIR) {
-        watched_main(std::path::Path::new(&dir));
+        watched_main(Path::new(&dir));
     }
 }
 
 // LCOV_EXCL_START - reason: runs only as the parent or child of the watch test, issue: 8104
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn watched_main(dir: &std::path::Path) -> ! {
+fn watched_main(dir: &Path) -> ! {
     if std::env::var_os(WATCH_CHILD).is_some() {
         let alive = std::fs::File::create(dir.join("alive.lock")).expect("alive");
         alive.lock().expect("hold alive");

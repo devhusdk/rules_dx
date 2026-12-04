@@ -6,10 +6,10 @@
     clippy::string_slice
 )]
 
+use core::sync::atomic::{AtomicI32, Ordering};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicI32, Ordering};
 
 pub mod capture;
 pub mod groups;
@@ -27,7 +27,7 @@ pub mod shell;
 pub const BAZEL_CHILD_ENV: &str = "DX_BAZEL_CHILD";
 
 pub fn bazel_env_defaults(
-    get: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    get: &dyn Fn(&str) -> Option<OsString>,
     linux: bool,
 ) -> Vec<(&'static str, &'static str)> {
     let tunables = get("GLIBC_TUNABLES")

@@ -39,21 +39,21 @@ impl ConfiguredKind {
     #[must_use]
     pub fn grammar(self) -> UpdateSet {
         match self {
-            ConfiguredKind::Cargo => UpdateSet::Cargo,
-            ConfiguredKind::Maven => UpdateSet::Maven,
-            ConfiguredKind::Nuget => UpdateSet::NuGet,
-            ConfiguredKind::Go => UpdateSet::Go,
-            ConfiguredKind::Ruby => UpdateSet::Ruby,
-            ConfiguredKind::Cpan => UpdateSet::Cpan,
-            ConfiguredKind::Pub => UpdateSet::Pub,
-            ConfiguredKind::Composer => UpdateSet::Composer,
-            ConfiguredKind::Cabal => UpdateSet::Cabal,
-            ConfiguredKind::SwiftPm => UpdateSet::SwiftPm,
-            ConfiguredKind::Opam => UpdateSet::Opam,
-            ConfiguredKind::Hex => UpdateSet::Hex,
-            ConfiguredKind::Julia => UpdateSet::Julia,
-            ConfiguredKind::Npm => UpdateSet::Npm,
-            ConfiguredKind::Uv | ConfiguredKind::Bazel => UpdateSet::Bazel,
+            Self::Cargo => UpdateSet::Cargo,
+            Self::Maven => UpdateSet::Maven,
+            Self::Nuget => UpdateSet::NuGet,
+            Self::Go => UpdateSet::Go,
+            Self::Ruby => UpdateSet::Ruby,
+            Self::Cpan => UpdateSet::Cpan,
+            Self::Pub => UpdateSet::Pub,
+            Self::Composer => UpdateSet::Composer,
+            Self::Cabal => UpdateSet::Cabal,
+            Self::SwiftPm => UpdateSet::SwiftPm,
+            Self::Opam => UpdateSet::Opam,
+            Self::Hex => UpdateSet::Hex,
+            Self::Julia => UpdateSet::Julia,
+            Self::Npm => UpdateSet::Npm,
+            Self::Uv | Self::Bazel => UpdateSet::Bazel,
         }
     }
 }
@@ -266,7 +266,7 @@ fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a st
 }
 
 impl UpdateRequest {
-    pub fn parse(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
+    pub fn parse(selector: &str, version: &str) -> Result<Self, EditError> {
         let head = selector.split_once(':').map_or(selector, |(head, _)| head);
         if !selector.is_empty() && !UpdateSet::builtin_names().contains(&head) {
             return Err(EditError::UnknownSelector {
@@ -276,13 +276,13 @@ impl UpdateRequest {
         Self::parse_grammar(selector, version)
     }
 
-    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
+    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<Self, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
         let (set, package) = parse_selector(selector)?;
         let parsed = version::parse(set, version)?;
-        Ok(UpdateRequest {
+        Ok(Self {
             set,
             package,
             version: parsed,
@@ -301,7 +301,7 @@ impl UpdateRequest {
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         Self::parse_configured_as(ConfiguredKind::Bazel, set_name, manifest, selector, version)
     }
 
@@ -311,7 +311,7 @@ impl UpdateRequest {
         manifest: &str,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         Self::parse_configured_set(
             kind,
             set_name,
@@ -329,7 +329,7 @@ impl UpdateRequest {
         repository: Option<&str>,
         selector: &str,
         version: &str,
-    ) -> Result<UpdateRequest, EditError> {
+    ) -> Result<Self, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
@@ -353,7 +353,7 @@ impl UpdateRequest {
         };
         let set = kind.grammar();
         let parsed = version::parse(set, version)?;
-        Ok(UpdateRequest {
+        Ok(Self {
             set,
             package,
             version: parsed,
@@ -412,8 +412,8 @@ impl UpdateRequest {
         version: WidenVersion,
         selector: &str,
         raw_version: &str,
-    ) -> UpdateRequest {
-        UpdateRequest {
+    ) -> Self {
+        Self {
             set: target.set,
             package: target.package.clone(),
             version,
@@ -426,18 +426,18 @@ impl UpdateRequest {
         }
     }
 
-    pub fn with_resolved_sha(&self, sha: &str) -> Result<UpdateRequest, EditError> {
+    pub fn with_resolved_sha(&self, sha: &str) -> Result<Self, EditError> {
         let WidenVersion::GitTag(tag) = &self.version else {
             return Err(EditError::Empty);
         };
-        let mut resolved = UpdateRequest::parse(&self.selector, sha)?;
+        let mut resolved = Self::parse(&self.selector, sha)?;
         resolved.resolved_tag = Some(tag.clone());
         Ok(resolved)
     }
 
     #[must_use]
-    pub fn with_resolved_pins(&self, text: String) -> UpdateRequest {
-        UpdateRequest {
+    pub fn with_resolved_pins(&self, text: String) -> Self {
+        Self {
             resolved_pins: Some(text),
             ..self.clone()
         }

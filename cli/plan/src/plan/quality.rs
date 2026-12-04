@@ -485,7 +485,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
     let mut withheld = Vec::new();
     let mut pending = Pending::None;
     for option in options {
-        match std::mem::replace(&mut pending, Pending::None) {
+        match core::mem::replace(&mut pending, Pending::None) {
             Pending::Secret if !option.starts_with('-') => {
                 withheld.push("(value)".to_owned());
                 continue;

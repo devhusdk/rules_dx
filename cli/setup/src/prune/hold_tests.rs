@@ -105,7 +105,7 @@ fn hold_current_without_selection_is_none() {
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(PruneError::WorkspaceRoot { .. }))
+        Err(HoldError::Prune(PruneError::WorkspaceRoot { path: _ }))
     ));
 }
 
@@ -132,12 +132,8 @@ fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     let second_target = fs::read_link(&current).expect("read current");
     select(&workspace, &first);
     let dx_dir = dx_path::state::local_dir(&workspace);
-    let lock = dx_atomic_fs::commit::acquire_commit_lock(
-        &dx_atomic_fs::commit::ManagedRoot::new(dx_dir),
-        WAIT,
-    )
-    .expect("hold the commit lock");
-    let reader_workspace = workspace.clone();
+    let lock = acquire_commit_lock(&ManagedRoot::new(dx_dir), WAIT).expect("hold the commit lock");
+    let reader_workspace = workspace;
     let (started, starts) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
         started.send(()).expect("start");
@@ -165,7 +161,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
-        Err(HoldError::Generation { .. }) => {}
+        Err(HoldError::Generation { path: _, reason: _ }) => {}
         other => panic!("{what}: want a refused generation, got {other:?}"),
     };
     refused("missing");
@@ -202,7 +198,7 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
             kind: "generated",
-            ..
+            hex: _
         })
     ));
     assert!(exclusive_free(
@@ -259,13 +255,13 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     let _fork = dx_testing::holding();
     let (_scratch, workspace) = workspace("dx-prune-hold-race-");
     select(&workspace, &iteration_pair(0));
-    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done = std::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
     let reader = {
         let workspace = workspace.clone();
         let done = done.clone();
         std::thread::spawn(move || {
             let mut holds = 0usize;
-            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            while !done.load(core::sync::atomic::Ordering::SeqCst) {
                 let held = hold_current(&workspace, WAIT)
                     .expect("hold")
                     .expect("a selection");
@@ -287,9 +283,9 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
-        let _: crate::prune::PruneOutcome = prune(&workspace);
+        let _unused: crate::prune::PruneOutcome = prune(&workspace);
     }
-    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    done.store(true, core::sync::atomic::Ordering::SeqCst);
     assert!(reader.join().expect("reader") > 0);
     let outcome = prune(&workspace);
     assert!(outcome.skipped_leased_generations.is_empty(), "{outcome:?}");
@@ -316,7 +312,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
         );
     }
     assert_eq!(
-        crate::read_current_pair(&workspace)
+        read_current_pair(&workspace)
             .expect("read")
             .map(|pair| setup_hex(&pair)),
         Some(setup_hex(&last))
@@ -373,7 +369,7 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         (GenerationUse::Environment, digest('1')),
         (GenerationUse::Generated, digest('2')),
     ] {
-        let lease = dx_atomic_fs::lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
+        let lease = lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
         dx_test_wait::lock_free(&lease, WAIT).expect("the lease outlived the child tree");
     }
     let outcome = prune(&workspace);
@@ -392,6 +388,6 @@ fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(PruneError::CurrentInvalid { .. }))
+        Err(HoldError::Prune(PruneError::CurrentInvalid { reason: _ }))
     ));
 }

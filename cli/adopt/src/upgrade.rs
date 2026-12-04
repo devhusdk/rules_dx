@@ -76,7 +76,7 @@ fn rule_report_for(config: &ToolConfig, old: &[u8], new: &[u8]) -> Option<Vec<St
         rule_settings(
             config.ext,
             config.rule_keys,
-            std::str::from_utf8(bytes).ok()?,
+            core::str::from_utf8(bytes).ok()?,
         )
     };
     let report = rule_report(config.id, &read(old)?, &read(new)?);
@@ -252,10 +252,10 @@ mod tests {
 
     #[test]
     fn shell_word_matches_dx_shell_quote_allowlist() {
-        assert_eq!(super::shell_word("50%,core"), "50%,core");
-        assert_eq!(super::shell_word("tag:v1,x=y@z+w"), "tag:v1,x=y@z+w");
-        assert_eq!(super::shell_word("my repo"), "'my repo'");
-        assert_eq!(super::shell_word("a$b"), "'a$b'");
+        assert_eq!(shell_word("50%,core"), "50%,core");
+        assert_eq!(shell_word("tag:v1,x=y@z+w"), "tag:v1,x=y@z+w");
+        assert_eq!(shell_word("my repo"), "'my repo'");
+        assert_eq!(shell_word("a$b"), "'a$b'");
     }
 
     #[test]

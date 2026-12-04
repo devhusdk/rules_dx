@@ -246,13 +246,10 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 mod tests {
     #[test]
     fn preset_files_are_the_rc_and_the_ignore_file() {
-        let files: Vec<String> = super::preset_files()
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect();
+        let files: Vec<String> = preset_files().into_iter().map(|(path, _)| path).collect();
         assert_eq!(files, [BAZELRC, GITIGNORE]);
         assert!(
-            super::preset_files()
+            preset_files()
                 .iter()
                 .all(|(_, content)| !content.is_empty())
         );

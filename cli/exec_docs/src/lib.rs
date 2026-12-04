@@ -111,6 +111,7 @@ fn serve_tree(
     Ok(dir.clone())
 }
 
+#[must_use]
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }

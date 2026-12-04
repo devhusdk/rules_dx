@@ -4,31 +4,34 @@ use dx_os_sys::process::{Presence, SIGKILL, SIGTERM};
 use std::io;
 use std::process::{Child, ChildStderr, ChildStdout};
 
-pub struct OwnedChild {
-    child: std::process::Child,
+pub(super) struct OwnedChild {
+    child: Child,
     descendants: Descendants,
 }
 
 impl OwnedChild {
-    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+    pub(super) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
     }
 
-    pub fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+    pub(super) fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
         self.child.stdin.take()
     }
 
-    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
+    pub(super) fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()
     }
 
-    pub fn take_stderr(&mut self) -> Option<ChildStderr> {
+    pub(super) fn take_stderr(&mut self) -> Option<ChildStderr> {
         self.child.stderr.take()
     }
 }
 
-pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
-    use std::os::unix::process::CommandExt;
+pub(super) fn spawn_owned(
+    command: &mut Command,
+    descendants: Descendants,
+) -> io::Result<OwnedChild> {
+    use std::os::unix::process::CommandExt as _;
     if descendants != Descendants::Foreground {
         command.process_group(0);
     }
@@ -39,7 +42,7 @@ pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Resul
     })
 }
 
-pub fn end_owned_descendants(owned: &mut OwnedChild) {
+pub(super) fn end_owned_descendants(owned: &mut OwnedChild) {
     if owned.descendants == Descendants::Owned {
         signal_group(owned, SIGKILL);
     }
@@ -55,23 +58,23 @@ fn signal_group(owned: &mut OwnedChild, signo: i32) {
     drop(dx_os_sys::process::signal(target, signo));
 }
 
-pub fn terminate_graceful(owned: &mut OwnedChild) {
+pub(super) fn terminate_graceful(owned: &mut OwnedChild) {
     signal_group(owned, SIGTERM);
 }
 
-pub fn terminate_forced(owned: &mut OwnedChild) {
+pub(super) fn terminate_forced(owned: &mut OwnedChild) {
     signal_group(owned, SIGKILL);
 }
 
-pub fn termination_signal(status: &ExitStatus) -> Option<i32> {
-    use std::os::unix::process::ExitStatusExt;
+pub(super) fn termination_signal(status: &ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt as _;
     status.signal()
 }
 
-pub struct StreamTree;
+pub(super) struct StreamTree;
 
 fn inherit_held(command: &mut Command, held: &[std::fs::File]) -> io::Result<()> {
-    use std::os::fd::AsFd;
+    use std::os::fd::AsFd as _;
     let fds = held
         .iter()
         .map(|file| file.as_fd().try_clone_to_owned())
@@ -80,12 +83,12 @@ fn inherit_held(command: &mut Command, held: &[std::fs::File]) -> io::Result<()>
     Ok(())
 }
 
-pub fn spawn_streamed(
+pub(super) fn spawn_streamed(
     command: &mut Command,
     group: Group,
     held: &[std::fs::File],
 ) -> io::Result<(Child, StreamTree)> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     match group {
         Group::Owned => {
             command.process_group(0);
@@ -104,33 +107,33 @@ pub fn spawn_streamed(
     Ok((command.spawn()?, StreamTree))
 }
 
-pub fn stream_target(child: &Child, group: Group) -> i32 {
+pub(super) fn stream_target(child: &Child, group: Group) -> i32 {
     match group {
         Group::Join(pgid) => -pgid, // LCOV_EXCL_LINE - reason: needs a controlling terminal, issue: 8104
         Group::Owned | Group::Own => -child.id().cast_signed(),
     }
 }
 
-pub fn send(target: i32, signo: i32) {
+pub(super) fn send(target: i32, signo: i32) {
     if target != 0 {
         let _errno = dx_os_sys::errno::ErrnoGuard::save();
         drop(dx_os_sys::process::signal(target, signo));
     }
 }
 
-pub fn send_kill(target: i32) {
+pub(super) fn send_kill(target: i32) {
     send(target, SIGKILL);
 }
 
-pub fn force_stream(_child: &mut Child, target: i32) {
+pub(super) fn force_stream(_child: &mut Child, target: i32) {
     send_kill(target);
 }
 
-pub fn tree_alive(target: i32) -> bool {
+pub(super) fn tree_alive(target: i32) -> bool {
     target != 0 && dx_os_sys::process::probe(target) == Presence::Reachable
 }
 
-pub fn terminal_foreground() -> bool {
+pub(super) fn terminal_foreground() -> bool {
     let Ok(tty) = std::fs::File::open("/dev/tty") else {
         return false;
     };

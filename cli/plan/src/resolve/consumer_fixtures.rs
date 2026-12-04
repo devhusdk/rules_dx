@@ -92,7 +92,10 @@ mod tests {
             languages(workspace, "lua/tests/consumer/hello.lua"),
             ["lua"]
         );
-        assert!(languages(workspace, "tools/testing/consumer/other.tmpl").is_empty());
+        assert_eq!(
+            languages(workspace, "tools/testing/consumer/other.tmpl"),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]

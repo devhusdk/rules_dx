@@ -7,7 +7,10 @@ pub enum OrderViolation {
     Unsorted,
 }
 
-pub fn check_sorted_next<T: Ord>(previous: Option<&T>, current: &T) -> Result<(), OrderViolation> {
+pub fn check_sorted_next<T>(previous: Option<&T>, current: &T) -> Result<(), OrderViolation>
+where
+    T: Ord,
+{
     match previous {
         Some(prev) if prev == current => Err(OrderViolation::Duplicate),
         Some(prev) if prev > current => Err(OrderViolation::Unsorted),
@@ -15,11 +18,14 @@ pub fn check_sorted_next<T: Ord>(previous: Option<&T>, current: &T) -> Result<()
     }
 }
 
-pub fn check_unique_insert<T: Ord, E>(
+pub fn check_unique_insert<T, E>(
     seen: &mut BTreeSet<T>,
     item: T,
     duplicate: impl FnOnce(&T) -> E,
-) -> Result<(), E> {
+) -> Result<(), E>
+where
+    T: Ord,
+{
     if seen.contains(&item) {
         return Err(duplicate(&item));
     }
@@ -27,19 +33,25 @@ pub fn check_unique_insert<T: Ord, E>(
     Ok(())
 }
 
-pub fn encode_with_validation<M: Message, E>(
+pub fn encode_with_validation<M, E>(
     msg: &M,
     validate: impl FnOnce(&M) -> Result<(), E>,
-) -> Result<Vec<u8>, E> {
+) -> Result<Vec<u8>, E>
+where
+    M: Message,
+{
     validate(msg)?;
     Ok(msg.encode_to_vec())
 }
 
-pub fn decode_with_validation<M: Message + Default, E>(
+pub fn decode_with_validation<M, E>(
     bytes: &[u8],
     validate: impl Fn(&M) -> Result<(), E>,
     map_decode_error: impl FnOnce(String) -> E,
-) -> Result<M, E> {
+) -> Result<M, E>
+where
+    M: Message + Default,
+{
     let msg = M::decode(bytes).map_err(|error| map_decode_error(error.to_string()))?;
     validate(&msg)?;
     Ok(msg)

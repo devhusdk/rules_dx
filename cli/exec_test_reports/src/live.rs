@@ -6,10 +6,10 @@ use dx_bep::{OutputLocations, collect_test_events};
 use dx_exec_core::common::FsArtifacts;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::time::{Duration, Instant};
 
-pub const PROGRESS_EVERY: Duration = Duration::from_secs(60);
+pub(crate) const PROGRESS_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(1);
 const LISTED_TESTS: usize = 20;
 
@@ -193,7 +193,7 @@ impl<'a> LiveTests<'a> {
         if self.unsent.is_empty() {
             return Ok(());
         }
-        let unsent = std::mem::take(&mut self.unsent);
+        let unsent = core::mem::take(&mut self.unsent);
         let complete = self.events.get(..self.scanned).unwrap_or_default();
         let Ok(all) = collect_test_events(complete, || Some(OutputLocations::new(self.workspace)))
         else {

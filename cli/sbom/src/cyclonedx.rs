@@ -171,7 +171,7 @@ static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
 pub fn reference_errors(document: &CycloneDxDocument) -> Vec<String> {
     let mut errors = Vec::new();
     let mut known = BTreeSet::new();
-    for component in std::iter::once(&document.metadata.component).chain(&document.components) {
+    for component in core::iter::once(&document.metadata.component).chain(&document.components) {
         if component.bom_ref.is_empty() {
             errors.push(format!(
                 "component '{}' has an empty bom-ref",
@@ -198,7 +198,7 @@ pub fn reference_errors(document: &CycloneDxDocument) -> Vec<String> {
                 ));
             }
         }
-        for end in std::iter::once(&dependency.reference).chain(&dependency.depends_on) {
+        for end in core::iter::once(&dependency.reference).chain(&dependency.depends_on) {
             if !known.contains(end.as_str()) {
                 errors.push(format!("dependency names undeclared bom-ref '{end}'"));
             }

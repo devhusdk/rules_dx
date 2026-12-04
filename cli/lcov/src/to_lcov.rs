@@ -72,6 +72,7 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
@@ -130,7 +131,7 @@ mod tests {
     #[test]
     fn reads_and_writes_non_utf8_paths() {
         use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let dir = env::temp_dir().join(format!("to_lcov_raw_{}", std::process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());

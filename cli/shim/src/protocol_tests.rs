@@ -354,7 +354,7 @@ fn shim_version_tracks_dx_version() {
 #[cfg(unix)]
 mod non_utf8 {
     use super::*;
-    use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::ffi::OsStringExt as _;
 
     fn bad() -> OsString {
         OsString::from_vec(vec![b'/', 0xff, 0xfe])

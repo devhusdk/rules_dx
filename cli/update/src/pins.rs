@@ -29,7 +29,7 @@ pub fn listed(workspace: &Path) -> Vec<String> {
             continue;
         };
         for pin in pins.iter().filter_map(Value::as_str) {
-            let path = std::path::Path::new(pin);
+            let path = Path::new(pin);
             let inside = path
                 .components()
                 .all(|part| matches!(part, std::path::Component::Normal(_)));
@@ -142,6 +142,7 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     })
 }
 
+#[must_use]
 pub fn split(package: &str) -> (&str, Option<&str>) {
     match package.split_once('#') {
         Some((path, archive)) => (path, Some(archive)),
@@ -451,7 +452,7 @@ mod tests {
 
     #[test]
     fn rewrite_moves_version_urls_and_digests_and_skips_stubs() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = core::cell::RefCell::new(Vec::new());
         let download = |url: &str| {
             seen.borrow_mut().push(url.to_owned());
             Ok("bb".repeat(32))
@@ -555,7 +556,7 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let root = std::env::temp_dir().join(format!("dx-pins-bytes-{}", std::process::id()));
         dx_atomic_fs::discard_dir(&root);
         let odd = root.join(std::ffi::OsStr::from_bytes(b"bad\xff"));
@@ -567,7 +568,7 @@ mod tests {
 
     #[test]
     fn outdated_follows_each_github_archive_that_names_its_version_in_the_tag() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = core::cell::RefCell::new(Vec::new());
         let fetch = |url: &str| {
             seen.borrow_mut().push(url.to_owned());
             fake(url)
@@ -617,7 +618,7 @@ mod tests {
             .map(|c| c.package.as_str())
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, [] as [discover::LookupError; 0]);
     }
 
     #[test]

@@ -1,9 +1,34 @@
 pub const EXECUTABLE_SUFFIXES: &[&str] = &[".exe", ".bat", ".cmd", ".com"];
 
 pub const RESERVED_STEMS: &[&str] = &[
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9", "com¹", "com²",
-    "com³", "lpt¹", "lpt²", "lpt³",
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    "com1",
+    "com2",
+    "com3",
+    "com4",
+    "com5",
+    "com6",
+    "com7",
+    "com8",
+    "com9",
+    "lpt1",
+    "lpt2",
+    "lpt3",
+    "lpt4",
+    "lpt5",
+    "lpt6",
+    "lpt7",
+    "lpt8",
+    "lpt9",
+    "com\u{b9}",
+    "com\u{b2}",
+    "com\u{b3}",
+    "lpt\u{b9}",
+    "lpt\u{b2}",
+    "lpt\u{b3}",
 ];
 
 #[must_use]
@@ -75,17 +100,17 @@ mod tests {
     #[test]
     fn a_superscript_port_or_a_stream_suffix_is_still_a_device() {
         for name in [
-            "COM¹",
-            "com².txt",
-            "LPT³",
-            "lpt¹.log",
+            "COM\u{b9}",
+            "com\u{b2}.txt",
+            "LPT\u{b3}",
+            "lpt\u{b9}.log",
             "nul:",
             "CON:stream",
             "aux :x",
         ] {
             assert!(is_reserved_device(name), "{name:?}");
         }
-        assert!(!is_reserved_device("com⁴"));
+        assert!(!is_reserved_device("com\u{2074}"));
         assert!(!is_reserved_device("console:x"));
     }
 }

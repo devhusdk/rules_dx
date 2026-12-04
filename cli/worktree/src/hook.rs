@@ -26,20 +26,20 @@ pub enum Dialect {
 }
 
 impl Dialect {
-    pub fn of(input: &Value) -> Dialect {
+    pub fn of(input: &Value) -> Self {
         if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
-            Dialect::Gemini
+            Self::Gemini
         } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
-            Dialect::Cursor
+            Self::Cursor
         } else {
-            Dialect::Claude
+            Self::Claude
         }
     }
 
     fn session(self, input: &Value) -> Option<String> {
         match self {
-            Dialect::Claude => None,
-            Dialect::Cursor | Dialect::Gemini => {
+            Self::Claude => None,
+            Self::Cursor | Self::Gemini => {
                 field(input, "session_id").or_else(|| field(input, "conversation_id"))
             }
         }
@@ -47,15 +47,15 @@ impl Dialect {
 
     fn event(self) -> &'static str {
         match self {
-            Dialect::Claude | Dialect::Cursor => "PreToolUse",
-            Dialect::Gemini => "BeforeTool",
+            Self::Claude | Self::Cursor => "PreToolUse",
+            Self::Gemini => "BeforeTool",
         }
     }
 
     fn rewrite(self, updated: &Value) -> Value {
         let field = match self {
-            Dialect::Claude | Dialect::Cursor => "updatedInput",
-            Dialect::Gemini => "tool_input",
+            Self::Claude | Self::Cursor => "updatedInput",
+            Self::Gemini => "tool_input",
         };
         serde_json::json!({
             "hookSpecificOutput": {
@@ -76,43 +76,43 @@ pub enum HookKind {
 }
 
 impl HookKind {
-    pub const ALL: [HookKind; 5] = [
-        HookKind::Create,
-        HookKind::Remove,
-        HookKind::Stop,
-        HookKind::Guard,
-        HookKind::Bazel,
+    pub const ALL: [Self; 5] = [
+        Self::Create,
+        Self::Remove,
+        Self::Stop,
+        Self::Guard,
+        Self::Bazel,
     ];
 
     #[must_use]
-    pub fn from_word(word: &str) -> Option<HookKind> {
+    pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            HookKind::Create => "create",
-            HookKind::Remove => "remove",
-            HookKind::Stop => "stop",
-            HookKind::Guard => "guard",
-            HookKind::Bazel => "bazel",
+            Self::Create => "create",
+            Self::Remove => "remove",
+            Self::Stop => "stop",
+            Self::Guard => "guard",
+            Self::Bazel => "bazel",
         }
     }
 
     #[must_use]
     pub fn event(self) -> Option<&'static str> {
         match self {
-            HookKind::Create => Some("WorktreeCreate"),
-            HookKind::Remove => Some("WorktreeRemove"),
-            HookKind::Stop => Some("SubagentStop"),
-            HookKind::Guard => Some("PreToolUse"),
-            HookKind::Bazel => None,
+            Self::Create => Some("WorktreeCreate"),
+            Self::Remove => Some("WorktreeRemove"),
+            Self::Stop => Some("SubagentStop"),
+            Self::Guard => Some("PreToolUse"),
+            Self::Bazel => None,
         }
     }
 
     pub fn names() -> String {
-        Self::ALL.map(HookKind::word).join(", ")
+        Self::ALL.map(Self::word).join(", ")
     }
 }
 
@@ -246,9 +246,8 @@ pub fn create(
             Err(_) => {
                 if let Some(signo) = host.interrupted() {
                     return Err(WorktreeError::stopped(signo));
-                } else {
-                    None
                 }
+                None
             }
         }
     } else {
@@ -488,7 +487,7 @@ impl Commands {
     fn end_command(&mut self) {
         self.end_word();
         if !self.words.is_empty() {
-            self.done.push(std::mem::take(&mut self.words));
+            self.done.push(core::mem::take(&mut self.words));
         }
     }
 }
@@ -652,7 +651,7 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             '\n' => {
                 cmds.end_command();
                 i += 1;
-                for (tag, strip) in std::mem::take(&mut pending) {
+                for (tag, strip) in core::mem::take(&mut pending) {
                     i = skip_heredoc(&chars, i, &tag, strip);
                 }
                 continue;
@@ -759,7 +758,7 @@ fn deploy_apply_deny(command: &str) -> String {
     )
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
     Allow,
     Block(String),
@@ -807,15 +806,15 @@ pub fn guard_with(
 }
 
 impl Guard {
-    fn with_context(self, dialect: Dialect, context: &str) -> Guard {
+    fn with_context(self, dialect: Dialect, context: &str) -> Self {
         let (mut output, ask) = match self {
-            Guard::Block(_) => return self,
-            Guard::Allow => (
+            Self::Block(_) => return self,
+            Self::Allow => (
                 serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
                 false,
             ),
-            Guard::Rewrite(output) => (output, false),
-            Guard::Ask(output) => (output, true),
+            Self::Rewrite(output) => (output, false),
+            Self::Ask(output) => (output, true),
         };
         if let Some(specific) = output
             .get_mut("hookSpecificOutput")
@@ -827,9 +826,9 @@ impl Guard {
             );
         }
         if ask {
-            Guard::Ask(output)
+            Self::Ask(output)
         } else {
-            Guard::Rewrite(output)
+            Self::Rewrite(output)
         }
     }
 }

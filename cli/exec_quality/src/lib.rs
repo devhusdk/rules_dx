@@ -56,11 +56,26 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+#[must_use]
 pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.quality_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -78,6 +93,7 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     )
 }
 
+#[must_use]
 pub fn execute_quality_phase(
     request: &QualityRequest,
     env: Env<'_>,
@@ -395,9 +411,18 @@ fn run_quality_request(
         Ok(emitted) => emitted,
         Err(exit) => return exit,
     };
-    let Settled { status, failed, .. } = &settled;
+    let Settled {
+        status,
+        failed,
+        sources: _,
+        applied: _,
+        not_applied: _,
+    } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
+    if matches!(request.common.output, OutputMode::Text { quiet: _ })
+        && collected.complete
+        && !failed
+    {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets)),
@@ -755,7 +780,7 @@ fn report_bazel_failure(
         code: bazel_code,
         compile_only,
         build_stage,
-        ..
+        actions: _,
     } = *run;
     if bazel_code == 0 {
         return Ok(());
@@ -861,9 +886,9 @@ fn settle_changes(
         request.fail_on,
         !collected.changes.is_empty(),
     );
-    crate::quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
+    quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
     if request.command == Command::Lint {
-        status.extend(crate::generated_drift::findings(
+        status.extend(generated_drift::findings(
             workspace,
             query_runner,
             &preset_rewritten(),
@@ -901,7 +926,7 @@ fn emit_results(
         applied,
         not_applied,
         status,
-        ..
+        failed: _,
     } = settled;
     let workspace = env.workspace;
     let apply = request.applies();
@@ -933,7 +958,7 @@ fn emit_results(
 
     let snapshots: Snapshots = if matches!(
         request.common.output,
-        OutputMode::Json | OutputMode::Text { .. }
+        OutputMode::Json | OutputMode::Text { quiet: _ }
     ) {
         verified_snapshots(workspace, collected, sources, status)
     } else {
@@ -958,7 +983,7 @@ fn emit_results(
     )?;
 
     if !apply && !collected.changes.is_empty() {
-        if matches!(request.common.output, OutputMode::Text { .. }) {
+        if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
             dx_output::write_stderr(
                 err,
                 format_args!("{}\n", apply_hint(request, collected.changes.len())),

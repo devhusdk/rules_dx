@@ -1,29 +1,29 @@
 #![expect(dead_code, reason = "each test uses a subset of the helpers")]
 
+use core::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-pub use dx_digest::sha256_hex;
+pub(crate) use dx_digest::sha256_hex;
 
 #[derive(Clone)]
-pub enum Reply {
+pub(crate) enum Reply {
     Ok(Vec<u8>),
     Truncated(Vec<u8>, usize),
     Status(u16),
     Stall,
 }
 
-pub struct Server {
+pub(crate) struct Server {
     pub base: String,
     routes: Arc<Mutex<HashMap<String, Reply>>>,
     hits: Arc<AtomicUsize>,
 }
 
 impl Server {
-    pub fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let base = format!("http://{}/releases", listener.local_addr().expect("addr"));
         let routes: Arc<Mutex<HashMap<String, Reply>>> = Arc::default();
@@ -39,14 +39,14 @@ impl Server {
         Self { base, routes, hits }
     }
 
-    pub fn route(&self, path: &str, reply: Reply) {
+    pub(crate) fn route(&self, path: &str, reply: Reply) {
         self.routes
             .lock()
             .expect("routes")
             .insert(format!("/releases{path}"), reply);
     }
 
-    pub fn release(&self, version: &str, asset: &str, body: &[u8], sidecar_for: &[u8]) {
+    pub(crate) fn release(&self, version: &str, asset: &str, body: &[u8], sidecar_for: &[u8]) {
         self.route(&format!("/v{version}/{asset}"), Reply::Ok(body.to_vec()));
         self.route(
             &format!("/v{version}/{asset}.sha256"),
@@ -54,11 +54,11 @@ impl Server {
         );
     }
 
-    pub fn url(&self, version: &str, asset: &str) -> String {
+    pub(crate) fn url(&self, version: &str, asset: &str) -> String {
         format!("{}/v{version}/{asset}", self.base)
     }
 
-    pub fn hits(&self) -> usize {
+    pub(crate) fn hits(&self) -> usize {
         self.hits.load(Ordering::SeqCst)
     }
 }
@@ -91,7 +91,7 @@ fn serve(stream: TcpStream, routes: &Mutex<HashMap<String, Reply>>) {
         Reply::Status(code) => respond(&mut out, code, b"", 0),
         Reply::Stall => {
             drop(respond_partial(&mut out));
-            drop(out.set_read_timeout(Some(std::time::Duration::from_secs(60))));
+            drop(out.set_read_timeout(Some(core::time::Duration::from_secs(60))));
             drop(std::io::copy(&mut reader, &mut std::io::sink()));
             Ok(())
         }
@@ -116,14 +116,14 @@ fn respond_partial(out: &mut TcpStream) -> std::io::Result<()> {
     out.flush()
 }
 
-pub fn dead_base() -> String {
+pub(crate) fn dead_base() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
     drop(listener);
     format!("http://{addr}/releases")
 }
 
-pub fn host_asset() -> (String, String) {
+pub(crate) fn host_asset() -> (String, String) {
     let (os, arch) = dx_shim::protocol::host_platform();
     let platform = dx_shim::protocol::platform(os, arch).expect("supported host");
     (
@@ -132,7 +132,7 @@ pub fn host_asset() -> (String, String) {
     )
 }
 
-pub fn leftovers(dir: &std::path::Path) -> Vec<String> {
+pub(crate) fn leftovers(dir: &std::path::Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .map(|entries| {
             entries

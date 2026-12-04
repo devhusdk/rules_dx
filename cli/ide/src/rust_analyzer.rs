@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::link::make_executable;
 use crate::{Ctx, Plugin};
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "rust_analyzer",
     extensions: &["rs"],
     commands: &[("rust", "flycheck"), ("rust", "discover")],

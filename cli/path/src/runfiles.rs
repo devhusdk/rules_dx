@@ -40,19 +40,19 @@ impl Resolver {
     pub fn for_binary(binary: &Path) -> io::Result<Self> {
         let tree = tree_beside(binary);
         if let Some(tree) = tree.as_ref().filter(|tree| populated(tree)) {
-            return Resolver::new(Runfiles::builder().directory(tree), tree.clone(), true);
+            return Self::new(Runfiles::builder().directory(tree), tree.clone(), true);
         }
         if let Some(manifest) = manifest_beside(binary) {
             let text = read_manifest(&manifest)?;
-            return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+            return Self::new(Runfiles::builder().manifest(text), manifest, false);
         }
         if let Some(tree) = tree {
             let manifest = tree.join("MANIFEST");
             if manifest.is_file() {
                 let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+                return Self::new(Runfiles::builder().manifest(text), manifest, false);
             }
-            return Resolver::new(Runfiles::builder().directory(&tree), tree, true);
+            return Self::new(Runfiles::builder().directory(&tree), tree, true);
         }
         for ancestor in binary.ancestors().skip(1) {
             let Some(name) = ancestor.file_name().and_then(|n| n.to_str()) else {
@@ -64,15 +64,15 @@ impl Resolver {
             let manifest = with_suffix(ancestor, "_manifest");
             if manifest.is_file() {
                 let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+                return Self::new(Runfiles::builder().manifest(text), manifest, false);
             }
             let manifest = ancestor.join("MANIFEST");
             if manifest.is_file() {
                 let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+                return Self::new(Runfiles::builder().manifest(text), manifest, false);
             }
             if ancestor.is_dir() {
-                return Resolver::new(
+                return Self::new(
                     Runfiles::builder().directory(ancestor),
                     ancestor.to_path_buf(),
                     true,
@@ -91,17 +91,17 @@ impl Resolver {
 
     pub fn for_executable(exe: &Path) -> io::Result<Self> {
         if exe.is_absolute() {
-            return Resolver::for_executable_in(Path::new(""), exe);
+            return Self::for_executable_in(Path::new(""), exe);
         }
-        Resolver::for_executable_in(&std::env::current_dir()?, exe)
+        Self::for_executable_in(&std::env::current_dir()?, exe)
     }
 
     fn for_executable_in(cwd: &Path, exe: &Path) -> io::Result<Self> {
         let exe = cwd.join(exe);
         if let Some(tree) = tree_ancestor(&exe).filter(|tree| tree.is_dir()) {
-            return Resolver::for_tree(&tree);
+            return Self::for_tree(&tree);
         }
-        Resolver::for_binary(&exe)
+        Self::for_binary(&exe)
     }
 
     #[must_use]
@@ -116,7 +116,7 @@ impl Resolver {
                 format!("no runfiles tree at {}", tree.display()),
             ));
         }
-        Resolver::new(
+        Self::new(
             Runfiles::builder().directory(tree),
             tree.to_path_buf(),
             true,
@@ -151,7 +151,7 @@ impl Resolver {
         let inner = builder
             .build()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
-        Ok(Resolver {
+        Ok(Self {
             inner,
             source,
             directory,
@@ -774,7 +774,7 @@ mod tests {
     #[test]
     fn a_sibling_tree_and_manifest_are_found_under_a_non_utf8_path() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
 
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-non-utf8-").unwrap();
         let dir = scratch.path().to_path_buf();

@@ -161,7 +161,7 @@ mod tests {
             base: "old base 1234",
             theirs: "new base",
         };
-        let Merge3::Conflicts { text, .. } = merge3("a\n", "b\n", "c\n", labels) else {
+        let Merge3::Conflicts { text, hunks: _ } = merge3("a\n", "b\n", "c\n", labels) else {
             panic!("expected a conflict");
         };
         assert_eq!(
@@ -249,7 +249,7 @@ mod tests {
         let a = "a\nb\nc\nd\ne\n";
         let o = "A1\nb\nc\nd\nE1\n";
         let t = "A2\nb\nc\nd\nE2\n";
-        let Merge3::Conflicts { hunks, .. } = run(a, o, t) else {
+        let Merge3::Conflicts { hunks, text: _ } = run(a, o, t) else {
             panic!("expected conflicts");
         };
         assert_eq!(hunks, 2);

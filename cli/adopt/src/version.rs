@@ -82,7 +82,7 @@ pub fn refresh_stale_pins(
     let Some(root) = workspace else { return };
     if matches!(
         read_version_pin(root),
-        Err(AdoptError::MissingVersionPin { .. })
+        Err(AdoptError::MissingVersionPin { command: _ })
     ) {
         return;
     }
@@ -310,7 +310,7 @@ pub(crate) mod consumer_setup {
     use dx_module_bazel::{Call, ModuleFile, Value};
 
     #[derive(Clone, Debug, Eq, PartialEq)]
-    pub struct ConsumerSetup {
+    pub(crate) struct ConsumerSetup {
         pub deps: Vec<(String, String)>,
         pub extensions: Vec<(String, String)>,
         pub repos: Vec<(String, String)>,
@@ -320,27 +320,27 @@ pub(crate) mod consumer_setup {
     }
 
     impl ConsumerSetup {
-        pub fn dep_version(&self, name: &str) -> Option<&str> {
+        pub(crate) fn dep_version(&self, name: &str) -> Option<&str> {
             self.deps
                 .iter()
                 .find(|(dep, _)| dep == name)
                 .map(|(_, version)| version.as_str())
         }
 
-        pub fn repo_name(&self, name: &str) -> Option<&str> {
+        pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
                 .find(|(dep, _)| dep == name)
                 .map(|(_, repo)| repo.as_str())
         }
 
-        pub fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
+        pub(crate) fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
             self.tag(tag)
                 .and_then(|call| call.str(key))
                 .map(str::to_owned)
         }
 
-        pub fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
+        pub(crate) fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
             self.tag(tag)
                 .map(|call| call.str_list(key).into_iter().map(str::to_owned).collect())
                 .unwrap_or_default()
@@ -354,11 +354,11 @@ pub(crate) mod consumer_setup {
     fn literal(value: &Value) -> Option<String> {
         match value {
             Value::Str(literal) => Some(literal.value.clone()),
-            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => None,
+            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ } => None,
         }
     }
 
-    pub fn parse_consumer_setup(text: &str) -> ConsumerSetup {
+    pub(crate) fn parse_consumer_setup(text: &str) -> ConsumerSetup {
         let mut setup = ConsumerSetup {
             deps: Vec::new(),
             extensions: Vec::new(),
@@ -653,12 +653,12 @@ mod tests {
         std::fs::create_dir_all(&root).expect("dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _ })
         ));
         std::fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -777,10 +777,7 @@ mod tests {
                 "rust".to_owned()
             )]
         );
-        assert_eq!(
-            setup.deps,
-            [] as [(std::string::String, std::string::String); 0]
-        );
+        assert_eq!(setup.deps, [] as [(String, String); 0]);
         assert_eq!(setup.registered, [] as [String; 0]);
         assert_eq!(setup.tags, [] as [dx_module_bazel::Call; 0]);
     }

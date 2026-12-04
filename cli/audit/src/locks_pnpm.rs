@@ -141,7 +141,7 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     for line in text.lines() {
         if line.trim() == "---" || line.trim_start().starts_with("--- ") {
             if !current.trim().is_empty() {
-                documents.push(std::mem::take(&mut current));
+                documents.push(core::mem::take(&mut current));
             }
             continue;
         }
@@ -369,13 +369,13 @@ pub fn parse_yarn_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
 
 fn scoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 
 fn unscoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 

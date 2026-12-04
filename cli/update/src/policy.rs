@@ -10,11 +10,11 @@ pub enum Level {
 
 impl Level {
     #[must_use]
-    pub fn limit(text: &str) -> Option<Level> {
+    pub fn limit(text: &str) -> Option<Self> {
         match text {
-            "patch" => Some(Level::Patch),
-            "minor" => Some(Level::Minor),
-            "all" => Some(Level::Major),
+            "patch" => Some(Self::Patch),
+            "minor" => Some(Self::Minor),
+            "all" => Some(Self::Major),
             _ => None,
         }
     }

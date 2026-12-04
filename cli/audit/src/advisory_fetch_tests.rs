@@ -51,7 +51,10 @@ fn an_osv_archive_becomes_one_snapshot_the_audit_can_read() {
     );
     assert!(matches!(
         osv_records("cargo", b"not a zip"),
-        Err(FetchError::Archive { .. })
+        Err(FetchError::Archive {
+            family: _,
+            detail: _
+        })
     ));
 }
 
@@ -71,7 +74,14 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["{", "", "[{\"id\":}]"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("broken JSON");
         assert!(
-            matches!(error, FetchError::BadEntryJson { .. }),
+            matches!(
+                error,
+                FetchError::BadEntryJson {
+                    family: _,
+                    name: _,
+                    detail: _
+                }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -79,7 +89,14 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["42", "\"text\"", "null", "true"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("not one");
         assert!(
-            matches!(error, FetchError::BadEntry { .. }),
+            matches!(
+                error,
+                FetchError::BadEntry {
+                    family: _,
+                    name: _,
+                    detail: _
+                }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -104,7 +121,7 @@ fn an_archive_without_advisories_is_refused() {
 
 #[test]
 fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
-    let target = |url: &str| vec![(url.to_owned(), std::path::PathBuf::from("/tmp/dx/all.zip"))];
+    let target = |url: &str| vec![(url.to_owned(), PathBuf::from("/tmp/dx/all.zip"))];
     for url in [
         "http://osv.dev/all.zip",
         "ftp://osv.dev/all.zip",
@@ -148,12 +165,12 @@ fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
     let source = dir.path().join("all.zip");
     std::fs::write(&source, b"bytes").expect("write");
     let copy = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     let result = fetch_many(&[
         (url, copy.clone()),
         ("http://osv.dev/all.zip".to_owned(), dir.path().join("x")),
     ]);
-    assert!(matches!(result, Err(FetchError::BadUrl { .. })));
+    assert!(matches!(result, Err(FetchError::BadUrl { url: _ })));
     assert!(!copy.exists());
 }
 
@@ -174,7 +191,10 @@ fn an_unreachable_host_is_reported_with_its_url() {
     let url = format!("https://127.0.0.1:{port}/all.zip");
     let result = fetch_many_with(&[(url.clone(), dir.path().join("all.zip"))], limits, 4);
     match result {
-        Err(FetchError::Fetch { url: failed, .. }) => assert_eq!(failed, url),
+        Err(FetchError::Fetch {
+            url: failed,
+            detail: _,
+        }) => assert_eq!(failed, url),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -185,13 +205,13 @@ fn file_urls_are_copied_without_a_transfer() {
     let source = dir.path().join("all.zip");
     std::fs::write(&source, b"bytes").expect("write");
     let destination = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     fetch_many(&[(url, destination.clone())]).expect("copies");
     assert_eq!(std::fs::read(&destination).expect("read"), b"bytes");
-    let missing = crate::advisory::file_url(&dir.path().join("gone.zip")).expect("url");
+    let missing = advisory::file_url(&dir.path().join("gone.zip")).expect("url");
     assert!(matches!(
         fetch_many(&[(missing, destination)]),
-        Err(FetchError::Fetch { .. })
+        Err(FetchError::Fetch { url: _, detail: _ })
     ));
 }
 
@@ -232,7 +252,10 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
     assert_eq!(advisories[0].package, "alpha");
     assert_eq!(advisories[0].kind, AdvisoryKind::Yanked);
     assert_eq!(advisories[0].versions, "=1.0.0");
-    assert!(yanked_advisories("cargo", &[]).is_empty());
+    assert_eq!(
+        yanked_advisories("cargo", &[]),
+        [] as [vuln::vuln_types::Advisory; 0]
+    );
 }
 
 #[test]

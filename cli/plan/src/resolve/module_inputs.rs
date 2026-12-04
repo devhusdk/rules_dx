@@ -292,7 +292,7 @@ pub(crate) fn registered_repo(label: &str) -> Option<&str> {
 }
 
 fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
-    let files = std::slice::from_ref(module);
+    let files = core::slice::from_ref(module);
     let imported = super::module_diff::imported(files, name);
     let deps = Names::of(files, name).deps;
     let mut scopes = BTreeSet::new();
@@ -374,7 +374,7 @@ pub(crate) fn module_graph(
         if !registered.is_empty() {
             graph.registered.insert(file.name.clone(), registered);
         }
-        let mut names = Names::of(std::slice::from_ref(&module), &file.name);
+        let mut names = Names::of(core::slice::from_ref(&module), &file.name);
         names.multiple.clone_from(multiple);
         for call in module
             .calls_named("use_extension")

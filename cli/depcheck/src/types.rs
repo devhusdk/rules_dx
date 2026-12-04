@@ -93,7 +93,7 @@ impl From<DepcheckError> for dx_error::DxError {
             DepcheckError::ManifestIo(ref source) | DepcheckError::LockIo(ref source) => {
                 Self::from_io(error.to_string(), source)
             }
-            DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
+            DepcheckError::SourcesIo { path: _, source: _ } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)

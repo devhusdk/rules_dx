@@ -153,9 +153,27 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let err = resolve(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
         let err = map_owners_to_tests_with_selection(
             &strings(&["//pkg:lib"]),
             &workspace,
@@ -163,7 +181,16 @@ mod tests {
             &SelectionContext::unconfigured(&[]),
         )
         .expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]

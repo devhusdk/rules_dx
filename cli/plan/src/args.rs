@@ -98,7 +98,7 @@ pub fn scope_error(scope: &str) -> ArgsError {
 }
 
 fn unsupported_hint(command: &str, option: &str) -> String {
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     if let Some(rest) = option.strip_prefix("--") {
         let long = rest.split('=').next().unwrap_or(rest);
         let names: Vec<&str> = Command::value_variants()
@@ -142,7 +142,10 @@ pub use test_tags::{
     clippy::needless_pass_by_value,
     reason = "callers hand over the error from a temporary"
 )]
-pub(crate) fn assert_usage<D: std::fmt::Debug>(words: D, error: ArgsError, needles: &[&str]) {
+pub(crate) fn assert_usage<D>(words: D, error: ArgsError, needles: &[&str])
+where
+    D: std::fmt::Debug,
+{
     let ArgsError::Usage { text } = &error else {
         panic!("words: {words:?}: want Usage, got {error:?}");
     };

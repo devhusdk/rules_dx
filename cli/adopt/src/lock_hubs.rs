@@ -72,7 +72,7 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
     })
 }
 
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(detail: impl core::fmt::Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
@@ -811,6 +811,7 @@ impl Planner<'_> {
     }
 }
 
+#[must_use]
 pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
     let Some(build) = ["BUILD.bazel", "BUILD"]
         .iter()

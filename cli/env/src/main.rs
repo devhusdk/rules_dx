@@ -1,8 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::time::Duration;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use clap::Parser;
 use dx_env::{RefreshOptions, RefreshOutcome, identity_hex, parse_staged, probe_symlink, refresh};
@@ -37,15 +37,14 @@ struct Cli {
 }
 
 fn parse_args(args: &[OsString]) -> Result<Cli, DxError> {
-    Cli::try_parse_from(std::iter::once(OsString::from("env")).chain(args.iter().cloned())).map_err(
-        |error| {
+    Cli::try_parse_from(core::iter::once(OsString::from("env")).chain(args.iter().cloned()))
+        .map_err(|error| {
             let shown: Vec<String> = args
                 .iter()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
             DxError::usage(dx_output::parse_error(&error, &shown))
-        },
-    )
+        })
 }
 
 #[derive(Debug)]
@@ -298,11 +297,16 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn non_utf8_paths_are_carried_through_unchanged() {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let raw = OsString::from_vec(b"/work/caf\xe9".to_vec());
         let args = [OsString::from("--workspace"), raw.clone()];
         match plan(&args).expect("plan accepts non-UTF-8") {
-            Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),
+            Plan::Install {
+                workspace,
+                staged_bin: _,
+                metadata: _,
+                lock_timeout: _,
+            } => assert_eq!(workspace, Some(raw)),
             Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }

@@ -123,7 +123,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
                 .flatten()
                 .filter_map(|select| select.get("entries").and_then(Value::as_array))
                 .flatten();
-            std::iter::once(attribute).chain(branches)
+            core::iter::once(attribute).chain(branches)
         })
         .flat_map(|value| {
             let lists = value
@@ -219,7 +219,7 @@ impl RuleGraph {
         workspace: &Path,
         runner: &dyn QueryRunner,
         startup_options: &[String],
-    ) -> Result<RuleGraph, ResolveError> {
+    ) -> Result<Self, ResolveError> {
         let expression = expression(workspace);
         let argv = query_argv(workspace, startup_options);
         let result = ResolveError::run(runner, &argv, workspace, expression)?;
@@ -232,7 +232,7 @@ impl RuleGraph {
             )
         })?;
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
-        let mut graph = RuleGraph {
+        let mut graph = Self {
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
@@ -717,8 +717,8 @@ pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::resolve::QueryResult;
+    use core::cell::RefCell;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
-    use std::cell::RefCell;
 
     pub(crate) struct Answer {
         pub(crate) code: Option<i32>,
@@ -1416,7 +1416,7 @@ mod tests {
         );
     }
 
-    fn rule_reading(name: &str, inputs: &[&str], attribute: serde_json::Value) -> String {
+    fn rule_reading(name: &str, inputs: &[&str], attribute: Value) -> String {
         serde_json::json!({
             "type": "RULE",
             "rule": {"name": name, "ruleInput": inputs, "attribute": [attribute]},
@@ -1603,7 +1603,10 @@ mod tests {
                 };
                 assert!(matches!(
                     RuleGraph::load(Path::new("/w"), &failed, &[]),
-                    Err(ResolveError::QueryFailed { .. })
+                    Err(ResolveError::QueryFailed {
+                        label: _,
+                        failure: _
+                    })
                 ));
             }
         }
@@ -1663,7 +1666,10 @@ mod tests {
             }
             assert!(matches!(
                 RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
-                Err(ResolveError::QueryFailed { .. })
+                Err(ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                })
             ));
         }
     }
@@ -1681,7 +1687,10 @@ mod tests {
         }
         assert!(matches!(
             RuleGraph::load(Path::new("/w"), &Missing, &[]),
-            Err(ResolveError::QueryFailed { .. })
+            Err(ResolveError::QueryFailed {
+                label: _,
+                failure: _
+            })
         ));
     }
 }

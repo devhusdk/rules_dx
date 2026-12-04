@@ -1,3 +1,4 @@
+#[must_use]
 pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {
     let mut out = String::new();
     let mut keep = false;

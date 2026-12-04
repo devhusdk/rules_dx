@@ -105,10 +105,10 @@ fn site_build_options(mdbook: &Path, work: &Path, out: &Path) -> dx_site_build::
     }
 }
 
-fn refused<E: std::fmt::Display>(
-    tool: &str,
-    result: Result<(), E>,
-) -> Result<(), dx_error::DxError> {
+fn refused<E>(tool: &str, result: Result<(), E>) -> Result<(), dx_error::DxError>
+where
+    E: std::fmt::Display,
+{
     result.map_err(|refusal| failed(format!("{tool}: {refusal}")))
 }
 

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -120,7 +120,7 @@ mod tests {
 
     impl Counting {
         fn new(code: Option<i32>) -> Self {
-            Counting {
+            Self {
                 argv: RefCell::new(Vec::new()),
                 code,
             }

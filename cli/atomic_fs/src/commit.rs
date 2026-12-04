@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::managed::{EntryKind, PointerKind, classify, create_pointer, remove_managed};
 
@@ -47,7 +47,7 @@ pub struct ManagedRoot {
 impl ManagedRoot {
     #[must_use]
     pub fn new(dir: PathBuf) -> Self {
-        ManagedRoot { dir }
+        Self { dir }
     }
 
     #[must_use]
@@ -97,12 +97,12 @@ pub fn acquire_commit_lock(root: &ManagedRoot, timeout: Duration) -> Result<Comm
             Ok(CommitLock { file })
         }
         Err(std::fs::TryLockError::WouldBlock) => Err(LockError::Busy {
-            path: path.clone(),
+            path: path,
             holder: read_holder(root),
         }),
         // LCOV_EXCL_START - reason: non-contention lock error, issue: 1381
         Err(e) => Err(LockError::LockFailed {
-            path: path.clone(),
+            path: path,
             reason: format!("cannot lock commit lock: {e}"),
         }),
         // LCOV_EXCL_STOP - reason: end non-contention lock error, issue: 1381
@@ -122,12 +122,12 @@ fn write_holder(root: &ManagedRoot) {
 fn read_holder(root: &ManagedRoot) -> Option<String> {
     let mut bytes = std::fs::read(root.dir().join(COMMIT_HOLDER_FILE_NAME)).ok()?;
     bytes.truncate(200);
-    let text = match std::str::from_utf8(&bytes) {
+    let text = match core::str::from_utf8(&bytes) {
         Ok(text) => text,
-        Err(error) => std::str::from_utf8(bytes.get(..error.valid_up_to())?).ok()?,
+        Err(error) => core::str::from_utf8(bytes.get(..error.valid_up_to())?).ok()?,
     };
     let line = text.lines().next()?.trim();
-    (!line.is_empty()).then(|| line.to_string())
+    (!line.is_empty()).then(|| line.to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,7 +253,9 @@ mod tests {
                 let pid = format!("pid {}", std::process::id());
                 assert!(holder.as_deref().expect("holder").contains(&pid));
             }
-            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
+            other @ LockError::LockFailed { path: _, reason: _ } => {
+                panic!("expected busy: {other:?}")
+            } // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         assert!(
             busy.to_string()
@@ -288,7 +290,9 @@ mod tests {
                 assert_eq!(path, &root.lock_path());
                 assert_ne!(reason, "");
             }
-            LockError::Busy { .. } => panic!("a directory lock file is not busy: {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
+            LockError::Busy { path: _, holder: _ } => {
+                panic!("a directory lock file is not busy: {error:?}")
+            } // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         assert!(root.lock_path().is_dir(), "the foreign directory survives");
         scratch.close().expect("cleanup");
@@ -303,7 +307,7 @@ mod tests {
         let error = root_at(&blocking)
             .ensure_dir()
             .expect_err("file blocks root");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _ }));
         assert_eq!(
             std::fs::read(&blocking).expect("foreign preserved"),
             b"foreign"
@@ -321,7 +325,7 @@ mod tests {
         let file = lock.into_file();
         assert!(matches!(
             acquire_commit_lock(&root, Duration::ZERO).expect_err("handle stays locked"),
-            LockError::Busy { .. }
+            LockError::Busy { path: _, holder: _ }
         ));
         drop(file);
         acquire_commit_lock(&root, Duration::ZERO).expect("dropped handle releases");
@@ -388,7 +392,7 @@ mod tests {
 
         std::fs::create_dir_all(&stage).expect("foreign staged dir");
         let error = clear_stale_stage(&stage).expect_err("a staged directory stays refused");
-        assert!(matches!(error, CommitError::Foreign { .. }));
+        assert!(matches!(error, CommitError::Foreign { path: _, reason: _ }));
         assert!(stage.is_dir(), "the refused directory survives");
         scratch.close().expect("cleanup");
     }
@@ -399,7 +403,7 @@ mod tests {
         let file = scratch.path().join("foreign");
         std::fs::write(&file, "foreign").expect("foreign file");
         let error = clear_stale_stage(&file.join("child")).expect_err("uninspectable stage fails");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _ }));
         assert_eq!(std::fs::read(&file).expect("foreign preserved"), b"foreign");
         scratch.close().expect("cleanup");
     }
@@ -423,7 +427,7 @@ mod tests {
             assert!(!stage.exists(), "stage cleared");
         } else {
             let error = result.expect_err("unremovable stage fails");
-            assert!(matches!(error, CommitError::Install { .. }));
+            assert!(matches!(error, CommitError::Install { reason: _ }));
             assert_eq!(
                 std::fs::read(&stage).expect("refused stage survives"),
                 b"stale"
@@ -536,7 +540,7 @@ mod tests {
         let marker = current.join("kept.txt");
         std::fs::write(&marker, "prior").expect("prior marker");
         let error = publish_pointer_swap(&swap_in(&dir, "record-b")).expect_err("rename must fail");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _ }));
         assert_eq!(
             std::fs::read(&marker).expect("prior state survives"),
             b"prior"
@@ -557,7 +561,7 @@ mod tests {
             kind: PointerKind::Directory,
         };
         let error = publish_pointer_swap(&broken).expect_err("staging without a parent fails");
-        assert!(matches!(error, CommitError::Install { .. }));
+        assert!(matches!(error, CommitError::Install { reason: _ }));
         assert_eq!(
             std::fs::read_link(dir.join("current")).expect("prior pointer survives"),
             PathBuf::from("record-a")
@@ -570,10 +574,10 @@ mod tests {
         let errors = [
             CommitError::Foreign {
                 path: PathBuf::from("/ws/.dx/local/current.next"),
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
             CommitError::Install {
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
         ];
         for error in &errors {
@@ -597,7 +601,9 @@ mod tests {
     fn install_reason(error: CommitError) -> String {
         match error {
             CommitError::Install { reason } => reason,
-            other @ CommitError::Foreign { .. } => panic!("expected install: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
+            other @ CommitError::Foreign { path: _, reason: _ } => {
+                panic!("expected install: {other:?}")
+            } // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
 
@@ -675,7 +681,7 @@ mod tests {
         let blocked = TreeSwap {
             current: blocker.join("bin"),
             retired: root.join("other.prev"),
-            stage: swap.stage.clone(),
+            stage: swap.stage,
         };
         let reason = install_reason(publish_tree_swap(&blocked).unwrap_err());
         assert!(reason.contains("cannot publish staged tree"));
@@ -704,7 +710,7 @@ mod tests {
         std::fs::create_dir_all(&swap.current).expect("bin dir");
         std::fs::write(swap.current.join("old"), "old").expect("old");
         std::fs::create_dir_all(&swap.stage).expect("stage dir");
-        let calls = std::cell::Cell::new(0u32);
+        let calls = core::cell::Cell::new(0u32);
         let rename = |a: &Path, b: &Path| {
             calls.set(calls.get() + 1);
             if calls.get() == 1 {
@@ -735,8 +741,10 @@ mod tests {
         std::fs::write(root.dir().join(COMMIT_HOLDER_FILE_NAME), label).expect("holder");
         let busy = acquire_commit_lock(&root, Duration::ZERO).expect_err("busy");
         match busy {
-            LockError::Busy { holder, .. } => assert_eq!(holder, Some("a".repeat(199))),
-            other @ LockError::LockFailed { .. } => panic!("expected busy: {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
+            LockError::Busy { holder, path: _ } => assert_eq!(holder, Some("a".repeat(199))),
+            other @ LockError::LockFailed { path: _, reason: _ } => {
+                panic!("expected busy: {other:?}")
+            } // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
         scratch.close().expect("cleanup");
     }

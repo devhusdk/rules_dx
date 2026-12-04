@@ -536,7 +536,7 @@ fn check_init(
     let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
-        Err(dx_adopt::AdoptError::MissingVersionPin { .. }) => None,
+        Err(dx_adopt::AdoptError::MissingVersionPin { command: _ }) => None,
         Err(error) => {
             return report_dx_error(
                 invocation.output,
@@ -636,7 +636,7 @@ mod tests {
         std::fs::write(root.join("main.cc"), "int main() {}\n").expect("cc");
         let vs = "visual-studio-build-tools".to_owned();
         assert_eq!(
-            license_ids(std::slice::from_ref(&vs), root, Some("windows_x86_64")),
+            license_ids(core::slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[&vs]))
         );
         let err = license_ids(&[], root, Some("windows_x86_64")).expect_err("missing");
@@ -656,7 +656,7 @@ mod tests {
         .expect("module");
         assert_eq!(license_ids(&[], root, Some("windows_x86_64")), Ok(ids(&[])));
         assert_eq!(
-            license_ids(std::slice::from_ref(&vs), root, Some("windows_x86_64")),
+            license_ids(core::slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[]))
         );
     }

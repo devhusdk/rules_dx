@@ -93,14 +93,31 @@ fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
         },
         other @ (Error::Decode(_)
         | Error::EmptyProducer
-        | Error::BadProducer { .. }
-        | Error::EmptyLanguage { .. }
-        | Error::BadLanguage { .. }
-        | Error::EmptyEntries { .. }
-        | Error::BadExecPath { .. }
-        | Error::BadReplaces { .. }
-        | Error::DuplicateLogicalPath { .. }
-        | Error::NotReadOnly { .. }) => other,
+        | Error::BadProducer { value: _ }
+        | Error::EmptyLanguage { producer: _ }
+        | Error::BadLanguage {
+            producer: _,
+            value: _,
+        }
+        | Error::EmptyEntries { producer: _ }
+        | Error::BadExecPath {
+            producer: _,
+            path: _,
+            reason: _,
+        }
+        | Error::BadReplaces {
+            producer: _,
+            path: _,
+            reason: _,
+        }
+        | Error::DuplicateLogicalPath {
+            producer: _,
+            path: _,
+        }
+        | Error::NotReadOnly {
+            producer: _,
+            path: _,
+        }) => other,
     })
 }
 
@@ -115,17 +132,38 @@ fn check_replaces(
     }
     if let Err(error) = check_path(producer, replaces) {
         let (path, reason) = match error {
-            Error::BadPath { path, reason, .. } => (path, reason),
+            Error::BadPath {
+                path,
+                reason,
+                producer: _,
+            } => (path, reason),
             other @ (Error::Decode(_)
             | Error::EmptyProducer
-            | Error::BadProducer { .. }
-            | Error::EmptyLanguage { .. }
-            | Error::BadLanguage { .. }
-            | Error::EmptyEntries { .. }
-            | Error::BadExecPath { .. }
-            | Error::BadReplaces { .. }
-            | Error::DuplicateLogicalPath { .. }
-            | Error::NotReadOnly { .. }) => return Err(other),
+            | Error::BadProducer { value: _ }
+            | Error::EmptyLanguage { producer: _ }
+            | Error::BadLanguage {
+                producer: _,
+                value: _,
+            }
+            | Error::EmptyEntries { producer: _ }
+            | Error::BadExecPath {
+                producer: _,
+                path: _,
+                reason: _,
+            }
+            | Error::BadReplaces {
+                producer: _,
+                path: _,
+                reason: _,
+            }
+            | Error::DuplicateLogicalPath {
+                producer: _,
+                path: _,
+            }
+            | Error::NotReadOnly {
+                producer: _,
+                path: _,
+            }) => return Err(other),
         };
         return Err(Error::BadReplaces {
             producer: producer.to_owned(),
@@ -257,7 +295,7 @@ pub fn shard(producer: String, language: String, entries: Vec<DxCodegenEntry>) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
 
     fn entry(logical_path: &str, import_root: &str, namespace: &str) -> DxCodegenEntry {
         DxCodegenEntry {
@@ -374,13 +412,27 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].logical_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "logical path {path:?} must fail",
             );
             let mut shard = sample();
             shard.entries[0].import_root = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "import root {path:?} must fail",
             );
         }
@@ -389,7 +441,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadExecPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }
@@ -503,7 +562,14 @@ mod tests {
         let mut shard = sample();
         shard.entries[0] = entry_with_replaces("src/beta.rs", "src", "beta", "", "src/beta.rs");
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+            matches!(
+                validate(&shard),
+                Err(Error::BadReplaces {
+                    producer: _,
+                    path: _,
+                    reason: _
+                })
+            ),
             "replaces without exec must fail",
         );
         let mut shard = sample();
@@ -515,7 +581,14 @@ mod tests {
             "src/other.rs",
         );
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+            matches!(
+                validate(&shard),
+                Err(Error::BadReplaces {
+                    producer: _,
+                    path: _,
+                    reason: _
+                })
+            ),
             "cross-path replaces must fail",
         );
         for path in ["/src/a.rs", "src\\a.rs", "src/./a.rs"] {
@@ -523,7 +596,14 @@ mod tests {
             shard.entries[0] =
                 entry_with_replaces("src/beta.rs", "src", "beta", "result.lib.rs", path);
             assert!(
-                matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadReplaces {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "replaces {path:?} must fail",
             );
         }
@@ -635,9 +715,6 @@ mod tests {
         let built = shard("//gen:alpha".into(), "rust".into(), Vec::new());
         assert_eq!(built.producer, "//gen:alpha");
         assert_eq!(built.language, "rust");
-        assert_eq!(
-            built.entries,
-            [] as [codegen_proto::rules_dx::codegen::DxCodegenEntry; 0]
-        );
+        assert_eq!(built.entries, [] as [DxCodegenEntry; 0]);
     }
 }

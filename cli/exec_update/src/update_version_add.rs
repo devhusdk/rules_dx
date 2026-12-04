@@ -130,11 +130,18 @@ fn plan_insert(
         ))
     })?;
     request.plan_insert(&text).map_err(|error| match error {
-        declared @ dx_update::edit::AddError::Declared { .. } => {
-            DxError::failure(declared.to_string())
+        declared @ dx_update::edit::AddError::Declared {
+            selector: _,
+            manifest: _,
+        } => DxError::failure(declared.to_string()),
+        other @ (dx_update::edit::AddError::UnsupportedSet {
+            selector: _,
+            hint: _,
         }
-        other @ (dx_update::edit::AddError::UnsupportedSet { .. }
-        | dx_update::edit::AddError::UnsupportedManifest { .. }
+        | dx_update::edit::AddError::UnsupportedManifest {
+            manifest: _,
+            reason: _,
+        }
         | dx_update::edit::AddError::Update(_)) => {
             DxError::failure(format!("failed to add {}: {other}", request.selector))
         }

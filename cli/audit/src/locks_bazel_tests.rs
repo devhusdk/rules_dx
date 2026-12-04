@@ -5,15 +5,15 @@ const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const DIGEST_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const ARCHIVE_SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
-fn no_includes(label: &str) -> Result<String, dx_error::DxError> {
-    Err(dx_error::DxError::failure(format!("no include {label}")))
+fn no_includes(label: &str) -> Result<String, DxError> {
+    Err(DxError::failure(format!("no include {label}")))
 }
 
-fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, DxError> {
     parse_bazel_inputs(module, lock_text, &no_includes).map(|inventory| inventory.inputs)
 }
 
-fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, dx_error::DxError> {
+fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(inputs_of(module, lock_text)?
         .iter()
         .map(BazelInput::locked)
@@ -384,7 +384,7 @@ _custom(name = "loose")
 #[test]
 fn included_segments_are_read() {
     let module = "include(\"//:deps.MODULE.bazel\")\n";
-    let read = |label: &str| -> Result<String, dx_error::DxError> {
+    let read = |label: &str| -> Result<String, DxError> {
         assert_eq!(label, "//:deps.MODULE.bazel");
         Ok("bazel_dep(name = \"rules_bar\", version = \"0.1.0\")\ngit_override(module_name = \"rules_bar\", remote = \"https://example.com/bar.git\", commit = \"abc123\")\n".to_owned())
     };
@@ -403,7 +403,7 @@ fn an_unreadable_or_repeated_include_fails() {
         error.message().contains("no include //:deps.MODULE.bazel"),
         "{error}"
     );
-    let read = |_: &str| -> Result<String, dx_error::DxError> { Ok(String::new()) };
+    let read = |_: &str| -> Result<String, DxError> { Ok(String::new()) };
     let twice = "include(\"//:a.MODULE.bazel\")\ninclude(\"//:a.MODULE.bazel\")\n";
     let error = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
     assert!(error.message().contains("more than once"), "{error}");
@@ -411,7 +411,7 @@ fn an_unreadable_or_repeated_include_fails() {
 
 #[test]
 fn an_include_of_a_repo_label_is_rejected() {
-    let read = |label: &str| -> Result<String, dx_error::DxError> { panic!("read {label}") };
+    let read = |label: &str| -> Result<String, DxError> { panic!("read {label}") };
     let error = parse_bazel_inputs("include(\"@//:deps.MODULE.bazel\")\n", &lock(&[]), &read)
         .expect_err("fails");
     assert!(
@@ -462,9 +462,7 @@ fn spec(attributes: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({"repoRuleId": HTTP_FILE, "attributes": attributes})
 }
 
-fn extension_inputs_of(
-    extensions: serde_json::Value,
-) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn extension_inputs_of(extensions: serde_json::Value) -> Result<Vec<BazelInput>, DxError> {
     inputs_of("", &lock_with_extensions(extensions))
 }
 
@@ -499,7 +497,7 @@ fn an_extension_repo_under_several_platform_keys_is_listed_once() {
         spec(&serde_json::json!({"url": "https://example.com/a.tgz", "sha256": ARCHIVE_SHA}));
     let inputs = extension_inputs_of(serde_json::json!({
         EXT_A: {
-            "os:linux": {"generatedRepoSpecs": {"tool": repo.clone()}},
+            "os:linux": {"generatedRepoSpecs": {"tool": repo}},
             "os:macos": {"generatedRepoSpecs": {"tool": repo}},
         },
     }))

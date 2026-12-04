@@ -912,14 +912,8 @@ fn license_extractors_skip_malformed_entries_without_inventing_ids() {
 
     let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
     let licensed = npm_licenses(text, &[]);
-    assert_eq!(
-        licensed,
-        [] as [crate::locks::locks_licenses::LicensedPackage; 0]
-    );
-    assert_eq!(
-        npm_licenses("[]", &[]),
-        [] as [crate::locks::locks_licenses::LicensedPackage; 0]
-    );
+    assert_eq!(licensed, [] as [LicensedPackage; 0]);
+    assert_eq!(npm_licenses("[]", &[]), [] as [LicensedPackage; 0]);
 }
 
 #[test]
@@ -979,7 +973,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         version: "19.0.0".to_owned(),
         ..npm_pkgs[0].clone()
     };
-    let licensed = inventory_licenses(std::slice::from_ref(&upgraded), &inventory, "npm");
+    let licensed = inventory_licenses(core::slice::from_ref(&upgraded), &inventory, "npm");
     assert_eq!(licensed[0].license, "UNKNOWN");
     assert!(!inventory_text_present(&upgraded, &inventory));
     let maven = LockedPackage {
@@ -992,15 +986,15 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         platform: None,
     };
     assert_eq!(
-        inventory_licenses(std::slice::from_ref(&maven), &inventory, "maven")[0].license,
+        inventory_licenses(core::slice::from_ref(&maven), &inventory, "maven")[0].license,
         "EPL-1.0"
     );
     let maven_out = LockedPackage {
         version: "5.0.0".to_owned(),
-        ..maven.clone()
+        ..maven
     };
     assert_eq!(
-        inventory_licenses(std::slice::from_ref(&maven_out), &inventory, "maven")[0].license,
+        inventory_licenses(core::slice::from_ref(&maven_out), &inventory, "maven")[0].license,
         "UNKNOWN"
     );
     let unknown = LockedPackage {
@@ -1013,7 +1007,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         platform: None,
     };
     assert_eq!(
-        inventory_licenses(std::slice::from_ref(&unknown), &inventory, "go")[0].license,
+        inventory_licenses(core::slice::from_ref(&unknown), &inventory, "go")[0].license,
         "UNKNOWN"
     );
     assert!(!inventory_text_present(&unknown, &inventory));

@@ -13,11 +13,11 @@ pub(crate) struct Roots {
 }
 
 impl Roots {
-    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Roots, String> {
+    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Self, String> {
         let root = |value: Result<String, dx_tool_resolve::ResolveError>| {
             value.map(PathBuf::from).map_err(|error| error.to_string())
         };
-        Ok(Roots {
+        Ok(Self {
             output_base: root(bazel.output_base())?,
             execution_root: root(bazel.execution_root())?,
         })

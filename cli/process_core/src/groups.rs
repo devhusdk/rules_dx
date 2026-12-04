@@ -1,9 +1,9 @@
+use core::sync::atomic::{AtomicU32, Ordering};
+use core::time::Duration;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
 
 const STALE_EMPTY: Duration = Duration::from_secs(60);
 const GROUPS_DIR_NAME: &str = "process-groups";
@@ -36,7 +36,7 @@ pub(crate) fn lease_dir() -> Option<&'static Path> {
 }
 
 impl GroupLease {
-    pub(crate) fn acquire_in(dir: &Path) -> Option<GroupLease> {
+    pub(crate) fn acquire_in(dir: &Path) -> Option<Self> {
         let name = format!(
             "{}-{}.lock",
             std::process::id(),
@@ -46,7 +46,7 @@ impl GroupLease {
         let file = dx_atomic_fs::lease::try_lock_file(&path, true)
             .ok()
             .flatten()?;
-        Some(GroupLease { file, path })
+        Some(Self { file, path })
     }
 
     pub(crate) fn record(&self, pgid: i32) -> std::io::Result<()> {
@@ -112,11 +112,11 @@ pub(crate) enum Leader {
 mod sys {
     use dx_os_sys::process::Presence;
 
-    pub fn group_alive(pgid: i32) -> bool {
+    pub(super) fn group_alive(pgid: i32) -> bool {
         pgid > 1 && dx_os_sys::process::probe(-pgid) == Presence::Reachable
     }
 
-    pub fn own_groups() -> Vec<i32> {
+    pub(super) fn own_groups() -> Vec<i32> {
         let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap_or(0);
         vec![
             dx_os_sys::process::own_group(),
@@ -125,16 +125,16 @@ mod sys {
         ]
     }
 
-    pub fn boot_id() -> String {
+    pub(super) fn boot_id() -> String {
         crate::procs::boot_id().unwrap_or_else(|| "-".to_owned())
     }
 
-    pub fn gone(pid: i32) -> bool {
+    pub(super) fn gone(pid: i32) -> bool {
         dx_os_sys::process::probe(pid) == Presence::Missing
     }
 
     #[cfg(target_os = "linux")]
-    pub fn leader(pid: i32) -> super::Leader {
+    pub(super) fn leader(pid: i32) -> super::Leader {
         settle_leader(
             leader_from_stat(std::fs::read_to_string(format!("/proc/{pid}/stat"))),
             || gone(pid),
@@ -172,20 +172,20 @@ mod sys {
         start_time(pid).map_or(Leader::Unknown, Leader::Present)
     }
 
-    pub fn signal_group(pgid: i32, signo: i32) {
+    pub(super) fn signal_group(pgid: i32, signo: i32) {
         if pgid > 1 {
             drop(dx_os_sys::process::signal(-pgid, signo));
         }
     }
 
     #[cfg(target_os = "linux")]
-    pub fn namespace() -> String {
+    pub(super) fn namespace() -> String {
         std::fs::read_link("/proc/self/ns/pid")
             .map_or_else(|_| "-".to_owned(), |link| link.display().to_string())
     }
 
     #[cfg(target_os = "linux")]
-    pub fn cmdline(pgid: i32) -> String {
+    pub(super) fn cmdline(pgid: i32) -> String {
         std::fs::read(format!("/proc/{pgid}/cmdline"))
             .map(|bytes| {
                 let text = String::from_utf8_lossy(&bytes).replace('\0', " ");
@@ -204,7 +204,7 @@ mod sys {
         String::new()
     }
 
-    pub fn start_time(pid: i32) -> Option<String> {
+    pub(super) fn start_time(pid: i32) -> Option<String> {
         crate::procs::start_time(u32::try_from(pid).ok()?)
     }
 }

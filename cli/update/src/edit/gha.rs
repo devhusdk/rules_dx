@@ -9,8 +9,8 @@ pub fn workflow_file(name: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
 }
 
+use core::ops::Range;
 use saphyr_parser::{Event, Parser, ScalarStyle};
-use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UsesKind {
@@ -91,7 +91,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
 fn advance(stack: &mut [Frame]) {
     if let Some(Frame {
         shape: Shape::Map { key },
-        ..
+        role: _,
     }) = stack.last_mut()
     {
         *key = match key {
@@ -132,7 +132,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     }
                     if let Some(Frame {
                         shape: Shape::Map { key },
-                        ..
+                        role: _,
                     }) = stack.last_mut()
                     {
                         *key = Some(value.to_string());
@@ -433,7 +433,7 @@ mod tests {
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            use std::os::unix::ffi::OsStrExt;
+            use std::os::unix::ffi::OsStrExt as _;
             let odd = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.yml"));
             std::fs::write(odd, "name: odd\n").unwrap();
         }

@@ -15,7 +15,7 @@ pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
     let mut entries: Vec<(String, &'static str)> = Vec::new();
     let mut flush = |body: &mut String, category: &'static str| {
         if !body.is_empty() {
-            entries.push((std::mem::take(body), category));
+            entries.push((core::mem::take(body), category));
         }
     };
     for rawline in text.lines() {

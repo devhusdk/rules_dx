@@ -206,7 +206,7 @@ fn generated_artifact_paths(outputs: &[TargetOutput]) -> Result<Vec<String>, Col
 }
 
 pub fn decode_sources(outputs: &[TargetOutput]) -> Vec<String> {
-    let mut sources = std::collections::BTreeSet::new();
+    let mut sources = BTreeSet::new();
     for output in outputs {
         for artifact in &output.artifacts {
             if dx_bep::is_shard_artifact(&artifact.exec_path, SOURCES_SUFFIX) {

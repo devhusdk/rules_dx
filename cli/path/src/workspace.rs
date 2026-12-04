@@ -283,8 +283,11 @@ mod tests {
             ("a.b/c", "a.b/c"),
             ("src/a:b", "src/a:b"),
             ("9:/x", "9:/x"),
-            ("café/naïve.rs", "café/naïve.rs"),
-            ("日本語/ファイル.rs", "日本語/ファイル.rs"),
+            ("caf\u{e9}/na\u{ef}ve.rs", "caf\u{e9}/na\u{ef}ve.rs"),
+            (
+                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
+                "\u{65e5}\u{672c}\u{8a9e}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.rs",
+            ),
         ] {
             assert_eq!(
                 WorkspaceRelativePath::new(path).expect("valid").as_str(),

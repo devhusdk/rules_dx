@@ -134,7 +134,7 @@ pub fn merge_base(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .map_err(|error| git_failure("merge-base", &format!("output is not UTF-8: {error}")))?;
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let base = lines
@@ -156,7 +156,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     }
     let mut changes = Vec::with_capacity(fields.len());
     for field in fields {
-        let path = std::str::from_utf8(field).map_err(|error| {
+        let path = core::str::from_utf8(field).map_err(|error| {
             dx_error::DxError::failure(format!(
                 "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
             ))
@@ -269,7 +269,7 @@ fn run_git_lines(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = std::str::from_utf8(&result.stdout).map_err(|error| {
+    let text = core::str::from_utf8(&result.stdout).map_err(|error| {
         dx_error::DxError::failure(format!(
             "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
         ))
@@ -407,7 +407,10 @@ fn rc_import_paths(content: &str) -> Vec<String> {
         let raw = raw
             .strip_prefix('"')
             .and_then(|r| r.strip_suffix('"'))
-            .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+            .or_else(|| {
+                let r = raw.strip_prefix('\'')?;
+                r.strip_suffix('\'')
+            })
             .unwrap_or(raw);
         let Some(rest) = raw.strip_prefix("%workspace%/") else {
             continue;
@@ -543,13 +546,12 @@ fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool 
 
 fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     let hubs_of = |path: &Path| {
-        std::fs::read_to_string(path).ok().and_then(|text| {
-            let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
-            hubs.extend(lock_inputs::pip_hubs(&text));
-            hubs.extend(lock_inputs::maven_hubs(&text));
-            hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
-            Some(hubs)
-        })
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
+        hubs.extend(lock_inputs::pip_hubs(&text));
+        hubs.extend(lock_inputs::maven_hubs(&text));
+        hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
+        Some(hubs)
     };
     let root_hubs = hubs_of(&workspace.join("MODULE.bazel"));
     let mut hubs = root_hubs.clone().unwrap_or_default();
@@ -1379,7 +1381,7 @@ pub fn resolve_affected(
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { .. }) => {}
+                    Err(ResolveError::NotAPackage { scope: _ }) => {}
                     Err(error) => return Err(error),
                 }
                 continue;
@@ -1416,7 +1418,7 @@ pub fn resolve_affected(
                         let scope = package_all(&label);
                         candidates.push((path, label, Fallback::Package { scope, reason }));
                     }
-                    Err(ResolveError::NotAPackage { .. }) => {
+                    Err(ResolveError::NotAPackage { scope: _ }) => {
                         push_widened(&mut widened, "//...".to_owned(), reason);
                     }
                     Err(error) => return Err(error),
@@ -1448,8 +1450,8 @@ pub fn resolve_affected(
                     };
                     candidates.push((path, label, fallback));
                 }
-                Err(ResolveError::NotAPackage { .. }) if bzl => {}
-                Err(ResolveError::NotAPackage { .. }) => push_widened(
+                Err(ResolveError::NotAPackage { scope: _ }) if bzl => {}
+                Err(ResolveError::NotAPackage { scope: _ }) => push_widened(
                     &mut widened,
                     dx_adopt::nearest_package_pattern(workspace, &path),
                     format!("no enclosing package for {path}"),
@@ -1504,7 +1506,7 @@ pub fn resolve_affected(
                 );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { .. }) => {}
+                    Err(ResolveError::NotAPackage { scope: _ }) => {}
                     Err(error) => return Err(error),
                 }
                 narrowed.push((path, narrowing));
@@ -1536,7 +1538,7 @@ pub fn resolve_affected(
                 {
                     match cache.file_label(workspace, path, path) {
                         Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                        Err(ResolveError::NotAPackage { .. }) => {}
+                        Err(ResolveError::NotAPackage { scope: _ }) => {}
                         Err(error) => return Err(error),
                     }
                 }

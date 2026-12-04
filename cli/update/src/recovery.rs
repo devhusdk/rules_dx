@@ -13,8 +13,8 @@ pub enum RetryMode {
 impl RetryMode {
     fn prefix(self) -> &'static str {
         match self {
-            RetryMode::Apply => "dx update --apply",
-            RetryMode::Check => "dx update",
+            Self::Apply => "dx update --apply",
+            Self::Check => "dx update",
         }
     }
 }

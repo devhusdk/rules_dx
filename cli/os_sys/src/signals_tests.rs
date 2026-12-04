@@ -74,7 +74,7 @@ fn sigterm_removes_the_watched_path_and_exits_143() {
         .env(UNLINK_CHILD, &part)
         .spawn()
         .expect("run the child");
-    let exit = dx_test_wait::exit_within(child, std::time::Duration::from_secs(30))
+    let exit = dx_test_wait::exit_within(child, core::time::Duration::from_secs(30))
         .expect("wait for the child");
     let exited_143 =
         matches!(&exit, dx_test_wait::Exit::Exited(status) if status.code() == Some(143));
@@ -84,7 +84,7 @@ fn sigterm_removes_the_watched_path_and_exits_143() {
 
 #[test]
 fn a_path_with_a_nul_byte_is_refused() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let path = Path::new(std::ffi::OsStr::from_bytes(b"a\0b"));
     let error = unlink_on_stop(path).expect_err("NUL");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);

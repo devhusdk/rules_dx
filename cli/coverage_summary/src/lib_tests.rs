@@ -52,7 +52,7 @@ fn each_invocation_has_its_own_coverage_marker() {
 #[test]
 fn a_clean_run_renders_a_passing_body() {
     let body = render(&inputs(""));
-    assert!(body.contains("— PASS\n"), "{body}");
+    assert!(body.contains("\u{2014} PASS\n"), "{body}");
     assert!(body.contains("Gate exit: 0"), "{body}");
     assert!(body.contains("`abc123`"), "{body}");
     assert!(
@@ -67,7 +67,7 @@ fn a_missing_coverage_exit_fails_as_unknown() {
     let mut cell = inputs("");
     cell.dx_rc = None;
     let body = render(&cell);
-    assert!(body.contains("— FAIL\n"), "{body}");
+    assert!(body.contains("\u{2014} FAIL\n"), "{body}");
     assert!(body.contains("Gate exit: unknown "), "{body}");
 }
 
@@ -148,7 +148,7 @@ fn the_changed_line_result_explains_the_coverage_exit() {
     cell.changed_lines =
         "\n  \nchanged-line coverage fail: 1/2 lines\nchanged_line_uncovered: a:1\n".to_owned();
     let body = render(&cell);
-    assert!(body.contains("— FAIL\n"), "{body}");
+    assert!(body.contains("\u{2014} FAIL\n"), "{body}");
     assert!(
         body.contains("Changed-line gate: changed-line coverage fail: 1/2 lines\n\n"),
         "{body}"
@@ -161,7 +161,7 @@ fn a_changed_line_line_never_changes_a_passing_exit() {
     let mut cell = inputs("");
     cell.changed_lines = "changed-line coverage fail: 1/2 lines\n".to_owned();
     let body = render(&cell);
-    assert!(body.contains("— PASS\n"), "{body}");
+    assert!(body.contains("\u{2014} PASS\n"), "{body}");
 }
 
 #[test]

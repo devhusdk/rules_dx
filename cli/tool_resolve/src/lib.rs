@@ -36,13 +36,20 @@ impl From<ResolveError> for dx_error::DxError {
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
         match error {
-            ResolveError::Usage { .. } => Self::usage(message),
-            ResolveError::CqueryFailed { .. }
-            | ResolveError::NoArtifact { .. }
-            | ResolveError::InfoFailed { .. }
-            | ResolveError::MissingArtifact { .. }
-            | ResolveError::MissingOutput { .. }
-            | ResolveError::EnvWrite { .. } => Self::infra(message),
+            ResolveError::Usage { detail: _ } => Self::usage(message),
+            ResolveError::CqueryFailed {
+                label: _,
+                detail: _,
+            }
+            | ResolveError::NoArtifact { label: _ }
+            | ResolveError::InfoFailed { key: _, detail: _ }
+            | ResolveError::MissingArtifact { label: _, path: _ }
+            | ResolveError::MissingOutput { label: _, path: _ }
+            | ResolveError::EnvWrite {
+                var: _,
+                path: _,
+                detail: _,
+            } => Self::infra(message),
         }
     }
 }
@@ -60,16 +67,26 @@ pub struct CommandBazel {
 
 const MAX_DETAIL_CHARS: usize = 400;
 
-const BAZEL_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(30);
+const BAZEL_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(30);
 
 fn run_detail(bin: &Path, error: &dx_process::capture::RunError) -> String {
     match error {
-        dx_process::capture::RunError::Spawn { source, .. } => {
+        dx_process::capture::RunError::Spawn { source, command: _ } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ (dx_process::capture::RunError::TimedOut { .. }
-        | dx_process::capture::RunError::OutputTooLarge { .. }
-        | dx_process::capture::RunError::Failed { .. }) => other.to_string(),
+        other @ (dx_process::capture::RunError::TimedOut {
+            command: _,
+            timeout: _,
+        }
+        | dx_process::capture::RunError::OutputTooLarge {
+            command: _,
+            limit: _,
+        }
+        | dx_process::capture::RunError::Failed {
+            command: _,
+            code: _,
+            stderr: _,
+        }) => other.to_string(),
     }
 }
 
@@ -223,7 +240,7 @@ pub fn join_under(root: &str, rel: &str) -> PathBuf {
 
 fn stays_under_root(rel: &str) -> bool {
     !rel.starts_with(['/', '\\'])
-        && !rel.as_bytes().get(1).is_some_and(|b| *b == b':')
+        && rel.as_bytes().get(1).is_none_or(|b| *b != b':')
         && rel.split(['/', '\\']).all(|part| part != "..")
 }
 
@@ -244,7 +261,7 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
 
 pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
-    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
     let body = line.strip_suffix('\n');
     if body.is_none_or(|body| body.is_empty() || body.contains(['\n', '\r'])) {
         return Err(io::Error::new(
@@ -259,7 +276,7 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
         .open(env_file)?;
     let mut entry = String::with_capacity(line.len() + 1);
     if handle.metadata()?.len() > 0 {
-        let mut last = [0_u8; 1];
+        let mut last = [0u8; 1];
         handle.seek(SeekFrom::End(-1))?;
         handle.read_exact(&mut last)?;
         if last != *b"\n" {

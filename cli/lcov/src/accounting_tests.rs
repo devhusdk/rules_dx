@@ -49,12 +49,12 @@ fn parses_rows_with_kind_and_origin() {
         parsed.rows,
         vec![
             SourceRow {
-                path: "a.rs".to_string(),
+                path: "a.rs".to_owned(),
                 test: false,
                 generated: false
             },
             SourceRow {
-                path: "b/c d.rs".to_string(),
+                path: "b/c d.rs".to_owned(),
                 test: true,
                 generated: true
             },
@@ -329,7 +329,7 @@ fn empty_manifest_set_is_an_error() {
 #[test]
 fn invalid_report_is_an_error() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
-    let result = account(&manifests, &["DA:1,1\n".to_string()], &blank_sources());
+    let result = account(&manifests, &["DA:1,1\n".to_owned()], &blank_sources());
     assert_eq!(result.errors.len(), 2, "{:?}", result.errors);
     assert!(result.errors[0].starts_with("invalid coverage report: "));
     assert_eq!(
@@ -453,7 +453,7 @@ fn whole_file_exclusion_reads_each_comment_syntax() {
 #[test]
 fn partial_or_invalid_exclusion_does_not_account_an_absent_source() {
     let partial = format!("{}fn outside() {{}}\n", excluded_source());
-    let unmarked = "fn a() {}\n".to_string();
+    let unmarked = "fn a() {}\n".to_owned();
     let invalid = format!("fn a() {{}} // {}\n", marker("_LINE"));
     for source in [partial, unmarked, invalid] {
         let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
@@ -469,7 +469,7 @@ fn partial_or_invalid_exclusion_does_not_account_an_absent_source() {
 #[test]
 fn summary_names_every_count() {
     let result = CellAccount {
-        cell: "linux_x86_64".to_string(),
+        cell: "linux_x86_64".to_owned(),
         raw_lines: 10,
         excluded_lines: 2,
         eligible_lines: 8,
@@ -502,7 +502,7 @@ fn absent_lists_only_missing_production_sources() {
         "v2 cell linux_x86_64\nprod source a.rs\nprod source missing.rs\ntest source t_test.rs\nprod source cc/decl.hpp\n",
     )];
     let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &blank_sources());
-    assert_eq!(result.absent, vec!["missing.rs".to_string()]);
+    assert_eq!(result.absent, vec!["missing.rs".to_owned()]);
 }
 
 #[test]

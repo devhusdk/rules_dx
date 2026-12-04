@@ -7,7 +7,7 @@ mod support;
 #[cfg(windows)]
 use dx_testing as _;
 
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -94,7 +94,14 @@ fn stderr(output: &Output) -> String {
 #[test]
 fn passes_args_through_unchanged() {
     let fixture = Fixture::new();
-    let args = ["a b", "\"quoted\"", "it's", "ünïcødé ✓", "", "--flag=x y"];
+    let args = [
+        "a b",
+        "\"quoted\"",
+        "it's",
+        "\u{fc}n\u{ef}c\u{f8}d\u{e9} \u{2713}",
+        "",
+        "--flag=x y",
+    ];
     let output = fixture.run(&args);
     assert!(output.status.success(), "{}", stderr(&output));
     let mut want = String::from("shim=1\n");
@@ -108,7 +115,7 @@ fn passes_args_through_unchanged() {
 #[cfg(unix)]
 #[test]
 fn passes_non_utf8_args_through() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let fixture = Fixture::new();
     let raw = std::ffi::OsStr::from_bytes(b"\xff\xfe");
     let output = fixture
@@ -152,7 +159,7 @@ fn exit_codes_pass_through() {
 #[cfg(unix)]
 #[test]
 fn signal_exit_passes_through() {
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::ExitStatusExt as _;
     let fixture = Fixture::new();
     let output = fixture.run(&["kill"]);
     assert_eq!(output.status.signal(), Some(15));
@@ -439,7 +446,7 @@ fn shim_version_and_where() {
 #[cfg(unix)]
 #[test]
 fn where_prints_a_non_utf8_binary_path_byte_for_byte() {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let fixture = Fixture::new();
     let mut raw = fixture.cache.path().as_os_str().as_bytes().to_vec();
     raw.extend_from_slice(b"/\xff\xfe");
@@ -503,7 +510,7 @@ fn sigterm_mid_download_leaves_no_part_file() {
     dx_test_wait::watch_until(
         &dir.join("download"),
         "a download starting",
-        std::time::Duration::from_secs(20),
+        core::time::Duration::from_secs(20),
         has_part,
     )
     .unwrap();

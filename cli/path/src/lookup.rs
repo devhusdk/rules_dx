@@ -2,7 +2,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 #[must_use]
-pub fn find_in<S: AsRef<Path>>(path: &OsStr, names: &[S]) -> Option<PathBuf> {
+pub fn find_in<S>(path: &OsStr, names: &[S]) -> Option<PathBuf>
+where
+    S: AsRef<Path>,
+{
     std::env::split_paths(path).find_map(|dir| {
         if dir.as_os_str().is_empty() {
             return None;
@@ -25,7 +28,7 @@ pub fn find_command_in(path: &OsStr, command: &str) -> Option<PathBuf> {
 }
 
 fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
-    std::iter::once(command.to_owned())
+    core::iter::once(command.to_owned())
         .chain(suffixes.iter().map(|suffix| format!("{command}{suffix}")))
         .collect()
 }

@@ -122,7 +122,7 @@ fn slot_exempt(command: Command) -> bool {
 fn hold_slot(
     command: Command,
     workspace: &std::path::Path,
-    wait: std::time::Duration,
+    wait: core::time::Duration,
 ) -> Option<Result<dx_atomic_fs::lease::SharedLease, dx_error::DxError>> {
     if slot_exempt(command) {
         return None;
@@ -199,7 +199,21 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command.name()
     );
     if invocation.here {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _,
+            runner: _,
+            query_runner: _,
+            temp_dir: _,
+            pid: _,
+            nonce: _,
+            ci: _,
+            audit_today: _,
+            actions: _,
+            proc_root: _,
+            edit_commit_json: _,
+        } = env;
         return dx_exec_core::common::pre_exec(
             invocation.output,
             out,
@@ -213,7 +227,21 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
         dx_worktree::pool::POOL_LOCK_WAIT,
     ) {
         Some(Err(refusal)) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
             return dx_exec_core::common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
         held => held
@@ -221,7 +249,21 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             .map(dx_atomic_fs::lease::SharedLease::into_file),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
-        let Env { out, err, .. } = env;
+        let Env {
+            out,
+            err,
+            workspace: _,
+            runner: _,
+            query_runner: _,
+            temp_dir: _,
+            pid: _,
+            nonce: _,
+            ci: _,
+            audit_today: _,
+            actions: _,
+            proc_root: _,
+            edit_commit_json: _,
+        } = env;
         return dx_exec_core::common::refusal(invocation.output, out, err, &refusal);
     }
     let holding = busy
@@ -355,7 +397,14 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 query_runner,
                 out,
                 err,
-                ..
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
             } = env;
             crate::adopt::execute_adoption(
                 invocation,
@@ -400,9 +449,9 @@ mod tests {
     use super::delivery_sink::{Fault, Sink};
     use super::test_support::{Harness, invocation};
     use super::{hold_slot, lease_refusal_for};
+    use core::time::Duration;
     use dx_plan::args::Command;
     use std::io::ErrorKind;
-    use std::time::Duration;
 
     #[test]
     fn execute_latches_stdout_for_every_command() {

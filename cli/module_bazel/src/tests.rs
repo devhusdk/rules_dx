@@ -56,8 +56,8 @@ fn edits_keep_every_other_byte_across_layouts() {
             "\"\"\"Doc.\n\nbazel_dep(name = \"demo\", version = \"0.0.1\")\n\"\"\"\n\nbazel_dep(name = \"demo\", version = \"2.0.0\")\n",
         ),
         (
-            "bazel_dep(name = \"démo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.0.0\")",
-            "bazel_dep(name = \"démo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"2.0.0\")",
+            "bazel_dep(name = \"d\u{e9}mo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.0.0\")",
+            "bazel_dep(name = \"d\u{e9}mo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"2.0.0\")",
         ),
     ] {
         let edited = set(before, "demo", "2.0.0").expect(before);
@@ -192,7 +192,13 @@ fn module_file_grammar_matches_bazel() {
         "x = f\"{1}\"\n",
     ] {
         assert!(
-            matches!(ModuleFile::parse(source), Err(ModuleError::Syntax { .. })),
+            matches!(
+                ModuleFile::parse(source),
+                Err(ModuleError::Syntax {
+                    line: _,
+                    message: _
+                })
+            ),
             "{source}"
         );
     }
@@ -442,7 +448,10 @@ ext = module_extension(
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _,
+            message: _
+        })
     ));
 }
 
@@ -450,7 +459,10 @@ fn loaded_calls_reports_syntax_errors() {
 fn load_labels_reports_syntax_errors() {
     assert!(matches!(
         load_labels("x = 1\nload(\"//a:b.bzl\"\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _,
+            message: _
+        })
     ));
 }
 
@@ -461,7 +473,10 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
         Value::Str(literal) => literal.value.clone(),
-        other @ (Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. }) => {
+        other @ (Value::List(_)
+        | Value::Dict(_)
+        | Value::Ident(_)
+        | Value::Computed { line: _ }) => {
             panic!("not a string: {other:?}")
         }
     };
@@ -647,11 +662,11 @@ fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
     );
     assert!(matches!(
         insert_dep("bazel_dep(name = NAME, version = \"1.0.0\")\n"),
-        Err(ModuleError::ComputedName { .. })
+        Err(ModuleError::ComputedName { line: _ })
     ));
     assert!(matches!(
         parse("").insert_bazel_dep("de\"mo", "1.0.0"),
-        Err(ModuleError::UnsafeString { .. })
+        Err(ModuleError::UnsafeString { value: _ })
     ));
 }
 
@@ -1045,7 +1060,7 @@ fn floor_comment_reads_the_lines_directly_above() {
 
 #[test]
 fn module_versions_follow_bazel_order() {
-    use std::cmp::Ordering::{Equal, Greater, Less};
+    use core::cmp::Ordering::{Equal, Greater, Less};
     for (a, b, order) in [
         ("34.0.bcr.1", "34.0.bcr.2", Less),
         ("34.0", "34.0.bcr.1", Less),
@@ -1581,7 +1596,10 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
             &["npm"],
         )
         .expect_err("binding taken");
-    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
+    assert!(
+        matches!(err, ModuleError::NoInsertPoint { reason: _ }),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -1600,12 +1618,12 @@ fn insert_extension_block_refuses_unsafe_values() {
         let result =
             file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { .. })),
+            matches!(result, Err(ModuleError::UnsafeString { value: _ })),
             "{bad:?}"
         );
         let result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { .. })),
+            matches!(result, Err(ModuleError::UnsafeString { value: _ })),
             "{bad:?}"
         );
     }

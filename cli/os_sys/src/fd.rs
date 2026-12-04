@@ -1,8 +1,8 @@
+use core::time::Duration;
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::FdFlags;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
-use std::time::Duration;
 
 pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
     #[cfg(any(target_os = "linux", target_os = "android"))]

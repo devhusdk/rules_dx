@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 
 #[expect(clippy::unwrap_used, reason = "tracked in #12395")]
 fn main() {
@@ -30,7 +30,7 @@ fn main() {
         }
         #[cfg(unix)]
         Some("kill") => {
-            use std::os::unix::process::CommandExt;
+            use std::os::unix::process::CommandExt as _;
             let err = std::process::Command::new("/bin/sh")
                 .args(["-c", "kill -TERM $$"])
                 .exec();
@@ -43,7 +43,7 @@ fn main() {
 
 #[cfg(unix)]
 fn bytes(value: &std::ffi::OsStr) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     value.as_bytes().to_vec()
 }
 

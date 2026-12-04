@@ -76,7 +76,7 @@ fn decodes_numeric_character_references_in_filenames() {
 <class filename="/w/&amp;lt;.py"><lines><line number="1" hits="1"/></lines></class>
 </classes></coverage>"#;
     let lcov = cobertura_to_lcov(xml).expect("converts");
-    assert!(lcov.contains("SF:/w/café 😀.py\n"), "{lcov}");
+    assert!(lcov.contains("SF:/w/caf\u{e9} \u{1f600}.py\n"), "{lcov}");
     assert!(lcov.contains("SF:/w/&lt;.py\n"), "{lcov}");
 }
 

@@ -5,7 +5,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     let lines: Vec<&str> = source.lines().collect();
     let mut ignores = Ignores::default();
     let mut open: Option<(usize, u32, String)> = None;
-    for ((index, line), number) in lines.iter().enumerate().zip(1_u32..) {
+    for ((index, line), number) in lines.iter().enumerate().zip(1u32..) {
         let lineno = index + 1;
         let comment = comment_text(path, line);
         for (pos, marker) in comment.match_indices("LCOV_EXCL") {
@@ -19,7 +19,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
                 let reason = nearby_reason(path, "START directive", lineno, &lines)?;
                 if open.is_some() {
                     return Err(LcovError::NestedStart {
-                        path: path.to_string(),
+                        path: path.to_owned(),
                         lineno,
                     });
                 }
@@ -32,14 +32,14 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
                     }
                     None => {
                         return Err(LcovError::StopWithoutStart {
-                            path: path.to_string(),
+                            path: path.to_owned(),
                             lineno,
                         });
                     }
                 }
             } else {
                 return Err(LcovError::UnrecognizedDirective {
-                    path: path.to_string(),
+                    path: path.to_owned(),
                     lineno,
                 });
             }
@@ -47,7 +47,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     }
     if let Some((start, _, _)) = open {
         return Err(LcovError::UnclosedStart {
-            path: path.to_string(),
+            path: path.to_owned(),
             start,
         });
     }

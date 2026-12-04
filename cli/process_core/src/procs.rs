@@ -10,6 +10,7 @@ pub fn pid_alive(pid: u32) -> bool {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+#[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     dx_os_sys::process::start_time(pid)
 }

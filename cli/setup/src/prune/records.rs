@@ -80,11 +80,11 @@ mod tests {
     fn malformed_digests_are_refused() {
         assert!(matches!(
             validate_record("not-a-digest", &digest('1'), &digest('2')),
-            Err(RecordProblem::MalformedDigest { .. })
+            Err(RecordProblem::MalformedDigest { value: _ })
         ));
         assert!(matches!(
             validate_record(&digest('a'), &digest('1'), "SPOOF"),
-            Err(RecordProblem::MalformedDigest { .. })
+            Err(RecordProblem::MalformedDigest { value: _ })
         ));
     }
 
@@ -93,7 +93,10 @@ mod tests {
         let (_, env_hex, gen_hex) = pair_env_gen('1', '2');
         let (other_hex, _, _) = pair_env_gen('3', '4');
         let error = validate_record(&other_hex, &env_hex, &gen_hex).unwrap_err();
-        assert!(matches!(error, RecordProblem::Spoofed { .. }));
+        assert!(matches!(
+            error,
+            RecordProblem::Spoofed { record: _, pair: _ }
+        ));
         assert_ne!(format!("{error}"), "");
     }
 }

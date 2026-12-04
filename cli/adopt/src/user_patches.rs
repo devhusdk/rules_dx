@@ -1,5 +1,5 @@
+use core::ops::Range;
 use std::collections::BTreeSet;
-use std::ops::Range;
 use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
@@ -38,7 +38,7 @@ pub struct UserPatches {
     pub notes: Vec<String>,
 }
 
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(detail: impl core::fmt::Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
@@ -55,6 +55,7 @@ pub fn plan_user_patches(root: &Path) -> Result<UserPatches, AdoptError> {
     plan_with(root, MODULES)
 }
 
+#[must_use]
 pub fn without_include(text: &str) -> String {
     let Ok(file) = ModuleFile::parse(text) else {
         return text.to_owned();
@@ -200,7 +201,7 @@ pub fn plan_with<'a>(
         edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
     }
     let mut out = text.clone();
-    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    edits.sort_by_key(|(range, _)| core::cmp::Reverse(range.start));
     for (range, replacement) in edits {
         out.replace_range(range, &replacement);
     }
@@ -249,6 +250,7 @@ pub fn plan_with<'a>(
     Ok(plan)
 }
 
+#[must_use]
 pub fn consumer_text(text: &str) -> String {
     text.split_inclusive('\n')
         .map(|line| {
@@ -568,7 +570,7 @@ fn split_top_level(text: &str) -> Vec<String> {
                 depth = depth.saturating_sub(1);
                 current.push(c);
             }
-            ',' if depth == 0 => parts.push(std::mem::take(&mut current)),
+            ',' if depth == 0 => parts.push(core::mem::take(&mut current)),
             _ => current.push(c),
         }
     }

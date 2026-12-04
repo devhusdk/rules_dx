@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Findings, Latest, compare_declared};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::path::Path;
 
 pub fn outdated(

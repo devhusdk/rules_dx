@@ -183,7 +183,7 @@ fn module_check(root: &Path) -> StatusCheck {
     }
     let dependency = match read_module_dependency(root) {
         Ok(dependency) => dependency,
-        Err(error @ AdoptError::LoadModuleFile { .. }) => {
+        Err(error @ AdoptError::LoadModuleFile { detail: _ }) => {
             return check(
                 "module",
                 "error",
@@ -877,7 +877,10 @@ node.toolchain(node_version = pinned)
             "{}",
             unread.detail
         );
-        assert!(super::language_toolchain_checks(dir).is_empty());
+        assert_eq!(
+            super::language_toolchain_checks(dir),
+            [] as [status::StatusCheck; 0]
+        );
         scratch.close().expect("cleanup");
     }
 
@@ -903,7 +906,7 @@ node.toolchain(node_version = pinned)
         assert_eq!(ok.status, "ok", "{}", ok.detail);
         assert!(ok.detail.starts_with("available:"), "{}", ok.detail);
         std::fs::write(dir.join(".bazelversion"), "\n").expect("empty pin");
-        let empty = super::bazel_check(&dir, path.clone());
+        let empty = super::bazel_check(&dir, path);
         assert_eq!(empty.status, "error");
         std::fs::remove_file(dir.join(".bazelversion")).expect("rm pin");
         let unknown = super::bazel_check(&dir, None);

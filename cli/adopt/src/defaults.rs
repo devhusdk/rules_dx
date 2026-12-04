@@ -8,7 +8,7 @@ pub const ENV_DEFAULTS: [(&str, &str, &str); 3] = [
     (DX_BUILD_SLOTS_WAIT_ENV, "--build-slots-wait", "duration"),
 ];
 
-pub fn parse_wait(value: &str) -> Option<std::time::Duration> {
+pub fn parse_wait(value: &str) -> Option<core::time::Duration> {
     let value = value.trim().to_ascii_lowercase();
     let (digits, unit) = match value.chars().last()? {
         's' => (value.strip_suffix('s')?, 1),
@@ -22,7 +22,7 @@ pub fn parse_wait(value: &str) -> Option<std::time::Duration> {
     let seconds: u64 = digits.parse().ok()?;
     seconds
         .checked_mul(unit)
-        .map(std::time::Duration::from_secs)
+        .map(core::time::Duration::from_secs)
 }
 
 pub const MAX_BUILD_SLOTS: usize = 1024;
@@ -31,7 +31,7 @@ pub const MAX_BUILD_SLOTS: usize = 1024;
 pub enum BuildSlots {
     #[default]
     Auto,
-    Count(std::num::NonZeroUsize),
+    Count(core::num::NonZeroUsize),
     Off,
 }
 
@@ -39,25 +39,25 @@ impl BuildSlots {
     pub fn parse(value: &str) -> Option<Self> {
         let value = value.trim().to_ascii_lowercase();
         match value.as_str() {
-            "auto" => Some(BuildSlots::Auto),
-            "off" => Some(BuildSlots::Off),
+            "auto" => Some(Self::Auto),
+            "off" => Some(Self::Off),
             digits if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => digits
                 .parse::<usize>()
                 .ok()
                 .filter(|count| *count <= MAX_BUILD_SLOTS)
-                .and_then(std::num::NonZeroUsize::new)
+                .and_then(core::num::NonZeroUsize::new)
                 .map(BuildSlots::Count),
             _ => None,
         }
     }
 }
 
-impl std::fmt::Display for BuildSlots {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for BuildSlots {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            BuildSlots::Auto => f.write_str("auto"),
-            BuildSlots::Count(count) => write!(f, "{count}"),
-            BuildSlots::Off => f.write_str("off"),
+            Self::Auto => f.write_str("auto"),
+            Self::Count(count) => write!(f, "{count}"),
+            Self::Off => f.write_str("off"),
         }
     }
 }
@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn wait_parse_reads_seconds_and_suffixes() {
-        use std::time::Duration;
+        use core::time::Duration;
         assert_eq!(parse_wait("0"), Some(Duration::ZERO));
         assert_eq!(parse_wait("90"), Some(Duration::from_secs(90)));
         assert_eq!(parse_wait(" 30S "), Some(Duration::from_secs(30)));
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn build_slots_parse_accepts_only_auto_off_and_counts() {
-        let count = |n: usize| BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"));
+        let count = |n: usize| BuildSlots::Count(core::num::NonZeroUsize::new(n).expect("n"));
         for (text, want) in [
             ("auto", Some(BuildSlots::Auto)),
             ("AUTO", Some(BuildSlots::Auto)),

@@ -1,4 +1,5 @@
 use super::update_unused::{self, Missing, Unused};
+use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_error::DxError;
 use dx_exec_core::common::{
@@ -16,7 +17,6 @@ use dx_update::discover::{
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 pub(crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
@@ -124,6 +124,7 @@ fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)>
         .then(|| ("Authorization", format!("Bearer {token}")))
 }
 
+#[must_use]
 pub fn registry_fetch() -> Box<dyn Fetch> {
     match std::env::var_os(REGISTRY_DIR_ENV) {
         Some(dir) => Box::new(DirFetch(PathBuf::from(dir))),
@@ -142,7 +143,15 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         query_runner,
         out,
         err,
-        ..
+        runner: _,
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     if invocation.offline {
         return operational(
@@ -179,7 +188,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         found,
         unsupported,
         ecosystems,
-        ..
+        registries: _,
     } = collect(workspace, &resolved, &builtins, false, fetch);
     let unused = match update_unused::find(
         workspace,
@@ -253,14 +262,22 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
         },
     )
     .map_err(|error| match error {
-        dx_process::capture::RunError::Spawn { source, .. } => {
+        dx_process::capture::RunError::Spawn { source, command: _ } => {
             DxError::infra(format!("cannot run bazel for the opam snapshot: {source}"))
         }
-        dx_process::capture::RunError::TimedOut { .. }
-        | dx_process::capture::RunError::OutputTooLarge { .. }
-        | dx_process::capture::RunError::Failed { .. } => {
-            DxError::failure("bazel could not provide the opam-repository snapshot")
+        dx_process::capture::RunError::TimedOut {
+            command: _,
+            timeout: _,
         }
+        | dx_process::capture::RunError::OutputTooLarge {
+            command: _,
+            limit: _,
+        }
+        | dx_process::capture::RunError::Failed {
+            command: _,
+            code: _,
+            stderr: _,
+        } => DxError::failure("bazel could not provide the opam-repository snapshot"),
     })?;
     let text = output.stdout_text();
     match text.lines().last().map(str::trim).filter(|l| !l.is_empty()) {
@@ -462,7 +479,6 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Bcr);
     for manifest in &target.set.manifests {
@@ -491,7 +507,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Maven);
     let resolved: BTreeMap<String, String> =
@@ -535,7 +550,6 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Packagist);
     let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
@@ -571,10 +585,10 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         only,
         name,
         fetch,
-        ..
+        prereleases: _,
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = dx_update::discover::cabal::cabal_files(workspace, &target.set.manifests);
+    let cabal_files = cabal::cabal_files(workspace, &target.set.manifests);
     let freezes: Vec<String> = target
         .set
         .locks
@@ -607,7 +621,6 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
     let Some(lock_name) = hub_name(
@@ -645,7 +658,7 @@ fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
         only,
         name,
         prereleases,
-        ..
+        fetch: _,
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Opam);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -670,7 +683,6 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries
         .insert(name.to_owned(), Registry::JuliaGeneral);
@@ -703,7 +715,6 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::CodeDlang);
     let Some(lock_name) = hub_name(
@@ -741,7 +752,6 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries
         .insert(name.to_owned(), Registry::LuaRocksOrg);
@@ -790,7 +800,6 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::PubDev);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -815,7 +824,6 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
-        ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Hex);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -1183,19 +1191,19 @@ fn http_settings(https_only: bool) -> dx_http::Settings {
 
 fn http_error(error: dx_http::Error) -> DxError {
     match error {
-        dx_http::Error::Status { code, .. } => DxError::failure(format!("HTTP {code}")),
+        dx_http::Error::Status { code, url: _ } => DxError::failure(format!("HTTP {code}")),
         dx_http::Error::Config(message) | dx_http::Error::Blocked(message) => {
             DxError::failure(message)
         }
-        other @ (dx_http::Error::Transport { .. }
-        | dx_http::Error::TooLarge { .. }
-        | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
+        other @ (dx_http::Error::Transport { url: _, message: _ }
+        | dx_http::Error::TooLarge { url: _, limit: _ }
+        | dx_http::Error::Write { url: _, message: _ }) => DxError::infra(other.to_string()),
     }
 }
 
 impl HttpFetch {
-    fn new() -> HttpFetch {
-        HttpFetch(
+    fn new() -> Self {
+        Self(
             dx_http::Client::new(http_settings(true)),
             dx_process::github_token(),
         )
@@ -1216,9 +1224,9 @@ impl Fetch for HttpFetch {
                 }
                 other @ (dx_http::Error::Config(_)
                 | dx_http::Error::Blocked(_)
-                | dx_http::Error::Transport { .. }
-                | dx_http::Error::TooLarge { .. }
-                | dx_http::Error::Write { .. }) => http_error(other),
+                | dx_http::Error::Transport { url: _, message: _ }
+                | dx_http::Error::TooLarge { url: _, limit: _ }
+                | dx_http::Error::Write { url: _, message: _ }) => http_error(other),
             })
     }
 
@@ -1299,7 +1307,7 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
 
     fn serve_once(response: &'static str) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

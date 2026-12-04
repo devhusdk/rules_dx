@@ -44,7 +44,7 @@ pub(super) fn emit_outcomes(
             }
         }
         filtered_notice(output, out, err, filtered)?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         filtered_notice(output, out, err, filtered)?;
         for outcome in reported
             .iter()
@@ -69,7 +69,7 @@ pub(super) fn emit_outcome(
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         if outcome.outcome == "passed_after_retry" {
             let attempt = outcome
                 .attempt
@@ -145,7 +145,7 @@ impl ReportSink<'_> {
                 self.out,
                 report_event(name, destination.display(), complete),
             )?;
-        } else if matches!(self.output, OutputMode::Text { .. }) && !self.stdout_report {
+        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
             check_stdout_write(writeln!(
                 self.out,
                 "Wrote {name} report to {}.",
@@ -391,7 +391,7 @@ pub(super) fn coverage_sources(
         .tracked_unavailable
         .iter()
         .map(|why| (warning, CODE_COVERAGE_SOURCES, why));
-    let notices = std::iter::once((info, CODE_COVERAGE_SOURCES, &summary))
+    let notices = core::iter::once((info, CODE_COVERAGE_SOURCES, &summary))
         .chain(unavailable)
         .chain(
             errors
@@ -406,10 +406,10 @@ pub(super) fn coverage_sources(
             OutputMode::Json => {
                 emit_built(out, notice_event(&notice(code, message.clone())))?;
             }
-            OutputMode::Text { .. } if code == CODE_COVERAGE_SOURCES => {
+            OutputMode::Text { quiet: _ } if code == CODE_COVERAGE_SOURCES => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
             }
             OutputMode::Diff => {}

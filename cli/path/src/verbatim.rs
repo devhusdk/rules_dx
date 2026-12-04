@@ -52,20 +52,17 @@ pub fn without_verbatim_in(text: &str) -> String {
         };
         let (head, tail) = rest.split_at(start);
         out.push_str(head);
-        match strip_prefix(tail) {
-            Some((root, after)) => {
-                out.push_str(root);
-                rest = after;
-            }
-            None => {
-                let kept = PREFIXES
-                    .iter()
-                    .map(|(prefix, _)| *prefix)
-                    .find(|prefix| tail.starts_with(prefix))
-                    .unwrap_or_default();
-                out.push_str(kept);
-                rest = tail.get(kept.len()..).unwrap_or_default();
-            }
+        if let Some((root, after)) = strip_prefix(tail) {
+            out.push_str(root);
+            rest = after;
+        } else {
+            let kept = PREFIXES
+                .iter()
+                .map(|(prefix, _)| *prefix)
+                .find(|prefix| tail.starts_with(prefix))
+                .unwrap_or_default();
+            out.push_str(kept);
+            rest = tail.get(kept.len()..).unwrap_or_default();
         }
     }
 }
@@ -141,7 +138,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let path = Path::new(std::ffi::OsStr::from_bytes(b"/srv/\xff"));
         assert_eq!(without_verbatim(path), path);
     }

@@ -58,7 +58,7 @@ impl CollectorConfig {
         if output_group.is_empty() {
             return Err(BepError::EmptyOutputGroup);
         }
-        Ok(CollectorConfig {
+        Ok(Self {
             output_group: output_group.to_owned(),
             foreign: Foreign::default(),
         })
@@ -154,13 +154,13 @@ pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
 }
 
 pub(crate) struct EventLines<R: BufRead> {
-    lines: std::iter::Enumerate<std::io::Lines<R>>,
+    lines: core::iter::Enumerate<std::io::Lines<R>>,
     pub(crate) tail: Option<(u64, String)>,
 }
 
 impl<R: BufRead> EventLines<R> {
     pub(crate) fn new(reader: R) -> Self {
-        EventLines {
+        Self {
             lines: reader.lines().enumerate(),
             tail: None,
         }
@@ -317,7 +317,7 @@ pub struct OutputLocations {
 impl OutputLocations {
     #[must_use]
     pub fn new(workspace: &Path) -> Self {
-        OutputLocations {
+        Self {
             workspace: workspace.to_path_buf(),
             execution_root: None,
             testlogs: None,
@@ -535,7 +535,7 @@ pub fn non_shard_artifact_paths(
     suffix: &str,
 ) -> Result<Vec<String>, BepError> {
     let mut paths = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for output in outputs {
         for artifact in &output.artifacts {
             if !is_shard_artifact(&artifact.exec_path, suffix) {
@@ -631,7 +631,7 @@ mod tests {
 
     #[cfg(unix)]
     fn non_utf8(prefix: &str, byte: u8, suffix: &str) -> PathBuf {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let mut bytes = prefix.as_bytes().to_vec();
         bytes.push(byte);
         bytes.extend_from_slice(suffix.as_bytes());
@@ -1044,7 +1044,8 @@ mod tests {
                 run,
                 shard,
                 attempt,
-                ..
+                name: _,
+                reason: _,
             } = err
             else {
                 panic!("want MissingTestOutput, got {err:?}");

@@ -193,6 +193,6 @@ fn a_license_id_newer_than_the_schema_is_an_expression() {
     );
     assert!(matches!(
         license_choices("MIT").as_slice(),
-        [CdxLicenseChoice::License { .. }]
+        [CdxLicenseChoice::License { license: _ }]
     ));
 }

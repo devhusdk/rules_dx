@@ -106,7 +106,7 @@ pub(super) fn collect_test_xml(
             };
             match parse_cases(result, &bytes) {
                 Ok(cases) => {
-                    if std::str::from_utf8(&bytes).is_err() {
+                    if core::str::from_utf8(&bytes).is_err() {
                         dx_output::write_stderr(
                             err,
                             format_args!(

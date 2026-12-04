@@ -69,7 +69,7 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push('}');
         }
-        Value::Computed { .. } => return false,
+        Value::Computed { line: _ } => return false,
     }
     true
 }
@@ -153,7 +153,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn text_starts_triple(
-    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
     open: char,
     out: &mut String,
 ) -> bool {
@@ -363,7 +363,12 @@ fn repo_scope(scope: &Scope, name: String) -> Scope {
             extension: extension.clone(),
             name,
         },
-        Scope::Repo { .. } | Scope::Module(_) => scope.clone(),
+        Scope::Repo {
+            base: _,
+            extension: _,
+            name: _,
+        }
+        | Scope::Module(_) => scope.clone(),
     }
 }
 
@@ -536,7 +541,7 @@ fn string_values<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
             string_values(key, out);
             string_values(item, out);
         }),
-        Value::Ident(_) | Value::Computed { .. } => {}
+        Value::Ident(_) | Value::Computed { line: _ } => {}
     }
 }
 
@@ -621,7 +626,7 @@ pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
             extension,
             name,
         } => changed.matches(&format!("{base}+{extension}+{name}")),
-        Scope::Extension { .. } | Scope::Module(_) => changed == repo,
+        Scope::Extension { base: _, name: _ } | Scope::Module(_) => changed == repo,
     }
 }
 

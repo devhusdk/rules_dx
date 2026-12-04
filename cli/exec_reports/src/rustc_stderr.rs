@@ -108,9 +108,10 @@ fn collect_children(children: &[serde_json::Value], out: &mut Vec<ActionRelated>
                 .or_else(|| child.spans.iter().find(|span| span.is_primary))
                 .or_else(|| child.spans.first());
             let replacement = span.and_then(|span| span.suggested_replacement.clone());
-            let applicability = replacement
-                .as_ref()
-                .and_then(|_| span.and_then(|span| span.suggestion_applicability.clone()));
+            let applicability = replacement.as_ref().and_then(|_| {
+                let span = span?;
+                span.suggestion_applicability.clone()
+            });
             out.push(ActionRelated {
                 role,
                 message: message.to_owned(),
@@ -325,7 +326,7 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
         let Some(last) = found.last_mut() else {
             continue;
         };
-        let was_connector = std::mem::take(&mut connector);
+        let was_connector = core::mem::take(&mut connector);
         if let Some((path, row, column)) = rendered_location(line) {
             file = Some(path.clone());
             source_line = None;
@@ -479,12 +480,15 @@ mod tests {
 
     #[test]
     fn rendered_text_handles_crlf_and_non_ascii_paths() {
-        let input = "error[E0308]: mismatched types\r\n --> src/æøå.rs:4:18\r\n  |\r\n4 | let x: i32 = \"a\";\r\n  |              ^^^ expected `i32`, found `&str`\r\n\r\n";
+        let input = "error[E0308]: mismatched types\r\n --> src/\u{e6}\u{f8}\u{e5}.rs:4:18\r\n  |\r\n4 | let x: i32 = \"a\";\r\n  |              ^^^ expected `i32`, found `&str`\r\n\r\n";
         let found = parse(input.as_bytes());
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].file.as_deref(), Some("src/æøå.rs"));
+        assert_eq!(found[0].file.as_deref(), Some("src/\u{e6}\u{f8}\u{e5}.rs"));
         assert_eq!(found[0].related.len(), 1);
-        assert_eq!(found[0].related[0].file.as_deref(), Some("src/æøå.rs"));
+        assert_eq!(
+            found[0].related[0].file.as_deref(),
+            Some("src/\u{e6}\u{f8}\u{e5}.rs")
+        );
         assert_eq!(found[0].related[0].line, Some(4));
     }
 

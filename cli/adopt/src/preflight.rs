@@ -60,10 +60,10 @@ impl Kind {
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
-            Kind::OverrideConflict => "override_conflict",
-            Kind::ToolchainConflict => "toolchain_conflict",
-            Kind::BazelrcConflict => "bazelrc_conflict",
-            Kind::WorkspaceIgnored => "workspace_ignored",
+            Self::OverrideConflict => "override_conflict",
+            Self::ToolchainConflict => "toolchain_conflict",
+            Self::BazelrcConflict => "bazelrc_conflict",
+            Self::WorkspaceIgnored => "workspace_ignored",
         }
     }
 }
@@ -496,7 +496,7 @@ mod tests {
     }
 
     fn snippet() -> String {
-        super::full_consumer_setup()
+        full_consumer_setup()
     }
 
     #[test]
@@ -702,7 +702,7 @@ mod tests {
     fn no_toolchains_no_findings() {
         assert_eq!(
             toolchain_findings("module(name = \"app\")\n"),
-            [] as [crate::preflight::Finding; 0]
+            [] as [Finding; 0]
         );
     }
 
@@ -755,11 +755,11 @@ mod tests {
     fn unknown_registration_is_not_flagged() {
         assert_eq!(
             toolchain_findings("register_toolchains(\"//my:cc_toolchain\")\n"),
-            [] as [crate::preflight::Finding; 0]
+            [] as [Finding; 0]
         );
         assert_eq!(
             toolchain_findings("register_toolchains(\"@whatever//:all\")\n"),
-            [] as [crate::preflight::Finding; 0]
+            [] as [Finding; 0]
         );
     }
 
@@ -794,10 +794,7 @@ mod tests {
     #[test]
     fn adopted_repo_has_no_toolchain_findings() {
         let module = format!("module(name = \"app\")\n{}", snippet());
-        assert_eq!(
-            toolchain_findings(&module),
-            [] as [crate::preflight::Finding; 0]
-        );
+        assert_eq!(toolchain_findings(&module), [] as [Finding; 0]);
     }
 
     #[test]

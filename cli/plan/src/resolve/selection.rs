@@ -88,7 +88,7 @@ pub fn repository_options(options: &[String]) -> Vec<String> {
 impl SelectionContext {
     #[must_use]
     pub fn unconfigured(startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: false,
             build_mode: None,
             options: Vec::new(),
@@ -98,7 +98,7 @@ impl SelectionContext {
 
     #[must_use]
     pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: false,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -109,7 +109,7 @@ impl SelectionContext {
     #[cfg(test)]
     #[must_use]
     pub fn for_tests_configured(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: true,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -123,7 +123,7 @@ impl SelectionContext {
         bazel_options: &[String],
         startup: &[String],
     ) -> Self {
-        SelectionContext {
+        Self {
             configured: true,
             build_mode: Some(build_mode),
             options: selection_options(bazel_options),
@@ -137,8 +137,8 @@ impl SelectionContext {
     }
 
     #[must_use]
-    pub fn unconfigured_view(&self) -> SelectionContext {
-        SelectionContext {
+    pub fn unconfigured_view(&self) -> Self {
+        Self {
             configured: false,
             ..self.clone()
         }

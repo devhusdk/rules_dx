@@ -32,7 +32,7 @@ struct Traversal {
 
 impl Traversal {
     fn repo_wide() -> Self {
-        Traversal {
+        Self {
             dir: String::new(),
             recursive: true,
         }
@@ -42,7 +42,7 @@ impl Traversal {
         self.recursive && self.dir.is_empty()
     }
 
-    fn covers(&self, other: &Traversal) -> bool {
+    fn covers(&self, other: &Self) -> bool {
         if self.dir == other.dir {
             return self.recursive || !other.recursive;
         }

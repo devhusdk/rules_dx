@@ -7,8 +7,8 @@
 pub mod flow;
 pub mod identity;
 
+use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 use starlark_syntax::codemap::Span;
 use starlark_syntax::syntax::ast::{
@@ -26,8 +26,8 @@ pub struct Str {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
     Str(Str),
-    List(Vec<Value>),
-    Dict(Vec<(Value, Value)>),
+    List(Vec<Self>),
+    Dict(Vec<(Self, Self)>),
     Ident(String),
     Computed { line: usize },
 }
@@ -68,9 +68,10 @@ impl Call {
                 .iter()
                 .filter_map(|item| match item {
                     Value::Str(literal) => Some(literal.value.as_str()),
-                    Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
-                        None
-                    }
+                    Value::List(_)
+                    | Value::Dict(_)
+                    | Value::Ident(_)
+                    | Value::Computed { line: _ } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -371,11 +372,11 @@ fn dialect() -> Dialect {
 }
 
 impl ModuleFile {
-    pub fn parse(source: &str) -> Result<ModuleFile, ModuleError> {
+    pub fn parse(source: &str) -> Result<Self, ModuleError> {
         Self::parse_with(source, &dialect())
     }
 
-    pub fn parse_build(source: &str) -> Result<ModuleFile, ModuleError> {
+    pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
         let build = Dialect {
             enable_load: true,
             ..dialect()
@@ -383,7 +384,7 @@ impl ModuleFile {
         Self::parse_with(source, &build)
     }
 
-    fn parse_with(source: &str, dialect: &Dialect) -> Result<ModuleFile, ModuleError> {
+    fn parse_with(source: &str, dialect: &Dialect) -> Result<Self, ModuleError> {
         let ast =
             AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
                 ModuleError::Syntax {
@@ -395,7 +396,7 @@ impl ModuleFile {
             })?;
         let mut calls = Vec::new();
         collect_calls(&ast, ast.statement(), &mut calls);
-        Ok(ModuleFile {
+        Ok(Self {
             source: source.to_owned(),
             calls,
         })
@@ -515,7 +516,9 @@ impl ModuleFile {
         let call = self.single_version_override(name)?;
         let items = match call.arg("patches") {
             Some(Value::List(items)) => items.as_slice(),
-            Some(Value::Str(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. })
+            Some(
+                Value::Str(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ },
+            )
             | None => &[],
         };
         let item = listed(items, label).ok_or_else(|| ModuleError::ItemNotListed {
@@ -523,7 +526,7 @@ impl ModuleFile {
             item: label.to_owned(),
         })?;
         if items.len() > 1 {
-            return self.cut(std::slice::from_ref(&item.span));
+            return self.cut(core::slice::from_ref(&item.span));
         }
         let spans: Vec<Range<usize>> = call
             .named
@@ -543,8 +546,8 @@ impl ModuleFile {
             listed(items, file).map(|item| (call, items.len(), item))
         });
         match found {
-            Some((_, count, item)) if count > 1 => self.cut(std::slice::from_ref(&item.span)),
-            Some((call, _, _)) => self.cut(std::slice::from_ref(&call.span)),
+            Some((_, count, item)) if count > 1 => self.cut(core::slice::from_ref(&item.span)),
+            Some((call, _, _)) => self.cut(core::slice::from_ref(&call.span)),
             None => Err(ModuleError::ItemNotListed {
                 call: "exports_files".to_owned(),
                 item: file.to_owned(),
@@ -771,7 +774,7 @@ impl ModuleFile {
                             Value::List(_)
                             | Value::Dict(_)
                             | Value::Ident(_)
-                            | Value::Computed { .. } => {
+                            | Value::Computed { line: _ } => {
                                 return Err(ModuleError::ComputedArtifacts { line: call.line });
                             }
                         }
@@ -820,7 +823,7 @@ impl ModuleFile {
                             Value::List(_)
                             | Value::Dict(_)
                             | Value::Ident(_)
-                            | Value::Computed { .. } => return Err(computed),
+                            | Value::Computed { line: _ } => return Err(computed),
                         }
                     }
                 }
@@ -1273,12 +1276,12 @@ impl ModuleFile {
             check_safe(value)?;
         }
         match self.bazel_dep(name) {
-            Ok(_) | Err(ModuleError::Ambiguous { .. }) => {
+            Ok(_) | Err(ModuleError::Ambiguous { name: _, count: _ }) => {
                 return Err(ModuleError::AlreadyDeclared {
                     name: name.to_owned(),
                 });
             }
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _ }) => {}
             Err(other) => return Err(other),
         }
         let eol = line_ending(&self.source);
@@ -1316,7 +1319,7 @@ impl ModuleFile {
             text.push_str(eol);
             splice(&self.source, self.source.len(), &text)?
         };
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         if reparsed.bazel_dep_version(name).map(|v| v.value.as_str()) != Ok(version) {
             return Err(ModuleError::NoInsertPoint {
                 reason: "insert did not round-trip".to_owned(),
@@ -1382,9 +1385,9 @@ impl ModuleFile {
             }
         }
         let out = splice(&self.source, self.source.len(), &text)?;
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         let tag_name = |tag: &NewTag| format!("{binding}.{}", tag.name);
-        let count = |file: &ModuleFile, name: &str| file.calls_named(name).count();
+        let count = |file: &Self, name: &str| file.calls_named(name).count();
         let round_trips = tags.iter().all(|tag| {
             let name = tag_name(tag);
             count(&reparsed, &name) > count(self, &name)
@@ -1456,7 +1459,7 @@ impl ModuleFile {
         for item in items {
             match item {
                 Value::Str(literal) => last = Some(literal),
-                Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
+                Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ } => {
                     return Err(ModuleError::ComputedArtifacts { line: call.line });
                 }
             }
@@ -1498,7 +1501,7 @@ impl ModuleFile {
         } else {
             splice(source, last.span.end, &format!(", {literal}"))?
         };
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         let mut expected: Vec<String> = self
             .maven_artifacts()?
             .iter()
@@ -1591,8 +1594,8 @@ impl ModuleFile {
 }
 
 #[must_use]
-pub fn compare_module_versions(a: &str, b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
+pub fn compare_module_versions(a: &str, b: &str) -> core::cmp::Ordering {
+    use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
         let version = version.split_once('+').map_or(version, |(head, _)| head);
         let (release, pre) = match version.split_once('-') {
@@ -1685,13 +1688,13 @@ fn listed<'a>(items: &'a [Value], value: &str) -> Option<&'a Str> {
         | Value::List(_)
         | Value::Dict(_)
         | Value::Ident(_)
-        | Value::Computed { .. } => None,
+        | Value::Computed { line: _ } => None,
     })
 }
 
 fn text_at<R>(source: &str, range: R) -> Result<&str, ModuleError>
 where
-    R: std::slice::SliceIndex<str, Output = str> + std::fmt::Debug + Clone,
+    R: core::slice::SliceIndex<str, Output = str> + core::fmt::Debug + Clone,
 {
     source
         .get(range.clone())
@@ -2153,8 +2156,8 @@ impl<E> LoadError<E> {
     }
 }
 
-impl<E: std::fmt::Display> std::fmt::Display for LoadError<E> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<E: core::fmt::Display> core::fmt::Display for LoadError<E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
             Self::Parse(message) => f.write_str(message),
@@ -2162,7 +2165,7 @@ impl<E: std::fmt::Display> std::fmt::Display for LoadError<E> {
     }
 }
 
-impl<E: std::fmt::Debug + std::fmt::Display> std::error::Error for LoadError<E> {}
+impl<E: core::fmt::Debug + core::fmt::Display> core::error::Error for LoadError<E> {}
 
 pub fn load_with_includes<E>(
     root_text: &str,

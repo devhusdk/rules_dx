@@ -50,20 +50,20 @@ pub(crate) enum LockKind {
 impl LockKind {
     pub(crate) fn hubs(&self) -> &[String] {
         match self {
-            LockKind::Cargo(hubs)
-            | LockKind::CrateBazelLock(hubs)
-            | LockKind::Pip(hubs)
-            | LockKind::Maven(hubs)
-            | LockKind::Go(hubs)
-            | LockKind::Pnpm(hubs)
-            | LockKind::Ruby(hubs) => hubs,
-            LockKind::Unknown => &[],
+            Self::Cargo(hubs)
+            | Self::CrateBazelLock(hubs)
+            | Self::Pip(hubs)
+            | Self::Maven(hubs)
+            | Self::Go(hubs)
+            | Self::Pnpm(hubs)
+            | Self::Ruby(hubs) => hubs,
+            Self::Unknown => &[],
         }
     }
 
     pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
         match self {
-            LockKind::Cargo(_) => Ok(LockChange {
+            Self::Cargo(_) => Ok(LockChange {
                 crates: changed_crates(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: false,
@@ -71,7 +71,7 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::Pip(_) => Ok(LockChange {
+            Self::Pip(_) => Ok(LockChange {
                 crates: changed_requirements(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: true,
@@ -79,7 +79,7 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::Maven(_) => Ok(LockChange {
+            Self::Maven(_) => Ok(LockChange {
                 crates: changed_maven_artifacts(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: false,
@@ -87,11 +87,11 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
-            LockKind::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
-            LockKind::Pnpm(_) => changed_npm_packages(base, head),
-            LockKind::Ruby(_) => changed_gems(base, head),
-            LockKind::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
+            Self::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
+            Self::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
+            Self::Pnpm(_) => changed_npm_packages(base, head),
+            Self::Ruby(_) => changed_gems(base, head),
+            Self::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
         }
     }
 }
@@ -662,7 +662,8 @@ pub(crate) fn seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 name,
-                ..
+                package: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -863,7 +864,8 @@ pub(crate) fn pip_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 package,
-                ..
+                name: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -984,7 +986,8 @@ pub(crate) fn maven_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 name,
-                ..
+                package: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -1264,7 +1267,8 @@ pub(crate) fn npm_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 package,
-                ..
+                name: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -1419,7 +1423,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             [
                 Hub {
                     name: "crates".to_owned(),
-                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_string(),
+                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
                     lockfile: Some("cargo-bazel-lock.json".to_owned()),
                     pip: false,
                     maven: false,

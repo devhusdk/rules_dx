@@ -38,8 +38,8 @@ pub(super) enum Via {
 impl Via {
     fn describe(&self) -> String {
         match self {
-            Via::Import { file, line } => format!("imported in {file}:{line}"),
-            Via::Label(label) => format!("used by {label}"),
+            Self::Import { file, line } => format!("imported in {file}:{line}"),
+            Self::Label(label) => format!("used by {label}"),
         }
     }
 }
@@ -116,7 +116,12 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
 }
 
 fn label_key(label: &str) -> Option<String> {
-    let Label { package, name, .. } = Label::parse(label).filter(|parsed| !parsed.relative)?;
+    let Label {
+        package,
+        name,
+        repo: _,
+        relative: _,
+    } = Label::parse(label).filter(|parsed| !parsed.relative)?;
     if package.is_empty() {
         return Some(format!(":{name}"));
     }
@@ -461,7 +466,7 @@ pub(super) fn find_missing(
     out.dedup_by(|later, kept| {
         let same = later.set == kept.set && later.name == kept.name;
         if same && matches!(later.via, Via::Label(_)) {
-            std::mem::swap(later, kept);
+            core::mem::swap(later, kept);
         }
         same
     });
@@ -549,7 +554,7 @@ pub(super) fn emit_missing_json(out: &mut dyn Write, missing: &[Missing]) -> Res
                         "{} is {} but not declared ({})",
                         item.name,
                         match item.via {
-                            Via::Import { .. } => "imported",
+                            Via::Import { file: _, line: _ } => "imported",
                             Via::Label(_) => "used",
                         },
                         item.via.describe()
@@ -1064,7 +1069,7 @@ mod tests {
         write(root, "rs/src/lib.rs", "use regex::Regex;\n");
         let by_import = find_missing(root, &resolved, &NoQuery, &[]).expect("hubs");
         assert_eq!(by_import.len(), 1);
-        assert!(matches!(by_import[0].via, Via::Import { .. }));
+        assert!(matches!(by_import[0].via, Via::Import { file: _, line: _ }));
         let labels = at_hub("cargo", "@{hub}//:regex\n");
         let query = Labels(&labels);
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");

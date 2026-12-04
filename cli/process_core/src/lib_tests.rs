@@ -15,7 +15,7 @@ fn arena_defaults(vars: &[(&str, &str)], linux: bool) -> Vec<(&'static str, &'st
     let get = |name: &str| {
         vars.iter()
             .find(|(key, _)| *key == name)
-            .map(|(_, value)| std::ffi::OsString::from(value))
+            .map(|(_, value)| OsString::from(value))
     };
     bazel_env_defaults(&get, linux)
 }

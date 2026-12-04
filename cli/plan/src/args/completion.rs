@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
@@ -334,21 +334,21 @@ fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            ..
+            stderr: _,
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
 }
 
 fn parse_labels(stdout: &[u8]) -> Vec<String> {
-    let Ok(text) = std::str::from_utf8(stdout) else {
+    let Ok(text) = core::str::from_utf8(stdout) else {
         return Vec::new();
     };
     let mut out: Vec<String> = text
         .lines()
         .map(str::trim)
         .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
-        .map(ToString::to_string)
+        .map(str::to_owned)
         .collect();
     out.sort();
     out.dedup();
@@ -532,7 +532,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, ValueEnum};
+    use clap::{CommandFactory as _, ValueEnum as _};
 
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
@@ -1019,8 +1019,8 @@ mod tests {
         std::fs::write(start.join("MODULE.bazel"), "").expect("marker");
         let request = Request {
             words: words_of(&["build", "--workspace=../../other", ""]),
-            start: start.clone(),
-            base: base.clone(),
+            start: start,
+            base: base,
         };
         assert_eq!(request.select().workspace, real(&other));
     }
@@ -1271,7 +1271,7 @@ mod tests {
 
     #[test]
     fn target_query_runs_once_per_package_and_filters() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1308,7 +1308,7 @@ mod tests {
 
     #[test]
     fn target_query_skips_nested_workspaces_and_ignored_dirs() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let scratch = module_workspace();
         let root = scratch.path();
         for dir in ["pkg", "nested/inner", "deep/x", "ignored/sub"] {
@@ -1513,7 +1513,7 @@ mod tests {
         let started = std::time::Instant::now();
         let outcome = dx_process::lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
-            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { .. })),
+            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _ })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
         assert_eq!(run_label_query(&spec), [] as [String; 0]);

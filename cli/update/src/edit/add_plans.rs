@@ -176,10 +176,10 @@ fn leading_whitespace(line: &str) -> Result<&str, DxError> {
         .ok_or_else(|| DxError::failure("line has no indent prefix"))
 }
 
-fn part<R: std::slice::SliceIndex<str, Output = str>>(
-    content: &str,
-    range: R,
-) -> Result<&str, DxError> {
+fn part<R>(content: &str, range: R) -> Result<&str, DxError>
+where
+    R: std::slice::SliceIndex<str, Output = str>,
+{
     content
         .get(range)
         .ok_or_else(|| DxError::failure("edit offset is out of range"))

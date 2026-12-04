@@ -35,13 +35,13 @@ impl PathProblem {
     #[must_use]
     pub fn reason(self) -> &'static str {
         match self {
-            PathProblem::Empty => "path must be non-empty",
-            PathProblem::Absolute => "path must be workspace-relative, not absolute",
-            PathProblem::Backslash => "path must use forward slashes",
-            PathProblem::Dot => "path must have no '.' component",
-            PathProblem::DotDot => "path must have no '..' component",
-            PathProblem::ControlCharacter => "path must have no control character",
-            PathProblem::EmptyComponent => "path must have no empty component",
+            Self::Empty => "path must be non-empty",
+            Self::Absolute => "path must be workspace-relative, not absolute",
+            Self::Backslash => "path must use forward slashes",
+            Self::Dot => "path must have no '.' component",
+            Self::DotDot => "path must have no '..' component",
+            Self::ControlCharacter => "path must have no control character",
+            Self::EmptyComponent => "path must have no empty component",
         }
     }
 }

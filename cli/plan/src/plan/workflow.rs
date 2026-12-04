@@ -341,7 +341,7 @@ mod tests {
                 &strings(&[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ]),
                 None,
@@ -363,7 +363,7 @@ mod tests {
                 &[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ],
                 "{verb:?}: {plan:?}"

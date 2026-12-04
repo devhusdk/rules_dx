@@ -15,20 +15,20 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn from_word(word: &str) -> Kind {
+    fn from_word(word: &str) -> Self {
         match word {
-            "feat" => Kind::Feat,
-            "fix" => Kind::Fix,
-            "perf" => Kind::Perf,
-            "refactor" => Kind::Refactor,
-            "docs" => Kind::Docs,
-            "test" => Kind::Test,
-            "ci" => Kind::Ci,
-            "build" => Kind::Build,
-            "chore" => Kind::Chore,
-            "style" => Kind::Style,
-            "revert" => Kind::Revert,
-            _ => Kind::Other,
+            "feat" => Self::Feat,
+            "fix" => Self::Fix,
+            "perf" => Self::Perf,
+            "refactor" => Self::Refactor,
+            "docs" => Self::Docs,
+            "test" => Self::Test,
+            "ci" => Self::Ci,
+            "build" => Self::Build,
+            "chore" => Self::Chore,
+            "style" => Self::Style,
+            "revert" => Self::Revert,
+            _ => Self::Other,
         }
     }
 }

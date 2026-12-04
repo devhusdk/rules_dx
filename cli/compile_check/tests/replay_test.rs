@@ -6,7 +6,7 @@ fn fake(args: &[String]) -> ! {
     if let Some(file) = args.get(2).filter(|f| !f.is_empty()) {
         match std::fs::read(file) {
             Ok(bytes) => {
-                use std::io::Write;
+                use std::io::Write as _;
                 std::io::stderr().write_all(&bytes).expect("write stderr");
             }
             Err(e) => eprintln!("{file}: {e}"),
@@ -148,7 +148,7 @@ fn main() {
             unwritable,
             env.path("g.exit"),
             "--".to_owned(),
-            env.me.clone(),
+            env.me,
             "--fake".to_owned(),
             "x".to_owned(),
             "0".to_owned(),

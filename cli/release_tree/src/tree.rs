@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let (out, steps) = args.split_first().ok_or("missing output directory")?;
     let out = PathBuf::from(out);
     fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;

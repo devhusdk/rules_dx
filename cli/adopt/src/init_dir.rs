@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn reserved_device_segments_match_the_host_list() {
-        for reserved in ["com¹", "teams/LPT³.log", "nul .x", "Con"] {
+        for reserved in ["com\u{b9}", "teams/LPT\u{b3}.log", "nul .x", "Con"] {
             let error = validate_init_dir(reserved).expect_err(reserved);
             assert!(
                 error.to_string().contains("is a reserved device name"),

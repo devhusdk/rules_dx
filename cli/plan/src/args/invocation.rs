@@ -32,8 +32,8 @@ impl OperationMode {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            OperationMode::Check => "check",
-            OperationMode::Apply => "apply",
+            Self::Check => "check",
+            Self::Apply => "apply",
         }
     }
 }
@@ -305,7 +305,7 @@ pub struct Invocation {
     pub reports: Vec<ReportRequest>,
     pub fail_on: Threshold,
     pub build_slots: Option<dx_adopt::defaults::BuildSlots>,
-    pub build_slots_wait: Option<std::time::Duration>,
+    pub build_slots_wait: Option<core::time::Duration>,
     pub poll: bool,
     pub include_edits: bool,
     pub max_findings: Option<u32>,
@@ -553,7 +553,7 @@ impl Invocation {
         tests: &[String],
         reports: Vec<ReportRequest>,
         bazel_options: Vec<String>,
-    ) -> Option<Box<Invocation>> {
+    ) -> Option<Box<Self>> {
         if tests.is_empty() {
             return None;
         }
@@ -681,9 +681,8 @@ impl Invocation {
     }
 
     fn writable(&self) -> Option<Vec<String>> {
-        self.affected_handoff
-            .as_ref()
-            .and_then(|handoff| handoff.writable.clone())
+        let handoff = self.affected_handoff.as_ref()?;
+        handoff.writable.clone()
     }
 }
 
@@ -1365,7 +1364,7 @@ mod tests {
         let mut json = bare.clone();
         json.output = OutputMode::Json;
         assert_eq!(bare_scope_note(&json, workspace, sub), None);
-        let mut here = bare.clone();
+        let mut here = bare;
         here.here = true;
         assert_eq!(bare_scope_note(&here, workspace, sub), None);
     }

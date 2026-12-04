@@ -116,7 +116,7 @@ pub fn resolve_pinned(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::io;
 
     struct EnvRunner(dx_process::PinnedVar);
@@ -243,7 +243,7 @@ mod tests {
     fn a_generated_output_resolves_under_the_execution_root() {
         let (_dir, base) = base();
         let bazel = FakeBazel {
-            base: base.clone(),
+            base: base,
             generated: true,
             ..FakeBazel::default()
         };

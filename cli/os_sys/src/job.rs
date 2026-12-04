@@ -6,9 +6,9 @@
 use crate::STOP_SIGNALS;
 use crate::errno::ErrnoGuard;
 use crate::signals::{Blocked, set_of};
+use core::sync::atomic::{AtomicI32, Ordering};
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::os::fd::{AsRawFd as _, OwnedFd};
 
 pub const JOB_STOPS: [i32; 3] = [libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU];
 pub const SETTLE: i32 = libc::SIGUSR1;
@@ -85,8 +85,8 @@ fn report(signo: libc::c_int) {
             WATCHER_REPORT.load(Ordering::Relaxed),
             std::ptr::addr_of!(byte).cast(),
             1,
-        )
-    };
+        );
+    }
 }
 
 // LCOV_EXCL_START - reason: runs only in the forked watcher, issue: 8104
@@ -118,7 +118,9 @@ fn close_others(keep: i32) {
         .map_or(MAX_CLOSE, |current| current.min(MAX_CLOSE));
     for fd in (3..top).filter(|&fd| fd != keep) {
         // SAFETY: the forked watcher uses no descriptor other than the kept report pipe.
-        unsafe { libc::close(fd) };
+        unsafe {
+            libc::close(fd);
+        }
     }
 }
 
@@ -139,12 +141,14 @@ fn watch(parent: i32, report: i32) -> ! {
     }
     for signo in JOB_STOPS {
         // SAFETY: SIG_IGN installs no handler code.
-        unsafe { libc::signal(signo, libc::SIG_IGN) };
+        unsafe {
+            libc::signal(signo, libc::SIG_IGN);
+        }
     }
     let unblock = set_of(&WATCHED);
     for signo in WATCHED {
         // SAFETY: sigaction is plain C data for which all-zero is valid.
-        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut action: libc::sigaction = unsafe { core::mem::zeroed() };
         action.sa_sigaction = if signo == SETTLE {
             report_settled as *const () as libc::sighandler_t
         } else {
@@ -153,15 +157,19 @@ fn watch(parent: i32, report: i32) -> ! {
         action.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
         action.sa_mask = unblock;
         // SAFETY: action names an SA_SIGINFO handler that only calls async-signal-safe functions.
-        unsafe { libc::sigaction(signo, &raw const action, std::ptr::null_mut()) };
+        unsafe {
+            libc::sigaction(signo, &raw const action, core::ptr::null_mut());
+        }
     }
     // SAFETY: unblock is a valid, initialized sigset_t and a null old-set pointer is permitted.
-    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const unblock, std::ptr::null_mut()) };
+    unsafe {
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const unblock, core::ptr::null_mut());
+    }
     loop {
         if rustix::process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
             quit();
         }
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        std::thread::sleep(core::time::Duration::from_secs(1));
     }
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104

@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 pub const LEASES_DIR_NAME: &str = dx_path::state::LEASES;
 
@@ -17,14 +17,14 @@ impl GenerationUse {
     #[must_use]
     pub const fn dir_name(self) -> &'static str {
         match self {
-            GenerationUse::Environment => dx_path::state::ENVIRONMENTS,
-            GenerationUse::Generated => dx_path::state::GENERATED,
+            Self::Environment => dx_path::state::ENVIRONMENTS,
+            Self::Generated => dx_path::state::GENERATED,
         }
     }
 
     #[must_use]
-    pub fn parse(kind: &str) -> Option<GenerationUse> {
-        [GenerationUse::Environment, GenerationUse::Generated]
+    pub fn parse(kind: &str) -> Option<Self> {
+        [Self::Environment, Self::Generated]
             .into_iter()
             .find(|candidate| candidate.dir_name() == kind)
     }
@@ -177,7 +177,7 @@ mod tests {
     const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const HEX_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    fn root(scratch: &std::path::Path) -> PathBuf {
+    fn root(scratch: &Path) -> PathBuf {
         dx_path::state::local_dir(scratch)
     }
 

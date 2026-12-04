@@ -1,6 +1,6 @@
+use core::str::FromStr as _;
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::str::FromStr;
 
 use pep440_rs::{Version, VersionSpecifiers};
 

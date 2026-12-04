@@ -74,7 +74,7 @@ fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
 }
 
 impl Staged {
-    fn absorb(&mut self, other: Staged) {
+    fn absorb(&mut self, other: Self) {
         self.tools.extend(other.tools);
         self.initial.extend(other.initial);
         self.terminal.extend(other.terminal);
@@ -394,7 +394,7 @@ fn build_dep_producer(
         let Ok(bytes) = std::fs::read(workspace.join(path)) else {
             continue;
         };
-        let Ok(text) = std::str::from_utf8(&bytes) else {
+        let Ok(text) = core::str::from_utf8(&bytes) else {
             continue;
         };
         let mut cuts: Vec<(usize, usize)> = items

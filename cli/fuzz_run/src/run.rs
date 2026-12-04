@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const USAGE: &str = "usage: bazel run <name>_run -- [--time <seconds>] [--out <dir>] [--jobs <n>] [--corpus <dir>] [--repro <file>]";
+pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- [--time <seconds>] [--out <dir>] [--jobs <n>] [--corpus <dir>] [--repro <file>]";
 const CRASH_EXIT: i32 = 77;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum Engine {
+pub(crate) enum Engine {
     Libfuzzer,
     Jazzer,
     Go,
@@ -15,28 +15,28 @@ pub enum Engine {
 }
 
 impl Engine {
-    fn parse(name: &str) -> Option<Engine> {
+    fn parse(name: &str) -> Option<Self> {
         match name {
-            "libfuzzer" => Some(Engine::Libfuzzer),
-            "jazzer" => Some(Engine::Jazzer),
-            "go" => Some(Engine::Go),
-            "dotnet" => Some(Engine::Dotnet),
-            "crowbar" => Some(Engine::Crowbar),
+            "libfuzzer" => Some(Self::Libfuzzer),
+            "jazzer" => Some(Self::Jazzer),
+            "go" => Some(Self::Go),
+            "dotnet" => Some(Self::Dotnet),
+            "crowbar" => Some(Self::Crowbar),
             _ => None,
         }
     }
 
     fn takes_target(self) -> bool {
-        !matches!(self, Engine::Libfuzzer | Engine::Crowbar)
+        !matches!(self, Self::Libfuzzer | Self::Crowbar)
     }
 
     fn takes_corpus(self) -> bool {
-        matches!(self, Engine::Libfuzzer | Engine::Jazzer | Engine::Dotnet)
+        matches!(self, Self::Libfuzzer | Self::Jazzer | Self::Dotnet)
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     pub seconds: String,
     pub out: Option<String>,
     pub jobs: Option<String>,
@@ -44,7 +44,7 @@ pub struct Options {
     pub repro: Option<String>,
 }
 
-pub fn parse_options(args: &[String]) -> Result<Options, String> {
+pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut options = Options {
         seconds: "60".to_owned(),
         out: None,
@@ -67,7 +67,7 @@ pub fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-pub fn fuzz_args(
+pub(crate) fn fuzz_args(
     engine: Engine,
     target: &str,
     options: &Options,
@@ -120,7 +120,7 @@ pub fn fuzz_args(
     args
 }
 
-pub fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
+pub(crate) fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
     let repro = repro.display().to_string();
     match engine {
         Engine::Libfuzzer => vec![repro],
@@ -133,7 +133,7 @@ pub fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
 
 const CROWBAR_RUNS: &str = "500";
 
-pub fn crowbar_args(seed: &str) -> Vec<String> {
+pub(crate) fn crowbar_args(seed: &str) -> Vec<String> {
     vec![
         "-s".to_owned(),
         seed.trim().to_owned(),
@@ -143,7 +143,7 @@ pub fn crowbar_args(seed: &str) -> Vec<String> {
 }
 
 fn random_seed() -> i64 {
-    use std::hash::{BuildHasher, Hasher};
+    use core::hash::{BuildHasher as _, Hasher as _};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
     hasher.write_u32(std::process::id());
     hasher.write_u128(
@@ -158,7 +158,7 @@ type Spawn<'a> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'a
 
 fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Result<i32, Failure> {
     let seconds: u64 = options.seconds.parse().ok().ok_or_else(usage)?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    let deadline = std::time::Instant::now() + core::time::Duration::from_secs(seconds);
     loop {
         let seed = random_seed();
         let status = spawn(crowbar_args(&seed.to_string()), None)?;
@@ -225,7 +225,7 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
 fn exit_code(status: std::process::ExitStatus) -> i32 {
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
             return 128 + signal;
         }
@@ -233,7 +233,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
     status.code().unwrap_or(1)
 }
 
-pub fn main_code(args: &[String]) -> i32 {
+pub(crate) fn main_code(args: &[String]) -> i32 {
     match run(args) {
         Ok(code) => code,
         Err((code, message)) => {

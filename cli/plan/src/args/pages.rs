@@ -39,28 +39,26 @@ impl Command {
     #[must_use]
     pub fn page(self) -> &'static str {
         match self {
-            Command::Security | Command::License | Command::Update => "audit-update.md",
-            Command::Lint | Command::Typecheck | Command::Format => "quality.md",
-            Command::Generate => "generate.md",
-            Command::Build | Command::Test | Command::Coverage | Command::Run => {
-                "build-test-coverage.md"
-            }
-            Command::Bench => "bench.md",
-            Command::Deploy => "deploy.md",
-            Command::Check => "check.md",
-            Command::Clean => "clean.md",
-            Command::Sync => "sync.md",
-            Command::Init => "init.md",
-            Command::Upgrade => "upgrade.md",
-            Command::Status => "status.md",
-            Command::Watch => "watch.md",
-            Command::Completion => "completion.md",
-            Command::Docs => "docs.md",
-            Command::Worktree => "worktree.md",
-            Command::Fuzz => "fuzz.md",
-            Command::Config => "config.md",
-            Command::Fetch => "fetch.md",
-            Command::Lock => "lock.md",
+            Self::Security | Self::License | Self::Update => "audit-update.md",
+            Self::Lint | Self::Typecheck | Self::Format => "quality.md",
+            Self::Generate => "generate.md",
+            Self::Build | Self::Test | Self::Coverage | Self::Run => "build-test-coverage.md",
+            Self::Bench => "bench.md",
+            Self::Deploy => "deploy.md",
+            Self::Check => "check.md",
+            Self::Clean => "clean.md",
+            Self::Sync => "sync.md",
+            Self::Init => "init.md",
+            Self::Upgrade => "upgrade.md",
+            Self::Status => "status.md",
+            Self::Watch => "watch.md",
+            Self::Completion => "completion.md",
+            Self::Docs => "docs.md",
+            Self::Worktree => "worktree.md",
+            Self::Fuzz => "fuzz.md",
+            Self::Config => "config.md",
+            Self::Fetch => "fetch.md",
+            Self::Lock => "lock.md",
         }
     }
 }

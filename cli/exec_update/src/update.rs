@@ -220,38 +220,38 @@ enum RunMode {
 }
 
 impl RunMode {
-    fn of(invocation: &Invocation) -> RunMode {
+    fn of(invocation: &Invocation) -> Self {
         if invocation.applies() {
-            RunMode::Update
+            Self::Update
         } else {
-            RunMode::Check
+            Self::Check
         }
     }
 
     fn mode_text(self) -> &'static str {
         match self {
-            RunMode::Update => "default",
-            RunMode::Check => "check",
+            Self::Update => "default",
+            Self::Check => "check",
         }
     }
 
     fn command_text(self) -> &'static str {
         match self {
-            RunMode::Update | RunMode::Check => "dx update",
+            Self::Update | Self::Check => "dx update",
         }
     }
 
     fn retry_mode(self) -> dx_update::recovery::RetryMode {
         match self {
-            RunMode::Update => dx_update::recovery::RetryMode::Apply,
-            RunMode::Check => dx_update::recovery::RetryMode::Check,
+            Self::Update => dx_update::recovery::RetryMode::Apply,
+            Self::Check => dx_update::recovery::RetryMode::Check,
         }
     }
 
     fn verb(self) -> &'static str {
         match self {
-            RunMode::Update => "update",
-            RunMode::Check => "check",
+            Self::Update => "update",
+            Self::Check => "check",
         }
     }
 }
@@ -380,16 +380,22 @@ fn backend_error_status(
     name: &str,
 ) -> Status {
     match error {
-        dx_update::backend::BackendError::Unsupported { .. } => (
+        dx_update::backend::BackendError::Unsupported { set: _, reason: _ } => (
             dx_update::outcome::SetStatus::Unsupported,
             format!("cannot {verb} {name}: {error}"),
         ),
-        dx_update::backend::BackendError::OfflineRequired { .. }
-        | dx_update::backend::BackendError::FrozenLocked { .. }
-        | dx_update::backend::BackendError::NonUtf8Path { .. }
-        | dx_update::backend::BackendError::BackendUnavailable { .. }
-        | dx_update::backend::BackendError::NoCacheDir { .. }
-        | dx_update::backend::BackendError::Hubs { .. } => (
+        dx_update::backend::BackendError::OfflineRequired { set: _ }
+        | dx_update::backend::BackendError::FrozenLocked { set: _ }
+        | dx_update::backend::BackendError::NonUtf8Path { set: _, path: _ }
+        | dx_update::backend::BackendError::BackendUnavailable {
+            set: _,
+            tool: _,
+            var: _,
+            what: _,
+            detail: _,
+        }
+        | dx_update::backend::BackendError::NoCacheDir { set: _, tool: _ }
+        | dx_update::backend::BackendError::Hubs { detail: _ } => (
             dx_update::outcome::SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
         ),
@@ -796,7 +802,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_prune_is_a_runtime_error_on_stdout() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let (dir, registry) = workspace(
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import React from 'react';\n",

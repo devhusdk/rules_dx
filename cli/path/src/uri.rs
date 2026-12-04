@@ -103,7 +103,7 @@ mod tests {
             ("a#b.pb", "a%23b.pb"),
             ("a?b.pb", "a%3Fb.pb"),
             ("a\\b.pb", "a%5Cb.pb"),
-            ("täst.pb", "t%C3%A4st.pb"),
+            ("t\u{e4}st.pb", "t%C3%A4st.pb"),
         ]
     }
 
@@ -129,8 +129,11 @@ mod tests {
             ("/tmp/a%20b.py", "file:///tmp/a%2520b.py"),
             ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
             ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
-            ("/tmp/täst.py", "file:///tmp/t%C3%A4st.py"),
-            ("/tmp/日本.py", "file:///tmp/%E6%97%A5%E6%9C%AC.py"),
+            ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
+            (
+                "/tmp/\u{65e5}\u{672c}.py",
+                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
+            ),
         ] {
             assert_eq!(uri_of(path), want, "path: {path:?}");
         }
@@ -207,7 +210,7 @@ mod tests {
             ("file:///tmp/a%2520b.py", "/tmp/a%20b.py"),
             ("file:///tmp/a%23b.py", "/tmp/a#b.py"),
             ("file:///tmp/a%3Fb.py", "/tmp/a?b.py"),
-            ("file:///tmp/t%C3%A4st.py", "/tmp/täst.py"),
+            ("file:///tmp/t%C3%A4st.py", "/tmp/t\u{e4}st.py"),
             ("file://localhost/tmp/a.py", "/tmp/a.py"),
             ("file:///C:/tmp/a.py", "/C:/tmp/a.py"),
         ] {
@@ -352,7 +355,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn uri_round_trips_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let path = Path::new(std::ffi::OsStr::from_bytes(b"/srv/\xff.pb"));
         let spelled = uri(path).expect("absolute");
         assert_eq!(spelled, "file:///srv/%FF.pb");

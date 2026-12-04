@@ -1,6 +1,6 @@
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use core::cmp::Ordering;
 use dx_error::DxError;
-use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
@@ -78,8 +78,8 @@ enum Part {
 impl Part {
     fn rank(self) -> (i64, u64) {
         match self {
-            Part::Delta(delta) => (delta, 0),
-            Part::Number(number) => (0, number),
+            Self::Delta(delta) => (delta, 0),
+            Self::Number(number) => (0, number),
         }
     }
 }
@@ -202,7 +202,7 @@ mod tests {
                 ("penlight", "1.13.1-1", "1.14.0-1")
             ]
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]
@@ -220,6 +220,6 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
         let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
         assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, [] as [Candidate; 0]);
     }
 }

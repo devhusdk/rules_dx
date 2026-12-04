@@ -23,13 +23,13 @@ impl FailureStage {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            FailureStage::Analysis => "analysis",
-            FailureStage::ToolAcquisition => "tool_acquisition",
-            FailureStage::Compilation => "compilation",
-            FailureStage::Linking => "linking",
-            FailureStage::TestExecution => "test_execution",
-            FailureStage::Other => "other",
-            FailureStage::Unknown => "unknown",
+            Self::Analysis => "analysis",
+            Self::ToolAcquisition => "tool_acquisition",
+            Self::Compilation => "compilation",
+            Self::Linking => "linking",
+            Self::TestExecution => "test_execution",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -45,9 +45,9 @@ impl FailedTargetKind {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            FailedTargetKind::Test => "test",
-            FailedTargetKind::Other => "other",
-            FailedTargetKind::Unknown => "unknown",
+            Self::Test => "test",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -268,8 +268,10 @@ pub fn collect_build_failures(reader: impl BufRead) -> BuildFailures {
                 continue;
             }
             let identity = id.get("actionCompleted").and_then(Value::as_object);
-            let label = string_of(action, "label")
-                .or_else(|| identity.and_then(|entry| string_of(entry, "label")));
+            let label = string_of(action, "label").or_else(|| {
+                let entry = identity?;
+                string_of(entry, "label")
+            });
             actions.push(ActionFailure {
                 label,
                 configuration: configuration_of(action)
@@ -499,13 +501,18 @@ mod tests {
 
     #[test]
     fn non_ascii_paths_survive() {
-        let line = action_line("//ü:ß", "c", "Rustc", "bazel-out/ü/日本.rlib");
+        let line = action_line(
+            "//\u{fc}:\u{df}",
+            "c",
+            "Rustc",
+            "bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib",
+        );
         let found = collect(&[&line]);
         assert_eq!(
             found.failures[0].primary_output.as_deref(),
-            Some("bazel-out/ü/日本.rlib")
+            Some("bazel-out/\u{fc}/\u{65e5}\u{672c}.rlib")
         );
-        assert_eq!(found.failures[0].target.as_deref(), Some("//ü:ß"));
+        assert_eq!(found.failures[0].target.as_deref(), Some("//\u{fc}:\u{df}"));
     }
 
     #[test]
@@ -520,7 +527,7 @@ mod tests {
     #[test]
     fn a_non_object_event_is_a_problem() {
         let found = collect(&["[1]"]);
-        assert_eq!(found.failures, [] as [crate::failures::BuildFailure; 0]);
+        assert_eq!(found.failures, [] as [BuildFailure; 0]);
         assert!(found.problem.is_some());
     }
 
@@ -551,10 +558,7 @@ mod tests {
     fn successful_actions_and_targets_report_nothing() {
         let ok = r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":true}}"#;
         let action = r#"{"id":{"actionCompleted":{"label":"//a:t"}},"action":{"success":true,"type":"Rustc"}}"#;
-        assert_eq!(
-            collect(&[ok, action]).failures,
-            [] as [crate::failures::BuildFailure; 0]
-        );
+        assert_eq!(collect(&[ok, action]).failures, [] as [BuildFailure; 0]);
     }
 
     #[test]
@@ -666,7 +670,7 @@ mod tests {
         let mut bytes = b"\n{\"note\":1}\n".to_vec();
         bytes.extend_from_slice(&[0xff, 0xfe, b'\n']);
         let found = collect_build_failures(bytes.as_slice());
-        assert_eq!(found.failures, [] as [crate::failures::BuildFailure; 0]);
+        assert_eq!(found.failures, [] as [BuildFailure; 0]);
         let problem = found.problem.expect("problem");
         assert!(problem.starts_with("line 3: unreadable"), "{problem}");
     }
@@ -692,7 +696,7 @@ mod tests {
             r#"{"id":{"targetCompleted":{"label":"//a:t"}},"aborted":{"reason":"NO_BUILD"}}"#;
         let nameless_completion = r#"{"id":{"progress":{}},"completed":{"success":false}}"#;
         let found = collect(&[nameless_abort, silent_abort, nameless_completion]);
-        assert_eq!(found.failures, [] as [crate::failures::BuildFailure; 0]);
+        assert_eq!(found.failures, [] as [BuildFailure; 0]);
     }
 
     #[test]
@@ -716,9 +720,6 @@ mod tests {
         let found = collect(&[blank]);
         assert_eq!(found.failures[0].message, None);
         let other_id = r#"{"id":{"progress":{}},"configured":{"targetKind":"rust_test rule"}}"#;
-        assert_eq!(
-            collect(&[other_id]).failures,
-            [] as [crate::failures::BuildFailure; 0]
-        );
+        assert_eq!(collect(&[other_id]).failures, [] as [BuildFailure; 0]);
     }
 }

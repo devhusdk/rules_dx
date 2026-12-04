@@ -11,18 +11,18 @@ impl BuildMode {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            BuildMode::Debug => "debug",
-            BuildMode::Dev => "dev",
-            BuildMode::Release => "release",
+            Self::Debug => "debug",
+            Self::Dev => "dev",
+            Self::Release => "release",
         }
     }
 
     #[must_use]
     pub fn config(self) -> &'static str {
         match self {
-            BuildMode::Debug => "dx_build_debug",
-            BuildMode::Dev => "dx_build_dev",
-            BuildMode::Release => "dx_build_release",
+            Self::Debug => "dx_build_debug",
+            Self::Dev => "dx_build_dev",
+            Self::Release => "dx_build_release",
         }
     }
 
@@ -34,18 +34,18 @@ impl BuildMode {
     #[must_use]
     pub fn default_for(command: Command) -> Self {
         if command.meta().default_release {
-            BuildMode::Release
+            Self::Release
         } else {
-            BuildMode::Dev
+            Self::Dev
         }
     }
 
     #[must_use]
     pub fn parse_attr(value: &str) -> Option<Self> {
         match value {
-            "debug" => Some(BuildMode::Debug),
-            "dev" => Some(BuildMode::Dev),
-            "release" => Some(BuildMode::Release),
+            "debug" => Some(Self::Debug),
+            "dev" => Some(Self::Dev),
+            "release" => Some(Self::Release),
             _ => None,
         }
     }
@@ -114,7 +114,7 @@ pub(crate) fn filter_build_mode_configs(
 mod tests {
     use super::super::{ArgsError, assert_usage, parse};
     use super::*;
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     use dx_testing::cli::strings;
 
     #[test]
@@ -224,7 +224,10 @@ mod tests {
             assert!(
                 matches!(
                     parse(&strings(&words)),
-                    Err(ArgsError::UnsupportedOption { .. })
+                    Err(ArgsError::UnsupportedOption {
+                        command: _,
+                        option: _
+                    })
                 ),
                 "words: {words:?}"
             );

@@ -1,6 +1,6 @@
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
@@ -40,8 +40,8 @@ const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 pub struct VerbMask(u8);
 
 impl VerbMask {
-    pub const ALL: VerbMask = VerbMask(0b1111);
-    pub const NONE: VerbMask = VerbMask(0);
+    pub const ALL: Self = Self(0b1111);
+    pub const NONE: Self = Self(0);
 
     #[must_use]
     pub fn contains(self, verb: &str) -> bool {
@@ -52,24 +52,24 @@ impl VerbMask {
     }
 
     #[must_use]
-    pub fn with(self, verb: &str) -> VerbMask {
+    pub fn with(self, verb: &str) -> Self {
         match RESOURCE_VERBS.iter().position(|known| *known == verb) {
-            Some(bit) => VerbMask(self.0 | (1 << bit)),
+            Some(bit) => Self(self.0 | (1 << bit)),
             None => self,
         }
     }
 
-    fn where_rc_leaves_free(lines: &[sections::Line], resource: &str) -> VerbMask {
+    fn where_rc_leaves_free(lines: &[sections::Line], resource: &str) -> Self {
         RESOURCE_VERBS
             .iter()
             .filter(|verb| {
                 let options = sections::effective_options(lines, verb, &[]);
                 !rc_resource_in_effect(&options, resource)
             })
-            .fold(VerbMask::NONE, |mask, verb| mask.with(verb))
+            .fold(Self::NONE, |mask, verb| mask.with(verb))
     }
 
-    fn where_rc_sets(lines: &[sections::Line], flag: &str) -> VerbMask {
+    fn where_rc_sets(lines: &[sections::Line], flag: &str) -> Self {
         RESOURCE_VERBS
             .iter()
             .filter(|verb| {
@@ -77,7 +77,7 @@ impl VerbMask {
                     .iter()
                     .any(|option| sets_flag(option, flag))
             })
-            .fold(VerbMask::NONE, |mask, verb| mask.with(verb))
+            .fold(Self::NONE, |mask, verb| mask.with(verb))
     }
 }
 
@@ -88,12 +88,12 @@ pub struct RcColor {
 }
 
 impl RcColor {
-    pub const NONE: RcColor = RcColor {
+    pub const NONE: Self = Self {
         plain: VerbMask::NONE,
         configs: Vec::new(),
     };
 
-    fn from_lines(lines: &[sections::Line]) -> RcColor {
+    fn from_lines(lines: &[sections::Line]) -> Self {
         let configs = sections::config_names(lines)
             .into_iter()
             .filter_map(|name| {
@@ -108,7 +108,7 @@ impl RcColor {
                 (verbs != VerbMask::NONE).then_some((name, verbs))
             })
             .collect();
-        RcColor {
+        Self {
             plain: VerbMask::where_rc_sets(lines, "--color"),
             configs,
         }
@@ -228,11 +228,11 @@ impl LocalShare {
     }
 
     #[must_use]
-    pub fn parse(text: &str) -> Option<LocalShare> {
+    pub fn parse(text: &str) -> Option<Self> {
         let (cpu, memory) = text.trim().split_once(',')?;
         let cpus = cpu.strip_prefix("cpu=")?.parse().ok()?;
         let memory_mb = memory.strip_prefix("memory=")?.parse().ok()?;
-        (cpus > 0 && memory_mb > 0).then_some(LocalShare { cpus, memory_mb })
+        (cpus > 0 && memory_mb > 0).then_some(Self { cpus, memory_mb })
     }
 }
 
@@ -263,7 +263,7 @@ pub fn set_share_source(f: impl Fn() -> LocalShare + Send + Sync + 'static) -> S
 
 pub fn clear_share_source(token: ShareToken) {
     if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(ShareSource::Live { token: t, .. }) if *t == token.0)
+        && matches!(current.as_ref(), Some(ShareSource::Live { token: t, f: _ }) if *t == token.0)
     {
         *current = None;
     }
@@ -273,13 +273,13 @@ pub fn share() -> Option<LocalShare> {
     let source = SHARE.read().ok().and_then(|current| current.clone())?;
     Some(match source {
         ShareSource::Fixed(share) => share,
-        ShareSource::Live { f, .. } => f(),
+        ShareSource::Live { f, token: _ } => f(),
     })
 }
 
 impl RcPolicy {
     #[must_use]
-    pub fn hermetic() -> RcPolicy {
+    pub fn hermetic() -> Self {
         HERMETIC.clone()
     }
 
@@ -287,7 +287,7 @@ impl RcPolicy {
         env_get: &dyn Fn(&str) -> Option<String>,
         workspace: &Path,
         read_file: &dyn Fn(&Path) -> Option<String>,
-    ) -> RcPolicy {
+    ) -> Self {
         Self::from_env_in(env_get, workspace, read_file, None)
     }
 
@@ -296,10 +296,10 @@ impl RcPolicy {
         workspace: &Path,
         read_file: &dyn Fn(&Path) -> Option<String>,
         slot_idle_secs: Option<u64>,
-    ) -> RcPolicy {
+    ) -> Self {
         let in_bazel_test = env_get("BAZEL_TEST").is_some_and(|value| !value.is_empty());
         if in_bazel_test {
-            return RcPolicy::hermetic();
+            return Self::hermetic();
         }
         let ci = is_ci_value(env_get("CI").as_deref());
         let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
@@ -335,7 +335,7 @@ impl RcPolicy {
             };
             idle.and_then(gc_idle_delay_for)
         };
-        RcPolicy {
+        Self {
             read_user_rc: true,
             disk_cache,
             bazel_disk_cache,
@@ -735,7 +735,7 @@ pub fn tokenize(line: &str) -> Vec<String> {
             }
             None if ch.is_whitespace() => {
                 if in_token {
-                    tokens.push(std::mem::take(&mut current));
+                    tokens.push(core::mem::take(&mut current));
                     in_token = false;
                 }
             }
@@ -756,9 +756,8 @@ pub(crate) fn unquote(token: &str) -> &str {
         .strip_prefix('"')
         .and_then(|inner| inner.strip_suffix('"'))
         .or_else(|| {
-            token
-                .strip_prefix('\'')
-                .and_then(|inner| inner.strip_suffix('\''))
+            let inner = token.strip_prefix('\'')?;
+            inner.strip_suffix('\'')
         })
         .unwrap_or(token)
 }

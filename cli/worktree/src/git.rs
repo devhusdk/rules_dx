@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
@@ -34,7 +34,10 @@ fn command(cwd: &Path) -> Command {
     base(cwd)
 }
 
-pub(super) fn run<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError> {
+pub(super) fn run<S>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
     cmd.args(args);
     let output = dx_process::capture::run_captured(&mut cmd, WRITE_TIMEOUT)
@@ -45,12 +48,15 @@ pub(super) fn run<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, Wor
     Err(WorktreeError::git(args, &output.stderr_text()))
 }
 
-pub(super) fn run_until<S: AsRef<OsStr>>(
+pub(super) fn run_until<S>(
     cwd: &Path,
     args: &[S],
     timeout: Duration,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<String, WorktreeError> {
+) -> Result<String, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
     cmd.args(args);
     let capture = CapturePolicy {
@@ -69,9 +75,13 @@ pub(super) fn run_until<S: AsRef<OsStr>>(
         ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            ..
+            stderr: _,
         } => Ok(String::from_utf8_lossy(&stdout).into_owned()),
-        ChildOutcome::Finished { stderr, .. } => Err(WorktreeError::git(
+        ChildOutcome::Finished {
+            stderr,
+            exit: _,
+            stdout: _,
+        } => Err(WorktreeError::git(
             args,
             String::from_utf8_lossy(&stderr).trim(),
         )),
@@ -79,7 +89,9 @@ pub(super) fn run_until<S: AsRef<OsStr>>(
             Some(signo) => WorktreeError::stopped(signo),
             None => WorktreeError::git(args, "timed out"),
         }),
-        ChildOutcome::OutputTooLarge { .. } => Err(WorktreeError::git(args, "output too large")),
+        ChildOutcome::OutputTooLarge { limit: _ } => {
+            Err(WorktreeError::git(args, "output too large"))
+        }
     }
 }
 

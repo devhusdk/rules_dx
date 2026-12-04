@@ -108,9 +108,9 @@ pub(crate) fn run_query_file(
 mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, QueryFailure, QueryResult, first_line, resolve};
+    use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
-    use std::cell::RefCell;
 
     #[test]
     fn randomized_query_order_yields_identical_argv() {
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn a_wide_character_on_the_truncation_edge_is_not_split() {
         let mut stderr = "x".repeat(298);
-        stderr.push('€');
+        stderr.push('\u{20ac}');
         stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
         let got = first_line(stderr.as_bytes());
         assert_eq!(got, format!("{}...", "x".repeat(298)));

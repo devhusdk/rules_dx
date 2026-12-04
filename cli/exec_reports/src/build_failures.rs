@@ -8,7 +8,7 @@ use dx_output::{
     build_failure_event, notice_event,
 };
 use std::fmt;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read as _, Write};
 use std::path::Path;
 
 const DIAGNOSTIC_LIMIT: usize = 50;
@@ -304,7 +304,7 @@ fn unavailable(
             let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: build_events_incomplete: {detail}\n"));
             Ok(())
         }
@@ -363,7 +363,7 @@ pub fn report_own_build_failures(
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("{}\n", Described(event)));
             }
             OutputMode::Diff => {}

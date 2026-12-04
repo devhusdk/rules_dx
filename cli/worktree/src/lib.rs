@@ -53,8 +53,8 @@ pub struct WorktreeError {
 
 impl WorktreeError {
     #[must_use]
-    pub fn usage(code: &'static str, message: &str) -> WorktreeError {
-        WorktreeError {
+    pub fn usage(code: &'static str, message: &str) -> Self {
+        Self {
             code,
             message: message.to_owned(),
             usage: true,
@@ -62,8 +62,8 @@ impl WorktreeError {
         }
     }
 
-    pub(crate) fn refused(code: &'static str, message: &str) -> WorktreeError {
-        WorktreeError {
+    pub(crate) fn refused(code: &'static str, message: &str) -> Self {
+        Self {
             code,
             message: message.to_owned(),
             usage: false,
@@ -72,8 +72,8 @@ impl WorktreeError {
     }
 
     #[must_use]
-    pub fn stopped(signo: i32) -> WorktreeError {
-        WorktreeError {
+    pub fn stopped(signo: i32) -> Self {
+        Self {
             code: "cancelled",
             message: format!("stopped by signal {signo}"),
             usage: false,
@@ -81,11 +81,14 @@ impl WorktreeError {
         }
     }
 
-    pub(crate) fn git<S: AsRef<std::ffi::OsStr>>(args: &[S], stderr: &str) -> WorktreeError {
+    pub(crate) fn git<S>(args: &[S], stderr: &str) -> Self
+    where
+        S: AsRef<std::ffi::OsStr>,
+    {
         let command = args
             .first()
             .map_or("git".into(), |arg| arg.as_ref().to_string_lossy());
-        WorktreeError::refused("git_failed", &format!("git {command} failed: {stderr}"))
+        Self::refused("git_failed", &format!("git {command} failed: {stderr}"))
     }
 
     #[must_use]
@@ -102,12 +105,12 @@ impl WorktreeError {
 
 impl From<std::io::Error> for WorktreeError {
     fn from(error: std::io::Error) -> Self {
-        WorktreeError::refused("io_failed", &error.to_string())
+        Self::refused("io_failed", &error.to_string())
     }
 }
 
-impl std::fmt::Display for WorktreeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for WorktreeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.message)
     }
 }

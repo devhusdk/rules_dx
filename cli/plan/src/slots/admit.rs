@@ -23,13 +23,13 @@ pub struct Limits {
 
 impl Limits {
     #[must_use]
-    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Limits> {
+    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
         let sizing = super::sizing(
             setting,
             super::per_slot_scaled(memory, slot),
             super::per_slot_scaled(reserved, slot),
         )?;
-        Some(Limits {
+        Some(Self {
             slot,
             free: slot.saturating_add(reserved).saturating_add(HEADROOM),
             servers: sizing.count,
@@ -273,8 +273,8 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
     if is_ci {
         return None;
     }
-    dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_ENV)
-        .and_then(|value| BuildSlots::parse(&value))
+    let value = dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_ENV)?;
+    BuildSlots::parse(&value)
 }
 
 pub fn admit_here(
@@ -298,7 +298,7 @@ pub fn admit_here(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::{Cell, RefCell};
+    use core::cell::{Cell, RefCell};
 
     const GIB: u64 = 1 << 30;
 
@@ -325,9 +325,9 @@ mod tests {
     }
 
     impl Fake {
-        fn new(steps: Vec<(Option<u64>, Listed)>) -> Fake {
+        fn new(steps: Vec<(Option<u64>, Listed)>) -> Self {
             let (free, servers) = steps.into_iter().rev().unzip();
-            Fake {
+            Self {
                 free: RefCell::new(free),
                 servers: RefCell::new(servers),
                 now: Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
@@ -338,18 +338,21 @@ mod tests {
             }
         }
 
-        fn current<T: Clone>(steps: &RefCell<Vec<T>>) -> T {
+        fn current<T>(steps: &RefCell<Vec<T>>) -> T
+        where
+            T: Clone,
+        {
             steps.borrow().last().cloned().expect("a step")
         }
     }
 
     impl Machine for Fake {
         fn mem_available(&self) -> Option<u64> {
-            Fake::current(&self.free)
+            Self::current(&self.free)
         }
 
         fn servers(&self) -> Vec<Server> {
-            Fake::current(&self.servers)
+            Self::current(&self.servers)
                 .into_iter()
                 .map(|(server, _)| server)
                 .collect()
@@ -360,7 +363,7 @@ mod tests {
         }
 
         fn age(&self, server: &Server) -> Option<Duration> {
-            Fake::current(&self.servers)
+            Self::current(&self.servers)
                 .into_iter()
                 .find(|(listed, _)| listed.pid == server.pid)
                 .map(|(_, age)| Duration::from_secs(age))
@@ -435,7 +438,7 @@ mod tests {
             auto.servers,
             super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
         );
-        let two = std::num::NonZeroUsize::new(2).unwrap();
+        let two = core::num::NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);

@@ -52,7 +52,7 @@ fn filter_executables(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let mut executables: Vec<String> = Vec::new();
@@ -310,7 +310,7 @@ pub fn check_deployable(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let line = text
@@ -432,7 +432,10 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
+        assert!(
+            matches!(err, ResolveError::NoRunnable { scopes: _ }),
+            "{err}"
+        );
     }
 
     #[test]
@@ -614,7 +617,16 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -756,7 +768,16 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -775,7 +796,16 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]

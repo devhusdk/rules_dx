@@ -96,9 +96,9 @@ impl<'a> UvTools<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use dx_plan::resolve::{CachedInfo, QueryResult, QueryRunner};
     use dx_update::backend as be;
-    use std::cell::RefCell;
     use std::io;
     use std::path::Path;
 

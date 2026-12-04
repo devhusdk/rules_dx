@@ -308,8 +308,8 @@ mod tests {
 
     #[test]
     fn multibyte_lines_compare_by_bytes() {
-        let got = render_patch(&[modify("a.txt", "héllo\n", "héllo!\n")]).expect("patch");
-        assert!(got.contains("-héllo\n+héllo!\n"));
+        let got = render_patch(&[modify("a.txt", "h\u{e9}llo\n", "h\u{e9}llo!\n")]).expect("patch");
+        assert!(got.contains("-h\u{e9}llo\n+h\u{e9}llo!\n"));
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
         ] {
             let err = render_patch(&[modify(bad, "x\n", "y\n")]).expect_err(bad);
             assert!(
-                matches!(&err, DiffError::InvalidPath { path, .. } if path == bad),
+                matches!(&err, DiffError::InvalidPath { path, reason: _ } if path == bad),
                 "{bad:?}: {err:?}"
             );
         }
@@ -386,7 +386,7 @@ mod tests {
         };
         assert!(matches!(
             render_patch(&[patch]),
-            Err(DiffError::InvalidPath { .. })
+            Err(DiffError::InvalidPath { path: _, reason: _ })
         ));
     }
 

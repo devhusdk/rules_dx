@@ -140,7 +140,7 @@ pub(crate) fn source_key(path: &str) -> String {
     if let Some(rest) = normalized.strip_prefix("bazel-out/")
         && let Some((_, tail)) = rest.split_once("/bin/")
     {
-        return tail.to_string();
+        return tail.to_owned();
     }
     normalized
 }
@@ -178,7 +178,7 @@ enum Resolved {
 
 fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
     if let Some(path) = uri.strip_prefix(DART_ROOT_URI) {
-        return Resolved::Path(path.to_string());
+        return Resolved::Path(path.to_owned());
     }
     let Some((_, rest)) = uri
         .strip_prefix("package:")
@@ -201,7 +201,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().unwrap_or_default().split(' ').collect();
     let cell = match header.as_slice() {
-        [MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => (*cell).to_string(),
+        [MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => (*cell).to_owned(),
         _ => {
             return Err(dx_error::DxError::failure(format!(
                 "unsupported source manifest header: {:?}",
@@ -256,7 +256,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             )));
         }
         let row = SourceRow {
-            path: (*path).to_string(),
+            path: (*path).to_owned(),
             test,
             generated,
         };
@@ -268,7 +268,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             held.test = false;
             unpaired.remove(*path);
         } else {
-            unpaired.insert((*path).to_string(), manifest.rows.len());
+            unpaired.insert((*path).to_owned(), manifest.rows.len());
             manifest.rows.push(row);
         }
     }
@@ -313,7 +313,7 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
         Some(LineComment::ParenStar) => "(*",
         _ => "//",
     };
-    source.lines().zip(1_u32..).all(|(line, number)| {
+    source.lines().zip(1u32..).all(|(line, number)| {
         let text = line.trim();
         text.is_empty() || text.starts_with(marker) || is_ignored(&ignores, number)
     })
@@ -356,11 +356,11 @@ pub fn account(
         .next()
         .copied()
         .unwrap_or(UNKNOWN_CELL)
-        .to_string();
+        .to_owned();
     if manifests.is_empty() {
         result
             .errors
-            .push("no coverage source manifests were reported".to_string());
+            .push("no coverage source manifests were reported".to_owned());
     }
     if cells.len() > 1 {
         let names: Vec<&str> = cells.into_iter().collect();
@@ -473,7 +473,7 @@ fn normalize_path(path: &str) -> String {
     while let Some(stripped) = rest.strip_prefix("./") {
         rest = stripped;
     }
-    rest.to_string()
+    rest.to_owned()
 }
 
 fn alias_errors(label: &str, paths: &[&str], errors: &mut Vec<String>) {

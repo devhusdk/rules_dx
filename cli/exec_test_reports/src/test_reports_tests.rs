@@ -43,7 +43,7 @@ fn log_tail_drops_partial_first_line_when_capped() {
 
 #[test]
 fn log_tail_cuts_one_oversize_multibyte_line_at_char_boundary() {
-    let tail = super::account::log_tail("日".repeat(3500).as_bytes()).unwrap();
+    let tail = super::account::log_tail("\u{65e5}".repeat(3500).as_bytes()).unwrap();
     assert!(!tail.is_empty() && tail.len() <= super::account::LOG_TAIL_BYTES);
 }
 
@@ -98,7 +98,7 @@ fn an_exec_path_reads_the_same_on_every_host() {
 fn a_windows_exec_path_keeps_its_forward_slashes() {
     assert_eq!(
         stable_exec_path(Path::new(
-            r"C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
+            "C:/bz/out/execroot/_main/bazel-out/x64_windows-fastbuild/bin/env/shard/test.xml"
         )),
         "env/shard/test.xml"
     );
@@ -399,7 +399,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert!(collected.lcov_documents.is_empty());
+    assert_eq!(collected.lcov_documents, [] as [std::string::String; 0]);
     let mut err = Vec::new();
     super::announce_empty_coverage(
         dx_output::OutputMode::Text { quiet: false },

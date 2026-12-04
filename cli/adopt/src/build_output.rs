@@ -219,7 +219,10 @@ impl Git<'_> {
         (self.configure)(&mut cmd);
         match dx_process::capture::run_captured(&mut cmd, dx_process::capture::DEFAULT_TIMEOUT) {
             Ok(output) => Ok(Some(output)),
-            Err(dx_process::capture::RunError::Spawn { .. }) => Ok(None),
+            Err(dx_process::capture::RunError::Spawn {
+                command: _,
+                source: _,
+            }) => Ok(None),
             Err(error) => Err(DxError::infra(error.to_string())),
         }
     }
@@ -280,7 +283,7 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
         .chunks(3)
         .filter_map(|chunk| match chunk {
             [path, _, kind] if *kind == b"lfs" => {
-                std::str::from_utf8(path).ok().map(ToOwned::to_owned)
+                core::str::from_utf8(path).ok().map(ToOwned::to_owned)
             }
             _ => None,
         })
@@ -369,7 +372,7 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
 }
 
 fn git_path(field: &[u8]) -> Result<&str, DxError> {
-    std::str::from_utf8(field).map_err(|error| {
+    core::str::from_utf8(field).map_err(|error| {
         let lossy = String::from_utf8_lossy(field);
         DxError::failure(format!(
             "git path {lossy:?} is not UTF-8 ({error}): rename the file to a UTF-8 name"
@@ -386,7 +389,7 @@ mod tests {
         repo: std::path::PathBuf,
     }
 
-    impl std::ops::Deref for Fixture {
+    impl core::ops::Deref for Fixture {
         type Target = std::path::PathBuf;
         fn deref(&self) -> &Self::Target {
             &self.repo

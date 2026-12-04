@@ -27,7 +27,7 @@ pub(crate) fn render_diff_patch(
                 path: change.path.clone(),
             });
         };
-        let Ok(original_text) = std::str::from_utf8(original) else {
+        let Ok(original_text) = core::str::from_utf8(original) else {
             return Err(PatchError::NonUtf8Source {
                 path: change.path.clone(),
             });
@@ -87,7 +87,7 @@ mod tests {
             FileChange {
                 path: "src/long.py".to_owned(),
                 original_digest: dx_digest::blake3(b"old\n"),
-                edits: vec![(0, 4, long_body.clone())],
+                edits: vec![(0, 4, long_body)],
             },
         ];
         let first = render_diff_patch(&sources, &changes).expect("render patch");

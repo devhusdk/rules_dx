@@ -1,5 +1,5 @@
 use crate::exec::{ActionTally, print_actions};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -91,25 +91,25 @@ enum Progress {
 impl Progress {
     fn of(invocation: &Invocation) -> Self {
         if summaries_suppressed(invocation) {
-            return Progress::Silent;
+            return Self::Silent;
         }
-        let text = matches!(invocation.output, OutputMode::Text { .. });
+        let text = matches!(invocation.output, OutputMode::Text { quiet: _ });
         let report_on_stdout = invocation
             .reports
             .iter()
             .any(|report| report.destination == "-");
         if text && !report_on_stdout {
-            Progress::Stdout
+            Self::Stdout
         } else {
-            Progress::Stderr
+            Self::Stderr
         }
     }
 
     fn say(self, out: &mut dyn Write, err: &mut dyn Write, line: &str) -> Result<(), i32> {
         match self {
-            Progress::Silent => Ok(()),
-            Progress::Stdout => check_stdout_write(writeln!(out, "{line}")),
-            Progress::Stderr => {
+            Self::Silent => Ok(()),
+            Self::Stdout => check_stdout_write(writeln!(out, "{line}")),
+            Self::Stderr => {
                 write_stderr(err, format_args!("{line}\n"));
                 Ok(())
             }
@@ -517,13 +517,13 @@ mod tests {
     use crate::adopt::test_support::{
         NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
     };
+    use core::cell::RefCell;
+    use core::time::Duration;
     use dx_plan::args::OperationMode;
     use dx_plan::resolve::QueryResult;
-    use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::io;
     use std::path::Path;
-    use std::time::Duration;
 
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,
@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn watch_wraps_a_validated_quality_request() {
         let wrapped = invocation(&["watch", "lint", "//..."]);
-        let mut iteration = wrapped.clone();
+        let mut iteration = wrapped;
         iteration.command = Command::Lint;
         iteration.targets = vec!["//...".to_owned()];
         let request = iteration.quality_request().expect("validated request");
@@ -1260,7 +1260,7 @@ mod tests {
     }
 
     fn stop_after(calls: u32, signo: i32) -> impl Fn() -> Option<i32> {
-        let seen = std::cell::Cell::new(0u32);
+        let seen = core::cell::Cell::new(0u32);
         move || {
             seen.set(seen.get() + 1);
             (seen.get() > calls).then_some(signo)
@@ -1465,14 +1465,14 @@ mod tests {
 
     struct AppRunner {
         events: RefCell<Vec<String>>,
-        running: std::cell::Cell<bool>,
+        running: core::cell::Cell<bool>,
     }
 
     impl AppRunner {
         fn new() -> Self {
             Self {
                 events: RefCell::new(Vec::new()),
-                running: std::cell::Cell::new(false),
+                running: core::cell::Cell::new(false),
             }
         }
     }
@@ -1790,7 +1790,7 @@ mod tests {
     fn watch_holds_a_slot_per_iteration_and_none_while_idle() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-idle-").unwrap();
         let dir = scratch.path().join("slots");
-        let idle_checks = std::cell::Cell::new(0);
+        let idle_checks = core::cell::Cell::new(0);
         let (code, busy, err) = slot_watch(
             &dir,
             &["watch", "build", "//a:one"],
@@ -1820,11 +1820,11 @@ mod tests {
     fn each_watch_iteration_reclaims() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-reclaim-").unwrap();
         let dir = scratch.path().join("slots");
-        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls = std::sync::Arc::new(core::sync::atomic::AtomicUsize::new(0));
         let counter = std::sync::Arc::clone(&calls);
         let gate = dx_plan::slots::Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
             .reclaiming(move || {
-                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                counter.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
                 Some("low disk: reclaimed".to_owned())
             });
         let (code, busy, err) = slot_watch_through(
@@ -1837,7 +1837,7 @@ mod tests {
         assert_eq!(code, 0, "{err}");
         assert_eq!(busy.len(), 2);
         assert_eq!(
-            calls.load(std::sync::atomic::Ordering::SeqCst),
+            calls.load(core::sync::atomic::Ordering::SeqCst),
             2,
             "one reclaim per iteration"
         );

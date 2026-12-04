@@ -19,7 +19,7 @@ const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
 const TS_BINDING: &str = "rules_ts";
 
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(detail: impl core::fmt::Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),

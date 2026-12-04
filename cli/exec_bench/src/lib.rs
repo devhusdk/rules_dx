@@ -76,7 +76,7 @@ struct TargetResultsIn {
 }
 
 impl Baseline {
-    fn parse(bytes: &[u8]) -> Result<Baseline, DxError> {
+    fn parse(bytes: &[u8]) -> Result<Self, DxError> {
         let file: BaselineFile = serde_json::from_slice(bytes)
             .map_err(|error| DxError::failure(format!("invalid baseline: {error}")))?;
         if file.schema != SCHEMA {
@@ -92,7 +92,7 @@ impl Baseline {
                 rows.push((Some(target.label.clone()), row));
             }
         }
-        Ok(Baseline { rows })
+        Ok(Self { rows })
     }
 
     fn find(&self, label: &str, name: &str) -> Option<&Measurement> {
@@ -249,7 +249,7 @@ fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {
 const MAX_BENCH_BYTES: u64 = 16 << 20;
 
 fn read_unzipped(path: &Path) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
+    use std::io::Read as _;
     let file = std::fs::File::open(path)?;
     let mut bytes = Vec::new();
     file.take(MAX_BENCH_BYTES.saturating_add(1))
@@ -315,13 +315,13 @@ fn render_table(label: &str, results: &[Measurement], baseline: Option<&Baseline
         })
         .collect();
     let mut widths = vec![0; head.len()];
-    for row in std::iter::once(&head).chain(rows.iter()) {
+    for row in core::iter::once(&head).chain(rows.iter()) {
         for (width, cell) in widths.iter_mut().zip(row) {
             *width = (*width).max(cell.chars().count());
         }
     }
     let mut text = format!("{label}\n");
-    for row in std::iter::once(&head).chain(rows.iter()) {
+    for row in core::iter::once(&head).chain(rows.iter()) {
         let line: Vec<String> = row
             .iter()
             .zip(&widths)
@@ -390,6 +390,7 @@ fn write_last(workspace: &Path, document: &serde_json::Value) -> std::io::Result
     dx_atomic_fs::write_atomic(&dir.join("last.json"), text.as_bytes())
 }
 
+#[must_use]
 pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     if invocation.bench_regression.is_some() && invocation.bench_compare.is_none() {
         return operational(
@@ -414,7 +415,14 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         query_runner,
         out,
         err,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     if invocation.chatty()
         && let Err(exit) = check_stdout_write(writeln!(out, "{}", plan.summary))

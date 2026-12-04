@@ -177,7 +177,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_non_utf8_argument_is_rejected() {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let mut bad = b"--entry=src/".to_vec();
         bad.extend([0xff, 0xfe]);
         bad.extend(b".rs|src|a");

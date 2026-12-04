@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::advisory::{CACHE_REL, CODE_ADVISORY_REFRESH_FAILED, TRIVY_DIR};
 use crate::exception::RiskException;
 
-const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
+const FETCH_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 

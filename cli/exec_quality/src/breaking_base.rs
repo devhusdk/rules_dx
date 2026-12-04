@@ -101,8 +101,8 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
-    use std::cell::RefCell;
     use std::io;
 
     struct Fake {

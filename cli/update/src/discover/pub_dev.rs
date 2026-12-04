@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://pub.dev";
 
@@ -82,9 +82,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
         .and_then(|latest| latest.get("version"))
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned);
-    let mut best = stable
-        .clone()
-        .ok_or_else(|| DxError::failure("no version"))?;
+    let mut best = stable.ok_or_else(|| DxError::failure("no version"))?;
     if prereleases {
         for entry in json
             .get("versions")

@@ -31,7 +31,7 @@ pub(crate) fn go_files(root: &Path) -> Result<Vec<PathBuf>, DepcheckError> {
                 if !skipped {
                     stack.push(path);
                 }
-            } else if std::path::Path::new(&name)
+            } else if Path::new(&name)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("go"))
             {

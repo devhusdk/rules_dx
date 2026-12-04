@@ -46,7 +46,7 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
     );
     assert_eq!(
         live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        [] as [&crate::exception::RiskException; 0]
+        [] as [&RiskException; 0]
     );
 }
 
@@ -78,7 +78,7 @@ fn malformed_dates_fail_validation() {
         assert!(
             matches!(
                 validate_exception(&exception, "2026-09-14"),
-                Err(ExceptionProblem::InvalidDate { .. })
+                Err(ExceptionProblem::InvalidDate { value: _ })
             ),
             "{bad} must fail"
         );
@@ -392,12 +392,12 @@ fn security_toml_rejects_missing_and_unknown_keys() {
     let text = "schema_version = 1\n[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _ })
     ));
     let text = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
         load(&text),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _ })
     ));
 }
 
@@ -423,14 +423,11 @@ fn security_toml_loads_uncovered_acceptances() {
             expires: "2027-01-01".to_owned(),
         }]
     );
-    assert_eq!(
-        policy.exceptions,
-        [] as [crate::exception::RiskException; 0]
-    );
+    assert_eq!(policy.exceptions, [] as [RiskException; 0]);
     let text = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _ })
     ));
 }
 
@@ -564,6 +561,6 @@ fn unknown_kinds_are_rejected() {
     let withdrawn = load("schema_version = 1\nfail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _ })
     ));
 }

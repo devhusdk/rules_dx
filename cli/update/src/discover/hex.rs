@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://hex.pm";
 
@@ -105,10 +105,7 @@ mod tests {
     fn reads_every_locked_package() {
         let names: Vec<_> = locked_packages(LOCK).into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["jason", "current", "pre"]);
-        assert_eq!(
-            locked_packages("not json"),
-            [] as [(std::string::String, std::string::String); 0]
-        );
+        assert_eq!(locked_packages("not json"), [] as [(String, String); 0]);
     }
 
     #[test]

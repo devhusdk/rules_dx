@@ -222,7 +222,7 @@ pub(crate) fn preflight(
     }
     if invocation.offline
         && target.needs_update_refresh()
-        && let Some((_, Err(dx_update::backend::BackendError::OfflineRequired { .. }))) =
+        && let Some((_, Err(dx_update::backend::BackendError::OfflineRequired { set: _ }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -267,7 +267,7 @@ pub(crate) fn preflight(
                 | dx_update::edit::ConfiguredKind::Maven
                 | dx_update::edit::ConfiguredKind::Go
         )))
-        && let Some((_, Err(dx_update::backend::BackendError::Unsupported { reason, .. }))) =
+        && let Some((_, Err(dx_update::backend::BackendError::Unsupported { reason, set: _ }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -476,7 +476,7 @@ fn report_plan_failure(
     error: dx_update::backend::BackendError,
 ) -> i32 {
     match error {
-        dx_update::backend::BackendError::Unsupported { reason, .. } => refresh_failed(
+        dx_update::backend::BackendError::Unsupported { reason, set: _ } => refresh_failed(
             edit,
             invocation,
             out,
@@ -484,7 +484,7 @@ fn report_plan_failure(
             manifest,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
-        dx_update::backend::BackendError::OfflineRequired { .. } => backend_failed(
+        dx_update::backend::BackendError::OfflineRequired { set: _ } => backend_failed(
             edit,
             invocation,
             out,
@@ -494,7 +494,7 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        dx_update::backend::BackendError::FrozenLocked { .. } => backend_failed(
+        dx_update::backend::BackendError::FrozenLocked { set: _ } => backend_failed(
             edit,
             invocation,
             out,
@@ -504,10 +504,16 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        unavailable @ (dx_update::backend::BackendError::BackendUnavailable { .. }
-        | dx_update::backend::BackendError::NoCacheDir { .. }
-        | dx_update::backend::BackendError::NonUtf8Path { .. }
-        | dx_update::backend::BackendError::Hubs { .. }) => refresh_failed(
+        unavailable @ (dx_update::backend::BackendError::BackendUnavailable {
+            set: _,
+            tool: _,
+            var: _,
+            what: _,
+            detail: _,
+        }
+        | dx_update::backend::BackendError::NoCacheDir { set: _, tool: _ }
+        | dx_update::backend::BackendError::NonUtf8Path { set: _, path: _ }
+        | dx_update::backend::BackendError::Hubs { detail: _ }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -532,7 +538,7 @@ fn run_refresh(
         runner,
         out,
         err,
-        ..
+        query_runner: _,
     } = io;
     let verb = edit.verb;
     let request = edit.target;
@@ -679,7 +685,7 @@ fn refresh_staged(
                 format!("failed to refresh {subject}: {error} ({kept}); {next}"),
             )
         }),
-        Err(super::staged::StagedError::Failed { message, .. }) => {
+        Err(super::staged::StagedError::Failed { message, code: _ }) => {
             Err(DxError::failure(format!("{message} ({kept}); {next}")))
         }
         Err(super::staged::StagedError::Exit(_)) => Err(DxError::failure(format!(
@@ -846,7 +852,7 @@ fn refresh_plan(
     };
     let resolved = match dx_adopt::dependency_sets::load(workspace) {
         Ok(Some(registry)) => {
-            dx_adopt::dependency_sets::resolve(&registry, std::slice::from_ref(&name))
+            dx_adopt::dependency_sets::resolve(&registry, core::slice::from_ref(&name))
         }
         _ => return Some((name.clone(), Err(gone()))),
     };
@@ -1029,7 +1035,7 @@ mod tests {
         let code = refresh_failed(
             &edit(&target),
             &json_invocation(),
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(io::ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
             &DxError::failure("failed to refresh cargo:anyhow"),
@@ -1042,7 +1048,7 @@ mod tests {
         use super::*;
 
         struct Regenerates {
-            seen: std::cell::RefCell<Vec<(Vec<String>, String)>>,
+            seen: core::cell::RefCell<Vec<(Vec<String>, String)>>,
             code: i32,
         }
 

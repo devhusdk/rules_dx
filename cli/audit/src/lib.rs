@@ -49,8 +49,8 @@ impl AuditFamily {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            AuditFamily::Security => SECURITY_FAMILY,
-            AuditFamily::License => LICENSE_FAMILY,
+            Self::Security => SECURITY_FAMILY,
+            Self::License => LICENSE_FAMILY,
         }
     }
 }

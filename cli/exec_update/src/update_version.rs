@@ -25,7 +25,13 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         out,
         err,
         edit_commit_json,
-        ..
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
     } = env;
     match plan_reports(
         workspace,
@@ -337,7 +343,7 @@ fn check_edit(
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![request.selector.clone()]),
-                    path: Some(manifest.clone()),
+                    path: Some(manifest),
                     ..NoticeEvent::info(CODE_UPDATE_WIDENED, message.clone())
                 }),
             ) {
@@ -400,7 +406,7 @@ enum WidenFailure {
 
 impl From<DxError> for WidenFailure {
     fn from(error: DxError) -> Self {
-        WidenFailure::Failed(error)
+        Self::Failed(error)
     }
 }
 
@@ -444,8 +450,16 @@ fn plan_widens(
             Ok(dx_update::edit::EditPlanOutcome::Unchanged) => {
                 planned.push((manifest, text, false));
             }
-            Err(dx_update::edit::EditError::NotFound { .. }) if request.set.spans_manifests() => {}
-            Err(error @ dx_update::edit::EditError::NotFound { .. }) => {
+            Err(dx_update::edit::EditError::NotFound {
+                manifest: _,
+                package: _,
+            }) if request.set.spans_manifests() => {}
+            Err(
+                error @ dx_update::edit::EditError::NotFound {
+                    manifest: _,
+                    package: _,
+                },
+            ) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",
                     request.selector

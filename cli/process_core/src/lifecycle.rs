@@ -1,10 +1,10 @@
+use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use dx_os_sys::console::CtrlEvent;
 use std::ffi::OsString;
 use std::io;
-use std::io::IsTerminal;
+use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -62,8 +62,8 @@ impl Exit {
     #[must_use]
     pub fn code(&self) -> Option<i32> {
         match self {
-            Exit::Code(code) => Some(*code),
-            Exit::Signal(_) => None,
+            Self::Code(code) => Some(*code),
+            Self::Signal(_) => None,
         }
     }
 }
@@ -86,7 +86,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const FIRST_POLL: Duration = Duration::from_millis(1);
 
 fn after(at: Instant, span: Duration) -> Instant {
-    const CENTURY: Duration = Duration::from_secs(100 * 365 * 24 * 3600);
+    const CENTURY: Duration = Duration::from_hours(876000);
     at.checked_add(span)
         .or_else(|| at.checked_add(CENTURY))
         .unwrap_or(at)
@@ -100,7 +100,7 @@ pub struct CleanupBudget {
 }
 
 impl CleanupBudget {
-    pub const STANDARD: CleanupBudget = CleanupBudget {
+    pub const STANDARD: Self = Self {
         graceful: Duration::from_secs(2),
         forced: Duration::from_secs(2),
         drain: Duration::from_secs(5),
@@ -253,8 +253,8 @@ pub fn run_command_with_input(
         backend::terminate_forced(&mut owned);
         let _: Option<ExitStatus> =
             poll_exit(&mut owned, hard.min(after(Instant::now(), cleanup.forced)));
-        let _: Drain = collect(&stdout_rx, hard);
-        let _: Drain = collect(&stderr_rx, hard);
+        let _unused: Drain = collect(&stdout_rx, hard);
+        let _unused: Drain = collect(&stderr_rx, hard);
         if over.load(Ordering::SeqCst) {
             Ok(ChildOutcome::OutputTooLarge { limit })
         } else {
@@ -307,8 +307,8 @@ pub struct ProcessTree {
 }
 
 impl ProcessTree {
-    pub fn spawn(command: &mut Command, descendants: Descendants) -> io::Result<ProcessTree> {
-        backend::spawn_owned(command, descendants).map(|owned| ProcessTree { owned })
+    pub fn spawn(command: &mut Command, descendants: Descendants) -> io::Result<Self> {
+        backend::spawn_owned(command, descendants).map(|owned| Self { owned })
     }
 
     pub fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
@@ -347,11 +347,10 @@ fn collect(rx: &mpsc::Receiver<Vec<u8>>, until: Instant) -> Drain {
     }
 }
 
-fn drain_pipe<R: io::Read + Send + 'static>(
-    pipe: Option<R>,
-    limit: usize,
-    over: Arc<AtomicBool>,
-) -> mpsc::Receiver<Vec<u8>> {
+fn drain_pipe<R>(pipe: Option<R>, limit: usize, over: Arc<AtomicBool>) -> mpsc::Receiver<Vec<u8>>
+where
+    R: io::Read + Send + 'static,
+{
     let (tx, rx) = mpsc::channel();
     match pipe {
         None => {
@@ -427,8 +426,8 @@ struct Slot {
 }
 
 impl Slot {
-    const fn new() -> Slot {
-        Slot {
+    const fn new() -> Self {
+        Self {
             target: AtomicI32::new(0),
             claimed: AtomicBool::new(false),
         }
@@ -498,11 +497,11 @@ struct Forwarding {
 }
 
 impl Forwarding {
-    fn register(target: i32) -> Forwarding {
+    fn register(target: i32) -> Self {
         Self::register_in(&FORWARDS, target)
     }
 
-    fn register_in(slots: &'static [Slot], target: i32) -> Forwarding {
+    fn register_in(slots: &'static [Slot], target: i32) -> Self {
         let mut slot = None;
         if target != 0 {
             let _guard = REGISTER
@@ -517,7 +516,7 @@ impl Forwarding {
                 }
             }
         }
-        Forwarding { target, slot }
+        Self { target, slot }
     }
 
     fn claimed(&self) -> bool {
@@ -609,7 +608,7 @@ pub(crate) fn run_streamed_in(
     };
     let own_group = matches!(group, backend::Group::Own);
     command.stdin(
-        match stream_stdin(spec.stdin, own_group, std::io::stdin().is_terminal()) {
+        match stream_stdin(spec.stdin, own_group, io::stdin().is_terminal()) {
             StreamStdin::Inherit => Stdio::inherit(),
             StreamStdin::Null => Stdio::null(),
         },
@@ -823,10 +822,10 @@ fn await_drained(pending: &mut Vec<mpsc::Receiver<()>>, until: Instant) {
     pending.retain(|rx| matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
 }
 
-fn copy_out<R: io::Read + Send + 'static>(
-    mut pipe: R,
-    mut sink: Box<dyn io::Write + Send>,
-) -> mpsc::Receiver<()> {
+fn copy_out<R>(mut pipe: R, mut sink: Box<dyn io::Write + Send>) -> mpsc::Receiver<()>
+where
+    R: io::Read + Send + 'static,
+{
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         backend::allow_background_tty_writes();
@@ -858,17 +857,17 @@ pub(crate) mod test_exports {
 
 mod backend {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Group {
+    pub(super) enum Group {
         Owned,
         Join(i32),
         Own,
     }
 
     #[cfg(unix)]
-    pub use super::terminal::{TerminalJob, allow_background_tty_writes};
+    pub(super) use super::terminal::{TerminalJob, allow_background_tty_writes};
 
     #[cfg(unix)]
-    pub use super::unix_backend::{
+    pub(super) use super::unix_backend::{
         OwnedChild, end_owned_descendants, force_stream, send, send_kill, spawn_owned,
         spawn_streamed, stream_target, terminal_foreground, terminate_forced, terminate_graceful,
         termination_signal, tree_alive,

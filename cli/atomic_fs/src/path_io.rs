@@ -17,10 +17,10 @@ impl PathIoError {
     #[must_use]
     pub fn path(&self) -> &Path {
         match self {
-            Self::Read { path, .. }
-            | Self::Write { path, .. }
-            | Self::List { path, .. }
-            | Self::Create { path, .. } => path,
+            Self::Read { path, source: _ }
+            | Self::Write { path, source: _ }
+            | Self::List { path, source: _ }
+            | Self::Create { path, source: _ } => path,
         }
     }
 }
@@ -77,7 +77,7 @@ mod tests {
         let error = read_to_string(&missing).expect_err("missing file");
         assert_eq!(error.path(), missing);
         assert!(
-            matches!(&error, PathIoError::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
+            matches!(&error, PathIoError::Read { source, path: _ } if source.kind() == io::ErrorKind::NotFound)
         );
         assert!(error.to_string().starts_with("cannot read "), "{error}");
         assert!(error.to_string().contains("missing.txt"), "{error}");

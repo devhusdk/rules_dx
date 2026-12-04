@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -277,7 +277,7 @@ pub struct FileSnapshot {
 impl FileSnapshot {
     #[must_use]
     pub fn begin() -> Self {
-        FileSnapshot {
+        Self {
             previous: SNAPSHOT.with(|slot| slot.borrow_mut().replace(Snapshot::empty())),
         }
     }
@@ -291,7 +291,7 @@ impl Drop for FileSnapshot {
 
 impl Snapshot {
     fn empty() -> Self {
-        Snapshot {
+        Self {
             root: PathBuf::new(),
             files: Vec::new(),
         }

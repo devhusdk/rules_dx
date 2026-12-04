@@ -37,7 +37,7 @@ pub fn dub_selections() -> Result<&'static str, AdoptError> {
 }
 
 fn dub_manifests() -> Result<impl Iterator<Item = &'static str>, AdoptError> {
-    Ok(std::iter::once(manifest_of("dub")?)
+    Ok(core::iter::once(manifest_of("dub")?)
         .chain(Ecosystem::Dub.alt_manifests().iter().map(String::as_str)))
 }
 
@@ -119,8 +119,8 @@ pub struct ResolvedSet {
 
 impl ResolvedSet {
     #[must_use]
-    pub fn of(set: &DependencySet) -> ResolvedSet {
-        ResolvedSet {
+    pub fn of(set: &DependencySet) -> Self {
+        Self {
             name: set.name.clone(),
             ecosystem: set.ecosystem,
             dir: manifest_dir(&set.manifests),
@@ -293,7 +293,7 @@ pub fn discover(
                 continue;
             };
             let cargo_lock = path(cargo_lock)?;
-            let lock_dir = manifest_dir(std::slice::from_ref(&cargo_lock));
+            let lock_dir = manifest_dir(core::slice::from_ref(&cargo_lock));
             let mut manifests = cargo
                 .manifests
                 .iter()
@@ -301,7 +301,7 @@ pub fn discover(
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(at) = manifests
                 .iter()
-                .position(|manifest| manifest_dir(std::slice::from_ref(manifest)) == lock_dir)
+                .position(|manifest| manifest_dir(core::slice::from_ref(manifest)) == lock_dir)
             {
                 let first = manifests.remove(at);
                 manifests.insert(0, first);
@@ -344,7 +344,7 @@ pub fn discover(
         }
         for project in module.uv_projects().map_err(hub)? {
             let manifest = path(project.pyproject)?;
-            let dir = manifest_dir(std::slice::from_ref(&manifest));
+            let dir = manifest_dir(core::slice::from_ref(&manifest));
             let name = match dir.rsplit('/').next() {
                 Some(".") | None => project.hub_name.to_owned(),
                 Some(base) => format!("{}-{base}", project.hub_name),
@@ -363,7 +363,7 @@ pub fn discover(
         }
         for tag in module.ruby_locks().map_err(hub)? {
             let lock = path(tag.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 tag.name,
                 Ecosystem::Ruby,
@@ -373,7 +373,7 @@ pub fn discover(
         }
         for cpan in module.cpan_installs().map_err(hub)? {
             let lock = path(cpan.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 cpan.name,
                 Ecosystem::Cpan,
@@ -382,7 +382,7 @@ pub fn discover(
             )?);
         }
         for pub_lock in module.pub_locks().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(pub_lock.lock)?));
+            let dir = manifest_dir(core::slice::from_ref(&path(pub_lock.lock)?));
             sets.push(hub_set(
                 pub_lock.name,
                 Ecosystem::Pub,
@@ -391,7 +391,7 @@ pub fn discover(
             )?);
         }
         for entry in module.mix_locks().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(entry.lock)?));
+            let dir = manifest_dir(core::slice::from_ref(&path(entry.lock)?));
             sets.push(hub_set(
                 entry.name,
                 Ecosystem::Hex,
@@ -401,7 +401,7 @@ pub fn discover(
         }
         for tag in module.composer_locks().map_err(hub)? {
             let lock = path(tag.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 tag.name,
                 Ecosystem::Composer,
@@ -412,7 +412,7 @@ pub fn discover(
         for fpm in module.fpm_locks().map_err(hub)? {
             let lock = path(fpm.lock)?;
             let manifest = in_dir(
-                &manifest_dir(std::slice::from_ref(&lock)),
+                &manifest_dir(core::slice::from_ref(&lock)),
                 manifest_of("fpm")?,
             );
             sets.push(hub_set(
@@ -424,7 +424,7 @@ pub fn discover(
         }
         for dub in module.dub_locks().map_err(hub)? {
             let lock = path(dub.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             let dub_manifest = manifest_of("dub")?;
             let manifest = dub_manifests()?
                 .map(|file| in_dir(&dir, file))
@@ -439,7 +439,7 @@ pub fn discover(
         }
         for zig in module.zig_locks().map_err(hub)? {
             let lock = path(zig.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 zig.name,
                 Ecosystem::Zig,
@@ -449,7 +449,7 @@ pub fn discover(
         }
         for luarocks in module.luarocks_locks().map_err(hub)? {
             let lock = path(luarocks.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 luarocks.name,
                 Ecosystem::LuaRocks,
@@ -459,14 +459,14 @@ pub fn discover(
         }
         for opam in module.opam_packages().map_err(hub)? {
             let lock = path(opam.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             let (manifests, mut locks) = opam_lock_inputs(&dir, &read(&lock).unwrap_or_default());
             locks.push(lock);
             sets.push(hub_set(opam.name, Ecosystem::Opam, manifests, locks)?);
         }
         for haskell in module.haskell_packages().map_err(hub)? {
             let deps = path(haskell.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&deps));
+            let dir = manifest_dir(core::slice::from_ref(&deps));
             let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
             let stack = in_dir(&dir, STACK_LOCK);
             if read(&stack).is_ok() {
@@ -481,7 +481,7 @@ pub fn discover(
         }
         for ansible in module.ansible_collections().map_err(hub)? {
             let lock = path(ansible.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 ansible.name,
                 Ecosystem::Ansible,
@@ -491,7 +491,7 @@ pub fn discover(
         }
         for bicep in module.bicep_locks().map_err(hub)? {
             let lock = path(bicep.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 bicep.name,
                 Ecosystem::Bicep,
@@ -500,7 +500,7 @@ pub fn discover(
             )?);
         }
         for julia in module.julia_manifests().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(julia.lockfile)?));
+            let dir = manifest_dir(core::slice::from_ref(&path(julia.lockfile)?));
             sets.push(hub_set(
                 julia.name,
                 Ecosystem::Julia,
@@ -522,7 +522,7 @@ pub fn discover(
         }
         for nuget in module.nuget_locks().map_err(hub)? {
             let lock = path(nuget.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(core::slice::from_ref(&lock));
             sets.push(hub_set(
                 nuget.name,
                 Ecosystem::Nuget,
@@ -552,7 +552,7 @@ fn hub_set(
     let mut scopes = BTreeSet::new();
     for file in manifests.iter().chain(&locks) {
         if file != MODULE_BAZEL {
-            scopes.insert(manifest_dir(std::slice::from_ref(file)));
+            scopes.insert(manifest_dir(core::slice::from_ref(file)));
         }
     }
     let set = DependencySet {
@@ -584,7 +584,7 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
             || (set.ecosystem == Ecosystem::Opam
-                && std::path::Path::new(file)
+                && Path::new(file)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("opam"))
                 && file != ".opam");
@@ -1254,7 +1254,7 @@ pub fn check_backend_settings(
 fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), DependencySetsError> {
     check_pinned_lock(set, cabal_freeze()?)?;
     let Some(sidecar) = set.locks.iter().find(|lock| {
-        std::path::Path::new(lock)
+        Path::new(lock)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
     }) else {
@@ -1273,7 +1273,7 @@ fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
     let freeze_text = read(&freeze)?;
     let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let pinned: std::collections::BTreeSet<String> = freeze_text
+    let pinned: BTreeSet<String> = freeze_text
         .replace("constraints:", ",")
         .split([',', '\n'])
         .filter_map(|entry| {
@@ -1304,7 +1304,7 @@ fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
 
 fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
     set.locks.iter().find(|lock| {
-        std::path::Path::new(lock)
+        Path::new(lock)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
     })
@@ -1343,7 +1343,7 @@ fn check_cpan_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
         .map_err(|error| stale(format!("cannot read {lock}: {error}")))?;
     let json: serde_json::Value = serde_json::from_str(&lock_text)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let in_lock: std::collections::BTreeSet<&str> = json
+    let in_lock: BTreeSet<&str> = json
         .get("packages")
         .and_then(serde_json::Value::as_array)
         .into_iter()
@@ -1356,7 +1356,7 @@ fn check_cpan_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
                 .as_str()
         })
         .collect();
-    let mut in_snapshot = std::collections::BTreeSet::new();
+    let mut in_snapshot = BTreeSet::new();
     let mut distributions = false;
     for line in snapshot_text.lines() {
         let indent = line.len() - line.trim_start().len();
@@ -1393,7 +1393,7 @@ fn check_julia_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
     };
     let table: toml::Table = toml::from_str(&read(&manifest)?)
         .map_err(|error| stale(&manifest, format!("cannot parse it: {error}")))?;
-    let mut in_manifest = std::collections::BTreeMap::new();
+    let mut in_manifest = BTreeMap::new();
     if let Some(deps) = table.get("deps").and_then(toml::Value::as_table) {
         for (name, entries) in deps {
             let versions = entries.as_array().into_iter().flatten();
@@ -1404,7 +1404,7 @@ fn check_julia_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
     }
     let json: serde_json::Value = serde_json::from_str(&read(&bazel)?)
         .map_err(|error| stale(&bazel, format!("cannot parse it: {error}")))?;
-    let in_bazel: std::collections::BTreeMap<&str, &str> = json
+    let in_bazel: BTreeMap<&str, &str> = json
         .as_object()
         .map(|entries| {
             entries
@@ -1764,7 +1764,7 @@ fn check_pinned_lock(set: &ResolvedSet, file: &str) -> Result<(), DependencySets
 }
 
 fn check_ansible_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
-    if matches!(set.locks.as_slice(), [lock] if std::path::Path::new(lock)
+    if matches!(set.locks.as_slice(), [lock] if Path::new(lock)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
     {

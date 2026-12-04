@@ -15,7 +15,10 @@ pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
         for (name, value) in entries {
             let spec = value
                 .as_str()
-                .or_else(|| value.get("version").and_then(|v| v.as_str()))
+                .or_else(|| {
+                    let v = value.get("version")?;
+                    v.as_str()
+                })
                 .filter(|text| !text.trim().is_empty())
                 .unwrap_or("*");
             put(

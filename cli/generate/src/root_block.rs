@@ -4,8 +4,8 @@ use dx_merge::block;
 
 use crate::{GenerateError, RootBuild};
 
-pub const BEGIN: &str = "# dx:begin exports";
-pub const END: &str = "# dx:end exports";
+pub(crate) const BEGIN: &str = "# dx:begin exports";
+pub(crate) const END: &str = "# dx:end exports";
 
 const SEEN_BY_DX: &[&str] = &[
     "//visibility:public",
@@ -14,7 +14,7 @@ const SEEN_BY_DX: &[&str] = &[
     "//.dx:__subpackages__",
 ];
 
-pub fn render(
+pub(crate) fn render(
     build: Option<&RootBuild>,
     wanted: &BTreeSet<&str>,
 ) -> Result<Option<(String, String)>, GenerateError> {

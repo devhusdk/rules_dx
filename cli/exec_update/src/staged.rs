@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 pub(super) struct Scratch(pub(super) std::path::PathBuf);
 
 impl Scratch {
-    pub(super) fn create(label: &str) -> std::io::Result<Scratch> {
+    pub(super) fn create(label: &str) -> std::io::Result<Self> {
         let safe: String = label
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
@@ -15,10 +15,10 @@ impl Scratch {
         builder.prefix(&prefix);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             builder.permissions(std::fs::Permissions::from_mode(0o700));
         }
-        let scratch = Scratch(builder.tempdir()?.keep());
+        let scratch = Self(builder.tempdir()?.keep());
         std::fs::create_dir_all(scratch.0.join("out"))?;
         Ok(scratch)
     }
@@ -48,7 +48,7 @@ fn open_up(dir: &std::path::Path) {
             permissions.set_readonly(false);
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
+                use std::os::unix::fs::PermissionsExt as _;
                 permissions.set_mode(0o700);
             }
             if let Err(error) = std::fs::set_permissions(&path, permissions) {
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn scratch_dir_is_private_with_a_random_name() {
         use super::Scratch;
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let first = Scratch::create("go").expect("scratch");
         let second = Scratch::create("go").expect("scratch");
         let mode = std::fs::metadata(&first.0)

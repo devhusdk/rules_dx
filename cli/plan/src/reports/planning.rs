@@ -22,28 +22,28 @@ impl StandardFormat {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            StandardFormat::Sarif => "sarif",
-            StandardFormat::Junit => "junit",
-            StandardFormat::Lcov => "lcov",
-            StandardFormat::Sources => "sources",
-            StandardFormat::Failures => "failures",
-            StandardFormat::Results => "results",
-            StandardFormat::Spdx => "spdx",
-            StandardFormat::Cyclonedx => "cyclonedx",
+            Self::Sarif => "sarif",
+            Self::Junit => "junit",
+            Self::Lcov => "lcov",
+            Self::Sources => "sources",
+            Self::Failures => "failures",
+            Self::Results => "results",
+            Self::Spdx => "spdx",
+            Self::Cyclonedx => "cyclonedx",
         }
     }
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
-            "sarif" => Some(StandardFormat::Sarif),
-            "junit" => Some(StandardFormat::Junit),
-            "lcov" => Some(StandardFormat::Lcov),
-            "sources" => Some(StandardFormat::Sources),
-            "failures" => Some(StandardFormat::Failures),
-            "results" => Some(StandardFormat::Results),
-            "spdx" => Some(StandardFormat::Spdx),
-            "cyclonedx" => Some(StandardFormat::Cyclonedx),
+            "sarif" => Some(Self::Sarif),
+            "junit" => Some(Self::Junit),
+            "lcov" => Some(Self::Lcov),
+            "sources" => Some(Self::Sources),
+            "failures" => Some(Self::Failures),
+            "results" => Some(Self::Results),
+            "spdx" => Some(Self::Spdx),
+            "cyclonedx" => Some(Self::Cyclonedx),
             _ => None,
         }
     }
@@ -64,8 +64,8 @@ impl Destination {
     #[must_use]
     pub fn display(&self) -> &str {
         match self {
-            Destination::Stdout => "-",
-            Destination::File(path) => path,
+            Self::Stdout => "-",
+            Self::File(path) => path,
         }
     }
 }
@@ -157,8 +157,8 @@ fn probe_case_insensitive(dir: &Path) -> std::io::Result<bool> {
 }
 
 fn probe_counter() -> u64 {
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    static COUNTER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
 }
 
 fn stdout_conflict(error: OutputError) -> ReportError {
@@ -167,28 +167,34 @@ fn stdout_conflict(error: OutputError) -> ReportError {
         OutputError::ConflictingStdoutReport { mode } => {
             ReportError::StdoutReportConflictsMode { mode }
         }
-        unexpected @ (OutputError::UnknownOutputMode { .. }
-        | OutputError::EmptyField { .. }
-        | OutputError::BadCommandMode { .. }
-        | OutputError::BadSeverity { .. }
-        | OutputError::BadSource { .. }
-        | OutputError::BadAvailability { .. }
-        | OutputError::BadValue { .. }
-        | OutputError::BadThreshold { .. }
-        | OutputError::BadColor { .. }
-        | OutputError::BadPath { .. }
-        | OutputError::BadDigest { .. }
-        | OutputError::BadEdit { .. }
+        unexpected @ (OutputError::UnknownOutputMode { value: _ }
+        | OutputError::EmptyField { field: _ }
+        | OutputError::BadCommandMode { value: _ }
+        | OutputError::BadSeverity { value: _ }
+        | OutputError::BadSource { value: _ }
+        | OutputError::BadAvailability { value: _ }
+        | OutputError::BadValue { field: _, value: _ }
+        | OutputError::BadThreshold { value: _ }
+        | OutputError::BadColor { value: _ }
+        | OutputError::BadPath { path: _, reason: _ }
+        | OutputError::BadDigest { field: _, value: _ }
+        | OutputError::BadEdit {
+            index: _,
+            reason: _,
+        }
         | OutputError::RangeWithoutPath
         | OutputError::InvertedRange
         | OutputError::UnexpectedResolution
-        | OutputError::MissingReason { .. }
-        | OutputError::UnexpectedReason { .. }
+        | OutputError::MissingReason { path: _ }
+        | OutputError::UnexpectedReason { path: _ }
         | OutputError::NotAnEvent
-        | OutputError::UnregisteredEvent { .. }
-        | OutputError::UnsupportedSchema { .. }
-        | OutputError::Io { .. }
-        | OutputError::BadCorrelation { .. }) => ReportError::UnexpectedOutputConflict {
+        | OutputError::UnregisteredEvent { event: _ }
+        | OutputError::UnsupportedSchema { major: _, minor: _ }
+        | OutputError::Io {
+            kind: _,
+            message: _,
+        }
+        | OutputError::BadCorrelation { value: _ }) => ReportError::UnexpectedOutputConflict {
             detail: unexpected.to_string(),
         },
     }
@@ -811,7 +817,14 @@ mod tests {
         )
         .expect_err("symlink collision");
         assert!(
-            matches!(err, ReportError::ConflictingReports { .. }),
+            matches!(
+                err,
+                ReportError::ConflictingReports {
+                    first: _,
+                    second: _,
+                    destination: _
+                }
+            ),
             "symlink alias must collide: {err}"
         );
     }
@@ -829,7 +842,14 @@ mod tests {
             directory_ignores_case(&std::fs::canonicalize(workspace.path()).unwrap());
         if ignores_case {
             assert!(
-                matches!(result, Err(ReportError::ConflictingReports { .. })),
+                matches!(
+                    result,
+                    Err(ReportError::ConflictingReports {
+                        first: _,
+                        second: _,
+                        destination: _
+                    })
+                ),
                 "case variants collide on a case-insensitive directory"
             );
         } else {

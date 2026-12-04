@@ -1,5 +1,5 @@
+use core::cmp::Ordering;
 use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";

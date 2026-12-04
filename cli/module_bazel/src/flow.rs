@@ -19,7 +19,7 @@ pub struct Reads {
 }
 
 impl Reads {
-    pub fn extend(&mut self, other: &Reads) {
+    pub fn extend(&mut self, other: &Self) {
         self.globals.extend(other.globals.iter().cloned());
         self.params.extend(other.params.iter().cloned());
     }
@@ -31,7 +31,7 @@ pub enum Value {
     Global(String),
     Param(String),
     Tag(String),
-    Attr(Box<Value>, String),
+    Attr(Box<Self>, String),
     Unknown,
 }
 
@@ -350,7 +350,7 @@ enum Raw {
     Str(BTreeSet<String>),
     Name(String),
     Tag(String),
-    Attr(Box<Raw>, String),
+    Attr(Box<Self>, String),
     Unknown,
 }
 

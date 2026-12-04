@@ -172,10 +172,7 @@ mod tests {
             "https://github.com/apple/swift-argument-parser",
             "1.8.3",
         )];
-        assert_eq!(
-            run(&pins, false).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert_eq!(run(&pins, false).candidates, [] as [Candidate; 0]);
         let found = run(&pins, true);
         assert!(found.candidates[0].prerelease);
         assert_eq!(found.candidates[0].latest, "1.9.0-beta.1");
@@ -185,7 +182,7 @@ mod tests {
     fn a_current_pin_is_not_listed_and_v_tags_keep_their_prefix() {
         assert_eq!(
             run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates,
-            [] as [crate::discover::Candidate; 0]
+            [] as [Candidate; 0]
         );
         let found = run(&[pin("https://github.com/vapor/vapor", "4.49.0")], false);
         assert_eq!(
@@ -203,7 +200,7 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, [] as [Candidate; 0]);
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "github.com/o/gone");
     }

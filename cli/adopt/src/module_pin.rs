@@ -13,7 +13,7 @@ pub struct ModuleEdit {
     pub new: String,
 }
 
-fn refuse(path: &str, detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(path: &str, detail: impl core::fmt::Display) -> AdoptError {
     AdoptError::ModulePin {
         path: path.to_owned(),
         detail: detail.to_string(),
@@ -237,7 +237,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_write_leaves_module_bazel_unchanged() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = scratch("module_pin_failed_write").unwrap();
         write(dir.path(), "MODULE.bazel", DEP).unwrap();
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");

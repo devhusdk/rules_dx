@@ -19,7 +19,7 @@ pub struct AvroCpp {
     pub notes: Vec<String>,
 }
 
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(detail: impl core::fmt::Display) -> AdoptError {
     AdoptError::ModulePin {
         path: MODULE_FILE.to_owned(),
         detail: detail.to_string(),
@@ -66,7 +66,7 @@ fn scan(root: &Path) -> Found {
             };
             if kind.is_dir() {
                 pending.push(entry.path());
-            } else if std::path::Path::new(&name).extension().is_some_and(|ext| {
+            } else if Path::new(&name).extension().is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
             }) {
                 found.schema = true;
@@ -105,7 +105,7 @@ fn any_override<'a>(
     includes: &'a [ModuleFile],
     name: &str,
 ) -> Option<&'a Call> {
-    std::iter::once(file)
+    core::iter::once(file)
         .chain(includes)
         .find_map(|file| module_override(file, name))
 }
@@ -156,7 +156,7 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
         return Ok(AvroCpp::default());
     }
     let has_dep = |file: &ModuleFile, name: &str| {
-        std::iter::once(file)
+        core::iter::once(file)
             .chain(&includes)
             .any(|file| file.bazel_dep(name).is_ok())
     };
@@ -353,7 +353,10 @@ mod tests {
         )
         .unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        assert!(!plan_avro_cpp(dir.path()).expect("plan").edits.is_empty());
+        assert_ne!(
+            plan_avro_cpp(dir.path()).expect("plan").edits,
+            [] as [module_pin::ModuleEdit; 0]
+        );
     }
 
     #[test]

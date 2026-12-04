@@ -237,7 +237,7 @@ mod tests {
             quoted(r#"'a"b', "c'd", 'e\'f', "g\\""#),
             ["a\"b", "c'd", "e'f", "g\\"]
         );
-        assert_eq!(strip_comment(r#"x = 'a#b' # c"#), "x = 'a#b' ");
+        assert_eq!(strip_comment("x = 'a#b' # c"), "x = 'a#b' ");
     }
 
     #[test]

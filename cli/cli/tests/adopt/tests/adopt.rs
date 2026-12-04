@@ -210,7 +210,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         .split_whitespace()
         .next()
         .expect(".dx/pins names the dx version")
-        .to_string();
+        .to_owned();
     let older = "0.0.0-older";
     let launchers = [root.join("tools/dx"), root.join("tools/dx.cmd")];
     let fresh: Vec<String> = launchers.iter().map(|path| read(path)).collect();
@@ -279,7 +279,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     let after = generated();
     assert_eq!(before, after);
     for (path, bytes) in &after {
-        let text = std::str::from_utf8(bytes).expect("utf-8");
+        let text = core::str::from_utf8(bytes).expect("utf-8");
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after

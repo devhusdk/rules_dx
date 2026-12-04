@@ -73,34 +73,34 @@ pub enum Language {
 }
 
 impl Language {
-    pub const ALL: [Language; 27] = [
-        Language::Rust,
-        Language::Python,
-        Language::Js,
-        Language::Ts,
-        Language::Go,
-        Language::Java,
-        Language::Kotlin,
-        Language::Scala,
-        Language::Csharp,
-        Language::Fsharp,
-        Language::Cc,
-        Language::Ruby,
-        Language::Perl,
-        Language::Zig,
-        Language::Julia,
-        Language::Dart,
-        Language::Php,
-        Language::Elixir,
-        Language::Erlang,
-        Language::Fortran,
-        Language::D,
-        Language::Haskell,
-        Language::Swift,
-        Language::Powershell,
-        Language::Lua,
-        Language::Ocaml,
-        Language::Ansible,
+    pub const ALL: [Self; 27] = [
+        Self::Rust,
+        Self::Python,
+        Self::Js,
+        Self::Ts,
+        Self::Go,
+        Self::Java,
+        Self::Kotlin,
+        Self::Scala,
+        Self::Csharp,
+        Self::Fsharp,
+        Self::Cc,
+        Self::Ruby,
+        Self::Perl,
+        Self::Zig,
+        Self::Julia,
+        Self::Dart,
+        Self::Php,
+        Self::Elixir,
+        Self::Erlang,
+        Self::Fortran,
+        Self::D,
+        Self::Haskell,
+        Self::Swift,
+        Self::Powershell,
+        Self::Lua,
+        Self::Ocaml,
+        Self::Ansible,
     ];
 
     fn row(self) -> Option<&'static LanguageRow> {
@@ -113,7 +113,7 @@ impl Language {
     }
 
     #[must_use]
-    pub fn parse(text: &str) -> Option<Language> {
+    pub fn parse(text: &str) -> Option<Self> {
         language_rows().iter().find(|row| row.depcheck == text)?.id
     }
 
@@ -123,7 +123,7 @@ impl Language {
     }
 
     #[must_use]
-    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Language>) -> Option<Language> {
+    pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Self>) -> Option<Self> {
         let reads = |row: &&LanguageRow| row.ecosystems.contains(&ecosystem);
         let rows = language_rows();
         prefer
@@ -249,30 +249,30 @@ pub enum Ecosystem {
 }
 
 impl Ecosystem {
-    pub const ALL: [Ecosystem; 23] = [
-        Ecosystem::Uv,
-        Ecosystem::Npm,
-        Ecosystem::Bazel,
-        Ecosystem::Ruby,
-        Ecosystem::PowerShell,
-        Ecosystem::Cargo,
-        Ecosystem::Maven,
-        Ecosystem::Nuget,
-        Ecosystem::Go,
-        Ecosystem::Cpan,
-        Ecosystem::Pub,
-        Ecosystem::Julia,
-        Ecosystem::Hex,
-        Ecosystem::Composer,
-        Ecosystem::Dub,
-        Ecosystem::Fpm,
-        Ecosystem::Zig,
-        Ecosystem::LuaRocks,
-        Ecosystem::Opam,
-        Ecosystem::SwiftPm,
-        Ecosystem::Cabal,
-        Ecosystem::Ansible,
-        Ecosystem::Bicep,
+    pub const ALL: [Self; 23] = [
+        Self::Uv,
+        Self::Npm,
+        Self::Bazel,
+        Self::Ruby,
+        Self::PowerShell,
+        Self::Cargo,
+        Self::Maven,
+        Self::Nuget,
+        Self::Go,
+        Self::Cpan,
+        Self::Pub,
+        Self::Julia,
+        Self::Hex,
+        Self::Composer,
+        Self::Dub,
+        Self::Fpm,
+        Self::Zig,
+        Self::LuaRocks,
+        Self::Opam,
+        Self::SwiftPm,
+        Self::Cabal,
+        Self::Ansible,
+        Self::Bicep,
     ];
 
     #[must_use]
@@ -281,7 +281,7 @@ impl Ecosystem {
     }
 
     #[must_use]
-    pub fn parse(text: &str) -> Option<Ecosystem> {
+    pub fn parse(text: &str) -> Option<Self> {
         rows().iter().find(|row| row.name == text)?.id
     }
 
@@ -357,7 +357,7 @@ impl Ecosystem {
 
     pub fn registry_names(self) -> Vec<&'static str> {
         let hub = dx_families::hub(self.name());
-        let mut names: Vec<&'static str> = std::iter::once(self.manifest_name())
+        let mut names: Vec<&'static str> = core::iter::once(self.manifest_name())
             .chain(self.alt_manifests().iter().map(String::as_str))
             .chain(self.lockfiles().iter().map(String::as_str))
             .chain(hub.and_then(|hub| hub.lock.as_deref()))

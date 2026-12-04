@@ -1,10 +1,10 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
 use std::collections::BTreeMap;
-use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
 
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
@@ -282,10 +282,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run_with(&["pre".to_owned()], true);
         assert_eq!(found.candidates[0].latest, "2.0rc1");
         assert!(found.candidates[0].prerelease);
-        assert_eq!(
-            run(&["pre".to_owned()]).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert_eq!(run(&["pre".to_owned()]).candidates, [] as [Candidate; 0]);
     }
 
     #[test]
@@ -350,7 +347,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn the_package_filter_limits_lookups() {
         let found = run(&["old-pkg".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]

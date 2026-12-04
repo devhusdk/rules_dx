@@ -88,10 +88,10 @@ fn pin_mismatch(workspace: &Path, tracked: &BTreeSet<String>) -> Vec<DiagnosticE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
     use dx_plan::resolve::QueryResult;
     use std::io;
     use std::process::Command;
-    use std::time::Duration;
 
     const BASE: &str = ".dx/config/ruff/base.toml";
 

@@ -126,7 +126,7 @@ pub fn stop_self() -> io::Result<()> {
 pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
     let target = pid(target)?.as_raw_nonzero().get();
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let mut info: libc::siginfo_t = unsafe { core::mem::zeroed() };
     info.si_signo = signo;
     info.si_code = libc::SI_QUEUE;
     // SAFETY: info outlives the call and is the siginfo_t that rt_sigqueueinfo reads.
@@ -160,7 +160,7 @@ pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
 pub fn start_time(pid: u32) -> Option<String> {
     let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
     stat_start(&stat)
-        .and_then(|start| std::str::from_utf8(start).ok())
+        .and_then(|start| core::str::from_utf8(start).ok())
         .map(str::to_owned)
 }
 

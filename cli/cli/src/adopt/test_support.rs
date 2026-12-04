@@ -1,7 +1,7 @@
 use super::{AdoptEnv, Invocation, execute_adoption};
+use core::cell::RefCell;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::path::Path;

@@ -3,7 +3,7 @@ use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::Invocation;
 use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead as _, BufReader, Write};
 use std::path::Path;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
@@ -71,6 +71,7 @@ fn known_languages(json: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
+#[must_use]
 pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
     if !message.contains("explicitly requested") {
         return None;
@@ -141,15 +142,14 @@ fn group_with(
         Vec::new()
     } else {
         let cache = cache(&constraints, &labels);
-        match cache.as_ref().and_then(read_explained) {
-            Some(explained) => explained,
-            None => {
-                let (explained, complete) = explain(&labels, &constraints, &query);
-                if let Some(cache) = cache.filter(|_| complete) {
-                    write_explained(&cache, &explained);
-                }
-                explained
+        if let Some(explained) = cache.as_ref().and_then(read_explained) {
+            explained
+        } else {
+            let (explained, complete) = explain(&labels, &constraints, &query);
+            if let Some(cache) = cache.filter(|_| complete) {
+                write_explained(&cache, &explained);
             }
+            explained
         }
     };
     groups_for(skipped.len(), &languages, &explained)
@@ -275,7 +275,7 @@ pub fn skipped_notice(
                 notice.language = language;
                 emit_built(out, notice_event(&notice))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
             OutputMode::Diff => {}
@@ -325,7 +325,7 @@ mod tests {
     }
 
     fn counted(
-        calls: &std::cell::RefCell<Vec<usize>>,
+        calls: &core::cell::RefCell<Vec<usize>>,
     ) -> impl Fn(&[&str], &[String]) -> Option<Vec<String>> + '_ {
         move |constraints, labels| {
             calls.borrow_mut().push(constraints.len());
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn one_query_when_no_language_explains_the_skips() {
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = core::cell::RefCell::new(Vec::new());
         let groups = group_with(
             &[gap("//b:z"), gap("//b:w")],
             JSON,
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn languages_are_queried_only_after_the_union_hits() {
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = core::cell::RefCell::new(Vec::new());
         let groups = group_with(
             &[gap("//a:x"), gap("//b:z")],
             JSON,
@@ -431,7 +431,7 @@ mod tests {
     }
 
     fn answering(
-        calls: &std::cell::RefCell<Vec<usize>>,
+        calls: &core::cell::RefCell<Vec<usize>>,
     ) -> impl Fn(&[&str], &[String]) -> Option<Vec<String>> + '_ {
         move |constraints, labels| {
             calls.borrow_mut().push(constraints.len());
@@ -446,7 +446,7 @@ mod tests {
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         dx_test_scratch::write(root, "a/BUILD.bazel", "").unwrap();
         let skipped = [gap("//a:x"), gap("//b:z")];
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = core::cell::RefCell::new(Vec::new());
         let first = group_with(&skipped, JSON, cached_in(root), answering(&calls));
         let warm = group_with(&skipped, JSON, cached_in(root), answering(&calls));
         assert_eq!(warm, first);
@@ -467,7 +467,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-skipped-cache-").unwrap();
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
-        let calls = std::cell::Cell::new(0);
+        let calls = core::cell::Cell::new(0);
         let flaky = |constraints: &[&str], labels: &[String]| {
             calls.set(calls.get() + 1);
             (constraints.len() > 1)

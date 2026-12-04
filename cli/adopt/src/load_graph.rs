@@ -1,6 +1,6 @@
+use core::cell::RefCell;
 use dx_error::DxError;
 use dx_path::label::{Label, repo_of};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -141,7 +141,7 @@ fn value_labels<'a>(value: &'a Value, labels: &mut Vec<&'a str>, complete: &mut 
             }
         }
         Value::Ident(name) if matches!(name.as_str(), "True" | "False" | "None") => {}
-        Value::Ident(_) | Value::Computed { .. } => *complete = false,
+        Value::Ident(_) | Value::Computed { line: _ } => *complete = false,
     }
 }
 
@@ -1099,7 +1099,7 @@ fn extension_slices(
         .map(|root| {
             let Some(symbol) = &root.symbol else {
                 return Ok(ExtensionSlice {
-                    inputs: graph.closure(std::slice::from_ref(&root.rel)),
+                    inputs: graph.closure(core::slice::from_ref(&root.rel)),
                     creators: None,
                 });
             };
@@ -1300,7 +1300,7 @@ fn implementation_roots(
         .loads
         .keys()
         .filter(|rel| {
-            std::path::Path::new(rel)
+            Path::new(rel)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
         })
@@ -1320,7 +1320,7 @@ fn implementation_roots(
         let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
         roots.push(rel.clone());
         for lit in literals {
-            if !std::path::Path::new(lit)
+            if !Path::new(lit)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
             {
@@ -2445,7 +2445,7 @@ override_repo(other, tool = \"overridden\")\n";
         )
         .unwrap();
         assert_eq!(
-            super::bazelrc_flag_targets(root).unwrap(),
+            bazelrc_flag_targets(root).unwrap(),
             BTreeSet::from([
                 "//.dx:policy".to_owned(),
                 "//tools/workspace:clippy.toml".to_owned(),
@@ -2465,8 +2465,8 @@ override_repo(other, tool = \"overridden\")\n";
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &[]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &[]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::from(["//tc:all".to_owned(), "//tc:shared".to_owned()]),
                 aspect_tools: BTreeSet::new(),
                 settings: BTreeMap::from([
@@ -2519,8 +2519,8 @@ override_repo(other, tool = \"overridden\")\n";
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::new(),
                 aspect_tools: BTreeSet::from(["//tools:runner".to_owned()]),
                 settings: BTreeMap::new(),
@@ -2558,8 +2558,8 @@ override_repo(other, tool = \"overridden\")\n";
         )
         .unwrap();
         assert_eq!(
-            super::implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-            super::ImplicitDependencies {
+            implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
+            ImplicitDependencies {
                 global: BTreeSet::from([
                     "//rc:aspect.bzl%rc_aspect".to_owned(),
                     "//tools:rc".to_owned(),

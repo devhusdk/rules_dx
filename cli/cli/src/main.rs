@@ -60,7 +60,7 @@ struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl Captured {
     fn take(&self) -> Vec<u8> {
-        std::mem::take(
+        core::mem::take(
             &mut *self
                 .0
                 .lock()
@@ -173,19 +173,18 @@ fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     let mut args = std::env::args_os().peekable();
     let argv0 = args.next()?;
-    let tool = match tool_for(&argv0) {
-        Some(tool) => tool,
-        None => {
-            let tool = subcommand_for(args.peek()?)?;
-            args.next();
-            tool
-        }
+    let tool = if let Some(tool) = tool_for(&argv0) {
+        tool
+    } else {
+        let tool = subcommand_for(args.peek()?)?;
+        args.next();
+        tool
     };
-    let lossy = |args: std::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
+    let lossy = |args: core::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
         args.map(|arg| arg.to_string_lossy().into_owned()).collect()
     };
-    let named = |name: &str, args: std::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
-        std::iter::once(name.to_owned())
+    let named = |name: &str, args: core::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
+        core::iter::once(name.to_owned())
             .chain(lossy(args))
             .collect()
     };
@@ -308,10 +307,7 @@ fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) {
     }
 }
 
-fn resolve_workspace(
-    invocation: &dx_plan::args::Invocation,
-    cwd: &Path,
-) -> Result<std::path::PathBuf, i32> {
+fn resolve_workspace(invocation: &dx_plan::args::Invocation, cwd: &Path) -> Result<PathBuf, i32> {
     let start = dx_process::workspace_start(cwd);
     let override_dir = invocation
         .workspace
@@ -391,8 +387,7 @@ fn parse_invocation(
 ) -> Result<dx_plan::args::Invocation, i32> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some((kind, bazel_args)) = dx_cli::exec::hook_kind(&args) {
-        let hook_cwd =
-            dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let hook_cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
         let stdout = io::stdout();
         let mut out = stdout.lock();
         let code = dx_cli::exec::run_worktree_hook(
@@ -470,7 +465,7 @@ fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
     None
 }
 
-fn current_dir_or_fail(invocation: &dx_plan::args::Invocation) -> Result<std::path::PathBuf, i32> {
+fn current_dir_or_fail(invocation: &dx_plan::args::Invocation) -> Result<PathBuf, i32> {
     match dx_process::current_directory() {
         Ok(cwd) => Ok(cwd),
         Err(error) => {
@@ -576,7 +571,7 @@ fn run() -> i32 {
         Err(code) => return code,
     };
     dx_plan::plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
+    let inherit_stdout = matches!(invocation.output, OutputMode::Text { quiet: _ })
         && !invocation
             .reports
             .iter()

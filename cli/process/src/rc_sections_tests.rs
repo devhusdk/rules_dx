@@ -10,19 +10,19 @@ struct Host {
 }
 
 impl Host {
-    fn new() -> Host {
-        Host {
+    fn new() -> Self {
+        Self {
             files: HashMap::new(),
             read_user_rc: true,
         }
     }
 
-    fn file(mut self, path: &str, text: &str) -> Host {
+    fn file(mut self, path: &str, text: &str) -> Self {
         self.files.insert(PathBuf::from(path), text.to_owned());
         self
     }
 
-    fn hermetic(mut self) -> Host {
+    fn hermetic(mut self) -> Self {
         self.read_user_rc = false;
         self
     }

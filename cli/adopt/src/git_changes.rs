@@ -41,7 +41,7 @@ fn change_kind_from_status(status: &str) -> Result<(ChangeKind, bool), DxError> 
 }
 
 fn utf8_path(bytes: &[u8]) -> Result<String, DxError> {
-    std::str::from_utf8(bytes)
+    core::str::from_utf8(bytes)
         .map(ToOwned::to_owned)
         .map_err(|error| {
             let lossy = String::from_utf8_lossy(bytes);

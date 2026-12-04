@@ -1,5 +1,5 @@
 use flate2 as _;
-use std::io::{self, Write};
+use std::io::{self, Write as _};
 
 pub struct RawTar {
     builder: tar::Builder<Vec<u8>>,
@@ -7,14 +7,14 @@ pub struct RawTar {
 
 impl Default for RawTar {
     fn default() -> Self {
-        RawTar::new()
+        Self::new()
     }
 }
 
 impl RawTar {
     #[must_use]
     pub fn new() -> Self {
-        RawTar {
+        Self {
             builder: tar::Builder::new(Vec::new()),
         }
     }
@@ -75,7 +75,7 @@ pub struct RawZip {
 
 impl Default for RawZip {
     fn default() -> Self {
-        RawZip::new()
+        Self::new()
     }
 }
 
@@ -88,7 +88,7 @@ fn stored() -> zip::write::SimpleFileOptions {
 impl RawZip {
     #[must_use]
     pub fn new() -> Self {
-        RawZip {
+        Self {
             writer: zip::ZipWriter::new(io::Cursor::new(Vec::new())),
         }
     }

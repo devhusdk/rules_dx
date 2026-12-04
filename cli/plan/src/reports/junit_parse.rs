@@ -28,12 +28,13 @@ pub fn parse_test_xml(
                 return Err(junit_error("testcase without name"));
             }
             let (failure, error, skipped) = match &case.status {
-                quick_junit::TestCaseStatus::Success { .. } => (None, None, None),
+                quick_junit::TestCaseStatus::Success { flaky_runs: _ } => (None, None, None),
                 quick_junit::TestCaseStatus::NonSuccess {
                     kind,
                     message,
                     description,
-                    ..
+                    ty: _,
+                    reruns: _,
                 } => {
                     let note = JunitMessage {
                         message: message.as_ref().map(|m| m.as_str().to_owned()),
@@ -50,7 +51,7 @@ pub fn parse_test_xml(
                 quick_junit::TestCaseStatus::Skipped {
                     message,
                     description,
-                    ..
+                    ty: _,
                 } => (
                     None,
                     None,
@@ -275,7 +276,7 @@ fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'st
         return Ok(None);
     }
     let name = e.name();
-    let name = std::str::from_utf8(name.as_ref()).map_err(drop)?;
+    let name = core::str::from_utf8(name.as_ref()).map_err(drop)?;
     let mut elem = BytesStart::new(name).into_owned();
     for attr in kept {
         elem.push_attribute(attr);

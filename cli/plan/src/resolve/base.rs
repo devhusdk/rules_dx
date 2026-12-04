@@ -10,7 +10,7 @@ pub enum PlanError {
 
 impl From<ResolveError> for PlanError {
     fn from(error: ResolveError) -> Self {
-        PlanError::Resolve(error)
+        Self::Resolve(error)
     }
 }
 

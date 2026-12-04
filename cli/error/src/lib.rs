@@ -97,7 +97,7 @@ impl fmt::Display for DxError {
     }
 }
 
-impl std::error::Error for DxError {}
+impl core::error::Error for DxError {}
 
 #[must_use]
 pub fn exit_code(code: i32) -> ExitCode {

@@ -245,7 +245,7 @@ fn latest_release(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use core::cell::Cell;
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn commit_sha_asks_for_the_encoded_tag() {
-        let seen = std::cell::RefCell::new(String::new());
+        let seen = core::cell::RefCell::new(String::new());
         let got = commit_sha("o/r", "release/v5", "b", &|url: &str| {
             *seen.borrow_mut() = url.to_owned();
             Ok(format!("{{\"sha\":\"{SHA}\"}}"))
@@ -340,7 +340,7 @@ mod tests {
         for uses in [format!("o/r@{SHA}"), "o/r@main".to_owned()] {
             let found = run(&uses, release("v5.0.0"));
             assert_eq!(found.unknown.len(), 1, "{uses}");
-            assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+            assert_eq!(found.candidates, [] as [Candidate; 0]);
         }
     }
 
@@ -355,7 +355,7 @@ mod tests {
     fn missing_release_is_unknown_and_bad_json_is_an_error() {
         let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
         assert_eq!(found.unknown[0].reason, "no GitHub release");
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, [] as [LookupError; 0]);
         let found = run("o/r@v1", Ok("nope".into()));
         assert_eq!(found.errors.len(), 1);
         let found = run("o/r@v1", Err(DxError::failure("HTTP 403")));
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn prerelease_tags_are_not_offered() {
         let found = run("o/r@v1", release("v2.0.0-rc1"));
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, [] as [Candidate; 0]);
     }
 
     #[test]

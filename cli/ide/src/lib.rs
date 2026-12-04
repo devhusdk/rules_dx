@@ -326,7 +326,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use core::cell::Cell;
 
     #[test]
     fn ide_dir_is_the_local_ide_dir() {
@@ -678,7 +678,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn go_writes_an_executable_driver_wrapper_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
@@ -792,7 +792,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn go_refuses_a_driver_path_that_is_not_utf8() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::scratch("dx-ide-go-bytes-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
@@ -809,7 +809,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn python_keeps_package_names_that_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::scratch("dx-ide-py-bytes-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
@@ -887,7 +887,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn rust_analyzer_copies_the_launchers_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("dx-ide-rust-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("lib.rs"), "").expect("rs");

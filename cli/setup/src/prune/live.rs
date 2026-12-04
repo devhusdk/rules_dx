@@ -73,7 +73,7 @@ const DELETED_SUFFIX: &str = " (deleted)";
 
 #[cfg(unix)]
 fn mapped_path(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
 }
 
@@ -291,8 +291,8 @@ fn collect_inventory_with(
     let dx_dir = dx_path::state::local_dir(workspace_root);
     let (live, observation_unknown, previous) = match scan_with(proc, proc_root, &dx_dir) {
         LiveObservation::Known(live) => (live, false, previous),
-        LiveObservation::Unavailable { .. } => (LiveHexes::default(), true, previous),
-        LiveObservation::Unknown { partial, .. } => (partial, true, None),
+        LiveObservation::Unavailable { reason: _ } => (LiveHexes::default(), true, previous),
+        LiveObservation::Unknown { partial, reason: _ } => (partial, true, None),
     };
     let mut inventory = collect_inventory(workspace_root, &[], &[])?;
     let leased = leased_generation_hexes(workspace_root, &inventory.generations)?;
@@ -332,14 +332,18 @@ mod tests {
     fn scan_missing_proc_root_reports_unavailable_not_idle() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-missing-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
         let dx_dir = dx_path::state::local_dir(&workspace_of(&root));
         match scan_live_observation(&root.join("no-such-proc"), &dx_dir) {
             LiveObservation::Unavailable { reason } => assert_ne!(reason, ""),
-            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
+            other @ (LiveObservation::Known(_)
+            | LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }) => {
                 panic!("a missing proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -350,7 +354,7 @@ mod tests {
     fn scan_file_proc_root_reports_unavailable() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-file-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -358,8 +362,12 @@ mod tests {
         let blocker = root.join("proc");
         fs::write(&blocker, "not a directory").expect("blocker file");
         match scan_live_observation(&blocker, &dx_dir) {
-            LiveObservation::Unavailable { .. } => {}
-            other @ (LiveObservation::Known(_) | LiveObservation::Unknown { .. }) => {
+            LiveObservation::Unavailable { reason: _ } => {}
+            other @ (LiveObservation::Known(_)
+            | LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }) => {
                 panic!("a file proc root is unavailable, never idle: {other:?}")
             }
         }
@@ -370,7 +378,7 @@ mod tests {
     fn scan_ignores_non_numeric_entries() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-nonnumeric-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -387,7 +395,11 @@ mod tests {
         );
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -398,7 +410,7 @@ mod tests {
     fn scan_reports_cwd_and_fd_targets_under_managed_roots() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-live-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -422,7 +434,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -447,7 +463,7 @@ mod tests {
     fn scan_trims_deleted_suffix_and_ignores_unmanaged_paths() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-edge-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -475,7 +491,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -494,7 +514,7 @@ mod tests {
     fn scan_dedupes_and_sorts_across_processes() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-scan-dedupe-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -518,7 +538,11 @@ mod tests {
         );
         let live = match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
@@ -543,7 +567,7 @@ mod tests {
     fn with_scan_matches_plain_inventory_without_live_processes() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-with-scan-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -562,7 +586,7 @@ mod tests {
     fn unknown_observation_preserves_unobserved_state_by_default() {
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-unknown-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -574,10 +598,7 @@ mod tests {
         let plan = scanned.plan();
         assert!(plan.observation_unknown);
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         assert_eq!(plan.preserved_unobserved_setup_records, vec![stale_hex]);
         assert_eq!(plan.preserved_unobserved_generations.len(), 2);
         dx_atomic_fs::discard_dir(&root);
@@ -604,7 +625,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("11"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable process is unknown: {other:?}")
             }
         }
@@ -619,8 +640,10 @@ mod tests {
         fs::create_dir_all(proc_root.join("12")).expect("pid dir");
         fs::write(proc_root.join("12").join("fd"), "not a dir").expect("fd file");
         match scan_live_observation(&proc_root, &dx_dir) {
-            LiveObservation::Unknown { reason, .. } => assert!(reason.contains("12"), "{reason}"),
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            LiveObservation::Unknown { reason, partial: _ } => {
+                assert!(reason.contains("12"), "{reason}")
+            }
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable fd dir is unknown: {other:?}")
             }
         }
@@ -635,7 +658,11 @@ mod tests {
         fs::create_dir_all(proc_root.join("13")).expect("pid dir");
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Known(live) => assert_eq!(live, LiveHexes::default()),
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("gone process is skipped: {other:?}")
             }
         }
@@ -644,7 +671,7 @@ mod tests {
     #[test]
     fn unreadable_process_keeps_observed_state() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-unreadable-prune-").unwrap();
-        std::fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, _) = two_record_workspace(&root);
         let dx_dir = dx_path::state::local_dir(&workspace);
@@ -662,10 +689,7 @@ mod tests {
         assert!(preserved.observation_unknown);
         let plan = preserved.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
     }
 
     #[cfg(target_os = "linux")]
@@ -692,7 +716,11 @@ mod tests {
                 LiveObservation::Known(live) => {
                     assert_eq!(live.generations, expected, "{}", dx_dir.display());
                 }
-                other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+                other @ (LiveObservation::Unknown {
+                    partial: _,
+                    reason: _,
+                }
+                | LiveObservation::Unavailable { reason: _ }) => {
                     panic!("a listed proc root is known: {other:?}")
                 }
             }
@@ -706,7 +734,11 @@ mod tests {
         let dx_dir = dx_path::state::local_dir(&workspace_of(scratch.path()));
         match scan_live_observation(Path::new("/proc"), &dx_dir) {
             LiveObservation::Known(_) => {}
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("/proc is observable: {other:?}")
             }
         }
@@ -715,7 +747,7 @@ mod tests {
     #[test]
     fn unavailable_observation_keeps_only_current_and_previous() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-unknown-previous-").unwrap();
-        std::fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
         let root = scratch.path().to_path_buf();
         let (workspace, older_hex, _) = two_record_workspace(&root);
         let previous = setup_pair('5', '6');
@@ -737,7 +769,7 @@ mod tests {
         let _fork = dx_testing::holding();
         let scratch = {
             let __scratch = dx_test_scratch::scratch("dx-prune-test-leased-").unwrap();
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+            fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
         let root = scratch.path().to_path_buf();
@@ -746,11 +778,11 @@ mod tests {
         fs::create_dir_all(&proc_root).expect("empty proc root");
         let stale_env = digest('3');
         let dx_dir = dx_path::state::local_dir(&workspace);
-        let lease = dx_atomic_fs::lease::acquire_shared(
+        let lease = lease::acquire_shared(
             &dx_dir,
-            dx_atomic_fs::lease::GenerationUse::Environment,
+            GenerationUse::Environment,
             &stale_env,
-            std::time::Duration::from_secs(10),
+            core::time::Duration::from_secs(10),
         )
         .expect("lease the stale environment");
         let scanned = collect_inventory_with_scan_from(&workspace, &proc_root, None).expect("scan");
@@ -846,7 +878,7 @@ mod tests {
     #[test]
     fn non_utf8_workspace_paths_stay_live() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
         let dx_dir = Path::new(OsStr::from_bytes(b"/ws\xff")).join(".dx/local");
         let setup = digest('3');
         let environment = digest('1');
@@ -876,7 +908,11 @@ mod tests {
                     }]
                 );
             }
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a listed proc root is known: {other:?}")
             }
         }
@@ -917,10 +953,7 @@ mod tests {
         assert!(scanned.observation_unknown);
         let plan = scanned.plan();
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(
-            plan.prune_generations,
-            [] as [crate::prune::planning::GenerationView; 0]
-        );
+        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
         let mut kept = vec![older_hex, previous_hex];
         kept.sort();
         assert_eq!(plan.preserved_unobserved_setup_records, kept);
@@ -969,7 +1002,11 @@ mod tests {
         proc.files.insert(pid.join("maps"), maps.into_bytes());
         let live = match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Known(live) => live,
-            other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Unknown {
+                partial: _,
+                reason: _,
+            }
+            | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("a readable process is known: {other:?}")
             }
         };
@@ -1013,7 +1050,7 @@ mod tests {
                 assert_eq!(partial.setup, vec![hex]);
                 assert!(reason.contains("maps"), "{reason}");
             }
-            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
+            other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { reason: _ }) => {
                 panic!("an unreadable maps file is unknown: {other:?}")
             }
         }

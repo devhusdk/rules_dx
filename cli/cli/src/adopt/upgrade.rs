@@ -259,7 +259,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
         pin,
         rerun,
         edit,
-        ..
+        invocation: _,
     } = *preview;
     let edits_module = edit.old != edit.new;
     let mut lines = Vec::new();
@@ -554,7 +554,8 @@ fn finish_upgrade(
         to,
         pin,
         rerun,
-        ..
+        workspace: _,
+        edit: _,
     } = *preview;
     if invocation.output == OutputMode::Json {
         if conflicts > 0 {
@@ -685,7 +686,7 @@ fn merge_overrides(
         let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, sha, &new_sha);
         let (merged, conflict) = match merged {
             dx_merge::merge3::Merge3::Merged(merged) => (merged, false),
-            dx_merge::merge3::Merge3::Conflicts { text, .. } => (text, true),
+            dx_merge::merge3::Merge3::Conflicts { text, hunks: _ } => (text, true),
         };
         if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(root), merged.as_bytes()) {
             write_stderr(

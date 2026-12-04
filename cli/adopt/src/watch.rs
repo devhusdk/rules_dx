@@ -126,15 +126,12 @@ fn unescape_mount_point(field: &str) -> String {
             .get(..3)
             .filter(|digits| digits.bytes().all(|b| matches!(b, b'0'..=b'7')))
             .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match (code, tail.get(3..)) {
-            (Some(byte), Some(after)) => {
-                out.push(char::from(byte));
-                rest = after;
-            }
-            _ => {
-                out.push('\\');
-                rest = tail;
-            }
+        if let (Some(byte), Some(after)) = (code, tail.get(3..)) {
+            out.push(char::from(byte));
+            rest = after;
+        } else {
+            out.push('\\');
+            rest = tail;
         }
     }
     out.push_str(rest);
@@ -158,10 +155,10 @@ enum Backend {
 pub struct ChangeWatcher(Backend);
 
 impl notify::Watcher for ChangeWatcher {
-    fn new<F: notify::EventHandler>(
-        mut handler: F,
-        config: notify::Config,
-    ) -> notify::Result<Self> {
+    fn new<F>(mut handler: F, config: notify::Config) -> notify::Result<Self>
+    where
+        F: notify::EventHandler,
+    {
         let polled = config.poll_interval() == Some(WATCH_POLL_INTERVAL);
         let mut live = polled || !REPLAYS_EARLIER_CHANGES;
         let created = Instant::now();
@@ -186,10 +183,9 @@ impl notify::Watcher for ChangeWatcher {
             }
         };
         if polled {
-            notify::PollWatcher::new(filtered, config).map(|w| ChangeWatcher(Backend::Poll(w)))
+            notify::PollWatcher::new(filtered, config).map(|w| Self(Backend::Poll(w)))
         } else {
-            notify::RecommendedWatcher::new(filtered, config)
-                .map(|w| ChangeWatcher(Backend::Native(w)))
+            notify::RecommendedWatcher::new(filtered, config).map(|w| Self(Backend::Native(w)))
         }
     }
 
@@ -775,7 +771,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-watch-session-").unwrap();
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
-        let writer = root.clone();
+        let writer = root;
         std::thread::spawn(move || {
             std::fs::write(writer.join("during.txt"), "edit").expect("write during.txt");
         })
@@ -925,14 +921,14 @@ mod tests {
         let root = scratch.path().to_path_buf();
         std::fs::create_dir_all(root.join("src")).expect("source dir");
         std::fs::write(root.join("src/main.rs"), "fn main() {}").expect("source");
-        let _: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("warm read");
+        let _unused: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("warm read");
         let _: usize = std::fs::read_dir(root.join("src"))
             .expect("warm list")
             .count();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         std::fs::write(root.join("warm.txt"), "warm").expect("warm");
-        let _: Vec<PathBuf> = wait_for(&session, "warm.txt");
-        let _: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("read");
+        let _unused: Vec<PathBuf> = wait_for(&session, "warm.txt");
+        let _unused: Vec<u8> = std::fs::read(root.join("src/main.rs")).expect("read");
         let _: usize = std::fs::read_dir(root.join("src")).expect("list").count();
         std::fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
         let changes = wait_for(&session, "sentinel.txt");
@@ -1198,7 +1194,7 @@ mod tests {
             trigger.iter().any(|path| path.ends_with("sub/out.sarif")),
             "{trigger:?}"
         );
-        let _: Vec<PathBuf> = session.drain().expect("drain");
+        let _unused: Vec<PathBuf> = session.drain().expect("drain");
         std::fs::write(root.join(".tmpabc"), "x").expect("write");
         let trigger = session.wait(Duration::from_secs(5)).expect("wait");
         assert!(
@@ -1214,7 +1210,7 @@ mod tests {
         assert!(
             matches!(
                 WatchSession::start(&missing, &[], false),
-                Err(AdoptError::WatchSpawn { .. })
+                Err(AdoptError::WatchSpawn { detail: _ })
             ),
             "a missing watch root must fail to start"
         );

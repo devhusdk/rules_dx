@@ -1,7 +1,7 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";

@@ -1,7 +1,7 @@
 use crate::exit::wait_gone;
+use core::time::Duration;
 use std::io::Read as _;
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 const CHILD: &str = "DX_OS_SYS_EXIT_CHILD";
 

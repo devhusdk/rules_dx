@@ -49,7 +49,7 @@ impl TestEnv {
             std::fs::create_dir_all(git.join(dir)).expect("git dir");
         }
         std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git HEAD");
-        TestEnv {
+        Self {
             workspace,
             temp: temp_guard.path().to_path_buf(),
             _workspace_guard: workspace_guard,
@@ -99,15 +99,15 @@ pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
 pub(crate) struct Released {
     pub(crate) json: &'static str,
     pub(crate) code: i32,
-    pub(crate) seen: std::cell::RefCell<Vec<Vec<String>>>,
+    pub(crate) seen: core::cell::RefCell<Vec<Vec<String>>>,
 }
 
 impl Released {
     pub(crate) fn new(json: &'static str, code: i32) -> Self {
-        Released {
+        Self {
             json,
             code,
-            seen: std::cell::RefCell::new(Vec::new()),
+            seen: core::cell::RefCell::new(Vec::new()),
         }
     }
 }

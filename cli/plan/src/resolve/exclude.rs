@@ -50,7 +50,7 @@ pub fn apply(
         return Ok(resolved);
     }
     let mut targets = Vec::new();
-    for target in std::mem::take(&mut resolved.targets) {
+    for target in core::mem::take(&mut resolved.targets) {
         if !covered(exclude, &target) {
             targets.push(target);
         } else if explicit.contains(&target) {

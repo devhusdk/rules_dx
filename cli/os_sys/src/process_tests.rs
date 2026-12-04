@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::CommandExt as _;
 
 #[test]
 fn this_process_and_its_group_are_reachable() {
@@ -28,12 +28,12 @@ fn pid_zero_and_unknown_signals_are_rejected() {
     assert_eq!(probe(0), Presence::Unknown);
     assert_eq!(
         signal(0, SIGTERM).expect_err("zero").kind(),
-        std::io::ErrorKind::InvalidInput
+        io::ErrorKind::InvalidInput
     );
     let me = i32::try_from(std::process::id()).expect("pid");
     assert_eq!(
         signal(me, 0).expect_err("signal 0").kind(),
-        std::io::ErrorKind::InvalidInput
+        io::ErrorKind::InvalidInput
     );
 }
 

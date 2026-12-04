@@ -9,7 +9,7 @@ use crate::{Ctx, Plugin, link};
 
 const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "cc",
     extensions: &["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"],
     commands: &[

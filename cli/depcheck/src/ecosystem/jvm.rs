@@ -90,7 +90,7 @@ fn maven_lock_label() -> String {
         .registry_names()
         .into_iter()
         .find(|name| {
-            std::path::Path::new(name)
+            Path::new(name)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
         })

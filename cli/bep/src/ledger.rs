@@ -87,9 +87,8 @@ fn key_parts(key: &str) -> Option<(String, Map<String, Value>)> {
 }
 
 fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
-    body.get(field)
-        .and_then(Value::as_u64)
-        .and_then(|raw| u32::try_from(raw).ok())
+    let raw = body.get(field).and_then(Value::as_u64)?;
+    u32::try_from(raw).ok()
 }
 
 impl EventLedger {
@@ -213,10 +212,7 @@ mod tests {
             r#"{"id":{"targetCompleted":{"label":"//a:t","configuration":{"id":"c"}}},"children":[{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1,"configuration":{"id":"c"}}}]}"#,
             r#"{"id":{"testResult":{"configuration":{"id":"c"},"attempt":1,"shard":1,"run":1,"label":"//a:t"}},"testResult":{"status":"PASSED"}}"#,
         ]);
-        assert_eq!(
-            found.gaps(&["testResult"]),
-            [] as [crate::ledger::EventGap; 0]
-        );
+        assert_eq!(found.gaps(&["testResult"]), [] as [EventGap; 0]);
     }
 
     #[test]
@@ -273,7 +269,7 @@ mod tests {
             r#"{"id":{"a":{},"b":{}},"aborted":{}}"#,
             r#"{"id":{"started":{}},"children":[{"a":{},"b":{}}]}"#,
         ]);
-        assert_eq!(found.gaps(&["a", "b"]), [] as [crate::ledger::EventGap; 0]);
+        assert_eq!(found.gaps(&["a", "b"]), [] as [EventGap; 0]);
     }
 
     #[test]
@@ -288,9 +284,6 @@ mod tests {
     fn an_event_without_an_id_records_nothing_but_the_end() {
         let found = ledger(&[r#"{"lastMessage":true}"#]);
         assert!(found.ended());
-        assert_eq!(
-            found.gaps(&["targetCompleted"]),
-            [] as [crate::ledger::EventGap; 0]
-        );
+        assert_eq!(found.gaps(&["targetCompleted"]), [] as [EventGap; 0]);
     }
 }

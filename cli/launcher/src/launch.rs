@@ -6,7 +6,7 @@ use std::process::Command;
 use dx_path::Resolver;
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Item {
+pub(crate) enum Item {
     Arg(String),
     Path(String),
     Prefixed(String, String),
@@ -15,7 +15,7 @@ pub enum Item {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Descriptor {
+pub(crate) struct Descriptor {
     pub program: String,
     pub fail: Option<String>,
     pub copy: Vec<(String, String)>,
@@ -30,12 +30,12 @@ pub struct Descriptor {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Plan {
+pub(crate) struct Plan {
     pub program: PathBuf,
     pub args: Vec<OsString>,
 }
 
-fn bad(message: impl std::fmt::Display) -> io::Error {
+fn bad(message: impl core::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
@@ -56,7 +56,7 @@ fn below(path: &str) -> bool {
         && path.file_name().is_some()
 }
 
-pub fn parse(text: &str) -> io::Result<Descriptor> {
+pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut program: Option<String> = None;
     let mut real_program = false;
     let mut items = Vec::new();
@@ -178,7 +178,7 @@ pub fn parse(text: &str) -> io::Result<Descriptor> {
     })
 }
 
-pub fn arguments(
+pub(crate) fn arguments(
     descriptor: &Descriptor,
     planned: Vec<OsString>,
     user_args: &[OsString],
@@ -195,19 +195,19 @@ pub fn arguments(
             .iter()
             .any(|verb| first.as_os_str() == verb.as_str())
     {
-        return std::iter::once(first.clone())
+        return core::iter::once(first.clone())
             .chain(planned)
             .chain(rest.iter().cloned())
             .collect();
     }
-    std::iter::once(OsString::from(default_verb))
+    core::iter::once(OsString::from(default_verb))
         .chain(planned)
         .chain(descriptor.default_args.iter().map(OsString::from))
         .chain(user_args.iter().cloned())
         .collect()
 }
 
-pub fn descriptor_candidates(exe: &Path) -> Vec<PathBuf> {
+pub(crate) fn descriptor_candidates(exe: &Path) -> Vec<PathBuf> {
     let is_exe = exe
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
@@ -229,7 +229,7 @@ pub fn descriptor_candidates(exe: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-pub fn descriptor_path(exe: &Path) -> PathBuf {
+pub(crate) fn descriptor_path(exe: &Path) -> PathBuf {
     let candidates = descriptor_candidates(exe);
     candidates
         .iter()
@@ -256,14 +256,14 @@ fn output_key(path: &Path) -> Option<String> {
     }
 }
 
-pub fn descriptor_keys(exe: &Path) -> Vec<String> {
+pub(crate) fn descriptor_keys(exe: &Path) -> Vec<String> {
     descriptor_candidates(exe)
         .iter()
         .filter_map(|candidate| output_key(candidate))
         .collect()
 }
 
-pub fn descriptor_for(resolver: &Resolver, exe: &Path) -> PathBuf {
+pub(crate) fn descriptor_for(resolver: &Resolver, exe: &Path) -> PathBuf {
     let beside = descriptor_path(exe);
     if beside.is_file() {
         return beside;
@@ -296,7 +296,7 @@ fn locate(resolver: &Resolver, key: &str) -> io::Result<PathBuf> {
     Err(error)
 }
 
-pub fn plan(
+pub(crate) fn plan(
     resolver: &Resolver,
     descriptor: &Descriptor,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -332,7 +332,7 @@ pub fn plan(
     Ok(Plan { program, args })
 }
 
-pub fn child_env(
+pub(crate) fn child_env(
     resolver: &Resolver,
     descriptor: &Descriptor,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -351,7 +351,7 @@ pub fn child_env(
     Ok(out)
 }
 
-pub fn runfiles_env(resolver: &Resolver) -> (&'static str, PathBuf) {
+pub(crate) fn runfiles_env(resolver: &Resolver) -> (&'static str, PathBuf) {
     let source = resolver.source().to_path_buf();
     if source.is_dir() {
         ("RUNFILES_DIR", source)
@@ -360,7 +360,7 @@ pub fn runfiles_env(resolver: &Resolver) -> (&'static str, PathBuf) {
     }
 }
 
-pub fn command(
+pub(crate) fn command(
     plan: &Plan,
     unset: &[String],
     env: &[(String, String)],
@@ -377,7 +377,7 @@ pub fn command(
     command
 }
 
-pub fn copy_into(
+pub(crate) fn copy_into(
     resolver: &Resolver,
     copy: &[(String, String)],
     workspace: &Path,
@@ -398,7 +398,7 @@ pub fn copy_into(
     Ok(())
 }
 
-pub fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
+pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     let resolver = Resolver::for_executable(exe);
     let path = match &resolver {
         Ok(resolver) => descriptor_for(resolver, exe),
@@ -429,7 +429,7 @@ pub fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
         return Ok(0);
     }
     let mut plan = plan(&resolver, &descriptor, &|name| std::env::var_os(name))?;
-    plan.args = arguments(&descriptor, std::mem::take(&mut plan.args), user_args);
+    plan.args = arguments(&descriptor, core::mem::take(&mut plan.args), user_args);
     let child = child_env(&resolver, &descriptor, &|name| std::env::var_os(name))?;
     let status = command(
         &plan,
@@ -448,7 +448,7 @@ pub fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     Ok(status.code().unwrap_or(1))
 }
 
-pub fn run_from_env() -> io::Result<i32> {
+pub(crate) fn run_from_env() -> io::Result<i32> {
     let argv: Vec<OsString> = std::env::args_os().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
     run(Path::new(exe), argv.get(1..).unwrap_or_default())

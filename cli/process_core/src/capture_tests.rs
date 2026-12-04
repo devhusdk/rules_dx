@@ -57,7 +57,16 @@ fn a_sleeping_child_times_out_and_is_stopped() {
         Duration::from_millis(300),
     )
     .expect_err("a sleeping child must time out");
-    assert!(matches!(error, RunError::TimedOut { .. }), "{error}");
+    assert!(
+        matches!(
+            error,
+            RunError::TimedOut {
+                command: _,
+                timeout: _
+            }
+        ),
+        "{error}"
+    );
     assert!(
         error.to_string().contains("timed out after 300ms"),
         "{error}"
@@ -72,14 +81,23 @@ fn a_missing_program_is_a_spawn_error() {
         Duration::from_secs(5),
     )
     .expect_err("cannot spawn");
-    assert!(matches!(error, RunError::Spawn { .. }), "{error}");
+    assert!(
+        matches!(
+            error,
+            RunError::Spawn {
+                command: _,
+                source: _
+            }
+        ),
+        "{error}"
+    );
     assert!(
         error
             .to_string()
             .starts_with("cannot run nonexistent-dx-program: "),
         "{error}"
     );
-    assert!(std::error::Error::source(&error).is_some());
+    assert!(core::error::Error::source(&error).is_some());
 }
 
 #[test]
@@ -148,7 +166,16 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
         },
     )
     .expect_err("a sleeping child must time out");
-    assert!(matches!(error, RunError::TimedOut { .. }), "{error}");
+    assert!(
+        matches!(
+            error,
+            RunError::TimedOut {
+                command: _,
+                timeout: _
+            }
+        ),
+        "{error}"
+    );
 }
 
 #[test]
@@ -170,7 +197,16 @@ fn output_is_unbounded_unless_a_cap_is_set() {
         },
     )
     .expect_err("the cap rejects the output");
-    assert!(matches!(error, RunError::OutputTooLarge { .. }), "{error}");
+    assert!(
+        matches!(
+            error,
+            RunError::OutputTooLarge {
+                command: _,
+                limit: _
+            }
+        ),
+        "{error}"
+    );
     assert!(error.to_string().contains("wrote more than"), "{error}");
 }
 

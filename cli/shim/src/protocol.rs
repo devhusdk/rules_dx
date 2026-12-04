@@ -29,13 +29,13 @@ impl LaunchError {
     }
 }
 
-impl std::fmt::Display for LaunchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for LaunchError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "dx: {}", self.message)
     }
 }
 
-impl std::error::Error for LaunchError {}
+impl core::error::Error for LaunchError {}
 #[must_use]
 pub fn version_is_valid(version: &str) -> bool {
     !version.is_empty() && semver::Version::parse(version).is_ok()
@@ -99,12 +99,12 @@ pub enum VersionSource {
     Bazel,
 }
 
-impl std::fmt::Display for VersionSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for VersionSource {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            VersionSource::Env => "DX_VERSION",
-            VersionSource::ModuleBazel => "MODULE.bazel",
-            VersionSource::Bazel => "bazel",
+            Self::Env => "DX_VERSION",
+            Self::ModuleBazel => "MODULE.bazel",
+            Self::Bazel => "bazel",
         })
     }
 }
@@ -203,7 +203,7 @@ pub fn effective_arch(
     if on_apple_silicon { "aarch64" } else { arch }
 }
 
-const SYSCTL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const SYSCTL_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(10);
 
 fn read_sysctl(key: &str) -> Option<String> {
     let path = std::env::var_os("PATH").unwrap_or_default();

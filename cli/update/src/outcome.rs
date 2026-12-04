@@ -114,14 +114,11 @@ pub fn aggregate(
     let failed: BTreeSet<String> = reported
         .iter()
         .filter_map(|(set, status)| {
-            if matches!(
+            matches!(
                 *status,
                 ReportedStatus::Unsupported | ReportedStatus::Failed
-            ) {
-                Some(set.clone())
-            } else {
-                None
-            }
+            )
+            .then(|| set.clone())
         })
         .collect();
     for set in &selected_sets {

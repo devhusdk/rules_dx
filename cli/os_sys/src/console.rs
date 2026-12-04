@@ -14,13 +14,13 @@ pub enum CtrlEvent {
 
 impl CtrlEvent {
     #[must_use]
-    pub fn from_raw(raw: u32) -> Option<CtrlEvent> {
+    pub fn from_raw(raw: u32) -> Option<Self> {
         match raw {
-            0 => Some(CtrlEvent::C),
-            1 => Some(CtrlEvent::Break),
-            2 => Some(CtrlEvent::Close),
-            5 => Some(CtrlEvent::Logoff),
-            6 => Some(CtrlEvent::Shutdown),
+            0 => Some(Self::C),
+            1 => Some(Self::Break),
+            2 => Some(Self::Close),
+            5 => Some(Self::Logoff),
+            6 => Some(Self::Shutdown),
             _ => None,
         }
     }

@@ -13,6 +13,7 @@ mod run;
 #[cfg(test)]
 mod run_tests;
 
+#[must_use]
 pub fn main() -> std::process::ExitCode {
     std::process::exit(run::main_code(
         &std::env::args_os()

@@ -3,7 +3,7 @@ use dx_error::DxError;
 use super::{
     Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp, unquote,
 };
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
 pub const DEFAULT_BASE: &str = "https://rubygems.org";

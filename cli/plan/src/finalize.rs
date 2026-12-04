@@ -447,7 +447,7 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fmt::Write as _;
+    use core::fmt::Write as _;
 
     fn payload(mode: &str, results_complete: bool) -> Vec<u8> {
         format!(
@@ -871,7 +871,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, FinalizeError::Invalid(_)), "{err}");
         assert!(format!("{err}").contains("invalid generation manifest"));
-        assert!(std::error::Error::source(&err).is_some());
+        assert!(core::error::Error::source(&err).is_some());
     }
 
     #[test]
@@ -889,7 +889,7 @@ mod tests {
             format!("{err}"),
             "check run cannot be finalized: gazelle did not complete successfully"
         );
-        assert!(std::error::Error::source(&err).is_none());
+        assert!(core::error::Error::source(&err).is_none());
 
         let dir = workspace_with(b"xyz\n");
         let manifest = finalize(&FinalizeInput {

@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use clap::ValueEnum;
+use clap::ValueEnum as _;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event};
 use dx_output::{

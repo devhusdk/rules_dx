@@ -131,7 +131,7 @@ fn plan_from(
     let config = match &snapshot.config {
         None => None,
         Some(bytes) => {
-            let text = std::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
+            let text = core::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
                 path: root.join("dx.toml").display().to_string(),
                 message: error.to_string(),
             })?;
@@ -379,7 +379,7 @@ impl Snapshot {
                 dx_refs.insert((*name).to_owned(), paths);
             }
         }
-        Ok(Snapshot {
+        Ok(Self {
             config,
             pins,
             dx_refs,

@@ -1256,7 +1256,7 @@ pub(crate) struct Cli {
 
 #[must_use]
 pub fn cli_command() -> clap::Command {
-    use clap::CommandFactory;
+    use clap::CommandFactory as _;
     let cwd = dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let start = dx_process::workspace_start(&cwd);
     super::completion::with_scope_completers(
@@ -1469,7 +1469,7 @@ mod tests {
 
     fn kind_of(words: &[&str]) -> clap::error::ErrorKind {
         Cli::try_parse_from(
-            std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            core::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
         )
         .err()
         .map_or(clap::error::ErrorKind::UnknownArgument, |error| {
@@ -1479,7 +1479,7 @@ mod tests {
 
     #[test]
     fn every_grammar_index_names_its_own_command() {
-        use clap::{CommandFactory, ValueEnum};
+        use clap::{CommandFactory as _, ValueEnum as _};
         let cli = Cli::command();
         for (index, command) in super::super::command::Command::value_variants()
             .iter()
@@ -1505,7 +1505,7 @@ mod tests {
     #[test]
     fn takes_app_args_holds_for_run_and_deploy_only() {
         use super::super::command::Command;
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             assert_eq!(
                 takes_app_args(*command),
@@ -1519,7 +1519,7 @@ mod tests {
     fn bazel_option_parses_only_under_run() {
         let parses = |words: &[&str]| {
             Cli::try_parse_from(
-                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                core::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .is_ok()
         };
@@ -1569,7 +1569,7 @@ mod tests {
                 "words: {words:?}"
             );
             Cli::try_parse_from(
-                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                core::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
         }
@@ -1601,7 +1601,7 @@ mod tests {
             ),
         ] {
             let got = Cli::try_parse_from(
-                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                core::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             );
             assert_eq!(
                 got.err().map(|error| error.kind()),
@@ -1620,7 +1620,7 @@ mod tests {
             vec!["lint", "-qo=json"],
         ] {
             let cli = Cli::try_parse_from(
-                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                core::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
             let (_, flags, _, _) = cli.verb.expect("verb").into_parts();

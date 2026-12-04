@@ -9,10 +9,10 @@ mod http;
 mod model;
 mod scratch;
 
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use globset::{Glob, GlobSetBuilder};
 
@@ -35,7 +35,7 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Spec {
@@ -664,7 +664,7 @@ mod tests {
             self.changed.notify_all();
             let (mut flight, _) = self
                 .changed
-                .wait_timeout_while(flight, std::time::Duration::from_secs(10), |flight| {
+                .wait_timeout_while(flight, core::time::Duration::from_secs(10), |flight| {
                     flight.peak < self.overlap
                 })
                 .expect("flight");

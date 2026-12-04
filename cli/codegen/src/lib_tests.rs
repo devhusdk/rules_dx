@@ -371,7 +371,10 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::DuplicateArtifact { .. })
+        Err(CollectError::DuplicateArtifact {
+            exec_path: _,
+            claimants: _
+        })
     ));
     let unreported = vec![output(
         "//gen:beta",
@@ -412,7 +415,10 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&duplicate),
-        Err(CollectError::DuplicateArtifact { .. })
+        Err(CollectError::DuplicateArtifact {
+            exec_path: _,
+            claimants: _
+        })
     ));
 }
 
@@ -423,7 +429,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxcodegen.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { .. }));
+    assert!(matches!(error, CollectError::Shard { path: _, error: _ }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -866,7 +872,11 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact { .. })
+        Err(CollectError::MissingArtifact {
+            producer: _,
+            logical_path: _,
+            exec_path: _
+        })
     ));
     let unreported_outputs = vec![output(
         "//gen:beta",
@@ -889,7 +899,7 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&logical_records, &unreported_outputs),
-        Err(CollectError::UnreportedArtifact { .. })
+        Err(CollectError::UnreportedArtifact { path: _ })
     ));
 }
 

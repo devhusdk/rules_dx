@@ -171,14 +171,12 @@ pub fn release_pins(version: &str) -> Result<LauncherPins, AdoptError> {
 fn runfiles_pins_bzl() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let runfiles = dx_path::Resolver::for_binary(&exe).ok()?;
-    ["rules_dx", "_main"]
-        .iter()
-        .find_map(|repo| {
-            runfiles
-                .lookup(&format!("{repo}/cli/prebuilt/pins.bzl"))
-                .ok()
-        })
-        .and_then(|path| std::fs::read_to_string(path).ok())
+    let path = ["rules_dx", "_main"].iter().find_map(|repo| {
+        runfiles
+            .lookup(&format!("{repo}/cli/prebuilt/pins.bzl"))
+            .ok()
+    })?;
+    std::fs::read_to_string(path).ok()
 }
 
 pub fn pins_from_manifest_dir(dir: &Path) -> Result<LauncherPins, AdoptError> {
@@ -818,14 +816,14 @@ fn write_launcher(
             detail: e.to_string(),
         })?;
     }
-    let write_error = |e: &dyn std::fmt::Display| AdoptError::WriteFile {
+    let write_error = |e: &dyn core::fmt::Display| AdoptError::WriteFile {
         path: dest.display().to_string(),
         detail: e.to_string(),
     };
     dx_atomic_fs::write_atomic(&dest, content.as_bytes()).map_err(|e| write_error(&e))?;
     #[cfg(unix)]
     if executable {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))
             .map_err(|e| write_error(&e))?;
     }
@@ -908,7 +906,7 @@ pub fn launcher_state(root: &Path, rel: &str) -> Option<LauncherState> {
 
 #[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 == 0o111)
 }
 
@@ -958,7 +956,7 @@ mod tests {
     fn launchers_bazel_run_the_dx_command_target() {
         for script in [LAUNCHER_SH, LAUNCHER_CMD] {
             let runs: Vec<&str> = script.split("bazel run ").skip(1).collect();
-            assert!(!runs.is_empty());
+            assert_ne!(runs, [] as [&str; 0]);
             for run in runs {
                 assert!(run.starts_with(&format!("{} ", dx_families::DX)), "{run}");
             }
@@ -966,7 +964,7 @@ mod tests {
     }
     use crate::write_version_pins;
 
-    const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+    const RUN_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(30);
 
     fn run_captured(cmd: &mut std::process::Command) -> (Option<i32>, String, String) {
         let run = dx_process::capture::run_captured(cmd, RUN_TIMEOUT).expect("launcher runs");
@@ -979,7 +977,7 @@ mod tests {
 
     fn pinned(sha: &str) -> LauncherPins {
         LauncherPins {
-            sha256: std::array::from_fn(|_| sha.to_owned()),
+            sha256: core::array::from_fn(|_| sha.to_owned()),
         }
     }
 
@@ -1134,7 +1132,7 @@ mod tests {
         assert_eq!(some.get("dx-linux-arm64"), Some("2".repeat(64).as_str()));
         assert_eq!(some.get("dx-macos-arm64"), Some(""));
         assert_eq!(
-            LauncherPins::from_pin_lines(std::iter::empty()),
+            LauncherPins::from_pin_lines(core::iter::empty()),
             Ok(LauncherPins::unreleased())
         );
         assert_eq!(LauncherPins::unreleased().to_lines("1.2.3"), "1.2.3\n");
@@ -1144,7 +1142,7 @@ mod tests {
         );
         let crlf = format!("{}\r", text.lines().next().expect("line"));
         assert_eq!(
-            LauncherPins::from_pin_lines(std::iter::once(crlf.as_str()))
+            LauncherPins::from_pin_lines(core::iter::once(crlf.as_str()))
                 .expect("crlf")
                 .get("dx-linux-x86_64"),
             Some("1".repeat(64).as_str())
@@ -1163,8 +1161,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    LauncherPins::from_pin_lines(std::iter::once(bad.as_str())),
-                    Err(AdoptError::LauncherPins { .. })
+                    LauncherPins::from_pin_lines(core::iter::once(bad.as_str())),
+                    Err(AdoptError::LauncherPins { detail: _ })
                 ),
                 "{bad:?}"
             );
@@ -1254,7 +1252,7 @@ mod tests {
             assert!(
                 matches!(
                     LauncherPins::from_sha256sums(&text),
-                    Err(AdoptError::LauncherPins { .. })
+                    Err(AdoptError::LauncherPins { detail: _ })
                 ),
                 "{text:?}"
             );
@@ -1314,7 +1312,7 @@ mod tests {
     fn pins_from_bzl_rejects_malformed_values() {
         assert!(matches!(
             pins_from_bzl(&bzl("1.2.3", "XYZ"), "1.2.3"),
-            Err(AdoptError::LauncherPins { .. })
+            Err(AdoptError::LauncherPins { detail: _ })
         ));
     }
 
@@ -1376,7 +1374,7 @@ mod tests {
         );
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             let mode = std::fs::metadata(dir.path().join(LAUNCHER_CMD_REL))
                 .expect("meta")
                 .permissions()
@@ -1414,7 +1412,7 @@ mod tests {
         );
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             let mode = std::fs::metadata(dir.path().join(LAUNCHER_SH_REL))
                 .expect("meta")
                 .permissions()
@@ -1426,7 +1424,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_launcher_without_exec_bits_is_stale_and_restored() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = dx_test_scratch::scratch("dx-launcher-mode-").unwrap();
         write_launcher(dir.path(), LAUNCHER_SH_REL, &sh(), true).expect("sh");
         write_launcher(dir.path(), LAUNCHER_CMD_REL, &cmd(), false).expect("cmd");
@@ -1576,7 +1574,7 @@ mod tests {
         }
 
         impl Wrapped {
-            fn new(hook_exit: i32) -> Wrapped {
+            fn new(hook_exit: i32) -> Self {
                 let dir = dx_test_scratch::scratch("dx-bazel-wrapper-").unwrap();
                 let root = dir.path();
                 std::fs::create_dir_all(root.join("tools")).expect("tools");
@@ -1597,7 +1595,7 @@ mod tests {
                         log("real.log")
                     ),
                 );
-                Wrapped { dir }
+                Self { dir }
             }
 
             fn path(&self, rel: &str) -> PathBuf {
@@ -1692,7 +1690,7 @@ mod tests {
     #[cfg(unix)]
     mod run {
         use super::*;
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         use std::process::Command;
 
         const PAYLOAD: &str = "#!/bin/sh\necho ran \"$@\"\n";
@@ -1712,7 +1710,7 @@ mod tests {
         }
 
         struct Fixture {
-            _guard: Box<dyn std::any::Any>,
+            _guard: Box<dyn core::any::Any>,
             base: std::path::PathBuf,
         }
 
@@ -1785,17 +1783,13 @@ mod tests {
                 self.run_in(&self.base, args)
             }
 
-            fn run_in(
-                &self,
-                cwd: &std::path::Path,
-                args: &[&str],
-            ) -> (Option<i32>, String, String) {
+            fn run_in(&self, cwd: &Path, args: &[&str]) -> (Option<i32>, String, String) {
                 self.run_env(cwd, &[], args)
             }
 
             fn run_env(
                 &self,
-                cwd: &std::path::Path,
+                cwd: &Path,
                 envs: &[(&str, &str)],
                 args: &[&str],
             ) -> (Option<i32>, String, String) {
@@ -1976,7 +1970,7 @@ mod tests {
             let real = fx.base.join("real");
             dx_testing::executable_script(&real, PAYLOAD);
             let home = fx.base.join("home");
-            let wrapper = |envs: &[(&str, &std::path::Path)]| {
+            let wrapper = |envs: &[(&str, &Path)]| {
                 run_captured(
                     Command::new("/bin/sh")
                         .arg(repo.join(BAZEL_WRAPPER_SH_REL))
@@ -1996,7 +1990,7 @@ mod tests {
                         .envs(envs.iter().copied()),
                 )
             };
-            let ran = |envs: &[(&str, &std::path::Path)], why: &str| {
+            let ran = |envs: &[(&str, &Path)], why: &str| {
                 let (code, out, err) = wrapper(envs);
                 assert_eq!((code, out.as_str()), (Some(0), "ran info\n"), "{err}");
                 assert!(err.contains(why), "{err}");
@@ -2057,14 +2051,14 @@ mod tests {
             assert_eq!(code, Some(0), "{err}");
             assert!(dx_dir.join("bin/1.2.3/dx-linux-x86_64").exists());
             assert!(!xdg.exists());
-            assert!(fx.cached().is_empty());
+            assert_eq!(fx.cached(), [] as [std::string::String; 0]);
             let fx = Fixture::new("dx-launcher-cache-root-xdg-", true, None);
             let xdg = fx.base.join("xdg");
             let envs = [("XDG_CACHE_HOME", xdg.to_str().expect("utf8"))];
             let (code, _, err) = fx.run_env(&fx.base, &envs, &["status"]);
             assert_eq!(code, Some(0), "{err}");
             assert!(xdg.join("dx/bin/1.2.3/dx-linux-x86_64").exists());
-            assert!(fx.cached().is_empty());
+            assert_eq!(fx.cached(), [] as [std::string::String; 0]);
         }
 
         #[test]
@@ -2198,7 +2192,7 @@ mod tests {
             let (code, _, err) = fx.run(&["check"]);
             assert_ne!(code, Some(0), "{err}");
             assert!(err.contains("does not match its pinned sha256"), "{err}");
-            assert!(fx.bazel_calls().is_empty());
+            assert_eq!(fx.bazel_calls(), [] as [std::string::String; 0]);
             let dir = fx.base.join("home/.cache/dx/bazelisk");
             let found: Vec<_> = walk(&dir);
             assert!(found.is_empty(), "{found:?}");

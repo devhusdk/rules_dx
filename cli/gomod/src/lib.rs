@@ -1,8 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
-use std::cmp::Ordering;
+use core::cmp::Ordering;
+use core::str::FromStr as _;
 use std::collections::{BTreeMap, VecDeque};
-use std::str::FromStr;
 
 use gomod_parser::{GoMod, ModuleReplacement, Replacement};
 
@@ -395,9 +395,9 @@ enum Quote {
 impl Quote {
     fn render(self, version: &str) -> String {
         match self {
-            Quote::Bare => version.to_owned(),
-            Quote::Double => format!("\"{version}\""),
-            Quote::Raw => format!("`{version}`"),
+            Self::Bare => version.to_owned(),
+            Self::Double => format!("\"{version}\""),
+            Self::Raw => format!("`{version}`"),
         }
     }
 }
@@ -578,11 +578,7 @@ fn requirement_markers(text: &str) -> BTreeMap<String, VecDeque<String>> {
             continue;
         }
         if DIRECTIVES.contains(&keyword) {
-            block = if tokens.get(1) == Some(&"(") {
-                Some(keyword)
-            } else {
-                None
-            };
+            block = (tokens.get(1) == Some(&"(")).then(|| keyword);
             if let ("require", [_, name, _, ..]) = (keyword, tokens.as_slice()) {
                 record_marker(&mut markers, name, comment);
             }

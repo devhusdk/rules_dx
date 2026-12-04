@@ -52,39 +52,45 @@ fn scan_with(line: &str, compiled: Option<&Regex>) -> Option<usize> {
 }
 
 fn slash_comment(line: &str) -> Option<&str> {
-    scan_with(line, slash_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, slash_scan())?;
+    line.get(end..)
 }
 
 fn rust_comment(line: &str) -> Option<&str> {
-    scan_with(line, rust_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, rust_scan())?;
+    line.get(end..)
 }
 
 fn hash_comment(line: &str) -> Option<&str> {
-    scan_with(line, hash_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, hash_scan())?;
+    line.get(end..)
 }
 
 fn percent_comment(line: &str) -> Option<&str> {
-    scan_with(line, percent_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, percent_scan())?;
+    line.get(end..)
 }
 
 fn dash_comment(line: &str) -> Option<&str> {
-    scan_with(line, dash_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, dash_scan())?;
+    line.get(end..)
 }
 
 fn paren_comment(line: &str) -> Option<&str> {
-    scan_with(line, paren_scan()).and_then(|end| line.get(end..))
+    let end = scan_with(line, paren_scan())?;
+    line.get(end..)
 }
 
 pub(crate) fn comment_text(path: &str, line: &str) -> String {
     match line_comment_syntax(path) {
         Some(LineComment::SlashSlash) if has_suffix(path, ".rs") => {
-            rust_comment(line).unwrap_or_default().to_string()
+            rust_comment(line).unwrap_or_default().to_owned()
         }
-        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_string(),
+        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_owned(),
         None => String::new(),
     }
 }

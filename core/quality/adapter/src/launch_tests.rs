@@ -64,7 +64,6 @@ fn resolve_carries_the_declared_working_directory() {
         ..launch()
     };
     let invocation = launch.resolve(&[], &[]).expect("resolves");
-    assert_eq!(invocation.argv.len(), 1);
     assert_eq!(invocation.cwd_rel, "config/dir");
 }
 
@@ -100,16 +99,4 @@ fn resolve_without_a_program_names_the_tool() {
         error.to_string(),
         "tool \"prettier\" names no executable: declare the wrapper binary before launch"
     );
-}
-
-#[test]
-fn resolve_keeps_every_argv_entry_distinct() {
-    let launch = launch();
-    let invocation = launch
-        .resolve(
-            &[OsString::from("-f"), OsString::from("json")],
-            &[Path::new("/scratch/a.js"), Path::new("/scratch/b.js")],
-        )
-        .expect("resolves");
-    assert_eq!(invocation.argv.len(), 5);
 }

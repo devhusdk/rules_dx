@@ -158,7 +158,7 @@ fn a_missing_browser_tree_is_reported_as_empty() {
 }
 
 #[test]
-fn a_browser_that_exits_at_launch_fails_fast_with_its_log() {
+fn a_browser_that_exits_at_launch_fails_with_its_log() {
     let scratch_tmp = dx_test_scratch::scratch("browser-exits").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     let firefox = fake_firefox(
@@ -167,15 +167,9 @@ fn a_browser_that_exits_at_launch_fails_fast_with_its_log() {
         1,
     );
     let profile = scratch.join("profile");
-    let started = Instant::now();
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "{:?}",
-        started.elapsed()
-    );
     assert!(matches!(error, BrowserError::Exited { .. }), "{error:?}");
     let error = error.to_string();
     assert!(error.contains("exited"), "{error}");

@@ -330,14 +330,8 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
         denies: denies.clone(),
         ..scene.isolation.clone()
     };
-    let started = std::time::Instant::now();
     hermetic::isolation_check(&isolation, None, &scene.granted.join("check.cmd"))
         .expect("every denied tree is unreadable");
-    eprintln!(
-        "denied {} trees in {:?}: {denies:?}",
-        denies.len(),
-        started.elapsed()
-    );
     let after: Vec<String> = denies.iter().map(|dir| icacls(dir)).collect();
     assert_eq!(after, before);
     let read = scene.run(Net::Denied, &["read", &text(&above)]);

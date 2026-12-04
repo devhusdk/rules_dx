@@ -487,7 +487,7 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 			t.Errorf("%q: errors = %v, want one containing %q", tc.value, l.errors, tc.want)
 			continue
 		}
-		if strings.HasPrefix(tc.want, "unknown") && !strings.Contains(l.errors[0].Message, "use one of:") || !strings.Contains(l.errors[0].Message, "python") {
+		if strings.HasPrefix(tc.want, "unknown") && (!strings.Contains(l.errors[0].Message, "use one of:") || !strings.Contains(l.errors[0].Message, "python")) {
 			t.Errorf("%q: error %q must list the accepted languages", tc.value, l.errors[0].Message)
 		}
 	}

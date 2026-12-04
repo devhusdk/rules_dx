@@ -1,4 +1,4 @@
-Upstream: none (upstream-ready, not sent yet: #14414)
+Upstream: bazelbuild/bazel-central-registry#12144
 diff --git a/lib/config.h b/lib/config.h
 --- a/lib/config.h
 +++ b/lib/config.h

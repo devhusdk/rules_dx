@@ -7,7 +7,7 @@ use alloc::rc::Rc;
 use dx_update::backend;
 use dx_update::backend::UV_VERSION_LINE;
 use std::fs;
-use th::PathBuf;
+use std::path::PathBuf;
 
 pub(super) struct ScriptRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
@@ -17,14 +17,14 @@ pub(super) struct ScriptRunner {
     pub pinned: bool,
     pub version: Option<String>,
     pub launches: RefCell<Vec<Launch>>,
-    pub writes: RefCell<Vec<(std::paPathBuf, Vec<u8>)>>,
+    pub writes: RefCell<Vec<(PathBuf, Vec<u8>)>>,
     pub staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Launch {
     pub argv: Vec<String>,
-    pub cwd: std::paPathBuf,
+    pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub hermetic: bool,
 }

@@ -188,7 +188,7 @@ mod tests {
         let json =
             r#"{"traceEvents":[{"cat":"action processing","name":"slow","ts":0,"dur":2000000}]}"#;
         let mut gz = GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
+        std::io::Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
         fs::write(&trace, gz.finish().expect("finish")).expect("trace");
         let inv = invocation(&["build", "--timings", "--output=json"]);
         let run = harness.probe_with(&inv, &[Some(0_i32)]);
@@ -233,7 +233,7 @@ mod tests {
         let json =
             r#"{"traceEvents":[{"cat":"action processing","name":"slow","ts":0,"dur":2000000}]}"#;
         let mut gz = GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
+        std::io::Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
         fs::write(&trace, gz.finish().expect("finish")).expect("trace");
         let trace_2 = trace.to_str().expect("utf8");
         let bep = harness.workspace.join("missing-bep.json");

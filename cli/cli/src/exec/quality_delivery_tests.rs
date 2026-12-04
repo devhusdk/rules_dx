@@ -159,9 +159,9 @@ fn partial_writes_deliver_every_event_whole() {
 
 #[test]
 fn partial_writes_deliver_the_whole_diff() {
-    let harness = harness("q-partial-diff", true);
+    let h_1 = harness("q-partial-diff", true);
     let mut whole = Sink::new(Fault::None, 0);
-    let (want, _) = run(&harness, &["format", "--diff"], &mut whole);
+    let (want, _) = run(&h_1, &["format", "--diff"], &mut whole);
     let h_2 = harness("q-partial-diff-bytes", true);
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let (code, _) = run(&h_2, &["format", "--diff"], &mut sink);

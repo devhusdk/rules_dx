@@ -1137,7 +1137,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     let sarif_text = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}}]}]}"#;
     let runner_2 = AuditRunner::with_sarif(Some(1_i32), sarif_text);
     let (code_3, _out, _err) = run_with(&["security"], &runner_2, &|harness_2| {
-        write_all_lock_families_with_advisories(harness_3);
+        write_all_lock_families_with_advisories(harness_2);
     });
     assert_eq!(code_3, 1_i32);
 }

@@ -124,7 +124,7 @@ mod tests {
                 vec![
                     vec!["deps"],
                     vec!["tidy"],
-                    vec!["deps", CRATE_DIGEST_CHECK],
+                    vec!["deps", dx_process::root_lock::CRATE_DIGEST_CHECK],
                 ],
             ),
         ] {
@@ -194,7 +194,7 @@ mod tests {
             assert_eq!(
                 mods.iter().any(|argv| argv
                     .iter()
-                    .any(|arg| arg == CRATE_DIGEST_CHECK)),
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
                 root_steps,
                 "{name}: {mods:?}"
             );
@@ -234,7 +234,7 @@ mod tests {
             assert_eq!(
                 mods.iter().any(|argv| argv
                     .iter()
-                    .any(|arg| arg == CRATE_DIGEST_CHECK)),
+                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
                 digests,
                 "{name}: {mods:?}"
             );

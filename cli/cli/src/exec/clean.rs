@@ -13,12 +13,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use core::time::Duration;
-use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 use dx_exec_core::common;
 use dx_worktree::bazel;
 
 #[cfg(not(test))]
-const CLEAN_LOCK_TIMEOUT: Duration = DEFAULT_COMMIT_LOCK_TIMEOUT;
+const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 #[cfg(test)]
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
@@ -226,7 +225,9 @@ mod tests {
     use super::super::test_support::*;
     use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
     use core::time::Duration;
+    use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
+    use std::fs;
     use dx_worktree::bazel::SLOT_CLEAN;
     use dx_worktree::pool::Record;
     use std::path::PathBuf;

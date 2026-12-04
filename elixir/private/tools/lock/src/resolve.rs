@@ -11,9 +11,9 @@ pub const REBAR_LOCK: &str = "rebar.lock";
 pub enum Term {
     Text(String),
     Atom(String),
-    Tuple(Vec<Term>),
-    List(Vec<Term>),
-    Map(Vec<(Term, Term)>),
+    Tuple(Vec<Self>),
+    List(Vec<Self>),
+    Map(Vec<(Self, Self)>),
 }
 
 impl Term {
@@ -25,7 +25,7 @@ impl Term {
         }
     }
 
-    fn items(&self) -> Option<&[Term]> {
+    fn items(&self) -> Option<&[Self]> {
         match self {
             Self::Tuple(items) | Self::List(items) => Some(items),
             Self::Text(_) | Self::Atom(_) | Self::Map(_) => None,
